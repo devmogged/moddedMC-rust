@@ -168,12 +168,15 @@ changes preserve the active prefix of potion templates and rules. Native
 finish-use effects, nonstandard consumables and splash potions remain
 dependent on host support.
 
-Unlinked placed carriers now expose the upgrade inventory, filter menus
-and cooking tabs, with the placed cell incarnation rechecked under the
-store lock before filter edits. Cursor acceptance follows the actual
-rendered ghost controls, including later alchemy pages and configured
-cooking rows. Other placed upgrade tabs and linked processing still need
-carrier-specific routing and verification.
+Unlinked placed carriers now expose the upgrade inventory, filter menus,
+cooking tabs, memory and no-sort settings, and the dedicated crafting,
+stonecutting, smithing and anvil pages. The placed cell incarnation is
+rechecked under the store lock before edits and deferred recipe actions.
+Cursor acceptance follows the actual rendered ghost controls, including
+later alchemy pages and configured cooking rows. Count sorting uses the
+installed stack capacity (Core InventorySorter.java:172–190), with native
+item capacity queried on a single-item template. Other placed upgrade
+tabs and live verification remain.
 
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
@@ -185,7 +188,12 @@ their saved contents. Storage-bound products and remainders can populate
 empty infinity slots only when the acting player has the appropriate
 permission; occupied seeds never accept additions. A full destination
 rejects the entire recipe (Core InfinityInventoryPart.java:47–108).
-Native result-to-cursor routing and live verification remain.
+Carried linked endpoints expose the same four dedicated recipe menus and
+operate on the group's canonical upgrade and storage records, while retaining
+the physical endpoint's tier. Input changes compare the displayed upgrade
+preimage and group generation; detached endpoints cannot mutate the former
+group. Automatic linked cooking and processing, native result-to-cursor
+routing and live verification remain.
 
 Pump transfers into installed tanks honor enabled fluid void upgrades for
 canonical water/lava bucket templates. Always discards the input; Slot

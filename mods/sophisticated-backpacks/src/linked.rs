@@ -389,7 +389,10 @@ mod tests {
         let view = store.group_view(secondary, 2).unwrap();
         let ctx = Context {
             bag: secondary,
-            owner: Owner { entity: 1, uuid: [1; 16] },
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
             tier: 0,
             page: processing::CRAFT_FIRST_PAGE,
             menu: 1,
@@ -403,7 +406,11 @@ mod tests {
         };
         let ingredient = marker("minecraft:stone").unwrap();
         assert_eq!(ctx.carrier_tier(), 2);
-        assert!(accepts_item(ctx, processing::GRID_SLOTS[0] as u8, &ingredient));
+        assert!(accepts_item(
+            ctx,
+            processing::GRID_SLOTS[0] as u8,
+            &ingredient
+        ));
         let upgrade = marker("sophisticatedbackpacks:crafting_upgrade");
         store.recipe_bag_mut(ctx).unwrap().upgrades[0] = upgrade.clone();
         assert_eq!(store.bags[&primary].upgrades[0], upgrade);

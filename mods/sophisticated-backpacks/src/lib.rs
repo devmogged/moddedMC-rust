@@ -1627,9 +1627,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
         // shortcut: needs host smithing ingredient predicates for each input role.
-        return ctx.parent.is_none()
-            && slot < 3
-            && processing::safe_stack(stack);
+        return ctx.parent.is_none() && slot < 3 && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
         return slot == 0 && processing::safe_stack(stack);
@@ -2476,7 +2474,13 @@ fn open(
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.carrier_tier(), context.page, None, true))
+                    Ok((
+                        context.bag,
+                        context.carrier_tier(),
+                        context.page,
+                        None,
+                        true,
+                    ))
                 }
                 Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
@@ -2621,19 +2625,19 @@ fn open(
                         .ok_or("Anvil result is no longer available.")?;
                     let canonical = store.canonical(context.bag);
                     processing::execute_anvil(
-                        world,
-                        player,
-                        &mut store,
-                        canonical,
-                        index,
-                        &expected,
-                        &preview,
+                        world, player, &mut store, canonical, index, &expected, &preview,
                     )?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.carrier_tier(), context.page, None, false))
+                    Ok((
+                        context.bag,
+                        context.carrier_tier(),
+                        context.page,
+                        None,
+                        false,
+                    ))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -3238,7 +3242,9 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if link.is_none() && placed.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some()
+                } else if link.is_none()
+                    && placed.is_none()
+                    && raw.as_deref().and_then(tank::Tank::decode).is_some()
                 {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
                 } else if link.is_none()
@@ -4405,8 +4411,11 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
             settings
                 .no_sort
                 .extend((0..bag.items.len()).filter(|&i| mob_catcher::blocked(bag, i)));
+            let base = stack_effects::base_limit(&bag.upgrades);
             let Some(sorted) = settings.sort_count(&bag.items, &host.stacks, |raw| {
-                host.stacks.info(raw).map(|i| i.max_count)
+                let id = item_id(raw)?;
+                let native = host.stacks.info(raw)?.max_count;
+                Some(stack_effects::limit(&id, native, base))
             }) else {
                 event.player.action_bar(
                     "Cannot sort without changing reserved slots or exceeding capacity.",

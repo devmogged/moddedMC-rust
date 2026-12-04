@@ -67,11 +67,11 @@ impl Settings {
                 continue;
             };
             let count = u32::try_from(stack_count(raw)?).ok()?;
-            let limit = max(raw)?;
+            let template = filters::ghost(raw)?;
+            let limit = max(&template)?;
             if limit == 0 {
                 return None;
             }
-            let template = filters::ghost(raw)?;
             let id = item_id(&template)?;
             if let Some((_, total, old_limit)) = groups.iter_mut().find(|(s, _, _)| {
                 super::same_stack(&Some(s.clone()), &Some(template.clone()))
@@ -176,6 +176,28 @@ mod tests {
                 .sort_count(&[Some(oversized)], &Native, |_| Some(64))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn count_sort_uses_the_upgraded_capacity_of_a_single_item_template() {
+        let stone = super::super::marker("minecraft:stone").unwrap();
+        let mut fields = stack_fields(&stone).unwrap();
+        fields.insert("count".into(), Value::Int(100));
+        let large = fastnbt::to_bytes(&fields).unwrap();
+        let before = vec![Some(large.clone()), Some(large)];
+        let settings = Settings::default();
+        let after = settings
+            .sort_count(&before, &Native, |raw| {
+                assert_eq!(stack_count(raw), Some(1));
+                Some(super::super::stack_effects::limit(
+                    "minecraft:stone",
+                    64,
+                    128,
+                ))
+            })
+            .unwrap();
+        assert_eq!(stack_count(after[0].as_deref().unwrap()), Some(128));
+        assert_eq!(stack_count(after[1].as_deref().unwrap()), Some(72));
     }
 
     #[test]
