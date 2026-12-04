@@ -161,13 +161,13 @@ impl BasinVisual {
                     }
                     shown.stack = stack.clone();
                 }
-                if shown.id == 0 || (shown.pose != pose && !displays.update(world, shown.id, &pose))
+                if (shown.id == 0
+                    || (shown.pose != pose && !displays.update(world, shown.id, &pose)))
+                    && let Ok(bytes) = fastnbt::to_bytes(&stack.nbt())
                 {
-                    if let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) {
-                        shown.id = displays
-                            .spawn_item(world, &bytes, &pose)
-                            .unwrap_or_default();
-                    }
+                    shown.id = displays
+                        .spawn_item(world, &bytes, &pose)
+                        .unwrap_or_default();
                 }
                 shown.pose = pose;
             } else if let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) {
