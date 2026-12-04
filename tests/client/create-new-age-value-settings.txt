@@ -13,6 +13,8 @@ cmd setblock 0 149 0 create_new_age:street_light[light_level=0,mode=inert]
 cmd data merge block 0 149 0 {ScrollValue:7}
 client join
 client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 2.5
 client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":31.6}
 client-step 40 wait_ticks {"ticks":40}
 client look_at {"pos":[0.5,149.5625,0.78125]}

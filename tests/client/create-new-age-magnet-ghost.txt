@@ -9,21 +9,25 @@ cmd time set noon
 cmd weather clear
 cmd fill -6 99 -6 8 99 9 minecraft:smooth_stone
 cmd fill -6 100 -6 8 112 9 minecraft:air
-cmd setblock 0 100 4 create_new_age:generator_coil[axis=x]
-cmd setblock 0 102 5 minecraft:stone
+cmd setblock 0 100 4 create_new_age:generator_coil[axis=y]
+cmd setblock 2 100 3 minecraft:stone
 client join
 client wait_resource_pack
-client camera {"pos":[0.5,100,1.5],"yaw":0,"pitch":18}
+client wait_chunks
+# A vertical shaft puts the ring on the floor, visible beside the target.
+cmd tp TestClient 0.5 100 0.5
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 cmd item replace entity TestClient hotbar.0 with create_new_age:redstone_magnet 3
 cmd item replace entity TestClient hotbar.1 with minecraft:stick
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
 live 60000
 client wait_ticks {"ticks":25}
 client screenshot {"name":"magnet-ghost-first","hide_hud":true,"wait_chunks":false}
 freeze
-cmd execute if block 0 102 4 minecraft:air
+cmd execute if block 2 100 4 minecraft:air
 expect Test passed
 cmd clear TestClient create_new_age:redstone_magnet 0
 expect Found 3 matching
@@ -32,7 +36,7 @@ client use {"ticks":1}
 client wait_ticks {"ticks":20}
 client screenshot {"name":"magnet-ghost-next","hide_hud":true,"wait_chunks":false}
 freeze
-cmd execute if block 0 102 4 create_new_age:redstone_magnet if block 0 102 3 minecraft:air
+cmd execute if block 2 100 4 create_new_age:redstone_magnet if block 2 100 5 minecraft:air
 expect Test passed
 cmd clear TestClient create_new_age:redstone_magnet 0
 expect Found 2 matching
@@ -46,7 +50,7 @@ live 60000
 client wait_ticks {"ticks":20}
 client screenshot {"name":"magnet-ghost-offhand","hide_hud":true,"wait_chunks":false}
 freeze
-cmd execute if block 0 102 3 minecraft:air
+cmd execute if block 2 100 5 minecraft:air
 expect Test passed
 cmd clear TestClient create_new_age:layered_magnet 0
 expect Found 1 matching

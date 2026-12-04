@@ -1159,7 +1159,7 @@ fn tick_selected_wire(world: World<'_>) {
                     effects.play_sound(
                         world,
                         view.position,
-                        "minecraft:entity.leash_knot.break",
+                        "minecraft:item.lead.untied",
                         effects::SOUND_PLAYERS,
                         1.,
                         1.,
@@ -1183,9 +1183,9 @@ fn play(world: World<'_>, pos: Pos, bound: bool) {
                 f64::from(pos.z) + 0.5,
             ],
             if bound {
-                "minecraft:entity.leash_knot.place"
+                "minecraft:item.lead.tied"
             } else {
-                "minecraft:entity.leash_knot.break"
+                "minecraft:item.lead.untied"
             },
             effects::SOUND_PLAYERS,
             1.,
@@ -1309,7 +1309,7 @@ fn use_air(context: &mut UseItem<'_>) -> UseResult {
                 effects.play_sound(
                     context.world,
                     [pos.x, pos.y, pos.z],
-                    "minecraft:entity.leash_knot.break",
+                    "minecraft:item.lead.untied",
                     effects::SOUND_PLAYERS,
                     1.,
                     1.,
