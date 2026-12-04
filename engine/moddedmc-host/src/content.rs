@@ -1553,6 +1553,7 @@ pub struct ItemRegistration {
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
+    dispense: Option<abi::DispenseItemFn>,
 }
 
 struct ArrowRegistration {
@@ -1643,6 +1644,7 @@ struct Runtime {
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
+    dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
 }
 
 /// Callbacks one mod stages during registration.
@@ -3027,8 +3029,37 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
+        dispense: None,
     });
     code::OK
+}
+
+pub unsafe extern "C" fn register_dispense(
+    reg: Reg,
+    item: Str,
+    callback: abi::DispenseItemFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and ID are borrowed for this registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(definition) = staging
+        .content_items
+        .iter_mut()
+        .find(|definition| definition.id == item)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.dispense.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.dispense = Some(callback);
+    code::OK
+}
+
+pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
+    RUNTIME.get()?.dispenser_actions.get(&item).copied()
 }
 
 unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i32 {
@@ -4501,6 +4532,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.fluid_pair.take())
         .collect();
+    #[expect(
+        clippy::needless_collect,
+        reason = "items moves into split_items before registry ids resolve"
+    )]
+    let dispenser_actions: Vec<_> = items
+        .iter()
+        .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let fluids: Vec<_> = fluid_identities
         .iter()
@@ -4555,6 +4594,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_destroyed,
         redstone,
         item_owners: HashMap::new(),
+        dispenser_actions: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     for (owner, block) in blocks {
@@ -4616,6 +4656,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     runtime.item_owners = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
+        .collect();
+    runtime.dispenser_actions = dispenser_actions
+        .into_iter()
+        .filter_map(|(id, callback)| Some((Item::from_registry_key(&id)?.id, callback)))
         .collect();
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,

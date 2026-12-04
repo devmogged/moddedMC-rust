@@ -23,7 +23,7 @@ use pumpkin_data::{
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::{
-    math::{position::BlockPos, vector3::Vector3},
+    math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3},
     text::{TextComponent, color::RGBColor},
 };
 
@@ -66,6 +66,135 @@ fn item_entity<'a>(raw: EntityRef) -> Option<&'a ItemEntity> {
     // SAFETY: the entity is live for the callback.
     unsafe { entity(raw) }.and_then(EntityBase::get_item_entity)
 }
+
+unsafe extern "C" fn query_ground(
+    raw: WorldRef,
+    min: abi::Vec3,
+    max: abi::Vec3,
+    orbs: bool,
+    out: *mut i32,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(min), Some(max)) = (unsafe { world(raw) }, finite(min), finite(max))
+    else {
+        return 0;
+    };
+    if min.x > max.x || min.y > max.y || min.z > max.z {
+        return 0;
+    }
+    let mut count = 0;
+    for found in world.get_entities_at_box(&BoundingBox::new(min, max)) {
+        let base = found.get_entity();
+        if base.is_removed()
+            || if orbs {
+                !found
+                    .cast_any()
+                    .is::<pumpkin_core::entity::experience_orb::ExperienceOrbEntity>()
+            } else {
+                found.get_item_entity().is_none()
+            }
+        {
+            continue;
+        }
+        if count < capacity && !out.is_null() {
+            // SAFETY: count is below the capacity of the caller's array.
+            unsafe { out.add(count).write(base.entity_id) };
+        }
+        count += 1;
+    }
+    count
+}
+
+unsafe extern "C" fn pickup_delay(raw: EntityRef, out: *mut i32) -> bool {
+    let Some(item) = item_entity(raw).filter(|item| !item.get_entity().is_removed()) else {
+        return false;
+    };
+    // SAFETY: the caller supplies writable storage for this call.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = item.pickup_delay_ticks();
+    true
+}
+
+unsafe extern "C" fn take_items(
+    raw: EntityRef,
+    expected: Str,
+    count: u32,
+    allow_finite_delay: bool,
+) -> bool {
+    let Some(item) = item_entity(raw) else {
+        return false;
+    };
+    if count == 0
+        || expected.len == 0
+        || expected.ptr.is_null()
+        || expected.len > abi::MAX_STACK_BYTES
+    {
+        return false;
+    }
+    // SAFETY: the bytes are borrowed for this call.
+    let expected = unsafe { expected.bytes() };
+    let mut taken = false;
+    item.insert_into(|mut stack| {
+        let delay = item.pickup_delay_ticks();
+        if delay != i32::from(i16::MAX)
+            && (delay == 0 || allow_finite_delay)
+            && count <= u32::from(stack.item_count)
+            && stack
+                .to_nbt()
+                .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == expected)
+        {
+            stack.set_count(stack.item_count - count as u8);
+            taken = true;
+        }
+        stack
+    });
+    taken
+}
+
+static ITEM_VOID: Mutex<Vec<abi::GroundVoidFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_void.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_void = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_void(callback: Option<abi::GroundVoidFn>) {
+    if let Some(callback) = callback {
+        ITEM_VOID
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+        let _ = pumpkin_core::entity::item::install_item_void_hook(item_void);
+    }
+}
+
+fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
+    let callbacks = ITEM_VOID
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let entity: &dyn EntityBase = item;
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: the world and entity are borrowed for this synchronous callback.
+        unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
+    })
+}
+
+pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
+    size: size_of::<abi::GroundEntitiesV1>(),
+    query: query_ground,
+    pickup_delay,
+    take_items,
+    on_void: on_item_void,
+};
 
 pub unsafe extern "C" fn entity_stack(raw: EntityRef, out: Sink) -> bool {
     let Some(item) = item_entity(raw) else {
