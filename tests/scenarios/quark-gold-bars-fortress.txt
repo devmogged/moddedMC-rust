@@ -16,6 +16,14 @@ await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 
 # The native storage wrapper must be initialized in generated chunks, not only on player placement.
 await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1058 64 352 id
 await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1052 57 362 id
+# Joining the generated world must publish exactly one released display per bar.
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd execute in minecraft:the_nether run tp tester 1060.5 62 354.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item_display,x=1058.5,y=64,z=352.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/5"}}}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item_display,x=1052.5,y=57,z=362.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/10"}}}]
+bot quit
 # Live writes are not structure generation, including in the Nether.
 cmd forceload add 8 8
 await-cmd 60 ^Test passed$ && execute if loaded 8 120 8
@@ -31,5 +39,11 @@ cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
 await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 quark:gold_bars if block 1052 57 362 quark:gold_bars if block 1060 64 352 minecraft:nether_brick_fence
 await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1058 64 352 id
 await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1052 57 362 id
+botstart tester
+await 15 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1060.5 62 354.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item_display,x=1058.5,y=64,z=352.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/5"}}}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item_display,x=1052.5,y=57,z=362.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/10"}}}]
+bot quit
 reject (?i)panicked|failed to register|carrier slots exhausted|some content pack assets are missing
 stop

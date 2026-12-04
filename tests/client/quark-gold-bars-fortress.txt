@@ -23,6 +23,8 @@ client wait_position {"pos":[1060.5,62,354.5],"tolerance":0.2,"timeout_ms":60000
 client ping
 client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
 client wait_chunks
+# Host overlays are emitted on world ticks only while a player is in the world.
+tick 20
 client assert_model {"pos":[1060,68,352],"expected":"minecraft:block/nether_bricks"}
 # Native panes use a carrier and a released multipart item-display model.
 client assert_model {"pos":[1058,64,352],"expected":"quark:moddedmc/bars/gold_bars/5"}
@@ -30,6 +32,7 @@ client screenshot {"name":"natural-south-gold-bars","yaw":0,"pitch":12,"hide_hud
 cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
 client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
 client wait_chunks
+tick 20
 client assert_model {"pos":[1052,56,364]}
 client assert_result {"pointer":"/block","equals":"minecraft:nether_brick_stairs"}
 client assert_model {"pos":[1052,57,362],"expected":"quark:moddedmc/bars/gold_bars/10"}
@@ -41,6 +44,7 @@ client wait_resource_pack
 cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
 client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
 client wait_chunks
+tick 20
 client assert_model {"pos":[1052,57,362],"expected":"quark:moddedmc/bars/gold_bars/10"}
 client screenshot {"name":"natural-west-gold-bars-restart","yaw":90,"pitch":12,"hide_hud":true}
 client assert_no_render_errors
