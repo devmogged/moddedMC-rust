@@ -53,6 +53,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_spawn_equipment,
     roll_spawn_equipment,
     on_vanilla_spawn,
+    living_use_details,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -627,9 +628,52 @@ unsafe extern "C" fn living_use_state(raw: abi::EntityRef) -> i32 {
     else {
         return -1;
     };
+    use_state(living)
+}
+
+fn use_state(living: &LivingEntity) -> i32 {
     active_hand(living).map_or(0, |hand| {
         (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
     })
+}
+
+unsafe extern "C" fn living_use_details(
+    raw: abi::EntityRef,
+    out: *mut abi::LivingUseDetails,
+) -> bool {
+    // SAFETY: the entity and writable output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { (crate::content::entity(raw), out.as_mut()) }) else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let left_dominant = base.get_player().map_or_else(
+        || {
+            base.get_mob()
+                .is_some_and(|mob| mob.get_mob_entity().is_left_handed())
+        },
+        |player| player.config.load().main_hand == Hand::Left,
+    );
+    let state = use_state(living);
+    let (elapsed, remaining) = if state == 0 {
+        (0, 0)
+    } else {
+        let remaining = living
+            .item_use_time
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let duration = living
+            .item_use_duration
+            .load(std::sync::atomic::Ordering::Relaxed);
+        (duration.saturating_sub(remaining).max(0), remaining.max(0))
+    };
+    *out = abi::LivingUseDetails {
+        state,
+        elapsed,
+        remaining,
+        left_dominant,
+    };
+    true
 }
 
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.

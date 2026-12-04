@@ -3,7 +3,7 @@ use std::{
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
-use fastnbt::{ByteArray, Value};
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
@@ -205,37 +205,8 @@ fn rifle_state(saved: &Value) -> Option<ReloadState> {
     }
 }
 
-fn with_loaded(mut saved: Value, loaded: bool) -> Option<Vec<u8>> {
-    let Value::Compound(stack) = &mut saved else {
-        return None;
-    };
-    let Value::Compound(components) = stack
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    let Value::Compound(data) = components
-        .entry("minecraft:custom_data".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    if loaded {
-        data.insert(
-            "moddedmc:data".into(),
-            Value::ByteArray(ByteArray::new(vec![LOADED.cast_signed()])),
-        );
-    } else {
-        data.remove("moddedmc:data");
-        if data.is_empty() {
-            components.remove("minecraft:custom_data");
-        }
-        if components.is_empty() {
-            stack.remove("components");
-        }
-    }
-    fastnbt::to_bytes(&saved).ok()
+fn with_loaded(saved: Value, loaded: bool) -> Option<Vec<u8>> {
+    crate::with_reload_data(saved, if loaded { &[LOADED] } else { &[] })
 }
 
 fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {

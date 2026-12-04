@@ -8094,6 +8094,7 @@ pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 
 pub enum ItemUseCallback {
     Legacy(abi::ItemUseFn),
     Stages(abi::ItemUseStagesFn),
+    Control(abi::ItemUseControlFn),
 }
 
 pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
@@ -8112,6 +8113,11 @@ pub unsafe extern "C" fn on_item_use(reg: Reg, callback: abi::ItemUseFn) -> i32 
 pub unsafe extern "C" fn on_item_use_stages(reg: Reg, callback: abi::ItemUseStagesFn) -> i32 {
     // SAFETY: the registrar is live for this call.
     unsafe { register_item_use(reg, ItemUseCallback::Stages(callback)) }
+}
+
+pub unsafe extern "C" fn on_item_use_control(reg: Reg, callback: abi::ItemUseControlFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Control(callback)) }
 }
 
 unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {

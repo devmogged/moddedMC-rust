@@ -877,6 +877,56 @@ impl Transactions {
             })
     }
 
+    /// Require atomic inventory edits during a staged item-use callback.
+    pub fn require_item_use(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::PlayerItemTransactionV1,
+                compare_item_use
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::PLAYER_ITEM_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Compare live slots and the pending item-use hand copies together. At least
+    /// one edit must replace a borrowed hand. Success mirrors the final hands.
+    pub fn compare_item_use(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slots: &[SlotEdit<'_>],
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::PlayerItemTransactionV1,
+            compare_item_use
+        )) else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 37 {
+            return false;
+        }
+        let edits: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: upto checked the function pointer, and the handles and edits are borrowed.
+        unsafe {
+            ((&raw const (*table).compare_item_use).read())(
+                world.raw(),
+                player.raw(),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+
     /// Require the appended durable plain-slot archive transaction.
     pub fn require_archive_compare(self) -> Result<(), InterfaceUnavailable> {
         self.0

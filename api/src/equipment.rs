@@ -367,6 +367,27 @@ impl Equipment {
         })
     }
 
+    /// Require use timers and dominant arm observations.
+    pub fn require_living_use_details(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_use_details",
+                version: 1,
+            })
+    }
+
+    pub fn living_use_details(self, entity: Entity<'_>) -> Option<abi::LivingUseDetails> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))?;
+        let mut details = abi::LivingUseDetails::default();
+        // SAFETY: the field is size checked, and the output and entity live for the call.
+        unsafe { ((&raw const (*api).living_use_details).read())(entity.raw(), &mut details) }
+            .then_some(details)
+    }
+
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))

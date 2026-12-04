@@ -13,18 +13,20 @@ pub mod mob_guns;
 mod projectiles;
 pub mod reload;
 
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
-use fastnbt::Value;
+use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     container_loot::{self, ContainerLoot},
     enchantments::{self, Enchantments},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
     },
     items::{self, Item, ItemDefaults, Items},
     lifecycle::{self, Lifecycle},
+    player_transactions::{self, SlotEdit},
 };
 
 static ITEMS: OnceLock<Items> = OnceLock::new();
@@ -122,6 +124,10 @@ impl Mod for MusketMod {
         interaction.require_extension(InteractionExtension::ItemUseStages)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
+        player_transactions::require()?.require_item_use()?;
         projectiles::start()?;
         mob_guns::runtime::start()?;
         let loot = container_loot::require()?;
@@ -291,7 +297,15 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         reload::enchantment_level(nbt, "minecraft:quick_charge")
     });
     let free = ctx.creative || infinity;
-    let ammo = free || (other_id.as_deref() == Some(CARTRIDGE) && ctx.other_hand.count() > 0);
+    let cartridge = if free
+        || (ctx.phase != ItemUseStagePhase::Start
+            && matches!(state, ReloadState::Loading(progress) if progress.ammo_committed))
+    {
+        None
+    } else {
+        find_cartridge(player)
+    };
+    let ammo = free || cartridge.is_some();
     let timing = reload::Timing::for_quick_charge(quick_charge);
     match ctx.phase {
         ItemUseStagePhase::Start => {
@@ -317,7 +331,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 return ItemUseResult::Handled;
             };
             let Some(progress) = progress.begin(timing, ammo) else {
-                ctx.action_bar("Place a paper cartridge in your offhand to reload.");
+                ctx.action_bar("Carry a paper cartridge to reload.");
                 return ItemUseResult::Handled;
             };
             ItemUseResult::Start(progress.remaining_ticks(timing))
@@ -328,7 +342,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 return ItemUseResult::Handled;
             };
             let Some(progress) = progress.begin(timing, ammo) else {
-                ctx.action_bar("Reload cancelled: the cartridge is no longer in your offhand.");
+                ctx.action_bar("Reload cancelled: no cartridge is available.");
                 return ItemUseResult::Handled;
             };
             let reload::Change::Update(next, debit) = progress.release(timing, elapsed) else {
@@ -342,19 +356,115 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             }
             let capsule = next.encode();
             let bytes = if next.ready { &[LOADED][..] } else { &capsule };
-            if !ctx.stack.set_data(bytes) {
-                ctx.action_bar("Reload failed; the firearm state could not be saved.");
+            let saved = if debit && !free {
+                cartridge.is_some_and(|cartridge| commit_cartridge(ctx, player, bytes, cartridge))
             } else {
-                if debit && !free {
-                    ctx.other_hand.shrink(1);
-                }
-                if next.ready {
-                    projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
-                    ctx.action_bar("Loaded");
-                }
+                ctx.stack.set_data(bytes)
+            };
+            if !saved {
+                ctx.action_bar("Reload failed; the firearm state could not be saved.");
+            } else if next.ready {
+                projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
+                ctx.action_bar("Loaded");
             }
             ItemUseResult::Handled
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn cartridge_priority_and_exact_debit() {
+    let slots: Vec<_> = cartridge_slots(8).collect();
+    assert_eq!(&slots[..4], &[40, 8, 0, 1]);
+    assert_eq!(slots.iter().filter(|&&slot| slot == 8).count(), 1);
+    let stack = HashMap::from([
+        ("id".to_owned(), Value::String(CARTRIDGE.to_owned())),
+        ("count".to_owned(), Value::Int(2)),
+        (
+            "components".to_owned(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".to_owned(),
+                Value::Compound(HashMap::from([("marker".to_owned(), Value::Int(17))])),
+            )])),
+        ),
+    ]);
+    let after = debit_cartridge(&fastnbt::to_bytes(&stack).unwrap()).unwrap();
+    let after_stack: HashMap<String, Value> = fastnbt::from_bytes(&after).unwrap();
+    assert_eq!(after_stack.get("count"), Some(&Value::Int(1)));
+    assert_eq!(after_stack.get("components"), stack.get("components"));
+    assert_eq!(debit_cartridge(&after), Some(Vec::new()));
+}
+
+fn cartridge_slots(selected: u32) -> impl Iterator<Item = u32> {
+    [40, selected]
+        .into_iter()
+        .chain((0..36).filter(move |slot| *slot != selected))
+}
+
+fn find_cartridge(player: Entity<'_>) -> Option<(u32, Vec<u8>)> {
+    cartridge_slots(player.player_selected_slot()?).find_map(|slot| {
+        (player.player_inventory_item(slot)?.as_str() == CARTRIDGE)
+            .then(|| player.player_inventory_stack(slot))
+            .flatten()
+            .map(|stack| (slot, stack))
+    })
+}
+
+fn commit_cartridge(
+    ctx: &ItemUse<'_, ItemUseStagePhase>,
+    player: Entity<'_>,
+    data: &[u8],
+    (ammo_slot, ammo): (u32, Vec<u8>),
+) -> bool {
+    let slot = if ctx.main_hand {
+        player.player_selected_slot()
+    } else {
+        Some(40)
+    };
+    let (Some(slot), Some(before), Ok(tx)) =
+        (slot, ctx.stack.read(), player_transactions::require())
+    else {
+        return false;
+    };
+    let (Some(gun), Some(after)) = (
+        fastnbt::from_bytes(&before)
+            .ok()
+            .and_then(|saved| with_reload_data(saved, data)),
+        debit_cartridge(&ammo),
+    ) else {
+        return false;
+    };
+    tx.compare_item_use(
+        ctx.world,
+        player,
+        &[
+            SlotEdit {
+                slot,
+                expected: &before,
+                replacement: &gun,
+            },
+            SlotEdit {
+                slot: ammo_slot,
+                expected: &ammo,
+                replacement: &after,
+            },
+        ],
+    )
+}
+
+fn debit_cartridge(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut stack: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    if !matches!(stack.get("id"), Some(Value::String(id)) if id == CARTRIDGE) {
+        return None;
+    }
+    match stack.get_mut("count") {
+        Some(Value::Int(1)) | None => Some(Vec::new()),
+        Some(Value::Int(count)) if *count > 1 => {
+            *count -= 1;
+            fastnbt::to_bytes(&stack).ok()
+        }
+        _ => None,
     }
 }
 
@@ -381,6 +491,41 @@ fn hand_use_rejection(
 fn gun(id: &str) -> Option<&'static (&'static str, &'static str, u16, u16, bool)> {
     let path = id.strip_prefix("musketmod:")?;
     GUNS.iter().find(|entry| entry.0 == path)
+}
+
+fn with_reload_data(mut saved: Value, bytes: &[u8]) -> Option<Vec<u8>> {
+    let Value::Compound(stack) = &mut saved else {
+        return None;
+    };
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    if bytes.is_empty() {
+        data.remove("moddedmc:data");
+        if data.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
+        if components.is_empty() {
+            stack.remove("components");
+        }
+    } else {
+        data.insert(
+            "moddedmc:data".into(),
+            Value::ByteArray(ByteArray::new(
+                bytes.iter().map(|byte| byte.cast_signed()).collect(),
+            )),
+        );
+    }
+    fastnbt::to_bytes(&saved).ok()
 }
 
 fn stack_id(value: &Value) -> Option<String> {

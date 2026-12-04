@@ -86,6 +86,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_pre_use_ray,
     on_global_block_permission,
     on_explosion_blocks,
+    on_item_use_control: crate::content::on_item_use_control,
 };
 
 fn timed_use_matches(
@@ -100,14 +101,17 @@ fn timed_use_matches(
         && held.are_items_and_components_equal(expected)
 }
 
-fn elapsed_use_ticks(duration: i32, remaining: i32, tick: bool) -> u16 {
-    u16::try_from(
-        duration
-            .saturating_sub(remaining)
-            .saturating_add(i32::from(tick))
-            .clamp(0, i32::from(u16::MAX)),
-    )
-    .unwrap_or_default()
+fn elapsed_use_ticks(duration: i32, remaining: i32, tick: bool) -> u32 {
+    duration
+        .saturating_sub(remaining)
+        .saturating_add(i32::from(tick))
+        .max(0) as u32
+}
+
+fn use_start_duration(callback: ItemUseCallback, result: i32) -> Option<i32> {
+    (result > 0
+        && (matches!(callback, ItemUseCallback::Control(_)) || result <= i32::from(u16::MAX)))
+    .then_some(result)
 }
 
 #[cfg(test)]
@@ -129,6 +133,7 @@ fn timed_use_stages_track_elapsed_and_reject_replaced_hands() {
     assert_eq!(elapsed_use_ticks(20, 20, true), 1);
     assert_eq!(elapsed_use_ticks(20, 12, false), 8);
     assert_eq!(elapsed_use_ticks(20, 1, true), 20);
+    assert_eq!(elapsed_use_ticks(i32::MAX, 1, true), i32::MAX as u32);
 }
 
 #[derive(Default)]
@@ -1310,6 +1315,14 @@ impl ItemBehaviour for ItemUse {
                             held.cast(),
                             other.cast(),
                             &raw const context,
+                            elapsed.min(u32::from(u16::MAX)) as u16,
+                        ),
+                        ItemUseCallback::Control(callback) => callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&entity).cast(),
+                            held.cast(),
+                            other.cast(),
+                            &raw const context,
                             elapsed,
                         ),
                     }
@@ -1317,7 +1330,7 @@ impl ItemBehaviour for ItemUse {
             },
         );
         if result == 0 && !committed {
-            return committed;
+            return false;
         }
         if !committed
             && (!other.are_items_and_components_equal(&other_before)
@@ -1332,19 +1345,19 @@ impl ItemBehaviour for ItemUse {
             inventory.set_stack_in_hand(hand, held.clone());
         }
         if start
-            && let Ok(ticks) = u16::try_from(result)
-            && ticks != 0
+            && let Some(ticks) = use_start_duration(callback, result)
             && !held.is_empty()
         {
-            player
-                .living_entity
-                .set_active_hand(hand, held, i32::from(ticks));
+            player.living_entity.set_active_hand(hand, held, ticks);
             if hand == Hand::Right {
                 living.content_use_slot.store(selected_slot, ordering);
             }
         } else if tick {
             let current = inventory.get_stack_in_hand(hand);
-            if current.is_empty() || current.item.id != expected.item.id {
+            if (matches!(callback, ItemUseCallback::Control(_)) && result == abi::ITEM_USE_STOP)
+                || current.is_empty()
+                || current.item.id != expected.item.id
+            {
                 living.clear_active_hand();
             } else {
                 *living

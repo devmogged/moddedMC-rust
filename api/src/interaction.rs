@@ -373,6 +373,7 @@ pub enum InteractionExtension {
     PreUseRay,
     GlobalBlockPermission,
     ExplosionBlocks,
+    ItemUseControl,
 }
 
 /// Global player block permission, including creative operator status.
@@ -1297,6 +1298,29 @@ pub enum ItemUseResult {
     Start(u16),
 }
 
+/// The result of a full staged-use callback.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ItemUseControl {
+    Pass,
+    Handled,
+    /// Start the original hand with a duration in ticks.
+    Start(std::num::NonZeroU32),
+    /// Commit staged stack edits and end the current use without release.
+    Stop,
+}
+
+impl From<ItemUseResult> for ItemUseControl {
+    fn from(result: ItemUseResult) -> Self {
+        match result {
+            ItemUseResult::Pass => Self::Pass,
+            ItemUseResult::Handled => Self::Handled,
+            ItemUseResult::Start(ticks) => {
+                std::num::NonZeroU32::new(u32::from(ticks)).map_or(Self::Pass, Self::Start)
+            }
+        }
+    }
+}
+
 pub struct ItemUse<'a, P = ItemUsePhase> {
     pub world: World<'a>,
     pub player: Option<Entity<'a>>,
@@ -1388,13 +1412,45 @@ unsafe extern "C" fn item_use_stages(
             stack,
             other_hand,
             context,
-            |phase| match phase {
-                abi::ITEM_USE_START => Some(ItemUseStagePhase::Start),
-                abi::ITEM_USE_TICK => Some(ItemUseStagePhase::Tick),
-                abi::ITEM_USE_FINISH => Some(ItemUseStagePhase::Finish),
-                abi::ITEM_USE_RELEASE => Some(ItemUseStagePhase::Release),
-                _ => None,
-            },
+            staged_use_phase,
+            |item| callback(item, elapsed_ticks).into(),
+        )
+    }
+}
+
+fn staged_use_phase(phase: u8) -> Option<ItemUseStagePhase> {
+    match phase {
+        abi::ITEM_USE_START => Some(ItemUseStagePhase::Start),
+        abi::ITEM_USE_TICK => Some(ItemUseStagePhase::Tick),
+        abi::ITEM_USE_FINISH => Some(ItemUseStagePhase::Finish),
+        abi::ITEM_USE_RELEASE => Some(ItemUseStagePhase::Release),
+        _ => None,
+    }
+}
+
+type ItemUseControlCallback = fn(&mut ItemUse<'_, ItemUseStagePhase>, u32) -> ItemUseControl;
+static ITEM_USE_CONTROL: OnceLock<ItemUseControlCallback> = OnceLock::new();
+
+unsafe extern "C" fn item_use_control(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    elapsed_ticks: u32,
+) -> i32 {
+    let Some(callback) = ITEM_USE_CONTROL.get().copied() else {
+        return 0;
+    };
+    // SAFETY: the host supplies live handles for this synchronous callback.
+    unsafe {
+        dispatch_item_use_phase(
+            world,
+            player,
+            stack,
+            other_hand,
+            context,
+            staged_use_phase,
             |item| callback(item, elapsed_ticks),
         )
     }
@@ -1439,7 +1495,7 @@ pub unsafe fn dispatch_item_use(
                 abi::ITEM_USE_RELEASE => Some(ItemUsePhase::Release),
                 _ => None,
             },
-            callback,
+            |item| callback(item).into(),
         )
     }
 }
@@ -1451,7 +1507,7 @@ unsafe fn dispatch_item_use_phase<P>(
     other_hand: abi::StackRef,
     context: *const abi::ItemUseContext,
     phase: impl FnOnce(u8) -> Option<P>,
-    callback: impl FnOnce(&mut ItemUse<'_, P>) -> ItemUseResult,
+    callback: impl FnOnce(&mut ItemUse<'_, P>) -> ItemUseControl,
 ) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
@@ -1485,9 +1541,10 @@ unsafe fn dispatch_item_use_phase<P>(
             api,
         });
         match result {
-            ItemUseResult::Pass => 0,
-            ItemUseResult::Handled => -1,
-            ItemUseResult::Start(ticks) => i32::from(ticks),
+            ItemUseControl::Pass => 0,
+            ItemUseControl::Handled => -1,
+            ItemUseControl::Start(ticks) => i32::try_from(ticks.get()).unwrap_or(i32::MAX),
+            ItemUseControl::Stop => abi::ITEM_USE_STOP,
         }
     })
 }
@@ -1657,6 +1714,10 @@ impl Interaction {
             InteractionExtension::GlobalBlockPermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_global_block_permission),
                 "moddedmc:interaction.global_block_permission",
+            ),
+            InteractionExtension::ItemUseControl => (
+                std::mem::offset_of!(abi::InteractionV1, on_item_use_control),
+                "moddedmc:interaction.item_use_control",
             ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
@@ -1898,6 +1959,23 @@ impl Interaction {
         // SAFETY: the table size was checked and the registrar is live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_item_use_stages).read())(reg.reg, item_use_stages)
+        })
+    }
+
+    /// Register for staged use with full elapsed ticks and explicit cancellation.
+    pub fn on_item_use_control(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemUseControlCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ItemUseControl)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ITEM_USE_CONTROL
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the registrar is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_item_use_control).read())(reg.reg, item_use_control)
         })
     }
 
