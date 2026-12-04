@@ -405,11 +405,16 @@ fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: us
 /// The unredirected strike destroys the machine without its block-item loot.
 /// Drop its original inventory, never the proposed (unpaid) processing output.
 fn abort_without_rod(world: World<'_>, pos: Pos, old: &EntitySnapshot, machine: Machine) -> bool {
+    static MISSING_BURNER: std::sync::Once = std::sync::Once::new();
+    static REJECTED_DROP: std::sync::Once = std::sync::Once::new();
     let Some(destination) = CONTENT
         .get()
         .and_then(|c| c.state("create:lit_blaze_burner[flame_type=regular]"))
     else {
         // The exact itemless block is a separate Create dependency (#1255).
+        MISSING_BURNER.call_once(|| {
+            moddedmc_api::warn("CEI unredirected strike: lit burner is not registered")
+        });
         return false;
     };
     let Ok(data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
@@ -429,7 +434,7 @@ fn abort_without_rod(world: World<'_>, pos: Pos, old: &EntitySnapshot, machine: 
         return false;
     };
     let stacks: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
-    DROPS.get().is_some_and(|drops| {
+    let committed = DROPS.get().is_some_and(|drops| {
         drops.break_drops(
             world,
             CellEdit {
@@ -442,7 +447,13 @@ fn abort_without_rod(world: World<'_>, pos: Pos, old: &EntitySnapshot, machine: 
             },
             &stacks,
         )
-    })
+    });
+    if !committed {
+        REJECTED_DROP.call_once(|| {
+            moddedmc_api::warn("CEI unredirected strike: durable block-output transaction rejected")
+        });
+    }
+    committed
 }
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((machine, _, current)) = kind(ctx.state) else {
