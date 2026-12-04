@@ -19,10 +19,22 @@ const CLICK: &str = "alexsmobs:cachalot_whale_click";
 #[derive(Serialize, Deserialize)]
 struct Echo {
     cachalot_echo_owner: [u8; 16],
-    target: Option<i32>,
+    #[serde(default)]
+    player_launched: bool,
+    #[serde(default)]
+    left_owner: bool,
     returning: bool,
     age: u8,
     motion: [f64; 3],
+}
+
+impl Echo {
+    fn reload(&mut self) {
+        // Only Owner, LeftOwner and Green are saved in Java; motion is base entity data.
+        self.player_launched = false;
+        self.returning = false;
+        self.age = 0;
+    }
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -33,20 +45,15 @@ fn spawn(world: World<'_>, at: [f64; 3], echo: &Echo) -> bool {
     serde_json::to_vec(echo).is_ok_and(|data| super::gust::spawn_actor(world, at, 2., &data))
 }
 
-pub(super) fn whale_echo(
-    world: World<'_>,
-    owner: Entity<'_>,
-    target: i32,
-    from: [f64; 3],
-    at: [f64; 3],
-) {
+pub(super) fn whale_echo(world: World<'_>, owner: Entity<'_>, from: [f64; 3], at: [f64; 3]) {
     if let Some(uuid) = mobs::require().ok().and_then(|m| m.uuid(owner)) {
         spawn(
             world,
             from,
             &Echo {
                 cachalot_echo_owner: uuid,
-                target: Some(target),
+                player_launched: false,
+                left_owner: false,
                 returning: false,
                 age: 0,
                 motion: whale::direction(from, at),
@@ -63,78 +70,63 @@ fn tick(world: World<'_>, actor: Entity<'_>, echo: &mut Echo) -> bool {
         return false;
     }
     let next = add(at, echo.motion);
-    if let Some(target) = echo.target {
+    if !echo.player_launched {
         let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
             return false;
         };
-        let Some(owner) = m.by_uuid(world, &echo.cachalot_echo_owner) else {
-            return false;
-        };
-        let Some(mouth) = es.with_entity(world, owner, whale::mouth).flatten() else {
-            return false;
-        };
-        if echo.returning && whale::distance(at, mouth) < 9. {
-            es.with_entity(world, owner, |e| whale::receive_echo(e, target));
-            return false;
-        }
-        if !whale::water(world, whale::pos(at)) {
-            return false;
-        }
-        let Some((block, _)) = world.raycast(at, next, Some(actor.id())) else {
-            return false;
-        };
-        let cutoff = block.map_or(1., |p| {
-            let base = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
-            world
-                .collision_shape(p)
-                .into_iter()
-                .flatten()
-                .filter_map(|b| {
-                    super::gust::entry(at, echo.motion, add(base, b.min), add(base, b.max))
-                })
-                .min_by(f64::total_cmp)
-                .unwrap_or(1.)
-        });
-        let min = std::array::from_fn(|i| at[i].min(next[i]) - 2.);
-        let max = std::array::from_fn(|i| at[i].max(next[i]) + 2.);
-        let hit = es
-            .entities_matching(world, min, max, actor.id(), 0)
-            .into_iter()
-            .filter_map(|id| {
-                es.with_entity(world, id, |e| {
-                    if (!echo.returning && id == owner)
-                        || (echo.returning && m.kind(e) != Some(whale::KIND))
-                        || e.flags() & entities::ENTITY_ALIVE == 0
-                        || m.game_mode(e) == Some(3)
-                        || e.is_attackable() != Some(true)
-                    {
-                        return None;
-                    }
-                    let b = e.body()?;
-                    let t = super::gust::entry(
-                        at,
-                        echo.motion,
-                        b.min.map(|v| v - 0.3),
-                        b.max.map(|v| v + 0.3),
-                    )?;
-                    (t <= cutoff).then_some(t)
-                })
-                .flatten()
+        let owner = m.by_uuid(world, &echo.cachalot_echo_owner);
+        let head = owner.and_then(|id| {
+            es.with_entity(world, id, |e| {
+                if m.kind(e) != Some(whale::KIND) {
+                    return None;
+                }
+                let width = if m.age(e).is_some_and(|age| age < 0) {
+                    1.5
+                } else {
+                    3.
+                };
+                Some((whale::mouth(e)?, width))
             })
-            .min_by(f64::total_cmp);
-        if let Some(t) = hit {
-            if echo.returning {
-                es.with_entity(world, owner, |e| whale::receive_echo(e, target));
-                return false;
-            }
-            let impact = add(at, echo.motion.map(|v| v * t));
-            echo.returning = true;
-            echo.age = 0;
-            echo.motion = whale::direction(impact, mouth);
-            actor.set_position(impact);
-            return true;
+            .flatten()
+        });
+        let returning = echo.returning;
+        // Returning echoes can hit a whale even before clearing its vehicle.
+        let mut cleared = echo.left_owner || returning;
+        let Some((hit, block)) = super::hemolymph::impact_filtered(
+            world,
+            actor,
+            at,
+            echo.motion,
+            &mut cleared,
+            owner,
+            Some(2.),
+            |e| !returning || m.kind(e) == Some(whale::KIND),
+        ) else {
+            return false;
+        };
+        if !returning {
+            echo.left_owner = cleared;
         }
-        if block.is_some() {
+        if returning
+            && let Some((mouth, width)) = head
+            && (hit.is_some() || whale::distance(at, mouth) < width * width)
+        {
+            if let Some(owner) = owner {
+                es.with_entity(world, owner, whale::receive_echo);
+            }
+            return false;
+        }
+        if !returning && hit.is_some_and(|id| Some(id) != owner) {
+            echo.returning = true;
+            if let Some((mouth, _)) = head {
+                // Java spawns the return shot at the outgoing actor's current position.
+                echo.age = 0;
+                echo.left_owner = false;
+                echo.motion = whale::direction(at, mouth);
+                return true;
+            }
+        }
+        if block || !whale::water(world, whale::pos(at)) {
             return false;
         }
     }
@@ -153,18 +145,21 @@ fn tick(world: World<'_>, actor: Entity<'_>, echo: &mut Echo) -> bool {
 }
 
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
-    if event.phase != Phase::Tick {
-        return false;
-    }
     let Ok(mut echo) = serde_json::from_slice::<Echo>(data) else {
         return false;
     };
-    if tick(event.world, event.actor.entity, &mut echo) {
-        if let Ok(data) = serde_json::to_vec(&echo) {
-            event.actor.set_data(&data);
+    if event.phase == Phase::Loaded {
+        echo.reload();
+    } else if event.phase == Phase::Tick {
+        if !tick(event.world, event.actor.entity, &mut echo) {
+            event.actor.entity.discard();
+            return false;
         }
     } else {
-        event.actor.entity.discard();
+        return false;
+    }
+    if let Ok(data) = serde_json::to_vec(&echo) {
+        event.actor.set_data(&data);
     }
     false
 }
@@ -270,7 +265,8 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
             from,
             &Echo {
                 cachalot_echo_owner: owner,
-                target: None,
+                player_launched: true,
+                left_owner: false,
                 returning: false,
                 age: 15,
                 motion,
@@ -362,24 +358,23 @@ mod tests {
         assert_eq!(components.len(), 1);
     }
     #[test]
-    fn actor_payload_distinguishes_player_and_whale_echoes() {
+    fn echo_reload_preserves_owner_clearance_and_motion_but_resets_transient_flags() {
         let mut echo = Echo {
             cachalot_echo_owner: [1; 16],
-            target: Some(9),
+            player_launched: true,
+            left_owner: true,
             returning: true,
-            age: 0,
+            age: 15,
             motion: [1., 0., 0.],
         };
-        let data = serde_json::to_vec(&echo).unwrap();
-        assert_eq!(
-            serde_json::from_slice::<Echo>(&data).unwrap().target,
-            Some(9)
-        );
-        echo.target = None;
-        echo.age = 15;
-        let data = serde_json::to_vec(&echo).unwrap();
-        let restored = serde_json::from_slice::<Echo>(&data).unwrap();
-        assert_eq!(restored.target, None);
-        assert_eq!(restored.age, 15);
+        echo.reload();
+        assert!(!echo.player_launched && !echo.returning);
+        assert!(echo.left_owner);
+        assert_eq!(echo.age, 0);
+        assert_eq!(echo.cachalot_echo_owner, [1; 16]);
+        assert!((echo.motion[0] - 1.).abs() < f64::EPSILON);
+        let old = br#"{"cachalot_echo_owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"target":9,"returning":true,"age":15,"motion":[1,0,0]}"#;
+        let restored = serde_json::from_slice::<Echo>(old).unwrap();
+        assert!(!restored.left_owner);
     }
 }

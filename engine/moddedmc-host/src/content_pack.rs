@@ -1110,6 +1110,7 @@ impl Pack {
             self.sound_volume_catalog(namespace);
             self.model_merges(namespace)?;
             self.display_parts(namespace)?;
+            self.fluid_sprites(namespace);
             self.screen_layouts(namespace)?;
             self.armor_assets(namespace)?;
             self.custom_particle_assets(namespace)?;
@@ -1486,6 +1487,23 @@ impl Pack {
                 && let Ok(bytes) = serde_json::to_vec(&selected)
             {
                 self.files.insert(path, bytes);
+            }
+        }
+    }
+
+    /// Virtual fluids need animated atlas sprites even when they have no world block.
+    fn fluid_sprites(&mut self, namespace: &str) {
+        let path = format!("assets/{namespace}/moddedmc/fluid_sprites.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return;
+        };
+        let Ok(sprites) = serde_json::from_slice::<Vec<String>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid fluid sprite catalog {path}");
+            return;
+        };
+        for sprite in sprites {
+            if valid_model(&sprite) && sprite.starts_with(&format!("{namespace}:")) {
+                self.fluid_texture(&sprite);
             }
         }
     }

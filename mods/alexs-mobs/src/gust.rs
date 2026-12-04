@@ -213,6 +213,12 @@ fn event(event: Event<'_>) -> bool {
             if v.get("ice_shard_owner").is_some() {
                 return super::ice_shard::event(event, &data);
             }
+            if v.get("sand_shot_owner").is_some() {
+                return super::guster::shot_event(event, &data);
+            }
+            if v.get("tossed_item_owner").is_some() {
+                return super::pack3_capuchin_combat::shot_event(event, &data);
+            }
             if v.get("mud_ball_owner").is_some() {
                 return super::mud_ball::event(event, &data);
             }

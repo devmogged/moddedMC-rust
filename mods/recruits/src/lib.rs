@@ -16,6 +16,7 @@ mod claims;
 mod config;
 pub mod factions;
 pub mod model;
+mod patrols;
 mod ranged;
 pub mod shield;
 pub mod units;
@@ -96,6 +97,7 @@ impl Mod for Recruits {
             EntitiesExtension::Movement,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
+            EntitiesExtension::Players,
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::DamageAccepted,
@@ -113,6 +115,8 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::Surface)?;
+        content.require_extension(WorldExtension::FluidId)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
@@ -219,7 +223,10 @@ impl Mod for Recruits {
         }
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
-        content.on_tick(reg, ranged::tick)?;
+        content.on_tick(reg, |world, time, events| {
+            ranged::tick(world, time, events);
+            patrols::tick(world, time, events);
+        })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
         claim_commands::register(reg, *commands)?;

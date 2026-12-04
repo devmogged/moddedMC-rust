@@ -264,7 +264,26 @@ Do not report any tests run until their actual output is inspected.
   (AbstractRecruitEntity.java:388,1305–1344).
   Ordinary new recruits also start at 50 hunger, preserving saved hunger
   through hiring and reload (upstream d9df864d, AbstractRecruitEntity.java:
-  387,1103–1105,1305–1313). Special patrol spawn overrides are not emulated.
+  387,1103–1105,1305–1313). Natural patrols override initial hunger, morale,
+  price, XP, level, equipment and arrow reserves as in RecruitsPatrolSpawn.
+
+- `patrols.rs` implements the per-dimension recruit spawn timer, chance and
+  vanilla patrol gamerule, loaded surface sampling and clearance checks,
+  weighted group sizes and commander-led routes. Recruit state v8 saves
+  the leader UUID in the group field, remaining despawn time and waypoint
+  progress. Old state versions remain readable. Followers path toward the
+  loaded commander, and native combat interrupts movement. Hiring clears
+  the patrol state. The patrol guards use existing vanilla carrier equipment
+  state. Naval captain control, mounted cavalry, civilian caravan logistics,
+  village reputation, group tactics and supplies remain incomplete.
+
+- The optional pillager spawner has its own timer and weighted group
+  composition. Spawn checks avoid nearby loaded villagers as a proxy for
+  village POIs and restrict spawning to the vanilla overworld. Native mobs
+  are persistent and receive an initial navigation request and leader name;
+  vanilla patrol metadata, repeated pathing and equipment/target goal
+  modifications are not exposed by the host. The raid horn and player
+  notification use the existing effects and message interfaces.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -357,6 +376,8 @@ Do not report any tests run until their actual output is inspected.
   players. Neutral seeks enemy factions or retaliates; Aggressive and Raid
   can also seek neutral units. Allied factions, friendly-fire settings and
   mutual treaties protect against acquisition and controlled arrow impacts.
+  Ownerless natural patrols retain their monster targeting; player and owned
+  recruit targeting still requires an owner for faction permission checks.
   Incoming recruit damage uses the damage-source hook, including player
   attacks. Significant allowed hits on recruits declare mutual war.
 - `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
