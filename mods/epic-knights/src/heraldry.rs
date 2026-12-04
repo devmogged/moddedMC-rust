@@ -284,7 +284,19 @@ fn armor_slot(item: &str) -> Option<&'static str> {
     }
     // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90 (10.18)
     // also accept carved pumpkins because they occupy the head armor slot.
-    if matches!(item, "minecraft:turtle_helmet" | "minecraft:carved_pumpkin") {
+    // The same slot rule covers the seven wearable vanilla skulls and heads.
+    if matches!(
+        item,
+        "minecraft:turtle_helmet"
+            | "minecraft:carved_pumpkin"
+            | "minecraft:skeleton_skull"
+            | "minecraft:wither_skeleton_skull"
+            | "minecraft:player_head"
+            | "minecraft:zombie_head"
+            | "minecraft:creeper_head"
+            | "minecraft:dragon_head"
+            | "minecraft:piglin_head"
+    ) {
         return Some("head");
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
@@ -941,6 +953,32 @@ mod tests {
         let contents = bag_contents(&removed).unwrap();
         assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
         assert_eq!(id(&contents[1]), Some("minecraft:carved_pumpkin"));
+    }
+
+    #[test]
+    fn wearable_heads_accept_and_recover_head_decorations() {
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        for head in [
+            "minecraft:skeleton_skull",
+            "minecraft:wither_skeleton_skull",
+            "minecraft:player_head",
+            "minecraft:zombie_head",
+            "minecraft:creeper_head",
+            "minecraft:dragon_head",
+            "minecraft:piglin_head",
+        ] {
+            let input = stack(head, Tag::new());
+            assert!(apply_decoration(&[&input, &hood]).is_none());
+            let attached = apply_decoration(&[&input, &duck]).unwrap();
+            let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+            assert_eq!(id(&result), Some(head));
+            let removed: Tag =
+                fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+            let contents = bag_contents(&removed).unwrap();
+            assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
+            assert_eq!(id(&contents[1]), Some(head));
+        }
     }
 
     #[test]
