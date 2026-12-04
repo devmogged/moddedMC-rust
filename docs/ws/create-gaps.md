@@ -354,7 +354,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the lid stays open with two viewers, closes after the last viewer leaves,
   starts closed after restart and does not follow a replaced block. A short
   validity-poll grace period substitutes for an explicit menu-close callback;
-  graphical appearance and audio remain client checks. Engineer's Goggles now have their release recipe, single-stack
+  graphical appearance and audio remain client checks. The dedicated
+  `tests/client/create-logistics-frogport-manual.txt` fixture now exercises
+  actual menu opening/closing, both release sound cues, tongue presence and
+  reconstruction after restart; execution and screenshot review are pending.
+  Engineer's Goggles now have their release recipe, single-stack
   limit and head-slot equip behavior. Applying them to a Frogport retains the
   item, plays the gold equip sound and persists the goggles head model.
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
@@ -402,7 +406,9 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   player data saving, a prerequisite for durable player/block transfers (#1517).
   The failure needs to be retested with persistence enabled before assigning
   the cause. Report: `cache/70-chain-pickup-client-v1/be258a139adffe72ef05028608a68cfa/run-000001a23fc25b86-65abdf3457ce44f39629156ff2745822/report.json`.
-  Graphical acceptance remains pending.
+  The updated client fixture opts in to #1517 player persistence and checks
+  the exact recovered address, item ID and count after restart. Graphical
+  acceptance remains pending.
   General custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
