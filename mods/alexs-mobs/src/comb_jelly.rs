@@ -335,13 +335,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .replace_goals(reg, KIND)?;
-    // shortcut: use the same vanilla hurt sound for hurt and death until original audio is imported.
+    // Original audio assets are withheld, but use the released sound event ID.
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,
         "",
-        "minecraft:entity.cod.hurt",
-        "minecraft:entity.cod.hurt",
+        "alexsmobs:comb_jelly_hurt",
+        "alexsmobs:comb_jelly_hurt",
         "",
     )?;
     mobs::require_lifecycle().map_err(missing)?.configure(
@@ -380,6 +380,12 @@ impl State {
             (self.land_progress + 1).min(5)
         };
     }
+
+    fn reset_transient(&mut self) {
+        self.pitch = 0.;
+        self.land_progress = 0;
+        self.target = None;
+    }
 }
 
 fn delta(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
@@ -396,7 +402,14 @@ fn center(p: Pos) -> [f64; 3] {
 
 fn turn(yaw: f32, target: f32) -> f32 {
     let difference = (target - yaw + 180.).rem_euclid(360.) - 180.;
-    (yaw + difference.clamp(-1., 1.)).rem_euclid(360.)
+    let yaw = yaw + difference.clamp(-1., 1.);
+    if yaw < 0. {
+        yaw + 360.
+    } else if yaw > 360. {
+        yaw - 360.
+    } else {
+        yaw
+    }
 }
 
 fn swim_motion(
@@ -440,6 +453,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 super::random(1 << 24) as f32 / (1 << 24) as f32,
             )
         });
+    if mob.age() == Some(1) {
+        // Java saves only variant and scale; motion target and presentation
+        // progress are transient fields.
+        s.reset_transient();
+    }
     let p = Pos {
         x: v.position[0].floor() as i32,
         y: v.position[1].floor() as i32,
@@ -611,21 +629,26 @@ mod tests {
         let (motion, pitch) = swim_motion([0.; 3], None, false, true, 90.);
         assert!((motion[1] - 0.2).abs() < 1e-8);
         assert_eq!(pitch, 89.5);
-        assert_eq!(turn(359., 10.), 0.);
+        assert_eq!(turn(359., 10.), 360.);
         assert_eq!(turn(0., 350.), 359.);
     }
 
     #[test]
-    fn variant_scale_and_land_progress_survive_state_roundtrip() {
+    fn reload_preserves_variant_and_scale_but_resets_transient_swimming_state() {
         let mut s = State::new(2, 0.5);
         for _ in 0..6 {
             s.land_step(false);
         }
         assert_eq!(s.land_progress, 5);
         s.land_step(true);
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        s.target = Some([1., 2., 3.]);
+        s.pitch = 45.;
+        let mut restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        restored.reset_transient();
         assert_eq!(restored.variant, 2);
         assert!((restored.scale - 1.).abs() < 1e-6);
-        assert_eq!(restored.land_progress, 4);
+        assert_eq!(restored.land_progress, 0);
+        assert!(restored.pitch.abs() < f32::EPSILON);
+        assert!(restored.target.is_none());
     }
 }
