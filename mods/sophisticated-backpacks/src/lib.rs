@@ -1587,14 +1587,10 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
             && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
-        return ctx.link.is_none()
-            && ctx.parent.is_none()
-            && slot == 0
-            && processing::safe_stack(stack);
+        return ctx.link.is_none() && slot == 0 && processing::safe_stack(stack);
     }
     if processing::craft_index(ctx.page).is_some() {
         return ctx.link.is_none()
-            && ctx.parent.is_none()
             && processing::GRID_SLOTS.contains(&usize::from(slot))
             && processing::safe_stack(stack);
     }
@@ -1782,7 +1778,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::stone_index(ctx.page) {
-        if ctx.parent.is_some() || ctx.link.is_some() || !store.valid_context(ctx) {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
             return;
         }
         let Some(raw) = store
@@ -1856,7 +1852,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::craft_index(ctx.page) {
-        if ctx.parent.is_some() || ctx.link.is_some() || !store.valid_context(ctx) {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
             return;
         }
         let Some(raw) = store
@@ -2200,6 +2196,17 @@ fn open(
             if let Some(message) = store.context_lockout(context) {
                 return Err(message);
             }
+            if context.parent.is_some()
+                && (processing::craft_index(context.page).is_some()
+                    || processing::stone_index(context.page).is_some())
+                && (carries_id(entity, context.bag)
+                    || !no_foreign_carrier(world, Some(entity.id()), context.bag)
+                    || host.transfers.snapshot(entity).is_none_or(|snapshot| {
+                        stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == context.bag)
+                    }))
+            {
+                return Err("Nested recipe backpack carrier is duplicated or unavailable.");
+            }
             if placed.is_some()
                 && !matches!(destination, Destination::Page(page) if page < UPGRADES)
             {
@@ -2383,7 +2390,7 @@ fn open(
                 }
                 Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
                     let index = processing::stone_index(context.page)
-                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .filter(|_| context.link.is_none())
                         .ok_or("Stonecutter menu is no longer active.")?;
                     let (expected, choice) = ACTIVE
                         .lock()
@@ -2417,12 +2424,19 @@ fn open(
                         &expected,
                         choice.as_ref(),
                         matches!(destination, Destination::StoneTake),
+                        host.menus.gamemaster(&player),
                     )?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, true))
+                    Ok((
+                        context.bag,
+                        context.tier,
+                        context.page,
+                        context.parent,
+                        true,
+                    ))
                 }
                 Destination::SmithTake => {
                     let index = processing::smith_index(context.page)
@@ -2453,7 +2467,7 @@ fn open(
                 }
                 Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
-                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .filter(|_| context.link.is_none())
                         .ok_or("Crafting menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2495,6 +2509,14 @@ fn open(
                             .ok_or("Player inventory is unavailable.")?;
                         if !unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
                             || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root_id)
+                            || (context.parent.is_some()
+                                && snapshot
+                                    .slots
+                                    .iter()
+                                    .chain(std::iter::once(&snapshot.cursor))
+                                    .any(|raw| {
+                                        stack_bag(raw).is_some_and(|(id, _)| id == context.bag)
+                                    }))
                         {
                             return Err("Backpack carrier changed, is missing, or is duplicated.");
                         }
@@ -2525,6 +2547,7 @@ fn open(
                         &expected,
                         preview.as_ref(),
                         matches!(destination, Destination::CraftNext),
+                        host.menus.gamemaster(&player),
                     )?;
                     let needs_save = transaction.is_none();
                     if let Some((key, before, snapshot)) = transaction {
@@ -2552,7 +2575,13 @@ fn open(
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, needs_save))
+                    Ok((
+                        context.bag,
+                        context.tier,
+                        context.page,
+                        context.parent,
+                        needs_save,
+                    ))
                 }
                 Destination::AnvilTake => {
                     let index = processing::anvil_index(context.page)
@@ -2695,11 +2724,12 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if (anvil_slot.is_some()
-        || craft_slot.is_some()
-        || stone_slot.is_some()
-        || smith_slot.is_some())
-        && (parent.is_some() || link.is_some())
+    if ((anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some())
+        || ((anvil_slot.is_some()
+            || craft_slot.is_some()
+            || stone_slot.is_some()
+            || smith_slot.is_some())
+            && link.is_some())
     {
         return false;
     }
@@ -3212,22 +3242,20 @@ fn open(
                         processing::ANVIL_OPEN + slot as u64,
                         "minecraft:anvil",
                     );
-                } else if parent.is_none()
-                    && raw
-                        .as_deref()
-                        .and_then(processing::CraftGrid::decode)
-                        .is_some()
+                } else if raw
+                    .as_deref()
+                    .and_then(processing::CraftGrid::decode)
+                    .is_some()
                 {
                     control(
                         9 + slot as u8,
                         processing::CRAFT_OPEN + slot as u64,
                         "minecraft:crafting_table",
                     );
-                } else if parent.is_none()
-                    && raw
-                        .as_deref()
-                        .and_then(processing::Stonecutter::decode)
-                        .is_some()
+                } else if raw
+                    .as_deref()
+                    .and_then(processing::Stonecutter::decode)
+                    .is_some()
                 {
                     control(
                         9 + slot as u8,
@@ -3332,6 +3360,8 @@ fn open(
         && battery_slot.is_none()
         && xp_slot.is_none()
         && pump_slot.is_none()
+        && craft_slot.is_none()
+        && stone_slot.is_none()
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }

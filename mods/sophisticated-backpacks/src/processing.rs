@@ -263,7 +263,7 @@ impl CraftGrid {
         remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
-        self.apply_with_refill(choice, items, remainder, max, 64, |items, raw| {
+        self.apply_with_refill(choice, items, remainder, max, 64u32, |items, raw| {
             take_grid_ingredient(items, raw, &same_item)
         })
     }
@@ -274,12 +274,12 @@ impl CraftGrid {
         items: &[Stack],
         remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
         max: impl Fn(&[u8]) -> Option<u32>,
-        base: u32,
+        storage: impl Into<RecipeStorage>,
         mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
-        let storage_max = |raw: &[u8]| Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base));
+        let storage = storage.into();
         if self.slots.iter().all(Option::is_none) {
             return None;
         }
@@ -298,15 +298,87 @@ impl CraftGrid {
                     if total <= max(raw)? {
                         *slot = Some(with_amount(raw, total)?);
                     } else {
-                        insert(&mut items, &rest, storage_max)?;
+                        storage.insert(&mut items, &rest, same_item, &max)?;
                     }
                 } else {
-                    insert(&mut items, &rest, storage_max)?;
+                    storage.insert(&mut items, &rest, same_item, &max)?;
                 }
             }
         }
-        insert(&mut items, &choice.result, storage_max)?;
+        storage.insert(&mut items, &choice.result, same_item, &max)?;
         Some((next, items))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct RecipeStorage {
+    base: u32,
+    infinity: u8,
+    admin: bool,
+}
+
+impl From<u32> for RecipeStorage {
+    fn from(base: u32) -> Self {
+        Self {
+            base,
+            infinity: 0,
+            admin: false,
+        }
+    }
+}
+
+impl RecipeStorage {
+    fn for_bag(bag: &Bag, admin: bool) -> Self {
+        Self {
+            base: stack_effects::base_limit(&bag.upgrades),
+            infinity: bag.infinity(),
+            admin,
+        }
+    }
+
+    fn insert(
+        self,
+        items: &mut [Stack],
+        raw: &[u8],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: &impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<()> {
+        if self.infinity == 2 && !self.admin {
+            return None;
+        }
+        // Occupied infinity slots are immutable seeds. Only an authorized
+        // player taking a recipe result may populate a previously empty slot.
+        insert_matching(
+            items,
+            raw,
+            |a, b| self.infinity == 0 && matches(a, b),
+            |raw| {
+                let native = max(raw)?;
+                if self.infinity == 0 {
+                    Some(stack_effects::limit(&item_id(raw)?, native, self.base))
+                } else {
+                    Some(native)
+                }
+            },
+        )
+    }
+
+    fn take(
+        self,
+        items: &mut [Stack],
+        raw: &[u8],
+        matches: &impl Fn(&[u8], &[u8]) -> bool,
+    ) -> Option<bool> {
+        if self.infinity == 0 {
+            return take_grid_ingredient(items, raw, matches);
+        }
+        let id = item_id(raw)?;
+        Some(items.iter().flatten().any(|seed| {
+            safe_stack(seed)
+                && item_id(seed).as_ref() == Some(&id)
+                && amount(seed).is_some()
+                && matches(seed, raw)
+        }))
     }
 }
 
@@ -330,18 +402,30 @@ fn take_grid_ingredient(
     Some(true)
 }
 
+#[cfg(test)]
 fn refill_grid_ingredient(
     items: &mut [Stack],
     player_items: &mut [Stack],
     raw: &[u8],
     matches: &impl Fn(&[u8], &[u8]) -> bool,
 ) -> Option<bool> {
-    if take_grid_ingredient(items, raw, matches)? {
+    refill_grid_from_storage(items, player_items, raw, matches, 64u32.into())
+}
+
+fn refill_grid_from_storage(
+    items: &mut [Stack],
+    player_items: &mut [Stack],
+    raw: &[u8],
+    matches: &impl Fn(&[u8], &[u8]) -> bool,
+    storage: RecipeStorage,
+) -> Option<bool> {
+    if storage.take(items, raw, matches)? {
         return Some(true);
     }
     take_grid_ingredient(player_items, raw, matches)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn execute_grid(
     world: World<'_>,
     bag: &mut Bag,
@@ -350,6 +434,7 @@ pub fn execute_grid(
     expected: &Stack,
     preview: Option<&Choice>,
     cycle: bool,
+    admin: bool,
 ) -> Result<(), &'static str> {
     let raw = bag
         .upgrades
@@ -390,10 +475,7 @@ pub fn execute_grid(
         );
         return Ok(());
     }
-    // Infinity storage needs seed-aware output routing.
-    if state.refill && bag.infinity() != 0 {
-        return Err("Disable crafting refill when using infinity storage.");
-    }
+    let storage = RecipeStorage::for_bag(bag, admin);
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, items) = state
@@ -402,11 +484,15 @@ pub fn execute_grid(
             &bag.items,
             |raw| craft.remainder(raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
-            stack_effects::base_limit(&bag.upgrades),
+            storage,
             |items, raw| {
-                refill_grid_ingredient(items, player_items, raw, &|a, b| {
-                    stacks.matches_components(a, b, true, true) == Some(true)
-                })
+                refill_grid_from_storage(
+                    items,
+                    player_items,
+                    raw,
+                    &|a, b| stacks.matches_components(a, b, true, true) == Some(true),
+                    storage,
+                )
             },
         )
         .ok_or("Crafting output or remainder does not fit.")?;
@@ -533,7 +619,7 @@ impl Stonecutter {
         items: &[Stack],
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
-        self.take_with_match(choices, items, same_item, max, 64)
+        self.take_with_match(choices, items, same_item, max, 64u32)
     }
 
     fn take_with_match(
@@ -542,9 +628,10 @@ impl Stonecutter {
         items: &[Stack],
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
-        base: u32,
+        storage: impl Into<RecipeStorage>,
     ) -> Option<(Self, Vec<Stack>)> {
         let result = self.preview(choices)?;
+        let storage = storage.into();
         let mut next = self.clone();
         let mut items = items.to_vec();
         debit(&mut next.input, 1)?;
@@ -552,21 +639,11 @@ impl Stonecutter {
             let input = self.input.as_deref()?;
             // Core BlockConverterUpgradeWrapper.java:86–90 extracts by
             // ItemResource (effective components, including damage).
-            let id = item_id(input)?;
-            if let Some(source) = items.iter_mut().find(|slot| {
-                slot.as_deref().is_some_and(|raw| {
-                    item_id(raw).as_ref() == Some(&id)
-                        && amount(raw).is_some()
-                        && matches(raw, input)
-                })
-            }) {
-                debit(source, 1)?;
+            if storage.take(&mut items, input, &matches)? {
                 next.input = self.input.clone();
             }
         }
-        insert_matching(&mut items, &result.result, matches, |raw| {
-            Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
-        })?;
+        storage.insert(&mut items, &result.result, matches, &max)?;
         Some((next, items))
     }
 }
@@ -578,6 +655,7 @@ pub fn execute_stone(
     expected: &Stack,
     choice: Option<&Choice>,
     take: bool,
+    admin: bool,
 ) -> Result<(), &'static str> {
     let raw = bag
         .upgrades
@@ -589,10 +667,6 @@ pub fn execute_stone(
     let choices = state.choices(world);
     let mut items = None;
     if take {
-        // shortcut: refill against infinity storage needs seed-aware output routing.
-        if state.refill && bag.infinity() != 0 {
-            return Err("Disable stonecutter refill when using infinity storage.");
-        }
         let choice = choice.ok_or("Stonecutting result is unavailable.")?;
         if !state.preview(&choices).is_some_and(|current| {
             same_stack(&Some(current.result.clone()), &Some(choice.result.clone()))
@@ -606,7 +680,7 @@ pub fn execute_stone(
                 &bag.items,
                 |a, b| stacks.matches_components(a, b, true, true) == Some(true),
                 |raw| stacks.info(raw).map(|i| i.max_count),
-                stack_effects::base_limit(&bag.upgrades),
+                RecipeStorage::for_bag(bag, admin),
             )
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
@@ -2890,7 +2964,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
-                128,
+                128u32,
                 |_, _| Some(false),
             )
             .unwrap();
@@ -2906,7 +2980,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
-                8,
+                8u32,
                 |_, _| { Some(false) }
             )
             .is_none()
@@ -3012,7 +3086,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
-                64,
+                64u32,
                 |items, raw| refill_grid_ingredient(items, &mut player_items, raw, &same_item),
             )
             .unwrap();
@@ -3067,7 +3141,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
-                64,
+                64u32,
                 |items, raw| {
                     refill_grid_ingredient(items, &mut player, raw, &|candidate, _| {
                         item_id(candidate).as_deref() == Some("minecraft:birch_planks")
@@ -3369,7 +3443,7 @@ mod tests {
                             == Some(&Value::Compound(Default::default()))
                 },
                 |_| Some(64),
-                64,
+                64u32,
             )
             .unwrap();
         assert!(same_stack(&next.input, &state.input));
@@ -3389,6 +3463,81 @@ mod tests {
     }
 
     #[test]
+    fn recipe_refill_preserves_infinity_seeds_and_requires_permission_and_empty_output() {
+        let seed = Some(stack("minecraft:stone", 1));
+        let choice = Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        };
+        let mut grid = CraftGrid {
+            refill: true,
+            ..CraftGrid::default()
+        };
+        grid.slots[0] = seed.clone();
+        let mut stone = Stonecutter {
+            input: seed.clone(),
+            refill: true,
+            ..Default::default()
+        };
+        stone
+            .select(&choice, std::slice::from_ref(&choice))
+            .unwrap();
+        let items = [seed.clone(), Some(choice.result.clone()), None];
+        for (infinity, admin) in [(1, false), (2, true), (2, false)] {
+            let storage = RecipeStorage {
+                base: 64,
+                infinity,
+                admin,
+            };
+            let craft = grid.apply_with_refill(
+                &choice,
+                &items,
+                |_| None,
+                |_| Some(64),
+                storage,
+                |items, raw| storage.take(items, raw, &same_item),
+            );
+            let cut = stone.take_with_match(
+                std::slice::from_ref(&choice),
+                &items,
+                same_item,
+                |_| Some(64),
+                storage,
+            );
+            if infinity == 2 && !admin {
+                assert!(craft.is_none());
+                assert!(cut.is_none());
+                continue;
+            }
+            let (next, crafted) = craft.unwrap();
+            let (next_stone, cut) = cut.unwrap();
+            assert!(same_stack(&next.slots[0], &seed));
+            assert!(same_stack(&next_stone.input, &seed));
+            for result in [crafted, cut] {
+                assert!(
+                    result[..2]
+                        .iter()
+                        .zip(&items[..2])
+                        .all(|(a, b)| same_stack(a, b))
+                );
+                assert!(same_stack(&result[2], &Some(choice.result.clone())));
+            }
+            assert!(
+                stone
+                    .take_with_match(
+                        std::slice::from_ref(&choice),
+                        &items[..2],
+                        same_item,
+                        |_| Some(64),
+                        storage,
+                    )
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
     fn stonecutter_output_respects_upgraded_and_downgraded_storage_limits() {
         let mut state = Stonecutter {
             input: Some(stack("minecraft:stone", 1)),
@@ -3402,7 +3551,7 @@ mod tests {
         state.select(&choices[0], &choices).unwrap();
         let storage = [Some(stack("minecraft:stone_slab", 64))];
         let (next, items) = state
-            .take_with_match(&choices, &storage, same_item, |_| Some(64), 128)
+            .take_with_match(&choices, &storage, same_item, |_| Some(64), 128u32)
             .unwrap();
         assert!(next.input.is_none());
         assert_eq!(amount(items[0].as_deref().unwrap()), Some(66));
@@ -3410,7 +3559,7 @@ mod tests {
         let storage = [Some(stack("minecraft:stone_slab", 7))];
         assert!(
             state
-                .take_with_match(&choices, &storage, same_item, |_| Some(64), 8)
+                .take_with_match(&choices, &storage, same_item, |_| Some(64), 8u32)
                 .is_none()
         );
         assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));
@@ -3442,7 +3591,7 @@ mod tests {
                 || item_id(raw).as_deref() == Some("minecraft:granite_slab")
         };
         let (next, items) = state
-            .take_with_match(&choices, &storage, matches, |_| Some(64), 64)
+            .take_with_match(&choices, &storage, matches, |_| Some(64), 64u32)
             .unwrap();
         assert!(next.input.is_none());
         assert_eq!(
@@ -3457,7 +3606,7 @@ mod tests {
         assert_eq!(stack_fields(items[2].as_deref().unwrap()), Some(fields));
         assert!(
             state
-                .take_with_match(&choices, &items, matches, |_| Some(64), 64)
+                .take_with_match(&choices, &items, matches, |_| Some(64), 64u32)
                 .is_none()
         );
         assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));

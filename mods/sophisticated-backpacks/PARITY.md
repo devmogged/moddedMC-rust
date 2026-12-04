@@ -168,6 +168,18 @@ changes preserve the active prefix of potion templates and rules. Native
 finish-use effects, nonstandard consumables, splash potions and placed/linked
 menu routing remain dependent on host support.
 
+Crafting and stonecutting refill extract from the upgrade's own raw
+inventory, including when its backpack is nested. Inception's combined
+processing inventory is not used by these two Java wrappers (Core
+CraftingUpgradeWrapper.java:66–80, BlockConverterUpgradeWrapper.java:86–90;
+Backpacks BackpackWrapper.java:210–230). Nested recipe menus preserve
+the parent-slot context. Matching infinity seeds refill without changing
+their saved contents. Storage-bound products and remainders can populate
+empty infinity slots only when the acting player has the appropriate
+permission; occupied seeds never accept additions. A full destination
+rejects the entire recipe (Core InfinityInventoryPart.java:47–108).
+Native result-to-cursor routing and live verification remain.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
