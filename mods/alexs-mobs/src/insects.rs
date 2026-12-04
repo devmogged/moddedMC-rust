@@ -306,6 +306,10 @@ fn conversion_tick(elapsed: i32, nether: bool, first_tick: bool) -> (i32, bool) 
     (elapsed, nether && elapsed > 300)
 }
 
+fn conversion_active(nether: bool, no_ai: bool) -> bool {
+    nether && !no_ai
+}
+
 pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
     use fastnbt::Value;
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
@@ -316,7 +320,12 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     mob.reset_fall_distance();
-    let nether = world.dimension_id() == Some("minecraft:the_nether");
+    // shortcut: the host has no cheap NoAI reader; only inspect native NBT
+    // in the Nether, where the flag affects the conversion clock.
+    let in_nether = world.dimension_id() == Some("minecraft:the_nether");
+    let no_ai = in_nether
+        && super::mob_nbt(mob).is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(Value::Byte(1))));
+    let nether = conversion_active(in_nether, no_ai);
     if nether || mobs.is_in_love(mob) == Some(true) {
         mobs.make_persistent(mob);
     }
@@ -349,6 +358,13 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
             entities.with_entity(world, id, |mosquito| {
                 if !mosquito.set_data(MOSQUITO, &bytes) || !mob.discard() {
                     mosquito.discard();
+                } else {
+                    mosquito.change(&entities::EntityChange {
+                        mask: entities::SET_YAW,
+                        yaw: view.yaw,
+                        ..Default::default()
+                    });
+                    mosquito.set_pitch(view.pitch);
                 }
             });
         }
@@ -886,6 +902,13 @@ mod tests {
         assert_eq!(conversion_tick(300, false, false), (300, false));
         assert_eq!(conversion_tick(300, true, false), (301, true));
         assert_eq!(conversion_tick(301, false, false), (301, false));
+        assert!(!conversion_active(true, true));
+        assert!(!conversion_active(false, false));
+        assert!(conversion_active(true, false));
+        assert_eq!(
+            conversion_tick(300, conversion_active(true, true), false),
+            (300, false)
+        );
     }
 
     #[test]
