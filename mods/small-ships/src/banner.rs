@@ -39,6 +39,19 @@ pub(crate) fn valid_bytes(bytes: &[u8]) -> bool {
     fastnbt::from_bytes::<Banner>(bytes).is_ok_and(|stack| valid_banner(&stack))
 }
 
+// Ship.java:1225-1238 and Bannerable.java:37-48 allow fitting on wrecks.
+fn fit_saved_banner(ship: &mut Ship, fitted: Banner) -> Result<(), UseResult> {
+    if !ship.valid() {
+        return Err(UseResult::Pass);
+    }
+    if ship.banner_return.is_some() {
+        return Err(UseResult::Fail);
+    }
+    let fitted = fastnbt::to_bytes(&fitted).map_err(|_| UseResult::Fail)?;
+    ship.banner_return = ship.staff_banner.replace(fitted);
+    Ok(())
+}
+
 // Called under SHIP_ACTION_LOCK after the lead and dye interactions.
 pub(crate) fn fit(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
     if ctx
@@ -69,16 +82,9 @@ pub(crate) fn fit(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseR
     let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
         return UseResult::Fail;
     };
-    if !ship.valid() || !ship.wreck.afloat() {
-        return UseResult::Pass;
+    if let Err(result) = fit_saved_banner(&mut ship, fitted) {
+        return result;
     }
-    if ship.banner_return.is_some() {
-        return UseResult::Fail;
-    }
-    let Ok(fitted) = fastnbt::to_bytes(&fitted) else {
-        return UseResult::Fail;
-    };
-    ship.banner_return = ship.staff_banner.replace(fitted);
     let Ok(after_ship) = serde_json::to_vec(&ship) else {
         return UseResult::Fail;
     };
@@ -194,6 +200,45 @@ impl LiveBanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staff_banner_fitting_accepts_wrecks() {
+        use crate::damage::Wreck;
+        let banner = |color: &str| {
+            HashMap::from([
+                (
+                    "id".into(),
+                    Value::String(format!("minecraft:{color}_banner")),
+                ),
+                ("count".into(), Value::Int(1)),
+            ])
+        };
+        for wreck in [
+            Wreck::Afloat,
+            Wreck::Sinking {
+                animation: 0,
+                ticks: 0,
+            },
+            Wreck::Sunken { animation: 0 },
+        ] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            if !wreck.afloat() {
+                ship.hull_damage = Some(ship.health + 1.);
+                ship.health = -1.;
+            }
+            ship.wreck = wreck;
+            assert!(fit_saved_banner(&mut ship, banner("red")).is_ok());
+            let red = ship.staff_banner.clone();
+            assert!(red.is_some());
+            assert!(fit_saved_banner(&mut ship, banner("blue")).is_ok());
+            assert_eq!(ship.banner_return, red);
+            assert!(matches!(
+                fit_saved_banner(&mut ship, banner("white")),
+                Err(UseResult::Fail)
+            ));
+            assert!(ship.valid());
+        }
+    }
 
     #[test]
     fn staff_banner_keeps_patterns_and_normalizes_count() {
