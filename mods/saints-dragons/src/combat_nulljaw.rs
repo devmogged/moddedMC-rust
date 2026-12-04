@@ -432,18 +432,25 @@ fn teleport_distance(mut clear: impl FnMut(f64) -> bool) -> Option<f64> {
     last
 }
 
-/// Nulljaw.createMountedCollisionShell uses the current pose dimensions.
-fn shell_bounds(at: Point, width: f64, height: f64) -> (Point, Point) {
-    let half = width * 0.5 - 1.0e-4;
+/// Nulljaw.java:989-1027,1048,1066: flight uses the full mounted shell;
+/// forward teleport alone deflates it by 1e-4 before checking clearance.
+fn shell_bounds(at: Point, width: f64, height: f64, teleport: bool) -> (Point, Point) {
+    let inset = if teleport { 1.0e-4 } else { 0.0 };
+    let half = width * 0.5 - inset;
     (
-        flight::add(at, [-half, -1.65 + 1.0e-4, -half]),
-        flight::add(at, [half, height - 1.0e-4, half]),
+        flight::add(at, [-half, -1.65 + inset, -half]),
+        flight::add(at, [half, height - inset, half]),
     )
 }
 
-pub(crate) fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
+pub(crate) fn clear_shell(mob: Entity<'_>, at: Point, teleport: bool) -> bool {
     let Some(body) = mob.body() else { return false };
-    let (min, max) = shell_bounds(at, body.max[0] - body.min[0], body.max[1] - body.min[1]);
+    let (min, max) = shell_bounds(
+        at,
+        body.max[0] - body.min[0],
+        body.max[1] - body.min[1],
+        teleport,
+    );
     mob.collision_box_clear(at, min, max) == Some(true)
 }
 
@@ -464,12 +471,12 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     }
     let look = scale(look, length_squared.sqrt().recip());
     let distance =
-        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))));
+        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d)), true));
     let Some(distance) = brain(mob.id(), |b| b.begin_teleport(now, distance)) else {
         return;
     };
     let destination = flight::add(view.position, scale(look, distance));
-    if !clear_shell(mob, destination) {
+    if !clear_shell(mob, destination, true) {
         return;
     }
     if let Some(ai) = MOB_AI.get() {
@@ -1439,11 +1446,22 @@ mod tests {
 
     #[test]
     fn teleport_shell_uses_current_dragon_dimensions() {
-        let (min, max) = shell_bounds([10.0, 20.0, 30.0], 2.4, 2.3);
+        let (min, max) = shell_bounds([10.0, 20.0, 30.0], 2.4, 2.3, true);
         for (actual, expected) in min.into_iter().zip([8.8001, 18.3501, 28.8001]) {
             assert!((actual - expected).abs() < 1e-8);
         }
         for (actual, expected) in max.into_iter().zip([11.1999, 22.2999, 31.1999]) {
+            assert!((actual - expected).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn mounted_flight_shell_keeps_full_collision_dimensions() {
+        let (min, max) = shell_bounds([10.0, 20.0, 30.0], 2.4, 2.3, false);
+        for (actual, expected) in min.into_iter().zip([8.8, 18.35, 28.8]) {
+            assert!((actual - expected).abs() < 1e-8);
+        }
+        for (actual, expected) in max.into_iter().zip([11.2, 22.3, 31.2]) {
             assert!((actual - expected).abs() < 1e-8);
         }
     }

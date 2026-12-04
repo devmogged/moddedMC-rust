@@ -6,6 +6,7 @@ use crate::model::Class;
 struct Settings {
     require_arrows: bool,
     pause_needs_updates: bool,
+    starving: bool,
     hire_costs: [Option<u16>; 6],
     xp_threshold: Option<u32>,
     food_blacklist: Option<Vec<String>>,
@@ -82,6 +83,11 @@ fn parse(text: &str) -> Option<Settings> {
         // RecruitsServerConfig.java:331-339 enables periodic needs updates by default.
         pause_needs_updates: match object.get("RecruitsUpdateHungerAndMorale") {
             Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        // RecruitsServerConfig.java:321–329 defaults to no starvation damage.
+        starving: match object.get("RecruitsStarving") {
+            Some(value) => value.as_bool()?,
             None => false,
         },
         ..Settings::default()
@@ -163,6 +169,10 @@ pub(crate) fn xp_threshold() -> u32 {
         .unwrap_or(DEFAULT_XP_THRESHOLD)
 }
 
+pub(crate) fn starving() -> bool {
+    SETTINGS.get().is_some_and(|settings| settings.starving)
+}
+
 pub(crate) fn food_blacklisted(id: &str) -> bool {
     SETTINGS.get().map_or_else(
         || DEFAULT_FOOD_BLACKLIST.contains(&id),
@@ -180,6 +190,33 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starvation_is_opt_in_and_requires_exactly_zero_hunger() {
+        use crate::model::{Order, Recruit};
+
+        let defaults = parse("{}").unwrap();
+        let enabled = parse(r#"{"RecruitsStarving":true}"#).unwrap();
+        assert!(parse(r#"{"RecruitsStarving":"true"}"#).is_none());
+        assert!(!parse(r#"{"RecruitsStarving":false}"#).unwrap().starving);
+
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Hold;
+        recruit.hunger = 1;
+        for _ in 0..59 {
+            recruit.needs_interval();
+            assert_eq!(recruit.starvation_damage(enabled.starving), None);
+        }
+        recruit.needs_interval();
+        assert_eq!(recruit.starvation_damage(defaults.starving), None);
+        assert!((recruit.starvation_damage(enabled.starving).unwrap() - 0.25).abs() < 1e-6);
+        recruit.needs_interval();
+        assert!(recruit.starvation_damage(enabled.starving).is_some());
+
+        let mut noble = Recruit::new(Class::Noble, [0.; 3]);
+        noble.hunger = 0;
+        assert_eq!(noble.starvation_damage(enabled.starving), None);
+    }
 
     #[test]
     fn target_blacklist_replaces_defaults_and_matches_entity_ids() {

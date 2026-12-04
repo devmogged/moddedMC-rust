@@ -98,6 +98,7 @@ pub enum EntitiesExtension {
     Arthropod,
     /// Read the live entity's display name as owned text.
     DisplayName,
+    OnGroundSpawnPosition,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -618,6 +619,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, display_name),
                 "moddedmc:entities.display_name",
             ),
+            EntitiesExtension::OnGroundSpawnPosition => (
+                std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position),
+                "moddedmc:entities.on_ground_spawn_position",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -640,6 +645,27 @@ impl Entities {
                 world.raw(),
                 abi::Str::new(kind.as_bytes()),
                 abi::Vec3(position),
+            )
+        }
+    }
+
+    /// Vanilla ON_GROUND placement for the specified vanilla entity type.
+    /// Checks the floor, feet, head, fluids and border without loading chunks.
+    /// Does not test entity clearance, light, difficulty or other spawn rules.
+    /// False for unknown types, unavailable positions or older hosts.
+    pub fn on_ground_spawn_position(self, world: World<'_>, kind: &str, pos: Pos) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            on_ground_spawn_position
+        )) else {
+            return false;
+        };
+        // SAFETY: field is size checked, world and kind are borrowed during the call.
+        unsafe {
+            ((&raw const (*api).on_ground_spawn_position).read())(
+                world.raw(),
+                abi::Str::from(kind),
+                pos,
             )
         }
     }
@@ -2135,6 +2161,29 @@ mod tests {
             Entities(api)
                 .require_extension(EntitiesExtension::Projectiles)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn on_ground_spawn_position_extension_requires_appended_slot() {
+        let old_size = std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position);
+        let old = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: old_size,
+        });
+        assert!(old.require_extension(EntitiesExtension::Arthropod).is_ok());
+        assert!(
+            old.require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_err()
+        );
+        let current = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EntitiesV1>(),
+        });
+        assert!(
+            current
+                .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
         );
     }
 

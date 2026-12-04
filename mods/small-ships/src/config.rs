@@ -42,6 +42,13 @@ pub struct Config {
     pub ship_attribute_drakkar_rotation_acceleration: f64,
     pub ship_attribute_caravel_rotation_acceleration: f64,
     pub ship_attribute_galleon_rotation_acceleration: f64,
+    pub ship_attribute_cog_max_rotation_speed: f64,
+    pub ship_attribute_brigg_max_rotation_speed: f64,
+    pub ship_attribute_galley_max_rotation_speed: f64,
+    pub ship_attribute_dhow_max_rotation_speed: f64,
+    pub ship_attribute_drakkar_max_rotation_speed: f64,
+    pub ship_attribute_caravel_max_rotation_speed: f64,
+    pub ship_attribute_galleon_max_rotation_speed: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -61,6 +68,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let speed = |kind| crate::ship::profile(kind).expect("built-in hull").speed * 69.;
+        let rotation = |kind| {
+            crate::ship::profile(kind)
+                .expect("built-in hull")
+                .rotation_attribute
+        };
         Self {
             wind_enable: true,
             wind_change_interval_min: 120,
@@ -91,6 +103,13 @@ impl Default for Config {
             ship_attribute_drakkar_rotation_acceleration: 0.750,
             ship_attribute_caravel_rotation_acceleration: 0.750,
             ship_attribute_galleon_rotation_acceleration: 0.500,
+            ship_attribute_cog_max_rotation_speed: rotation(0),
+            ship_attribute_brigg_max_rotation_speed: rotation(1),
+            ship_attribute_galley_max_rotation_speed: rotation(2),
+            ship_attribute_dhow_max_rotation_speed: rotation(3),
+            ship_attribute_drakkar_max_rotation_speed: rotation(4),
+            ship_attribute_caravel_max_rotation_speed: rotation(5),
+            ship_attribute_galleon_max_rotation_speed: rotation(6),
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -128,6 +147,7 @@ impl Config {
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
+            && (0..7).all(|kind| (0. ..=100.).contains(&self.max_rotation_attribute(kind)))
     }
 
     // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.
@@ -171,6 +191,25 @@ impl Config {
             6 => self.ship_attribute_galleon_rotation_acceleration,
             _ => 0.,
         }
+    }
+
+    // SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560.
+    fn max_rotation_attribute(&self, kind: usize) -> f64 {
+        match kind {
+            0 => self.ship_attribute_cog_max_rotation_speed,
+            1 => self.ship_attribute_brigg_max_rotation_speed,
+            2 => self.ship_attribute_galley_max_rotation_speed,
+            3 => self.ship_attribute_dhow_max_rotation_speed,
+            4 => self.ship_attribute_drakkar_max_rotation_speed,
+            5 => self.ship_attribute_caravel_max_rotation_speed,
+            6 => self.ship_attribute_galleon_max_rotation_speed,
+            _ => 0.,
+        }
+    }
+
+    // Ship.java:361-367 converts the attribute to degrees per tick.
+    pub fn max_rotation_speed(&self, kind: usize) -> f64 {
+        1.8 + self.max_rotation_attribute(kind) * 0.1
     }
 
     // SmallShipsConfig.java:274-275; ContainerShip.java:415-418.
@@ -273,6 +312,8 @@ mod tests {
             r#"{"shipAttributeGalleonMaxSpeed":101}"#,
             r#"{"shipAttributeCogRotationAcceleration":-0.01}"#,
             r#"{"shipAttributeGalleonRotationAcceleration":101}"#,
+            r#"{"shipAttributeCogMaxRotationSpeed":-1}"#,
+            r#"{"shipAttributeGalleonMaxRotationSpeed":101}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }

@@ -651,6 +651,20 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
     )
 }
 
+// Ship.java:734-740,760-770 and AbstractCannonBall.java:269-273:
+// only an eligible helmsman protects a ship against allied cannon fire.
+fn impact_helm(
+    wreck: Wreck,
+    working: bool,
+    seated_helm: impl FnOnce() -> Option<i32>,
+) -> Option<i32> {
+    if wreck.afloat() && !working {
+        seated_helm()
+    } else {
+        None
+    }
+}
+
 pub fn cannon_hit(
     api: &Interfaces,
     world: World<'_>,
@@ -667,11 +681,10 @@ pub fn cannon_hit(
     if is_crew(api, world, actor, owner) {
         return;
     }
-    let passengers = api.mobs.passengers(actor);
-    if let Some(helm) =
+    if let Some(helm) = impact_helm(ship.wreck, crate::dockyard::working(world, actor), || {
+        let passengers = api.mobs.passengers(actor);
         crate::current_seats(api, world, actor, &passengers).and_then(|(_, driver)| driver)
-        && ship.wreck.afloat()
-        && !api.effects.teams_allow_damage(world, owner.id(), helm)
+    }) && !api.effects.teams_allow_damage(world, owner.id(), helm)
     {
         return;
     }
@@ -759,6 +772,25 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cannon_alliance_uses_only_an_eligible_helm() {
+        assert_eq!(impact_helm(Wreck::Afloat, false, || Some(42)), Some(42));
+        assert_eq!(impact_helm(Wreck::Afloat, false, || None), None);
+        assert_eq!(
+            impact_helm(Wreck::Afloat, true, || panic!("locked helm")),
+            None
+        );
+        for wreck in [
+            Wreck::Sinking {
+                animation: 0,
+                ticks: 0,
+            },
+            Wreck::Sunken { animation: 0 },
+        ] {
+            assert_eq!(impact_helm(wreck, false, || panic!("wreck helm")), None);
+        }
+    }
 
     #[test]
     fn native_projectile_audio_uses_damage_type_before_source_identity() {

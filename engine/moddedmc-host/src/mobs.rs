@@ -1492,6 +1492,19 @@ pub unsafe extern "C" fn mob_spawn_clear(raw: WorldRef, kind: Str, position: Vec
     spawn_clear(&world, mob.as_ref())
 }
 
+pub unsafe extern "C" fn on_ground_spawn_position(raw: WorldRef, kind: Str, pos: abi::Pos) -> bool {
+    // SAFETY: world and kind are borrowed for this call.
+    let (Some(world), Some(entity_type)) = (unsafe { world(raw) }, vanilla(unsafe { kind.str() }))
+    else {
+        return false;
+    };
+    pumpkin_core::world::natural_spawner::is_on_ground_spawn_position_ok_loaded(
+        world,
+        &BlockPos::new(pos.x, pos.y, pos.z),
+        entity_type,
+    )
+}
+
 fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
     let bounds = mob.get_entity().bounding_box.load();
     let min = bounds.min_block_pos().chunk_position();

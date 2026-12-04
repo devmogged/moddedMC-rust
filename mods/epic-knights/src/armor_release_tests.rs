@@ -773,6 +773,19 @@ fn release_humanoid_armor_dyeability_hint() {
                 ("color", text("blue")),
                 ("italic", Value::Byte(1)),
             ])]))
+        } else if matches!(id, "crown_decoration" | "flowercrown_decoration") {
+            Some(Value::List(vec![
+                map([
+                    ("text", text("Can be dyed in any color")),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(1)),
+                ]),
+                map([
+                    ("text", text("Used for attaching to a helmet")),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(1)),
+                ]),
+            ]))
         } else if matches!(
             id,
             "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate"

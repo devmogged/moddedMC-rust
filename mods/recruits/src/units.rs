@@ -120,9 +120,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             if !owner_view.yaw.is_finite() {
                                 return Some((class, false));
                             }
-                            // The no-formation face order refreshes the current post.
-                            recruit.order = Order::Hold;
-                            recruit.anchor = view.position;
+                            set_hold_post(&mut recruit, view.position);
                             let changed = write_state(mob, &recruit);
                             if changed {
                                 ai::request_face(mob.id(), owner_view.yaw);
@@ -797,6 +795,15 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
     }
 }
 
+// CommandEvents.java:246-250, FormationUtils.java:114-116 and
+// AbstractRecruitEntity.java:999-1003:
+// assigning a new hold post also cancels the previous move destination.
+fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+    recruit.order = Order::Hold;
+    recruit.anchor = anchor;
+    recruit.move_target = None;
+}
+
 // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
 // Unmounted units advance relative to their own position and the owner's look.
 fn advance_post(
@@ -1433,8 +1440,7 @@ pub fn formation_command(
                         {
                             return false;
                         }
-                        state.order = Order::Hold;
-                        state.anchor = anchor;
+                        set_hold_post(&mut state, anchor);
                         if !write_state(mob, &state) {
                             return false;
                         }
@@ -1576,6 +1582,22 @@ mod tests {
         );
         apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
         assert_eq!((recruit.order, recruit.anchor), (Order::Hold, displaced));
+    }
+
+    #[test]
+    fn explicit_hold_posts_cancel_active_move_destinations() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        recruit.move_to([20, 64, 30]);
+        assert!(recruit.move_target.is_some());
+
+        let post = [4.5, 64.0, 8.5];
+        set_hold_post(&mut recruit, post);
+
+        assert_eq!(recruit.order, Order::Hold);
+        assert!(recruit.move_target.is_none());
+        for (actual, expected) in recruit.anchor.iter().zip(post) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
 
     #[test]

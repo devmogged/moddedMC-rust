@@ -109,6 +109,9 @@ coordinator owns packaging and live scenario execution.
   ordinary dyeable humanoid armor pieces display the blue italic dyeability
   hint; jousting armor retains only its movement warning
   (DyeableMedievalArmorItem.java:38-41; JoustingItem.java:38-41; en_us.json:424).
+  The wearable crown and flower crown display the dyeability hint followed by
+  the helmet attachment hint (DyeableWearableArmorDecorationItem.java:61-65;
+  ModItems.java:260-261; en_us.json:424-425).
   Standalone decorations have their original IDs and one-item stack limits,
   with standard crafting recipes imported when available. Decoration rendering
   is pending.

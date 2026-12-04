@@ -31,7 +31,7 @@ pub const SAIL_COLORS: [&str; 16] = [
 pub struct Profile {
     pub health: f32,
     pub speed: f64,
-    pub turn: f64,
+    pub rotation_attribute: f64,
     pub seats: usize,
     pub width: f32,
     pub length: f32,
@@ -53,7 +53,7 @@ pub fn profile(kind: usize) -> Option<Profile> {
     Some(Profile {
         health,
         speed: speed / 69.,
-        turn: 1.8 + turn * 0.1,
+        rotation_attribute: turn,
         seats,
         width,
         length,
@@ -203,7 +203,8 @@ impl Ship {
                     // The configured maximum is 100 km/h. Maximum biome and cargo
                     // factors are each six; the cannon bonus can add five times the mount count.
                     && self.speed.abs() <= (100. / 69.) * 36. * max_cannon_factor + 0.1
-                    && self.rudder.abs() <= p.turn
+                    // SmallShipsConfig.java:106 and Ship.java:365-367 allow 100 * 0.1 + 1.8.
+                    && self.rudder.abs() <= 11.8
             })
             && self.yaw.is_finite()
             && self.sail <= 4
@@ -342,11 +343,13 @@ impl Ship {
         self.rudder -= self.rudder.clamp(-0.0175, 0.0175);
         // Ship.java:370-371,849-851,893-907 converts the attribute to a per-tick step.
         let rotation_step = config.rotation_acceleration(self.kind) / 8.;
-        if keys & RIGHT != 0 {
-            self.rudder = (self.rudder + rotation_step).min(p.turn);
+        let max_rotation = config.max_rotation_speed(self.kind);
+        // Ship.java:896-905 only accelerates while below the directional cap.
+        if keys & RIGHT != 0 && self.rudder < max_rotation {
+            self.rudder = (self.rudder + rotation_step).min(max_rotation);
         }
-        if keys & LEFT != 0 {
-            self.rudder = (self.rudder - rotation_step).max(-p.turn);
+        if keys & LEFT != 0 && self.rudder > -max_rotation {
+            self.rudder = (self.rudder - rotation_step).max(-max_rotation);
         }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
         let mut intermediate_sail = None;
@@ -528,9 +531,37 @@ mod tests {
             for (input, sign) in [(PLAYER_INPUT_RIGHT, 1.), (PLAYER_INPUT_LEFT, -1.)] {
                 let mut ship = Ship::new(0, kind, 0.).unwrap();
                 ship.advance_with_cargo(Some(input), 0, 0., Wind::CALM, None, &config);
-                let expected = (attribute / 8_f64).min(profile(kind).unwrap().turn);
+                let expected = (attribute / 8_f64).min(config.max_rotation_speed(kind));
                 assert!((ship.rudder - sign * expected).abs() < 1e-9);
                 assert!(ship.valid());
+            }
+        }
+    }
+
+    #[test]
+    fn configured_max_rotation_speed_caps_both_directions_and_survives_reload() {
+        use crate::{config::Config, wind::Wind};
+        use moddedmc_api::abi::{PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        let config: Config = serde_json::from_str(
+            r#"{"shipAttributeCogMaxRotationSpeed":100,"shipAttributeGalleonMaxRotationSpeed":0}"#,
+        )
+        .unwrap();
+        for (kind, expected) in [11.8, 2.1, 2.3, 2.25, 2.3, 2.275, 1.8]
+            .into_iter()
+            .enumerate()
+        {
+            for (input, sign) in [(PLAYER_INPUT_RIGHT, 1.), (PLAYER_INPUT_LEFT, -1.)] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                for _ in 0..250 {
+                    ship.advance_with_cargo(Some(input), 0, 0., Wind::CALM, None, &config);
+                }
+                assert!((ship.rudder - sign * expected).abs() < 1e-9);
+                let restored: Ship =
+                    fastnbt::from_bytes(&fastnbt::to_bytes(&ship).unwrap()).unwrap();
+                assert!(restored.valid());
+                assert!((restored.rudder - ship.rudder).abs() < 1e-9);
+                ship.rudder = sign * 11.81;
+                assert!(!ship.valid());
             }
         }
     }

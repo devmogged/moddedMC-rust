@@ -714,7 +714,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
-        assert_eq!(size_of::<EntitiesV1>(), 688);
+        assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
+        assert_eq!(size_of::<EntitiesV1>(), 696);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2219,6 +2220,8 @@ pub struct EntitiesV1 {
     pub is_arthropod: unsafe extern "C" fn(EntityRef) -> i32,
     /// Copy the live display name as plain UTF-8 to sink key zero.
     pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Vanilla ON_GROUND placement for a vanilla entity type at a loaded position.
+    pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
 }
 
 #[repr(C)]

@@ -68,10 +68,13 @@ Bowman, Crossbowman and Nomad
 launch **controlled ballistic arrow entities** with gravity, drag, swept
 collision and shooter-attributed damage. Terrain or a friendly entity stops
 the arrow; unloaded terrain ends the flight without damage. Needs/morale advance in loaded-time
-intervals; starving soldiers are not killed under the pinned default setting.
+intervals; starving soldiers take no starvation damage by default. Set
+`RecruitsStarving` to `true` in `server.json` to enable 0.25 native
+starvation damage each loaded hunger interval at exactly zero hunger.
 Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
+New recruits start at 50 morale; hiring or rehiring preserves their existing morale.
 
 The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use
