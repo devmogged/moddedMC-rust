@@ -919,6 +919,8 @@ Volitans ultimate impact retains the `slammed` flight-controller trigger for the
 
 Nulljaw bite starts the released moving sound at the accepted ability startup for both AI and rider, with volume 1.0, pitch 1.0 and a 40-tick lifetime (NulljawBiteAbility.java:42-50). The shared entity-audio path replaces the one-shot packet (unit regression coverage; CI pending).
 
+Issue #196: An authorized creative or spectator rider on an untamed adult Nulljaw can now press the mounted bite binding, like the existing teleport binding. Cloak remains restricted to the tame owner, and the bite cooldown and controlling-seat checks are unchanged (`Nulljaw.java:1353-1370,1382-1388,1468-1472`; `RideableDragonBase.java:224-232,525-534`). Unit regression coverage; CI pending.
+
 Varasuchus first-phase dash now starts its tail swipe as a moving entity sound with volume 1.0, pitch 1.0 and a 100-tick lifetime, independent of the 47-tick dash movement (Varasuchus.java:519-527). The second-phase dash retains its moving cue for the leap duration (unit regression coverage; CI pending).
 
 Volitans ultimate admission requires explicit rider flight as well as airborne positioning, so walking off a ledge does not enable a slam (`VolitansUltimateAbility.java:69-80`, issue #196). Unit regression coverage; CI pending.

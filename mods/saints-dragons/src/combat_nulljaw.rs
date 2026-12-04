@@ -483,6 +483,15 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     });
 }
 
+/// Once control is authorized, only cloak additionally requires ownership.
+fn rider_ability_allowed(action: &str, owned: bool) -> bool {
+    match action {
+        "saintsdragons:ability_primary" | "moddedmc:mounted_attack" => true,
+        "saintsdragons:ability_secondary" => owned,
+        _ => false,
+    }
+}
+
 pub fn rider_action(
     world: World<'_>,
     mob: Entity<'_>,
@@ -490,15 +499,18 @@ pub fn rider_action(
     action: &str,
     phase: u8,
 ) {
-    if phase != moddedmc_api::player_actions::ACTION_PRESSED || !controlling_rider(mob, player) {
+    if phase != moddedmc_api::player_actions::ACTION_PRESSED
+        || !controlling_rider(mob, player)
+        || !rider_ability_allowed(action, taming::is_owner(mob, player))
+    {
         return;
     }
     match action {
         "saintsdragons:ability_primary" => forward_teleport(world, mob, player),
-        "saintsdragons:ability_secondary" if taming::is_owner(mob, player) => {
+        "saintsdragons:ability_secondary" => {
             toggle_cloak(world, mob, player);
         }
-        "moddedmc:mounted_attack" if taming::is_owner(mob, player) => {
+        "moddedmc:mounted_attack" => {
             start_bite(world, mob, tick_count());
         }
         _ => {}
@@ -1269,6 +1281,22 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn authorized_wild_rider_can_bite_but_cannot_cloak() {
+        for owned in [false, true] {
+            assert!(rider_ability_allowed("moddedmc:mounted_attack", owned));
+            assert!(rider_ability_allowed(
+                "saintsdragons:ability_primary",
+                owned
+            ));
+            assert_eq!(
+                rider_ability_allowed("saintsdragons:ability_secondary", owned),
+                owned
+            );
+            assert!(!rider_ability_allowed("saintsdragons:unknown", owned));
+        }
+    }
+
     #[test]
     fn binder_rejects_active_bite_but_not_its_cooldown() {
         let mut b = Brain::default();
