@@ -246,6 +246,11 @@ fn breath_drain() -> f32 {
     crate::dragon_config::extra("volitans", "breath_drain_per_tick", 1.0 / 240.0) as f32
 }
 
+// VolitansBreathAbility throttles emission by the dragon's own tick count.
+fn breath_emission_due(entity_age: Option<i32>, world_tick: u64) -> bool {
+    entity_age.map_or_else(|| world_tick.is_multiple_of(2), |age| age & 1 == 0)
+}
+
 fn bite_push(v: EntityView, motion: [f64; 3]) -> [f64; 3] {
     bite_push_direction(v.yaw, v.pitch, motion)
 }
@@ -2477,7 +2482,7 @@ fn run_action(
                 save(mob, &s);
                 if let Some(center) = aim {
                     a.learning_firing += 1;
-                    if !tick_count().is_multiple_of(2) {
+                    if !breath_emission_due(mob.age(), tick_count()) {
                         return true;
                     }
                     rt.shots.push(Shot {
@@ -3472,7 +3477,7 @@ fn run_rider_action(
                 if !can_continue {
                     return false;
                 }
-                if tick_count().is_multiple_of(2) {
+                if breath_emission_due(mob.age(), tick_count()) {
                     let direction = look_dir(look.yaw, look.pitch);
                     rt.shots.push(Shot {
                         kind: if a.poison {
@@ -5047,6 +5052,13 @@ mod tests {
         assert!(!state.depleted);
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
+    }
+    #[test]
+    fn breath_emission_uses_dragon_age_over_world_tick() {
+        assert!(breath_emission_due(Some(12), 101));
+        assert!(!breath_emission_due(Some(13), 100));
+        assert!(breath_emission_due(None, 100));
+        assert!(!breath_emission_due(None, 101));
     }
     #[test]
     fn ending_poison_breath_restores_water_without_refilling_energy() {

@@ -1174,6 +1174,10 @@ fn rend_speed(age: i32, ridden: bool) -> f64 {
     base * (1.0 - 0.875 * (f64::from(age - 25) / 30.0).clamp(0.0, 1.0))
 }
 
+fn rend_trail_active(age: i32) -> bool {
+    (20..40).contains(&age)
+}
+
 fn rend_bounds(
     min: [f64; 3],
     max: [f64; 3],
@@ -1833,7 +1837,7 @@ fn tick_attack(
             }
             let dir = state.direction;
             let speed = rend_speed(age, state.rider.is_some());
-            if age < 40 {
+            if rend_trail_active(age) {
                 let mut anchors = [state.rend_trail_left, state.rend_trail_right];
                 crate::particles::rend_trail(world, mob, view, dir, speed, &mut anchors);
                 [state.rend_trail_left, state.rend_trail_right] = anchors;
@@ -5096,6 +5100,10 @@ mod tests {
         assert!((rend_speed(40, false) - 0.50625).abs() < 1.0e-6);
         assert!(rend_speed(54, true) > 0.25);
         assert!(rend_speed(55, false).abs() < 1.0e-6);
+        assert!(!rend_trail_active(19));
+        assert!(rend_trail_active(20));
+        assert!(rend_trail_active(39));
+        assert!(!rend_trail_active(40));
         let (min, max) = rend_bounds(
             [-2.0, 0.0, -2.0],
             [2.0, 3.0, 2.0],

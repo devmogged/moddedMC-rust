@@ -14,6 +14,7 @@ pub const MELEE: u64 = 3004;
 const SCRATCH: &str = "alexsmobs:emu_scratch";
 const DODGE: &str = "alexsmobs:emu_dodge";
 const REVENGE: &str = "alexsmobs:emu_revenge";
+const EGG_TIMER: &str = "alexsmobs:emu_egg_timer";
 pub(super) const ANIMAL_EGG: &str = "alexsmobs:animal_egg";
 
 fn state(mob: Entity<'_>, key: &str) -> MobNbt {
@@ -48,6 +49,48 @@ fn scratch_bit(elapsed: i64) -> i8 {
         15 => 2,
         _ => 0,
     }
+}
+
+fn next_egg_time(roll: u64) -> i64 {
+    6000 + (roll % 6000) as i64
+}
+
+fn egg_tick(remaining: i64, adult: bool) -> i64 {
+    if adult {
+        remaining.saturating_sub(1)
+    } else {
+        remaining
+    }
+}
+
+fn lay_egg(world: World<'_>, mob: Entity<'_>, adult: bool) {
+    let mut egg = state(mob, EGG_TIMER);
+    let remaining = egg_tick(
+        time(&egg, "Remaining").unwrap_or_else(|| next_egg_time(super::random(6000))),
+        adult,
+    );
+    let remaining = if adult && remaining <= 0 {
+        let (Some(view), Ok(stacks)) = (mob.view(), moddedmc_api::stacks::require()) else {
+            return;
+        };
+        let stack = MobNbt::from([
+            ("id".into(), Value::String("alexsmobs:emu_egg".into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if fastnbt::to_bytes(&stack)
+            .ok()
+            .and_then(|bytes| stacks.spawn(world, view.position, [0.; 3], &bytes))
+            .is_none()
+        {
+            return;
+        }
+        super::desert::mob_sound(world, mob, "minecraft:entity.chicken.egg", 1.);
+        next_egg_time(super::random(6000))
+    } else {
+        remaining
+    };
+    egg.insert("Remaining".into(), Value::Long(remaining));
+    save(mob, EGG_TIMER, &egg);
 }
 
 fn dodge_vector(velocity: [f64; 3], left: bool) -> [f64; 3] {
@@ -223,6 +266,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     if lifecycle.age(mob).is_some_and(|age| age < 0) && ai.target(mob).is_some() {
         ai.set_target(world, mob, None);
+    }
+    if let Some(age) = lifecycle.age(mob)
+        && mobs::require().is_ok_and(|mobs| mobs.health(mob).is_some_and(|(hp, _)| hp > 0.))
+    {
+        lay_egg(world, mob, age >= 0);
     }
 }
 
@@ -480,5 +528,12 @@ mod tests {
         assert_eq!(dodge_vector([0., 0., 2.], true), [-1., 0., 0.]);
         assert_eq!(dodge_vector([0., 0., 2.], false), [1., 0., 0.]);
         assert_eq!(dodge_vector([0.; 3], true), [0.; 3]);
+    }
+    #[test]
+    fn egg_timer_pauses_for_babies_and_uses_release_interval() {
+        assert_eq!(next_egg_time(0), 6000);
+        assert_eq!(next_egg_time(5999), 11999);
+        assert_eq!(egg_tick(1, false), 1);
+        assert_eq!(egg_tick(1, true), 0);
     }
 }

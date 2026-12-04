@@ -606,6 +606,7 @@ fn tick_flight(
             gap,
             length(target_motion),
             expectation,
+            true,
         );
         s.record_air_attack(Attack::Skyfall, now(), favor);
         return Tick::Moved;
@@ -934,6 +935,7 @@ fn tick_flight(
             gap,
             length(target_motion),
             expectation,
+            true,
         );
         s.record_air_attack(a, now(), favor);
         match a {

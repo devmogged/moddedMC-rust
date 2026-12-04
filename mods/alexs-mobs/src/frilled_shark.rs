@@ -469,6 +469,18 @@ fn melee_speed(distance: f64, kind: &str) -> f64 {
         0.6
     }
 }
+
+// The released suction effect originates at the front of the shark's body.
+fn suction_particle_origin(position: [f64; 3], body_yaw: f32) -> [f64; 3] {
+    let yaw = f64::from(body_yaw).to_radians();
+    let radius = 1.3 * 0.8;
+    [
+        position[0] - yaw.sin() * radius,
+        position[1] + 0.4 * 0.15,
+        position[2] + yaw.cos() * radius,
+    ]
+}
+
 pub fn owns(key: u64) -> bool {
     matches!(key, WATER | MELEE | BOTTOM | SWIM)
 }
@@ -484,7 +496,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => return selected.is_some(),
             goal_phase::STOP => ai.stop(mob),
-            goal_phase::START | goal_phase::TICK => {
+            goal_phase::TICK => {
                 if let (Some((id, at)), Ok(es), Ok(m)) =
                     (selected, entities::require(), mobs::require())
                 {
@@ -510,7 +522,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                     fx.particles(
                                         world,
                                         "minecraft:crit",
-                                        v.position,
+                                        suction_particle_origin(v.position, v.body_yaw),
                                         [0.1; 3],
                                         0.,
                                         1,
@@ -627,6 +639,17 @@ mod tests {
         assert!(kaiju("Kamata-Kun"));
         assert!(!kaiju("Shark"));
     }
+    #[test]
+    fn suction_particles_follow_the_sharks_body_heading() {
+        let forward = suction_particle_origin([4., 10., 8.], 0.);
+        assert!((forward[0] - 4.).abs() < 1e-9);
+        assert!((forward[1] - 10.06).abs() < 1e-9);
+        assert!((forward[2] - 9.04).abs() < 1e-9);
+        let turned = suction_particle_origin([4., 10., 8.], 90.);
+        assert!((turned[0] - 2.96).abs() < 1e-9);
+        assert!((turned[2] - 8.).abs() < 1e-9);
+    }
+
     #[test]
     fn prey_priorities_and_melee_speed() {
         assert_eq!(prey("minecraft:squid"), Some((2, 40)));

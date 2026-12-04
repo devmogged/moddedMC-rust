@@ -34,6 +34,31 @@ pub const HAWK_SIT: u64 = 5015;
 pub const HAWK_FOLLOW: u64 = 5016;
 pub const ANACONDA_PLAYER: u64 = 5017;
 
+fn toad_immune(damage: &str) -> bool {
+    matches!(
+        damage,
+        "minecraft:fall"
+            | "minecraft:drown"
+            | "minecraft:in_fire"
+            | "minecraft:on_fire"
+            | "minecraft:lava"
+            | "minecraft:hot_floor"
+    )
+}
+
+pub(super) fn toad_hurt(mob: Entity<'_>, damage: &str) -> bool {
+    if toad_immune(damage) {
+        return false;
+    }
+    if let Some(mut state) = pet(mob)
+        && state.command == 2
+    {
+        state.command = 0;
+        state.save(mob);
+    }
+    true
+}
+
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
 }
@@ -1230,6 +1255,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::pack6a::LOBSTER) => super::pack6a::lobster_tick(world, mob),
+        Some(super::pack6a::ORCA) => super::pack6a_combat::orca_tick(world, mob),
         Some(super::pack6a::SUNBIRD) => super::pack6a::sunbird_tick(world, mob),
         Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
@@ -1879,6 +1905,15 @@ mod tests {
         assert_eq!(AttackState::decode(&state.encode()).victim, state.victim);
         state.clear();
         assert!(state.victim.is_none());
+    }
+
+    #[test]
+    fn toad_is_immune_to_falls_and_drowning_but_not_attacks() {
+        for damage in ["minecraft:fall", "minecraft:drown", "minecraft:lava"] {
+            assert!(toad_immune(damage));
+        }
+        assert!(!toad_immune("minecraft:mob_attack"));
+        assert!(!toad_immune("minecraft:arrow"));
     }
 
     #[test]

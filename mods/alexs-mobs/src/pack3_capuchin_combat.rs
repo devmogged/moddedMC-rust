@@ -14,6 +14,62 @@ pub const MELEE: u64 = 3006;
 const KIND: &str = "alexsmobs:capuchin_monkey";
 const ATTACK: &str = "alexsmobs:capuchin_attack";
 const DECISION: &str = "alexsmobs:capuchin_ranged";
+const STRAFE: &str = "alexsmobs:capuchin_strafe";
+
+#[derive(Serialize, Deserialize, Default)]
+struct Strafe {
+    seen: i32,
+    ticks: u8,
+    clockwise: bool,
+    backwards: bool,
+}
+
+fn strafe_direction(backwards: bool, distance: f64, max: f64) -> bool {
+    if distance > max * 0.75 {
+        false
+    } else if distance < max * 0.25 {
+        true
+    } else {
+        backwards
+    }
+}
+
+fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, visible: bool) {
+    let Ok(ai) = mob_ai::require() else { return };
+    let mut state: Strafe = mob
+        .data(STRAFE)
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if visible != (state.seen > 0) {
+        state.seen = 0;
+    }
+    state.seen = if visible {
+        state.seen.saturating_add(1)
+    } else {
+        state.seen.saturating_sub(1)
+    };
+    if distance <= max && state.seen >= 20 {
+        ai.stop(mob);
+        state.ticks = state.ticks.saturating_add(1);
+        if state.ticks >= 20 {
+            state.clockwise ^= super::random(10) < 3;
+            state.backwards ^= super::random(10) < 3;
+            state.ticks = 0;
+        }
+        state.backwards = strafe_direction(state.backwards, distance, max);
+        ai.strafe(
+            mob,
+            if state.backwards { -0.5 } else { 0.5 },
+            if state.clockwise { 0.5 } else { -0.5 },
+        );
+    } else {
+        ai.walk_to(mob, position, 1.);
+        state.ticks = 0;
+    }
+    if let Ok(data) = serde_json::to_vec(&state) {
+        mob.set_data(STRAFE, &data);
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Attack {
@@ -147,6 +203,22 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
     };
     if let Ok(data) = serde_json::to_vec(&shot) {
         super::gust::spawn_actor(world, from, 0.5, &data);
+        if let Ok(fx) = effects::require() {
+            fx.play_sound(
+                world,
+                view.position,
+                "minecraft:entity.witch.throw",
+                effects::SOUND_NEUTRAL,
+                1.,
+                0.8 + super::random(1000) as f32 * 0.0004,
+            );
+            fx.emit_game_event(
+                world,
+                "minecraft:projectile_shoot",
+                view.position,
+                Some(mob.id()),
+            );
+        }
     }
 }
 
@@ -266,6 +338,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         mob.set_data(ATTACK, &[]);
+        mob.set_data(STRAFE, &[]);
         ai.stop(mob);
         return false;
     }
@@ -351,13 +424,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 mob.set_data(DECISION, &[u8::from(!attack.ranged)]);
             }
         }
-    } else if visible
-        && (if ranged {
-            distance <= ranged_stats(dart).2
-        } else {
-            predicates & predicate::IN_MELEE_RANGE != 0
-        })
-    {
+    } else if visible && (ranged || predicates & predicate::IN_MELEE_RANGE != 0) {
         Attack {
             start: now,
             target: uuid,
@@ -367,11 +434,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .save(mob);
     }
     if !mounted {
-        if if ranged {
-            distance <= ranged_stats(dart).2 && visible
-        } else {
-            predicates & predicate::IN_MELEE_RANGE != 0
-        } {
+        if ranged {
+            ranged_move(mob, position, distance, ranged_stats(dart).2, visible);
+        } else if predicates & predicate::IN_MELEE_RANGE != 0 {
             ai.stop(mob);
         } else {
             ai.walk_to(mob, position, 1.);
@@ -383,6 +448,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strafing_uses_source_squared_distance_thresholds() {
+        assert!(strafe_direction(false, 56., 225.));
+        assert!(!strafe_direction(true, 169., 225.));
+        assert!(strafe_direction(true, 100., 225.));
+        assert!(!strafe_direction(false, 100., 225.));
+    }
     #[test]
     fn tossed_item_saves_dart_and_uses_water_drag() {
         let shot = Shot {

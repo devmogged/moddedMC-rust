@@ -61,6 +61,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_stopping,
     on_player_join,
     send_component,
+    on_config_reload,
 };
 
 #[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
@@ -381,6 +382,35 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     }
     *slot = Some(callback);
     code::OK
+}
+
+static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> =
+    Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_config_reload(reg: Reg, callback: abi::ConfigReloadCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_config_reload;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_config_reload(id: &'static str, callback: abi::ConfigReloadCallback) {
+    lock(&CONFIG_RELOAD_CALLBACKS).push((id, callback));
+}
+
+pub fn reload_configs() {
+    let callbacks = lock(&CONFIG_RELOAD_CALLBACKS).clone();
+    for (id, callback) in callbacks {
+        // SAFETY: successfully registered mods stay loaded for the server lifetime.
+        if unsafe { callback() } {
+            tracing::info!("moddedmc: {id} configuration reloaded");
+        } else {
+            tracing::warn!("moddedmc: {id} configuration reload rejected");
+        }
+    }
 }
 
 static JOIN_CALLBACKS: Mutex<Vec<abi::PlayerJoinCallback>> = Mutex::new(Vec::new());

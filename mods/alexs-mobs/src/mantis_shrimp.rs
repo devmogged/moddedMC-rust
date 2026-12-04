@@ -129,6 +129,12 @@ impl State {
         self.cooldown = self.cooldown.saturating_sub(1);
         hit
     }
+    fn punch_effects(&self) -> (bool, bool) {
+        (
+            self.punch > 0 && self.punch_progress == 4,
+            self.punch > 0 && self.punch_progress == 8,
+        )
+    }
     fn stop_temptation(&mut self) {
         self.tempt_cooldown = 100;
     }
@@ -558,10 +564,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     }
     acquire(world, mob, &mut s);
-    if s.punch == 3 {
+    let (snap, bubbles) = s.punch_effects();
+    if snap {
         sound(world, mob, "alexsmobs:mantis_shrimp_snap");
     }
-    if s.punch == 2
+    if bubbles
         && wet
         && let Ok(e) = effects::require()
     {
@@ -630,7 +637,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     }
     if s.owner != Some(uuid) {
-        return UseResult::Consume;
+        return UseResult::Pass;
     }
     if click.sneaking || items::tagged("alexsmobs:shrimp_rice_fryables", &item) {
         if let Some(held) = s.held.take() {
@@ -1314,5 +1321,21 @@ mod tests {
         assert!(!s.punch_tick());
         assert!(!s.punch_tick());
         assert_eq!(s.cooldown, 15);
+    }
+    #[test]
+    fn punch_effects_follow_animation_progress_after_retrigger() {
+        let mut s = State {
+            punch: 4,
+            ..Default::default()
+        };
+        assert_eq!(s.punch_effects(), (false, false));
+        s.punch_tick();
+        assert_eq!(s.punch_effects(), (true, false));
+        s.punch_tick();
+        assert_eq!(s.punch_effects(), (false, true));
+        s.punch = 4;
+        assert_eq!(s.punch_effects(), (false, true));
+        s.punch = 0;
+        assert_eq!(s.punch_effects(), (false, false));
     }
 }

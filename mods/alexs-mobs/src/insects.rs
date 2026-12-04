@@ -474,12 +474,15 @@ pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ]);
         if let (Ok(stacks), Ok(bytes)) =
             (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
-            && stacks
-                .spawn(world, view.position, [0.; 3], &bytes)
-                .is_some()
         {
-            state.insert("EggTime".into(), Value::Int(next_egg()));
+            stacks.spawn(world, view.position, [0.; 3], &bytes);
         }
+        state.insert("EggTime".into(), Value::Int(next_egg()));
+    }
+    if flag(&state, "Dancing")
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.stop(mob);
     }
     save_roach(mob, &state);
     false
@@ -608,6 +611,53 @@ fn maraca(click: &mut UseMob<'_>, mob: Entity<'_>, held: Option<&str>) -> UseRes
         .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
         .unwrap_or_default();
     let has_maracas = matches!(state.get("Maracas"), Some(Value::Byte(1)));
+    if held == Some("minecraft:shears")
+        && !has_maracas
+        && shearable(&state, mobs::require().ok().and_then(|mobs| mobs.age(mob)))
+    {
+        if !click.creative {
+            let Some(damaged) = click
+                .stack
+                .read()
+                .and_then(|bytes| moddedmc_api::stacks::require().ok()?.damage(&bytes, 1))
+            else {
+                return UseResult::Fail;
+            };
+            if !click.stack.write(&damaged) {
+                return UseResult::Fail;
+            }
+        }
+        state.insert("Headless".into(), Value::Byte(1));
+        if !save_roach(mob, &state) {
+            return UseResult::Fail;
+        }
+        if let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view()) {
+            fx.play_sound(
+                click.world,
+                view.position,
+                "minecraft:entity.sheep.shear",
+                moddedmc_api::effects::SOUND_PLAYERS,
+                1.,
+                1.,
+            );
+            fx.emit_game_event(
+                click.world,
+                "minecraft:entity_interact",
+                view.position,
+                Some(mob.id()),
+            );
+            let [x, y, z] = view.position;
+            fx.particles(
+                click.world,
+                "minecraft:sneeze",
+                [x, y + 1., z],
+                [0.26, 0., 0.26],
+                0.,
+                3,
+            );
+        }
+        return UseResult::Success;
+    }
     let giving = held == Some(ITEM) && click.stack.count() > 0;
     if giving == has_maracas {
         return UseResult::Pass;
@@ -641,6 +691,10 @@ fn maraca(click: &mut UseMob<'_>, mob: Entity<'_>, held: Option<&str>) -> UseRes
         }
     }
     UseResult::Success
+}
+
+fn shearable(state: &super::MobNbt, age: Option<i32>) -> bool {
+    age.is_some_and(|age| age >= 0) && !flag(state, "Headless")
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
@@ -732,6 +786,17 @@ mod tests {
         ] {
             assert!(!immune(FLY, damage));
         }
+    }
+
+    #[test]
+    fn only_adult_headed_cockroaches_can_be_sheared() {
+        let mut state = super::super::MobNbt::new();
+        assert!(!shearable(&state, Some(-1)));
+        assert!(!shearable(&state, None));
+        assert!(shearable(&state, Some(0)));
+        assert!(shearable(&state, Some(6000)));
+        state.insert("Headless".into(), Value::Byte(1));
+        assert!(!shearable(&state, Some(0)));
     }
 
     #[test]

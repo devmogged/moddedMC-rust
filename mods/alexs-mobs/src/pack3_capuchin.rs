@@ -43,6 +43,48 @@ pub fn sitting(mob: Entity<'_>) -> bool {
     Tricks::load(mob).command == 2 || idle_sit_remaining(mob) != 0
 }
 
+pub(super) fn eat_sound(world: World<'_>, mob: Entity<'_>) {
+    if let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view()) {
+        let baby = mobs::require_lifecycle()
+            .ok()
+            .and_then(|l| l.age(mob))
+            .is_some_and(|age| age < 0);
+        let pitch = if baby { 1.5 } else { 1. }
+            + (super::random(1000) as f32 - super::random(1000) as f32) * 0.0002;
+        fx.emit_game_event(world, "minecraft:eat", view.position, Some(mob.id()));
+        fx.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.cat.eat",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.,
+            pitch,
+        );
+    }
+}
+
+pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+    if damage == "minecraft:fall" {
+        return false;
+    }
+    if super::pack3::owner(mob).is_some()
+        && let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require())
+        && let Some((source, _)) = ai.damage_source()
+        && es.with_entity(world, source, |e| {
+            !matches!(
+                e.type_id(),
+                "minecraft:player"
+                    | "minecraft:arrow"
+                    | "minecraft:spectral_arrow"
+                    | "minecraft:trident"
+            )
+        }) == Some(true)
+    {
+        mob.set_incoming_damage((amount + 1.) / 4.);
+    }
+    true
+}
+
 fn idle_sit_remaining(mob: Entity<'_>) -> u16 {
     mob.data(IDLE_SIT)
         .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
@@ -128,7 +170,9 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !click.creative {
             click.stack.shrink(1);
         }
-    } else if state.dart && item == "minecraft:shears" {
+    } else if state.dart
+        && (item == "minecraft:shears" || tags.contains("item", "c:tools/shear", item))
+    {
         if !click.creative {
             let Some(bytes) = click.stack.read() else {
                 return UseResult::Fail;
