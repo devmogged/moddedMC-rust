@@ -6,6 +6,7 @@ Release rechecked 2026-12-02: [original CurseForge project](https://www.cursefor
 
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
+- Source bullet damage tags extend the vanilla projectile, armor stand kill and environmental panic classifications.
 - Source enchantment data is complete: all guns have enchantability 14 and extend the vanilla durability tag; native admission registers the per-enchantment tags for Sharpness, Smite and Bane of Arthropods on the bayonet, Knockback on the plain/scoped musket, Flame on the blunderbuss, and Quick Charge on the pistol as supported and primary items. Fire Aspect, Infinity, Looting and Power tags are intentionally empty and add no admission.
 - Native weapon/tool components charge one durability for successful melee hits and nonzero-hardness mining, or two for the scoped musket; firing still costs one. Mining uses ordinary item speed and allows creative block breaking.
 - Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit on the first completed stage, resumable saved stages, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration. Vanilla sound substitutes follow the source insertion, ramming, cocking and ready timing (`GunItem.java:340-371`), including resumed stages and Quick Charge.
