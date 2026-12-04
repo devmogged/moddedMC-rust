@@ -579,11 +579,13 @@ impl Recruit {
             "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => (10, 3),
             "wither" => (104, 10),
             "ender_dragon" => (1004, 50),
-            "iron_golem" => (54, 1),
+            // AbstractRecruitEntity.java:1805-1807,1831-1834: the
+            // initial +1 and subsequent -1 cancel unless already at 100.
+            "iron_golem" => (54, 0),
             _ => (5, 1),
         };
         self.adjust_morale(i16::from(morale) * 4);
-        if matches!(victim, "minecraft:iron_golem" | "iron_golem") {
+        if matches!(victim, "minecraft:iron_golem" | "iron_golem") && self.morale == 100 {
             self.adjust_morale(-4);
         }
         self.gain_xp(xp, crate::config::xp_threshold())
@@ -1175,6 +1177,20 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn iron_golem_kills_preserve_fractional_morale_below_full() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        for (morale, quarters, expected) in [(99, 3, (99, 3)), (50, 0, (50, 0)), (100, 0, (99, 0))]
+        {
+            unit.morale = morale;
+            unit.morale_quarters = quarters;
+            unit.xp = 0;
+            unit.reward_kill("minecraft:iron_golem");
+            assert_eq!((unit.morale, unit.morale_quarters), expected);
+            assert_eq!(unit.xp, 54);
+        }
     }
 
     #[test]
