@@ -33,6 +33,9 @@ coordinator owns packaging and live scenario execution.
   carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
+  Neither ranged weapon burns as furnace fuel (ModItemsProvider.java:185,194).
+  The native carriers still accept fuel-slot insertion because item defaults
+  cannot remove inherited components; their burn time is overridden to zero.
   Wooden melee weapons keep their wooden sword model and release stats but
   use a non-fuel sword carrier; the release does not register them as furnace
   fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).

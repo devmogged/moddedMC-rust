@@ -569,3 +569,15 @@ fn ranged_release_defaults() {
         assert!(!components.contains_key("minecraft:repairable"));
     }
 }
+
+#[test]
+fn ranged_weapons_override_inherited_furnace_burn_time() {
+    for &(id, _, durability, pull, speed) in RANGED_WEAPONS {
+        let components = ranged_components(durability, pull, speed);
+        assert_eq!(
+            components["minecraft:cooking_fuel"],
+            map([("burn_time", Value::Int(0))]),
+            "{id}"
+        );
+    }
+}
