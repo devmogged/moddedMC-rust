@@ -175,10 +175,31 @@ fn ground(world: World<'_>, mut p: Pos) -> Option<Pos> {
     None
 }
 fn over_water(world: World<'_>, p: Pos) -> bool {
-    ground(world, p).is_none_or(|g| {
-        world.fluid_id(g).as_deref() != Some("minecraft:empty")
-            || block(world, g).as_deref() == Some("minecraft:vine")
-    })
+    over_water_column(
+        p,
+        |p| block(world, p),
+        |p| world.fluid_id(p).as_deref() != Some("minecraft:empty"),
+    )
+}
+// EntityBlueJay.java:544-549 stops at the first non-air block, not the first solid block.
+fn over_water_column(
+    mut p: Pos,
+    mut block_at: impl FnMut(Pos) -> Option<String>,
+    mut has_fluid: impl FnMut(Pos) -> bool,
+) -> bool {
+    while p.y > -65 {
+        let Some(id) = block_at(p) else {
+            return true;
+        };
+        if !matches!(
+            id.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        ) {
+            return id == "minecraft:vine" || has_fluid(p);
+        }
+        p.y -= 1;
+    }
+    true
 }
 fn flight_destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3]) -> Option<[f64; 3]> {
     let v = mob.view()?;
@@ -880,6 +901,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_flight_checks_first_non_air_block_and_void_boundary() {
+        let start = Pos { x: 0, y: 70, z: 0 };
+        let above = |id: &str, fluid: bool| {
+            over_water_column(
+                start,
+                |p| {
+                    Some(
+                        if p.y > 68 {
+                            "minecraft:cave_air"
+                        } else if p.y == 68 {
+                            id
+                        } else {
+                            "minecraft:water"
+                        }
+                        .to_owned(),
+                    )
+                },
+                |p| p.y < 68 || (p.y == 68 && fluid),
+            )
+        };
+        assert!(above("minecraft:vine", false));
+        assert!(above("minecraft:water", true));
+        assert!(!above("minecraft:short_grass", false));
+        assert!(!above("minecraft:stone", false));
+        assert!(!over_water_column(
+            Pos { y: -64, ..start },
+            |_| Some("minecraft:stone".to_owned()),
+            |_| false,
+        ));
+        assert!(over_water_column(
+            Pos { y: -64, ..start },
+            |_| Some("minecraft:void_air".to_owned()),
+            |_| false,
+        ));
+    }
     #[test]
     fn scatter_scans_every_tenth_world_tick_even_when_chance_fails() {
         for time in 0..30 {
