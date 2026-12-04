@@ -2,15 +2,16 @@
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
-    effects::{self, EffectCategory},
+    content::World,
+    effects::{self, EffectCategory, EffectInstance},
+    entities::Entity,
     interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
 };
 use std::collections::HashMap;
 
 const STEW: &str = "alexsmobs:mosquito_repellent_stew";
-const REPELLENT: &str = "alexsmobs:mosquito_repellent";
-const REPELLENT_TICKS: i32 = 24000;
+pub(super) const REPELLENT: &str = "alexsmobs:mosquito_repellent";
 
 // Java's FoodProperties saturation modifier is multiplied by nutrition * 2
 // when the food is consumed. The modern component stores that absolute value.
@@ -100,31 +101,36 @@ fn food_stack(nutrition: i32, modifier: f32) -> HashMap<String, Value> {
 
 fn stew_stack() -> HashMap<String, Value> {
     let mut stack = food_stack(4, 0.3);
-    if let Some(Value::Compound(components)) = stack.get_mut("components") {
-        if let Some(Value::Compound(food)) = components.get_mut("minecraft:food") {
-            food.insert("can_always_eat".into(), Value::Byte(1));
-        }
-        components.insert("minecraft:max_stack_size".into(), Value::Int(1));
-        components.insert(
-            "minecraft:use_remainder".into(),
-            Value::Compound(HashMap::from([
-                ("id".into(), Value::String("minecraft:bowl".into())),
-                ("count".into(), Value::Int(1)),
-            ])),
-        );
+    let Some(Value::Compound(components)) = stack.get_mut("components") else {
+        unreachable!()
+    };
+    if let Some(Value::Compound(food)) = components.get_mut("minecraft:food") {
+        food.insert("can_always_eat".into(), Value::Byte(1));
     }
+    components.insert("minecraft:max_stack_size".into(), Value::Int(1));
+    components.insert(
+        "minecraft:use_remainder".into(),
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String("minecraft:bowl".into())),
+            ("count".into(), Value::Int(1)),
+        ])),
+    );
     stack
 }
 
-fn repellent_duration(item: &str, phase: ItemUseStagePhase) -> Option<i32> {
-    (item == STEW && phase == ItemUseStagePhase::Finish).then_some(REPELLENT_TICKS)
+fn repellent_tick(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
+    true
 }
 
-pub(super) fn finish_stew(ctx: &ItemUse<'_, ItemUseStagePhase>) {
-    if let Some(ticks) = repellent_duration(ctx.item, ctx.phase)
-        && let Some(player) = ctx.player
+fn repellent_duration(item: &str, phase: ItemUseStagePhase) -> Option<i32> {
+    (item == STEW && phase == ItemUseStagePhase::Finish).then_some(24000)
+}
+
+pub(super) fn finish_food(ctx: &ItemUse<'_, ItemUseStagePhase>) {
+    if let Some(player) = ctx.player
+        && let Some(duration) = repellent_duration(ctx.item, ctx.phase)
     {
-        player.add_effect(REPELLENT, ticks, 0, false, true);
+        player.add_effect(REPELLENT, duration, 0, false, true);
     }
 }
 
@@ -152,7 +158,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             EffectCategory::Beneficial,
             0xcc7e70,
             &[],
-            |_, _, _| true,
+            repellent_tick,
         )?;
     defaults.add_item(
         reg,
@@ -163,8 +169,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/mushroom_stew",
         },
         &fastnbt::to_bytes(&stew_stack()).map_err(|_| RegistrationError::InvalidDefinition)?,
-    )?;
-    Ok(())
+    )
 }
 
 #[cfg(test)]
@@ -172,27 +177,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repellent_stew_is_always_edible_and_applies_only_on_finish() {
+    fn repellent_stew_can_be_eaten_when_full_and_returns_a_bowl() {
         let stack = stew_stack();
-        let Value::Compound(components) = &stack["components"] else {
-            panic!("missing components")
+        let Value::Compound(c) = &stack["components"] else {
+            panic!("components")
         };
-        let Value::Compound(food) = &components["minecraft:food"] else {
-            panic!("missing food")
+        let Value::Compound(food) = &c["minecraft:food"] else {
+            panic!("food")
         };
-        assert_eq!(food["can_always_eat"], Value::Byte(1));
         assert_eq!(food["nutrition"], Value::Int(4));
-        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
-        assert!(components.contains_key("minecraft:use_remainder"));
+        assert_eq!(food["can_always_eat"], Value::Byte(1));
+        let Value::Float(saturation) = food["saturation"] else {
+            panic!("saturation")
+        };
+        assert!((saturation - 2.4).abs() < 0.00001);
+        assert_eq!(c["minecraft:max_stack_size"], Value::Int(1));
+        let Value::Compound(remainder) = &c["minecraft:use_remainder"] else {
+            panic!("remainder")
+        };
+        assert_eq!(remainder["id"], Value::String("minecraft:bowl".into()));
+        for phase in [
+            ItemUseStagePhase::Start,
+            ItemUseStagePhase::Tick,
+            ItemUseStagePhase::Release,
+        ] {
+            assert_eq!(repellent_duration(STEW, phase), None);
+        }
         assert_eq!(
             repellent_duration(STEW, ItemUseStagePhase::Finish),
             Some(24000)
         );
-        assert_eq!(repellent_duration(STEW, ItemUseStagePhase::Release), None);
-        assert_eq!(repellent_duration(STEW, ItemUseStagePhase::Tick), None);
         assert_eq!(
-            repellent_duration("minecraft:apple", ItemUseStagePhase::Finish),
+            repellent_duration("minecraft:bread", ItemUseStagePhase::Finish),
             None
+        );
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/mosquito_repellent_stew.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["result"]["id"], STEW);
+        assert_eq!(
+            recipe["ingredients"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|i| i["item"] == "alexsmobs:triops_eggs")
+                .count(),
+            2
         );
     }
 

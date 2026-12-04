@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 21504,
+    "separation": 32,
+    "spacing": 128
+  },
+  "structures": [
+    {
+      "structure": "structure_replacement_test:fortress_control",
+      "weight": 1
+    }
+  ]
+}

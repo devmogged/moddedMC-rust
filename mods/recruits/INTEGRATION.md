@@ -10,6 +10,55 @@ or art is redistributed.
 
 The source module contains:
 
+Special class audit: the pinned `ModEntityTypes.java:101–118` comments out
+both assassin registrations. The twelve active IDs therefore remain
+unchanged. Companion direct-hire prices use the noble trade registry
+(messenger/scout 32, siege engineer 48); the noble's non-hireable stored
+cost is 64 and its initial equipment follows the shieldman table.
+
+- `src/special.rs`: stock-client scout and messenger commands; RC version 9
+  persists bounded mission payloads, the optional move target and countdown.
+  Scouts scan a loaded 200-block box every 1,200 ticks, report visible players
+  and aggregate troops by owner/team, and exclude friendly owners/groups/teams.
+  Reports share combat's faction, treaty and aggression policy, including
+  Neutral enemy factions, and use faction names for player reports. Forced
+  chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
+  landing columns and then path to the recipient, notify once and wait 75
+  seconds for acknowledgement. Arrival and return use squared-distance
+  thresholds 60 and 50, with five seconds before return travel. Timeout and
+  cancellation return without parcel delivery. Active
+  messengers cannot fight or take damage and ordinary movement orders skip them.
+  Mission subtype 2 adds persistent arrival/return phases and treaty payloads
+  while decoding the older subtype 1. Owner sneak-click atomically swaps the
+  held stack with the idle messenger main hand. Recipient interaction delivers
+  the item or retains it on host refusal; treaty acceptance validates both
+  original leaders and applies the faction treaty. The custom GUI and its
+  extended five-minute open-screen timer, forced chunk loading and cross-dimension
+  travel remain unsupported.
+
+- `src/noble.rs`: four trade specialization tables and tier unlocks from
+  `RecruitsHireTradesRegistry.java:36–74`. RC version 10 preserves the noble's
+  level, progress, bounded stock, restock countdown and optional patrol state.
+  A stock-client command selects an unlocked offer for the invoking player
+  and expires after 60 seconds. The subsequent held-currency interaction
+  rechecks stock and uses the existing villager conversion and rollback path.
+  The default `NobleVillagerNeedsVillagers=true` policy retains two adult
+  villagers by requiring at least three within 32 blocks. The alternate
+  no-villager setting spawns at the buyer, and optional banner color selects
+  an owner-scoped group. Both hire paths follow the owner and grant companions
+  four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
+  offer selection and purchase check the noble's team embargo. Sleep restock
+  requires a native sleeping-state/bed goal for non-player mobs. Starting stock and
+  capacity growth use deterministic values within the source's 2–4 range.
+
+- Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
+  create a tamed, saddled horse/camel once, save its UUID, and transfer
+  movement to the mount. The host exposes vanilla mob spawning and passenger
+  attachment, but not a native tame/saddle setter or recruit-controlled
+  horse/camel navigation. Do not spawn uncontrolled mounts as a substitute.
+  Mounted charge, circling and siege-weapon controls remain incomplete;
+  SiegeEngineer uses external `siegeweapons` controllers absent from this port.
+
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment

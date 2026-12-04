@@ -6,8 +6,5 @@
     {"item": "alexsmobs:stink_bottle"},
     {"item": "alexsmobs:triops_eggs"}
   ],
-  "result": {
-    "id": "alexsmobs:mosquito_repellent_stew",
-    "count": 1
-  }
+  "result": {"id": "alexsmobs:mosquito_repellent_stew", "count": 1}
 }

@@ -730,7 +730,29 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::feedback;
+    use super::{configure, feedback};
+    use crate::scenario::parse_client;
+
+    #[test]
+    fn isolated_player_save_config_preserves_default_and_honors_opt_in()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for (headless, property, expected) in [
+            (false, "", false),
+            (false, "properties save-player-data=true", true),
+            (false, "properties save-player-data=false", false),
+            (true, "", true),
+            (true, "properties save-player-data=false", false),
+        ] {
+            let scenario = parse_client(&format!(
+                "area 0 149 0 1 155 1\n{property}\nstart\nprobe time query gametime\nstop\n"
+            ))?;
+            let dir = tempfile::tempdir()?;
+            configure(&scenario, dir.path(), 25660, false, headless)?;
+            let config = std::fs::read_to_string(dir.path().join("pumpkin.toml"))?;
+            assert!(config.contains(&format!("[player_data]\nsave_player_data = {expected}\n")));
+        }
+        Ok(())
+    }
 
     #[test]
     fn legacy_feedback_keeps_command_values_and_drops_other_loggers() {

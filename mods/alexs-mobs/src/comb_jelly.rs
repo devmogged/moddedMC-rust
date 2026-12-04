@@ -138,6 +138,59 @@ fn set_rainbow(entity: Entity<'_>, kind: i32) -> bool {
     fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(RAINBOW_DATA, &bytes))
 }
 
+fn sponge_removes_rainbow(item: &str, kind: i32) -> bool {
+    item == "minecraft:sponge" && kind > 0
+}
+
+// ServerEvents.java:399-410: a dry sponge removes the effect and becomes wet.
+pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(target), Some(_)) = (click.mob, click.player) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = click
+        .stack
+        .read()
+        .and_then(|b| super::pack2_items::item(&b))
+    else {
+        return UseResult::Pass;
+    };
+    let kind = read_rainbow(target);
+    if !sponge_removes_rainbow(&item, kind) {
+        return UseResult::Pass;
+    }
+    let wet = super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:wet_sponge".into()),
+        ),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let Ok(bytes) = fastnbt::to_bytes(&wet) else {
+        return UseResult::Fail;
+    };
+    if !set_rainbow(target, 0) {
+        return UseResult::Fail;
+    }
+    if !click.give(&bytes) {
+        set_rainbow(target, kind);
+        return UseResult::Fail;
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+
+#[test]
+fn dry_sponge_only_removes_existing_rainbow_types() {
+    for kind in 1..=7 {
+        assert!(sponge_removes_rainbow("minecraft:sponge", kind));
+        assert!(!sponge_removes_rainbow("minecraft:wet_sponge", kind));
+    }
+    assert!(!sponge_removes_rainbow("minecraft:sponge", 0));
+    assert!(!sponge_removes_rainbow("minecraft:sponge", -1));
+}
+
 // ItemRainbowJelly.java:24-42. Save the type before acknowledging or debiting.
 pub(super) fn apply_jelly(click: &mut UseMob<'_>) -> UseResult {
     let (Some(target), Some(_)) = (click.mob, click.player) else {

@@ -2,6 +2,7 @@
 seed 12345
 area -8 96 -8 9 110 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -83,6 +84,66 @@ expect ^Test passed
 client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
 client open_screen {"screen":"inventory"}
 client screenshot {"name":"release-recipe-pickups","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/biomass_pallet_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/combat/crafting/electrum_amulet=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/food/smoking/cake_base_baked=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/barbed_wire=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/biomass_pellet_from_biomass_pallet_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/capacitor_1=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/capacitor_2=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/diamond_grit_sandpaper=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_electrum_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_nugget=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_nugget=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/festive_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/large_connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/rolling_mill=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/small_light_connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/copper_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/electrum_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/gold_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/modular_accumulator=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/portable_energy_interface=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/redstone_relay=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/servo_motor=true}]
+expect ^Test passed
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"release-recipe-persisted","hide_hud":false}
 client close_screen
 client assert_no_render_errors
 stop
