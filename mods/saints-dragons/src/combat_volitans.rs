@@ -61,7 +61,7 @@ impl Attack {
         matches!(self, Self::Bite | Self::Claw | Self::Gore)
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Medium {
     Ground,
     Water,
@@ -2849,11 +2849,30 @@ fn rider_locked(a: &Action, tick: u64) -> bool {
     }
 }
 
+fn rider_roar_medium(flying: bool, wet: bool) -> Medium {
+    if wet {
+        Medium::Water
+    } else if flying {
+        Medium::Air
+    } else {
+        Medium::Ground
+    }
+}
+
 fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack, v: EntityView) {
     if rt.rider.action.is_some() || rt.rider.movement.locked(tick_count()) {
         return;
     }
     let m = medium(world, v);
+    let m = if kind == Attack::Roar {
+        rider_roar_medium(
+            rt.rider.movement.aerial(),
+            mob.water_contact()
+                .map_or(m == Medium::Water, |(wet, eyes, _)| wet || eyes),
+        )
+    } else {
+        m
+    };
     let time = now(world);
     let mut s = saved(mob);
     if time < s.rider_ready[kind as usize] {
@@ -4638,6 +4657,15 @@ mod tests {
         assert_eq!(roar_rings(true, 2)[0].angle, 0.0);
         assert_eq!(roar_stats(true), (10.0, 1200, 2));
         assert_eq!(roar_stats(false), (7.0, 200, 1));
+    }
+
+    #[test]
+    fn rider_roar_uses_flight_and_water_contact_instead_of_ground_contact() {
+        // A dry fall without rider flight still uses the full ground roar.
+        assert_eq!(rider_roar_medium(false, false), Medium::Ground);
+        assert_eq!(rider_roar_medium(true, false), Medium::Air);
+        assert_eq!(rider_roar_medium(false, true), Medium::Water);
+        assert_eq!(rider_roar_medium(true, true), Medium::Water);
     }
 
     #[test]
