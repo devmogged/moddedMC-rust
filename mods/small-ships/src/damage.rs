@@ -204,16 +204,17 @@ fn base_entity_width(kind: usize) -> Option<f64> {
     }
 }
 
-// Ship.java:422-426: the active service claim emits five crit particles.
-fn dockyard_particle_spread(kind: usize, tick: i64, working: bool) -> Option<f64> {
+// Ship.java:422-435: the active service claim emits five crit particles
+// before the sinking/sunken state branches.
+fn dockyard_particle_spread(ship: &Ship, tick: i64, working: bool) -> Option<f64> {
     if working && tick.rem_euclid(10) == 0 {
-        Some(base_entity_width(kind)? * 0.5)
+        Some(base_entity_width(ship.kind)? * 0.5)
     } else {
         None
     }
 }
 
-pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, kind: usize) {
+pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &Ship) {
     let Some(tick) = world.game_time() else {
         return;
     };
@@ -221,7 +222,7 @@ pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>,
         return;
     }
     let Some(spread) = dockyard_particle_spread(
-        kind,
+        ship,
         tick,
         crate::dockyard::has_active_service(world, actor),
     ) else {
@@ -830,12 +831,32 @@ mod tests {
     #[test]
     fn dockyard_particles_use_base_width_and_ten_tick_work_cadence() {
         for kind in 0..7 {
+            let ship = Ship::new(0, kind, 0.).unwrap();
             let expected = if matches!(kind, 0 | 3) { 0.5 } else { 1.75 };
-            assert!((dockyard_particle_spread(kind, 20, true).unwrap() - expected).abs() < 1e-5);
-            assert!(dockyard_particle_spread(kind, 21, true).is_none());
-            assert!(dockyard_particle_spread(kind, 20, false).is_none());
+            assert!((dockyard_particle_spread(&ship, 20, true).unwrap() - expected).abs() < 1e-5);
+            assert!(dockyard_particle_spread(&ship, 21, true).is_none());
+            assert!(dockyard_particle_spread(&ship, 20, false).is_none());
         }
-        assert!(dockyard_particle_spread(7, 20, true).is_none());
+        let mut invalid = Ship::new(0, 0, 0.).unwrap();
+        invalid.kind = 7;
+        assert!(dockyard_particle_spread(&invalid, 20, true).is_none());
+    }
+
+    #[test]
+    fn dockyard_work_particles_continue_during_sinking_and_wreck() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        for wreck in [
+            Wreck::Sinking {
+                animation: 0,
+                ticks: 10,
+            },
+            Wreck::Sunken { animation: 0 },
+        ] {
+            ship.wreck = wreck;
+            assert!((dockyard_particle_spread(&ship, 20, true).unwrap() - 0.5).abs() < 1e-5);
+            assert!(dockyard_particle_spread(&ship, 21, true).is_none());
+            assert!(dockyard_particle_spread(&ship, 20, false).is_none());
+        }
     }
 
     #[test]

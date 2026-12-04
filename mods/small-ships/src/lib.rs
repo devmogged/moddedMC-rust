@@ -668,6 +668,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let mut helm = None;
     if matches!(event.phase, Phase::Tick) {
         banner::return_previous(api, event.world, actor.entity, &mut ship);
+        damage::dockyard_particles(api, event.world, actor.entity, &ship);
     }
     match event.phase {
         Phase::Loaded => {
@@ -820,7 +821,6 @@ fn actor_event(event: Event<'_>) -> bool {
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
-            damage::dockyard_particles(api, event.world, actor.entity, ship.kind);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
