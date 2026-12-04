@@ -647,6 +647,17 @@ fn shockwave_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+fn shockwave_launch(
+    hurt: impl FnOnce(),
+    current_motion: impl FnOnce() -> Option<[f64; 3]>,
+    knock_up: f64,
+) -> Option<[f64; 3]> {
+    hurt();
+    let mut velocity = current_motion()?;
+    velocity[1] += knock_up;
+    Some(velocity)
+}
+
 fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     let Some(entities) = crate::ENTITIES.get() else {
         return;
@@ -668,10 +679,15 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
             {
                 return;
             }
-            target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
-            let mut velocity = view.motion;
-            velocity[1] += settings.knock_up;
-            motion(target, velocity);
+            if let Some(velocity) = shockwave_launch(
+                || {
+                    target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
+                },
+                || target.view().map(|view| view.motion),
+                settings.knock_up,
+            ) {
+                motion(target, velocity);
+            }
         });
     }
     sound(
@@ -690,6 +706,20 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_shockwave_adds_launch_to_post_damage_motion() {
+        let velocity = std::cell::Cell::new([0.0, 0.0, 0.0]);
+        let launched = shockwave_launch(
+            || velocity.set([0.4, 0.2, -0.3]),
+            || Some(velocity.get()),
+            1.0,
+        )
+        .unwrap();
+        for (actual, expected) in launched.into_iter().zip([0.4, 1.2, -0.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
     #[test]
     fn landing_shockwave_expands_the_full_player_body() {
         let body = EntityBody {
