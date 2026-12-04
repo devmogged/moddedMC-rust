@@ -1,8 +1,9 @@
-# The merge gate for the root workspace, since there is no CI: rustfmt, strict Clippy and the unit tests.
+# rustfmt, strict Clippy and the unit tests for the root workspace. CI runs the full check on every PR;
+# locally, check only what you changed (-Changed), so worktrees don't each build all the mods.
 #   .wt\build.ps1 powershell -File scripts\check.ps1         # from a worktree, through the build slots
 #   .wt\build.ps1 powershell -File scripts\check.ps1 -Fix    # apply rustfmt and Clippy's machine fixes first
 #   scripts\check.ps1 -Changed [-Base origin/main]          # check changed packages and their dependents
-# Run it on the branch rebased onto origin/main, and merge only when it prints "check: passed".
+# Merge only when the PR's required Check on GitHub has passed.
 param([switch]$Fix, [switch]$Changed, [string]$Base = 'origin/main')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 # Packages whose owner still has to clean them up. Drop each entry once its issue is closed.
