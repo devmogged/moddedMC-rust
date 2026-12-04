@@ -349,6 +349,8 @@ Warped Mosco landing: after 50 flight ticks away from liquid, the idle flight go
 
 Cave centipede prey acquisition: simultaneous eligible prey rolls prefer players, then villagers and wandering traders, then cockroaches, following the equal-priority goal registration order (EntityCentipedeHead.java:77–80). Within each prey class the closest eligible target wins. Regression coverage checks competing prey classes, distance ordering and the follow-range boundary. Native target reachability, selector timing and live verification remain approximate or pending.
 
+Flying fish glide: when the surface and destination coincide, the fallback uses both yaw and pitch for the look vector, including the release's vertical look component in the Z impulse (EntityFlyingFish.java:417–429). Regression coverage checks a pitched launch direction and a distinct destination. Carrier navigation, floating-point precision and live verification remain approximate or pending.
+
 Komodo dragon spit: the loaded-adult drop timer resets to 24000–35999 ticks on every drop attempt, even if the host fails to spawn the item (EntityKomodoDragon.java:213–216). Regression coverage checks reset after a failed spawn and prevents immediate retries; live verification remains pending.
 
 Flutter pollen attack: the 25-block range gates starting a shot, not releasing it after the five-tick charge (EntityFlutter.java:333–348,767–773). A retained valid target outside that range can still be shot; a missing target produces no projectile. Regression coverage checks the charge completing after the start condition becomes false. Native target retention, selector timing, projectile trajectory and live verification remain approximate or pending.

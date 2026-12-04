@@ -154,6 +154,19 @@ fn glide_sites(world: World<'_>, e: Entity<'_>, at: [f64; 3]) -> Option<(Pos, Po
     }
     None
 }
+fn glide_face(surface: [f64; 3], destination: [f64; 3], yaw: f32, pitch: f32) -> [f64; 3] {
+    let face = delta(surface, destination);
+    if length2(face) >= 0.04 {
+        return face;
+    }
+    let yaw = f64::from(yaw).to_radians();
+    let pitch = f64::from(pitch).to_radians();
+    [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ]
+}
 fn glide_motion(motion: [f64; 3], face: [f64; 3], launch: bool, roll: f64) -> [f64; 3] {
     let target = unit(face).map(|n| n * f64::from(0.1_f32));
     // Source uses target.y for the Z component, even for horizontal glides.
@@ -247,11 +260,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                         ai.walk_to(e, at, 1.2);
                     } else {
                         ai.stop(e);
-                        let mut face = delta(a, b);
-                        if length2(face) < 0.04 {
-                            let yaw = f64::from(v.yaw).to_radians();
-                            face = [-yaw.sin(), 0., yaw.cos()];
-                        }
+                        let face = glide_face(a, b, v.yaw, v.pitch);
                         let motion = glide_motion(v.motion, face, !s.gliding, random_unit());
                         let yaw = (motion[2].atan2(motion[0]).to_degrees() - 90.) as f32;
                         e.change(&EntityChange {
@@ -553,6 +562,17 @@ mod tests {
         let next = glide_motion(motion, [3., 0., 4.], false, 0.);
         assert!((next[0] - 0.12).abs() < 1e-7);
         assert!((next[1] - motion[1]).abs() < 1e-7);
+    }
+    #[test]
+    fn coincident_glide_sites_use_full_look_direction() {
+        let surface = [1., 2., 3.];
+        let face = glide_face(surface, surface, 90., -30.);
+        let motion = glide_motion([0.; 3], face, false, 0.);
+        assert!((motion[0] + 0.1 * 30_f64.to_radians().cos()).abs() < 1e-7);
+        assert!((motion[2] - 0.05).abs() < 1e-7);
+        let face = glide_face(surface, [2., 2., 3.], 90., -30.);
+        assert!((face[0] - 1.).abs() < 1e-7);
+        assert!(face[1].abs() < 1e-7);
     }
     #[test]
     fn cooldown_and_variant_persist() {
