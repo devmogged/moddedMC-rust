@@ -24,6 +24,12 @@ fn save(ship: Entity<'_>, target: Option<[u8; 16]>) -> bool {
     serde_json::to_vec(&target).is_ok_and(|bytes| ship.set_data(KEY, &bytes))
 }
 
+// Ship.java:1055-1056 and Leashable.java:234-242 check the resolved holder,
+// not the UUID awaiting restoration. Still reject malformed saved data.
+fn can_attach(observed: LeashHolder, target: Option<Option<[u8; 16]>>) -> bool {
+    observed == LeashHolder::Unbound && target.is_some()
+}
+
 fn detach(api: &Interfaces, ship: Entity<'_>, observed: LeashHolder, drop: bool) -> bool {
     let Some(before) = saved(ship) else {
         return false;
@@ -86,8 +92,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
             result => result,
         };
     }
-    if observed != LeashHolder::Unbound
-        || saved(ship) != Some(None)
+    if !can_attach(observed, saved(ship))
         || api.mobs.game_mode(player) == Some(3)
         || current_seats(api, ctx.world, ship, &api.mobs.passengers(ship))
             .is_none_or(|(_, driver)| driver.is_some())
@@ -206,6 +211,14 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unbound_ship_accepts_new_lead_while_saved_holder_is_unresolved() {
+        assert!(can_attach(LeashHolder::Unbound, Some(None)));
+        assert!(can_attach(LeashHolder::Unbound, Some(Some([1; 16]))));
+        assert!(!can_attach(LeashHolder::Entity(42), Some(Some([1; 16]))));
+        assert!(!can_attach(LeashHolder::Unbound, None));
+    }
 
     #[test]
     fn upstream_slack_and_snap_thresholds() {
