@@ -363,8 +363,25 @@ fn circle(world: World<'_>, shark: Entity<'_>, state: &mut State, target: [f64; 
     }
 }
 
+fn advance_pinch(cooldown: &mut u8) -> bool {
+    *cooldown = cooldown.saturating_sub(1);
+    // The attack starts at the end of the Java tick. On the fourth
+    // subsequent tick, attackProgress is 3 and ATTACK_TICK is 2.
+    *cooldown == 16
+}
+
 fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
-    state.cooldown = state.cooldown.saturating_sub(1);
+    let strike = advance_pinch(&mut state.cooldown);
+    if strike && let (Ok(effects), Some(view)) = (effects::require(), lobster.view()) {
+        effects.play_sound(
+            world,
+            view.position,
+            "alexsmobs:lobster_attack",
+            effects::SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
     let (Ok(ai), Some(view), Some(target)) = (
         mob_ai::require(),
         lobster.view(),
@@ -373,7 +390,7 @@ fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
         return;
     };
     let dist = distance(view.position, target);
-    if state.cooldown == 17 && dist < 1.3 {
+    if strike && dist < 1.3 {
         ai.attack(world, lobster, state.target, 2.0);
     }
     if state.cooldown == 0 && dist <= 1.0 {
@@ -771,6 +788,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lobster_pinch_strikes_on_fourth_tick_once_per_attack() {
+        let mut cooldown = 20;
+        let strikes: Vec<_> = (1..=21).filter(|_| advance_pinch(&mut cooldown)).collect();
+        assert_eq!(strikes, vec![4]);
+        assert_eq!(cooldown, 0);
+        cooldown = 20;
+        assert!(!(1..=3).any(|_| advance_pinch(&mut cooldown)));
+        assert!(advance_pinch(&mut cooldown));
+    }
 
     #[test]
     fn orca_swim_admission_uses_distinct_start_and_continue_ranges() {

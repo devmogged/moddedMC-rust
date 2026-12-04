@@ -321,6 +321,15 @@ Do not report any tests run until their actual output is inspected.
 
 ### Shield and typed ammunition parity
 
+- Bowmen with a ranged weapon back away from targets within squared distance
+  150 while wandering or following a loaded owner within squared distance 100.
+  They navigate ten blocks away at speed 1.1 while continuing the existing bow
+  draw; the melee fallback below five blocks and hold orders are unchanged.
+  This uses the source retreat vector without its Gaussian horizontal jitter
+  (`RecruitRangedBowAttackGoal.java:70,109–113,128–137,180–202`;
+  `BowmanEntity.java:249–258`, Recruits 1.15.2). Nomad, crossbowman and
+  other movement orders retain their existing behavior.
+
 - Bowmen and nomads now wait a full 20 ticks before their first shot and
   after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
   `NomadAttackAI.java:126–137`). The draw is transient and cancelled on

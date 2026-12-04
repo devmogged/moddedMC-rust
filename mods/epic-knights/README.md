@@ -48,6 +48,9 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Hilts and poles retain their stick models but use a neutral paper carrier
+  so they do not inherit vanilla stick cooking fuel; both are plain
+  ingredients in the release (ModItems.java:233-234).
   Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
   an inert paper carrier to avoid exposing string's tripwire placement to
   stock clients, retaining the string item model.
@@ -55,8 +58,11 @@ coordinator owns packaging and live scenario execution.
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
   Each jousting piece independently applies the penalty; the release has no
-  full-set bonus. Its warning appears in item lore. Nonplayer equipment
-  effects are pending because the SDK only exposes player equipment queries.
+  full-set bonus. Its warning appears in item lore. Nonplayer living entities
+  wearing a jousting piece in its matching slot also receive Slowness II for
+  40 ticks without particles (JoustingItem.java:29-34). The loaded-entity
+  scan refreshes this once per second, so nonplayer onset and remaining
+  duration on removal can differ by up to 19 ticks from the per-tick release.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
@@ -176,7 +182,10 @@ coordinator owns packaging and live scenario execution.
   banner and decorations; using the bag returns contents to the player or
   drops overflow. All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern
-  registry/loom lookup still needs support for custom patterns. Custom armor,
+  registry/loom lookup still needs support for custom patterns. Pattern items
+  display their release English names, including the distinct lion designs,
+  and use a stock banner-pattern icon rather than ordinary paper
+  (en_us.json:568-585; ModItems.java:207-224). Custom armor,
   shield and decoration rendering, pavise block heraldry, configuration
   overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
