@@ -83,8 +83,12 @@ pub(crate) fn register(mobs: Mobs, registry: &mut Registry<'_>) -> Result<(), Re
 }
 
 fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
-    if let Some(api) = crate::API.get() {
-        let payload = serde_json::json!({"advancement": id}).to_string();
+    // Native resource IDs cannot contain JSON metacharacters. Check the
+    // identifier before embedding it in a criterion payload.
+    if let Some(api) = crate::API.get()
+        && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b":_./-".contains(&byte))
+    {
+        let payload = format!(r#"{{"advancement":"{id}"}}"#);
         api.mobs
             .fire_criterion_trigger(player, "lootr:advancement", &payload);
     }
