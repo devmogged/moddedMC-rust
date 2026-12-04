@@ -9,6 +9,7 @@ use moddedmc_api::{
     Pos,
     content::World,
     entities::{ENTITY_ALIVE, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
     mobs::{self, MobStorage},
     stacks::{self, ItemStacks},
@@ -32,7 +33,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive>");
             return 0;
         };
         Some(color)
@@ -40,6 +41,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         None
     };
     let order = match requested {
+        "face" => None,
         "follow" => Some(Order::Follow),
         "hold" => Some(Order::Hold),
         "hold-here" => Some(Order::HoldHere),
@@ -47,7 +49,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
-        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward" => None,
+        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
+        | "move" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -73,6 +76,27 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             let owner = mobs.uuid(owner_entity)?;
             let owner_view = owner_entity.view()?;
             let center = owner_view.position;
+            // CommandEvents.java:134-145 selects a block within 100 blocks of the owner.
+            let move_target = if requested == "move" {
+                owner_entity.eye_height().and_then(|height| {
+                    let eye = [center[0], center[1] + height, center[2]];
+                    let yaw = f64::from(owner_view.yaw).to_radians();
+                    let pitch = f64::from(owner_view.pitch).to_radians();
+                    let end = [
+                        eye[0] - yaw.sin() * pitch.cos() * 100.0,
+                        eye[1] - pitch.sin() * 100.0,
+                        eye[2] + yaw.cos() * pitch.cos() * 100.0,
+                    ];
+                    let (block, _) = world.raycast(eye, end, Some(owner_entity.id()))?;
+                    let fluid = FLUID_GEOMETRY.get()?;
+                    move_pick(eye, end, block, |pos| {
+                        fluid.clip(world, pos, eye, end).is_some()
+                    })
+                    .map(|pos| [pos.x, pos.y, pos.z])
+                })
+            } else {
+                None
+            };
             let min = center.map(|value| value - 96.0);
             let max = center.map(|value| value + 96.0);
             let mut owned = 0usize;
@@ -89,6 +113,22 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if requested == "face" {
+                            let Some(view) = mob.view() else {
+                                return Some((class, false));
+                            };
+                            if !owner_view.yaw.is_finite() {
+                                return Some((class, false));
+                            }
+                            // The no-formation face order refreshes the current post.
+                            recruit.order = Order::Hold;
+                            recruit.anchor = view.position;
+                            let changed = write_state(mob, &recruit);
+                            if changed {
+                                ai::request_face(mob.id(), owner_view.yaw);
+                            }
+                            return Some((class, changed));
+                        }
                         if let Some(distance) = advance {
                             let Some(anchor) = advance_post(
                                 mob.view()?.position,
@@ -119,10 +159,20 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         if let Some(aggression) = aggression {
                             recruit.aggression = aggression;
                         }
-                        let changed =
-                            (order.is_some() || aggression.is_some() || advance.is_some())
-                                && write_state(mob, &recruit);
-                        if changed && (order.is_some() || advance.is_some()) {
+                        if order.is_some() || advance.is_some() {
+                            recruit.move_target = None;
+                        }
+                        if let Some(target) = move_target {
+                            recruit.move_to(target);
+                        }
+                        let changed = (order.is_some()
+                            || aggression.is_some()
+                            || advance.is_some()
+                            || move_target.is_some())
+                            && write_state(mob, &recruit);
+                        if changed
+                            && (order.is_some() || advance.is_some() || move_target.is_some())
+                        {
                             clear_movement_target(world, mob);
                         }
                         Some((class, changed))
@@ -165,6 +215,7 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
@@ -172,7 +223,68 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     stacks.require_damage()?;
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
+    let _ = FLUID_GEOMETRY.set(fluid_world::require_geometry()?);
     Ok(())
+}
+
+// CommandEvents.java:134-145 uses player.pick(100, 1F, true).
+// Traverse the ray's cells in order, clipping actual fluid shapes until the
+// host's first solid hit. Both shapes in the same cell select that cell.
+fn move_pick(
+    from: [f64; 3],
+    to: [f64; 3],
+    solid: Option<Pos>,
+    mut fluid_hit: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    let delta: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+    let mut cell = from.map(|v| v.floor() as i32);
+    let end = to.map(|v| v.floor() as i32);
+    let step = delta.map(|d| {
+        if d > 0.0 {
+            1
+        } else if d < 0.0 {
+            -1
+        } else {
+            0
+        }
+    });
+    let stride = delta.map(|d| {
+        if d == 0.0 {
+            f64::INFINITY
+        } else {
+            1.0 / d.abs()
+        }
+    });
+    let mut next: [f64; 3] = std::array::from_fn(|i| match step[i] {
+        1 => (f64::from(cell[i]) + 1.0 - from[i]) * stride[i],
+        -1 => (from[i] - f64::from(cell[i])) * stride[i],
+        _ => f64::INFINITY,
+    });
+    loop {
+        let pos = Pos {
+            x: cell[0],
+            y: cell[1],
+            z: cell[2],
+        };
+        if solid == Some(pos) || fluid_hit(pos) {
+            return Some(pos);
+        }
+        if cell == end {
+            return solid;
+        }
+        let axis = if next[0] < next[1] && next[0] < next[2] {
+            0
+        } else if next[1] < next[2] {
+            1
+        } else {
+            2
+        };
+        if next[axis] > 1.0 {
+            return solid;
+        }
+        cell[axis] += step[axis];
+        next[axis] += stride[axis];
+    }
 }
 
 // The host applies vanilla durability and Unbreaking to the complete stack.
@@ -480,21 +592,30 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    if state.original_villager.is_none() {
+        let mut dismissed = state.clone();
+        if !dismissed.dismiss() || !write_state(mob, &dismissed) {
+            return false;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        clear_movement_target(world, mob);
+        ai::clear(mob.id());
+        return true;
+    }
     let Some(storage) = STORAGE.get() else {
         return false;
     };
     let Some(position) = mob.view().map(|view| view.position) else {
         return false;
     };
-    let restored = if let Some(original) = state.original_villager.as_deref() {
-        let Some(id) = storage.restore(world, "minecraft:villager", original, position) else {
-            return false;
-        };
-        Some(id)
-    } else {
-        None
+    let Some(original) = state.original_villager.as_deref() else {
+        return false;
     };
-    // A fresh NPC without an originating villager can be dismissed freely.
+    let Some(restored) = storage.restore(world, "minecraft:villager", original, position) else {
+        return false;
+    };
     if mob.discard() {
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
@@ -515,8 +636,8 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
         return true;
     }
     // Roll back the restoration if the source soldier couldn't be discarded.
-    if let (Some(id), Some(entities)) = (restored, ENTITIES.get()) {
-        let _ = entities.with_entity(world, id, |entity| entity.discard());
+    if let Some(entities) = ENTITIES.get() {
+        let _ = entities.with_entity(world, restored, |entity| entity.discard());
     }
     moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
     false
@@ -546,8 +667,9 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(owner) = mobs.uuid(player) else {
         return BlockUseResult::Fail;
     };
-    let price = u32::from(class.profile().hire_cost);
+    let price = u32::from(crate::config::hire_cost(class));
     if !ctx.creative
+        && price != 0
         && (ctx.stack.count() < price
             || held_id(&ctx.stack).as_deref() != Some("minecraft:emerald"))
     {
@@ -613,7 +735,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Fail;
     }
-    if !ctx.creative {
+    if !ctx.creative && price != 0 {
         ctx.stack.shrink(price);
     }
     notify(
@@ -753,6 +875,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 apply_movement(&mut other, command, location, position);
+                other.move_target = None;
                 if !write_state(entity, &other) {
                     return false;
                 }
@@ -791,6 +914,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         let cost = u32::from(state.cost);
         if !ctx.creative
+            && cost != 0
             && (held.as_deref() != Some("minecraft:emerald") || ctx.stack.count() < cost)
         {
             notify(
@@ -816,7 +940,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             }
             return UseResult::Fail;
         }
-        if !ctx.creative {
+        if !ctx.creative && cost != 0 {
             ctx.stack.shrink(cost);
         }
         notify(
@@ -949,7 +1073,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:bell" && ctx.sneaking {
             if disband(ctx.world, mob, &state) {
-                notify(Some(player), "Unit dismissed; original villager restored");
+                let message = if state.original_villager.is_some() {
+                    "Unit dismissed; original villager restored"
+                } else {
+                    "Unit dismissed; available for hire"
+                };
+                notify(Some(player), message);
                 return UseResult::Success;
             }
             notify(Some(player), "Cannot dismiss safely at this location");
@@ -957,6 +1086,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:compass" {
             state.order = Order::Return;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
@@ -968,6 +1098,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         {
             state.anchor = at;
             state.order = Order::HoldHere;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
@@ -1366,6 +1497,23 @@ mod tests {
         check(v[2], [7.5, 64.0, 22.5]);
         check(v[4], center);
         assert!(Formation::Line.slots(center, 0.0, 0).is_empty());
+    }
+
+    #[test]
+    fn move_pick_selects_fluid_before_collider_but_not_behind_it() {
+        let from = [0.5, 2.5, -0.5];
+        let to = [-5.5, 2.5, -0.5];
+        let cell = |x| Pos { x, y: 2, z: -1 };
+        let solid = Some(cell(-4));
+        // A fluid shape missed by the ray is skipped; the first intersected
+        // shape wins even if no collider is present.
+        assert_eq!(
+            move_pick(from, to, solid, |p| p == cell(-2)),
+            Some(cell(-2))
+        );
+        assert_eq!(move_pick(from, to, None, |p| p == cell(-2)), Some(cell(-2)));
+        assert_eq!(move_pick(from, to, solid, |p| p == cell(-5)), solid);
+        assert_eq!(move_pick(from, to, None, |_| false), None);
     }
 
     #[test]

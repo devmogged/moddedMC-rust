@@ -689,7 +689,7 @@ pub const MATERIALS: &[(&str, &str)] = &[
     ("hilt", "stick"),
     ("pole", "stick"),
     ("steel_chain", "iron_ingot"),
-    ("woolen_fabric", "string"),
+    ("woolen_fabric", "paper"),
     ("small_steel_plate", "iron_nugget"),
     ("lamellar_rows", "iron_ingot"),
     ("darkening_template", "netherite_upgrade_smithing_template"),
@@ -697,6 +697,16 @@ pub const MATERIALS: &[(&str, &str)] = &[
     ("chainmail_horse_armor", "iron_horse_armor"),
     ("barding", "diamond_horse_armor"),
 ];
+// Woolen fabric is a plain ingredient (ModItems.java:236), not a tripwire item.
+// Keep its original stock model while using an inert carrier.
+pub fn material_model(path: &str, carrier: &str) -> String {
+    let model = if path == "woolen_fabric" {
+        "string"
+    } else {
+        carrier
+    };
+    format!("minecraft:item/{model}")
+}
 include!("armor_catalog.rs");
 
 // Standalone armor decorations have a stack limit of one. Attachment and

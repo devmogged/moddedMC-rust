@@ -1,17 +1,15 @@
-//! Loaded vanilla fluid cells and scheduled ticks for drop-in mods.
+//! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{Table, TankVisit};
-use pumpkin_core::block::fluid::{
-    flowing_trait::FlowingFluid, lava::FlowingLava, water::FlowingWater,
-};
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
+    content::{fluid_at_state, fluid_family},
     fluid::Fluid,
 };
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
-use pumpkin_util::resource_location::{FromResourceLocation, ToResourceLocation};
+use pumpkin_util::resource_location::ToResourceLocation;
 use pumpkin_world::tick::TickPriority;
 use pumpkin_world::world::BlockFlags;
 use std::ffi::c_void;
@@ -61,6 +59,36 @@ fn vanilla_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
         "water" if state == Block::WATER.default_state.id => Some((WATER, BUCKET)),
         "lava" if state == Block::LAVA.default_state.id => Some((LAVA, BUCKET)),
         "cauldron" | "water" | "lava" => Some(("", 0)),
+        _ => None,
+    }
+}
+
+fn world_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
+    if let Some((fluid, state)) = fluid_at_state(state) {
+        let family = fluid_family(fluid.id)?;
+        return Some(if state.is_source {
+            (family.source.name, BUCKET)
+        } else {
+            ("", 0)
+        });
+    }
+    vanilla_tank(state)
+}
+
+fn native_transfer(
+    fluid: &Fluid,
+    amount: u32,
+    requested_fluid: &str,
+    requested: u32,
+    insert: bool,
+) -> Option<(BlockStateId, u32)> {
+    let source = fluid_family(fluid.id)?.source;
+    if requested_fluid != source.name || requested < BUCKET {
+        return None;
+    }
+    match (insert, amount) {
+        (true, 0) => Some((source.default_state().block_state_id, BUCKET)),
+        (false, BUCKET) => Some((BlockStateId::AIR, BUCKET)),
         _ => None,
     }
 }
@@ -145,7 +173,7 @@ unsafe extern "C" fn query_tanks(
     let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
         return false;
     };
-    if let Some((id, amount)) = vanilla_tank(state) {
+    if let Some((id, amount)) = world_tank(state) {
         // SAFETY: the fluid id and visitor context are live for this call.
         unsafe { visit(ctx, Str::from(id), amount, BUCKET) };
         return true;
@@ -190,8 +218,13 @@ unsafe extern "C" fn transfer_fluid(
     let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
         return 0;
     };
-    if vanilla_tank(state).is_some() {
-        let Some((next, accepted)) = vanilla_transfer(state, id, requested, insert) else {
+    if let Some((_, amount)) = world_tank(state) {
+        let transfer = if let Some((fluid, _)) = fluid_at_state(state) {
+            native_transfer(fluid, amount, id, requested, insert)
+        } else {
+            vanilla_transfer(state, id, requested, insert)
+        };
+        let Some((next, accepted)) = transfer else {
             return 0;
         };
         if simulate {
@@ -257,13 +290,19 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
+pub static FLUID_WORLD: abi::FluidWorldV1Native = abi::FluidWorldV1Native {
+    base: FLUID_WORLD_GEOMETRY,
+    register: crate::content::register_native_fluid,
+    definition: crate::content::native_fluid_definition,
+};
+
+const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
     base: abi::FluidWorldV1Registration {
         base: abi::FluidWorldV1Registry {
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1Geometry>(),
+                        size: size_of::<abi::FluidWorldV1Native>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,
@@ -368,7 +407,7 @@ unsafe extern "C" fn registry_id(name: Str) -> i32 {
     if !name.contains(':') {
         return -1;
     }
-    <&Fluid>::from_resource_location(&name.to_owned()).map_or(-1, |fluid| i32::from(fluid.id))
+    Fluid::from_registry_key(name).map_or(-1, |fluid| i32::from(fluid.id))
 }
 
 unsafe extern "C" fn registry_name(id: u32, out: Sink) -> bool {
@@ -464,9 +503,9 @@ unsafe extern "C" fn inspect(
         } else if fluid.matches_type(&Fluid::LAVA) {
             &Fluid::LAVA
         } else {
-            fluid
+            fluid_family(fluid.id).map_or(fluid, |family| family.source)
         };
-        let id = format!("minecraft:{}", still.name);
+        let id = still.to_resource_location();
         // SAFETY: the id is borrowed by this synchronous sink call.
         unsafe { (out.put)(out.ctx, 0, Str::from(id.as_str())) };
     }
@@ -481,8 +520,10 @@ unsafe extern "C" fn inspect(
 }
 
 fn registered_fluid(name: &str) -> Option<&'static Fluid> {
-    Fluid::from_registry_key(name.strip_prefix("minecraft:")?)
-        .filter(|fluid| fluid.id != Fluid::EMPTY.id)
+    if !name.contains(':') {
+        return None;
+    }
+    Fluid::from_registry_key(name).filter(|fluid| fluid.id != Fluid::EMPTY.id)
 }
 
 unsafe extern "C" fn schedule_tick(raw: WorldRef, pos: Pos, name: Str, delay: u32) -> bool {
@@ -499,13 +540,7 @@ unsafe extern "C" fn schedule_tick(raw: WorldRef, pos: Pos, name: Str, delay: u3
     }
     let fluid = fluid.to_flowing();
     let delay = if delay == abi::DEFAULT_FLUID_TICK_DELAY {
-        if fluid.matches_type(&Fluid::WATER) {
-            FlowingWater.get_flow_speed(world)
-        } else if fluid.matches_type(&Fluid::LAVA) {
-            FlowingLava.get_flow_speed(world)
-        } else {
-            return false;
-        }
+        fluid.flow_in(world.dimension.fast_lava).tick_delay
     } else {
         let Ok(delay) = u8::try_from(delay) else {
             return false;
@@ -584,8 +619,7 @@ unsafe extern "C" fn would_regenerate_source(raw: WorldRef, pos: Pos, name: Str)
     } else if fluid.matches_type(&Fluid::LAVA) {
         rules.lava_source_conversion
     } else {
-        // Upstream only defines source conversion for water and lava.
-        false
+        fluid_family(fluid.id).is_some_and(|family| family.source_conversion)
     };
     if !conversion {
         return 0;
@@ -662,10 +696,10 @@ mod handler_tests {
             // SAFETY: the identifier and sink are borrowed for these calls.
             unsafe {
                 assert_eq!(
-                    (FLUID_WORLD.base.base.registry_id)(Str::from(name)),
+                    (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from(name)),
                     i32::from(fluid.id)
                 );
-                assert!((FLUID_WORLD.base.base.registry_name)(
+                assert!((FLUID_WORLD_GEOMETRY.base.base.registry_name)(
                     u32::from(fluid.id),
                     sink
                 ));
@@ -680,14 +714,17 @@ mod handler_tests {
         // SAFETY: the identifier and sink are borrowed for these calls.
         unsafe {
             assert_eq!(
-                (FLUID_WORLD.base.base.registry_id)(Str::from("minecraft:missing")),
+                (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from("minecraft:missing")),
                 -1
             );
             assert_eq!(
-                (FLUID_WORLD.base.base.registry_id)(Str::from("missing:water")),
+                (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from("missing:water")),
                 -1
             );
-            assert!(!(FLUID_WORLD.base.base.registry_name)(u32::MAX, sink));
+            assert!(!(FLUID_WORLD_GEOMETRY.base.base.registry_name)(
+                u32::MAX,
+                sink
+            ));
         };
         assert!(out.is_empty());
     }

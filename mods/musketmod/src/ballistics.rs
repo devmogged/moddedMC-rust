@@ -115,6 +115,19 @@ pub(crate) fn random_unit(seed: &mut u64) -> f64 {
     bits as f64 / ((1u64 << 53) as f64)
 }
 
+/// GunItem.java:436-445: ten forward-moving muzzle puffs, biased toward
+/// the near end of the plume, with a small independent positional jitter.
+pub(crate) fn muzzle_puffs(origin: Vec3, direction: Vec3, seed: &mut u64) -> [(Vec3, Vec3); 10] {
+    std::array::from_fn(|_| {
+        let t = random_unit(seed).powf(1.5);
+        let jitter = Vec3(std::array::from_fn(|_| (random_unit(seed) - 0.5) * 0.1));
+        (
+            origin.plus(direction.scale(1.25 + t)).plus(jitter),
+            direction.scale(0.1 * (1.0 - t)),
+        )
+    })
+}
+
 /// A seeded normal angular error with the source's four-sigma cap. This is a
 /// unit direction and never changes the projectile's muzzle speed.
 pub fn spread(aim: Vec3, stddev_degrees: f64, seed: &mut u64) -> Option<Vec3> {
@@ -341,6 +354,24 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muzzle_puffs_travel_forward_and_slow_with_distance() {
+        let origin = Vec3([10.0, 64.0, -5.0]);
+        let direction = Vec3([0.0, 0.0, -1.0]);
+        let puffs = muzzle_puffs(origin, direction, &mut 42);
+        assert_eq!(puffs.len(), 10);
+        for (position, velocity) in puffs {
+            assert!((position.0[0] - origin.0[0]).abs() <= 0.05);
+            assert!((position.0[1] - origin.0[1]).abs() <= 0.05);
+            assert_eq!(velocity.0[0], 0.0);
+            assert_eq!(velocity.0[1], 0.0);
+            let speed = -velocity.0[2];
+            assert!((0.0..=0.1).contains(&speed));
+            let distance = origin.0[2] - position.0[2];
+            assert!((distance - (2.25 - 10.0 * speed)).abs() <= 0.05);
+        }
+    }
 
     #[test]
     fn source_profiles_preserve_ballistic_strength_and_spread() {

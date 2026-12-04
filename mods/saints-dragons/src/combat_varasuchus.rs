@@ -161,6 +161,10 @@ impl Attack {
             Self::Shift => return None,
         })
     }
+    fn filters_impact_allies(self, ridden: bool) -> bool {
+        matches!(self, Self::Bite | Self::Bite2 | Self::Claw | Self::Tail)
+            || (self == Self::Barrage && ridden)
+    }
     fn damage(self, phase_two: bool) -> f32 {
         match self {
             Self::Bite => crate::dragon_config::damage("varasuchus", "bite_phase1", 15.0),
@@ -1147,6 +1151,8 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
                 false,
             );
         }
+    } else if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0, 1.0);
     } else {
         sound(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0);
     }
@@ -2667,11 +2673,13 @@ fn hit(
                 return;
             }
             if matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
-                && (!e.is_attackable().unwrap_or(true) || abilities::impact_ally(world, mob, e))
+                && !e.is_attackable().unwrap_or(true)
             {
                 return;
             }
-            if attack == Attack::Tail && abilities::impact_ally(world, mob, e) {
+            if attack.filters_impact_allies(rider.is_some())
+                && abilities::impact_ally(world, mob, e)
+            {
                 return;
             }
             let d = flight::offset(other.position, view.position);
@@ -2863,9 +2871,9 @@ fn forward_targets(
                         || (matches!(attack, Attack::Horn | Attack::Barrage | Attack::Tail)
                             && !e.is_attackable().unwrap_or(true))
                         || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
-                            && (!e.is_attackable().unwrap_or(true)
-                                || abilities::impact_ally(world, mob, e)))
-                        || (attack == Attack::Tail && abilities::impact_ally(world, mob, e))
+                            && !e.is_attackable().unwrap_or(true))
+                        || (attack.filters_impact_allies(true)
+                            && abilities::impact_ally(world, mob, e))
                     {
                         return None;
                     }
@@ -3346,6 +3354,13 @@ mod tests {
             choose(true, 1.45, true, false, ready, 0, false),
             Some(Attack::Bite2)
         );
+    }
+    #[test]
+    fn mounted_barrage_filters_impact_allies_without_changing_ai_targeting() {
+        assert!(Attack::Barrage.filters_impact_allies(true));
+        assert!(!Attack::Barrage.filters_impact_allies(false));
+        assert!(Attack::Tail.filters_impact_allies(false));
+        assert!(!Attack::Horn.filters_impact_allies(true));
     }
     #[test]
     fn released_tracks() {

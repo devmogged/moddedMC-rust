@@ -1,0 +1,70 @@
+# Independent native add-on's reciprocal pair moves and settles with complete NBT.
+mods target/mods/create.mmc target/mods/contraption_probe.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2264.5 280 2264.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2256 if loaded 2266 285 2266
+cmd fill 2256 278 2256 2266 278 2266 minecraft:stone
+cmd fill 2256 279 2256 2266 285 2266 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd setblock 2261 281 2260 contraption_probe:node[facing=east]
+cmd setblock 2260 281 2261 contraption_probe:node[facing=south]
+cmd data merge block 2261 281 2260 {Token:42,Relative:[I;-1,0,1]}
+cmd data merge block 2260 281 2261 {Token:43,Relative:[I;1,0,-1],RejectQuarter:1,RejectNbtQuarter:2}
+cmd kinetics 2260 279 2260 5
+await 8 contraption fixture captured two moved nodes
+await-cmd 8 ^Test passed && execute if block 2261 281 2260 minecraft:air if block 2260 281 2261 minecraft:air
+await-cmd 12 block data: [6-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+wait 0.5
+# The second replacement is a foreign state: reject the whole placement.
+await-cmd 8 block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2260 281 2259 minecraft:air if block 2261 281 2260 minecraft:air
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+# A malformed replacement compound must likewise leave the body unplaced.
+cmd kinetics 2260 279 2260 5
+await-cmd 12 block data: 1[5-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+wait 0.5
+await-cmd 8 block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2259 281 2260 minecraft:air if block 2260 281 2259 minecraft:air
+# The next quarter-turn is valid; both hooks run only after both restores.
+cmd kinetics 2260 279 2260 5
+await-cmd 12 block data: 2[4-7][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 8 ^Test passed && execute if block 2260 281 2261 contraption_probe:node[facing=south] if block 2259 281 2260 contraption_probe:node[facing=west]
+# Each increment is conditional on observing both fully restored reciprocal nodes.
+await-cmd 8 block data: 42$ && data get block 2260 281 2261 Token
+await-cmd 8 block data: 43$ && data get block 2259 281 2260 Token
+await-cmd 8 block data: 1$ && data get block 2260 281 2261 Settled
+await-cmd 8 block data: 1$ && data get block 2259 281 2260 Settled
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if block 2260 281 2261 contraption_probe:node[facing=south] if block 2259 281 2260 contraption_probe:node[facing=west]
+await-cmd 8 block data: 1$ && data get block 2260 281 2261 Settled
+await-cmd 8 block data: 1$ && data get block 2259 281 2260 Settled
+await-cmd 8 block data: 42$ && data get block 2260 281 2261 Token
+await-cmd 8 block data: 43$ && data get block 2259 281 2260 Token
+reject contraption fixture settled .* passed=false
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -1564,6 +1564,9 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(WorldRef, BlockUpdate, u32, Str, Vec3, i32) -> bool,
     /// Notify comparators adjacent to or one solid block away from a loaded position.
     pub update_comparator_output: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    /// First unfiltered empty-context block outline, ignoring fluids and entities.
+    /// False for invalid inputs or unloaded cells; writes hit or miss on success.
+    pub outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
 }
 
 /// Inclusive integer block bounds of a structure start or piece.
@@ -1574,7 +1577,7 @@ pub struct StructureBounds {
     pub max: Pos,
 }
 
-/// Result of a filtered outline trace, including the endpoint on a miss.
+/// Result of a block outline trace, including the endpoint on a miss.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OutlineHit {
@@ -1584,7 +1587,7 @@ pub struct OutlineHit {
     pub face: u8,
     pub hit: bool,
     pub inside: bool,
-    /// Whether the block at the returned position belongs to the filter tag.
+    /// Whether the returned position belongs to the filter tag (false for an unfiltered trace).
     pub tagged: bool,
 }
 
@@ -1696,7 +1699,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, update_comparator_output) + size_of::<usize>()
+            offset_of!(BlockWorldV1, outline) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1718,6 +1721,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
         assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
         assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
+        assert_eq!(offset_of!(BlockWorldV1, outline), 608);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -1809,6 +1813,56 @@ pub struct FluidWorldV1Geometry {
     pub clip: unsafe extern "C" fn(WorldRef, Pos, Vec3, Vec3, *mut Vec3) -> bool,
 }
 
+/// Parameters of a registered liquid. Viscosity and density are mod metadata;
+/// the explicit tick delay, level decrease and slope distance control spreading.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeFluidProperties {
+    pub viscosity: u32,
+    pub density: i32,
+    pub blast_resistance: f32,
+    pub tint_rgb: u32,
+    pub tick_delay: u8,
+    pub level_decrease: u8,
+    pub slope_find_distance: u8,
+    pub source_conversion: bool,
+}
+
+impl Default for NativeFluidProperties {
+    fn default() -> Self {
+        Self {
+            viscosity: 1000,
+            density: 1000,
+            blast_resistance: 100.0,
+            tint_rgb: 0xffffff,
+            tick_delay: 5,
+            level_decrease: 1,
+            slope_find_distance: 4,
+            source_conversion: false,
+        }
+    }
+}
+
+#[repr(C)]
+pub struct NativeFluidDefinition {
+    pub source: Str,
+    pub flowing: Str,
+    pub block: Str,
+    pub bucket: Str,
+    pub still_texture: Str,
+    pub flow_texture: Str,
+    pub properties: NativeFluidProperties,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Native {
+    pub base: FluidWorldV1Geometry,
+    /// Stage a liquid block and a source/flowing pair for an already staged bucket.
+    pub register: unsafe extern "C" fn(Reg, *const NativeFluidDefinition) -> i32,
+    /// Lookup a native pair by either fluid id. Sink keys are block, still and flow textures.
+    pub definition: unsafe extern "C" fn(Str, *mut NativeFluidProperties, Sink) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -1822,6 +1876,10 @@ fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, heights), 88);
     assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, clip), 96);
     assert_eq!(size_of::<FluidWorldV1Geometry>(), 104);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, base), 0);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, register), 104);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, definition), 112);
+    assert_eq!(size_of::<FluidWorldV1Native>(), 120);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
@@ -2570,6 +2628,43 @@ pub type UseBlockFn = unsafe extern "C" fn(
 
 pub const EFFECTS: &str = "moddedmc:effects";
 pub const LIGHTNING: &str = "moddedmc:lightning";
+pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+
+/// Four textured vertices in winding order: local x, y, z, u, v.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PrivateMeshQuad {
+    pub vertices: [[f32; 5]; 4],
+}
+
+#[repr(C)]
+pub struct PrivateMeshV1 {
+    pub size: usize,
+    /// Replace one viewer-local mesh. TTL zero clears the named lease.
+    pub show: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        Str,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        bool,
+        *const PrivateMeshQuad,
+        usize,
+    ) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn private_mesh_v1_layout() {
+    assert_eq!(std::mem::size_of::<PrivateMeshQuad>(), 80);
+    assert_eq!(
+        std::mem::offset_of!(PrivateMeshV1, show),
+        size_of::<usize>()
+    );
+    assert_eq!(size_of::<PrivateMeshV1>(), 2 * size_of::<usize>());
+}
 
 pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
 /// Marker presence is separate from its value: every u64, including zero, is valid.
@@ -2838,6 +2933,19 @@ pub struct EffectsV1 {
     pub pvp_allowed: unsafe extern "C" fn(WorldRef) -> bool,
     /// PvP and scoreboard friendly-fire admission for two loaded players.
     pub can_harm_player: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
+    /// Read a live orb regardless of its spawn grace period.
+    pub experience_orb_snapshot:
+        unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
+    /// Debit exact XP only if the entire live snapshot still matches.
+    pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExperienceOrbSnapshot {
+    pub value: u32,
+    pub count: u32,
+    pub total: u64,
 }
 
 #[repr(C)]
@@ -2957,7 +3065,17 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, can_harm_player),
         projectile_prefix + 10 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 11 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, experience_orb_snapshot),
+        projectile_prefix + 11 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, debit_experience_orb),
+        projectile_prefix + 12 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 13 * pointer);
+    assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
+    assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -6201,4 +6319,22 @@ pub struct BlockEntityPresentationV1 {
 const _: () = {
     assert!(std::mem::offset_of!(BlockEntityPresentationV1, publish) == 8);
     assert!(size_of::<BlockEntityPresentationV1>() == 16);
+};
+
+pub const TEXT_LOCALIZATION: &str = "moddedmc:text_localization";
+pub const MAX_COMPONENT_JSON: usize = 16 * 1024;
+pub const MAX_LOCALIZED_TEXT: usize = 64 * 1024;
+
+#[repr(C)]
+pub struct TextLocalizationV1 {
+    pub size: usize,
+    /// Resolve bounded component JSON to plain en_us UTF-8. On success emit
+    /// exactly one value at key zero, including empty text. On failure emit none.
+    pub resolve: unsafe extern "C" fn(Str, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
+    assert!(size_of::<TextLocalizationV1>() == 16);
 };

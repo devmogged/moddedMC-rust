@@ -484,12 +484,16 @@ tests and strict crate Clippy passed; live team and PvP cases remain pending.
 per installation, creative exemption, saved item components and the damage
 modifier. The actor-use hook accepts vanilla shields in either hand on an
 afloat Drakkar outside dockyard work, preserving complete stack NBT and
-rejecting full or malformed saved records. Hull damage uses the default
-3% reduction per shield (`SmallShipsConfig.java:290-291`,
-`Ship.java:2342`); mast damage is unchanged. Shield rendering, modded shield
-recognition, configurable reduction, removal/refunds and dockyard work remain
+rejecting full or malformed saved records. Hull damage uses
+`shipGeneralShieldDamageReduction` (default 3% per shield, range -500 to 500;
+`SmallShipsConfig.java:289-291`, `Shieldable.java:119-137`,
+`Ship.java:2342`); mast damage is unchanged. Negative reductions amplify
+damage; protection above 100% is capped at immunity to preserve the port's
+nonnegative hull damage and wreck invariants instead of healing on impact.
+Shield rendering, modded shield recognition, removal/refunds and dockyard work remain
 outstanding. Like existing held-item actions, mounting is not crash-atomic.
-Unit fixtures cover the released mitigation and saved stack bounds;
+Unit fixtures cover default and configured mitigation, immunity, increased
+damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
 ### Staff banners
@@ -532,7 +536,10 @@ small cruise oscillation and the separate reverse acceleration ramp.
 configured zero sail cooldown permits both requests in the same tick.
 Regression cases check resistance crossing the setpoint, recovery, exact
 reverse and simultaneous input across all four sail stages. The port
-still publishes only the final sail stage (and its audio) per tick.
+publishes the final sail stage per tick but preserves both ordered sound
+cues when zero cooldown allows raising and lowering in the same tick
+(`Sailable.java:73-94,126-128`). Cues follow the successful actor save;
+the regression checks intermediate stages and the upper-stage boundary.
 CI and live verification remain pending.
 
 ### Cannon impact audio
@@ -582,6 +589,16 @@ Regression coverage checks all hull widths and animation durations.
 CI and real-client particle verification remain pending; grounding damage
 and sinking pose rendering remain outstanding.
 
+### Configurable cannon propulsion modifier
+
+`SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and
+`Ship.java:843-848` define the per-mounted-cannon percentage and its
+multiplication with the other speed factors. Server JSON now accepts
+`shipGeneralCannonModifier` (-500 to 500, default 2.5); galleons retain
+their exemption. Saved speed validation accounts for the maximum configured
+cannon boost. Regression coverage checks configured propulsion, the exemption
+and boosted saved speed; CI and live verification remain pending.
+
 ### Directional obstacle stop
 
 `Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
@@ -590,6 +607,80 @@ ticks, leaving opposite-direction manoeuvring available. The existing
 sampled hull movement check now records the hold when translation is
 blocked, excluding turn-only rejection and towing. Older payloads default
 to no hold; the countdown is saved with the actor. Exact swept collision,
-partial displacement and grounding damage remain outstanding. Regression
+partial displacement remain outstanding. Regression
 coverage checks the countdown, reverse escape and astern impacts; CI and
 live verification remain pending.
+
+### Grounding damage
+
+`Ship.java:217-231,1984-1988,2112-2120,2216-2229` and
+`Kalkuel.java:74-75` apply 7 damage plus 2 per km/h above 16 km/h
+on a terrain stop, with a 10-block positional rearm gate and 15% crew
+damage from fly-into-wall. `GalleyEntity.java:194-207` exempts its hull
+and crew. Confirmed solid terrain in the existing hull sampler now uses
+the same thresholds and transient rearm position, normal shield reduction
+and sinking logic; missing cells or dry water samples alone cannot deal
+damage. Exact swept geometry and shared ship-to-ship ram rearm remain
+outstanding. Regression coverage checks speed, direction,
+distance, damage and immunity; CI and live verification remain pending.
+
+### Terrain collision audio
+
+`Ship.java:223-225,2216-2229,2419-2424` plays an impact at hull height
+plus one, silent below 4 km/h and scaled to full volume at 15 km/h.
+Confirmed terrain stops now play that cue (maximum volume 1.6, pitch
+0.6–0.8), with a second cue (volume 2, pitch 0.6) after an admitted
+grounding ram. Reverse impacts use absolute speed; the first cue is
+independent of the damage rearm distance. The existing authorized audio
+manifest selects the release ship-hit sound, otherwise the stock wood
+hit is used. Ship-to-ship audio and exact swept collision remain pending.
+Regression coverage checks the threshold, scaling, reverse speed, cap
+and independence from the damage rearm; CI and live audio checks remain pending.
+
+### Dockyard ship work particles
+
+`Ship.java:414-426` emits five critical particles at ship height plus 1.5
+every ten ticks while a dockyard service claim is active, using half the
+base entity width (`ModEntityTypesImpl.java:69-108`) horizontally, 0.6
+vertical spread and 0.01 speed. The port uses the existing live service
+claim and world game time (the cadence phase may differ from entity age).
+Regression coverage checks cadence, inactive claims and every hull width.
+Issuing paid dockyard work remains blocked by the transaction requirements;
+CI and live particle verification remain pending.
+
+### Lily pad breakthrough
+
+`Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops
+every other tick, extending its footprint one block horizontally. The port
+scans the waterline of its existing rotated hull approximation before
+movement and breaks only the exact lily-pad state through the protected
+entity block-break operation. Missing cells and vetoed breaks are left
+intact. Exact multipart coverage and ship-to-ship swept
+collision with sustained ram impulses remain outstanding. Regression
+coverage checks the rotated reach and waterline; CI and live verification
+remain pending.
+
+### Drakkar icebreaking
+
+`DrakkarEntity.java:20`, `abilities/IceBreakable.java:15-21` and
+`Ship.java:1842-1845,1855-1883` restrict icebreaking to the Drakkar:
+plain ice and all four frosted ice ages become source water without drops,
+while packed and blue ice remain solid. The port uses the existing
+every-other-tick hull scan before movement, conditionally replaces the
+exact loaded ice state with neighbor and client updates, and plays one
+glass-break sound when at least one replacement succeeds. Rejected or
+missing states still block movement. Exact multipart coverage remains
+outstanding; regression coverage checks hull eligibility and ice-state
+selection. CI and live verification remain pending.
+
+### Cannon impact particles
+
+`AbstractCannonBall.java:229-239,311-319` emits 300 poofs and 300
+large-smoke particles on every impact, even when damage is denied or a
+water impact suppresses the explosion. Controlled projectile contacts now
+emit those two batches at the collision position, independently of damage
+and destruction settings. Misses and projectile expiry emit neither.
+The host's batched spread approximates the release's individual
+projectile-local particle positions and velocities. Regression coverage
+checks block and entity contacts and misses; CI and real-client
+verification remain pending.

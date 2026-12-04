@@ -327,6 +327,7 @@ pub struct Recruit {
     pub order: Order,
     pub aggression: Aggression,
     pub anchor: [f64; 3],
+    pub move_target: Option<[i32; 3]>,
     pub xp: u32,
     pub level: u16,
     pub kills: u32,
@@ -374,6 +375,7 @@ impl Recruit {
             order: Order::Wander,
             aggression: Aggression::Neutral,
             anchor,
+            move_target: None,
             xp: 0,
             level: 1,
             kills: 0,
@@ -381,7 +383,7 @@ impl Recruit {
             morale: 100,
             hunger_sixtieths: 0,
             morale_quarters: 0,
-            cost: class.profile().hire_cost,
+            cost: crate::config::hire_cost(class),
             upkeep_ticks: 0,
             color: 0,
             equipment,
@@ -510,11 +512,44 @@ impl Recruit {
         true
     }
 
+    /// AbstractRecruitEntity.java:860–889: release ownership and reprice the
+    /// same recruit, retaining its experience and equipment.
+    pub fn dismiss(&mut self) -> bool {
+        if self.owner.is_none() || self.original_villager.is_some() {
+            return false;
+        }
+        self.recalculate_cost();
+        self.owner = None;
+        self.group = None;
+        self.move_target = None;
+        true
+    }
+
     pub fn cycle_order(&mut self, at: [f64; 3]) {
+        self.move_target = None;
         self.order = self.order.cycle();
         if matches!(self.order, Order::HoldHere | Order::Hold) && at.iter().all(|x| x.is_finite()) {
             self.anchor = at;
         }
+    }
+
+    pub fn move_to(&mut self, target: [i32; 3]) {
+        self.order = Order::Wander;
+        self.move_target = Some(target);
+    }
+
+    // RecruitMoveToPosGoal.java:37-47 and AbstractRecruitEntity.java:236-239.
+    pub fn finish_move(&mut self, current: [f64; 3]) -> bool {
+        let Some([x, _, z]) = self.move_target else {
+            return false;
+        };
+        if (current[0] - f64::from(x)).powi(2) + (current[2] - f64::from(z)).powi(2) >= 10.0 {
+            return false;
+        }
+        self.move_target = None;
+        self.order = Order::Hold;
+        self.anchor = current;
+        true
     }
 
     /// AbstractRecruitEntity.java:1806-1845. Only targets permitted by the
@@ -651,11 +686,12 @@ impl Recruit {
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
             85 + 15
+                + 12
                 + self.original_villager.as_ref().map_or(0, Vec::len)
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(6);
+        bytes.push(if self.move_target.is_some() { 7 } else { 6 });
         bytes.push(self.class.serialized());
         bytes.push(u8::from(self.owner.is_some()));
         bytes.extend_from_slice(&self.owner.unwrap_or([0; 16]));
@@ -688,11 +724,16 @@ impl Recruit {
         bytes.push(self.arrows);
         bytes.push(self.hunger_sixtieths);
         bytes.push(self.morale_quarters);
+        if let Some(target) = self.move_target {
+            for coordinate in target {
+                bytes.extend_from_slice(&coordinate.to_le_bytes());
+            }
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=6) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=7) {
             return None;
         }
         let version = raw[2];
@@ -736,6 +777,7 @@ impl Recruit {
         let mut arrows = 0;
         let mut hunger_sixtieths = 0;
         let mut morale_quarters = 0;
+        let mut move_target = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -775,6 +817,17 @@ impl Recruit {
                 }
                 hunger_sixtieths = if version == 5 { fraction * 6 } else { fraction };
             }
+            if version == 7 {
+                let mut target = [0i32; 3];
+                for coordinate in &mut target {
+                    *coordinate = i32::from_le_bytes(raw.get(cursor..cursor + 4)?.try_into().ok()?);
+                    cursor += 4;
+                }
+                if order != Order::Wander || target.iter().any(|n| n.unsigned_abs() >= 30_000_000) {
+                    return None;
+                }
+                move_target = Some(target);
+            }
             if cursor != raw.len() {
                 return None;
             }
@@ -789,6 +842,7 @@ impl Recruit {
             order,
             aggression,
             anchor,
+            move_target,
             xp,
             level,
             kills,
@@ -889,6 +943,25 @@ mod tests {
     }
 
     #[test]
+    fn move_order_preserves_previous_post_until_horizontal_arrival() {
+        let mut unit = Recruit::new(Class::Recruit, [1., 64., 2.]);
+        assert!(unit.hire([5; 16], [1., 64., 2.]));
+        unit.move_to([20, 70, 30]);
+        assert_eq!(unit.anchor, [1., 64., 2.]);
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.move_target, Some([20, 70, 30]));
+        assert!(!unit.finish_move([21., 70., 33.]));
+        assert!(unit.finish_move([21., 65., 32.]));
+        assert_eq!(unit.order, Order::Hold);
+        assert_eq!(unit.anchor, [21., 65., 32.]);
+        assert_eq!(unit.move_target, None);
+        assert_eq!(Recruit::decode(&unit.encode()), Some(unit.clone()));
+        unit.move_to([40, 70, 50]);
+        unit.cycle_order([0.; 3]);
+        assert_eq!(unit.move_target, None);
+    }
+
+    #[test]
     fn hiring_is_one_time_owner_locked_and_orders_cycle_from_source() {
         let mut unit = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(unit.hire([5; 16], [12., 64., 12.]));
@@ -936,6 +1009,32 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn dismissed_standalone_recruit_can_be_rehired_after_reload() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(unit.hire([1; 16], [0.; 3]));
+        unit.group = Some([2; 16]);
+        let shield = stack("minecraft:shield").unwrap();
+        unit.equipment[1] = Some(shield.clone());
+        unit.xp = 42;
+        unit.move_to([10, 64, 10]);
+        assert!(unit.dismiss());
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.owner, None);
+        assert_eq!(unit.group, None);
+        assert_eq!(unit.move_target, None);
+        assert_eq!(unit.cost, 20);
+        assert_eq!(unit.xp, 42);
+        assert_eq!(unit.equipment[1], Some(shield));
+        assert!(!unit.dismiss());
+        assert!(unit.hire([3; 16], [1., 64., 1.]));
+        assert_eq!(unit.owner, Some([3; 16]));
+        assert_eq!(unit.cost, 20);
+        unit.original_villager = Some(vec![1]);
+        assert!(!unit.dismiss());
+        assert_eq!(unit.owner, Some([3; 16]));
     }
 
     #[test]

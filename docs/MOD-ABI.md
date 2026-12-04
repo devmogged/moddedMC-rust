@@ -150,6 +150,23 @@ is read-only with respect to the server. Refresh after datapack reloads.
 
 ### Version 1 tables
 
+`moddedmc:private_mesh` v1 provides a 2-pointer table with
+`show(world, player_id, key, texture, origin, argb, ttl, first_person_only, quads, count)`.
+It replaces a single viewer's named lease without creating any world entity.
+Use a mod-namespaced key and a namespaced resource-pack `textures/...png` ID.
+The origin is three world-space doubles; each 80-byte quad contains four
+vertices of five floats (origin-relative x/y/z, u/v), with consistent winding.
+Coordinates and UVs must be finite and within ±256, the origin must be within
+256 blocks of the recipient, and at most 128 quads may be sent per update.
+TTL is 1–40 client ticks; zero with no quads clears the key. The companion
+retains at most eight concurrent leases, clears them on disconnect/level change,
+and rejects packets for a different dimension, even if delivered after a transfer.
+It suppresses first-person-only geometry in third person. Geometry is fullbright
+and translucent with the supplied ARGB tint; no gameplay or collision is implied.
+A true host return means a packet was sent to the named loaded player, not that
+the client accepted or rendered it. SDK: `private_mesh::require()`,
+`PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:lightning` | `dimension_flags(world)` | Effective dimension flags: bit 0 skylight, bit 1 ceiling. |
@@ -321,6 +338,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `tnt_explosion(world, center, power, fire)` | Byte 416. Dispatch a source-less TNT-style explosion with optional vanilla fire placement, honoring the TNT drop decay gamerule and explosion events. Finite coordinates, loaded center, and power in (0, 64] required; invalid inputs return false (bounded synchronous work). True means dispatched, not necessarily uncancelled. Require `WorldExtension::TntExplosion`; SDK returns `Option<bool>`. |
 | | `fall_block(world, pos, expected)` | Byte 424. Convert an exact loaded, unsupported block to a native falling entity; normal entity-change events, gravity, landing, drops and save/load apply. Rejects stale states, unloaded source/support, air, liquid, vanilla block entities and custom blocks with nonempty saved data. Empty custom storage wrappers are supported. Returns the spawned entity ID or -1. Require `WorldExtension::FallingBlock`; SDK returns `Option<i32>`. |
 | | `filtered_outline(world, from, to, tag, out)` | Byte 432. Trace the empty-context block outline, ignoring fluids, entities and blocks outside the named block tag (vanilla plus datapacks). Vanilla interaction shapes override the face only. On a hit or miss, returns the exact location, block position, face (0–5), hit/inside flags and whether the returned position is tagged. Segments are limited to 256 blocks; invalid inputs, unknown tags and unloaded in-height cells fail without writing. Require `WorldExtension::FilteredOutline`; SDK returns `Option<abi::OutlineHit>`. |
+| | `outline(world, from, to, out)` | Byte 608. Same trace and bounds as `filtered_outline`, without the tag filter. Stops at the first block outline, including noncolliding blocks; ignores fluids and entities. The `tagged` field is always false. Require `WorldExtension::Outline`; SDK `World::outline` returns `Option<abi::OutlineHit>`. This uses the empty selection context, not a player-specific shape context. |
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
 | | `mob_explosion_from(world, source, center, power, fire)` | Byte 448. Normal native resistance, exposure, damage, knockback, source attribution and MOB explosion gamerules (mob griefing and mob explosion drop decay). Finite coordinates, loaded center, live same-world source and power in (0, 64] required. True means dispatched, not necessarily uncancelled. Require `WorldExtension::MobExplosion`. |
 | | `bonemeal(world, pos, expected)` | Byte 456. Verify the loaded state at the position, then invoke native block fertilization and its plugin events without requiring an item stack. False for unavailable/stale state or rejected target; true means native bonemeal accepted, not necessarily that the block changed. Require `WorldExtension::Bonemeal`. |
@@ -353,13 +371,14 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `can_survive(world, position, state)` | Native `BlockState.canSurvive` via Pumpkin's `can_place_at` for the proposed runtime state ID, including vanilla states, even if the target currently contains air. Call `World::can_survive` before placing the block or debiting the item. This read-only query does not test replaceability or perform placement (crops include their light check). 1, 0, or -1 for an unknown state or unloaded position. |
 | | `block_item(state, out)` | Vanilla `Block.asItem()` as a namespaced id, `minecraft:air` when the block has none. False for an unknown state. |
 | `moddedmc:fluid_world` v1 | `inspect(world, position, cell, fluid)` | Read a loaded block's runtime state and source, replaceability and waterlogging flags. Hosts with tick control also report whether the cell is a liquid block and whether it blocks motion. The sink receives the still-fluid id when the actual fluid state contains fluid. Loaded dry cells succeed without calling the sink. |
-| | `schedule_tick(world, position, fluid, delay)` | Schedule a normal-priority vanilla fluid tick at a loaded position. Accepts a registered non-empty fluid id and a delay of at most 255 ticks, or `DEFAULT_FLUID_TICK_DELAY` for the fluid's usual delay in that dimension. |
-| | `would_regenerate_source(world, position, fluid)` | Predict source conversion for a hypothetical flowing liquid at the position. Uses the world's gamerules, horizontal collision faces and the supporting block. Returns 1 or 0, or -1 if the required state is unavailable. |
+| | `schedule_tick(world, position, fluid, delay)` | Schedule a normal-priority fluid tick at a loaded position. Accepts a registered non-empty fluid id and a delay of at most 255 ticks, or `DEFAULT_FLUID_TICK_DELAY` for the fluid's usual delay in that dimension. |
+| | `would_regenerate_source(world, position, fluid)` | Predict source conversion for a hypothetical flowing liquid at the position. Uses the world's gamerules for vanilla fluids or the registered conversion policy for native fluids, plus horizontal collision faces and the supporting block. Returns 1 or 0, or -1 if the required state is unavailable. |
 | | `clear_ticks(world, position)` | Clear pending fluid ticks at a loaded position. The appended entry also indicates that block-world writes accept `UPDATE_KNOWN_SHAPE`, which skips neighbor shape updates independently of neighbor and client notifications. Require both with `fluid_world::require_tick_control()`. |
-| | `velocity(world, position, out)` | Read the flow vector at a loaded vanilla fluid cell. A dry cell gives zero. The appended entry is available through `fluid_world::require_flow()`. |
-| | `registry_id(fluid)`, `registry_name(id, out)` | Appended live fluid registry queries, including distinct source and flowing fluid IDs. Forward lookup takes a canonical namespaced identifier and returns -1 if unknown; zero is valid (`minecraft:empty`). Reverse lookup emits UTF-8 at sink key zero and returns false for unknown IDs. Require `fluid_world::require_registry()`; the SDK returns `Option<u32>` and `Option<String>`. IDs belong to the active registry, not bucket items or block states. Native custom-fluid registration is tracked by #406. |
-| | `register_pair(reg, source, flowing, bucket)`, `identity(id, by_bucket, out)` | Declare distinct source and flowing resource IDs in the same namespace as an already staged filled bucket item. Duplicate fluid IDs or bucket bindings are rejected. Successful mod registration commits the declaration at world startup; look up either fluid ID or the bucket ID (sink keys 0/1/2 return source/flowing/bucket). Require the appended table with `fluid_world::require_registration()`. This registers identity metadata only; native numeric fluid IDs, world states, bucket placement/pickup, ticking and rendering are not yet provided. |
-| | `heights(world, position, out)`, `clip(world, position, from, to, out)` | Appended vanilla fluid geometry, available through `fluid_world::require_geometry()`. Heights are the fluid state's own height and world-aware height in block units (1 when matching fluid is above, zero for dry cells). Clip returns the first vanilla fluid-shape hit in absolute coordinates for the supplied cell only, including the vanilla inside-hit probe. False on miss, invalid segment or unavailable cell; no block/entity clipping or chunk loads. SDK returns optional heights or hit position. |
+| | `velocity(world, position, out)` | Read the flow vector at a loaded fluid cell. A dry cell gives zero. The appended entry is available through `fluid_world::require_flow()`. |
+| | `registry_id(fluid)`, `registry_name(id, out)` | Appended live fluid registry queries, including distinct source and flowing fluid IDs. Forward lookup takes a canonical namespaced identifier and returns -1 if unknown; zero is valid (`minecraft:empty`). Reverse lookup emits UTF-8 at sink key zero and returns false for unknown IDs. Require `fluid_world::require_registry()`; the SDK returns `Option<u32>` and `Option<String>`. IDs belong to the active registry, not bucket items or block states. Custom IDs are reserved in the world's registry map and survive restarts. |
+| | `register_pair(reg, source, flowing, bucket)`, `identity(id, by_bucket, out)` | Declare distinct source and flowing resource IDs in the same namespace as an already staged filled bucket item. Duplicate fluid IDs or bucket bindings are rejected. Successful mod registration commits the declaration at world startup; look up either fluid ID or the bucket ID (sink keys 0/1/2 return source/flowing/bucket). Require the appended table with `fluid_world::require_registration()`. This legacy call declares identity metadata. Use native registration below to install a liquid block, numeric IDs and a working bucket. |
+| | `heights(world, position, out)`, `clip(world, position, from, to, out)` | Appended fluid geometry, available through `fluid_world::require_geometry()`. Heights are the fluid state's own height and world-aware height in block units (1 when matching fluid is above, zero for dry cells). Clip returns the first vanilla fluid-shape hit in absolute coordinates for the supplied cell only, including the vanilla inside-hit probe. False on miss, invalid segment or unavailable cell; no block/entity clipping or chunk loads. SDK returns optional heights or hit position. |
+| | `register(reg, definition)`, `definition(fluid, properties, out)` | Require the appended table with `fluid_world::require_native()`. Stage one liquid from distinct source and flowing names, a new liquid block name and a filled bucket item already staged by the same mod. All four IDs share a namespace. The host gives the bucket native interactions and a stack limit of one. Both fluid IDs become queryable before worlds open. Definition lookup takes either ID and returns the properties plus the block, still texture and flow texture at sink keys 0, 1 and 2. |
 | `moddedmc:loaded_volume` v1 | `inspect(world, bounds, ignored_blocks, ignored_count, out)` | Inspect native block collision and water intersecting an absolute world-space box. False means invalid bounds, an unknown excluded block, or unavailable terrain, including the margin needed for overhanging collision shapes. Never loads a chunk. Use `loaded_volume::require()` and `inspect` in the SDK. |
 | `moddedmc:loaded_volume` v2 | `inspect_rotated(world, bounds, yaw_degrees, ignored_blocks, ignored_count, out)` | Same guarantees as v1, with exact horizontal footprint clipping against native collision shapes and fluid heights. Bounds describe the box before rotation about its vertical center axis; positive yaw rotates +X toward +Z. Retains the v1 query. Require with `loaded_volume::require_rotated()`. |
 | `moddedmc:volume_contacts` v1 | `blocks(world, volume, blocks, block_count, out, capacity)`, `entities(world, volume, except, out, capacity)` | Exact positive-volume intersections with matching block cells (including non-solid plants) or native live non-spectator entity bodies. Returns total count, or `usize::MAX` for invalid/unavailable input; never loads terrain. SDK `loaded_volume::require_contacts()` rejects incomplete results. Caller owns any additional multipart or custom hull geometry and chooses effects such as ice replacement. |
@@ -457,6 +476,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `spawn_visual_lightning(world, position)` | Appended at offset 336; table size 344 on 64-bit hosts. Spawn a vanilla lightning entity with its visual-only flag set before admission. Native damage and ignition are suppressed; the native lightning tick still handles rod activation and copper cleaning. False for invalid coordinates, failed spawn or an older host. SDK: `Effects::spawn_visual_lightning`. |
 | | `custom_particles(world, particle, position, spread, speed, count, radius)` | Appended at offset 344; table size 352 on 64-bit hosts. Forced companion-only particle delivery within radius (up to 512 blocks); count zero means one particle with velocity spread times speed; positive counts use Gaussian offsets and velocities (maximum 4096). Define the sprite list in `assets/<namespace>/particles/<name>.json` and rendering parameters in `assets/<namespace>/moddedmc/particles.json`. The optional `radial_quads` value (1 to 8) draws stationary opaque quads around the supplied velocity direction, anchored at the particle origin and using `start_size` and local light. SDK: `Effects::custom_particles`. |
 | | `pvp_allowed(world)` / `can_harm_player(world, attacker, target)` | Appended at offsets 352/360; table size 368 on 64-bit hosts. Effective PvP requires both Pumpkin's server PvP configuration and the live 26.3 world `minecraft:pvp` gamerule. The player query also requires two loaded players in that world and uses the native scoreboard friendly-fire check. Both fail closed on invalid input or older hosts. These are permission queries, not damage or invulnerability checks. SDK: `Effects::require_pvp()`. The raw gamerule remains available through `Mobs::boolean_gamerule(world, "minecraft:pvp")`. |
+| | `experience_orb_snapshot(orb, out)`, `debit_experience_orb(orb, expected, amount)` | Appended at offsets 368 and 376; table size 384 on 64-bit hosts. Read and conditionally debit live orb XP without player pickup grace. Require `Effects::require_orb_debit()`. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
@@ -660,6 +680,21 @@ Native goal edits affect the live mob; repeat them on a newly loaded carrier if
 needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
 becomes invalid without a setter call is filtered by the read operation; the
 observer reports committed setter changes rather than polling entity validity.
+
+## Registered world liquids
+
+Stage the filled item with `items::Items::add_item` before calling `NativeFluids::register`. The host stages the
+named block with vanilla liquid `level` values 0 through 15. Level 0 is a source, levels 1 through 7
+represent amounts 7 through 1, and levels 8 through 15 contain falling fluid. Its bucket and
+dispenser interactions place or collect whole sources. The shared sided fluid service exposes
+a source as 1000 mB and a flowing cell of that family as an empty slot that accepts a full source.
+
+`NativeFluidProperties` supplies a tick delay of 1 to 255, level decrease of 1 to 8,
+slope distance of 0 to 8, source conversion, blast resistance and an RGB tint. Density and viscosity are metadata.
+The still and flow sprite IDs reference texture resources without file extensions. The pack
+renders translucent flat surfaces by level, with animated textures when the assets supply
+animation metadata. The companion uses an empty collision and outline shape for the carrier.
+The liquid block can use the existing block-fire registration interface.
 
 ## Player item transactions during block use
 
@@ -1980,6 +2015,34 @@ live mounted body; redstone at the stationary end prevents transfer. Transfer
 is capped at 5,000 FE per call, supports simulation without mutation, and
 changes the captured controller NBT rather than creating a second store.
 
+### Create contraption hooks v1
+
+`moddedmc_api::services::create_contraption` exposes
+`create:contraption_hooks`. Require it during start and declare exact native
+block-entity IDs during registration, with one transform/settlement dispatcher
+pair per add-on. Registration opts the block into movement and captured NBT;
+Create retains ownership of the captured state and compound. Existing special
+mounted energy, tank and vault storage contracts retain precedence.
+
+The pure transform gets the original runtime state, coordinate-free native NBT,
+destination and rotation (X/Y/Z = 0/1/2, right-handed quarter turns 0–3).
+Return the same block's valid runtime state and a complete replacement compound
+(at most 64 KiB, including the NBT root),
+or reject the placement. No world mutation, Create reentry or retained borrows.
+The provider copies and validates the output before placing anything, then
+places with UPDATE_MOVED and restores native NBT under the usual rollback path.
+No new runtime states are allocated for transient rotation.
+
+After the entire body's placement and NBT restoration succeed, each registered
+block receives one synchronous settlement notification, with its destination
+and the complete destination position list (excluding the controller).
+Callbacks can rebuild their own graph from the restored world and distinguish
+internal from external links; they must not reenter Create. There is no
+notification on rejected proposals or rolled-back placement. This is an
+in-process placement contract, not a crash-atomic transaction. Add-ons must
+ignore moved-removal destruction callbacks and rebuild caches from authoritative
+NBT on load.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
@@ -2394,6 +2457,8 @@ interface; a provider must publish the query/transfer callbacks.
 
 `moddedmc:effects` v1 appends `absorb_experience_orb(orb, expected_value)` after `ignite_at`. Require it with `Effects::require_orb_absorption()`. The expected value must be positive and match `experience_orb_value` (including its spawn grace period). True means the native removal claim succeeded and the orb was discarded without awarding player XP; false means the value was not consumed. A stale, unloaded, already removed or competing pickup fails closed. Only credit the mod-side counter after a true result; this operation is not a crash-durable transaction with mod storage.
 
+The appended orb snapshot and debit fields expose a guarded XP debit independent of player pickup grace. `experience_orb_snapshot` returns the live orb's value per unit, count and total remaining XP; `debit_experience_orb` compares the complete snapshot and consumes exactly the requested positive amount, up to that total. Full debit discards the entity; partial debit retains the exact remaining XP, including the value of untouched stacked units. If a partial stacked debit leaves both whole units and a fractional unit, the original orb retains the whole units and a second orb at the same position retains the fractional remainder. The older value/absorb pair continues to operate on the whole entity's total XP (returns zero when the total cannot fit in its u32 return type). A stale snapshot, invalid amount or removed entity returns false without consuming XP. Credit mod storage only after success; this is not a crash-durable transaction with mod storage.
+
 `moddedmc:effects` v1 appends `custom_explosion_with_fire(source, position, power, destroy, fire, immune_states, immune_count, protected, protected_count)` at byte 328 (table size 336) on 64-bit hosts. It has the same resistance, source and damage exclusions as `custom_explosion`, and independently enables native explosion fire after block interaction. Require `Effects::require_custom_explosion_fire()`; the SDK returns None when the field is absent. The old operation retains its original fire-disabled behavior.
 
 ### Native block loot transforms
@@ -2449,3 +2514,31 @@ Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered
 1.25 blocks above the block origin; omitting the field hides the item.
+
+## Text localization (`moddedmc:text_localization` v1)
+
+The size-prefixed table exposes `resolve(component_json, sink) -> bool`
+(offset 8, size 16 on 64-bit hosts). In Rust, require it during startup
+with `text_localization::require()` and call `resolve(&str)` during
+gameplay after mod resources have loaded. The return is owned UTF-8 plain
+text; an empty valid component succeeds, while invalid input returns
+`None`. The ABI emits exactly one value at sink key zero on success and
+none on failure.
+
+The resolver uses server English (`en_us`), including the vanilla language
+table and shipped `assets/*/lang/en_us.json` from accepted native mods.
+Mod keys take precedence over vanilla; among shipped files, the first
+accepted asset root wins, with namespaces visited in sorted order.
+Translations support sequential `%s`, one-based positional `%2$s`, repeated
+arguments, `%%`, nested components, literal text and ordered `extra` children.
+Missing keys use the explicit fallback or original key; malformed format
+strings are displayed literally. Style and event metadata do not affect
+the returned text and are never executed.
+
+The input is limited to 16 KiB of JSON, 32 component levels, 1024 component
+nodes, 64 KiB of UTF-8 output and 1 MiB of cumulative emitted text during
+resolution. Oversized or malformed components and contextual content
+(selectors, scores, NBT, keybinds and sprites) fail without partial output.
+This interface performs no world reads, commands, network operations or
+client-language negotiation. Consumer-specific display length constraints
+remain with the mod.

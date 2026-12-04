@@ -72,7 +72,8 @@ fn insert_with_void(
     if slot_void && has_full(bag) {
         return Some(0);
     }
-    for empty in [false, true] {
+    // Existing stacks first, then remembered empty slots, then ordinary slots.
+    for (empty, remembered) in [(false, false), (true, true), (true, false)] {
         let blocked: Vec<_> = (0..bag.items.len())
             .map(|i| mob_catcher::blocked(bag, i))
             .collect();
@@ -82,6 +83,7 @@ fn insert_with_void(
             }
             if blocked
                 || bag.items[index].is_none() != empty
+                || (empty && bag.settings.memory.contains_key(&index) != remembered)
                 || !bag.settings.accepts(index, raw, native)
             {
                 continue;
@@ -161,9 +163,25 @@ pub(super) fn deposit_offer(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<Vec<u8>> {
-    let raw = bag.items.get(slot)?.as_deref()?;
-    let filter = deposit::filter(bag, upgrade_slot)?;
+    deposit_offer_from(bag, upgrade_slot, bag, false, slot, target, limit, native)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn deposit_offer_from(
+    upgrade_bag: &Bag,
+    upgrade_slot: usize,
+    source: &Bag,
+    nested: bool,
+    slot: usize,
+    target: &[Stack],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Vec<u8>> {
+    let raw = source.items.get(slot)?.as_deref()?;
+    let filter = deposit::filter(upgrade_bag, upgrade_slot)?;
     if !ordinary(raw)
+        || source.infinity() != 0
+        || !filters::processing_allowed(source, nested, raw, false, native)
         // Inventory mode matches the destination's initial contents, never
         // the backpack's memory slots.
         || filter.matches(raw, target, &settings::Settings::default(), native) != Some(true)
@@ -845,6 +863,61 @@ fn refill_one(
     Some(moved)
 }
 
+fn placed_refill_in_range(body: &moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
+    (0..3).all(|axis| {
+        let b = f64::from(block[axis]);
+        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
+    })
+}
+
+fn placed_refill_candidates(
+    world: World<'_>,
+    player: Entity<'_>,
+    store: &Store,
+    snapshot: &InventorySnapshot,
+) -> Option<Vec<u64>> {
+    let dimension = world.dimension_id()?;
+    player.as_player()?;
+    let body = player.body()?;
+    let active = ACTIVE.try_lock().ok()?;
+    let mut result = Vec::new();
+    for (&id, placement) in &store.placed {
+        let Some((carrier, tier)) = single_bag(&placement.stack) else {
+            continue;
+        };
+        if carrier != id
+            || placement.dimension != dimension
+            || !placed_refill_in_range(&body, placement.position)
+            || store.group_view(id, tier).is_some()
+            || store.nested(id)
+            || !store
+                .bags
+                .get(&id)
+                .is_some_and(|bag| bag.valid() && bag.tier == tier)
+            || active.contains_key(&id)
+            || !pump::loaded_placement(world, placement)
+            || snapshot
+                .slots
+                .iter()
+                .chain(std::iter::once(&snapshot.cursor))
+                .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
+            || !no_foreign_carrier(world, None, id)
+        {
+            continue;
+        }
+        result.extend(
+            inception::held_members(store, id, snapshot)
+                .into_iter()
+                .filter(|member| {
+                    *member == id
+                        || (!active.contains_key(member)
+                            && no_foreign_carrier(world, None, *member))
+                }),
+        );
+    }
+    Some(result)
+}
+
 fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let host = HOST.get()?;
@@ -852,7 +925,10 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let mut ids = candidates(world, player, &store, &snapshot)?;
+    if let Some(placed) = placed_refill_candidates(world, player, &store, &snapshot) {
+        ids.extend(placed);
+    }
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {
@@ -1152,6 +1228,30 @@ mod tests {
     }
 
     #[test]
+    fn slot_overflow_void_fills_remembered_slot_before_ordinary_slots() {
+        let raw = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        assert!(filter.set_template(0, Some(&raw)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.settings.memory.insert(4, raw.clone());
+        bag.settings
+            .memory
+            .insert(2, marker("minecraft:diamond").unwrap());
+
+        assert_eq!(insert_pickup(&mut bag, &raw, 65, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[4].as_deref().unwrap()), Some(64));
+        assert!(
+            bag.items
+                .iter()
+                .enumerate()
+                .all(|(i, slot)| i == 4 || slot.is_none())
+        );
+    }
+
+    #[test]
     fn slot_overflow_matches_variants_by_selected_attributes() {
         let raw = marker("minecraft:stone").unwrap();
         let mut fields = stack_fields(&raw).unwrap();
@@ -1421,6 +1521,37 @@ mod tests {
     }
 
     #[test]
+    fn parent_deposit_applies_its_filter_and_the_child_output_filter() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let io = marker("sophisticatedbackpacks:advanced_filter_upgrade").unwrap();
+        let mut parent = Bag::new(2);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.set_template(0, Some(&diamond));
+        parent.upgrades[0] = filter.write(&upgrade);
+        parent.upgrades[1] = marker(INCEPTION);
+        let mut child = Bag::new(0);
+        child.items[0] = counted(&stone, 10);
+        child.items[1] = Some(diamond);
+        let mut output = filters::Filter::read(&io).unwrap();
+        output.direction = filters::Direction::Output;
+        output.set_template(0, Some(&stone));
+        child.upgrades[0] = output.write(&io);
+
+        assert!(deposit_offer_from(&parent, 0, &child, true, 0, &[], 64, &Exact).is_none());
+        assert!(deposit_offer_from(&parent, 0, &child, true, 1, &[], 64, &Exact).is_none());
+        output.direction = filters::Direction::Input;
+        child.upgrades[0] = output.write(&io);
+        let offer = deposit_offer_from(&parent, 0, &child, true, 0, &[], 64, &Exact).unwrap();
+        assert_eq!(amount(&offer), Some(10));
+        let debited = deposit_debit(&child, 0, 3).unwrap();
+        assert_eq!(amount(debited.items[0].as_deref().unwrap()), Some(7));
+        assert_eq!(debited.items[1], child.items[1]);
+        assert!(parent.items.iter().all(Option::is_none));
+    }
+
+    #[test]
     fn advanced_deposit_modes_use_each_upgrade_and_destination_snapshot() {
         let advanced = marker("sophisticatedbackpacks:advanced_deposit_upgrade").unwrap();
         let basic = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
@@ -1558,6 +1689,42 @@ mod tests {
             extract(&mut bag, &marker("minecraft:diamond").unwrap(), 64, &Exact),
             Some(0)
         );
+    }
+
+    #[test]
+    fn placed_refill_uses_inflated_block_bounds() {
+        let body = |min, max| moddedmc_api::abi::EntityBody {
+            min,
+            max,
+            ..Default::default()
+        };
+        let block = [10, 20, -10];
+        // A player's feet can be outside while their body overlaps the range.
+        assert!(placed_refill_in_range(
+            &body([6.8, 20., -10.], [7.4, 21.8, -9.4]),
+            block
+        ));
+        assert!(placed_refill_in_range(
+            &body([10., 16., -10.], [10.6, 17.8, -9.4]),
+            block
+        ));
+        assert!(placed_refill_in_range(
+            &body([10., 20., -6.2], [10.6, 21.8, -5.6]),
+            block
+        ));
+        // Face contact alone and fully separated boxes are outside.
+        assert!(!placed_refill_in_range(
+            &body([6.4, 20., -10.], [7., 21.8, -9.4]),
+            block
+        ));
+        assert!(!placed_refill_in_range(
+            &body([10., 24., -10.], [10.6, 25.8, -9.4]),
+            block
+        ));
+        assert!(!placed_refill_in_range(
+            &body([10., 20., -5.9], [10.6, 21.8, -5.3]),
+            block
+        ));
     }
 
     #[test]

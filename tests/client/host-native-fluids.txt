@@ -1,0 +1,17 @@
+# Use --subject-mods target/fixtures/native-fluids with the packed fixture.
+seed 12345
+area -3 148 -3 4 154 5
+start
+cmd time set noon
+cmd weather clear
+cmd fill -3 149 -3 4 149 5 minecraft:smooth_stone
+cmd setblock 0 150 0 native_fluid_fixture:oil_block[level=0]
+cmd setblock 1 150 0 native_fluid_fixture:oil_block[level=2]
+cmd setblock 2 150 0 native_fluid_fixture:oil_block[level=4]
+client join
+client wait_resource_pack
+client assert_model {"pos":[0,150,0],"expected":"moddedmc:block/fluid/native_fluid_fixture/oil_block/0","expected_rgb":13935418}
+client assert_model {"pos":[1,150,0],"expected":"moddedmc:block/fluid/native_fluid_fixture/oil_block/2","expected_rgb":13935418}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":24}
+client screenshot {"name":"native-fluid-levels","hide_hud":true}
+stop

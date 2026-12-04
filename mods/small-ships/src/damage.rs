@@ -129,12 +129,7 @@ impl Wreck {
     fn sinking_particle_spread(self, kind: usize) -> Option<f64> {
         match self {
             Self::Sinking { ticks, .. } if !ticks.is_multiple_of(2) => {
-                let width = match kind {
-                    0 | 3 => 1.,
-                    1 | 2 | 4 | 5 | 6 => 3.5,
-                    _ => return None,
-                };
-                Some(width * 0.6)
+                Some(base_entity_width(kind)? * 0.6)
             }
             _ => None,
         }
@@ -163,6 +158,50 @@ impl Wreck {
 
 fn duration(animation: u8) -> u16 {
     [260, 260, 240, 300][usize::from(animation)]
+}
+
+fn base_entity_width(kind: usize) -> Option<f64> {
+    match kind {
+        0 | 3 => Some(1.),
+        1 | 2 | 4 | 5 | 6 => Some(3.5),
+        _ => None,
+    }
+}
+
+// Ship.java:422-426: the active service claim emits five crit particles.
+fn dockyard_particle_spread(kind: usize, tick: i64, working: bool) -> Option<f64> {
+    if working && tick.rem_euclid(10) == 0 {
+        Some(base_entity_width(kind)? * 0.5)
+    } else {
+        None
+    }
+}
+
+pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, kind: usize) {
+    let Some(tick) = world.game_time() else {
+        return;
+    };
+    if tick.rem_euclid(10) != 0 {
+        return;
+    }
+    let Some(spread) = dockyard_particle_spread(
+        kind,
+        tick,
+        crate::dockyard::has_active_service(world, actor),
+    ) else {
+        return;
+    };
+    if let Some(view) = actor.view() {
+        let [x, y, z] = view.position;
+        api.effects.particles(
+            world,
+            "minecraft:crit",
+            [x, y + 1.5, z],
+            [spread, 0.6, spread],
+            0.01,
+            5,
+        );
+    }
 }
 
 fn expired(ticks: u32, minutes: f64) -> bool {
@@ -394,7 +433,7 @@ fn apply_hull_hit(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
-    mut ship: Ship,
+    ship: &mut Ship,
     owner: Option<Entity<'_>>,
     amount: f32,
     projectile: bool,
@@ -411,10 +450,10 @@ fn apply_hull_hit(
         .get(&actor.id())
         .map_or(0, |l| l.sunken_ticks);
     let reduced = amount * crate::shields::damage_factor(actor, ship.kind);
-    let Some(outcome) = hull_hit(&mut ship, reduced, ticks, rand::random_range(0..4)) else {
+    let Some(outcome) = hull_hit(ship, reduced, ticks, rand::random_range(0..4)) else {
         return false;
     };
-    if !save(api, actor, &ship) {
+    if !save(api, actor, ship) {
         return false;
     }
     api.effects.emit_game_event(
@@ -438,7 +477,7 @@ fn apply_hull_hit(
         play_hit(api, world, [x, y + 1., z], false, 4., 0.6);
     }
     if outcome == HullResult::BreakWreck {
-        break_wreck(api, world, actor, &ship);
+        break_wreck(api, world, actor, ship);
     } else if owner.is_some_and(|owner| {
         api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
     }) {
@@ -448,10 +487,100 @@ fn apply_hull_hit(
     true
 }
 
+fn impact_kmh(speed: f64) -> f32 {
+    (speed.abs() as f32 * 20. * 60. * 60.) / 1000.
+}
+
+// Ship.java:223-225,2419-2424: quiet below 4 km/h, full volume at 15.
+fn collision_volume(speed: f64, max_volume: f32) -> Option<f32> {
+    let kmh = impact_kmh(speed);
+    (kmh >= 4.).then(|| max_volume * (kmh / 15.).clamp(0., 1.))
+}
+
+// Ship.java:1984-1988,2112-2120,2216-2229; Kalkuel.java:74-75.
+fn grounding_damage(speed: f64, position: [f64; 3], rearm: Option<[f64; 3]>) -> Option<f32> {
+    let kmh = impact_kmh(speed);
+    if kmh < 16.
+        || rearm.is_some_and(|last| {
+            position
+                .into_iter()
+                .zip(last)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                < 100.
+        })
+    {
+        return None;
+    }
+    Some(7. + (kmh - 16.) * 2.)
+}
+
+// The galley's reinforced bow and crew are immune to their own ram.
+fn grounding_shares(kind: usize, damage: f32) -> (f32, f32) {
+    if kind == 2 {
+        (0., 0.)
+    } else {
+        (damage, damage * 0.15)
+    }
+}
+
+pub fn grounding_hit(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &mut Ship,
+    speed: f64,
+    position: [f64; 3],
+) {
+    let [x, y, z] = position;
+    let sound_position = [x, y + 1., z];
+    if let Some(volume) = collision_volume(speed, 1.6) {
+        play_hit(
+            api,
+            world,
+            sound_position,
+            false,
+            volume,
+            rand::random_range(0.6..0.8),
+        );
+    }
+    let rearm = {
+        let live = LIVE.lock().unwrap();
+        let Some(live) = live.get(&actor.id()) else {
+            return;
+        };
+        live.ram_rearm_pos
+    };
+    let Some(damage) = grounding_damage(speed, position, rearm) else {
+        return;
+    };
+    let (hull, crew) = grounding_shares(ship.kind, damage);
+    if hull >= 1. {
+        let mut damaged = ship.clone();
+        if !apply_hull_hit(api, world, actor, &mut damaged, None, hull, false) {
+            return;
+        }
+        *ship = damaged;
+    }
+    if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+        live.ram_rearm_pos = Some(position);
+    }
+    if crew >= 1. {
+        for id in api.mobs.passengers(actor) {
+            api.entities.with_entity(world, id, |passenger| {
+                passenger.hurt("minecraft:fly_into_wall", crew);
+            });
+        }
+    }
+    if let Some(volume) = collision_volume(speed, 2.) {
+        play_hit(api, world, sound_position, false, volume, 0.6);
+    }
+}
+
 pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
-    let Some(ship) = saved_ship(api, event.actor) else {
+    let Some(mut ship) = saved_ship(api, event.actor) else {
         return false;
     };
     // The native callback does not supply the struck multipart region. Its
@@ -463,7 +592,7 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
         api,
         event.world,
         event.actor,
-        ship,
+        &mut ship,
         event.cause,
         event.amount,
         projectile,
@@ -513,7 +642,7 @@ pub fn cannon_hit(
             );
         }
     } else {
-        apply_hull_hit(api, world, actor, ship, Some(owner), amount, true);
+        apply_hull_hit(api, world, actor, &mut ship, Some(owner), amount, true);
     }
     play_hit(
         api,
@@ -578,6 +707,53 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dockyard_particles_use_base_width_and_ten_tick_work_cadence() {
+        for kind in 0..7 {
+            let expected = if matches!(kind, 0 | 3) { 0.5 } else { 1.75 };
+            assert!((dockyard_particle_spread(kind, 20, true).unwrap() - expected).abs() < 1e-5);
+            assert!(dockyard_particle_spread(kind, 21, true).is_none());
+            assert!(dockyard_particle_spread(kind, 20, false).is_none());
+        }
+        assert!(dockyard_particle_spread(7, 20, true).is_none());
+    }
+
+    #[test]
+    fn terrain_collision_audio_scales_and_is_independent_of_damage_rearm() {
+        assert!(collision_volume(3.99 / 72., 1.6).is_none());
+        assert!((collision_volume(4. / 72., 1.6).unwrap() - 1.6 * 4. / 15.).abs() < 1e-5);
+        assert!((collision_volume(-7.5 / 72., 1.6).unwrap() - 0.8).abs() < 1e-5);
+        assert!((collision_volume(15. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+        assert!((collision_volume(25. / 72., 2.).unwrap() - 2.).abs() < 1e-5);
+        let origin = [0.; 3];
+        assert!(grounding_damage(25. / 72., origin, Some(origin)).is_none());
+        assert!((collision_volume(25. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+    }
+
+    #[test]
+    fn grounding_damage_matches_release_threshold_rearm_and_galley_immunity() {
+        let origin = [0.; 3];
+        assert_eq!(grounding_damage(15. / 72., origin, None), None);
+        assert!((grounding_damage(16. / 72., origin, None).unwrap() - 7.).abs() < 1e-5);
+        assert_eq!(grounding_damage(-25. / 72., origin, None), Some(25.));
+        assert_eq!(
+            grounding_damage(25. / 72., [9.99, 0., 0.], Some(origin)),
+            None
+        );
+        assert_eq!(
+            grounding_damage(25. / 72., [6., 8., 0.], Some(origin)),
+            Some(25.)
+        );
+        assert_eq!(grounding_shares(2, 25.), (0., 0.));
+        let (hull, crew) = grounding_shares(0, 25.);
+        assert_eq!(hull, 25.);
+        assert!((crew - 3.75).abs() < 1e-5);
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let health = ship.health;
+        assert_eq!(hull_hit(&mut ship, 25., 0, 0), Some(HullResult::Damaged));
+        assert_eq!(ship.health, health - 25.);
+    }
 
     #[test]
     fn release_dyes_change_only_to_a_different_vanilla_color() {

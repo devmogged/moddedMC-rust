@@ -35,8 +35,16 @@ fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
     )
 }
 fn modifier(id: &str, attribute: &str, amount: f32, slot: &str) -> Value {
+    let modifier_id = match (slot, attribute) {
+        ("mainhand", "attack_damage") => "minecraft:base_attack_damage".to_owned(),
+        ("mainhand", "attack_speed") => "minecraft:base_attack_speed".to_owned(),
+        ("mainhand", "entity_interaction_range") => {
+            "magistuarmory:base_entity_interaction_range_id".to_owned()
+        }
+        _ => format!("{id}/{attribute}"),
+    };
     map([
-        ("id", text(format!("{id}/{attribute}"))),
+        ("id", text(modifier_id)),
         ("type", text(format!("minecraft:{attribute}"))),
         ("amount", Value::Double(f64::from(amount))),
         ("operation", text("add_value")),
@@ -81,6 +89,17 @@ fn label(path: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+fn banner_pattern_name(pattern: &str) -> String {
+    // en_us.json:568-585 distinguishes the two lion designs and the eagle.
+    let motif = match pattern {
+        "lion1" => "Lion on Hind Legs".to_owned(),
+        "lion2" => "Lion on Four Legs".to_owned(),
+        "two_headed_eagle" => "Two-Headed Eagle".to_owned(),
+        _ => label(pattern),
+    };
+    format!("{motif} Banner Pattern")
+}
 fn register_equipment(
     reg: &mut Registry<'_>,
     path: &str,
@@ -88,8 +107,19 @@ fn register_equipment(
     carrier: &str,
     components: HashMap<String, Value>,
 ) -> Result<(), RegistrationError> {
+    register_equipment_with_model(reg, path, name, carrier, carrier, components)
+}
+
+fn register_equipment_with_model(
+    reg: &mut Registry<'_>,
+    path: &str,
+    name: &str,
+    carrier: &str,
+    model_item: &str,
+    components: HashMap<String, Value>,
+) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let model = format!("minecraft:item/{carrier}");
+    let model = format!("minecraft:item/{model_item}");
     let carrier = format!("minecraft:{carrier}");
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", text(&carrier)),
@@ -111,6 +141,27 @@ fn register_equipment(
             &bytes,
         )
 }
+
+// Use a neutral carrier so the vanilla netherite upgrade instructions do not
+// appear alongside the custom smithing template's instructions.
+fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
+    let ingredient = match path {
+        "darkening_template" => "Black dye",
+        "gilding_template" => "Gold and silver ingots",
+        _ => return None,
+    };
+    let line = |value, color| map([("text", text(value)), ("color", text(color))]);
+    Some(HashMap::from([(
+        "minecraft:lore".into(),
+        Value::List(vec![
+            line("Applies to:", "gray"),
+            line("  Select Epic Knights armor", "blue"),
+            line("Ingredients:", "gray"),
+            line(ingredient, "blue"),
+        ]),
+    )]))
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -241,6 +292,8 @@ fn shield(
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
+    components.remove("minecraft:enchantable");
     components.insert(
         "minecraft:blocks_attacks".into(),
         blocking_component(profile.max_block_damage(tier), false),
@@ -554,6 +607,14 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+fn wearing_jousting_armor(armor: &[String; 4]) -> bool {
+    // The living armor query returns head, chest, legs and feet.
+    [39, 38, 37, 36]
+        .into_iter()
+        .zip(armor)
+        .any(|(slot, item)| jousting_armor(slot, item))
+}
+
 // ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
 // Only override sounds that differ from the stock carrier; retain its asset.
 fn armor_equip_sound(id: &str) -> Option<&'static str> {
@@ -585,6 +646,14 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
 
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
+    // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
+    let modifier_id = match armor.slot {
+        "head" => "minecraft:armor.helmet",
+        "chest" => "minecraft:armor.chestplate",
+        "legs" => "minecraft:armor.leggings",
+        "feet" => "minecraft:armor.boots",
+        _ => unreachable!("unknown catalog armor slot"),
+    };
     let attributes = [
         ("armor", armor.defense),
         ("armor_toughness", armor.toughness),
@@ -592,7 +661,15 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     ]
     .into_iter()
     .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .map(|(attribute, amount)| {
+        map([
+            ("id", text(modifier_id)),
+            ("type", text(format!("minecraft:{attribute}"))),
+            ("amount", Value::Double(f64::from(amount))),
+            ("operation", text("add_value")),
+            ("slot", text(armor.slot)),
+        ])
+    })
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
@@ -633,7 +710,7 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -660,9 +737,30 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
         });
     }
+    // JoustingItem.java:29-34 also applies to nonplayer living wearers.
+    // Refresh every second rather than scanning all loaded entities each tick.
+    if now.is_multiple_of(20)
+        && let Ok(equipment) = moddedmc_api::equipment::require()
+    {
+        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+            entities.with_entity(world, id, |entity| {
+                if entity.view().is_some_and(|view| {
+                    view.kind & moddedmc_api::abi::ENTITY_LIVING != 0
+                        && view.kind & moddedmc_api::abi::ENTITY_PLAYER == 0
+                }) && equipment
+                    .living_armor(entity)
+                    .as_ref()
+                    .is_some_and(wearing_jousting_armor)
+                {
+                    entity.add_effect("minecraft:slowness", 40, 1, false, false);
+                }
+            });
+        }
+    }
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::equipment::require()?.require_living_armor()?;
         moddedmc_api::villager_trades::require()?;
         moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -705,13 +803,24 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if let Some(components) = smithing_template_components(path) {
+                register_equipment_with_model(
+                    reg,
+                    path,
+                    &label(path),
+                    "paper",
+                    carrier,
+                    components,
+                )?;
+                continue;
+            }
             items.add_item(
                 reg,
                 &Item {
                     id: &format!("magistuarmory:{path}"),
                     display_name: &label(path),
                     carrier: &format!("minecraft:{carrier}"),
-                    model: &format!("minecraft:item/{carrier}"),
+                    model: &catalog::material_model(path, carrier),
                 },
             )?;
         }
@@ -772,11 +881,12 @@ impl Mod for EpicKnights {
             let pattern = path
                 .strip_suffix("_pattern")
                 .ok_or(RegistrationError::InvalidDefinition)?;
-            register_equipment(
+            register_equipment_with_model(
                 reg,
                 path,
-                &label(path),
+                &banner_pattern_name(pattern),
                 "paper",
+                "flower_banner_pattern",
                 HashMap::from([
                     ("minecraft:max_stack_size".into(), Value::Int(1)),
                     (
@@ -825,6 +935,64 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn banner_patterns_have_release_display_names() {
+        let expected = [
+            "Apostolic Cross",
+            "Bowl",
+            "Bull",
+            "Chess",
+            "Crusader Cross",
+            "Dragon",
+            "Eagle",
+            "Horse",
+            "Lily",
+            "Lion on Hind Legs",
+            "Lion on Four Legs",
+            "Orthodox Cross",
+            "Snake",
+            "Sun",
+            "Swords",
+            "Tower",
+            "Tree",
+            "Two-Headed Eagle",
+        ];
+        assert_eq!(heraldry::PATTERN_ITEMS.len(), expected.len());
+        for (path, motif) in heraldry::PATTERN_ITEMS.iter().zip(expected) {
+            let pattern = path.strip_suffix("_pattern").unwrap();
+            assert_eq!(
+                banner_pattern_name(pattern),
+                format!("{motif} Banner Pattern")
+            );
+        }
+    }
+
+    #[test]
+    fn smithing_templates_describe_their_own_ingredients() {
+        for (path, ingredient) in [
+            ("darkening_template", "Black dye"),
+            ("gilding_template", "Gold and silver ingots"),
+        ] {
+            let components = smithing_template_components(path).unwrap();
+            let Value::List(lines) = &components["minecraft:lore"] else {
+                panic!("expected template lore");
+            };
+            assert_eq!(lines.len(), 4);
+            assert_eq!(
+                lines[1],
+                map([
+                    ("text", text("  Select Epic Knights armor")),
+                    ("color", text("blue"))
+                ])
+            );
+            assert_eq!(
+                lines[3],
+                map([("text", text(ingredient)), ("color", text("blue"))])
+            );
+        }
+        assert!(smithing_template_components("steel_ingot").is_none());
+    }
+
+    #[test]
     fn release_stats() {
         let steel = catalog::TIERS.iter().find(|t| t.id == "steel").unwrap();
         let pike = catalog::WEAPONS.iter().find(|w| w.id == "pike").unwrap();
@@ -844,6 +1012,23 @@ mod tests {
         assert_eq!(
             (chest.slot, chest.defense, chest.toughness, chest.durability),
             ("chest", 8.0, 1.25, 335)
+        );
+    }
+
+    #[test]
+    fn woolen_fabric_uses_inert_carrier_with_string_model() {
+        let &(path, carrier) = catalog::MATERIALS
+            .iter()
+            .find(|(path, _)| *path == "woolen_fabric")
+            .unwrap();
+        assert_eq!(carrier, "paper");
+        assert_eq!(
+            catalog::material_model(path, carrier),
+            "minecraft:item/string"
+        );
+        assert_eq!(
+            catalog::material_model("steel_ingot", "iron_ingot"),
+            "minecraft:item/iron_ingot"
         );
     }
 
@@ -880,6 +1065,32 @@ mod tests {
             "medieval_bag",
         ] {
             assert!(ids.insert(id.to_owned()));
+        }
+    }
+
+    #[test]
+    fn melee_modifiers_use_release_ids_even_with_two_handed_penalty() {
+        let id = "magistuarmory:iron_pike";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            let ids: Vec<_> = attributes
+                .iter()
+                .map(|attribute| {
+                    let Value::Compound(fields) = attribute else {
+                        panic!("attribute modifier");
+                    };
+                    fields["id"].clone()
+                })
+                .collect();
+            assert_eq!(
+                ids,
+                vec![
+                    text("minecraft:base_attack_damage"),
+                    text("minecraft:base_attack_speed"),
+                    text("magistuarmory:base_entity_interaction_range_id"),
+                ]
+            );
         }
     }
 
@@ -1076,6 +1287,27 @@ mod tests {
         assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
         assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
         assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn living_jousting_armor_uses_the_actual_worn_slot() {
+        let empty = "minecraft:air";
+        for (index, item) in [
+            "magistuarmory:stechhelm",
+            "magistuarmory:jousting_chestplate",
+            "magistuarmory:jousting_leggings",
+            "magistuarmory:jousting_boots",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut armor = [empty; 4];
+            armor[index] = item;
+            assert!(wearing_jousting_armor(&armor.map(str::to_owned)));
+            armor.swap(index, (index + 1) % 4);
+            assert!(!wearing_jousting_armor(&armor.map(str::to_owned)));
+        }
+        assert!(!wearing_jousting_armor(&[empty; 4].map(str::to_owned)));
     }
 
     #[test]

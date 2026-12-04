@@ -1057,6 +1057,7 @@ enum Destination {
     AnvilTake,
     CraftTake,
     CraftRefill,
+    CraftNext,
     SmithTake,
     StoneSelect(usize),
     StoneTake,
@@ -2439,7 +2440,7 @@ fn open(
                         .remove(&root_id);
                     Ok((context.bag, context.tier, context.page, None, true))
                 }
-                Destination::CraftTake | Destination::CraftRefill => {
+                Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
                         .filter(|_| context.parent.is_none() && context.link.is_none())
                         .ok_or("Crafting menu is no longer active.")?;
@@ -2450,7 +2451,10 @@ fn open(
                             let view =
                                 views.get(&root_id).filter(|view| view.context == context)?;
                             let expected = view.selector.as_ref()?.first()?.clone();
-                            let preview = if matches!(destination, Destination::CraftTake) {
+                            let preview = if matches!(
+                                destination,
+                                Destination::CraftTake | Destination::CraftNext
+                            ) {
                                 Some(view.choices.as_ref()?.first()?.clone())
                             } else {
                                 None
@@ -2458,16 +2462,86 @@ fn open(
                             Some((expected, preview))
                         })
                         .ok_or("Crafting result is no longer available.")?;
+                    let transaction = if matches!(destination, Destination::CraftTake)
+                        && expected
+                            .as_deref()
+                            .and_then(processing::CraftGrid::decode)
+                            .is_some_and(|grid| grid.refill)
+                    {
+                        let key = *KEY.get().ok_or("Backpack storage is unavailable.")?;
+                        let before = host
+                            .transfers
+                            .read(world, key)
+                            .flatten()
+                            .ok_or("Backpack storage is unavailable.")?;
+                        store = Store::decode(&before).ok_or("Backpack storage is unavailable.")?;
+                        if let Some(message) = store.context_lockout(context) {
+                            return Err(message);
+                        }
+                        let snapshot = host
+                            .transfers
+                            .snapshot(entity)
+                            .ok_or("Player inventory is unavailable.")?;
+                        if !unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
+                            || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root_id)
+                        {
+                            return Err("Backpack carrier changed, is missing, or is duplicated.");
+                        }
+                        Some((key, before, snapshot))
+                    } else {
+                        None
+                    };
+                    let mut player_items: Vec<Stack> = transaction
+                        .as_ref()
+                        .map(|(_, _, snapshot)| {
+                            snapshot
+                                .slots
+                                .iter()
+                                .take(36)
+                                .map(|raw| (!raw.is_empty()).then(|| raw.clone()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     let bag = store
                         .bags
                         .get_mut(&context.bag)
                         .ok_or("Backpack is missing.")?;
-                    processing::execute_grid(world, bag, index, &expected, preview.as_ref())?;
+                    processing::execute_grid(
+                        world,
+                        bag,
+                        &mut player_items,
+                        index,
+                        &expected,
+                        preview.as_ref(),
+                        matches!(destination, Destination::CraftNext),
+                    )?;
+                    let needs_save = transaction.is_none();
+                    if let Some((key, before, snapshot)) = transaction {
+                        let mut replacement = snapshot.slots.clone();
+                        for (slot, item) in replacement.iter_mut().zip(player_items) {
+                            *slot = item.unwrap_or_default();
+                        }
+                        if transfers::commit(
+                            world,
+                            entity,
+                            host,
+                            key,
+                            Some(&before),
+                            &store,
+                            &snapshot,
+                            &replacement,
+                            None,
+                            None,
+                        ) != Some(true)
+                        {
+                            return Err("Crafting refill failed: inventory or storage changed.");
+                        }
+                    }
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, true))
+                    Ok((context.bag, context.tier, context.page, None, needs_save))
                 }
                 Destination::AnvilTake => {
                     let index = processing::anvil_index(context.page)
@@ -2665,7 +2739,11 @@ fn open(
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
     let craft_state = craft_slot
         .and_then(|index| processing::CraftGrid::decode(bag.upgrades.get(index)?.as_deref()?));
-    let craft_preview = craft_state.as_ref().and_then(|state| state.preview(world));
+    let craft_choices = craft_state.as_ref().and_then(|state| state.previews(world));
+    let craft_preview = craft_state.as_ref().and_then(|state| {
+        let choices = craft_choices.as_ref()?;
+        choices.get(state.selected_index(choices)).cloned()
+    });
     let smith_state = smith_slot
         .and_then(|index| processing::Smithing::decode(bag.upgrades.get(index)?.as_deref()?));
     let smith_preview = smith_state.as_ref().and_then(|state| state.preview(world));
@@ -3372,6 +3450,16 @@ fn open(
             slot: 13,
             tag: processing::CRAFT_TAKE,
         });
+        if craft_choices
+            .as_ref()
+            .is_some_and(|choices| choices.len() > 1)
+        {
+            stacks[15] = processing::icon("minecraft:arrow", "Next crafting result");
+            controls.push(Control {
+                slot: 15,
+                tag: processing::CRAFT_NEXT,
+            });
+        }
     }
     if smith_slot.is_some() {
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
@@ -4010,6 +4098,7 @@ fn action(event: Action<'_>) {
         match event.tag {
             processing::CRAFT_TAKE => Destination::CraftTake,
             processing::CRAFT_REFILL => Destination::CraftRefill,
+            processing::CRAFT_NEXT => Destination::CraftNext,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }

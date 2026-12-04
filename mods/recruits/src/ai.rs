@@ -12,7 +12,7 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     mob_ai::{Goal, MobAi, goal_control, goal_phase},
     tick_count,
 };
@@ -26,6 +26,7 @@ const FOLLOW: u64 = 1;
 const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
+const MOVE_TO: u64 = 5;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -43,6 +44,58 @@ static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
+
+// AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
+// without consuming the timer while navigation is active.
+struct FaceRotation {
+    yaw: f32,
+    remaining: u8,
+}
+
+impl FaceRotation {
+    fn tick(&mut self, navigating: bool) -> Option<EntityChange> {
+        if navigating || self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        Some(EntityChange {
+            mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+            yaw: self.yaw,
+            head_yaw: self.yaw,
+            body_yaw: self.yaw,
+            ..Default::default()
+        })
+    }
+}
+
+pub fn request_face(id: i32, yaw: f32) {
+    FACE_ROTATIONS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, FaceRotation { yaw, remaining: 40 });
+}
+
+fn tick_face(ai: MobAi, mob: Entity<'_>) {
+    let Some(rotations) = FACE_ROTATIONS.get() else {
+        return;
+    };
+    let change = {
+        let mut rotations = rotations.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(rotation) = rotations.get_mut(&mob.id()) else {
+            return;
+        };
+        let change = rotation.tick(ai.navigating(mob));
+        if rotation.remaining == 0 {
+            rotations.remove(&mob.id());
+        }
+        change
+    };
+    if let Some(change) = change {
+        mob.change(&change);
+    }
+}
 
 struct WanderMemory {
     home: [f64; 3],
@@ -160,6 +213,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (MOVE_TO, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
     ] {
@@ -178,6 +232,12 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 
 pub fn clear(id: i32) {
     clear_ranged_charge(id);
+    if let Some(rotations) = FACE_ROTATIONS.get() {
+        rotations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -549,6 +609,12 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         .map(|(id, _)| id)
 }
 
+// AbstractRecruitEntity.java:136–142,248–258: release occluded targets even
+// when no attack goal is running, without raycasting every tick.
+fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) -> bool {
+    !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
+}
+
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -560,6 +626,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
+            tick_face(*ai, mob);
             if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
@@ -602,6 +669,11 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 if center.zip(enemy).is_some_and(|(a, b)| {
                     near(a, b, target_retention(state)) && within_melee_post(state, b)
                 }) {
+                    if !retained_target_visible(tick_count(), mob.id(), || {
+                        visible_target(world, mob, state, target)
+                    }) {
+                        let _ = ai.set_target(world, mob, None);
+                    }
                     return false;
                 }
             }
@@ -795,6 +867,38 @@ fn clear_ranged_charge(id: i32) {
     }
 }
 
+// RecruitMeleeAttackGoal.java:44,74 excludes active move orders.
+fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
+    ranged_attack || state.move_target.is_none()
+}
+
+// RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
+fn bowman_retreat(
+    state: &Recruit,
+    position: [f64; 3],
+    target: [f64; 3],
+    owner: Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    if state.class != Class::Bowman
+        || !state.is_ranged_weapon()
+        || !match state.order {
+            Order::Wander => true,
+            Order::Follow => owner.is_some_and(|owner| distance_squared(position, owner) <= 100.),
+            _ => false,
+        }
+    {
+        return None;
+    }
+    let squared = distance_squared(position, target);
+    if !(crate::ranged::STOP_RANGE.powi(2)..=150.).contains(&squared) {
+        return None;
+    }
+    let scale = 10. / squared.sqrt();
+    Some(std::array::from_fn(|axis| {
+        position[axis] + (position[axis] - target[axis]) * scale
+    }))
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -837,7 +941,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>()
         .sqrt();
-    let ranged = state.is_ranged_weapon();
+    let ranged_attack = state.is_ranged_weapon()
+        && distance >= crate::ranged::STOP_RANGE
+        && distance * distance < crate::ranged::ABANDON_SQUARED;
+    if !combat_allowed(state, ranged_attack) {
+        return false;
+    }
     let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
@@ -856,11 +965,15 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::CAN_START | goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged
-                && distance >= crate::ranged::STOP_RANGE
-                && distance * distance < crate::ranged::ABANDON_SQUARED
-            {
-                if distance * distance >= crate::ranged::FAR_SQUARED
+            if ranged_attack {
+                let owner = if state.class == Class::Bowman && state.order == Order::Follow {
+                    state.owner.and_then(|owner| owner_position(world, owner))
+                } else {
+                    None
+                };
+                if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                    let _ = ai.walk_to(mob, destination, 1.1);
+                } else if distance * distance >= crate::ranged::FAR_SQUARED
                     && state.order != Order::HoldHere
                 {
                     let _ = ai.walk_to(mob, enemy, 1.15);
@@ -965,10 +1078,12 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         ai.stop(mob);
         return false;
     }
-    if !matches!(
-        state.order,
-        Order::Wander | Order::Hold | Order::HoldHere | Order::Return
-    ) {
+    if state.move_target.is_some()
+        || !matches!(
+            state.order,
+            Order::Wander | Order::Hold | Order::HoldHere | Order::Return
+        )
+    {
         return false;
     }
     let Some(current) = mob.view().map(|view| view.position) else {
@@ -1068,6 +1183,47 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
+// switch to holding the actual arrival position within squared XZ distance 10.
+fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = state.move_target else {
+        return false;
+    };
+    if state.owner.is_none() || state.order != Order::Wander {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+                let Some(current) = mob.view().map(|view| view.position) else {
+                    return false;
+                };
+                let mut next = state.clone();
+                if next.finish_move(current) {
+                    if MOBS
+                        .get()
+                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+                    {
+                        ai.stop(mob);
+                    }
+                } else {
+                    let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
@@ -1083,6 +1239,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         FIGHT => fight(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
+        MOVE_TO => move_to(phase, mob, &state),
         _ => false,
     }
 }
@@ -1091,6 +1248,33 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bowmen_retreat_from_close_targets_only_when_free_to_move() {
+        let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        let position = [0., 64., 0.];
+        let target = [5., 64., 0.];
+        bowman.order = Order::Wander;
+        let destination = bowman_retreat(&bowman, position, target, None).unwrap();
+        assert!((destination[0] + 10.).abs() < 0.00001);
+        assert!((destination[1] - 64.).abs() < 0.00001);
+        assert!(bowman_retreat(&bowman, position, [10., 64., 7.], None).is_some());
+        assert!(bowman_retreat(&bowman, position, [10., 64., 8.], None).is_none());
+        assert!(bowman_retreat(&bowman, position, [4.9, 64., 0.], None).is_none());
+        bowman.order = Order::Follow;
+        assert!(bowman_retreat(&bowman, position, target, Some([10., 64., 0.])).is_some());
+        assert!(bowman_retreat(&bowman, position, target, Some([11., 64., 0.])).is_none());
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        bowman.order = Order::Hold;
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        bowman.order = Order::HoldHere;
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        for class in [Class::Crossbowman, Class::Nomad] {
+            let mut recruit = Recruit::new(class, position);
+            recruit.order = Order::Wander;
+            assert!(bowman_retreat(&recruit, position, target, None).is_none());
+        }
+    }
 
     #[test]
     fn bow_draw_waits_for_full_charge_and_distance_delay() {
@@ -1217,6 +1401,24 @@ mod tests {
     }
 
     #[test]
+    fn retained_targets_release_on_staggered_visibility_checks() {
+        for id in [0, 3, 7, -1] {
+            let mut checks = Vec::new();
+            for now in 0..30 {
+                let retained = retained_target_visible(now, id, || {
+                    checks.push(now);
+                    false
+                });
+                assert_eq!(retained, checks.last() != Some(&now));
+            }
+            assert_eq!(checks.len(), 3);
+            assert_eq!((checks[0] as i32 + id).rem_euclid(10), 0);
+            assert!(checks.windows(2).all(|pair| pair[1] - pair[0] == 10));
+            assert!(retained_target_visible(checks[0], id, || true));
+        }
+    }
+
+    #[test]
     fn follow_start_checks_are_ten_ticks_apart_and_leave_protect_unchanged() {
         for id in [0, 7, 12] {
             for selector_phase in [0, 1] {
@@ -1231,6 +1433,19 @@ mod tests {
             }
         }
         assert!(follow_start_check_due(Order::Protect, 11, 7));
+    }
+
+    #[test]
+    fn melee_yields_to_active_move_orders_until_arrival() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(combat_allowed(&recruit, false));
+        recruit.move_to([20, 64, 0]);
+        assert!(!combat_allowed(&recruit, false));
+        assert!(combat_allowed(&recruit, true));
+        assert!(!recruit.finish_move([10., 64., 0.]));
+        assert!(!combat_allowed(&recruit, false));
+        assert!(recruit.finish_move([20., 64., 0.]));
+        assert!(combat_allowed(&recruit, false));
     }
 
     #[test]
@@ -1405,6 +1620,25 @@ mod tests {
         let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
         crossbowman.morale = 60;
         assert_eq!(effective_melee_damage(&crossbowman), 1.5);
+    }
+
+    #[test]
+    fn face_rotation_waits_for_navigation_and_expires_after_forty_idle_ticks() {
+        let mut rotation = FaceRotation {
+            yaw: -135.0,
+            remaining: 40,
+        };
+        for _ in 0..50 {
+            assert!(rotation.tick(true).is_none());
+        }
+        for _ in 0..40 {
+            let change = rotation.tick(false).expect("idle facing tick");
+            assert_eq!(change.mask, SET_YAW | SET_HEAD_YAW | SET_BODY_YAW);
+            for yaw in [change.yaw, change.head_yaw, change.body_yaw] {
+                assert!((yaw + 135.0).abs() < 0.001);
+            }
+        }
+        assert!(rotation.tick(false).is_none());
     }
 
     #[test]

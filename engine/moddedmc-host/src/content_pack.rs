@@ -42,6 +42,7 @@ pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 static ASSET_ROOTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn add_asset_root(root: PathBuf) {
+    crate::text_localization::add_languages(&root);
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -49,7 +50,7 @@ pub fn add_asset_root(root: PathBuf) {
 }
 
 pub struct Catalog {
-    pub manifest: [u8; 32],
+    pub manifest: Option<[u8; 32]>,
     pub zip_sha1: [u8; 20],
     pub zip_url: String,
 }
@@ -128,6 +129,16 @@ pub struct BlockAssets {
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
+}
+
+pub struct FluidAssets<'a> {
+    pub block: &'a str,
+    pub still: &'a str,
+    pub flow: &'a str,
+}
+
+pub fn fluid_model(block: &str, level: usize) -> String {
+    format!("moddedmc:block/fluid/{}/{level}", block.replace(':', "/"))
 }
 
 pub struct StateAssets {
@@ -297,6 +308,7 @@ pub fn configure(
     config: &mut JavaResourcePackConfig,
     blocks: &[BlockAssets],
     items: &[ItemAssets],
+    fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
     pack.action_translations();
@@ -307,6 +319,9 @@ pub fn configure(
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
     pack.jukebox_assets(&roots)?;
+    for fluid in fluids {
+        pack.fluid_models(fluid)?;
+    }
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
@@ -339,7 +354,7 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
+    let offered_manifest = if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
         let blobs = Arc::new(blobs);
@@ -354,12 +369,15 @@ pub fn configure(
                     blobs.get(&hash).cloned().ok_or(StatusCode::NOT_FOUND)
                 }),
             );
-        let _ = CATALOG.set(Catalog {
-            manifest: manifest_hash,
-            zip_sha1,
-            zip_url: zip_url.clone(),
-        });
-    }
+        Some(manifest_hash)
+    } else {
+        None
+    };
+    let _ = CATALOG.set(Catalog {
+        manifest: offered_manifest,
+        zip_sha1,
+        zip_url: zip_url.clone(),
+    });
     let listener = tokio::net::TcpListener::from_std(listener)?;
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
@@ -589,11 +607,16 @@ fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Str
     )
 }
 
-fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
-    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
-        return json!({"model": model, "y": y});
-    }
-    if block == crate::content_trapdoors::CARRIER {
+fn stock_trapdoor_model(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Value> {
+    let trapdoor_model = if block == crate::content_trapdoors::CARRIER {
+        Some("oxidized_copper_trapdoor")
+    } else {
+        crate::content_ladders::CARRIERS
+            .iter()
+            .find(|(carrier, _)| *carrier == block)
+            .map(|(_, stock)| stock.name)
+    };
+    if let Some(trapdoor_model) = trapdoor_model {
         use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
         let props = OakTrapdoorLikeProperties::from_state_id(state);
         let part = if props.open {
@@ -613,7 +636,17 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
         } else {
             0
         };
-        return json!({"model": format!("minecraft:block/oxidized_copper_trapdoor_{part}"), "y": y});
+        return Some(json!({"model": format!("minecraft:block/{trapdoor_model}_{part}"), "y": y}));
+    }
+    None
+}
+
+fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
+        return json!({"model": model, "y": y});
+    }
+    if let Some(model) = stock_trapdoor_model(block, state) {
+        return model;
     }
     if let Some(model) = crate::content_slab::carrier_model(block, variant) {
         return json!({"model": model});
@@ -700,6 +733,45 @@ struct Pack {
 
 type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
 
+type ShapeBoxes = Vec<[f64; 6]>;
+const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+
+#[derive(Default)]
+struct CarrierShapeCatalog {
+    candidates: BTreeMap<u16, Option<ShapeBoxes>>,
+    partial: BTreeSet<u16>,
+}
+
+impl CarrierShapeCatalog {
+    fn record(&mut self, carrier: u16, boxes: ShapeBoxes) {
+        let shape = (!boxes.is_empty() && !boxes.contains(&FULL_CARRIER_BOX)).then_some(boxes);
+        if shape.is_some() {
+            self.partial.insert(carrier);
+        }
+        self.candidates
+            .entry(carrier)
+            .and_modify(|previous| {
+                if *previous != shape {
+                    *previous = None;
+                }
+            })
+            .or_insert(shape);
+    }
+
+    fn finish(self) -> BTreeMap<u16, ShapeBoxes> {
+        self.candidates
+            .into_iter()
+            .filter(|(carrier, _)| self.partial.contains(carrier))
+            .map(|(carrier, shape)| {
+                // Different native shapes share this wire state. Keep vanilla selection
+                // and collision while disabling its false render occlusion. Exact
+                // position-specific shapes are tracked in #1370.
+                (carrier, shape.unwrap_or_else(|| vec![FULL_CARRIER_BOX]))
+            })
+            .collect()
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum MergePart {
@@ -777,6 +849,43 @@ fn record_carrier_model(
             "uvlock": assets.uvlock,
         }),
     );
+}
+
+// Older cuboid models sometimes place a face UV rectangle partly outside its
+// sprite. The 26.3 baker rejects these faces during translucency analysis.
+// Translate a rectangle that fits back into the sprite, preserving its size
+// and any reversed axes. Leave larger rectangles alone for explicit handling.
+fn fit_face_uvs(model: &mut Value) {
+    let Some(elements) = model.get_mut("elements").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for element in elements {
+        let Some(faces) = element.get_mut("faces").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for face in faces.values_mut() {
+            let Some(uv) = face.get_mut("uv") else {
+                continue;
+            };
+            let Ok(mut coords) = serde_json::from_value::<[f64; 4]>(uv.clone()) else {
+                continue;
+            };
+            let mut changed = false;
+            for axis in 0..2 {
+                let low = coords[axis].min(coords[axis + 2]);
+                let high = coords[axis].max(coords[axis + 2]);
+                if high - low <= 16.0 && (low < 0.0 || high > 16.0) {
+                    let shift = if low < 0.0 { -low } else { 16.0 - high };
+                    coords[axis] += shift;
+                    coords[axis + 2] += shift;
+                    changed = true;
+                }
+            }
+            if changed {
+                *uv = json!(coords);
+            }
+        }
+    }
 }
 
 impl Pack {
@@ -1605,6 +1714,84 @@ impl Pack {
         self.files.insert(descriptor, bytes);
     }
 
+    fn fluid_models(&mut self, fluid: &FluidAssets<'_>) -> io::Result<()> {
+        let still = self.fluid_texture(fluid.still);
+        let flow = self.fluid_texture(fluid.flow);
+        for level in 0..16 {
+            // shortcut: flat level surfaces, until the companion can tessellate native fluid corners.
+            let height = if level < 8 {
+                (8 - level) as f32 * 16.0 / 9.0
+            } else {
+                16.0
+            };
+            let top = if level == 0 { "#still" } else { "#flow" };
+            let faces = [
+                ("up", top),
+                ("down", "#still"),
+                ("north", "#flow"),
+                ("east", "#flow"),
+                ("south", "#flow"),
+                ("west", "#flow"),
+            ]
+            .into_iter()
+            .map(|(face, texture)| {
+                (
+                    face.to_owned(),
+                    json!({"texture": texture, "tintindex": 0, "cullface": face}),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>();
+            let model = json!({
+                "ambientocclusion": false,
+                "textures": {"particle": "#still", "still": still, "flow": flow},
+                "elements": [{
+                    "from": [0.0, 0.0, 0.0],
+                    "to": [16.0, height, 16.0],
+                    "faces": faces,
+                }],
+            });
+            let id = fluid_model(fluid.block, level);
+            let path = id.trim_start_matches("moddedmc:");
+            self.json(&format!("assets/moddedmc/models/{path}.json"), &model)?;
+        }
+        Ok(())
+    }
+
+    fn fluid_texture(&mut self, id: &str) -> String {
+        let Some((namespace, path)) = id.split_once(':') else {
+            return PLACEHOLDER.to_owned();
+        };
+        let key = format!("assets/{namespace}/textures/{path}.png");
+        let texture = self
+            .files
+            .get(&key)
+            .cloned()
+            .or_else(|| self.read_asset(namespace, &key));
+        let Some(texture) = texture else {
+            if namespace == "minecraft" && path.starts_with("block/") {
+                return id.to_owned();
+            }
+            self.missing = true;
+            return PLACEHOLDER.to_owned();
+        };
+        let metadata = self
+            .files
+            .get(&format!("{key}.mcmeta"))
+            .cloned()
+            .or_else(|| self.read_asset(namespace, &format!("{key}.mcmeta")));
+        let atlas_path = if path.starts_with("block/") {
+            path.to_owned()
+        } else {
+            format!("block/moddedmc/fluid/{path}")
+        };
+        let atlas_key = format!("assets/{namespace}/textures/{atlas_path}.png");
+        if let Some(metadata) = metadata {
+            self.files.insert(format!("{atlas_key}.mcmeta"), metadata);
+        }
+        self.files.insert(atlas_key, texture);
+        format!("{namespace}:{atlas_path}")
+    }
+
     fn model<'a>(&mut self, id: &'a str) -> &'a str {
         if id.is_empty() || !valid_model(id) {
             return PLACEHOLDER;
@@ -1630,6 +1817,7 @@ impl Pack {
             self.missing = true;
             return PLACEHOLDER;
         };
+        fit_face_uvs(&mut model);
         if let Some(Value::String(parent)) = model.get_mut("parent")
             && parent.contains(':')
         {
@@ -1639,6 +1827,15 @@ impl Pack {
             }
         }
         if let Some(textures) = model.get_mut("textures").and_then(Value::as_object_mut) {
+            // 26.3 cuboid models cannot mix the block and item atlases. Legacy
+            // entity sprites are not in either atlas. Give these model-only
+            // references a block-atlas alias, leaving the original PNG intact.
+            let mixed = textures.values().any(|value| {
+                value.as_str().is_some_and(|id| {
+                    id.split_once(':')
+                        .is_some_and(|(_, path)| !path.starts_with("item/"))
+                })
+            });
             for value in textures.values_mut() {
                 let Some(id) = value.as_str() else {
                     continue;
@@ -1652,13 +1849,28 @@ impl Pack {
                 let key = format!("assets/{namespace}/textures/{path}.png");
                 if !self.files.contains_key(&key) {
                     if let Some(data) = self.asset(namespace, &key) {
-                        self.files.insert(key, data);
+                        self.files.insert(key.clone(), data);
                     } else {
                         *value = Value::String(PLACEHOLDER.to_owned());
+                        continue;
                     }
+                }
+                if !path.starts_with("block/") && (!path.starts_with("item/") || mixed) {
+                    let alias = format!("block/moddedmc/atlas/{path}");
+                    let alias_key = format!("assets/{namespace}/textures/{alias}.png");
+                    if !self.files.contains_key(&alias_key) {
+                        self.files
+                            .insert(alias_key.clone(), self.files[&key].clone());
+                        if let Some(metadata) = self.read_asset(namespace, &format!("{key}.mcmeta"))
+                        {
+                            self.files.insert(format!("{alias_key}.mcmeta"), metadata);
+                        }
+                    }
+                    *value = json!(format!("{namespace}:{alias}"));
                 }
             }
         }
+        self.ensure_model_particle(&mut model);
         if let Ok(bytes) = serde_json::to_vec(&model) {
             self.files.insert(key, bytes);
             id
@@ -1666,6 +1878,75 @@ impl Pack {
             self.missing = true;
             PLACEHOLDER
         }
+    }
+
+    /// Legacy partial models rendered by a mod's own renderer often omit the
+    /// particle slot. The vanilla cuboid baker requires it even for displays.
+    fn ensure_model_particle(&self, model: &mut Value) {
+        if model
+            .get("textures")
+            .and_then(|textures| textures.get("particle"))
+            .is_some()
+        {
+            return;
+        }
+        let mut inherited = BTreeMap::new();
+        let mut current = model.clone();
+        let mut seen = HashSet::new();
+        loop {
+            if let Some(textures) = current.get("textures").and_then(Value::as_object) {
+                for (name, value) in textures {
+                    inherited
+                        .entry(name.clone())
+                        .or_insert_with(|| value.clone());
+                }
+            }
+            let Some(parent) = current.get("parent").and_then(Value::as_str) else {
+                break;
+            };
+            if matches!(parent, "block/block" | "minecraft:block/block") {
+                break;
+            }
+            let Some((namespace, path)) = parent.split_once(':') else {
+                return; // Other vanilla templates supply their own particle slot.
+            };
+            if !seen.insert(parent.to_owned()) {
+                return;
+            }
+            let key = format!("assets/{namespace}/models/{path}.json");
+            let Some(next) = self
+                .files
+                .get(&key)
+                .and_then(|bytes| serde_json::from_slice(bytes).ok())
+            else {
+                return;
+            };
+            current = next;
+        }
+        if inherited.contains_key("particle") {
+            return;
+        }
+        let particle = if let Some((name, _)) = inherited.iter().find(|(_, value)| {
+            value.as_str().is_some_and(|id| {
+                !id.is_empty()
+                    && (valid_model(id)
+                        || (!id.contains(':') && valid_model(&format!("minecraft:{id}"))))
+            })
+        }) {
+            format!("#{name}")
+        } else if model
+            .get("elements")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            "moddedmc:block/empty".to_owned()
+        } else {
+            return;
+        };
+        if !model.get("textures").is_some_and(Value::is_object) {
+            model["textures"] = json!({});
+        }
+        model["textures"]["particle"] = json!(particle);
     }
 
     fn model_merges(&mut self, namespace: &str) -> io::Result<()> {
@@ -1754,7 +2035,9 @@ impl Pack {
                 elements.push(element);
             }
         }
-        Some(json!({"elements": elements, "textures": textures}))
+        let mut model = json!({"elements": elements, "textures": textures});
+        self.ensure_model_particle(&mut model);
+        Some(model)
     }
 
     fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -1810,7 +2093,8 @@ impl Pack {
             &Block::BEEHIVE,
             &Block::BEE_NEST,
         ];
-        let mut shapes = BTreeMap::new();
+        let mut shapes = CarrierShapeCatalog::default();
+        let mut liquids = Vec::new();
         for block in blocks
             .iter()
             .filter_map(|assets| Block::from_name(&assets.id))
@@ -1820,26 +2104,35 @@ impl Pack {
                     continue;
                 };
                 let carrier = entry.carrier.vanilla_view().to_block();
-                let full = entry.shape.iter().any(|b| {
-                    [b.min.x, b.min.y, b.min.z] == [0.0; 3]
-                        && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
-                });
-                if entry.shape.is_empty() || full || !pool.contains(&carrier) {
+                if !pool.contains(&carrier) {
                     continue;
                 }
-                shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                if pumpkin_data::content::fluid_at_state(state.id).is_some() {
+                    liquids.push(entry.carrier.as_u16());
+                    continue;
+                }
+                shapes.record(
+                    entry.carrier.as_u16(),
                     entry
                         .shape
                         .iter()
                         .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                        .collect::<Vec<_>>()
-                });
+                        .collect(),
+                );
             }
         }
+        let shapes = shapes.finish();
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
+            )?;
+        }
+        if !liquids.is_empty() {
+            liquids.sort_unstable();
+            self.json(
+                "assets/moddedmc/moddedmc/liquid_carriers.json",
+                &serde_json::to_value(liquids)?,
             )?;
         }
         Ok(())
@@ -2169,7 +2462,7 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
     .then(|| format!("{directory}/{name}"))
 }
 
-fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
+pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
     fs::metadata(file)
         .is_ok_and(|meta| meta.len() <= MAX_ASSET)
         .then(|| fs::read(file).ok())
@@ -2250,18 +2543,103 @@ fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
     })
 }
 
-// One fully transparent RGBA pixel, including a valid PNG header and checksums.
+// Solid 16x16 fallback sprites preserve the block atlas's four mip levels.
 const TRANSPARENT_PNG: &[u8] = &[
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
-    0, 0, 31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 96, 0, 2, 0, 0, 5, 0, 1,
-    122, 94, 171, 63, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16, 8, 6,
+    0, 0, 0, 31, 243, 255, 97, 0, 0, 0, 18, 73, 68, 65, 84, 120, 156, 99, 96, 24, 5, 163, 96, 20,
+    140, 2, 8, 0, 0, 4, 16, 0, 1, 85, 55, 90, 208, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
 
 const PLACEHOLDER_PNG: &[u8] = &[
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0,
-    0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 10, 0, 3,
-    63, 1, 132, 169, 23, 106, 243, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16, 8, 2,
+    0, 0, 0, 144, 145, 104, 54, 0, 0, 0, 22, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 74, 18,
+    98, 24, 213, 48, 170, 97, 248, 106, 0, 0, 242, 192, 131, 16, 158, 175, 130, 54, 0, 0, 0, 0, 73,
+    69, 78, 68, 174, 66, 96, 130,
 ];
+
+#[cfg(test)]
+mod face_uv_tests {
+    use super::{fit_face_uvs, json};
+
+    #[test]
+    fn out_of_bounds_face_uvs_keep_their_extent_and_direction() {
+        let mut model = json!({"elements": [{"faces": {
+            "north": {"uv": [14, 4, 20, 10]},
+            "south": {"uv": [20, 10, 14, 4]},
+            "east": {"uv": [1, -2, 5, 4]},
+            "west": {"uv": [0, 0, 16, 16]}
+        }}]});
+        fit_face_uvs(&mut model);
+        let faces = &model["elements"][0]["faces"];
+        assert_eq!(faces["north"]["uv"], json!([10.0, 4.0, 16.0, 10.0]));
+        assert_eq!(faces["south"]["uv"], json!([16.0, 10.0, 10.0, 4.0]));
+        assert_eq!(faces["east"]["uv"], json!([1.0, 0.0, 5.0, 6.0]));
+        assert_eq!(faces["west"]["uv"], json!([0, 0, 16, 16]));
+    }
+}
+
+#[cfg(test)]
+mod stock_carrier_model_tests {
+    use super::{Block, CarrierShapeCatalog, FULL_CARRIER_BOX, block_variant, stock_carrier_model};
+    use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
+
+    #[test]
+    fn unused_copper_trapdoor_carriers_keep_vanilla_models() -> std::io::Result<()> {
+        for (carrier, model) in [
+            (&Block::WAXED_COPPER_TRAPDOOR, "copper_trapdoor"),
+            (
+                &Block::WAXED_EXPOSED_COPPER_TRAPDOOR,
+                "exposed_copper_trapdoor",
+            ),
+            (
+                &Block::WAXED_WEATHERED_COPPER_TRAPDOOR,
+                "weathered_copper_trapdoor",
+            ),
+            (
+                &Block::WAXED_OXIDIZED_COPPER_TRAPDOOR,
+                "oxidized_copper_trapdoor",
+            ),
+        ] {
+            for state in carrier.states {
+                let props = OakTrapdoorLikeProperties::from_state_id(state.id);
+                let (part, y) = match (props.open, props.half, props.facing) {
+                    (true, _, HorizontalFacing::North) => ("open", 0),
+                    (true, _, HorizontalFacing::East) => ("open", 90),
+                    (true, _, HorizontalFacing::South) => ("open", 180),
+                    (true, _, HorizontalFacing::West) => ("open", 270),
+                    (false, Half::Top, _) => ("top", 0),
+                    (false, Half::Bottom, _) => ("bottom", 0),
+                };
+                let variant = block_variant(carrier, state.id)
+                    .ok_or_else(|| std::io::Error::other("missing carrier properties"))?;
+                let actual = stock_carrier_model(carrier, state.id, &variant);
+                assert_eq!(actual["model"], format!("minecraft:block/{model}_{part}"));
+                assert_eq!(actual["y"], y);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn shared_carriers_do_not_inherit_an_unrelated_partial_shape() {
+        let plate = [0.0, 0.0, 0.0, 1.0, 0.0625, 1.0];
+        let shaft = [0.0, 0.3125, 0.3125, 1.0, 0.6875, 0.6875];
+        let mut catalog = CarrierShapeCatalog::default();
+        catalog.record(1, vec![plate]);
+        catalog.record(1, vec![shaft]);
+        catalog.record(1, vec![plate]);
+        catalog.record(2, vec![shaft]);
+        catalog.record(2, vec![shaft]);
+        catalog.record(3, vec![]);
+        catalog.record(3, vec![shaft]);
+        catalog.record(4, vec![FULL_CARRIER_BOX]);
+        let shapes = catalog.finish();
+        assert_eq!(shapes[&1], vec![FULL_CARRIER_BOX]);
+        assert_eq!(shapes[&2], vec![shaft]);
+        assert_eq!(shapes[&3], vec![FULL_CARRIER_BOX]);
+        assert!(!shapes.contains_key(&4));
+    }
+}
 
 #[cfg(test)]
 mod pane_model_tests {
@@ -2320,7 +2698,19 @@ mod model_merge_tests {
             TRANSPARENT_PNG
         );
         assert!(!pack.missing);
+        let mut legacy_empty = json!({"elements": [], "textures": {}});
+        pack.ensure_model_particle(&mut legacy_empty);
+        assert_eq!(legacy_empty, model);
+        assert_eq!(pack.merge_model_elements(&[]), Some(model));
         Ok(())
+    }
+
+    #[test]
+    fn legacy_particle_accepts_default_minecraft_namespace() {
+        let pack = Pack::default();
+        let mut model = json!({"textures": {"blade": "block/stonecutter_saw"}});
+        pack.ensure_model_particle(&mut model);
+        assert_eq!(model["textures"]["particle"], "#blade");
     }
 
     #[test]
@@ -2391,6 +2781,73 @@ mod model_merge_tests {
 #[cfg(test)]
 mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn legacy_model_sprites_share_an_atlas_and_get_a_particle() -> std::io::Result<()> {
+        let namespace = format!("model_atlas_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let model_path = format!("{prefix}/models/block/model.json");
+        let parent_path = format!("{prefix}/models/block/parent.json");
+        let entity = format!("{prefix}/textures/entity/hat.png");
+        let item = format!("{prefix}/textures/item/button.png");
+        let alias = format!("{prefix}/textures/block/moddedmc/atlas/entity/hat.png");
+        let metadata = br#"{"animation":{"frametime":3}}"#;
+        for (path, bytes) in [
+            (
+                model_path.clone(),
+                serde_json::to_vec(&super::json!({
+                    "parent": format!("{namespace}:block/parent"),
+                    "elements": [{"faces": {"north": {"texture": "#hat"}}}]
+                }))?,
+            ),
+            (
+                parent_path,
+                serde_json::to_vec(&super::json!({
+                    "parent": "block/block",
+                    "textures": {"hat": format!("{namespace}:entity/hat"), "button": format!("{namespace}:item/button")}
+                }))?,
+            ),
+            (entity.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (item.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (format!("{entity}.mcmeta"), metadata.to_vec()),
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(
+                file.parent()
+                    .ok_or_else(|| std::io::Error::other("missing asset parent"))?,
+            )?;
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let id = format!("{namespace}:block/model");
+        let result = pack.model(&id);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        assert_eq!(result, id);
+        let parent: super::Value =
+            serde_json::from_slice(&pack.files[&format!("{prefix}/models/block/parent.json")])?;
+        assert_eq!(
+            parent["textures"]["hat"],
+            format!("{namespace}:block/moddedmc/atlas/entity/hat")
+        );
+        assert_eq!(
+            parent["textures"]["button"],
+            format!("{namespace}:block/moddedmc/atlas/item/button")
+        );
+        assert_eq!(parent["textures"]["particle"], "#button");
+        let child: super::Value = serde_json::from_slice(&pack.files[&model_path])?;
+        assert!(child.get("textures").is_none());
+        assert_eq!(pack.files[&alias], pack.files[&entity]);
+        assert_eq!(pack.files[&format!("{alias}.mcmeta")], metadata);
+        assert!(pack.files.contains_key(&item));
+        assert!(!pack.missing);
+        Ok(())
+    }
 
     #[test]
     fn custom_particle_assets_preserve_optional_animation_metadata() -> std::io::Result<()> {

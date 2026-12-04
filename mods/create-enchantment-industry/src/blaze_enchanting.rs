@@ -373,7 +373,11 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
                 "range" => true,
                 "clear" => {
                     data.remove(TEMPLATE);
-                    update(world, session.pos, &old, &data)
+                    let committed = update(world, session.pos, &old, &data);
+                    if committed {
+                        crate::blaze_cues::template_changed(world, session.pos, true);
+                    }
+                    committed
                 }
                 "value" => {
                     data.insert(LEVEL.into(), Value::Int(value as i32));
@@ -426,11 +430,14 @@ fn settings(
     }
     sample.insert("count".into(), Value::Int(1));
     if !is_blank(&sample) {
-        player.action_bar("Invalid enchanting template");
+        player.action_bar("Cannot use this item as a template.");
+        let pos = player.position();
+        crate::blaze_cues::template_denied(ctx.world, [pos.x, pos.y, pos.z]);
         return Some(BlockUseResult::Fail);
     }
     data.insert(TEMPLATE.into(), Value::Compound(sample));
     Some(if update(ctx.world, ctx.position, old, data) {
+        crate::blaze_cues::template_changed(ctx.world, ctx.position, false);
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -553,28 +560,29 @@ pub(super) fn tick(
     heat: usize,
     creative: bool,
     blocked: bool,
-) -> bool {
+) -> crate::blaze_cues::TickOutcome {
+    use crate::blaze_cues::TickOutcome::*;
     let Some(input) = compound(data.get(HELD)).cloned() else {
-        return false;
+        return Idle;
     };
     if let Some(active) = compound(data.get(ACTIVE)).cloned() {
         if active.get("Input") != Some(&Value::Compound(input)) {
             cancel(data);
-            return true;
+            return Changed;
         }
         let tank = match active.get("Special") {
             Some(Value::Byte(0)) => 0,
             Some(Value::Byte(1)) => 1,
-            _ => return false,
+            _ => return Idle,
         };
         if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
-            return false;
+            return Idle;
         }
         let Some(cost) = int(&active, "Cost")
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
         else {
-            return false;
+            return Idle;
         };
         let unlimited = creative
             && if tank == 1 {
@@ -583,14 +591,14 @@ pub(super) fn tick(
                 heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1)))
             };
         if !unlimited && amounts[tank] < cost {
-            return false;
+            return Idle;
         }
         let time = int(data, TIME).unwrap_or(-1);
         if time > 0 {
             data.insert(TIME.into(), Value::Int(time - 1));
         } else {
             let Some(output) = compound(active.get("Result")).cloned() else {
-                return false;
+                return Idle;
             };
             if !unlimited {
                 amounts[tank] -= cost;
@@ -598,27 +606,28 @@ pub(super) fn tick(
             data.insert(HELD.into(), Value::Compound(output));
             data.insert("Seed".into(), Value::Long(next_seed()));
             cancel(data);
+            return Completed;
         }
-        return true;
+        return Changed;
     }
     let special = heat == 3;
     if special && !blocked {
-        return false;
+        return Idle;
     }
     let seed = match data.get("Seed") {
         Some(Value::Long(seed)) => *seed,
         _ => next_seed(),
     };
     let Some((cost, output)) = result(data, &input, seed, special) else {
-        return false;
+        return Idle;
     };
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost as u32 {
-        return false;
+        return Idle;
     }
     data.insert("Seed".into(), Value::Long(seed));
     data.insert(ACTIVE.into(),fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost,"Special":i8::from(special),"StrikeLightning":0i8}));
     data.insert(TIME.into(), Value::Int(200));
-    true
+    Changed
 }
 
 #[cfg(test)]
@@ -652,26 +661,32 @@ mod tests {
             ),
         ]);
         let mut amounts = [320, 0];
-        assert!(!tick(&mut data, &mut amounts, 1, false, false));
+        assert!(!tick(&mut data, &mut amounts, 1, false, false).changed());
         amounts[0] = 321;
-        assert!(tick(&mut data, &mut amounts, 1, false, false));
+        assert!(tick(&mut data, &mut amounts, 1, false, false).changed());
         assert_eq!(int(&data, TIME), Some(200));
         let active = data[ACTIVE].clone();
         amounts[0] = 320;
-        assert!(!tick(&mut data, &mut amounts, 1, false, false));
+        assert!(!tick(&mut data, &mut amounts, 1, false, false).changed());
         assert_eq!(data[ACTIVE], active);
         amounts[0] = 321;
         for _ in 0..200 {
-            assert!(tick(&mut data, &mut amounts, 1, false, false));
+            assert_eq!(
+                tick(&mut data, &mut amounts, 1, false, false),
+                crate::blaze_cues::TickOutcome::Changed
+            );
         }
         assert_eq!(amounts, [321, 0]);
-        assert!(tick(&mut data, &mut amounts, 1, false, false));
+        assert_eq!(
+            tick(&mut data, &mut amounts, 1, false, false),
+            crate::blaze_cues::TickOutcome::Completed
+        );
         assert_eq!(amounts, [0, 0]);
         assert_eq!(
             id(compound(data.get(HELD)).unwrap()),
             Some("minecraft:enchanted_book")
         );
-        assert!(!tick(&mut data, &mut amounts, 0, false, false));
+        assert!(!tick(&mut data, &mut amounts, 0, false, false).changed());
     }
 
     #[test]
@@ -685,10 +700,10 @@ mod tests {
             ),
         ]);
         let mut amounts = [4000, 2156];
-        assert!(!tick(&mut data, &mut amounts, 3, false, true));
+        assert!(!tick(&mut data, &mut amounts, 3, false, true).changed());
         amounts[1] = 2157;
-        assert!(!tick(&mut data, &mut amounts, 3, false, false));
-        assert!(tick(&mut data, &mut amounts, 3, false, true));
+        assert!(!tick(&mut data, &mut amounts, 3, false, false).changed());
+        assert!(tick(&mut data, &mut amounts, 3, false, true).changed());
         let active = compound(data.get(ACTIVE)).unwrap();
         assert_eq!(int(active, "Cost"), Some(2157));
         let result = compound(active.get("Result")).unwrap();
@@ -696,11 +711,18 @@ mod tests {
         assert_eq!(int(enchants, "minecraft:efficiency"), Some(6));
         assert_eq!(int(enchants, "minecraft:vanishing_curse"), Some(1));
         amounts[1] = 2156;
-        assert!(!tick(&mut data, &mut amounts, 3, false, true));
+        assert!(!tick(&mut data, &mut amounts, 3, false, true).changed());
         amounts[1] = 2157;
-        for _ in 0..201 {
-            assert!(tick(&mut data, &mut amounts, 3, false, false));
+        for _ in 0..200 {
+            assert_eq!(
+                tick(&mut data, &mut amounts, 3, false, false),
+                crate::blaze_cues::TickOutcome::Changed
+            );
         }
+        assert_eq!(
+            tick(&mut data, &mut amounts, 3, false, false),
+            crate::blaze_cues::TickOutcome::Completed
+        );
         assert_eq!(amounts, [4000, 0]);
         assert!(!data.contains_key(ACTIVE));
     }

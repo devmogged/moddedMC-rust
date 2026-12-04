@@ -26,13 +26,20 @@ coordinator owns packaging and live scenario execution.
   melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
   materials. Melee damage, attack speed, reach, durability, repair tags and
   enchantability follow source defaults across all 228 melee weapons.
+  Melee modifiers use the release's vanilla base attack damage and speed
+  identifiers and shared reach identifier, including during two-handed
+  penalties, so stock tooltips can recognize the base attack stats
+  (MedievalWeaponItem.java:36,62-76).
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
   Armor uses per-slot source defense,
-  toughness, knockback resistance and durability. Equip sounds follow the
+  toughness, knockback resistance and durability. Humanoid armor modifiers use
+  vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
+  attribute, matching the release's native armor construction
+  (MedievalArmorItem.java:24-28). Equip sounds follow the
   release's armor materials (including chain, leather and rusted variants);
   stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
@@ -41,16 +48,24 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
+  an inert paper carrier to avoid exposing string's tripwire placement to
+  stock clients, retaining the string item model.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
   Each jousting piece independently applies the penalty; the release has no
-  full-set bonus. Its warning appears in item lore. Nonplayer equipment
-  effects are pending because the SDK only exposes player equipment queries.
+  full-set bonus. Its warning appears in item lore. Nonplayer living entities
+  wearing a jousting piece in its matching slot also receive Slowness II for
+  40 ticks without particles (JoustingItem.java:29-34). The loaded-entity
+  scan refreshes this once per second, so nonplayer onset and remaining
+  duration on removal can differ by up to 19 ticks from the per-tick release.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
-  shields are fire resistant. Excess damage remains part of the original hit
+  shields are fire resistant. Shields retain the native shield carrier's lack
+  of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
+  ShieldsSupply.java:26-28). Excess damage remains part of the original hit
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
@@ -87,12 +102,18 @@ coordinator owns packaging and live scenario execution.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations
-  approximate source mitigation using armor, toughness and resistance;
-  enchantment protection, absorption consumption and custom damage sources
-  are not reproduced. Halberd dismount rolls use a uniform integer from 0
+  approximate source mitigation using armor, toughness, resistance and
+  the vanilla Protection enchantment on the target player's worn armor
+  (CombatHelper.java:88-134). Protection is summed and capped at 20 points;
+  nonplayer equipment, other enchantments, absorption consumption and custom
+  damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
-  modifier; the SDK has no access to the world's seeded random stream, so
-  the mod uses its own random generator. The player hit hooks do not expose
+  modifier. Special-effect attack scaling reads the held stack's saved base
+  attack damage when present, falling back to catalog defaults and the
+  two-handed penalty for stacks without an override
+  (MedievalWeaponItem.java:110-122,162-165). The SDK has no access to the
+  world's seeded random stream, so the mod uses its own random generator.
+  The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   are not reproduced. Exact piercing needs a source-aware native mitigation
@@ -109,6 +130,10 @@ coordinator owns packaging and live scenario execution.
   icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A successful charge immediately raises the surviving lance, before a player
+  can switch slots; the inventory tick also raises a selected lance during
+  cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
+  and other stack data.
   A direct player strike substitutes for the source's automatic collision
   packet and five-tick click window (the host has no lance collision or
   attack-click timing hook for this mechanic); a qualifying direct strike
@@ -127,7 +152,12 @@ coordinator owns packaging and live scenario execution.
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
+  Pumpkin's dynamic recipe loader. Darkening and gilding templates display
+  their armor and ingredient instructions using stock lore, without the
+  unrelated netherite upgrade tooltip; the smithing template icon and custom
+  recipe IDs are retained. The release's template descriptions are defined in
+  `ModItems.java:239-252` and `en_us.json:845-854`.
+  Dye recipes accept one target and multiple dyes, preserving saved components.
   The local importer also generates a native-module-scoped heraldry recipe:
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
@@ -138,6 +168,10 @@ coordinator owns packaging and live scenario execution.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Vanilla turtle helmets accept head-slot decorations, including wearable
+  decorations, through the native recipe and finisher
+  (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
+  ArmorDecorationItem.java:86-90; WearableArmorDecorationItem.java:46-51).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
@@ -145,7 +179,10 @@ coordinator owns packaging and live scenario execution.
   banner and decorations; using the bag returns contents to the player or
   drops overflow. All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern
-  registry/loom lookup still needs support for custom patterns. Custom armor,
+  registry/loom lookup still needs support for custom patterns. Pattern items
+  display their release English names, including the distinct lion designs,
+  and use a stock banner-pattern icon rather than ordinary paper
+  (en_us.json:568-585; ModItems.java:207-224). Custom armor,
   shield and decoration rendering, pavise block heraldry, configuration
   overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests

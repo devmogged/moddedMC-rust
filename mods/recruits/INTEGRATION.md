@@ -15,7 +15,8 @@ The source module contains:
   85-byte base + bounded original villager NBT + six length-prefixed equipment
   slots; version 4 adds one byte for the plain-arrow reserve, version 5 adds
   fractional hunger and morale bytes; version 6 stores hunger in sixtieths
-  instead of tenths). Versions 2–5 remain readable.
+  instead of tenths; version 7 adds a separate 12-byte active move destination).
+  Versions 2–6 remain readable; records without a move retain version 6.
   Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
@@ -63,12 +64,38 @@ The source module contains:
   blocked columns use the existing collision-free surface fallback. Tight
   spacing, saved formation centers, persistent formation membership, mounted
   spacing and integration with other movement/facing orders remain gaps.
+  Formation-specific hold offsets and native retaliation-memory clearing are
+  not implemented by these commands.
+  `/recruits move` and `/recruits group <color> move` select the first
+  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  The first hit wins; a miss leaves orders
+  unchanged. The destination persists separately from the previous hold post;
+  recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
+  their actual arrival position once squared horizontal distance is below 10.
+  Other movement orders cancel the destination. See
+  `CommandEvents.java:134–145,183–190`,
+  `RecruitMoveToPosGoal.java:23–48` and
+  `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
+  The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
+  The port combines the host collider ray with native fluid-shape clipping,
+  including flowing and waterlogged fluid. Solid outline shapes without
+  collision remain a limitation of the host collider ray;
+  mounted movement, collision-triggered jumping and inventory-driven upkeep
+  interruption remain unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
   sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
   current compatibility ranges (15/13/13 blocks), and equipment-derived armor
   attributes.
+  The `/recruits face` and `/recruits group <color> face` orders refresh
+  each owned recruit's current hold post and capture the issuing player's yaw.
+  The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
+  while navigation is active; rotation is transient and does not survive
+  restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
+  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
+  branch; rotating selected formation layouts around their saved center and
+  rotating ships or siege weapons remain unsupported.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use transient
@@ -188,8 +215,27 @@ Do not report any tests run until their actual output is inspected.
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
   saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
-  recalculation and native level-up sound remain unported.
+  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  standalone recruits now retains the entity, equipment and experience,
+  clears ownership, group and active movement, and recalculates the hire
+  price using the same saved-state formula. They can be hired again after
+  reload (AbstractRecruitEntity.java:860–889,1646–1661;
+  MessageDisband.java:37). Worksite conscripts still restore their original
+  villager as a stock-client compatibility rule. Faction membership and
+  native level-up sound remain unported.
+
+- New recruits use the six restart-time hire price settings in `server.json`:
+  `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
+  `HorsemanCost` and `NomadCost` (integer 0–1453; omitted keys use class
+  defaults). Worksite conversion and standalone hiring honor the initial
+  price, including free hires; saved recruit prices remain authoritative.
+  See RecruitsServerConfig.java:198–244, RecruitEntity.java:71,
+  BowmanEntity.java:128, CrossBowmanEntity.java:129,
+  RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
+  NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
+  Invalid configuration falls back to defaults. Survival payment still
+  uses a single held emerald stack, so prices above its stack limit need
+  the upstream multi-stack payment path.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
@@ -218,7 +264,10 @@ Do not report any tests run until their actual output is inspected.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
-  targets instead of pursuing them. The collision check remains a conservative
+  targets instead of pursuing them. The guard also rechecks retained targets
+  every ten ticks, staggered by entity ID, and clears occluded targets even
+  when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
+  The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
   deterministic closest-target selection differ from the source's area scan.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
@@ -256,9 +305,14 @@ Do not report any tests run until their actual output is inspected.
   acquisition and pursuit stay strictly within squared distance 400 of the
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
+  Melee combat (including the ranged unit's melee fallback) yields to an
+  active move destination, so a nearby hostile cannot repeatedly interrupt
+  the move goal. Melee becomes eligible again when the destination is cleared
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
+  eligibility is unchanged.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 100 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
@@ -273,6 +327,15 @@ Do not report any tests run until their actual output is inspected.
   do not add a delay before the crash in the scenario.
 
 ### Shield and typed ammunition parity
+
+- Bowmen with a ranged weapon back away from targets within squared distance
+  150 while wandering or following a loaded owner within squared distance 100.
+  They navigate ten blocks away at speed 1.1 while continuing the existing bow
+  draw; the melee fallback below five blocks and hold orders are unchanged.
+  This uses the source retreat vector without its Gaussian horizontal jitter
+  (`RecruitRangedBowAttackGoal.java:70,109–113,128–137,180–202`;
+  `BowmanEntity.java:249–258`, Recruits 1.15.2). Nomad, crossbowman and
+  other movement orders retain their existing behavior.
 
 - Bowmen and nomads now wait a full 20 ticks before their first shot and
   after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
@@ -319,10 +382,22 @@ Do not report any tests run until their actual output is inspected.
   shots snapshot the effects at launch; spectral arrows apply 200 ticks
   of Glowing, and timed tipped effects apply at reduced arrow duration
   after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. `AbstractInventoryEntity.java:375-392` consumes the first stack
+  arrow. Bowmen and nomads also read Power from the selected ammunition
+  stack before consumption, adding 0.5 base damage per level as in
+  `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
+  no ammunition Power bonus. Native Flame and full weapon enchantment
+  effects remain unsupported.
+  `AbstractInventoryEntity.java:375-392` consumes the first stack
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.
+- Bowmen and nomads snapshot Flame from the selected ammunition before
+  consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
+  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
+  victims for 100 ticks after accepted damage, using existing host ignition.
+  Crossbows and the unenchanted reserve have no ammunition Flame. The
+  controlled flight does not model extinguishing the arrow in water or
+  native pre-damage combustion and rollback.
 - Missing host operation: extend controlled arrow spawn to accept complete
   ammunition stack NBT and weapon context, select the native arrow entity
   type/appearance and retain the controlled lease; expose native arrow

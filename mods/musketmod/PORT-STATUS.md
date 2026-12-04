@@ -17,9 +17,11 @@ Implemented in code:
 
 Server configuration: edit the upstream-style `key = value` settings in `<server>/config/musketmod/musketmod.txt` and restart. The file is created with the 1.5.4 defaults for all 32 saved gameplay keys; missing or invalid entries fall back independently. The live gun profiles, reload timing, durability, bayonet attributes, Power, range, headshot damage and PvP multiplier use these settings. Mob equipment and dispenser settings feed their existing pure rules; scope zoom is loaded for future client support. `alwaysAim` is client-only and not saved by the source configuration.
 
+Successful player shots emit the ten forward-moving poof particles from `GunItem.java:436-445`, including the biased distance, position jitter and distance-dependent velocity. The plume starts at eye height because the host does not expose the dominant arm needed for the hand-specific offset in `GunItem.java:118-129`.
+
 Remaining parity:
-- Full-inventory atomic cartridge debit remains unavailable; partial reloads now preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Source reload audio and exact final cocking animation remain incomplete.
-- Player damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission.
+- Full-inventory atomic cartridge debit remains unavailable; partial reloads preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`. Source reload audio and client cocking animation remain incomplete.
+- Projectile damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission. The shared impact path now also applies the configured mob multiplier for non-player owners against either player or non-player targets (`BulletEntity.java:308-343`, 1.5.4). Live mob firing still requires host support.
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
 - Previous-frame hitbox fallback, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.

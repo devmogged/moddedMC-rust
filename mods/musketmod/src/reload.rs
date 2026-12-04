@@ -100,6 +100,11 @@ impl Progress {
     }
 
     pub fn remaining_ticks(self, timing: Timing) -> u16 {
+        // Resuming at the cocking stage skips its duration, but upstream
+        // still starts item use and marks the gun loaded on its next tick.
+        if self.ammo_committed && self.stage >= timing.stages {
+            return 1;
+        }
         u16::from(timing.stages.saturating_sub(self.stage).saturating_add(1))
             .saturating_mul(timing.stage_ticks)
     }
@@ -110,6 +115,20 @@ impl Progress {
     pub fn release(self, timing: Timing, elapsed_ticks: u16) -> Change {
         if self.ready || self.stage == 0 || timing.stage_ticks == 0 {
             return Change::Noop;
+        }
+        if self.ammo_committed && self.stage >= timing.stages {
+            return if elapsed_ticks == 0 {
+                Change::Noop
+            } else {
+                Change::Update(
+                    Self {
+                        stage: 0,
+                        ammo_committed: true,
+                        ready: true,
+                    },
+                    false,
+                )
+            };
         }
         let completed = (elapsed_ticks / timing.stage_ticks).min(u16::from(timing.stages));
         if completed == 0 && self.stage == 1 {
@@ -319,6 +338,30 @@ mod tests {
             assert!(debit);
             assert!(next.begin(timing, true).is_none());
             assert_eq!(next.release(timing, timing.total_ticks()), Change::Noop);
+        }
+    }
+
+    #[test]
+    fn resumed_cocking_completes_on_first_use_tick_without_another_cartridge() {
+        for level in 0..=3 {
+            let timing = Timing::for_quick_charge(level);
+            let first = Progress::empty().begin(timing, true).unwrap();
+            let Change::Update(cocking, true) =
+                first.release(timing, timing.total_ticks() - timing.stage_ticks)
+            else {
+                panic!("cartridge must be committed before cocking");
+            };
+            let resumed = Progress::decode(&cocking.encode())
+                .unwrap()
+                .begin(timing, false)
+                .unwrap();
+            assert_eq!(resumed.stage, timing.stages);
+            assert_eq!(resumed.remaining_ticks(timing), 1);
+            assert_eq!(resumed.release(timing, 0), Change::Noop);
+            let Change::Update(loaded, false) = resumed.release(timing, 1) else {
+                panic!("first use tick must finish cocking without ammo");
+            };
+            assert!(loaded.ready);
         }
     }
 

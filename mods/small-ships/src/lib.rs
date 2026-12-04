@@ -21,9 +21,10 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{
         ENTITY_LIVING, EntityChange, PLAYER_INPUT_SNEAK, Pos, SET_YAW, SOUND_BLOCKS, SOUND_NEUTRAL,
+        UPDATE_ALL,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
-    content::{self, Content, ContentEvent, World, WorldExtension},
+    content::{self, BlockUpdate, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
@@ -66,6 +67,7 @@ struct Live {
     health: f32,
     wreck: damage::Wreck,
     sunken_ticks: u32,
+    ram_rearm_pos: Option<[f64; 3]>,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
@@ -137,6 +139,7 @@ impl Mod for SmallShips {
             WorldExtension::Raycast,
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
+            WorldExtension::CompareTransition,
         ] {
             content.require_extension(extension)?;
         }
@@ -149,6 +152,7 @@ impl Mod for SmallShips {
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::MayBuild,
             EntitiesExtension::MobGeometry,
+            EntitiesExtension::Damage,
         ] {
             entities.require_extension(extension)?;
         }
@@ -306,30 +310,144 @@ fn aimed_water(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     }
     None
 }
-fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    let Some(pr) = profile(ship.kind) else {
-        return false;
-    };
+fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
+    let pr = profile(ship.kind)?;
     let yaw = f64::from(ship.yaw).to_radians();
-    for x in [-1., 0., 1.] {
-        for z in [-1., 0., 1.] {
-            let x = x * f64::from(pr.width) * 0.5;
-            let z = z * f64::from(pr.length) * 0.5;
-            let at = [
-                p[0] + x * yaw.cos() - z * yaw.sin(),
-                p[1],
-                p[2] + x * yaw.sin() + z * yaw.cos(),
-            ];
-            if !water(world, [at[0], at[1] - 0.25, at[2]])
-                || !world
-                    .collision_shape(block_pos(at))
-                    .is_some_and(|b| b.is_empty())
-            {
-                return false;
+    Some(std::array::from_fn(|i| {
+        let x = (i / 3) as f64 - 1.;
+        let z = (i % 3) as f64 - 1.;
+        let x = x * f64::from(pr.width) * 0.5;
+        let z = z * f64::from(pr.length) * 0.5;
+        [
+            p[0] + x * yaw.cos() - z * yaw.sin(),
+            p[1],
+            p[2] + x * yaw.sin() + z * yaw.cos(),
+        ]
+    }))
+}
+
+// Ship.java:1855-1872: scan the waterline hull footprint plus one block.
+fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
+    let Some(samples) = hull_samples(ship, position) else {
+        return Vec::new();
+    };
+    let bounds = |axis: usize| {
+        let min = samples
+            .iter()
+            .map(|p| p[axis])
+            .fold(f64::INFINITY, f64::min);
+        let max = samples
+            .iter()
+            .map(|p| p[axis])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (min - 1.).floor() as i32..=(max + 1.).floor() as i32
+    };
+    let y = position[1].floor() as i32;
+    let mut cells = Vec::new();
+    for x in bounds(0) {
+        for z in bounds(2) {
+            // The actor is placed just below the surface; lily pads occupy
+            // the block above water.
+            for y in y..=y.saturating_add(1) {
+                cells.push(Pos { x, y, z });
             }
         }
     }
-    true
+    cells
+}
+
+// IceBreakable.java:15-21; DrakkarEntity.java:20.
+fn breaks_ice(kind: usize, state: u32, ice: &[Option<u32>; 5]) -> bool {
+    kind == 4 && ice.contains(&Some(state))
+}
+
+fn clear_breakthrough(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &Ship,
+    position: [f64; 3],
+) {
+    if !world.game_time().is_some_and(|tick| tick % 2 == 0) {
+        return;
+    }
+    let Some(lily_pad) = api.content.state("minecraft:lily_pad") else {
+        return;
+    };
+    let ice = if ship.kind == 4 {
+        [
+            "minecraft:ice",
+            "minecraft:frosted_ice[age=0]",
+            "minecraft:frosted_ice[age=1]",
+            "minecraft:frosted_ice[age=2]",
+            "minecraft:frosted_ice[age=3]",
+        ]
+        .map(|selector| api.content.state(selector))
+    } else {
+        [None; 5]
+    };
+    let water = if ship.kind == 4 {
+        api.content.state("minecraft:water[level=0]")
+    } else {
+        None
+    };
+    let cells = lily_pad_positions(ship, position);
+    let mut states = vec![0; cells.len()];
+    if !world.read(&cells, &mut states) {
+        return;
+    }
+    let mut broke_ice = false;
+    for (pos, state) in cells.into_iter().zip(states) {
+        if state == lily_pad {
+            let _ = world.break_block_as_entity(actor, pos, state, true);
+        } else if let Some(water) = water
+            && breaks_ice(ship.kind, state, &ice)
+            && world.compare_transition(
+                BlockUpdate {
+                    position: pos,
+                    state: water,
+                    flags: UPDATE_ALL,
+                },
+                state,
+                None,
+            )
+        {
+            broke_ice = true;
+        }
+    }
+    if broke_ice {
+        api.effects.play_sound(
+            world,
+            position,
+            "minecraft:block.glass.break",
+            SOUND_BLOCKS,
+            1.,
+            rand::random_range(0.9..1.1),
+        );
+    }
+}
+
+fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
+    hull_samples(ship, p).is_some_and(|samples| {
+        samples.into_iter().all(|at| {
+            water(world, [at[0], at[1] - 0.25, at[2]])
+                && world
+                    .collision_shape(block_pos(at))
+                    .is_some_and(|b| b.is_empty())
+        })
+    })
+}
+
+// Missing terrain data or lack of water prevents movement but is not evidence
+// of a solid impact.
+fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
+    hull_samples(ship, p).is_some_and(|samples| {
+        samples.into_iter().any(|at| {
+            world
+                .collision_shape(block_pos(at))
+                .is_some_and(|b| !b.is_empty())
+        })
+    })
 }
 
 fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> bool {
@@ -544,6 +662,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     health: ship.health.max(0.),
                     wreck: ship.wreck,
                     sunken_ticks: 0,
+                    ram_rearm_pos: None,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     banner: banner::LiveBanner::default(),
@@ -655,6 +774,7 @@ fn actor_event(event: Event<'_>) -> bool {
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
+            damage::dockyard_particles(api, event.world, actor.entity, ship.kind);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -688,7 +808,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
-            let motion = if leashed {
+            let (motion, intermediate_sail) = if leashed {
                 // Ship.java:860: neither sail nor oars propel a leashed ship.
                 ship.speed = 0.;
                 ship.rudder = 0.;
@@ -697,18 +817,20 @@ fn actor_event(event: Event<'_>) -> bool {
                 if input.is_none() {
                     ship.sail = 0;
                 }
-                pull
+                (pull, None)
             } else {
-                ship.advance_with_cargo(
+                let step = ship.advance_with_cargo(
                     input,
                     installed,
                     cargo_fill,
                     wind::current(event.world),
                     water_color,
                     config::get(),
-                )
+                );
+                (step.motion, step.intermediate_sail)
             };
             if let Some(view) = view {
+                clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {
@@ -723,7 +845,18 @@ fn actor_event(event: Event<'_>) -> bool {
                     ship.yaw = view.yaw;
                     // A rejected turn or tow is not a propulsion impact.
                     if !leashed && ship.speed != 0. && !clear_hull(event.world, &ship, next) {
+                        let impact_speed = ship.speed;
                         ship.stop_against_obstacle();
+                        if solid_hull_obstacle(event.world, &ship, next) {
+                            damage::grounding_hit(
+                                api,
+                                event.world,
+                                actor.entity,
+                                &mut ship,
+                                impact_speed,
+                                view.position,
+                            );
+                        }
                     } else {
                         ship.speed = 0.;
                         ship.rudder = 0.;
@@ -732,14 +865,20 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             if let Ok(bytes) = serde_json::to_vec(&ship)
                 && actor.set_data(&bytes)
-                && old_sail != ship.sail
             {
-                audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                if let Some(stage) = intermediate_sail {
+                    audio::sail(api.effects, event.world, actor.entity, stage);
+                }
+                if intermediate_sail.unwrap_or(old_sail) != ship.sail {
+                    audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                }
             }
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
             }
-            discharge(api, event.world, actor.entity, &ship);
+            if ship.wreck.afloat() {
+                discharge(api, event.world, actor.entity, &ship);
+            }
         }
         _ => {}
     }
@@ -1260,6 +1399,12 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         return true;
                     }
                 }
+                if let Some(contact) = result {
+                    cannon_impact_particles(contact, |particle, position, spread, speed, count| {
+                        api.effects
+                            .particles(world, particle, position, spread, speed, count);
+                    });
+                }
                 if let Some(ProjectileContact::Block { .. }) = result
                     && let Some(before) = before
                     && let Some(power) = shot.ammo.block_blast_power(
@@ -1335,6 +1480,25 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
     }
 }
 
+// AbstractCannonBall.java:229-239,311-319: every impact emits both
+// particle types, independently of whether damage or an explosion is allowed.
+fn cannon_impact_particles(
+    contact: ProjectileContact,
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    let position = match contact {
+        ProjectileContact::Block { position, .. } | ProjectileContact::Entity { position, .. } => {
+            position
+        }
+        ProjectileContact::Miss(_) => return,
+    };
+    // shortcut: batch the release's per-particle positions around the contact
+    // until the companion can render the exact projectile-local effect.
+    for particle in ["minecraft:poof", "minecraft:large_smoke"] {
+        emit(particle, position, [0.5; 3], 0.6, 300);
+    }
+}
+
 // Scoreboard allies with friendly fire disabled still intercept the shot,
 // but must not take damage. Player victims also obey the server PvP policy.
 fn living_hit_allowed(
@@ -1352,6 +1516,34 @@ mod content_tests {
     use std::{collections::BTreeMap, fs, path::Path};
 
     #[test]
+    fn lily_pad_reach_follows_rotated_hull_and_waterline() {
+        let mut ship = Ship::new(0, 0, 0.).expect("cog");
+        let position = [0.5, 64.99, -0.5];
+        let cells = lily_pad_positions(&ship, position);
+        assert!(cells.contains(&Pos { x: 0, y: 65, z: -4 }));
+        assert!(!cells.contains(&Pos { x: 0, y: 65, z: -5 }));
+        assert!(cells.iter().all(|pos| (64..=65).contains(&pos.y)));
+        ship.yaw = 90.;
+        let rotated = lily_pad_positions(&ship, position);
+        assert!(rotated.contains(&Pos { x: 4, y: 65, z: -1 }));
+        assert!(!rotated.contains(&Pos { x: 0, y: 65, z: -4 }));
+    }
+
+    #[test]
+    fn only_drakkar_breaks_plain_and_all_frosted_ice_states() {
+        let ice = [Some(10), Some(20), Some(21), Some(22), Some(23)];
+        for kind in 0..ship::TYPES.len() {
+            for state in [10, 20, 21, 22, 23] {
+                assert_eq!(breaks_ice(kind, state, &ice), kind == 4);
+            }
+            for state in [0, 11, 12, 24, u32::MAX] {
+                assert!(!breaks_ice(kind, state, &ice));
+            }
+        }
+        assert!(!breaks_ice(4, 0, &[None; 5]));
+    }
+
+    #[test]
     fn cannon_splashes_once_even_after_leaving_water() {
         // AbstractCannonBall.java:173-177,209-215.
         let mut entered = false;
@@ -1361,6 +1553,47 @@ mod content_tests {
         assert!(!first_water_entry(&mut entered, false));
         assert!(!first_water_entry(&mut entered, true));
         assert!(entered);
+    }
+
+    #[test]
+    fn cannon_impact_particles_cover_blocks_and_entities_but_not_misses() {
+        let position = [1., 65., -2.];
+        for contact in [
+            ProjectileContact::Block {
+                position,
+                block: Some(Pos { x: 1, y: 65, z: -2 }),
+            },
+            ProjectileContact::Entity {
+                position,
+                target: 7,
+                region: Some(0),
+                multiplier: 1.,
+            },
+            ProjectileContact::Miss(position),
+        ] {
+            let mut emitted = Vec::new();
+            cannon_impact_particles(contact, |particle, at, spread, speed, count| {
+                assert!(
+                    at.into_iter()
+                        .zip(position)
+                        .all(|(a, b)| (a - b).abs() < 1e-9)
+                );
+                assert!(spread.into_iter().all(|v| (v - 0.5).abs() < 1e-9));
+                assert!((speed - 0.6).abs() < 1e-6);
+                emitted.push((particle.to_owned(), count));
+            });
+            if matches!(contact, ProjectileContact::Miss(_)) {
+                assert!(emitted.is_empty());
+            } else {
+                assert_eq!(
+                    emitted,
+                    vec![
+                        ("minecraft:poof".to_owned(), 300),
+                        ("minecraft:large_smoke".to_owned(), 300)
+                    ]
+                );
+            }
+        }
     }
 
     #[test]

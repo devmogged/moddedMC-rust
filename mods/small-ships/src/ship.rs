@@ -169,6 +169,11 @@ pub struct Ship {
     pub wreck: Wreck,
 }
 
+pub struct ShipMotion {
+    pub motion: [f64; 3],
+    pub intermediate_sail: Option<u8>,
+}
+
 impl Ship {
     pub fn new(wood: usize, kind: usize, yaw: f32) -> Option<Self> {
         WOODS.get(wood)?;
@@ -194,6 +199,11 @@ impl Ship {
     pub fn valid(&self) -> bool {
         self.wood < WOODS.len()
             && profile(self.kind).is_some_and(|p| {
+                let max_cannon_factor = if self.kind == 6 {
+                    1.
+                } else {
+                    1. + 5. * f64::from(p.cannons)
+                };
                 self.health.is_finite()
                     && self.health <= p.health
                     && self.hull_damage.is_none_or(|damage| {
@@ -202,8 +212,9 @@ impl Ship {
                     && (self.health >= 0.) == self.wreck.afloat()
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
-                    // Maximum configured biome and cargo factors are each six.
-                    && self.speed.abs() <= p.speed * 36. + 0.1
+                    // Maximum biome and cargo factors are each six; the
+                    // cannon bonus can add five times the mount count.
+                    && self.speed.abs() <= p.speed * 36. * max_cannon_factor + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
@@ -257,6 +268,7 @@ impl Ship {
             None,
             &crate::config::Config::default(),
         )
+        .motion
     }
 
     pub fn advance_with_cargo(
@@ -267,7 +279,7 @@ impl Ship {
         wind: crate::wind::Wind,
         water_color: Option<u32>,
         config: &crate::config::Config,
-    ) -> [f64; 3] {
+    ) -> ShipMotion {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
@@ -279,11 +291,15 @@ impl Ship {
         if input.is_none() {
             self.sail = 0;
         }
-        // Each mounted gun costs 2.5% of maximum speed; galleons are exempt.
+        // Each mounted gun costs the configured percentage; galleons are exempt.
         let max_speed = if self.kind == 6 {
             p.speed
         } else {
-            p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
+            p.speed
+                * (1.
+                    - f64::from(installed_cannons.min(p.cannons))
+                        * config.ship_general_cannon_modifier
+                        / 100.)
         };
         // Ship.java:843-848 multiplies the cargo factor with the other modifiers.
         let max_speed = max_speed * config.cargo_speed_factor(self.kind, cargo_fill);
@@ -335,20 +351,28 @@ impl Ship {
             self.rudder = (self.rudder - p.rotation_acceleration).max(-p.turn);
         }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
+        let mut intermediate_sail = None;
         if self.sail > 0 {
             // Sailable.java:70-99 checks each direction independently.
             // A configured zero cooldown allows both changes in one tick.
+            let initial_sail = self.sail;
             if keys & FORWARD != 0 && self.sail < 4 && self.sail_cooldown == 0 {
                 self.sail += 1;
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
             if keys & BACK != 0 && self.sail > 1 && self.sail_cooldown == 0 {
+                if self.sail != initial_sail {
+                    intermediate_sail = Some(self.sail);
+                }
                 self.sail -= 1;
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
         let yaw = f64::from(self.yaw).to_radians();
-        [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed]
+        ShipMotion {
+            motion: [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed],
+            intermediate_sail,
+        }
     }
 }
 
@@ -552,6 +576,29 @@ mod tests {
     }
 
     #[test]
+    fn configured_cannon_modifier_scales_speed_and_preserves_galleon_exemption() {
+        for (json, factor) in [
+            (r#"{"shipGeneralCannonModifier":10}"#, 0.8),
+            (r#"{"shipGeneralCannonModifier":-50}"#, 2.),
+        ] {
+            let config: crate::config::Config = serde_json::from_str(json).unwrap();
+            for kind in [0, 6] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                ship.sail = 4;
+                let base = profile(kind).unwrap().speed;
+                for _ in 0..500 {
+                    ship.advance_with_cargo(Some(0), 2, 0., crate::wind::Wind::CALM, None, &config);
+                }
+                assert_cruising(ship.speed, base * if kind == 6 { 1. } else { factor });
+                ship.speed = base * if kind == 6 { 36. } else { 36. * 21. };
+                assert!(ship.valid());
+                ship.speed += base;
+                assert!(!ship.valid());
+            }
+        }
+    }
+
+    #[test]
     fn configured_cargo_boost_combines_with_biome_and_validates_saved_speed() {
         let config = crate::config::Config {
             ship_general_container_modifier: -500.,
@@ -602,9 +649,14 @@ mod tests {
             ..Default::default()
         };
         let mut ship = Ship::new(0, 0, 0.).unwrap();
-        for (start, expected) in [(1, 1), (2, 2), (3, 3), (4, 3)] {
+        for (start, expected, intermediate) in [
+            (1, 1, Some(2)),
+            (2, 2, Some(3)),
+            (3, 3, Some(4)),
+            (4, 3, None),
+        ] {
             ship.sail = start;
-            ship.advance_with_cargo(
+            let step = ship.advance_with_cargo(
                 Some(PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD),
                 0,
                 0.,
@@ -613,6 +665,7 @@ mod tests {
                 &config,
             );
             assert_eq!(ship.sail, expected);
+            assert_eq!(step.intermediate_sail, intermediate);
         }
     }
 
