@@ -1516,7 +1516,8 @@ mod tests {
 
     #[test]
     fn passive_regeneration_heals_gradually_at_the_source_hunger_threshold() {
-        let recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.hunger = 70;
         assert!(recruit.owner.is_none());
         let mut health = 10.0;
         for _ in 0..50 {

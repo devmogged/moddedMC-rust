@@ -379,7 +379,8 @@ impl Recruit {
             xp: 0,
             level: 1,
             kills: 0,
-            hunger: 100,
+            // AbstractRecruitEntity.java:387,1103-1105 initializes hunger to 50.
+            hunger: 50,
             // AbstractRecruitEntity.java:388 initializes morale to 50.
             morale: 50,
             hunger_sixtieths: 0,
@@ -1041,6 +1042,18 @@ mod tests {
     }
 
     #[test]
+    fn spawn_hunger_is_half_full_and_hiring_preserves_it_across_reload() {
+        for class in CLASSES {
+            let mut unit = Recruit::new(class, [0.; 3]);
+            assert_eq!((unit.hunger, unit.hunger_sixtieths), (50, 0));
+            unit.adjust_hunger(-1);
+            let mut unit = Recruit::decode(&unit.encode()).unwrap();
+            assert!(unit.hire([1; 16], [0.; 3]));
+            assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 59));
+        }
+    }
+
+    #[test]
     fn hiring_preserves_morale_across_dismissal_and_reload() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
@@ -1204,7 +1217,7 @@ mod tests {
         for _ in 0..3 {
             assert!(!unit.reward_melee_attempt());
         }
-        assert_eq!((unit.hunger, unit.hunger_sixtieths), (99, 42));
+        assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 42));
         assert_eq!((unit.morale, unit.morale_quarters), (35, 3));
         let encoded = unit.encode();
         unit = Recruit::decode(&encoded).unwrap();
@@ -1213,7 +1226,7 @@ mod tests {
         for _ in 0..6 {
             unit.reward_melee_attempt();
         }
-        assert_eq!((unit.hunger, unit.hunger_sixtieths), (99, 0));
+        assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 0));
         unit.hunger = 0;
         unit.morale = 100;
         unit.morale_quarters = 0;
@@ -1255,7 +1268,7 @@ mod tests {
         assert_eq!(soldier.attack_multiplier(), 1.1);
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         assert!(!noble.needs_interval());
-        assert_eq!(noble.hunger, 100);
+        assert_eq!(noble.hunger, 50);
     }
 
     #[test]
@@ -1266,7 +1279,7 @@ mod tests {
         for _ in 0..30 {
             assert!(soldier.needs_interval());
         }
-        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (99, 30));
+        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (49, 30));
         let mut legacy = soldier.encode();
         legacy[2] = 5;
         let fraction_index = legacy.len() - 2;
@@ -1279,7 +1292,7 @@ mod tests {
             soldier = Recruit::decode(&soldier.encode()).unwrap();
             assert!(soldier.needs_interval());
         }
-        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (98, 30));
+        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (48, 30));
         assert_eq!(soldier.upkeep_ticks, 1200);
     }
 
