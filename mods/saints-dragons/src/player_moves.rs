@@ -18,16 +18,23 @@ use moddedmc_api::{
     tick_count,
 };
 
-const DIRECTIONS: [i32; 4] = [
-    PLAYER_INPUT_FORWARD,
-    PLAYER_INPUT_BACKWARD,
-    PLAYER_INPUT_LEFT,
-    PLAYER_INPUT_RIGHT,
+// BloodTempestDodgeInput checks left before backward when both are pressed.
+const DIRECTIONS: [(usize, i32); 4] = [
+    (0, PLAYER_INPUT_FORWARD),
+    (2, PLAYER_INPUT_LEFT),
+    (1, PLAYER_INPUT_BACKWARD),
+    (3, PLAYER_INPUT_RIGHT),
 ];
 const DODGE_SPEED: f64 = 4.0;
 const DODGE_COOLDOWN: u64 = 30;
 const DODGE_IFRAMES: u64 = 8;
 const TAP_WINDOW: u64 = 4;
+
+fn pressed_directions(pressed: i32) -> impl Iterator<Item = usize> {
+    DIRECTIONS
+        .into_iter()
+        .filter_map(move |(direction, key)| (pressed & key != 0).then_some(direction))
+}
 
 #[derive(Default)]
 struct Movement {
@@ -281,10 +288,8 @@ pub fn tick(world: World<'_>, now: u64) {
             }
             s.airborne = can_move && !view.on_ground;
             if tempest && can_move && player.player_fall_flying() == Some(false) {
-                for (direction, key) in DIRECTIONS.into_iter().enumerate() {
-                    if pressed & key != 0 {
-                        try_dodge(world, player, view, s, direction, now);
-                    }
+                for direction in pressed_directions(pressed) {
+                    try_dodge(world, player, view, s, direction, now);
                 }
             } else {
                 s.taps = [None; 4];
@@ -739,6 +744,14 @@ mod tests {
         assert!(!double_tap(&mut last, 15));
         assert!(!double_tap(&mut last, 20));
     }
+    #[test]
+    fn simultaneous_dodge_inputs_prioritize_left_over_backward() {
+        let mut directions = pressed_directions(PLAYER_INPUT_LEFT | PLAYER_INPUT_BACKWARD);
+        assert_eq!(directions.next(), Some(2));
+        assert_eq!(directions.next(), Some(1));
+        assert_eq!(directions.next(), None);
+    }
+
     #[test]
     fn dodge_uses_yaw_and_keeps_vertical_motion() {
         assert_eq!(dodge_velocity(0.0, 0, -0.2), [-0.0, -0.2, 4.0]);
