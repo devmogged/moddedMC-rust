@@ -330,6 +330,10 @@ fn contact(mob: Entity<'_>, e: Entity<'_>) -> bool {
     };
     (0..3).all(|i| a.min[i] - 0.3 < b.max[i] && a.max[i] + 0.3 > b.min[i])
 }
+fn within_pursuit_reach(distance_squared: f64, attacker_width: f64, target_width: f64) -> bool {
+    let width = attacker_width + target_width + 2.;
+    distance_squared < width * width
+}
 pub fn owns(key: u64) -> bool {
     matches!(key, TARGET | MOVE)
 }
@@ -374,8 +378,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 }
                 let Some(t) = e.view() else { return false };
-                let width = e.body().map_or(0.6, |b| b.max[0] - b.min[0]) + 0.85 + 2.;
-                let reach = dist2(v.position, t.position) < width * width;
+                let attacker_width = mob.body().map_or(0.85, |b| b.max[0] - b.min[0]);
+                let target_width = e.body().map_or(0.6, |b| b.max[0] - b.min[0]);
+                let reach = within_pursuit_reach(
+                    dist2(v.position, t.position),
+                    attacker_width,
+                    target_width,
+                );
                 if t.position[1] > v.position[1] + 1.2 {
                     s.flying = true;
                 }
@@ -738,6 +747,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pursuit_reach_tracks_both_body_widths() {
+        assert!(!within_pursuit_reach(16., 0.5, 0.5));
+        assert!(within_pursuit_reach(16., 2., 0.5));
+        assert!(within_pursuit_reach(16., 0.5, 2.));
+        assert!(!within_pursuit_reach(16., 1., 1.));
+        assert!(within_pursuit_reach(15.99, 1., 1.));
+    }
     #[test]
     fn target_switch_and_damage() {
         assert!(target_class(false, super::super::pack6a::ENDERGRADE, false));
