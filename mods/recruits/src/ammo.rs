@@ -45,7 +45,7 @@ pub(crate) fn accepts_special_arrow(class: Class, id: &str) -> bool {
 /// BowmanEntity.java:155-163, 216-224 passes getProjectile's actual stack to
 /// vanilla. NomadEntity.java:36 inherits this; CrossbowWeapon.java:58-60
 /// explicitly constructs a plain arrow, irrespective of held ammunition.
-fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
+pub(crate) fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
     if matches!(state.class, Class::Bowman | Class::Nomad)
         && let Some(stack) = state.equipment[1].as_deref()
         && let Some(kind) = item_id(stack).as_deref().and_then(ArrowKind::from_id)
