@@ -2131,10 +2131,20 @@ fn begin_ai_attack(
     }
 }
 
-// IgnivorusBiteAbility.java:117-134: the mounted sweep is exclusive,
-// including when it finds no targets.
-fn bite_targets(mounted: bool, ai_target: i32, sweep: impl FnOnce() -> Vec<i32>) -> Vec<i32> {
-    if mounted { sweep() } else { vec![ai_target] }
+// IgnivorusBiteAbility.tickUsing falls back to the current living target
+// when the mounted sweep finds no valid enemies.
+fn bite_targets(
+    mounted: bool,
+    ai_target: Option<i32>,
+    sweep: impl FnOnce() -> Vec<i32>,
+) -> Vec<i32> {
+    if mounted {
+        let targets = sweep();
+        if !targets.is_empty() {
+            return targets;
+        }
+    }
+    ai_target.into_iter().collect()
 }
 
 // IgnivorusBiteAbility.java:99-100,112-115: flight state, rather than
@@ -2185,7 +2195,11 @@ fn tick_attack(
                 push,
                 lift,
             );
-            let targets = bite_targets(s.rider.is_some(), s.target, || {
+            let ai_target = MOB_AI
+                .get()
+                .and_then(|ai| ai.target(mob))
+                .or_else(|| (s.rider.is_none() && s.target >= 0).then_some(s.target));
+            let targets = bite_targets(s.rider.is_some(), ai_target, || {
                 if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
                     let body_forward = forward(view.body_yaw);
                     let origin = add(
@@ -2201,6 +2215,9 @@ fn tick_attack(
                     let mut targets = Vec::new();
                     for id in entities.entities_in(world, min, max, mob.id()) {
                         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
+                            if !abilities::enemy(world, mob, e) || e.is_attackable() != Some(true) {
+                                return None;
+                            }
                             let b = e.body()?;
                             Some(
                                 (0..3)
@@ -3670,12 +3687,12 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
 mod tests {
     use super::*;
     #[test]
-    fn mounted_bite_miss_does_not_hit_ai_target() {
-        // IgnivorusBiteAbility.java:117-134; DragonMeleeGeometry.java:107-118.
-        assert!(bite_targets(true, 42, Vec::new).is_empty());
-        assert_eq!(bite_targets(true, 42, || vec![7, 9]), vec![7, 9]);
+    fn mounted_bite_miss_falls_back_to_current_target() {
+        assert!(bite_targets(true, None, Vec::new).is_empty());
+        assert_eq!(bite_targets(true, Some(42), Vec::new), vec![42]);
+        assert_eq!(bite_targets(true, Some(42), || vec![7, 9]), vec![7, 9]);
         assert_eq!(
-            bite_targets(false, 42, || panic!("AI must not sweep")),
+            bite_targets(false, Some(42), || panic!("AI must not sweep")),
             vec![42]
         );
     }
