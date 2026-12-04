@@ -53,12 +53,14 @@ bot inventory-click 0 right
 wait 0.5
 bot expect cursor minecraft:gold_ingot 3
 await expect inventory ok cursor gold_ingot 3
-cmd lootr cclear alice
+cmd lootr clear alice
 await 15 Cleared stored inventories for alice
 wait 1
 cmd clear alice minecraft:gold_ingot 0
 await 5 Found 3 matching item
 cmd lootr cclear alice
+await 5 No stored inventories for alice to clear
+cmd lootr clear alice
 await 5 No stored inventories for alice to clear
 bot use 1027 105 1026
 wait 0.5

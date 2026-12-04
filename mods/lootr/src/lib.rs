@@ -195,6 +195,12 @@ impl Mod for Lootr {
                         argument: Argument::Entities,
                         tag: Some(5),
                     },
+                    Node {
+                        parent: Some(1),
+                        name: "profile",
+                        argument: Argument::String,
+                        tag: Some(6),
+                    },
                 ],
             )?;
         api.interaction.on_use_block(registry, used)?;
@@ -222,6 +228,9 @@ impl Mod for Lootr {
         }
         if tag == 5 {
             return clear_selected(&command);
+        }
+        if tag == 6 {
+            return clear_profile(&command);
         }
         if !matches!(tag, 1 | 3 | 4) {
             return 0;
@@ -304,40 +313,82 @@ fn clear_selected(command: &moddedmc_api::Command<'_>) -> i32 {
         return 0;
     };
     let mut success = true;
-    let resolved = commands.select(command, "entities", Argument::Entities, |world, entity, name| {
-        if entity.as_player().is_none() {
-            return;
-        }
-        let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
-            success = false;
-            return;
-        };
-        let Ok(_guard) = LOCK.lock() else {
-            success = false;
-            return;
-        };
-        let mut store = ShardStore { runtime, world };
-        match shards::clear_player(&mut store, owner, |_, index, bytes, sites| {
-            if sites.iter().any(|site| site_decaying(&site.dimension, site.position)) {
-                return false;
+    let resolved = commands.select(
+        command,
+        "entities",
+        Argument::Entities,
+        |world, entity, name| {
+            if entity.as_player().is_none() {
+                return;
             }
-            if runtime.api.saved.commit(&world, runtime.keys[index], bytes) != Some(true) {
-                return false;
-            }
-            for site in sites {
-                let _ = with_queue(&site.dimension, |queue| queue.invalidate(site.position));
-            }
-            true
-        }) {
-            Ok(0) => command.reply(&format!("No stored inventories for {name} to clear")),
-            Ok(_) => command.reply(&format!("Cleared stored inventories for {name}")),
-            Err(count) => {
+            let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
                 success = false;
-                commands.failure(command, &format!("Could not finish clearing stored inventories for {name}; {count} inventories cleared before failure"));
-            }
+                return;
+            };
+            success &= clear_owner(runtime, world, owner, name, command, commands);
+        },
+    );
+    i32::from(resolved && success)
+}
+
+fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
+        return 0;
+    };
+    let Some(profile) = commands.string(command, "profile") else {
+        return 0;
+    };
+    let mut success = false;
+    // The host can resolve live profiles only; never guess an offline UUID.
+    let found = commands.online_player(command, &profile, |world, entity, name| {
+        if let Some(owner) = runtime.api.mobs.uuid(entity) {
+            success = clear_owner(runtime, world, owner, name, command, commands);
         }
     });
-    i32::from(resolved && success)
+    if !found {
+        commands.failure(
+            command,
+            &format!("Invalid player name: {profile}, online profile not found."),
+        );
+    }
+    i32::from(found && success)
+}
+
+fn clear_owner(
+    runtime: Runtime,
+    world: World<'_>,
+    owner: [u8; 16],
+    name: &str,
+    command: &moddedmc_api::Command<'_>,
+    commands: commands::Commands,
+) -> bool {
+    let Ok(_guard) = LOCK.lock() else {
+        return false;
+    };
+    let mut store = ShardStore { runtime, world };
+    match shards::clear_player(&mut store, owner, |_, index, bytes, sites| {
+        if sites
+            .iter()
+            .any(|site| site_decaying(&site.dimension, site.position))
+        {
+            return false;
+        }
+        if runtime.api.saved.commit(&world, runtime.keys[index], bytes) != Some(true) {
+            return false;
+        }
+        for site in sites {
+            let _ = with_queue(&site.dimension, |queue| queue.invalidate(site.position));
+        }
+        true
+    }) {
+        Ok(0) => command.reply(&format!("No stored inventories for {name} to clear")),
+        Ok(_) => command.reply(&format!("Cleared stored inventories for {name}")),
+        Err(count) => {
+            commands.failure(command, &format!("Could not finish clearing stored inventories for {name}; {count} inventories cleared before failure"));
+            return false;
+        }
+    }
+    true
 }
 
 fn refresh_config(value: std::io::Result<String>) -> Result<lifecycle::Config, RegistrationError> {
@@ -758,6 +809,8 @@ fn probe_loaded(
 
 #[derive(Default, serde::Deserialize)]
 struct ChestData {
+    #[serde(rename = "id", default)]
+    entity_type: String,
     #[serde(rename = "LootrId", default)]
     id: String,
     #[serde(rename = "LootTable", default)]
@@ -938,6 +991,18 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     let Ok(metadata) = fastnbt::from_bytes::<ChestData>(candidate.nbt) else {
         return Decision::Pass;
     };
+    // BlockEntityTicker checks the actual entity type before conversion,
+    // independently of the block's provider tag. Copper chests, for example,
+    // share the vanilla chest entity type.
+    if metadata.entity_type.is_empty()
+        || api.tags.contains(
+            "block_entity_type",
+            "lootr:convert/blacklist",
+            &metadata.entity_type,
+        )
+    {
+        return Decision::Pass;
+    }
     if metadata.locked() || metadata.reference != 0 {
         return Decision::Pass;
     }

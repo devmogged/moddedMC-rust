@@ -1,0 +1,30 @@
+# The chest provider still matches, but the source entity type is blacklisted.
+mods target/mods/lootr.mmc
+datapack mods/lootr/tests/fixtures/conversion-entity-blacklist entity-blacklist
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 2
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:chest[facing=east]
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:12345L}
+await 5 Modified block data
+wait 3
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:chest[facing=east]
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 12345L
+bot quit
+stop
+start
+botstart alice
+await 10 \[bot\] joined as alice
+wait 3
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:chest[facing=east]
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 12345L
+reject \[bot\] error:|panicked
+bot quit
+stop
