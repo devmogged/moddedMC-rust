@@ -358,7 +358,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   keeper present. Server display counts and restart reconstruction pass
   [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
   Verify model orientation, placement, occlusion and texture on a real client;
-  released head bob, heat-render override, dynamic tracking and lighting
+  `tests/client/create-logistics-keeper-hat.txt` checks empty and populated
+  cages, duplicate suppression, two facings, restart and cleanup with five
+  screenshot checkpoints. Execution and screenshot inspection are pending.
+  Released head bob, heat-render override, dynamic tracking and lighting
   remain incomplete.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
