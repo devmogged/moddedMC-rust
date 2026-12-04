@@ -209,6 +209,8 @@ coordinator owns packaging and live scenario execution.
   ArmorDecorationItem.java:86-90).
   Carved pumpkins accept head-slot decorations and support their removal
   (ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90).
+  All seven wearable vanilla skulls and heads also accept head-slot decorations
+  and support removal under the same slot rule.
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
