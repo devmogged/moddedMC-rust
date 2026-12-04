@@ -239,7 +239,10 @@ Do not report any tests run until their actual output is inspected.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
-  targets instead of pursuing them. The collision check remains a conservative
+  targets instead of pursuing them. The guard also rechecks retained targets
+  every ten ticks, staggered by entity ID, and clears occluded targets even
+  when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
+  The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
   deterministic closest-target selection differ from the source's area scan.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
