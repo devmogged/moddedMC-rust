@@ -1,0 +1,93 @@
+# Actual client hand swaps use the live smithing recipe manager.
+# BLOCKED (#1517): this scenario requires persisted player data for durable
+# player/block transfers. The current reserved-port client runner disables it.
+# Do not interpret a rejection after enabling the datapack as recipe failure.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+world-file ../fixtures/cmr-smithing-roles/pack.mcmeta datapacks/cmr-smithing-roles/pack.mcmeta
+world-file ../fixtures/cmr-smithing-roles/data/cmr_test/recipe/custom_smithing.json datapacks/cmr-smithing-roles/data/cmr_test/recipe/custom_smithing.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 create:depot
+cmd setblock 0 151 0 cmr:smithing_press[facing=east]
+cmd setblock -1 151 0 create:creative_motor[facing=east]
+cmd setblock 2 151 0 minecraft:stone
+cmd setblock 2 149 1 minecraft:stone
+tick 20
+cmd kinetics -1 151 0 128
+tick 10
+cmd data get block 0 151 0 CreateKinetics.Speed
+expect block data: 128(?:\.0)?f$
+cmd datapack disable "file/cmr-smithing-roles"
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:paper 2
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,152,0.5],"yaw":90,"pitch":45}
+client-step 40 wait_ticks {"ticks":40}
+client look_at {"pos":[0.875,152.0,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:paper 0
+expect Found 2 matching item
+cmd data get block 0 151 0 Template.Items[0]
+expect Found no elements matching
+cmd datapack enable "file/cmr-smithing-roles" last
+client-step 60 wait_ticks {"ticks":60}
+client look_at {"pos":[0.875,152.0,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 151 0 Template.Items[0].id
+expect block data: "minecraft:paper"$
+cmd data get block 0 151 0 Template.Items[0].count
+expect block data: 2$
+cmd item replace entity TestClient hotbar.0 with minecraft:stick 2
+client camera {"pos":[2.5,150,1.5],"yaw":115,"pitch":0}
+client look_at {"pos":[0.9,151.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 151 0 Addition.Items[0].id
+expect block data: "minecraft:stick"$
+cmd data get block 0 151 0 Addition.Items[0].count
+expect block data: 2$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword[minecraft:custom_data={Marker:169}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,149.75,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+client-step 80 wait_ticks {"ticks":80}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:diamond_sword"$
+cmd data get block 0 149 0 HeldItem.Item.components."minecraft:custom_data".Marker
+expect block data: 169$
+cmd data get block 0 151 0 Template.Items[0].count
+expect block data: 1$
+cmd data get block 0 151 0 Addition.Items[0].count
+expect block data: 1$
+client assert_model {"pos":[0,151,0]}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client screenshot {"name":"cmr-smithing-output","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:diamond_sword"$
+cmd data get block 0 149 0 HeldItem.Item.components."minecraft:custom_data".Marker
+expect block data: 169$
+cmd data get block 0 151 0 Template.Items[0].count
+expect block data: 1$
+cmd data get block 0 151 0 Addition.Items[0].count
+expect block data: 1$
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client screenshot {"name":"cmr-smithing-restart","hide_hud":true}
+client assert_no_render_errors
+stop
