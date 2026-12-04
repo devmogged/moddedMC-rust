@@ -86,6 +86,10 @@ other vanilla banner color plus an order). Commands deliberately do not
 alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
 
+Use `/recruits formation-tight line` or `/recruits group red formation-tight line`
+to assemble a formation at half the normal spacing; all named layouts support
+this variant.
+
 ## Implementation boundaries
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted

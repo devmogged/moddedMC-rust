@@ -61,9 +61,13 @@ The source module contains:
   the other layouts retain fractional horizontal offsets. The V layout
   retains the source's overlapping apex slots; hollow square has no slots
   below four members. UUID ordering substitutes for remembered slot indices;
-  blocked columns use the existing collision-free surface fallback. Tight
-  spacing, saved formation centers, persistent formation membership, mounted
-  spacing and integration with other movement/facing orders remain gaps.
+  blocked columns use the existing collision-free surface fallback.
+  The parallel `formation-tight <layout>` command (including group selection)
+  halves the layout's spacing before block alignment and surface resolution
+  (CommandEvents.java:207–234; FormationUtils.java:41–55,129–132,204–209,
+  274–285,337–355,425–431,504–509). Saved formation centers, persistent
+  formation membership, mounted spacing and integration with other
+  movement/facing orders remain gaps.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
