@@ -125,6 +125,10 @@ pub struct Mixer {
 }
 
 impl Mixer {
+    pub(crate) fn moves_basin_contents(&self) -> bool {
+        self.data.recipe.is_some() && self.data.ticks <= PROCESSING_STROKE
+    }
+
     pub fn load(data: MixerData) -> Self {
         Self {
             data,

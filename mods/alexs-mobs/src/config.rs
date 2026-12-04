@@ -35,6 +35,8 @@ struct Settings {
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
     fish_oil_meme: bool,
+    #[serde(deserialize_with = "worm_damage_modifier")]
+    void_worm_damage_modifier: f64,
 }
 
 impl Default for Settings {
@@ -65,6 +67,7 @@ impl Default for Settings {
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
             fish_oil_meme: true,
+            void_worm_damage_modifier: 1.,
         }
     }
 }
@@ -78,6 +81,21 @@ fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> 
             "probability must be between 0 and 1",
         ))
     }
+}
+
+fn worm_damage_modifier<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let value = <f64 as serde::Deserialize>::deserialize(d)?;
+    if (0. ..=100.).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(
+            "voidWormDamageModifier must be between 0 and 100",
+        ))
+    }
+}
+
+pub fn void_worm_damage_modifier() -> f64 {
+    with_settings(|s| s.void_worm_damage_modifier)
 }
 
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -413,5 +431,18 @@ mod tests {
         assert_eq!(custom.emu_pants_dodge_chance, 0.125);
         assert!(serde_json::from_str::<Settings>(r#"{"emuPantsDodgeChance":1.01}"#).is_err());
         assert!(serde_json::from_str::<Settings>(r#"{"emuPantsDodgeChance":-0.01}"#).is_err());
+    }
+
+    #[test]
+    fn void_worm_damage_modifier_matches_release_range() {
+        let parse = |value: f64| {
+            serde_json::from_value::<Settings>(serde_json::json!({"voidWormDamageModifier": value}))
+        };
+        assert!((Settings::default().void_worm_damage_modifier - 1.).abs() < f64::EPSILON);
+        for value in [0., 2.5, 100.] {
+            assert!((parse(value).unwrap().void_worm_damage_modifier - value).abs() < f64::EPSILON);
+        }
+        assert!(parse(-0.01).is_err());
+        assert!(parse(100.01).is_err());
     }
 }

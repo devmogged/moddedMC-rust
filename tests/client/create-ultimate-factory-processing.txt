@@ -145,6 +145,7 @@ cmd tp TestClient 0.5 150 4.5
 tick 2
 client camera {"pos":[0.5,150,4.5],"yaw":0,"pitch":35}
 client assert_model {"pos":[0,149,6],"expected":"create:block/basin/block"}
+client assert_item_displays {"pos":[0,149,6],"model":"minecraft:calcite","count":1,"min_sky_light":14}
 client screenshot {"name":"ultimate-compacting"}
 client look_at {"pos":[0.5,149.6,6.5]}
 client-step 5 use
@@ -155,6 +156,7 @@ cmd tp TestClient 6.5 150 4.5
 tick 2
 client camera {"pos":[6.5,150,4.5],"yaw":0,"pitch":35}
 client assert_model {"pos":[6,149,6],"expected":"create:block/basin/block"}
+client assert_item_displays {"pos":[6,149,6],"model":"minecraft:gunpowder","count":1,"min_sky_light":14}
 client screenshot {"name":"ultimate-mixing"}
 client look_at {"pos":[6.5,149.6,6.5]}
 client-step 5 use
@@ -176,8 +178,7 @@ expect Found (24|27|30|33|36|39|42|45|48) matching item\(s\) on player TestClien
 client camera {"pos":[12.5,151,-2.5],"yaw":0,"pitch":10}
 client screenshot {"name":"ultimate-crushing-output"}
 # Core Create motor texture/display regression (#1173). The intentionally
-# substituted crushing wheel mesh and absent basin contents are separately
-# tracked core presentation defects (#1394, #1405).
+# substituted crushing wheel mesh remains a separately tracked defect (#1394).
 client assert_model {"pos":[-5,150,2],"expected":"create:block/creative_motor/block"}
 client assert_model {"pos":[-5,150,2],"expected":"create:moddedmc/display/creative_motor/3"}
 client assert_no_render_errors

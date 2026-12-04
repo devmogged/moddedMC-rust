@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.item.MissingItemModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import java.util.*;
@@ -55,6 +56,8 @@ final class RenderProbes {
             if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
             var item = display.itemRenderState();
             if (item == null) continue;
+            var custom = item.itemStack().get(DataComponents.CUSTOM_DATA);
+            if (custom != null && custom.copyTag().getCompound("moddedmc:fluid_box").isPresent()) continue;
             var id = item.itemStack().get(DataComponents.ITEM_MODEL);
             if (id == null || !id.toString().equals(expected)) continue;
             if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) return null;
@@ -68,6 +71,56 @@ final class RenderProbes {
                 "missing", false);
         }
         return null;
+    }
+
+    /** Count real extracted item models, excluding the fluid geometry carrier. */
+    static List<Integer> displayLights(Minecraft mc, BlockPos pos, String expected) {
+        List<Integer> lights = new ArrayList<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            var item = display.itemRenderState();
+            if (item == null) continue;
+            var custom = item.itemStack().get(DataComponents.CUSTOM_DATA);
+            if (custom != null && custom.copyTag().getCompound("moddedmc:fluid_box").isPresent()) continue;
+            var id = item.itemStack().get(DataComponents.ITEM_MODEL);
+            if (id == null || !id.toString().equals(expected)) continue;
+            var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
+            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty()) continue;
+            if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) continue;
+            var material = state.item.pickParticleMaterial(RandomSource.create(0));
+            if (material != null && !material.sprite().contents().name().toString().equals("minecraft:missingno"))
+                lights.add(LightCoordsUtil.sky(state.lightCoords));
+        }
+        return lights;
+    }
+
+    /** Observe the active extracted frame, rather than the carrier item or its NBT. */
+    static JsonObject fluidBoxes(Minecraft mc, BlockPos pos) throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
+        Class<?> frameType = Class.forName("dev.moddedmc.companion.rig.FluidBoxes$Frame");
+        List<String> sprites = new ArrayList<>();
+        List<Float> widths = new ArrayList<>(), heights = new ArrayList<>();
+        List<Integer> skyLights = new ArrayList<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay) || !entity.blockPosition().equals(pos)) continue;
+            var state = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
+            if (!holder.isInstance(state)) continue;
+            Object frame = holder.getMethod("moddedmc$rigFrame").invoke(state);
+            if (!frameType.isInstance(frame)) continue;
+            float height = (float) frameType.getMethod("height").invoke(frame);
+            for (Object segment : (List<?>) frameType.getMethod("segments").invoke(frame)) {
+                var type = segment.getClass();
+                var sprite = (net.minecraft.client.renderer.texture.TextureAtlasSprite)
+                    type.getMethod("sprite").invoke(segment);
+                sprites.add(sprite.contents().name().toString());
+                widths.add((float) type.getMethod("x1").invoke(segment) -
+                    (float) type.getMethod("x0").invoke(segment));
+                heights.add(height);
+                skyLights.add(LightCoordsUtil.sky((int) type.getMethod("light").invoke(segment)));
+            }
+        }
+        return Wire.object("sprites", sprites, "widths", widths, "heights", heights,
+            "segments", sprites.size(), "sky_lights", skyLights);
     }
 
     static Map<String, List<Float>> rotations(Minecraft mc, BlockPos pos) {

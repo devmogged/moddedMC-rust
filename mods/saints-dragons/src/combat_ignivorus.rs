@@ -77,7 +77,8 @@ impl Attack {
         match self {
             Self::Bite => 30,
             Self::Wing => 3,
-            Self::Slam | Self::Stomp => 35,
+            Self::Slam => 20,
+            Self::Stomp => 6,
             Self::Breath => 400,
             Self::Roar => 320,
             Self::Fireball => 200,
@@ -321,6 +322,17 @@ impl State {
         self.air_major_ready = self.air_major_ready.max(tick + major);
         self.air_attack = Some(attack);
         self.ready[attack.index()] = self.ready[attack.index()].max(tick + cooldown.max(repeat));
+    }
+
+    fn record_ground_melee(&mut self, attack: Attack, tick: i64) {
+        // GroundCombatBehaviour records AI pacing when the ability starts.
+        let cooldown = match attack {
+            Attack::Wing => 30,
+            Attack::Slam | Attack::Stomp => 35,
+            _ => return,
+        };
+        self.ready[attack.index()] = self.ready[attack.index()].max(tick + cooldown);
+        self.next_decision = self.next_decision.max(tick + cooldown);
     }
 
     fn finish_ai_cooldown(&mut self, attack: Attack, tick: i64) {
@@ -1118,11 +1130,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 /// GroundCombatBehaviour.selectAbility: base suitability and repetition penalties.
+#[allow(clippy::too_many_arguments)]
 fn choose(
     s: &State,
     gap: f64,
     speed: f64,
     facing: f64,
+    grounded: bool,
     time: i64,
     shots: [bool; 2],
     weights: [f64; 2],
@@ -1159,7 +1173,7 @@ fn choose(
     consider(
         Attack::Slam,
         82.0 + (2.5 - gap) * 6.0,
-        !s.phase_two && gap <= 2.5,
+        grounded && !s.phase_two && gap <= 2.5,
     );
     consider(
         Attack::Stomp,
@@ -1170,7 +1184,7 @@ fn choose(
         } else {
             0.0
         },
-        s.phase_two && gap <= 18.0,
+        grounded && s.phase_two && gap <= 18.0,
     );
     consider(
         Attack::Wing,
@@ -1181,7 +1195,7 @@ fn choose(
                 0.0
             }
             + if facing < 0.75 { 12.0 } else { 0.0 },
-        s.phase_two && gap <= 22.0,
+        grounded && s.phase_two && gap <= 22.0,
     );
     consider(
         Attack::Fireball,
@@ -1986,6 +2000,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         gap,
                         speed,
                         1.0,
+                        abilities::grounded_for_action(world, mob, false),
                         now(),
                         [
                             breath_shot
@@ -1998,7 +2013,6 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             learning::projectile_expectation(mob, !view.on_ground).weight(),
                         ],
                     )
-                    .filter(|a| *a != Attack::Wing || view.on_ground)
                     .filter(|a| {
                         *a != Attack::Leap
                             || (!taming::is_tamed(mob)
@@ -2045,6 +2059,7 @@ fn begin_ai_attack(
     s.previous = s.last;
     s.last = Some(attack);
     s.air_attack = None;
+    s.record_ground_melee(attack, now());
     s.attack = Some(attack);
     s.target = id;
     s.age = 0;
@@ -2131,10 +2146,20 @@ fn begin_ai_attack(
     }
 }
 
-// IgnivorusBiteAbility.java:117-134: the mounted sweep is exclusive,
-// including when it finds no targets.
-fn bite_targets(mounted: bool, ai_target: i32, sweep: impl FnOnce() -> Vec<i32>) -> Vec<i32> {
-    if mounted { sweep() } else { vec![ai_target] }
+// IgnivorusBiteAbility.tickUsing falls back to the current living target
+// when the mounted sweep finds no valid enemies.
+fn bite_targets(
+    mounted: bool,
+    ai_target: Option<i32>,
+    sweep: impl FnOnce() -> Vec<i32>,
+) -> Vec<i32> {
+    if mounted {
+        let targets = sweep();
+        if !targets.is_empty() {
+            return targets;
+        }
+    }
+    ai_target.into_iter().collect()
 }
 
 // IgnivorusBiteAbility.java:99-100,112-115: flight state, rather than
@@ -2185,7 +2210,11 @@ fn tick_attack(
                 push,
                 lift,
             );
-            let targets = bite_targets(s.rider.is_some(), s.target, || {
+            let ai_target = MOB_AI
+                .get()
+                .and_then(|ai| ai.target(mob))
+                .or_else(|| (s.rider.is_none() && s.target >= 0).then_some(s.target));
+            let targets = bite_targets(s.rider.is_some(), ai_target, || {
                 if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
                     let body_forward = forward(view.body_yaw);
                     let origin = add(
@@ -2201,6 +2230,9 @@ fn tick_attack(
                     let mut targets = Vec::new();
                     for id in entities.entities_in(world, min, max, mob.id()) {
                         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
+                            if !abilities::enemy(world, mob, e) || e.is_attackable() != Some(true) {
+                                return None;
+                            }
                             let b = e.body()?;
                             Some(
                                 (0..3)
@@ -2716,13 +2748,15 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         };
         s.roar_cosmetic = cosmetic;
     }
-    if matches!(a, Attack::Wing | Attack::Stomp) && (!s.phase_two || !v.on_ground) {
+    if matches!(a, Attack::Wing | Attack::Stomp) && !s.phase_two {
+        return false;
+    }
+    if matches!(a, Attack::Wing | Attack::Slam | Attack::Stomp)
+        && !abilities::grounded_for_action(world, mob, false)
+    {
         return false;
     }
     if matches!(a, Attack::Slam | Attack::Stomp) {
-        if !v.on_ground {
-            return false;
-        }
         s.locked_until = now() + 29;
         s.phase_animation = None;
     }
@@ -3670,12 +3704,12 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
 mod tests {
     use super::*;
     #[test]
-    fn mounted_bite_miss_does_not_hit_ai_target() {
-        // IgnivorusBiteAbility.java:117-134; DragonMeleeGeometry.java:107-118.
-        assert!(bite_targets(true, 42, Vec::new).is_empty());
-        assert_eq!(bite_targets(true, 42, || vec![7, 9]), vec![7, 9]);
+    fn mounted_bite_miss_falls_back_to_current_target() {
+        assert!(bite_targets(true, None, Vec::new).is_empty());
+        assert_eq!(bite_targets(true, Some(42), Vec::new), vec![42]);
+        assert_eq!(bite_targets(true, Some(42), || vec![7, 9]), vec![7, 9]);
         assert_eq!(
-            bite_targets(false, 42, || panic!("AI must not sweep")),
+            bite_targets(false, Some(42), || panic!("AI must not sweep")),
             vec![42]
         );
     }
@@ -4106,21 +4140,47 @@ mod tests {
     fn phase_gates_melee_and_charge() {
         let mut s = State::default();
         assert_eq!(
-            choose(&s, 1.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
+            choose(&s, 1.0, 0.0, 1.0, true, 0, [false; 2], [1.0; 2]),
             Some(Attack::Slam)
         );
         assert_eq!(
-            choose(&s, 5.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
+            choose(&s, 5.0, 0.0, 1.0, true, 0, [false; 2], [1.0; 2]),
             Some(Attack::Bite)
         );
         s.phase_two = true;
         assert_eq!(
-            choose(&s, 1.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
+            choose(&s, 1.0, 0.0, 1.0, true, 0, [false; 2], [1.0; 2]),
             Some(Attack::Stomp)
         );
         assert_eq!(charge_multiplier(24), 1.0);
         assert_eq!(charge_multiplier(25), 1.5);
         assert_eq!(charge_multiplier(50), 2.0);
+    }
+
+    #[test]
+    fn ground_sweeps_require_ground_and_combine_ai_and_ability_cooldowns() {
+        let mut s = State::default();
+        assert_eq!(
+            choose(&s, 1.0, 0.0, 1.0, false, 0, [false; 2], [1.0; 2]),
+            Some(Attack::Bite)
+        );
+        s.phase_two = true;
+        assert_eq!(
+            choose(&s, 1.0, 0.0, 1.0, false, 0, [false; 2], [1.0; 2]),
+            None
+        );
+        for (attack, cadence, ready) in [
+            (Attack::Wing, 30, 130),
+            (Attack::Stomp, 35, 135),
+            (Attack::Slam, 35, 150),
+        ] {
+            let mut state = State::default();
+            state.record_ground_melee(attack, 100);
+            assert_eq!(state.next_decision, 100 + cadence);
+            state.finish_ai_cooldown(attack, 100 + i64::from(attack.duration(0)));
+            assert_eq!(state.ready[attack.index()], ready);
+            assert_eq!(i64::from(attack.cooldown()), rider_cooldown(attack));
+        }
     }
 
     #[test]

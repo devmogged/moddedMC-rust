@@ -312,7 +312,7 @@ impl Order {
 const EQUIPMENT_SLOTS: usize = 6;
 const MAX_EQUIPMENT_ITEM_BYTES: usize = 512;
 
-fn stack(id: &str) -> Option<Vec<u8>> {
+pub(crate) fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id".to_owned(), fastnbt::Value::String(id.to_owned())),
         ("count".to_owned(), fastnbt::Value::Int(1)),
@@ -354,6 +354,7 @@ pub struct Recruit {
     pub arrows: u8,
     /// Entire original villager snapshot preserved for lossless dismissal.
     pub original_villager: Option<Vec<u8>>,
+    pub(crate) patrol: Option<crate::patrols::Patrol>,
 }
 
 impl Recruit {
@@ -424,6 +425,7 @@ impl Recruit {
                 0
             },
             original_villager: None,
+            patrol: None,
         }
     }
 
@@ -531,6 +533,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.patrol = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -786,7 +789,13 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(if self.move_target.is_some() { 7 } else { 6 });
+        bytes.push(if self.patrol.is_some() {
+            8
+        } else if self.move_target.is_some() {
+            7
+        } else {
+            6
+        });
         bytes.push(self.class.serialized());
         bytes.push(u8::from(self.owner.is_some()));
         bytes.extend_from_slice(&self.owner.unwrap_or([0; 16]));
@@ -824,11 +833,14 @@ impl Recruit {
                 bytes.extend_from_slice(&coordinate.to_le_bytes());
             }
         }
+        if let Some(patrol) = &self.patrol {
+            patrol.encode(&mut bytes);
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=7) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=8) {
             return None;
         }
         let version = raw[2];
@@ -873,6 +885,7 @@ impl Recruit {
         let mut hunger_sixtieths = 0;
         let mut morale_quarters = 0;
         let mut move_target = None;
+        let mut patrol = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -923,6 +936,13 @@ impl Recruit {
                 }
                 move_target = Some(target);
             }
+            if version == 8 {
+                if owner.is_some() || group.is_none() {
+                    return None;
+                }
+                patrol = Some(crate::patrols::Patrol::decode(raw.get(cursor..)?)?);
+                cursor = raw.len();
+            }
             if cursor != raw.len() {
                 return None;
             }
@@ -958,6 +978,7 @@ impl Recruit {
             equipment,
             arrows,
             original_villager,
+            patrol,
         })
     }
 }

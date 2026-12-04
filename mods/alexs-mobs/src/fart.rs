@@ -82,15 +82,20 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Fart) -> bool {
         return false;
     };
     let owner = m.by_uuid(world, &shot.fart_owner);
+    // EntityFart never calls checkLeftOwner in its tick method.
+    let mut clearance = true;
+    let protected_root = owner
+        .filter(|_| !shot.left_owner)
+        .map(|id| super::hemolymph::root_vehicle(world, id));
     let Some((target, block)) = super::hemolymph::impact_filtered(
         world,
         actor,
         view.position,
         shot.motion,
-        &mut shot.left_owner,
+        &mut clearance,
         owner,
         None,
-        |e| Some(e.id()) != owner,
+        |e| protected_root.is_none_or(|root| super::hemolymph::root_vehicle(world, e.id()) != root),
     ) else {
         return false;
     };
@@ -121,14 +126,20 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Fart) -> bool {
     shot.age <= 30
 }
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
-    if event.phase != Phase::Tick {
+    if !matches!(event.phase, Phase::Tick | Phase::Loaded) {
         return false;
     }
     let Ok(mut shot) = serde_json::from_slice::<Fart>(data) else {
         event.actor.entity.discard();
         return false;
     };
-    if tick(event.world, event.actor.entity, &mut shot) {
+    if event.phase == Phase::Loaded {
+        // Java saves the owner and clearance, but not tickCount.
+        shot.age = 0;
+        if let Ok(data) = serde_json::to_vec(&shot) {
+            event.actor.set_data(&data);
+        }
+    } else if tick(event.world, event.actor.entity, &mut shot) {
         if let Ok(data) = serde_json::to_vec(&shot) {
             event.actor.set_data(&data);
         }
