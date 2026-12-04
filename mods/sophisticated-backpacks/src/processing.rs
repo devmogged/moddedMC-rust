@@ -1502,6 +1502,7 @@ impl Anvil {
         result: &crafting::AnvilResult,
         items: &[Stack],
         max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
     ) -> Option<(Self, Vec<Stack>)> {
         if result.base_count == 0 || result.levels <= 0 {
             return None;
@@ -1515,7 +1516,9 @@ impl Anvil {
             next.name = None;
         }
         let mut items = items.to_vec();
-        insert(&mut items, &result.result, max)?;
+        insert(&mut items, &result.result, |raw| {
+            Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
+        })?;
         Some((next, items))
     }
 }
@@ -2537,9 +2540,12 @@ pub fn execute_anvil(
         let Some(bag) = store.bags.get_mut(&id) else {
             return false;
         };
-        let Some((next, items)) = state.apply(&result, &bag.items, |raw| {
-            stacks.info(raw).map(|i| i.max_count)
-        }) else {
+        let Some((next, items)) = state.apply(
+            &result,
+            &bag.items,
+            |raw| stacks.info(raw).map(|i| i.max_count),
+            stack_effects::base_limit(&bag.upgrades),
+        ) else {
             return false;
         };
         let Some(replacement) = next.encode(bag.upgrades[index].as_deref().unwrap_or_default())
@@ -3773,29 +3779,54 @@ mod tests {
             addition_count: 2,
         };
         let max = |_: &[u8]| Some(1);
-        let (next, items) = state.apply(&result, &[None], max).unwrap();
+        let (next, items) = state.apply(&result, &[None], max, 64).unwrap();
         assert!(next.slots[0].is_none());
         assert_eq!(amount(next.slots[1].as_deref().unwrap()), Some(1));
         assert_eq!(next.name, None);
         assert!(same_stack(&items[0], &Some(result.result.clone())));
         assert!(
             state
-                .apply(&result, &[Some(stack("minecraft:stone", 1))], max)
+                .apply(&result, &[Some(stack("minecraft:stone", 1))], max, 64)
                 .is_none()
         );
         let invalid = crafting::AnvilResult {
             addition_count: 4,
             ..result.clone()
         };
-        assert!(state.apply(&invalid, &[None], max).is_none());
+        assert!(state.apply(&invalid, &[None], max, 64).is_none());
         let rename_only = crafting::AnvilResult {
             addition_count: 0,
             levels: 1,
             ..result
         };
-        let (next, _) = state.apply(&rename_only, &[None], max).unwrap();
+        let (next, _) = state.apply(&rename_only, &[None], max, 64).unwrap();
         assert!(same_stack(&state.slots[1], &next.slots[1]));
         assert_eq!(amount(state.slots[1].as_deref().unwrap()), Some(3));
+    }
+
+    #[test]
+    fn anvil_output_respects_upgraded_and_downgraded_storage_limits() {
+        let state = Anvil {
+            slots: [Some(stack("minecraft:stone", 1)), None],
+            name: Some("Named stone".into()),
+        };
+        let result = crafting::AnvilResult {
+            result: stack("minecraft:stone", 1),
+            levels: 1,
+            base_count: 1,
+            addition_count: 0,
+        };
+        let storage = [Some(stack("minecraft:stone", 64))];
+        let (next, items) = state.apply(&result, &storage, |_| Some(64), 128).unwrap();
+        assert!(next.slots[0].is_none());
+        assert_eq!(next.name, None);
+        assert_eq!(amount(items[0].as_deref().unwrap()), Some(65));
+
+        let storage = [Some(stack("minecraft:stone", 8))];
+        assert!(state.apply(&result, &storage, |_| Some(64), 8).is_none());
+        assert_eq!(amount(state.slots[0].as_deref().unwrap()), Some(1));
+        assert_eq!(state.name.as_deref(), Some("Named stone"));
+        assert_eq!(amount(storage[0].as_deref().unwrap()), Some(8));
     }
     fn recipe(id: &str, count: u32) -> crafting::RecipeMatch {
         crafting::RecipeMatch {
