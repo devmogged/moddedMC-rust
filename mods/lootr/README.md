@@ -64,8 +64,9 @@ providers 0 in Fabric service order). Datapacks can remove a candidate
 from its default provider or select another supported chest provider.
 The selected state preserves facing and the same-family flag; an unsupported
 destination or cross-family mapping is declined without touching the source.
-The engine transaction currently covers single ordinary chests; other variants need
-the corresponding host-side eligible-container support and live verification.
+The engine transaction now covers single ordinary, trapped and copper
+chests, barrels and shulker boxes under the same inventory-access fence.
+Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
@@ -705,10 +706,10 @@ and relative command-source position are not supported by the command ABI.
 
 ### Remaining host boundaries (release 1.25.42.124)
 
-- Native deferred conversion is restricted to untouched single vanilla
-  chests. The engine's container conversion candidate provider and
-  replacement fence do not accept barrel, trapped/copper chest, shulker,
-  decorated pot or brushable sources. The public conversion interface
+- Native deferred conversion accepts untouched single ordinary, trapped
+  and copper chests, barrels and supported shulker states under the same
+  saved-record/inventory-access fence. Decorated pot and brushable sources
+  remain unsupported. The public conversion interface
   registers a proposal callback; it cannot schedule forced chunk, radius
   or global conversion. Custom-area conversion additionally requires a
   guarded snapshot and replacement of populated native inventories.

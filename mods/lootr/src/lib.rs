@@ -116,7 +116,7 @@ impl Mod for Lootr {
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
         let _ = API.set(Interfaces {
-            conversion: container_conversion::require()?,
+            conversion: container_conversion::require()?.require_extended()?,
             content,
             physics: moddedmc_api::block_physics::require()?,
             interaction,

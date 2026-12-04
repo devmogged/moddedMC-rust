@@ -6426,6 +6426,9 @@ pub type ContainerConversionFn = unsafe extern "C" fn(*const ConversionCandidate
 pub struct ContainerConversionV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, ContainerConversionFn) -> i32,
+    /// Whether untouched single trapped/copper chests, barrels and shulkers
+    /// are eligible for the same guarded conversion.
+    pub extended_families: unsafe extern "C" fn() -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -6435,8 +6438,9 @@ mod container_conversion_layout {
 
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(size_of::<ContainerConversionV1>(), 16);
+        assert_eq!(size_of::<ContainerConversionV1>(), 24);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
+        assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(offset_of!(ConversionCandidate, world), 0);
         assert_eq!(offset_of!(ConversionCandidate, position), 8);
         assert_eq!(offset_of!(ConversionCandidate, state), 20);

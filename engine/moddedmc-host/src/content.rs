@@ -4802,7 +4802,12 @@ unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str
 pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConversionV1 {
     size: size_of::<abi::ContainerConversionV1>(),
     register: register_container_conversion,
+    extended_families: conversion_extended_families,
 };
+
+unsafe extern "C" fn conversion_extended_families() -> bool {
+    true
+}
 
 unsafe extern "C" fn register_container_conversion(
     reg: Reg,
