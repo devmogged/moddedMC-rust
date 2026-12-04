@@ -17,10 +17,14 @@ pub(super) const CIRCLE: u64 = 21;
 pub(super) const PINCH: u64 = 22;
 pub(super) const ORCA_MELEE: u64 = 16;
 const ORCA_SWIM: u64 = 23;
+const ORCA_IDLE_JUMP: u64 = 63090;
 const ORCA_SWIM_PLAYER: &str = "alexsmobs:orca_swim_player";
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE | ORCA_SWIM)
+    matches!(
+        key,
+        TARGET | CIRCLE | PINCH | ORCA_MELEE | ORCA_SWIM | ORCA_IDLE_JUMP
+    )
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -32,6 +36,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (SHARK, CIRCLE, 1, goal_control::MOVE | goal_control::LOOK),
         (LOBSTER, PINCH, 0, 0),
         (ORCA, ORCA_SWIM, 2, goal_control::MOVE | goal_control::LOOK),
+        (
+            ORCA,
+            ORCA_IDLE_JUMP,
+            5,
+            goal_control::MOVE | goal_control::JUMP,
+        ),
         (ORCA, ORCA_MELEE, 6, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
@@ -57,7 +67,7 @@ struct State {
     radius: f32,
     clockwise: bool,
     cooldown: u8,
-    jump_cooldown: u8,
+    jump_cooldown: u16,
     jump_hit: u8,
     jumping: bool,
     jump_in_water: bool,
@@ -89,7 +99,10 @@ impl State {
         self.jump_cooldown = self.jump_cooldown.saturating_sub(1);
     }
     fn read(mobs: mobs::Mobs, mob: Entity<'_>) -> Self {
-        let Some(b) = mobs.state(mob).filter(|b| matches!(b.len(), 34 | 38 | 39)) else {
+        let Some(b) = mobs
+            .state(mob)
+            .filter(|b| matches!(b.len(), 34 | 38 | 39 | 40))
+        else {
             return Self::default();
         };
         let state = Self {
@@ -101,7 +114,10 @@ impl State {
             radius: f32::from_le_bytes(b[28..32].try_into().unwrap()),
             clockwise: b[32] != 0,
             cooldown: b[33],
-            jump_cooldown: b.get(34).copied().unwrap_or(0),
+            jump_cooldown: u16::from_le_bytes([
+                b.get(34).copied().unwrap_or(0),
+                b.get(39).copied().unwrap_or(0),
+            ]),
             jump_hit: b.get(35).copied().unwrap_or(0),
             jumping: b.get(36).copied() == Some(1),
             jump_in_water: b.get(37).copied() == Some(1),
@@ -114,7 +130,7 @@ impl State {
     }
 
     fn save(self, mobs: mobs::Mobs, mob: Entity<'_>) {
-        let mut b = [0; 39];
+        let mut b = [0; 40];
         b[0..4].copy_from_slice(&self.target.to_le_bytes());
         b[4..20].copy_from_slice(&self.uuid);
         b[20..24].copy_from_slice(&self.last_hit.to_le_bytes());
@@ -123,11 +139,13 @@ impl State {
         b[28..32].copy_from_slice(&self.radius.to_le_bytes());
         b[32] = u8::from(self.clockwise);
         b[33] = self.cooldown;
-        b[34] = self.jump_cooldown;
+        let [lo, hi] = self.jump_cooldown.to_le_bytes();
+        b[34] = lo;
         b[35] = self.jump_hit;
         b[36] = u8::from(self.jumping);
         b[37] = u8::from(self.jump_in_water);
         b[38] = self.block_break_cooldown;
+        b[39] = hi;
         mobs.set_state(mob, &b);
     }
 
@@ -460,6 +478,139 @@ fn fluid_empty(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|id| id == "minecraft:empty")
 }
 
+fn jump_direction(yaw: f32) -> (i32, i32) {
+    match ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) {
+        0 => (0, 1),
+        1 => (-1, 0),
+        2 => (0, -1),
+        _ => (1, 0),
+    }
+}
+
+fn idle_jump_clear(world: World<'_>, view: entities::EntityView) -> bool {
+    let Ok(content) = content::require() else {
+        return false;
+    };
+    let origin = block_at(view.position);
+    let (dx, dz) = jump_direction(view.yaw);
+    [0, 1, 4, 5, 6, 7, 10].into_iter().all(|step| {
+        let pos = Pos {
+            x: origin.x + dx * step,
+            z: origin.z + dz * step,
+            ..origin
+        };
+        let mut blocks = [0; 2];
+        world
+            .fluid_id(pos)
+            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+            && world
+                .collision_shape(pos)
+                .is_some_and(|shape| shape.is_empty())
+            && world.read(
+                &[
+                    Pos {
+                        y: pos.y + 1,
+                        ..pos
+                    },
+                    Pos {
+                        y: pos.y + 2,
+                        ..pos
+                    },
+                ],
+                &mut blocks,
+            )
+            && blocks.into_iter().all(|state| {
+                content.describe_state(state).is_some_and(|id| {
+                    matches!(
+                        id.as_str(),
+                        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                    )
+                })
+            })
+    })
+}
+
+fn jump_continues(cooldown: u16, view: entities::EntityView, in_water: bool) -> bool {
+    cooldown > 0
+        && !view.on_ground
+        && !(view.motion[1] * view.motion[1] < f64::from(0.03_f32)
+            && view.pitch != 0.0
+            && view.pitch.abs() < 10.0
+            && in_water)
+}
+
+fn jump_motion_tick(
+    world: World<'_>,
+    orca: Entity<'_>,
+    state: &mut State,
+    view: entities::EntityView,
+    in_water: bool,
+) {
+    if in_water && !state.jump_in_water {
+        if let Ok(effects) = effects::require() {
+            effects.play_sound(
+                world,
+                view.position,
+                "minecraft:entity.dolphin.jump",
+                effects::SOUND_NEUTRAL,
+                1.0,
+                1.0,
+            );
+        }
+        state.jump_in_water = true;
+    }
+    let [x, y, z] = view.motion;
+    let pitch = if y * y < f64::from(0.1_f32) && view.pitch != 0.0 {
+        view.pitch * 0.8
+    } else {
+        (-y).atan2(x.hypot(z)).to_degrees() as f32
+    };
+    orca.set_pitch(pitch);
+}
+
+fn orca_idle_jump(phase: u32, world: World<'_>, orca: Entity<'_>, state: &mut State) -> bool {
+    let (Ok(ai), Some(view)) = (mob_ai::require(), orca.view()) else {
+        return false;
+    };
+    let in_water = orca.water_contact().is_some_and(|(water, _, _)| water);
+    match phase {
+        goal_phase::CAN_START => {
+            state.jump_cooldown == 0
+                && ai.target(orca).is_none()
+                && random(10) == 0
+                && idle_jump_clear(world, view)
+        }
+        goal_phase::CONTINUE => jump_continues(state.jump_cooldown, view, in_water),
+        goal_phase::START => {
+            let (dx, dz) = jump_direction(view.yaw);
+            let up = 0.7 + random(1 << 24) as f64 / (1 << 24) as f64 * 0.8;
+            orca.change(&entities::EntityChange {
+                mask: entities::SET_MOTION,
+                motion: [
+                    view.motion[0] + f64::from(dx) * 0.6,
+                    view.motion[1] + up,
+                    view.motion[2] + f64::from(dz) * 0.6,
+                ],
+                ..Default::default()
+            });
+            ai.stop(orca);
+            state.jump_cooldown = 256 + random(256) as u16;
+            state.jump_in_water = false;
+            false
+        }
+        goal_phase::TICK => {
+            jump_motion_tick(world, orca, state, view, in_water);
+            false
+        }
+        goal_phase::STOP => {
+            orca.set_pitch(0.0);
+            state.jump_in_water = false;
+            false
+        }
+        _ => false,
+    }
+}
+
 // EntityOrca.tick decrements the cooldown even without an attack target.
 pub(super) fn orca_tick(world: World<'_>, orca: Entity<'_>) {
     let Ok(mobs) = mobs::require() else { return };
@@ -577,13 +728,7 @@ fn orca_jump(
             },
         ));
     if state.jumping {
-        if state.jump_cooldown == 0
-            || view.on_ground
-            || (view.motion[1] * view.motion[1] < 0.03_f32 as f64
-                && view.pitch != 0.0
-                && view.pitch.abs() < 10.0
-                && in_water)
-        {
+        if !jump_continues(state.jump_cooldown, view, in_water) {
             state.jumping = false;
             state.jump_hit = 0;
             state.jump_in_water = false;
@@ -591,19 +736,6 @@ fn orca_jump(
             return false;
         }
         state.jump_hit = state.jump_hit.saturating_sub(1);
-        if in_water && !state.jump_in_water {
-            if let Ok(effects) = effects::require() {
-                effects.play_sound(
-                    world,
-                    view.position,
-                    "minecraft:entity.dolphin.jump",
-                    effects::SOUND_NEUTRAL,
-                    1.0,
-                    1.0,
-                );
-            }
-            state.jump_in_water = true;
-        }
         let dist = distance(view.position, pos);
         if dist < 3.0 && state.jump_hit == 0 {
             let damage = orca
@@ -627,13 +759,7 @@ fn orca_jump(
             state.limit = 8;
             state.elapsed = 0;
         }
-        let [x, y, z] = view.motion;
-        let pitch = if y * y < 0.1_f32 as f64 && view.pitch != 0.0 {
-            view.pitch * 0.8
-        } else {
-            (-y).atan2(x.hypot(z)).to_degrees() as f32
-        };
-        orca.set_pitch(pitch);
+        jump_motion_tick(world, orca, state, view, in_water);
         return true;
     }
     if near_surface && state.jump_cooldown == 0 && in_water && !view.on_ground {
@@ -653,7 +779,7 @@ fn orca_jump(
                 motion,
                 ..Default::default()
             });
-            state.jump_cooldown = 64 + random(32) as u8;
+            state.jump_cooldown = 64 + random(32) as u16;
             state.jumping = true;
             state.jump_in_water = false;
         } else {
@@ -871,6 +997,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut state = State::read(mobs, mob);
+    if key == ORCA_IDLE_JUMP {
+        let result = orca_idle_jump(phase, world, mob, &mut state);
+        if matches!(
+            phase,
+            goal_phase::START | goal_phase::TICK | goal_phase::STOP
+        ) {
+            state.save(mobs, mob);
+        }
+        return result;
+    }
     match (key, phase) {
         (TARGET | PINCH, goal_phase::CAN_START | goal_phase::CONTINUE) => return true,
         (CIRCLE | ORCA_MELEE, goal_phase::CAN_START | goal_phase::CONTINUE) => {
@@ -975,5 +1111,12 @@ mod tests {
         state.tick_jump_cooldown();
         state.tick_jump_cooldown();
         assert_eq!(state.jump_cooldown, 0);
+        state.jump_cooldown = 511;
+        state.tick_jump_cooldown();
+        assert_eq!(state.jump_cooldown, 510);
+        assert_eq!(jump_direction(0.0), (0, 1));
+        assert_eq!(jump_direction(90.0), (-1, 0));
+        assert_eq!(jump_direction(180.0), (0, -1));
+        assert_eq!(jump_direction(-90.0), (1, 0));
     }
 }
