@@ -374,3 +374,5 @@ Maraca: successful use requests the item-used statistic in addition to the exist
 Chorus fruit treatment: non-player, non-Endergrade living targets with Ender Flu accept chorus fruit, consume one outside creative, emit EAT and generic eat audio, and have the release's 40% cure probability (ServerEvents.java:382–397). The native chorus-fruit finish-use teleport on successful treatment still requires host support. Regression coverage checks target eligibility and the 24-bit chance boundary; live verification remains pending.
 
 Endolocator: successful stronghold lookup now preserves creative durability, requires a successful survival durability write before feedback, and emits ITEM_INTERACT_START from the player. Portal-frame POI targeting and travelling echo remain approximate; live verification pending.
+
+Echolocator: cached cave invalidation now compares integer block positions using the release 1000-block squared-distance boundary, retaining the release cave-air invalidation quirk. The item interaction event originates at the player. Projectile behavior is unchanged; live verification pending.

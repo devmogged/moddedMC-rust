@@ -202,6 +202,15 @@ fn find_cave(world: World<'_>, p: Pos) -> Option<Pos> {
     })
 }
 
+fn invalidate_cave_cache(player: Pos, target: Pos, cave_air: bool) -> bool {
+    let squared = [player.x, player.y, player.z]
+        .into_iter()
+        .zip([target.x, target.y, target.z])
+        .map(|(a, b)| (f64::from(a) - f64::from(b)).powi(2))
+        .sum::<f64>();
+    cave_air || squared > 1_000_000.
+}
+
 pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (Some(player), Ok(m), Ok(stacks)) = (ctx.player, mobs::require(), stacks::require()) else {
         return UseResult::Fail;
@@ -220,9 +229,7 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         let pos = Pos { x, y, z };
         // The release invalidates a cached cave that is still cave air, but uses
         // that position for this shot before sampling again on the next use.
-        if cave_air(ctx.world, pos)
-            || whale::distance(v.position, [x as f64, y as f64, z as f64]) > 1_000_000.
-        {
+        if invalidate_cave_cache(p, pos, cave_air(ctx.world, pos)) {
             cache.valid = false;
         }
         Some(pos)
@@ -284,7 +291,7 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
             fx.emit_game_event(
                 ctx.world,
                 "minecraft:item_interact_start",
-                from,
+                v.position,
                 Some(player.id()),
             );
         }
@@ -348,6 +355,29 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn locator_cache_uses_block_distance_and_release_invalidation() {
+        let player = Pos { x: 0, y: 0, z: 0 };
+        assert!(!invalidate_cave_cache(
+            player,
+            Pos {
+                x: 600,
+                y: 0,
+                z: 800
+            },
+            false
+        ));
+        assert!(invalidate_cave_cache(
+            player,
+            Pos {
+                x: 600,
+                y: 1,
+                z: 800
+            },
+            false
+        ));
+        assert!(invalidate_cave_cache(player, player, true));
+    }
     #[test]
     fn ambergris_is_release_fuel_without_a_container_remainder() {
         use fastnbt::Value;
