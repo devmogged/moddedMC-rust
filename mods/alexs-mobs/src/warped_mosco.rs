@@ -786,6 +786,94 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
 
 const SICK_STATE: &str = "alexsmobs:mosco_conversion";
 const DRINK_STATE: &str = "alexsmobs:mosco_drink";
+const SPIT_STATE: &str = "alexsmobs:mosquito_spit_clock";
+const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
+
+// The release charges for five ticks and starts a new charge after the
+// twenty-tick attack cooldown. The carrier does not have the original
+// FlyAwayFromTarget positioning goal.
+fn spit_clock(clock: u16, can_charge: bool) -> (u16, bool) {
+    match clock {
+        0 if can_charge => (20, false),
+        0 => (0, false),
+        16 => (15, can_charge),
+        n => (n - 1, false),
+    }
+}
+
+fn mosquito_spit(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let mut state = mob
+        .data(MOSQUITO)
+        .and_then(|data| fastnbt::from_bytes::<super::MobNbt>(&data).ok())
+        .unwrap_or_default();
+    let blood = match state.get("BloodLevel") {
+        Some(fastnbt::Value::Int(n)) => (*n).min(4),
+        _ => 0,
+    };
+    let target = ai.target(mob).filter(|id| *id != mob.id()).and_then(|id| {
+        es.with_entity(world, id, |e| {
+            if e.flags() & entities::ENTITY_ALIVE == 0 || matches!(m.game_mode(e), Some(1 | 3)) {
+                return None;
+            }
+            let mut at = e.view()?.position;
+            at[1] += e.body().map_or(1.8, |b| b.max[1] - b.min[1]) / 3.;
+            Some(at)
+        })
+        .flatten()
+    });
+    let can_charge = blood > 0 && mob.vehicle().is_none() && target.is_some();
+    let clock = counter(mob, SPIT_STATE).unwrap_or(0);
+    let (next, fire) = spit_clock(clock, can_charge);
+    if next != clock {
+        save_counter(mob, SPIT_STATE, next);
+    }
+    if !fire {
+        return;
+    }
+    let (Some(at), Some(owner), Some(body)) = (target, m.uuid(mob), mob.body()) else {
+        return;
+    };
+    let yaw = f64::from(v.body_yaw).to_radians();
+    let offset = (body.max[0] - body.min[0] + 1.) * 0.35;
+    let from = [
+        v.position[0] - offset * yaw.sin(),
+        v.position[1] + mob.eye_height().unwrap_or(0.85) + f64::from(0.2_f32),
+        v.position[2] + offset * yaw.cos(),
+    ];
+    let velocity =
+        aim(from, v.position, at).map(|x| x + gaussian() * f64::from(0.0075_f32) * 10. * 1.5);
+    if !super::hemolymph::spawn_blood(world, owner, from, velocity) {
+        return;
+    }
+    state.insert("BloodLevel".into(), fastnbt::Value::Int(blood - 1));
+    if let Ok(bytes) = fastnbt::to_bytes(&state) {
+        mob.set_data(MOSQUITO, &bytes);
+    }
+    if let Ok(fx) = effects::require() {
+        fx.emit_game_event(
+            world,
+            "minecraft:projectile_shoot",
+            v.position,
+            Some(mob.id()),
+        );
+        fx.play_sound(
+            world,
+            v.position,
+            "minecraft:entity.llama.spit",
+            5,
+            1.,
+            (1. + (unit() - unit()) * 0.2) as f32,
+        );
+    }
+}
 fn counter(mob: Entity<'_>, key: &str) -> Option<u16> {
     let data: super::MobNbt = fastnbt::from_bytes(&mob.data(key)?).ok()?;
     match data.get("Ticks")? {
@@ -840,6 +928,7 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let Some(ticks) = sick_ticks(mob) else {
+        mosquito_spit(world, mob);
         seek_transformation_target(world, mob, v.position);
         return;
     };
@@ -977,6 +1066,19 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mosquito_charge_and_cooldown() {
+        let (mut clock, fire) = spit_clock(0, true);
+        assert!(!fire);
+        for _ in 0..4 {
+            let (next, fire) = spit_clock(clock, true);
+            assert!(!fire);
+            clock = next;
+        }
+        assert_eq!(spit_clock(clock, true), (15, true));
+        assert_eq!(spit_clock(clock, false), (15, false));
+        assert_eq!(spit_clock(0, false), (0, false));
+    }
     #[test]
     fn grounding_uses_current_column_and_checks_above_ground() {
         let origin = [1.25, 70., -2.25];

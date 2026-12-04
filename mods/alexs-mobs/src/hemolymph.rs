@@ -168,7 +168,7 @@ pub(super) fn can_continue_sized(world: World<'_>, at: [f64; 3], size: f32) -> b
     has_air
 }
 
-fn root_vehicle(world: World<'_>, mut id: i32) -> i32 {
+pub(super) fn root_vehicle(world: World<'_>, mut id: i32) -> i32 {
     let Ok(es) = entities::require() else {
         return id;
     };

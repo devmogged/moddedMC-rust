@@ -1,6 +1,6 @@
 //! Flutter's homing pollen actor (Alex's Mobs 1.22.9).
 use moddedmc_api::{
-    Pos,
+    abi,
     content::World,
     effects,
     entities::{self, Entity, EntityChange},
@@ -13,12 +13,15 @@ use serde::{Deserialize, Serialize};
 struct Pollen {
     pollen_owner: [u8; 16],
     motion: [f64; 3],
+    #[serde(default)]
+    left_owner: bool,
 }
 
 pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f64; 3]) -> bool {
     serde_json::to_vec(&Pollen {
         pollen_owner: owner,
         motion,
+        left_owner: false,
     })
     .is_ok_and(|data| super::gust::spawn_actor(world, at, 0.35, &data))
 }
@@ -56,77 +59,41 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Pollen) -> bool {
         shot.motion = aim(at, center);
     }
     let next = std::array::from_fn(|i| at[i] + shot.motion[i]);
-    let Some((block, _)) = world.raycast(at, next, Some(actor.id())) else {
+    let Some((hit, block)) = super::hemolymph::impact_filtered(
+        world,
+        actor,
+        at,
+        shot.motion,
+        &mut shot.left_owner,
+        owner,
+        Some(0.35),
+        |e| {
+            Some(e.id()) != owner
+                && !owner_pet.is_some_and(|u| m.uuid(e) == Some(u) || m.pet_owner(e) == Some(u))
+                && !owner.is_some_and(|source| {
+                    es.with_entity(world, source, |s| m.allied(s, e))
+                        .unwrap_or(false)
+                })
+        },
+    ) else {
         return false;
     };
-    let cutoff = block.map_or(1., |p| {
-        let base = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
-        world
-            .collision_shape(p)
-            .into_iter()
-            .flatten()
-            .filter_map(|b| {
-                super::gust::entry(
-                    at,
-                    shot.motion,
-                    std::array::from_fn(|i| base[i] + b.min[i]),
-                    std::array::from_fn(|i| base[i] + b.max[i]),
-                )
-            })
-            .min_by(f64::total_cmp)
-            .unwrap_or(1.)
-    });
-    let min = std::array::from_fn(|i| at[i].min(next[i]) - 1.);
-    let max = std::array::from_fn(|i| at[i].max(next[i]) + 1.);
-    let hit = es
-        .entities_matching(world, min, max, actor.id(), 0)
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |e| {
-                if Some(id) == owner
-                    || e.flags() & entities::ENTITY_ALIVE == 0
-                    || e.is_attackable() != Some(true)
-                    || m.game_mode(e) == Some(3)
-                    || owner_pet.is_some_and(|u| m.uuid(e) == Some(u) || m.pet_owner(e) == Some(u))
-                    || owner.is_some_and(|source| {
-                        es.with_entity(world, source, |s| m.allied(s, e))
-                            .unwrap_or(false)
-                    })
-                {
-                    return None;
-                }
-                let b = e.body()?;
-                let t = super::gust::entry(
-                    at,
-                    shot.motion,
-                    b.min.map(|v| v - 0.3),
-                    b.max.map(|v| v + 0.3),
-                )?;
-                (t <= cutoff).then_some((id, t))
-            })
-            .flatten()
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    if let Some((id, _)) = hit {
+    if let Some(id) = hit {
         if let Some(owner) = owner {
             es.with_entity(world, owner, |source| {
-                es.with_entity(world, id, |target| {
-                    m.hurt_from(target, actor, source, "minecraft:mob_projectile", 3.)
-                });
+                if source
+                    .view()
+                    .is_some_and(|v| v.kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0)
+                {
+                    es.with_entity(world, id, |target| {
+                        m.hurt_from(target, actor, source, "minecraft:mob_projectile", 3.)
+                    });
+                }
             });
         }
         return false;
     }
-    let cell = Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    };
-    if block.is_some()
-        || world
-            .fluid_id(cell)
-            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
-    {
+    if block || !super::hemolymph::can_continue_sized(world, at, 0.35) {
         return false;
     }
     if super::random(2) == 0
@@ -165,4 +132,16 @@ fn homes_at_source_speed_without_gravity() {
     assert!((v[0] - 0.21).abs() < 1e-7);
     assert!((v[1] - 0.28).abs() < 1e-7);
     assert_eq!(aim([1.; 3], [1.; 3]), [0.; 3]);
+}
+
+#[test]
+fn pollen_saves_owner_clearance_and_accepts_older_payloads() {
+    let owner = [0_u8; 16];
+    let data = serde_json::json!({"pollen_owner": owner, "motion": [0.35, 0., 0.]});
+    let mut shot: Pollen = serde_json::from_value(data).unwrap();
+    assert!(!shot.left_owner);
+    shot.left_owner = true;
+    let loaded: Pollen = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+    assert!(loaded.left_owner);
+    assert_eq!(loaded.pollen_owner, [0; 16]);
 }
