@@ -155,7 +155,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
                         if let Some(aggression) = aggression {
-                            recruit.aggression = aggression;
+                            recruit.set_aggression(aggression);
                         }
                         if order.is_some() || advance.is_some() {
                             recruit.move_target = None;
@@ -1112,7 +1112,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
     }
     if ctx.sneaking {
-        state.aggression = state.aggression.cycle();
+        state.set_aggression(state.aggression.cycle());
         if !write_state(mob, &state) {
             return UseResult::Fail;
         }

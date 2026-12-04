@@ -38,6 +38,9 @@ The source module contains:
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
+  Entering Raid through an army aggression command or direct interaction
+  switches to Wander and cancels active movement, preserving the saved hold
+  post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
   Entering `hold` (including via the group bell) records each recruit's own post,
   while `hold-here` records the invoking player's position. Repeating an active
   `hold` preserves the saved post; `hold-here` can refresh it because the source
