@@ -704,15 +704,15 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let price = u32::from(crate::config::hire_cost(class));
+    let currency = hire_currency();
     if !ctx.creative
         && price != 0
-        && (ctx.stack.count() < price
-            || held_id(&ctx.stack).as_deref() != Some("minecraft:emerald"))
+        && (ctx.stack.count() < price || held_id(&ctx.stack).as_deref() != Some(currency))
     {
         notify(
             Some(player),
             &format!(
-                "{}: needs {price} emeralds and an adult villager within 4 blocks",
+                "{}: needs {price} {currency} and an adult villager within 4 blocks",
                 class.profile().id
             ),
         );
@@ -777,11 +777,19 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     notify(
         Some(player),
         &format!(
-            "Recruited a {} for {price} emeralds; right-click to command",
+            "Recruited a {} for {price} {currency}; right-click to command",
             class.profile().id
         ),
     );
     BlockUseResult::Success
+}
+
+fn hire_currency() -> &'static str {
+    crate::config::hire_currency(|id| {
+        STACKS
+            .get()
+            .is_some_and(|stacks| stacks.registry_id(id).is_some())
+    })
 }
 
 fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
@@ -982,13 +990,14 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         let cost = u32::from(state.cost);
+        let currency = hire_currency();
         if !ctx.creative
             && cost != 0
-            && (held.as_deref() != Some("minecraft:emerald") || ctx.stack.count() < cost)
+            && (held.as_deref() != Some(currency) || ctx.stack.count() < cost)
         {
             notify(
                 Some(player),
-                &format!("Unhired recruit: {cost} emeralds required"),
+                &format!("Unhired recruit: {cost} {currency} required"),
             );
             return UseResult::Success;
         }
