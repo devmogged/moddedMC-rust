@@ -1621,7 +1621,7 @@ impl Machine {
         let mut changed = false;
         let prior_progress = self.progress;
         let prior_crop = self.crop_age;
-        if self.kind != Kind::Incubator {
+        if !matches!(self.kind, Kind::Incubator | Kind::Converter) {
             for villager in self.villagers.iter_mut().flatten() {
                 changed |= advance_age(villager, elapsed as i32);
             }
@@ -1629,7 +1629,7 @@ impl Machine {
         match self.kind {
             Kind::Breeder => changed |= self.breed(pos, now, biome),
             Kind::Incubator => changed |= self.incubate(elapsed as i32),
-            Kind::Converter => self.convert(elapsed, owner_online),
+            Kind::Converter => changed |= self.convert(elapsed, owner_online),
             Kind::Farmer => changed |= self.farm(pos, now, harvest),
             Kind::IronFarm => self.iron(pos, now, elapsed, harvest),
             Kind::Trader => self.restock(now),
@@ -1728,7 +1728,8 @@ impl Machine {
         changed
     }
 
-    fn convert(&mut self, elapsed: i64, owner_online: impl FnOnce([u8; 16]) -> bool) {
+    fn convert(&mut self, elapsed: i64, owner_online: impl FnOnce([u8; 16]) -> bool) -> bool {
+        let mut changed = false;
         if self.villagers[0].is_none() {
             let Some((index, villager)) =
                 self.input.iter().enumerate().find_map(|(index, input)| {
@@ -1738,43 +1739,46 @@ impl Machine {
                         .and_then(|item| capsule::decode_item(item).ok().map(|mob| (index, mob)))
                 })
             else {
-                return;
+                return false;
             };
             let mut input = self.input.clone();
             if !take_one(&mut input, index) || !take_conversion_items(&mut input) {
-                return;
+                return false;
             }
             self.input = input;
             self.villagers[0] = Some(villager);
             self.progress = 0;
+            changed = true;
         }
-        if self.villagers[0].is_none() {
-            return;
-        }
+        // ConverterTileentity.tickServer ages the resident after loading it
+        // from input, including the first conversion tick and finalization.
+        let Some(villager) = self.villagers[0].as_mut() else {
+            return changed;
+        };
+        changed |= advance_age(villager, elapsed as i32);
         let duration = crate::config::get().converting_time + 180;
         self.progress = self.progress.saturating_add(elapsed).min(duration);
         if self.progress < duration {
-            return;
+            return changed;
         }
-        let Some(villager) = self.villagers[0].as_deref() else {
-            return;
-        };
         // The original converter finalizes only while the recorded owner is
         // online (in any dimension). Keep the resident and finished timer
         // intact while waiting; the ingredients were already consumed.
         let Some(owner) = self.owner.filter(|owner| owner_online(*owner)) else {
-            return;
+            return changed;
         };
         let Some(updated) = add_cure_reputation(villager, owner) else {
-            return;
+            return changed;
         };
         let Ok(item) = capsule::encode_item(&updated) else {
-            return;
+            return changed;
         };
         if insert(&mut self.output, &item, 1) == 1 {
             self.villagers[0] = None;
             self.progress = 0;
+            changed = true;
         }
+        changed
     }
 
     fn iron(&mut self, pos: Pos, now: i64, elapsed: i64, harvest: &impl Harvest) {
@@ -3131,6 +3135,41 @@ mod tests {
         input[0] = Some(weakness("minecraft:golden_apple", 2));
         assert!(take_conversion_items(&mut input));
         assert!(input.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn converter_ages_resident_on_admission_and_each_waiting_tick() {
+        let mut machine = Machine::empty(Kind::Converter);
+        let mut baby = capsule::tests::sample();
+        assert!(set_age(&mut baby, -100));
+        let potion = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:potion".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String("minecraft:weakness".into()),
+                    )])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        assert_eq!(
+            machine.receive(&make_stack("minecraft:golden_apple", 1).unwrap(), 64),
+            1
+        );
+        assert_eq!(machine.receive(&potion, 1), 1);
+        assert_eq!(machine.receive(&capsule::encode_item(&baby).unwrap(), 1), 1);
+        assert!(machine.tick(POS, 20, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-80));
+        machine.progress = crate::config::get().converting_time + 180;
+        assert!(machine.tick(POS, 40, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-60));
+        let reloaded = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
+        assert_eq!(age(reloaded.villagers[0].as_deref().unwrap()), Some(-60));
     }
 
     #[test]
