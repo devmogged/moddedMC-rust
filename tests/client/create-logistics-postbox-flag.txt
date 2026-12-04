@@ -1,0 +1,63 @@
+# Independent Postbox flag, rendered body and client playback regression.
+# Inventory setup uses commands so #1455 menu preimage failures do not hide #1456.
+seed 12345
+area -5 145 -5 5 155 5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:red_postbox[facing=north,open=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":15}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"postbox-flag-lowered","hide_hud":true}
+cmd data merge block 0 150 0 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Remote",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:3}}]}}}}]}}
+client-step 25 wait_ticks {"ticks":25}
+client assert_sound {"id":"create:contraption_assemble","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.25,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"postbox-flag-raised","hide_hud":true}
+client-step 20 wait_ticks {"ticks":20}
+client assert_sound {"id":"create:contraption_assemble","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":15}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.25,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed\. Count: 1$
+cmd data get block 0 150 0 Inventory.Items[0].components."minecraft:custom_data"."create:package".package_address
+expect following block data: "Remote"
+cmd data get block 0 150 0 Inventory.Items[0].components."minecraft:custom_data"."create:package".package_contents[0].item.id
+expect following block data: "minecraft:diamond"
+cmd data get block 0 150 0 Inventory.Items[0].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following block data: 3$
+client screenshot {"name":"postbox-flag-restart","hide_hud":true}
+cmd data merge block 0 150 0 {Inventory:{Size:18,Items:[]}}
+client-step 25 wait_ticks {"ticks":25}
+client assert_sound {"id":"create:contraption_disassemble","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"postbox-flag-emptied","hide_hud":true}
+cmd setblock 0 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+expect ^Test passed$
+client screenshot {"name":"postbox-flag-removed","hide_hud":true}
+client assert_no_render_errors
+stop
