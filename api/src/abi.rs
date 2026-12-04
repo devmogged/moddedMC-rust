@@ -1564,6 +1564,9 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(WorldRef, BlockUpdate, u32, Str, Vec3, i32) -> bool,
     /// Notify comparators adjacent to or one solid block away from a loaded position.
     pub update_comparator_output: unsafe extern "C" fn(WorldRef, Pos) -> bool,
+    /// First unfiltered empty-context block outline, ignoring fluids and entities.
+    /// False for invalid inputs or unloaded cells; writes hit or miss on success.
+    pub outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
 }
 
 /// Inclusive integer block bounds of a structure start or piece.
@@ -1574,7 +1577,7 @@ pub struct StructureBounds {
     pub max: Pos,
 }
 
-/// Result of a filtered outline trace, including the endpoint on a miss.
+/// Result of a block outline trace, including the endpoint on a miss.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OutlineHit {
@@ -1584,7 +1587,7 @@ pub struct OutlineHit {
     pub face: u8,
     pub hit: bool,
     pub inside: bool,
-    /// Whether the block at the returned position belongs to the filter tag.
+    /// Whether the returned position belongs to the filter tag (false for an unfiltered trace).
     pub tagged: bool,
 }
 
@@ -1696,7 +1699,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, update_comparator_output) + size_of::<usize>()
+            offset_of!(BlockWorldV1, outline) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1718,6 +1721,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
         assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
         assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
+        assert_eq!(offset_of!(BlockWorldV1, outline), 608);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -2570,6 +2574,43 @@ pub type UseBlockFn = unsafe extern "C" fn(
 
 pub const EFFECTS: &str = "moddedmc:effects";
 pub const LIGHTNING: &str = "moddedmc:lightning";
+pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+
+/// Four textured vertices in winding order: local x, y, z, u, v.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PrivateMeshQuad {
+    pub vertices: [[f32; 5]; 4],
+}
+
+#[repr(C)]
+pub struct PrivateMeshV1 {
+    pub size: usize,
+    /// Replace one viewer-local mesh. TTL zero clears the named lease.
+    pub show: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        Str,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        bool,
+        *const PrivateMeshQuad,
+        usize,
+    ) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn private_mesh_v1_layout() {
+    assert_eq!(std::mem::size_of::<PrivateMeshQuad>(), 80);
+    assert_eq!(
+        std::mem::offset_of!(PrivateMeshV1, show),
+        size_of::<usize>()
+    );
+    assert_eq!(size_of::<PrivateMeshV1>(), 2 * size_of::<usize>());
+}
 
 pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
 /// Marker presence is separate from its value: every u64, including zero, is valid.

@@ -150,6 +150,23 @@ is read-only with respect to the server. Refresh after datapack reloads.
 
 ### Version 1 tables
 
+`moddedmc:private_mesh` v1 provides a 2-pointer table with
+`show(world, player_id, key, texture, origin, argb, ttl, first_person_only, quads, count)`.
+It replaces a single viewer's named lease without creating any world entity.
+Use a mod-namespaced key and a namespaced resource-pack `textures/...png` ID.
+The origin is three world-space doubles; each 80-byte quad contains four
+vertices of five floats (origin-relative x/y/z, u/v), with consistent winding.
+Coordinates and UVs must be finite and within ±256, the origin must be within
+256 blocks of the recipient, and at most 128 quads may be sent per update.
+TTL is 1–40 client ticks; zero with no quads clears the key. The companion
+retains at most eight concurrent leases, clears them on disconnect/level change,
+and rejects packets for a different dimension, even if delivered after a transfer.
+It suppresses first-person-only geometry in third person. Geometry is fullbright
+and translucent with the supplied ARGB tint; no gameplay or collision is implied.
+A true host return means a packet was sent to the named loaded player, not that
+the client accepted or rendered it. SDK: `private_mesh::require()`,
+`PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:lightning` | `dimension_flags(world)` | Effective dimension flags: bit 0 skylight, bit 1 ceiling. |
@@ -321,6 +338,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `tnt_explosion(world, center, power, fire)` | Byte 416. Dispatch a source-less TNT-style explosion with optional vanilla fire placement, honoring the TNT drop decay gamerule and explosion events. Finite coordinates, loaded center, and power in (0, 64] required; invalid inputs return false (bounded synchronous work). True means dispatched, not necessarily uncancelled. Require `WorldExtension::TntExplosion`; SDK returns `Option<bool>`. |
 | | `fall_block(world, pos, expected)` | Byte 424. Convert an exact loaded, unsupported block to a native falling entity; normal entity-change events, gravity, landing, drops and save/load apply. Rejects stale states, unloaded source/support, air, liquid, vanilla block entities and custom blocks with nonempty saved data. Empty custom storage wrappers are supported. Returns the spawned entity ID or -1. Require `WorldExtension::FallingBlock`; SDK returns `Option<i32>`. |
 | | `filtered_outline(world, from, to, tag, out)` | Byte 432. Trace the empty-context block outline, ignoring fluids, entities and blocks outside the named block tag (vanilla plus datapacks). Vanilla interaction shapes override the face only. On a hit or miss, returns the exact location, block position, face (0–5), hit/inside flags and whether the returned position is tagged. Segments are limited to 256 blocks; invalid inputs, unknown tags and unloaded in-height cells fail without writing. Require `WorldExtension::FilteredOutline`; SDK returns `Option<abi::OutlineHit>`. |
+| | `outline(world, from, to, out)` | Byte 608. Same trace and bounds as `filtered_outline`, without the tag filter. Stops at the first block outline, including noncolliding blocks; ignores fluids and entities. The `tagged` field is always false. Require `WorldExtension::Outline`; SDK `World::outline` returns `Option<abi::OutlineHit>`. This uses the empty selection context, not a player-specific shape context. |
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
 | | `mob_explosion_from(world, source, center, power, fire)` | Byte 448. Normal native resistance, exposure, damage, knockback, source attribution and MOB explosion gamerules (mob griefing and mob explosion drop decay). Finite coordinates, loaded center, live same-world source and power in (0, 64] required. True means dispatched, not necessarily uncancelled. Require `WorldExtension::MobExplosion`. |
 | | `bonemeal(world, pos, expected)` | Byte 456. Verify the loaded state at the position, then invoke native block fertilization and its plugin events without requiring an item stack. False for unavailable/stale state or rejected target; true means native bonemeal accepted, not necessarily that the block changed. Require `WorldExtension::Bonemeal`. |
