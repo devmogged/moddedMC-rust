@@ -93,8 +93,14 @@ Advanced jukebox disc capacity is configurable at startup via
 `config/sophisticated-backpacks/jukebox.json` (`{"size":16}`, default 12,
 range 1–16; Core JukeboxUpgradeConfig.java:11; Backpacks Config.java:196).
 Reducing the size retains occupied legacy slots until emptied. Advanced
-playback controls remain available even at size one. Configurable row
-layout, placed/linked playback and live verification remain.
+playback controls remain available even at size one. The same config accepts
+`slotsInRow` (default 4, range 1–6; Core JukeboxUpgradeConfig.java:12,
+JukeboxUpgradeTab.java:87–88); disc display, insertion, shift-click and
+saved-slot comparisons share the configured layout. Narrow layouts widen
+only as needed to fit the stock menu's five disc rows without hiding discs
+or overlapping controls. Verify a nondefault width and access to every disc
+after reducing width or size. Exact taller upstream layouts, placed/linked
+playback and live verification remain.
 
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
