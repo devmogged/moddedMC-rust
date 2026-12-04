@@ -44,7 +44,7 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
     let mut supported = requested & PLAYER_ACTIONS;
-    if crate::interaction::pre_use_ray_enabled() {
+    if crate::interaction::use_gestures_enabled() {
         supported |= requested & PRE_USE_RAY;
     }
     if let Some(catalog) = catalog {

@@ -2487,9 +2487,9 @@ its item ID, count and persistent components.
 The callback runs after the native loot table and its tool, enchantment,
 explosion and other conditions, and after native block entity item
 components have been collected, but before spawning or explosion-stack
-merging. It does not reroll loot or create extra copies. It is not called
-for creative player breaks, custom content states, empty loot or read-only
-loot queries. The existing native creative special-case drops are unaffected.
+merging or delivery by a wrench. It transforms rolled loot for vanilla blocks
+and for modded blocks with block entities. Creative player breaks and empty
+loot skip the callback.
 
 Return `NativeBlockLootResult::Keep`, `Replace(bytes)` or `Discard`.
 Raw C callbacks return 0 (keep), 1 (replace by sending one complete stack
