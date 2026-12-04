@@ -24,6 +24,8 @@ original captured custom name until they are re-encoded.
 Right-click a station while holding an accepted item to insert it. Right-click
 empty-handed to collect **one output stack**. Sneak-right-click empty-handed
 to retrieve its contained villager(s), unused inputs, seed and workstation.
+Breeders return the second installed parent before the first
+(`BreederBlock.java:80-103`).
 For both trader variants, the resident is retrieved first and then the
 workstation, even when trade items remain stored (`TraderBlockBase.java:68-93`).
 Breaking a station releases its stored contents. Four input and four output

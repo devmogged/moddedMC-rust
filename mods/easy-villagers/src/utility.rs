@@ -1579,7 +1579,14 @@ impl Machine {
             self.crop_age = 0;
             return Some(seed);
         }
-        for villager in &mut self.villagers {
+        // BreederBlock.java:80-103 removes the second parent first.
+        let order = if self.kind == Kind::Breeder {
+            [1, 0]
+        } else {
+            [0, 1]
+        };
+        for index in order {
+            let villager = &mut self.villagers[index];
             if let Some(bytes) = villager.as_deref() {
                 let item = capsule::encode_item(bytes).ok()?;
                 *villager = None;
@@ -3660,6 +3667,40 @@ mod tests {
         for item in [manual.extract(false), automatic.extract(false)] {
             assert_eq!(item, Some(result.clone()));
         }
+    }
+
+    #[test]
+    fn breeder_extracts_second_parent_before_first() {
+        let first = capsule::tests::sample();
+        let mut second: Compound = fastnbt::from_bytes(&first).unwrap();
+        second.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![9, 8, 7, 6])),
+        );
+        let second = fastnbt::to_bytes(&second).unwrap();
+        let mut machine = Machine::empty(Kind::Breeder);
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&first).unwrap(), 1),
+            1
+        );
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&second).unwrap(), 1),
+            1
+        );
+
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&second).unwrap()
+        );
+        assert!(machine.villagers[0].is_some());
+        assert!(machine.villagers[1].is_none());
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&first).unwrap()
+        );
+        assert!(machine.villagers.iter().all(Option::is_none));
     }
 
     #[test]
