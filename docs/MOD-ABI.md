@@ -619,6 +619,8 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `open_trades(mob, player, offers)` | Appended. Require `MobsExtension::Trading`. Open a villager carrier's vanilla trading screen for a player. Non-empty `offers`, vanilla's saved `Offers` compound as NBT, first replace the carrier's offers; the carrier then counts uses and saves them. False when the mob isn't a villager. |
 | | `villager_workstation(mob, block)`, `villager_ensure_offers(mob)`, `villager_advance_career(mob)`, `villager_cycle_offers(mob, player)` | Bytes 440, 448, 456 and 464. Require `MobsExtension::VillagerMerchant`. Resolve the default block state's native POI and held job site (air removes it); preserve experienced villagers and nitwits. Populate initial offers from the native trade registry, append the next career level when XP permits, or reroll the player's exact current merchant screen only at zero XP with no active offer. The native screen computes player reputation and Hero of the Village discounts. Mods own the workstation, restock and cycle configuration. All operations return false on invalid or ineligible entities. |
 | | `villager_saved_update(world, at, saved, workstation, advance, out)` | Byte 472; table size 480 bytes. Requires `MobsExtension::VillagerSavedMerchant`. Prepare a stored vanilla villager using native trade generation at a loaded station position without spawning it; empty workstation preserves the profession. Return updated named-root NBT, preserving unrelated saved fields and earlier offers. The caller commits the returned snapshot with its own station transaction. Native exploration-map offers may allocate map data in the supplied world. |
+| | `start_bed_sleep(mob, bed_head)`, `stop_bed_sleep(mob)`, `mob_sleeping(mob)` | Bytes 560, 568, 576; require `MobsExtension::BedSleep` (584-byte prefix). Start a living, unmounted non-player mob sleeping at the head of a loaded, intact, unoccupied bed within two blocks at night. Native bed occupancy, sleeping pose and position are updated together. Wake explicitly or on damage, daylight, bed loss or removal. State is transient. Query returns 1 asleep, 0 awake, -1 for a non-mob; SDK returns `None` for invalid/older hosts. |
+| | `on_villager_work(reg, callback)` | Byte 584; require `MobsExtension::VillagerWork` (592-byte prefix). Stage one observer per mod, committed only on successful registration. Receive borrowed world and villager after native job-site work and trade processing, outside the brain lock; the boolean is true only when offers actually restocked. |
 | `moddedmc:mob_ai` v1 | `add_goal(reg, definition)` | Stage a goal for a registered mod mob type: a key, a vanilla priority, `goal_control` bits (`MOVE`, `LOOK`, `JUMP`, `TARGET`) and a callback. Every mob of the type gets it as it joins a world, spawned or loaded. The callback is asked each tick with a `goal_phase` (`CAN_START`, `CONTINUE`, `START`, `STOP`, `TICK`), the world and the mob; only the answer to `CAN_START` and `CONTINUE` counts. Goals with `TARGET` run in the target selector. |
 | | `replace_goals(reg, kind)` | Mobs of the type drop their carrier's own goals and targets before getting the mod's. |
 | | `walk_to(mob, target, speed)`, `stop(mob)`, `navigating(mob)` | Path to a position at a multiple of the movement speed, drop the path, or ask whether one is being followed. |
@@ -635,7 +637,9 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
 | | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
 | | `add_vanilla_goal(reg, definition)` | Offset 152. Stage a managed goal on a vanilla mob type, including loaded mobs. It can replace a native goal of equal priority when the native goal can stop. Other managed goals keep their usual priority ordering. |
-| | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; table size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
+| | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; prefix size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
+| | `add_spawn_goal(mob, def)` | Offset 184. Attach a goal to the individual vanilla mob during its scoped spawn callback. Require `MobAi::require_spawn_goal()`. |
+| | `prepare_horse(horse, owner)` | Offset 192; table size 200 on 64-bit hosts. Require `MobAiExtension::MountedMobControl`. Tames and saddles a living adult horse for the UUID behind `owner` (`*const [u8; 16]`, nil for unowned; null fails); refuses a horse owned by someone else. On this extension, navigation, stop, navigation state and look requests on a controlling mob passenger drive its living mob vehicle through native controls. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -1056,12 +1060,25 @@ and the handler receives the item id. Require the table with
   Require `Equipment::require_living_actions()` for the five operations.
 - `on_spawn_equipment(reg, kind, callback)` and
   `roll_spawn_equipment(world, entity, table, out)` (offsets 120 and 128,
-  table size 136 on 64-bit hosts): observe native mob equipment population
+  prefix size 136 on 64-bit hosts): observe native mob equipment population
   after default slots have been filled. The callback borrows the new mob and
   world, and receives a random sample in `[0, 1)`. Saved mobs skip the hook
   when loaded. The loot call uses the actual mob and position as selector
   context and emits the first nonempty saved stack at key zero. Require
   `Equipment::require_spawn_equipment()` at startup.
+- `on_vanilla_spawn(reg, kind, callback)` (offset 136, table size 144):
+  require `Equipment::require_vanilla_spawn()`. Stage a handler for a vanilla
+  mob ID, e.g. `minecraft:zombie`. After fresh publication, default equipment
+  and type goals are present; the handler receives the borrowed world, mob,
+  stable `vanilla_spawn_reason` code and native RNG. Draw as many values as
+  needed with `SpawnRandom::next_u64` or `next_f32`. Only registered types
+  dispatch, and saved entities do not reroll on load. Native goal control's
+  `add` accepts the current vanilla mob during this callback only.
+  `MobAiV1::add_spawn_goal` (offset 184, table size 192) attaches an individual
+  callback goal during the same scope; require `MobAi::require_spawn_goal()`.
+  Individual goals are transient, so persistent behavior must be restored by
+  type goals or other persisted state. The existing equipment and type-goal
+  registration hooks retain their semantics.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

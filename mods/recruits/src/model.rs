@@ -361,6 +361,7 @@ pub struct Recruit {
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
+    pub(crate) had_horse: bool,
 }
 
 impl Recruit {
@@ -437,6 +438,7 @@ impl Recruit {
             route: None,
             formation: None,
             target_order: None,
+            had_horse: false,
         }
     }
 
@@ -914,14 +916,28 @@ impl Recruit {
             bytes.push(version);
             target.encode(&mut bytes);
         }
+        if self.had_horse {
+            bytes.push(bytes[2]);
+            bytes[2] = 14;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=13) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=14) {
             return None;
         }
-        let (raw, target_version, target_order) = if raw[2] == 13 {
+        let had_horse = raw[2] == 14;
+        let (raw, wire_version) = if had_horse {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 6..=13) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let (raw, target_version, target_order) = if wire_version == 13 {
             let end = raw
                 .len()
                 .checked_sub(1 + crate::orders::TargetOrder::SIZE)?;
@@ -935,9 +951,9 @@ impl Recruit {
                 Some(crate::orders::TargetOrder::decode(&trailer[1..])?),
             )
         } else {
-            (raw, raw[2], None)
+            (raw, wire_version, None)
         };
-        let (raw, version, formation) = if raw[2] == 12 {
+        let (raw, version, formation) = if wire_version == 12 {
             let end = raw.len().checked_sub(17)?;
             let (base, trailer) = raw.split_at(end);
             let version = trailer[0];
@@ -959,6 +975,9 @@ impl Recruit {
             (raw, target_version, None)
         };
         let class = Class::deserialize(raw[3])?;
+        if had_horse && !matches!(class, Class::Horseman | Class::Nomad) {
+            return None;
+        }
         let owner = match raw[4] {
             0 => None,
             1 => Some(raw[5..21].try_into().ok()?),
@@ -1155,6 +1174,7 @@ impl Recruit {
             route,
             formation,
             target_order,
+            had_horse,
         })
     }
 }

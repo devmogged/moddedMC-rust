@@ -377,6 +377,38 @@ impl Equipment {
             })
     }
 
+    pub fn require_vanilla_spawn(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_vanilla_spawn))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.vanilla_spawn",
+                version: 1,
+            })
+    }
+
+    /// Observe fresh publication of one vanilla mob type, after its equipment and goals.
+    pub fn on_vanilla_spawn(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: VanillaSpawnHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_vanilla_spawn))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*VANILLA_SPAWN.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the field is size checked and registration and kind are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_vanilla_spawn).read())(reg.reg, s(kind), vanilla_spawned)
+        })
+    }
+
     /// Observe spawn equipment for a vanilla mob type. The roll is in [0, 1).
     /// The SDK uses one handler per mod for all staged types.
     pub fn on_spawn_equipment(
@@ -430,6 +462,42 @@ impl Equipment {
 }
 
 pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
+pub use abi::vanilla_spawn_reason;
+
+/// Draw values from the spawning mob's native RNG, only during its callback.
+pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);
+
+impl SpawnRandom<'_> {
+    pub fn next_u64(&mut self) -> u64 {
+        // SAFETY: the RNG context is live for this borrowed callback.
+        unsafe { (self.0.next_u64)(self.0.ctx) }
+    }
+
+    pub fn next_f32(&mut self) -> f32 {
+        (self.next_u64() >> 40) as f32 * (1.0 / 16_777_216.0)
+    }
+}
+
+pub type VanillaSpawnHandler = fn(World<'_>, Entity<'_>, u32, SpawnRandom<'_>);
+static VANILLA_SPAWN: OnceLock<VanillaSpawnHandler> = OnceLock::new();
+
+unsafe extern "C" fn vanilla_spawned(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u32,
+    mut random: abi::SpawnRandom,
+) {
+    guard("vanilla mob spawn", (), || {
+        if let (Some(handler), Some(world), Some(mob)) = (
+            VANILLA_SPAWN.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            handler(world, mob, reason, SpawnRandom(&mut random));
+        }
+    });
+}
+
 static SPAWN_EQUIPMENT: OnceLock<SpawnEquipmentHandler> = OnceLock::new();
 
 unsafe extern "C" fn spawned(world: abi::WorldRef, mob: abi::EntityRef, roll: f32) {

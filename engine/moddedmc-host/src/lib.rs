@@ -185,6 +185,7 @@ pub struct Staging<'a> {
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
+    villager_work: Option<abi::VillagerWorkFn>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
@@ -644,6 +645,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         content_items,
         content_hooks,
         mobs,
+        villager_work,
         ai,
         target_veto,
         saved_keys,
@@ -690,6 +692,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
+            villager_work: None,
             mob_ai: std::collections::BTreeMap::new(),
             target_veto: None,
             saved_keys: Vec::new(),
@@ -735,6 +738,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.content_items,
             staging.content_hooks,
             staging.mobs,
+            staging.villager_work,
             staging.mob_ai,
             staging.target_veto,
             staging.saved_keys,
@@ -806,6 +810,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
+    mobs::register_villager_work(villager_work);
     mob_ai::register(ai);
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
