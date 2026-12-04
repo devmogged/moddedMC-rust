@@ -153,7 +153,9 @@ as custom geometry. The result lists mesh entities by UUID, with ordered layers
 containing texture, quads, full_bright, packed_light and UV offsets. When
 `uv_ticks` is supplied, the result contains `before`, `after` and
 `observed_change`, requiring different client ticks and matching entity/layer
-identities. For count zero a matching carrier still present is a failure, even
+identities. Run UV assertions in a bounded `live`/`freeze` window so the
+server's tick-freeze packet does not pause the display's animation clock.
+For count zero a matching carrier still present is a failure, even
 if off-screen or missing its custom mesh. An incompatible companion is BLOCKED.
 
 To exercise the probe independently of a port, build
