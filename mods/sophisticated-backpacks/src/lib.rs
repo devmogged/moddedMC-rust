@@ -76,7 +76,9 @@ fn placed_page_supported(page: u8) -> bool {
 // Native ticking tabs mutate their live projection. Two endpoints must not
 // tick the same archive through independent native menus.
 fn linked_live_page(page: u8) -> bool {
-    tank::index(page).is_some() || battery::index(page).is_some()
+    tank::index(page).is_some()
+        || battery::index(page).is_some()
+        || processing::cooking_page_kind(page).is_some()
 }
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
@@ -1708,7 +1710,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if processing::cooking_page_kind(ctx.page).is_some() {
-        ctx.link.is_none() && slot < 2 && processing::safe_stack(stack)
+        slot < 2 && processing::safe_stack(stack)
     } else if tank::index(ctx.page).is_some() {
         tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
@@ -1827,10 +1829,7 @@ fn changed(mut event: ManagedChange<'_>) {
         .map(|&i| before[i].map(<[u8]>::to_vec))
         .collect();
     if let Some(kind) = processing::cooking_page_kind(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
-            return;
-        }
-        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+        let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };
         let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
@@ -2810,11 +2809,7 @@ fn open(
     if (anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some() {
         return false;
     }
-    if smelting_page
-        && (parent.is_some()
-            || link.is_some()
-            || processing::Smelting::on_page(bag, page).is_none())
-    {
+    if smelting_page && (parent.is_some() || processing::Smelting::on_page(bag, page).is_none()) {
         return false;
     }
     if selector && (parent.is_some() || !bag.has_inception()) {
@@ -3369,8 +3364,7 @@ fn open(
                         processing::SMITH_OPEN + slot as u64,
                         "minecraft:smithing_table",
                     );
-                } else if link.is_none()
-                    && parent.is_none()
+                } else if parent.is_none()
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -4331,7 +4325,6 @@ fn action(event: Action<'_>) {
             return;
         }
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && u8::try_from(event.tag)
             .ok()
             .and_then(processing::cooking_page_kind)
@@ -4566,14 +4559,13 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     };
     if !active(ctx)
         || !store.valid_context(ctx)
-        || ctx.link.is_some()
         || ctx.placed.is_some_and(|cell| {
             !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
         })
     {
         return;
     }
-    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+    let Some(bag) = store.recipe_bag_mut(ctx) else {
         return;
     };
     let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
@@ -4955,10 +4947,26 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
     let Some(mut store) = Store::decode(&before) else {
         return 0;
     };
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some() {
         return 0;
     }
-    let Some(bag) = store.bags.get_mut(&id) else {
+    let linked = store.group_view(id, tier);
+    if linked.is_some() {
+        let Ok(views) = ACTIVE.lock() else { return 0 };
+        // Closed linked archives are already processed by tick_closed_containers.
+        // An open cooking tab is exclusive and must update its native projection.
+        if !views.get(&id).is_some_and(|view| {
+            let ctx = view.context;
+            ctx.owner == owner
+                && ctx.link == linked
+                && store.valid_context(ctx)
+                && processing::cooking_page_kind(ctx.page).is_some()
+        }) {
+            return 0;
+        }
+    }
+    let canonical = store.canonical(id);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
         return 0;
     };
     if bag.infinity() != 0 {

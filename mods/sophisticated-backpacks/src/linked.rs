@@ -421,7 +421,7 @@ mod tests {
     }
 
     #[test]
-    fn linked_tank_and_battery_tabs_resolve_the_primary_archive() {
+    fn linked_live_tabs_resolve_the_primary_archive() {
         let mut store = Store::default();
         let primary = store.reserve(2).unwrap();
         let secondary = store.reserve(0).unwrap();
@@ -454,8 +454,20 @@ mod tests {
         assert!(linked_live_page(ctx.page));
         let battery = marker(battery::ID);
         store.recipe_bag_mut(ctx).unwrap().upgrades[1] = battery.clone();
+        ctx.page = processing::cooking_tab(crafting::CookingKind::Smelting).0;
+        ctx.slots = 3;
+        assert!(linked_live_page(ctx.page));
+        assert!(accepts_item(ctx, 0, &marker("minecraft:iron_ore").unwrap()));
+        assert!(!accepts_item(
+            ctx,
+            2,
+            &marker("minecraft:iron_ingot").unwrap()
+        ));
+        let smelting = marker("sophisticatedbackpacks:smelting_upgrade");
+        store.recipe_bag_mut(ctx).unwrap().upgrades[2] = smelting.clone();
         assert_eq!(store.bags[&primary].upgrades[0], upgrade);
         assert_eq!(store.bags[&primary].upgrades[1], battery);
+        assert_eq!(store.bags[&primary].upgrades[2], smelting);
         assert!(store.bags[&secondary].upgrades.iter().all(Option::is_none));
         store.unlink_secondary(view, secondary).unwrap();
         assert!(store.recipe_bag_mut(ctx).is_none());
