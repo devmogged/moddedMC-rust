@@ -384,6 +384,12 @@ Do not report any tests run until their actual output is inspected.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
   at every distance; only the path retry delay increases for distant targets
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
+  Melee goal starts require squared distance at most 1024 for ordinary
+  recruits and 25 for bowmen, crossbowmen and nomads
+  (`RecruitMeleeAttackGoal.java:35–44`; `AbstractRecruitEntity.java:1097–1099`;
+  `BowmanEntity.java:93–95`; `CrossBowmanEntity.java:173–175`).
+  The port's separate target acquisition and retention limits still apply;
+  the start range is not reapplied to an ongoing melee goal.
   Melee swings set their next attack deadline using the weapon's default
   vanilla attack speed and the source formula round(20 / speed) + 7
   (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes

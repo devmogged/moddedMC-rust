@@ -67,6 +67,8 @@ Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Melee swings use the
 equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+Melee combat starts within 32 blocks for ordinary soldiers and within five
+blocks for bowmen, crossbowmen and nomads; existing target retention is separate.
 Ordinary piglins are recognized as monsters even in Neutral aggression,
 matching the source's `Enemy` classification (`AbstractRecruitEntity.java:1935–1950`).
 The upstream target blacklist
