@@ -8,11 +8,10 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::ENTITY_NO_PHYSICS,
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
-    entities::{
-        self, ENTITY_ALIVE, ENTITY_NO_PHYSICS, ENTITY_PLAYER, Entities, EntitiesExtension, Entity,
-    },
+    entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileContact, ProjectileStep},
@@ -93,7 +92,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         WorldExtension::Dimension,
         WorldExtension::FluidId,
-        WorldExtension::Raycast,
         WorldExtension::DescribeState,
         WorldExtension::Destroy,
     ] {
@@ -123,6 +121,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     effects.require_mob_explosion()?;
     effects.require_pvp()?;
     effects.require_projectile_owner()?;
+    effects.require_game_events()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -502,15 +501,21 @@ fn step(
     else {
         return false;
     };
-    let (mut hit, mut target) = match contact {
-        ProjectileContact::Miss(position) => (ProjectileStep::Miss(position), None),
-        ProjectileContact::Block { position, .. } => (ProjectileStep::Block(position), None),
+    let (mut hit, mut target, block) = match contact {
+        ProjectileContact::Miss(position) => (ProjectileStep::Miss(position), None, None),
+        ProjectileContact::Block { position, block } => {
+            (ProjectileStep::Block(position), None, block)
+        }
         ProjectileContact::Entity {
             position,
             target,
             multiplier,
             ..
-        } => (ProjectileStep::Entity(position), Some((target, multiplier))),
+        } => (
+            ProjectileStep::Entity(position),
+            Some((target, multiplier)),
+            None,
+        ),
     };
     let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
         |(id, position, bounds)| {
@@ -532,10 +537,24 @@ fn step(
         ProjectileStep::Block(position) => {
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
-            impact_block(host, world, b, segment, position);
+            if let Some(block) = block {
+                let _ = host.effects.emit_game_event(
+                    world,
+                    "minecraft:projectile_land",
+                    position,
+                    Some(carrier.id()),
+                );
+                impact_block(host, world, b, segment, block);
+            }
             false
         }
-        ProjectileStep::Entity(_) => {
+        ProjectileStep::Entity(position) => {
+            let _ = host.effects.emit_game_event(
+                world,
+                "minecraft:projectile_land",
+                position,
+                Some(carrier.id()),
+            );
             if let Some((target_id, multiplier)) = target {
                 with_damage_owner(host, world, b.owner, carrier, |owner, has_owner| {
                     host.entities.with_entity(world, target_id, |target| {
@@ -874,18 +893,9 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     }
 }
 
-fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, hit: [f64; 3]) {
-    // The controlled step reports a hit point, not a block coordinate. Clip
-    // again only on a confirmed block hit, stopping at the same surface
-    // (with a small tolerance for a hit exactly on a voxel boundary).
+fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, pos: Pos) {
+    // Use the exact cell from the native sweep, never re-raycast the boundary.
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some(direction) = movement.normalized() else {
-        return;
-    };
-    let end = Vec3(hit).plus(direction.scale(1e-6));
-    let Some((Some(pos), _)) = world.raycast(segment.from.0, end.0, Some(bullet.id)) else {
-        return;
-    };
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
     if !world.read(&[pos], &mut state) {
         return;
