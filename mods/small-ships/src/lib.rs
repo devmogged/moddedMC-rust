@@ -281,6 +281,11 @@ fn water(world: World<'_>, p: [f64; 3]) -> bool {
     )
 }
 
+// Ship.java:444-445,2293-2299: cruising in either direction plays a swim cue.
+fn cruising_swim(speed: f64, in_water: bool) -> bool {
+    speed.abs() > f64::from(0.085_f32) && in_water
+}
+
 // The host's normal Item.use hit ignores fluids. Trace the current view
 // ourselves and stop at the first water cell, or the first solid obstacle.
 fn aimed_water(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
@@ -890,6 +895,19 @@ fn actor_event(event: Event<'_>) -> bool {
                 damage::publish_regions(api, actor.entity, &ship);
             }
             if ship.wreck.afloat() {
+                if let Some(view) = actor.entity.view() {
+                    let [x, y, z] = view.position;
+                    if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {
+                        api.effects.play_sound(
+                            event.world,
+                            view.position,
+                            "minecraft:entity.generic.swim",
+                            SOUND_NEUTRAL,
+                            0.05,
+                            rand::random_range(0.8..1.2),
+                        );
+                    }
+                }
                 discharge(api, event.world, actor.entity, &ship);
             }
         }
@@ -1630,6 +1648,18 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn cruising_swim_requires_water_and_speed_in_either_direction() {
+        let threshold = f64::from(0.085_f32);
+        for direction in [-1., 1.] {
+            assert!(!cruising_swim(direction * (threshold - 0.001), true));
+            assert!(!cruising_swim(direction * threshold, true));
+            assert!(cruising_swim(direction * (threshold + 0.001), true));
+            assert!(!cruising_swim(direction * (threshold + 0.001), false));
+        }
+        assert!(!cruising_swim(0., true));
+    }
 
     #[test]
     fn wakes_follow_hull_geometry_and_cruising_in_water() {
