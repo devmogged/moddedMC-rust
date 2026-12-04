@@ -209,17 +209,9 @@ fn aim(
 }
 
 pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &Recruit) {
-    let (Some(mobs), Some(entities), Some(dimension), Some(owner), Some(view)) = (
-        MOBS.get(),
-        ENTITIES.get(),
-        world.dimension_id(),
-        state.owner,
-        shooter.view(),
-    ) else {
+    let Some(entities) = ENTITIES.get() else {
         return;
     };
-    let mut from = view.position;
-    from[1] += shooter.eye_height().unwrap_or(1.62) - 0.1;
     let Some((to, feet)) = entities
         .with_entity(world, target, |enemy| {
             let mut to = enemy.view()?.position;
@@ -231,13 +223,73 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     else {
         return;
     };
-    let origin = view.position;
     // CrossbowWeapon receives the target eye coordinates; Bowman measures feet.
     let reference = if state.class == Class::Crossbowman {
         to
     } else {
         feet
     };
+    fire_at(world, shooter, state, to, reference, false);
+}
+
+pub(crate) fn strategic_fire(
+    world: World<'_>,
+    shooter: Entity<'_>,
+    pos: [i32; 3],
+    state: &Recruit,
+) {
+    let to = pos.map(f64::from);
+    fire_at(world, shooter, state, to, to, true);
+}
+
+// RecruitStrategicFire.java:69–123 and BowmanEntity.java:228–235.
+fn strategic_aim(origin: [f64; 3], to: [f64; 3], morale: f32, seed: &mut u64) -> Option<[f64; 3]> {
+    let mut delta = std::array::from_fn::<_, 3, _>(|i| to[i] - origin[i]);
+    let horizontal = delta[0].hypot(delta[2]);
+    let squared = horizontal * horizontal;
+    let (angle, force) = [
+        (0., 500., -7., -0.75),
+        (500., 1000., -5., -0.65),
+        (1000., 2000., -2.5, -0.35),
+        (2000., 3000., -2.5, -0.1),
+        (3000., 4000., -2.5, 0.),
+        (4000., 5000., -2.5, 0.4),
+        (5000., 6000., 0., 0.4),
+        (6000., 7000., 0.1, 0.5),
+        (7000., 8000., 0.2, 0.6),
+        (8000., 9000., 0.3, 0.7),
+        (9000., f64::INFINITY, 0.4, 0.8),
+    ]
+    .into_iter()
+    .find(|(min, max, _, _)| squared > *min && squared < *max)
+    .map_or((0., 0.), |(_, _, angle, force)| (angle, force));
+    delta[1] += horizontal + angle;
+    let len = delta.iter().map(|n| n * n).sum::<f64>().sqrt();
+    let spread = 0.0172275 * (3. + accuracy(morale));
+    (len.is_finite() && len > 0.)
+        .then(|| delta.map(|x| (x / len + spread * (sample(seed) - sample(seed))) * (1.95 + force)))
+}
+
+fn fire_at(
+    world: World<'_>,
+    shooter: Entity<'_>,
+    state: &Recruit,
+    to: [f64; 3],
+    reference: [f64; 3],
+    strategic: bool,
+) {
+    let (Some(mobs), Some(entities), Some(dimension), Some(owner), Some(view)) = (
+        MOBS.get(),
+        ENTITIES.get(),
+        world.dimension_id(),
+        state.owner,
+        shooter.view(),
+    ) else {
+        return;
+    };
+    let origin = view.position;
+    let mut from = origin;
+    from[1] += shooter.eye_height().unwrap_or(1.62) - 0.1;
     let distance = origin
         .iter()
         .zip(reference)
@@ -259,15 +311,20 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
         return;
     };
     let base_damage = base_damage(state.class, difficulty, ammunition_power(state), &mut seed);
-    let Some(velocity) = aim(
-        state.class,
-        from,
-        to,
-        distance,
-        reference[1] - origin[1],
-        state.morale_value(),
-        &mut seed,
-    ) else {
+    let velocity = if strategic {
+        strategic_aim(origin, to, state.morale_value(), &mut seed)
+    } else {
+        aim(
+            state.class,
+            from,
+            to,
+            distance,
+            reference[1] - origin[1],
+            state.morale_value(),
+            &mut seed,
+        )
+    };
+    let Some(velocity) = velocity else {
         return;
     };
     let Some(id) =
@@ -488,6 +545,14 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strategic_fire_uses_high_arc_and_rejects_zero_displacement() {
+        let mut seed = 42;
+        let velocity = strategic_aim([0.; 3], [50., 0., 0.], 100., &mut seed).unwrap();
+        assert!(velocity[0] > 1. && velocity[1] > 1.);
+        assert!(strategic_aim([0.; 3], [0.; 3], 100., &mut seed).is_none());
+    }
 
     #[test]
     fn level_up_sound_requires_an_actual_level_advance() {

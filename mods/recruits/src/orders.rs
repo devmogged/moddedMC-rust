@@ -3,12 +3,12 @@ use moddedmc_api::{
     Command,
     commands::{Argument, Commands, Node},
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING},
 };
 
 use crate::{
     ENTITIES, MOB_AI, MOBS, ai,
-    model::{Order, Recruit},
+    model::{Class, Order, Recruit, item_id},
 };
 
 const FIRST: u64 = 1240;
@@ -17,6 +17,7 @@ const FIRST: u64 = 1240;
 pub(crate) enum TargetOrder {
     Protect([u8; 16]),
     Mount([u8; 16], u8),
+    Fire([i32; 3]),
 }
 
 impl TargetOrder {
@@ -25,7 +26,7 @@ impl TargetOrder {
     pub(crate) fn order(self) -> Order {
         match self {
             Self::Protect(_) => Order::Protect,
-            Self::Mount(..) => Order::Hold,
+            Self::Mount(..) | Self::Fire(_) => Order::Hold,
         }
     }
 
@@ -33,6 +34,13 @@ impl TargetOrder {
         let (kind, target, seconds) = match self {
             Self::Protect(target) => (0, target, 0),
             Self::Mount(target, seconds) => (1, target, seconds),
+            Self::Fire(pos) => {
+                let mut target = [0; 16];
+                for (bytes, coordinate) in target.chunks_mut(4).zip(pos) {
+                    bytes.copy_from_slice(&coordinate.to_le_bytes());
+                }
+                (2, target, 0)
+            }
         };
         out.push(kind);
         out.extend_from_slice(&target);
@@ -43,10 +51,24 @@ impl TargetOrder {
         let [kind, target @ .., seconds] = raw else {
             return None;
         };
-        let target = target.try_into().ok()?;
+        let target: [u8; 16] = target.try_into().ok()?;
         match (*kind, *seconds) {
             (0, 0) => Some(Self::Protect(target)),
             (1, 1..=10) => Some(Self::Mount(target, *seconds)),
+            (2, 0) => {
+                let (coordinates, rest) = target.as_chunks::<4>();
+                if !rest.is_empty() || coordinates[3] != [0; 4] {
+                    return None;
+                }
+                let pos = [
+                    i32::from_le_bytes(coordinates[0]),
+                    i32::from_le_bytes(coordinates[1]),
+                    i32::from_le_bytes(coordinates[2]),
+                ];
+                pos.iter()
+                    .all(|n| n.unsigned_abs() < 30_000_000)
+                    .then_some(Self::Fire(pos))
+            }
             _ => None,
         }
     }
@@ -59,6 +81,10 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
         (None, "mount", &["recruit", "target"][..]),
         (None, "dismount", &[][..]),
         (Some(group_parent), "dismount", &[][..]),
+        (None, "strategic-fire", &[][..]),
+        (Some(group_parent), "strategic-fire", &[][..]),
+        (None, "strategic-fire-off", &[][..]),
+        (Some(group_parent), "strategic-fire-off", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -86,7 +112,15 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 5).contains(&tag)
+    (FIRST..FIRST + 9).contains(&tag)
+}
+
+pub(crate) fn can_fire(state: &Recruit) -> bool {
+    matches!(state.class, Class::Bowman | Class::Nomad)
+        && state.equipment[0]
+            .as_deref()
+            .and_then(item_id)
+            .is_some_and(|id| id == "minecraft:bow")
 }
 
 fn eligible_mount(kind: &str) -> bool {
@@ -162,7 +196,10 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     if index <= 2
         && !commands.select(&command, "target", Argument::Entity, |_, entity, _| {
             if entity.flags() & ENTITY_ALIVE != 0
-                && (index == 2 || entity.flags() & ENTITY_LIVING != 0)
+                && (index == 2
+                    || entity
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_LIVING != 0))
             {
                 target = mobs.uuid(entity);
             }
@@ -170,7 +207,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     {
         return 0;
     }
-    let group_name = if matches!(index, 1 | 4) {
+    let group_name = if matches!(index, 1 | 4 | 6 | 8) {
         let Some(name) = commands.string(&command, "color") else {
             return 0;
         };
@@ -181,7 +218,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     let updated = player
         .with_entity_context(|world, sender| {
             let owner = mobs.uuid(sender)?;
-            let at = sender.view()?.position;
+            let view = sender.view()?;
+            let at = view.position;
             let group = match group_name.as_deref() {
                 Some(name) => Some(crate::groups::resolve(world, owner, name)?),
                 None => None,
@@ -202,6 +240,22 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     return None;
                 }
             }
+            let fire_pos = if matches!(index, 5 | 6) {
+                let eye = [at[0], at[1] + sender.eye_height()?, at[2]];
+                let yaw = f64::from(view.yaw).to_radians();
+                let pitch = f64::from(view.pitch).to_radians();
+                let end = [
+                    eye[0] - yaw.sin() * pitch.cos() * 200.,
+                    eye[1] - pitch.sin() * 200.,
+                    eye[2] + yaw.cos() * pitch.cos() * 200.,
+                ];
+                let (Some(block), _) = world.raycast(eye, end, Some(sender.id()))? else {
+                    return None;
+                };
+                Some([block.x, block.y, block.z])
+            } else {
+                None
+            };
             let mut updated = 0;
             for id in nearby {
                 updated += usize::from(
@@ -220,7 +274,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             {
                                 return false;
                             }
-                            if index >= 3 {
+                            if matches!(index, 3 | 4) {
                                 if matches!(state.target_order, Some(TargetOrder::Mount(..))) {
                                     state.target_order = None;
                                     if !mobs.set_state(mob, &state.encode()) {
@@ -231,6 +285,26 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                     return true;
                                 }
                                 return mob.stop_riding();
+                            }
+                            if index >= 5 {
+                                if let Some(pos) = fire_pos {
+                                    if !can_fire(&state) {
+                                        return false;
+                                    }
+                                    let Some(view) = mob.view() else {
+                                        return false;
+                                    };
+                                    apply(&mut state, TargetOrder::Fire(pos), view.position);
+                                } else if matches!(state.target_order, Some(TargetOrder::Fire(_))) {
+                                    state.target_order = None;
+                                } else {
+                                    return false;
+                                }
+                                if !mobs.set_state(mob, &state.encode()) {
+                                    return false;
+                                }
+                                ai_api.stop(mob);
+                                return true;
                             }
                             let (Some(target), Some(view)) = (target, mob.view()) else {
                                 return false;
@@ -291,6 +365,7 @@ mod tests {
         for directive in [
             TargetOrder::Protect([2; 16]),
             TargetOrder::Mount([3; 16], 10),
+            TargetOrder::Fire([-12, 64, 88]),
         ] {
             apply(&mut recruit, directive, [0.; 3]);
             assert_eq!(

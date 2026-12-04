@@ -558,7 +558,14 @@ Do not report any tests run until their actual output is inspected.
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
   or stopping the goal cancels transient charge. Native charged item state,
-  loading animation/sound and strategic fire remain unsupported.
+  loading animation/sound remain unsupported. Strategic fire uses the stock
+  `strategic-fire` and `strategic-fire-off` commands, the source's distance
+  bands and high-arc launch calculation, a 20-tick draw and distance-dependent
+  cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
+  The persistent block target is cancelled by new movement orders. The
+  fallback holds position while firing and shares controlled projectile
+  lifetime, damage authorization, ammunition and weapon wear with normal
+  ranged combat; it does not reproduce the custom client aim animation.
 
 - Shield policy follows `UseShield.java:26-96`: forced blocking ignores
   following, move orders and cooldown, but still requires a shield and no

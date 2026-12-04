@@ -237,6 +237,13 @@ up to ten seconds. `/recruits dismount` (also available per group) cancels
 pending mount orders and dismounts selected riders. Normal movement orders
 replace these entity-targeted orders.
 
+`/recruits strategic-fire` orders nearby owned bowmen and nomads holding
+bows to hold and fire high-arcing volleys at the block you are looking at
+(within 200 blocks). The group variant selects only that group.
+`strategic-fire-off` or a new movement order cancels the volley.
+Normal combat takes priority; ammunition and bow durability are consumed
+through the existing ranged combat implementation.
+
 ## Factions, diplomacy and treaties
 
 Use the stock server command `/recruits-faction` in place of the Java mod's

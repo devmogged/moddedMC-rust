@@ -30,6 +30,7 @@ const WANDER: u64 = 4;
 const MOVE_TO: u64 = 5;
 const PATROL: u64 = 6;
 const MOUNT: u64 = 7;
+const STRATEGIC_FIRE: u64 = 8;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -220,6 +221,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (MOUNT, 3, goal_control::MOVE),
+        (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
@@ -1248,6 +1250,56 @@ fn clear_ranged_charge(id: i32) {
     }
 }
 
+fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        clear_ranged_charge(mob.id());
+        return false;
+    }
+    let Some(crate::orders::TargetOrder::Fire(target)) = state.target_order else {
+        return false;
+    };
+    let eligible = ai.target(mob).is_none()
+        && crate::orders::can_fire(state)
+        && crate::ammo::available(state, crate::config::require_arrows());
+    if !eligible {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            if phase == goal_phase::START {
+                clear_ranged_charge(mob.id());
+            }
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            let to = target.map(f64::from);
+            let distance = (to[0] - view.position[0]).hypot(to[2] - view.position[2]);
+            ai.look_at(mob, [to[0], to[1] + 16., to[2]]);
+            let ready = BOW_DRAW
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .tick(
+                    i32::MIN,
+                    tick_count(),
+                    crate::ranged::bow_interval(distance) - 20,
+                    true,
+                );
+            if ready {
+                crate::ranged::strategic_fire(world, mob, target, state);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 // RecruitMeleeAttackGoal.java:44,74 excludes active move orders.
 fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
     ranged_attack || state.move_target.is_none()
@@ -1882,6 +1934,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         FIGHT => fight(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
+        STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, mob, &state),
