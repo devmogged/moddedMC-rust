@@ -85,6 +85,8 @@ specific colored banner group, use `/recruits group red follow` (or any
 other vanilla banner color plus an order). Commands deliberately do not
 alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
+Use `/recruits group red ungroup` to remove nearby owned recruits from that
+banner group without dismissing them or changing their orders.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 

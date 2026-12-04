@@ -38,6 +38,10 @@ The source module contains:
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
+  `/recruits group <color> ungroup` clears the selected nearby owned units'
+  group UUID and banner color without changing ownership or orders
+  (MessageApplyNoGroup.java:41–48). The port retains its loaded 96-block
+  command scope and per-unit ownership checks.
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
