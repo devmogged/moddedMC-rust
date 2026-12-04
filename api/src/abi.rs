@@ -1813,6 +1813,56 @@ pub struct FluidWorldV1Geometry {
     pub clip: unsafe extern "C" fn(WorldRef, Pos, Vec3, Vec3, *mut Vec3) -> bool,
 }
 
+/// Parameters of a registered liquid. Viscosity and density are mod metadata;
+/// the explicit tick delay, level decrease and slope distance control spreading.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeFluidProperties {
+    pub viscosity: u32,
+    pub density: i32,
+    pub blast_resistance: f32,
+    pub tint_rgb: u32,
+    pub tick_delay: u8,
+    pub level_decrease: u8,
+    pub slope_find_distance: u8,
+    pub source_conversion: bool,
+}
+
+impl Default for NativeFluidProperties {
+    fn default() -> Self {
+        Self {
+            viscosity: 1000,
+            density: 1000,
+            blast_resistance: 100.0,
+            tint_rgb: 0xffffff,
+            tick_delay: 5,
+            level_decrease: 1,
+            slope_find_distance: 4,
+            source_conversion: false,
+        }
+    }
+}
+
+#[repr(C)]
+pub struct NativeFluidDefinition {
+    pub source: Str,
+    pub flowing: Str,
+    pub block: Str,
+    pub bucket: Str,
+    pub still_texture: Str,
+    pub flow_texture: Str,
+    pub properties: NativeFluidProperties,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Native {
+    pub base: FluidWorldV1Geometry,
+    /// Stage a liquid block and a source/flowing pair for an already staged bucket.
+    pub register: unsafe extern "C" fn(Reg, *const NativeFluidDefinition) -> i32,
+    /// Lookup a native pair by either fluid id. Sink keys are block, still and flow textures.
+    pub definition: unsafe extern "C" fn(Str, *mut NativeFluidProperties, Sink) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -1826,6 +1876,10 @@ fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, heights), 88);
     assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, clip), 96);
     assert_eq!(size_of::<FluidWorldV1Geometry>(), 104);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, base), 0);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, register), 104);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, definition), 112);
+    assert_eq!(size_of::<FluidWorldV1Native>(), 120);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";

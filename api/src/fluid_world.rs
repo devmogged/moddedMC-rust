@@ -1,8 +1,78 @@
-//! Read fluid state and schedule fluid ticks in loaded vanilla chunks.
+//! Register native fluids and inspect fluid state and ticks in loaded chunks.
 
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
-pub use abi::FluidHeights;
+pub use abi::{FluidHeights, NativeFluidProperties};
+
+#[derive(Clone, Copy)]
+pub struct NativeFluids(&'static abi::FluidWorldV1Native);
+
+pub struct NativeFluidDefinition<'a> {
+    pub source: &'a str,
+    pub flowing: &'a str,
+    pub block: &'a str,
+    pub bucket: &'a str,
+    pub still_texture: &'a str,
+    pub flow_texture: &'a str,
+    pub properties: NativeFluidProperties,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeFluidInfo {
+    pub block: String,
+    pub still_texture: String,
+    pub flow_texture: String,
+    pub properties: NativeFluidProperties,
+}
+
+pub fn require_native() -> Result<NativeFluids, InterfaceUnavailable> {
+    // SAFETY: this is the appended native registration table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Native>(abi::FLUID_WORLD, 1) }.map(NativeFluids)
+}
+
+impl NativeFluids {
+    /// Stage a liquid with persistent block levels and a filled bucket staged by this mod.
+    pub fn register(
+        self,
+        reg: &mut crate::Registry<'_>,
+        definition: NativeFluidDefinition<'_>,
+    ) -> Result<(), crate::RegistrationError> {
+        let definition = abi::NativeFluidDefinition {
+            source: definition.source.into(),
+            flowing: definition.flowing.into(),
+            block: definition.block.into(),
+            bucket: definition.bucket.into(),
+            still_texture: definition.still_texture.into(),
+            flow_texture: definition.flow_texture.into(),
+            properties: definition.properties,
+        };
+        // SAFETY: the registration and all parts of the definition are borrowed synchronously.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, &raw const definition)
+        })
+    }
+
+    /// Look up the liquid's block, textures and properties from either canonical fluid id.
+    pub fn definition(self, fluid: &str) -> Option<NativeFluidInfo> {
+        let mut properties = NativeFluidProperties::default();
+        let mut values = [String::new(), String::new(), String::new()];
+        let sink = abi::Sink {
+            ctx: (&raw mut values).cast(),
+            put: collect_identity,
+        };
+        // SAFETY: both outputs and the fluid name are borrowed for this call.
+        if !unsafe { (self.0.definition)(fluid.into(), &raw mut properties, sink) } {
+            return None;
+        }
+        let [block, still_texture, flow_texture] = values;
+        Some(NativeFluidInfo {
+            block,
+            still_texture,
+            flow_texture,
+            properties,
+        })
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct FluidGeometry(&'static abi::FluidWorldV1Geometry);
