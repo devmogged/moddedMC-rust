@@ -284,7 +284,13 @@ mod tests {
         let pool = &table["pools"][0];
         assert_eq!(table["type"], "minecraft:block");
         assert_eq!(pool["rolls"], 1);
-        assert_eq!(pool["entries"][0]["name"], "saintsdragons:draconic_crucible");
-        assert_eq!(pool["conditions"][0]["condition"], "minecraft:survives_explosion");
+        assert_eq!(
+            pool["entries"][0]["name"],
+            "saintsdragons:draconic_crucible"
+        );
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
     }
 }
