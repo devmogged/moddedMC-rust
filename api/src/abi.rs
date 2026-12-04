@@ -5253,6 +5253,14 @@ pub struct MobAiV1 {
     pub add_navigation_goal: unsafe extern "C" fn(Reg, Str, u32, u8, f64) -> i32,
     /// Stage a native random swimming goal with its vanilla tick interval.
     pub add_random_swimming: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
+    /// Stage a goal on a native vanilla mob. It can supersede native goals of the same priority.
+    pub add_vanilla_goal: unsafe extern "C" fn(Reg, *const GoalDefinition) -> i32,
+    /// Strafe with the native movement controller.
+    pub strafe: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
+    /// Set the native mob's aggressive flag.
+    pub set_aggressive: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Ask the native mob's sensing cache whether the loaded target is visible.
+    pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5301,7 +5309,11 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
         assert_eq!(offset_of!(MobAiV1, add_navigation_goal), 136);
         assert_eq!(offset_of!(MobAiV1, add_random_swimming), 144);
-        assert_eq!(size_of::<MobAiV1>(), 152);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_goal), 152);
+        assert_eq!(offset_of!(MobAiV1, strafe), 160);
+        assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
+        assert_eq!(offset_of!(MobAiV1, can_see), 176);
+        assert_eq!(size_of::<MobAiV1>(), 184);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -6441,7 +6453,27 @@ pub struct EquipmentV1 {
     /// The same hand as canonical Java named-root stack NBT.
     pub living_held_stack:
         unsafe extern "C" fn(entity: EntityRef, main_hand: bool, out: Sink) -> bool,
+    /// Write a non-player equipment slot from saved stack NBT, or clear it with empty bytes.
+    /// `suppress_drop` sets the slot's native drop chance to zero for mod-owned inventory.
+    pub set_living_equipment:
+        unsafe extern "C" fn(entity: EntityRef, slot: i32, stack: Str, suppress_drop: bool) -> bool,
+    /// Start using a non-player's held item. Zero selects the native use duration.
+    pub start_living_use:
+        unsafe extern "C" fn(entity: EntityRef, main_hand: bool, ticks: i32) -> bool,
+    /// Stop a non-player's active use without releasing or consuming the item.
+    pub stop_living_use: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Animate a non-player's main hand (true) or offhand (false).
+    pub swing_living_arm: unsafe extern "C" fn(entity: EntityRef, main_hand: bool) -> bool,
+    /// -1 for invalid/nonliving, 0 for idle, 1 for main hand, 2 for offhand, plus 4 if blocking.
+    pub living_use_state: unsafe extern "C" fn(entity: EntityRef) -> i32,
+    /// Observe default equipment population for new mobs of a vanilla type.
+    pub on_spawn_equipment: unsafe extern "C" fn(Reg, Str, SpawnEquipmentFn) -> i32,
+    /// Roll the selected loot table with the mob and its position as selector context.
+    /// Return the first nonempty saved stack at sink key 0.
+    pub roll_spawn_equipment: unsafe extern "C" fn(WorldRef, EntityRef, Str, Sink) -> bool,
 }
+
+pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -6459,7 +6491,14 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
         assert_eq!(offset_of!(EquipmentV1, living_held_item), 64);
         assert_eq!(offset_of!(EquipmentV1, living_held_stack), 72);
-        assert_eq!(size_of::<EquipmentV1>(), 80);
+        assert_eq!(offset_of!(EquipmentV1, set_living_equipment), 80);
+        assert_eq!(offset_of!(EquipmentV1, start_living_use), 88);
+        assert_eq!(offset_of!(EquipmentV1, stop_living_use), 96);
+        assert_eq!(offset_of!(EquipmentV1, swing_living_arm), 104);
+        assert_eq!(offset_of!(EquipmentV1, living_use_state), 112);
+        assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
+        assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
+        assert_eq!(size_of::<EquipmentV1>(), 136);
     }
 }
 

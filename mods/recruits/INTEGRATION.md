@@ -128,9 +128,22 @@ cost is 64 and its initial equipment follows the shieldman table.
   The parallel `formation-tight <layout>` command (including group selection)
   halves the layout's spacing before block alignment and surface resolution
   (CommandEvents.java:207–234; FormationUtils.java:41–55,129–132,204–209,
-  274–285,337–355,425–431,504–509). Saved formation centers, persistent
-  formation membership, mounted spacing and integration with other
-  movement/facing orders remain gaps.
+  274–285,337–355,425–431,504–509). The `formation-follow` and
+  `formation-follow-tight` commands assign persistent local offsets and
+  resolve them against the owner's live position and yaw, using loaded
+  collision-free columns and the existing follow navigation goal
+  (MessageFormationFollowMovement, MessageSaveFormationFollowMovement).
+  Membership is selected at command time; ordinary movement releases the slot.
+  Saved stationary formation centers, mounted spacing and integration with
+  other movement/facing orders remain gaps.
+  `protect-entity <target>` selects a living entity by server-side UUID,
+  follows its live position and defends against eligible attackers;
+  mount/dismount use native non-forced riding and a persisted ten-second
+  mount attempt within 32 blocks (RecruitProtectEntityGoal,
+  RecruitMountEntityGoal, MessageMountEntity, MessageDismount).
+  The stock commands support owned recruits and vanilla mount types;
+  mounted navigation, remembered mount selection, custom vehicle controllers,
+  automatic boat transfers, and dismount cooldown are not emulated.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
@@ -545,7 +558,14 @@ Do not report any tests run until their actual output is inspected.
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
   or stopping the goal cancels transient charge. Native charged item state,
-  loading animation/sound and strategic fire remain unsupported.
+  loading animation/sound remain unsupported. Strategic fire uses the stock
+  `strategic-fire` and `strategic-fire-off` commands, the source's distance
+  bands and high-arc launch calculation, a 20-tick draw and distance-dependent
+  cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
+  The persistent block target is cancelled by new movement orders. The
+  fallback holds position while firing and shares controlled projectile
+  lifetime, damage authorization, ammunition and weapon wear with normal
+  ranged combat; it does not reproduce the custom client aim animation.
 
 - Shield policy follows `UseShield.java:26-96`: forced blocking ignores
   following, move orders and cooldown, but still requires a shield and no
@@ -608,6 +628,41 @@ Do not report any tests run until their actual output is inspected.
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
 error outputs to prime rather than assuming absent gates are code failures.
+
+## Authored routes (Recruits 1.15.2)
+
+- `RecruitsRoute.java` stores named routes, ordered coordinates and optional
+  WAIT actions; its client-side file store is replaced by the owner-scoped
+  `authored_routes` world archive. Chat commands create, inspect, rename,
+  delete, append, replace and remove waypoints, with one-based indices,
+  the upstream 512-point limit and bounded names and wait seconds.
+- The source map editor, route import/export and client packets are not
+  exposed by the stock command interface. The route archive rejects malformed
+  JSON instead of overwriting it. CI must exercise the route edit roundtrip.
+- `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
+  assigning a snapshot to a nearby owned land patrol leader selects the
+  nearest horizontal point, resolves loaded surface heights, cycles points
+  and retains the current index and wait in version 11 recruit state.
+  The existing MOVE patrol goal handles pathing and lets combat interrupt it.
+  Waits advance on loaded one-second ticks while within squared distance five.
+  Ordinary movement orders, transfers and dismissal cancel the route.
+  Unloaded surfaces pause navigation; captain sailing, companion army control
+  and the original map rendering are separate gaps.
+
+## Named groups (Recruits 1.15.2)
+
+- `RecruitsGroupsManager`, `MessageUpdateGroup`, `MessageGroup`,
+  `MessageMergeGroup` and `MessageSplitGroup`: world archive stores
+  owner-scoped group names, stable IDs and flattened merge redirects.
+  Group creation, rename, list, individual assignment and bulk assignment
+  are exposed by chat commands; existing banner groups still work.
+  Group orders, static formations and horn/bell shortcuts resolve old IDs.
+  Merging updates nearby members immediately and selects unloaded members
+  through the saved redirect once they load. Splitting divides sorted
+  loaded members within 100 blocks; unloaded split membership needs a
+  full persistent member roster. Group icons and editing screens remain
+  client-only. Regression tests cover stable identity, ownership, redirects
+  and alternating splits.
 
 ## Territory claims (Recruits 1.15.2)
 

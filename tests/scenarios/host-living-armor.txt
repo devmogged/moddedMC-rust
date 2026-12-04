@@ -1,5 +1,6 @@
 # Build tests/fixtures/host-living-armor/Cargo.toml in dev; copy DLL to target/fixtures/.
 mods target\fixtures\host_living_armor_fixture.dll
+datapack tests/fixtures/host-living-armor/datapack equipment-fixture
 start
 cmd difficulty normal
 botstart tester
@@ -14,6 +15,7 @@ cmd item replace entity tester armor.feet with minecraft:leather_boots
 cmd item replace entity tester weapon.mainhand with minecraft:stick 4
 cmd item replace entity tester weapon.offhand with minecraft:air
 cmd summon minecraft:zombie 3005.5 300 3005.5 {NoAI:1b,PersistenceRequired:1b,Tags:["armor_probe"]}
+await abi living spawn passed=true
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.head with minecraft:golden_helmet
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.chest with minecraft:iron_chestplate
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.legs with minecraft:air
@@ -24,12 +26,22 @@ cmd summon minecraft:oak_boat 3008.5 300 3008.5
 wait 3
 bot cmd abi_living_armor
 await abi living armor passed=true
+cmd data merge entity @e[tag=armor_probe,limit=1] {Rotation:[0.0f,0.0f]}
+bot cmd abi_living_equip
+await abi living equip passed=true
+wait 1
+cmd damage @e[tag=armor_probe,limit=1] 5 minecraft:mob_attack at 3005.5 300 3009.5
+bot cmd abi_living_block
+await abi living block passed=true
+cmd damage @e[tag=armor_probe,limit=1] 5 minecraft:mob_attack at 3005.5 300 3001.5
+bot cmd abi_living_unblock
+await abi living unblock passed=true
 stop
 start
 botstart tester
 await 15 \[bot\] joined as tester
 cmd tp tester 3002.5 300 3002.5
 wait 5
-bot cmd abi_living_armor
-await abi living armor passed=true
+bot cmd abi_living_equipped
+await abi living equipped passed=true
 stop

@@ -110,6 +110,94 @@ FeedingUpgradeWrapper.java:81–99, InfinityInventoryPart.java:94–108;
 Backpacks InceptionInventoryHandler.java:74–77,101–104). Native food effects,
 remainders and live verification remain.
 
+Deposit, restock, compacting and void upgrades (both tiers) accept startup
+filter capacity in their respective `deposit.json`, `restock.json`,
+`compacting.json` and `void.json` files in the mod config directory.
+`filterSlots` defaults to 9 and `advancedFilterSlots` to 16 (both 1–20;
+Backpacks Config.java:165–168,179–182; Core FilteredUpgradeConfigBase.java:11).
+Matching and menu controls share the configured capacity; reducing it
+deactivates excess ghost templates and discards them on the next settings save.
+These files also accept `slotsInRow` and `advancedSlotsInRow` (3/4 by
+default, both 1–6), as do pickup, filter, feeding and magnet settings.
+The stock five-row screen widens narrow layouts only as needed to show all
+configured templates (Core FilteredUpgradeConfigBase.java:12).
+
+Refill and advanced refill accept `refill.json` filter capacities (6/12 by
+default, both 1–20); every active template retains its target selection and
+has a distinct stock-menu target control even at 20 slots. Advanced tool
+swapping accepts `tool_swapper.json` with `filterSlots` (default 8, 1–20);
+shrinking its filters preserves weapon and mining mode settings. These use the
+release defaults in Backpacks Config.java:177–178,191 and Core
+FilteredUpgradeConfigBase.java:11. The void config also accepts independent
+`voidAlwaysEnabled` and `advancedVoidAlwaysEnabled` booleans (default true).
+When disabled, saved Always mode is treated as Slot Overflow and menu
+cycling excludes Always (Core VoidUpgradeConfig.java:12–14,
+VoidUpgradeWrapper.java:134–160).
+Refill uses the same row settings; advanced refill lays target controls
+beside templates, limiting each half to four columns. Advanced tool swapper
+accepts `slotsInRow` (default 4, range 1–6). Exact taller Java layouts are
+outside the stock menu's geometry.
+
+Both compacting tiers share additional shape configuration in compacting.json:
+`additionalCompactingShapes` (default ["111/101/111"]) and
+`additionalCompactingShapeOverrides` (default [], entries "namespace:item=shape").
+Full 3x3 (advanced only) and 2x2 definitions take priority; item-specific
+shapes precede general shapes. Configured shapes must fit the upgrade grid
+and have an exact inverse count, even when non-reversible vanilla compaction
+is enabled (Core CompactingUpgradeConfig.java:54–71,120–135;
+CompactingUpgradeWrapper.java:155–168).
+
+Automatic cooking variants accept separate input and fuel capacities
+(`inputFilterSlots`/ `fuelFilterSlots`, defaults 8/4, range 1–20)
+and row widths (`inputFilterSlotsInRow`/ `fuelFilterSlotsInRow`, defaults
+4/4, range 1–6) within each existing variant entry in cooking.json
+(Core AutoCookingUpgradeConfig.java:13–16). Stored active templates and
+matching policies survive resizing; every configured template is available
+in the stock menu, with input and fuel groups distinguished by their empty
+markers. Crowded layouts widen or use a dense arrangement to avoid covering
+the three cooking slots and the bottom control row.
+
+Alchemy and advanced alchemy accept alchemy.json with `filterSlots`
+(default 4) and `advancedFilterSlots` (default 8), each in 1–20
+(Backpacks Config.java:197–198; Core AlchemyUpgradeConfig.java:10).
+Both tiers now select only configured potion filters and their per-filter
+conditions, replacing the basic tier's automatic unfiltered selection.
+The stock menu pages eight filters at a time, retaining separate condition
+and health threshold controls and the advanced matching options. Capacity
+changes preserve the active prefix of potion templates and rules. Native
+finish-use effects, nonstandard consumables and splash potions remain
+dependent on host support.
+
+Unlinked placed carriers now expose the upgrade inventory, filter menus
+and cooking tabs, with the placed cell incarnation rechecked under the
+store lock before filter edits. Cursor acceptance follows the actual
+rendered ghost controls, including later alchemy pages and configured
+cooking rows. Other placed upgrade tabs and linked processing still need
+carrier-specific routing and verification.
+
+Crafting and stonecutting refill extract from the upgrade's own raw
+inventory, including when its backpack is nested. Inception's combined
+processing inventory is not used by these two Java wrappers (Core
+CraftingUpgradeWrapper.java:66–80, BlockConverterUpgradeWrapper.java:86–90;
+Backpacks BackpackWrapper.java:210–230). Nested recipe menus preserve
+the parent-slot context. Matching infinity seeds refill without changing
+their saved contents. Storage-bound products and remainders can populate
+empty infinity slots only when the acting player has the appropriate
+permission; occupied seeds never accept additions. A full destination
+rejects the entire recipe (Core InfinityInventoryPart.java:47–108).
+Native result-to-cursor routing and live verification remain.
+
+Pump transfers into installed tanks honor enabled fluid void upgrades for
+canonical water/lava bucket templates. Always discards the input; Slot
+Overflow tries the first matching tank (or first empty tank); Storage
+Overflow tries every compatible tank before discarding the remainder
+(Backpacks BackpackFluidHandler.java:60–119). Pump input routes share this
+policy for carried buckets, world sources, adjacent bags and sided block
+handlers. Custom item-fluid capability lookup, separate fluid ghost
+resources with components, and external crash-atomic fluid exchanges
+remain host-dependent. Opaque exclusion templates fail closed for fluid
+voiding.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above

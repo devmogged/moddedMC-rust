@@ -186,7 +186,7 @@ fn refresh(
     }
 }
 
-pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
+fn with_registry<T>(use_registry: impl FnOnce(&Registry) -> T) -> T {
     let mut cache = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(resources) = crate::RESOURCES.get() {
         refresh(&mut cache, resources.generation(), || {
@@ -207,14 +207,38 @@ pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
             Some(registry)
         });
     }
-    choose(
-        cache.as_ref().map_or(&DEFAULTS, |(_, registry)| registry),
-        species,
-        pos.y,
-        |biome| world.in_biome(pos, biome) == Some(true),
-        crate::ai::random,
-    )
-    .to_owned()
+    use_registry(cache.as_ref().map_or(&DEFAULTS, |(_, registry)| registry))
+}
+
+pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
+    with_registry(|registry| {
+        choose(
+            registry,
+            species,
+            pos.y,
+            |biome| world.in_biome(pos, biome) == Some(true),
+            crate::ai::random,
+        )
+        .to_owned()
+    })
+}
+
+pub(crate) fn next_variant(species: &str, current: &str) -> Option<String> {
+    with_registry(|registry| next_variant_in(registry, species, current).map(str::to_owned))
+}
+
+fn next_variant_in<'a>(registry: &'a Registry, species: &str, current: &str) -> Option<&'a str> {
+    let entries = registry.get(&format!("saintsdragons:{species}"))?;
+    let cycle: Vec<_> = entries
+        .iter()
+        .filter(|variant| variant.id == DEFAULT)
+        .chain(entries.iter().filter(|variant| variant.id != DEFAULT))
+        .collect();
+    let next = cycle
+        .iter()
+        .position(|variant| variant.id == current)
+        .map_or(0, |index| (index + 1) % cycle.len());
+    cycle.get(next).map(|variant| variant.id.as_str())
 }
 
 pub(crate) fn choose<'a>(
@@ -257,6 +281,29 @@ pub(crate) fn choose<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creative_cycle_includes_zero_weight_datapack_variants() {
+        let mut registry = DEFAULTS.clone();
+        overlay(
+            &mut registry,
+            "custom:dragon_variants/extra.json",
+            br#"{"dragon":"saintsdragons:cindervane","variants":[{"name":"glacier","weight":0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            next_variant_in(&registry, "cindervane", "saintsdragons:piebald"),
+            Some("custom:glacier")
+        );
+        assert_eq!(
+            next_variant_in(&registry, "cindervane", "custom:glacier"),
+            Some(DEFAULT)
+        );
+        assert_eq!(
+            next_variant_in(&registry, "cindervane", "missing:variant"),
+            Some(DEFAULT)
+        );
+    }
 
     #[test]
     fn weighted_spawn_matches_java_intervals_and_zero_weights() {

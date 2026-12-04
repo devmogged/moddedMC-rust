@@ -274,4 +274,23 @@ mod tests {
         );
         assert_eq!(pools["minecraft:test"].len(), 2);
     }
+
+    #[test]
+    fn crucible_drops_itself_subject_to_explosion_survival() {
+        let table: Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/blocks/draconic_crucible.json"
+        ))
+        .unwrap();
+        let pool = &table["pools"][0];
+        assert_eq!(table["type"], "minecraft:block");
+        assert_eq!(pool["rolls"], 1);
+        assert_eq!(
+            pool["entries"][0]["name"],
+            "saintsdragons:draconic_crucible"
+        );
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
+    }
 }

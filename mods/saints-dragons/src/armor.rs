@@ -10,6 +10,7 @@ use moddedmc_api::{
 
 use crate::worldroot::compound;
 
+#[derive(Clone, Copy)]
 struct Set {
     ids: [&'static str; 4],
     names: [&'static str; 4],
@@ -109,6 +110,104 @@ pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
         .flat_map(|set| set.ids.into_iter().zip(set.names))
 }
 
+fn configured_number(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
+    root.and_then(|value| value.get(key))
+        .and_then(|value| {
+            value
+                .as_float()
+                .or_else(|| value.as_integer().map(|n| n as f64))
+        })
+        .filter(|value| (0.0..=max).contains(value))
+        .unwrap_or(default)
+}
+
+fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
+    let prefix = match set.repair {
+        "dragonheart_chunk" => "bloodTempest",
+        "dragonheart_alloy" => "dragonlord",
+        _ => return set,
+    };
+    set.toughness = configured_number(
+        root,
+        &format!("{prefix}ArmorToughness"),
+        set.toughness,
+        100000.0,
+    );
+    for (index, piece) in ["Helmet", "Chestplate", "Leggings", "Boots"]
+        .into_iter()
+        .enumerate()
+    {
+        set.defense[index] = configured_number(
+            root,
+            &format!("{prefix}{piece}Armor"),
+            set.defense[index],
+            100000.0,
+        );
+        let resistance_key = if prefix == "dragonlord" {
+            format!("{prefix}{piece}KnockbackResistance")
+        } else {
+            format!("{prefix}KnockbackResistance")
+        };
+        set.resistance[index] =
+            configured_number(root, &resistance_key, set.resistance[index], 1.0);
+        if prefix == "dragonlord" {
+            set.health[index] = configured_number(
+                root,
+                &format!("{prefix}{piece}MaxHealthBonusPercent"),
+                set.health[index] * 100.0,
+                10000.0,
+            ) / 100.0;
+        }
+    }
+    set
+}
+
+fn armor_components(
+    set: &Set,
+    index: usize,
+    slot: &str,
+    wear: i32,
+) -> HashMap<&'static str, Value> {
+    let mut components = HashMap::from([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:max_damage", Value::Int(wear * set.durability)),
+        ("minecraft:damage", Value::Int(0)),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(set.enchantment))]),
+        ),
+        (
+            "minecraft:repairable",
+            compound([(
+                "items",
+                Value::String(format!("#saintsdragons:{}_repair", set.repair)),
+            )]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            attributes(set, index, slot),
+        ),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", Value::String(slot.into())),
+                (
+                    "equip_sound",
+                    Value::String(format!("minecraft:item.armor.equip_{}", set.carrier)),
+                ),
+                (
+                    "asset_id",
+                    Value::String(format!("minecraft:{}", set.carrier)),
+                ),
+            ]),
+        ),
+    ]);
+    if set.epic {
+        components.insert("minecraft:rarity", Value::String("epic".to_owned()));
+    }
+    components
+}
+
 fn attributes(set: &Set, index: usize, slot: &str) -> Value {
     Value::List(
         [
@@ -140,35 +239,24 @@ pub fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     for set in SETS {
+        let section = match set.repair {
+            "dragonheart_chunk" => "blood_tempest",
+            "dragonheart_alloy" => "dragonlord",
+            _ => "",
+        };
+        let set = configured_set(*set, crate::config::armor_settings(section));
         for (index, (kind, slot, wear)) in SLOTS.into_iter().enumerate() {
             let path = set.ids[index];
-            let carrier = format!("minecraft:{}_{kind}", set.carrier);
+            // Neither epic armor family is fireproof as a dropped item in Java.
+            // An iron carrier avoids inheriting netherite's fire immunity.
+            let material = if set.epic { "iron" } else { set.carrier };
+            let carrier = format!("minecraft:{material}_{kind}");
             let model = if cfg!(feature = "original-assets") {
                 format!("saintsdragons:item/{path}")
             } else {
                 format!("minecraft:item/{}_{kind}", set.carrier)
             };
-            let mut components = HashMap::from([
-                ("minecraft:max_damage", Value::Int(wear * set.durability)),
-                (
-                    "minecraft:enchantable",
-                    compound([("value", Value::Int(set.enchantment))]),
-                ),
-                (
-                    "minecraft:repairable",
-                    compound([(
-                        "items",
-                        Value::String(format!("#saintsdragons:{}_repair", set.repair)),
-                    )]),
-                ),
-                (
-                    "minecraft:attribute_modifiers",
-                    attributes(set, index, slot),
-                ),
-            ]);
-            if set.epic {
-                components.insert("minecraft:rarity", Value::String("epic".to_owned()));
-            }
+            let components = armor_components(&set, index, slot, wear);
             let nbt = fastnbt::to_bytes(&HashMap::from([
                 ("id", Value::String(carrier.clone())),
                 (
@@ -226,12 +314,17 @@ enum BlockedDamage {
 }
 
 /// The released set consults the active damage tags, including datapack additions.
-fn blocked_damage(fall_distance: f32, in_tag: impl Fn(&str) -> bool) -> Option<BlockedDamage> {
+fn blocked_damage(
+    fall_distance: f32,
+    fire_resistance: f64,
+    blast_resistance: f64,
+    in_tag: impl Fn(&str) -> bool,
+) -> Option<BlockedDamage> {
     if in_tag("minecraft:is_fall") && fall_distance <= FALL_BLOCK_DISTANCE {
         Some(BlockedDamage::Fall)
-    } else if in_tag("minecraft:is_fire") {
+    } else if in_tag("minecraft:is_fire") && fire_resistance >= 100.0 {
         Some(BlockedDamage::Fire)
-    } else if in_tag("minecraft:is_explosion") {
+    } else if in_tag("minecraft:is_explosion") && blast_resistance >= 100.0 {
         Some(BlockedDamage::Explosion)
     } else {
         None
@@ -254,7 +347,16 @@ pub fn worn_hurt(
     if !full_set(armor, &DRAGONLORD) {
         return amount;
     }
-    let blocked = blocked_damage(fall_distance, |tag| {
+    let settings = crate::config::armor_settings("dragonlord");
+    let fire =
+        configured_number(settings, "dragonlordFireResistancePerPiece", 25.0, 100000.0) * 4.0;
+    let blast = configured_number(
+        settings,
+        "dragonlordBlastResistancePerPiece",
+        25.0,
+        100000.0,
+    ) * 4.0;
+    let blocked = blocked_damage(fall_distance, fire, blast, |tag| {
         crate::TAGS
             .get()
             .is_some_and(|tags| tags.contains("damage_type", tag, damage_type))
@@ -298,18 +400,61 @@ mod tests {
     #[test]
     fn dragonlord_immunity_follows_active_tags_and_fall_threshold() {
         let fall = |tag: &str| tag == "minecraft:is_fall";
-        assert_eq!(blocked_damage(16.0, fall), Some(BlockedDamage::Fall));
-        assert_eq!(blocked_damage(16.01, fall), None);
         assert_eq!(
-            blocked_damage(40.0, |tag| tag == "minecraft:is_fire"),
+            blocked_damage(16.0, 100.0, 100.0, fall),
+            Some(BlockedDamage::Fall)
+        );
+        assert_eq!(blocked_damage(16.01, 100.0, 100.0, fall), None);
+        assert_eq!(
+            blocked_damage(40.0, 100.0, 100.0, |tag| tag == "minecraft:is_fire"),
             Some(BlockedDamage::Fire)
         );
         assert_eq!(
-            blocked_damage(40.0, |tag| tag == "minecraft:is_explosion"),
+            blocked_damage(40.0, 100.0, 100.0, |tag| tag == "minecraft:is_explosion"),
             Some(BlockedDamage::Explosion)
         );
-        assert_eq!(blocked_damage(0.0, |_| false), None);
-        assert_eq!(blocked_damage(16.0, |_| true), Some(BlockedDamage::Fall));
-        assert_eq!(blocked_damage(17.0, |_| true), Some(BlockedDamage::Fire));
+        assert_eq!(blocked_damage(0.0, 100.0, 100.0, |_| false), None);
+        assert_eq!(
+            blocked_damage(16.0, 100.0, 100.0, |_| true),
+            Some(BlockedDamage::Fall)
+        );
+        assert_eq!(
+            blocked_damage(17.0, 100.0, 100.0, |_| true),
+            Some(BlockedDamage::Fire)
+        );
+        assert_eq!(
+            blocked_damage(40.0, 99.0, 100.0, |tag| tag == "minecraft:is_fire"),
+            None
+        );
+        assert_eq!(
+            blocked_damage(40.0, 100.0, 99.0, |tag| tag == "minecraft:is_explosion"),
+            None
+        );
+    }
+
+    #[test]
+    fn armor_config_controls_all_eight_epic_pieces_and_native_equip_slots() {
+        let blood: toml::Value = toml::from_str("bloodTempestHelmetArmor = 12\nbloodTempestArmorToughness = 6\nbloodTempestKnockbackResistance = 0.25").unwrap();
+        let lord: toml::Value = toml::from_str("dragonlordBootsMaxHealthBonusPercent = 30\ndragonlordChestplateKnockbackResistance = 0.7\ndragonlordArmorToughness = 8").unwrap();
+        let blood = configured_set(SETS[1], Some(&blood));
+        let lord = configured_set(SETS[2], Some(&lord));
+        assert!((blood.defense[0] - 12.0).abs() < 1e-9);
+        assert!((lord.health[3] - 0.3).abs() < 1e-9);
+        assert!((lord.resistance[1] - 0.7).abs() < 1e-9);
+        for (set, toughness) in [(blood, 6.0), (lord, 8.0)] {
+            assert!((set.toughness - toughness).abs() < 1e-9);
+            for (index, (_, slot, wear)) in SLOTS.into_iter().enumerate() {
+                let components = armor_components(&set, index, slot, wear);
+                assert_eq!(
+                    components["minecraft:max_damage"],
+                    Value::Int(wear * set.durability)
+                );
+                assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+                let Value::Compound(equip) = &components["minecraft:equippable"] else {
+                    panic!("missing equip component")
+                };
+                assert_eq!(equip["slot"], Value::String(slot.into()));
+            }
+        }
     }
 }

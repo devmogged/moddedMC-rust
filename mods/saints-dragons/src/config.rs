@@ -43,6 +43,10 @@ pub fn load() {
     });
 }
 
+pub(crate) fn armor_settings(section: &str) -> Option<&'static Value> {
+    SETTINGS.get()?.tools_armor.as_ref()?.get(section)
+}
+
 fn read_tools_armor(mut read: impl FnMut(&str) -> Option<Value>) -> Option<Value> {
     // Upstream ToolsArmorConfig.CONFIG_FILE. Retain the original port's
     // spelling for servers which already use it.

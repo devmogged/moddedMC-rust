@@ -157,6 +157,18 @@ struct Egg {
     paused_hatching_particles_shown: bool,
 }
 
+fn read_egg(bytes: &[u8]) -> Option<Egg> {
+    let mut egg: Egg = fastnbt::from_bytes(bytes).ok()?;
+    let tag: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(bytes).ok()?;
+    if !tag.contains_key("HatchProgress")
+        && let Some(fastnbt::Value::Int(ticks)) = tag.get("HatchProgressTicks")
+    {
+        egg.hatch_progress = f64::from(*ticks) / 18_000.0;
+    }
+    egg.hatch_progress = egg.hatch_progress.clamp(0.0, 1.0);
+    Some(egg)
+}
+
 #[derive(Deserialize, Serialize)]
 struct Growth {
     remaining: i32,
@@ -601,10 +613,7 @@ pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(player)) else {
         return;
     };
-    let Some(mut egg) = world
-        .entity(pos)
-        .and_then(|bytes| fastnbt::from_bytes::<Egg>(&bytes).ok())
-    else {
+    let Some(mut egg) = world.entity(pos).and_then(|bytes| read_egg(&bytes)) else {
         return;
     };
     record_placer(&mut egg, uuid);
@@ -874,6 +883,11 @@ fn hatch_cause(next_progress: f64, nearby_lightning: bool) -> Option<HatchCause>
     }
 }
 
+fn hatch_ticks(normal: f64, thunder: Option<f64>) -> f64 {
+    let normal = normal.round().max(1.0);
+    thunder.map_or(normal, |ticks| ticks.round().clamp(1.0, normal))
+}
+
 fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let below = Pos {
         y: pos.y - 1,
@@ -892,21 +906,37 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     };
     let species = &SPECIES[index];
     let stages = &ids.stages[index];
-    let group = stages
+    let mut group = stages
         .iter()
         .position(|&stage| stage == states[0])
         .unwrap_or_default()
         / 3;
+    if species.name == "volitans"
+        && group == 0
+        && world.fluid_id(pos).as_deref() == Some("minecraft:water")
+    {
+        let stage = stages
+            .iter()
+            .position(|&state| state == states[0])
+            .unwrap_or_default();
+        let wet = stages[stage + 3];
+        if world.write(&[BlockUpdate {
+            position: pos,
+            state: wet,
+            flags: UPDATE_CLIENTS,
+        }]) == 1
+        {
+            group = 1;
+            states[0] = wet;
+        }
+    }
     let waterlogged = species.name == "volitans" && group == 1;
     let count = if species.name == "cindervane" {
         group + 1
     } else {
         1
     };
-    let Some(mut egg) = world
-        .entity(pos)
-        .and_then(|bytes| fastnbt::from_bytes::<Egg>(&bytes).ok())
-    else {
+    let Some(mut egg) = world.entity(pos).and_then(|bytes| read_egg(&bytes)) else {
         return true;
     };
     let paused = match species.name {
@@ -925,17 +955,16 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     egg.paused_hatching_particles_shown = false;
     let raevyx = species.name == "raevyx";
     let lightning = raevyx && nearby_lightning(world, pos);
-    let ticks = if raevyx && world.is_thundering() {
-        crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
-    } else {
+    let ticks = hatch_ticks(
         crate::dragon_config::extra(
             species.name,
             "egg_hatch_time_ticks_normal",
             f64::from(species.ticks),
-        )
-    }
-    .round()
-    .max(1.0);
+        ),
+        (raevyx && world.is_thundering()).then(|| {
+            crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
+        }),
+    );
     let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
     let cause = hatch_cause(next_progress, lightning);
     // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
@@ -1163,6 +1192,16 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_egg_progress_and_thunder_incubation_match_release() {
+        let tag = HashMap::from([("HatchProgressTicks", 9000i32)]);
+        let egg = read_egg(&fastnbt::to_bytes(&tag).unwrap()).unwrap();
+        assert_eq!(egg.hatch_progress, 0.5);
+        assert_eq!(hatch_ticks(500.0, Some(9600.0)), 500.0);
+        assert_eq!(hatch_ticks(18000.0, Some(9600.0)), 9600.0);
+        assert_eq!(hatch_ticks(18000.0, Some(0.0)), 1.0);
+    }
 
     #[test]
     fn lightning_takes_priority_over_completed_incubation() {

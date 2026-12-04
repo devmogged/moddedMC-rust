@@ -1140,6 +1140,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match mobs.kind(mob) {
+        Some(super::desert::RATTLESNAKE) => super::desert::snake_tick(world, mob),
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             let passive = counter(mob, PASSIVE);
@@ -1205,6 +1206,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::rain_frog::KIND) => super::rain_frog::tick(world, mob),
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
+        Some(super::pack6a::LOBSTER) => super::pack6a::lobster_tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
         Some(super::worm_parts::VOID | super::worm_parts::BONE) => {
@@ -1250,6 +1252,7 @@ pub(super) fn lifecycle_travel(
 ) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::desert::RATTLESNAKE => super::desert::snake_travel(mob),
         super::jerboa::JERBOA => super::jerboa::travel(mob),
         super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),
