@@ -511,8 +511,16 @@ fn apply_hull_hit(
     } else if owner.is_some_and(|owner| {
         api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
     }) {
-        // Creative crouch discards even a healthy hull; no ship or cannon drop.
-        actor.discard();
+        // Ship.java:2361-2363 calls discard directly, bypassing destroy
+        // (2503-2513) and therefore cargo and cannon drops.
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+            live.discard_without_drops = true;
+        }
+        if !actor.discard() {
+            if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+                live.discard_without_drops = false;
+            }
+        }
     }
     true
 }

@@ -69,6 +69,7 @@ struct Live {
     wreck: damage::Wreck,
     sunken_ticks: u32,
     ram_rearm_pos: Option<[f64; 3]>,
+    discard_without_drops: bool,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
@@ -569,9 +570,13 @@ fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     ItemUseResult::Handled
 }
 
-// Ship.java:2508-2510: destructive removal drops cargo only with entity drops enabled.
-fn should_drop_cargo(phase: Phase, entity_drops: impl FnOnce() -> Option<bool>) -> bool {
-    matches!(phase, Phase::Removed) && entity_drops() == Some(true)
+// Ship.java:2361-2363,2503-2513: creative discard bypasses destruction drops.
+fn should_drop_cargo(
+    phase: Phase,
+    discard_without_drops: bool,
+    entity_drops: impl FnOnce() -> Option<bool>,
+) -> bool {
+    matches!(phase, Phase::Removed) && !discard_without_drops && entity_drops() == Some(true)
 }
 
 fn actor_event(event: Event<'_>) -> bool {
@@ -581,7 +586,7 @@ fn actor_event(event: Event<'_>) -> bool {
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
-            if should_drop_cargo(event.phase, || {
+            if should_drop_cargo(event.phase, live.discard_without_drops, || {
                 api.mobs
                     .boolean_gamerule(event.world, "minecraft:entity_drops")
             }) {
@@ -681,6 +686,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     wreck: ship.wreck,
                     sunken_ticks: 0,
                     ram_rearm_pos: None,
+                    discard_without_drops: false,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     banner: banner::LiveBanner::default(),
@@ -1750,12 +1756,20 @@ mod content_tests {
 
     #[test]
     fn cargo_drops_require_destruction_and_enabled_entity_drops() {
-        assert!(should_drop_cargo(Phase::Removed, || Some(true)));
-        assert!(!should_drop_cargo(Phase::Removed, || Some(false)));
-        assert!(!should_drop_cargo(Phase::Removed, || None));
-        assert!(!should_drop_cargo(Phase::Unloaded, || panic!(
+        assert!(should_drop_cargo(Phase::Removed, false, || Some(true)));
+        assert!(!should_drop_cargo(Phase::Removed, false, || Some(false)));
+        assert!(!should_drop_cargo(Phase::Removed, false, || None));
+        assert!(!should_drop_cargo(Phase::Unloaded, false, || panic!(
             "unload queried the gamerule"
         )));
+    }
+
+    #[test]
+    fn creative_discard_does_not_spill_cargo() {
+        assert!(!should_drop_cargo(Phase::Removed, true, || panic!(
+            "creative discard queried the gamerule"
+        )));
+        assert!(should_drop_cargo(Phase::Removed, false, || Some(true)));
     }
 
     #[test]
