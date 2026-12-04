@@ -165,8 +165,8 @@ impl Ammo {
             .collect()
     }
 
-    /// AbstractCannonBall.java:185-195: grape expires anywhere after counter
-    /// > 40; the counter > 200 limit applies only while in water.
+    /// AbstractCannonBall.java:185-195: grape expires anywhere once its
+    /// counter exceeds 40; the over-200 limit applies only while in water.
     /// Count completed moves, not the initial counter.
     pub fn expired(self, completed_moves: u16, in_water: bool) -> bool {
         (self == Self::Grape && completed_moves >= 42) || (in_water && completed_moves >= 202)
