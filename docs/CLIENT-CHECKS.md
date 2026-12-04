@@ -935,6 +935,11 @@ between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
 the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
 model IDs, stable counts and cleanup, not actual graphical appearance.
+The [copper wire real-client scenario](../tests/client/createaddition-wire-link.txt)
+passes 51/51 steps: survival linking, sound event, empty spool, restart and
+display cleanup. Inspected screenshots show the sagging wire and removal,
+but dark connectors, floor holes and visibly floating endpoints remain
+open (#1472, #1370). Other wire variants still require client acceptance.
 Held-spool preview uses targeted colored dust packets: select a connector
 with a filled spool, move and switch away/back, then finish or reject the
 link. Check the preview appears only to the holding player, follows the

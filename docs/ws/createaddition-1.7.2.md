@@ -1472,4 +1472,18 @@ All three framebuffer screenshots were inspected: the four Additions machine
 bodies appear as black partial silhouettes, with gaps in the floor, while
 the Create creative motors are visible. The model-ID and rotation assertions
 therefore do not establish appearance parity. Keep the machine visual check
-open; the floor gaps are also tracked by #1370.
+open; the generic dark overflow presentation is tracked by #1472 and
+the carrier shape problem by #1370.
+
+Copper wire real-client regression: `createaddition-wire-link.txt` passed
+all 51 steps on the same package/server hashes above. Actual survival
+use selects the first connector, links the second, returns one empty spool,
+and emits the linking sound. The wire model and graph persist after restart;
+removing the endpoint removes all matching wire displays. Report
+`cache/ca-render-final/report-wire-v1.json`, run
+`90ef67f36d89cc9af6603bf4f3f38d89/run-000001a23ea2549b-92fea2a0042d4fc5b4ea9764f52e43d4`.
+All four screenshots show the expected sagging copper wire after linking
+and restart and its absence after removal. Connectors remain dark, the
+floor underneath is occluded, and the wire ends visibly float above the
+connector bodies. Renderer diagnostics are empty; visual attachment and
+lighting parity remain open (#1472, #1370). No additional block states.
