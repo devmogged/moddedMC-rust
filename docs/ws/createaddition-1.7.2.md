@@ -1487,3 +1487,12 @@ and restart and its absence after removal. Connectors remain dark, the
 floor underneath is occluded, and the wire ends visibly float above the
 connector bodies. Renderer diagnostics are empty; visual attachment and
 lighting parity remain open (#1472, #1370). No additional block states.
+
+Cake bite models: `createaddition-cake-models.txt` passes 62/62 steps on
+the same retained cage v2 artifacts, including all fourteen model IDs
+before and after restart and zero render diagnostics. Report
+`cache/ca-render-final/report-cake-v3.json`, run
+`da6bc2ccb90b3e7af936148005656cbb/run-000001a23ea98a98-d2e67c81d4144fba80b732c49c05cff6`.
+Both inspected screenshots show textured chocolate and honey cakes with
+all seven distinct slice widths; floor holes remain under the overflow
+carriers (#1472, #1370). Eating and spout presentation are separate checks.
