@@ -1,0 +1,50 @@
+# Real-client machine models and actual extracted rolling-mill rotation.
+# The full pack uses overflow display carriers; assert their generated IDs.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock -3 100 1 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 0 100 1 createaddition:rolling_mill[facing=east]
+cmd setblock 4 100 1 createaddition:rolling_mill[facing=north]
+cmd setblock 7 100 1 createaddition:alternator[facing=west]
+client join
+client wait_resource_pack
+client camera {"pos":[2,100,-6.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[-3,100,1],"expected":"createaddition:moddedmc/display/electric_motor/10"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/rolling_mill/3"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/rolling_mill/0"}
+client assert_model {"pos":[7,100,1],"expected":"createaddition:moddedmc/display/alternator/4"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client screenshot {"name":"rolling-machines-idle","hide_hud":true}
+cmd setblock -1 100 1 create:creative_motor[facing=east]
+cmd setblock 4 100 0 create:creative_motor[facing=south]
+tick 4
+cmd kinetics -1 100 1 64
+cmd kinetics 4 100 0 -64
+client-step 48 assert_render_state_changes {"pos":[0,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client-step 48 assert_render_state_changes {"pos":[4,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"rolling-machines-running","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2,100,-6.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client-step 48 assert_render_state_changes {"pos":[0,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client-step 48 assert_render_state_changes {"pos":[4,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"rolling-machines-restarted","hide_hud":true}
+client frame_stats {"frames":60}
+client jvm_stats
+client assert_no_render_errors
+stop
