@@ -397,7 +397,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   obstruction rejection, looping and travelling package retrieval, exact
   contents, replay rejection, occupied hand and full inventory overflow,
   including ground-item recovery after restart. Real-client pickup fixture
-  exists; graphical acceptance remains pending.
+  placed and rendered the suspended box and rigging, but its empty-hand
+  retrieval assertion failed at line 30. The generated harness config disables
+  player data saving, a prerequisite for durable player/block transfers (#1517).
+  The failure needs to be retested with persistence enabled before assigning
+  the cause. Report: `cache/70-chain-pickup-client-v1/be258a139adffe72ef05028608a68cfa/run-000001a23fc25b86-65abdf3457ce44f39629156ff2745822/report.json`.
+  Graphical acceptance remains pending.
   General custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
