@@ -19,6 +19,7 @@ use crate::{
 
 const MAX_AGE: u8 = 80;
 const DRAG: f64 = 0.99;
+const WATER_DRAG: f64 = 0.6;
 const GRAVITY: f64 = 0.05;
 
 struct Shot {
@@ -304,8 +305,20 @@ pub(crate) fn enchantment_level(stack: &[u8], id: &str) -> u32 {
     }
 }
 
-fn advance_velocity(mut v: [f64; 3]) -> [f64; 3] {
-    v = v.map(|x| x * DRAG);
+// BowmanEntity.java:152–155 creates a native arrow. Match native arrow
+// inertia: water slows movement before the sweep, air drag applies afterward.
+fn movement_velocity(v: [f64; 3], in_water: bool) -> [f64; 3] {
+    if in_water {
+        v.map(|x| x * WATER_DRAG)
+    } else {
+        v
+    }
+}
+
+fn advance_velocity(mut v: [f64; 3], in_water: bool) -> [f64; 3] {
+    if !in_water {
+        v = v.map(|x| x * DRAG);
+    }
     v[1] -= GRAVITY;
     v
 }
@@ -343,6 +356,19 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                 let Some(pos) = arrow.view().map(|view| view.position) else {
                     return false;
                 };
+                // Controlled arrows skip the native projectile tick, so sample
+                // the fluid at the current position instead of cached contact.
+                let in_water = matches!(
+                    world
+                        .fluid_id(Pos {
+                            x: pos[0].floor() as i32,
+                            y: pos[1].floor() as i32,
+                            z: pos[2].floor() as i32,
+                        })
+                        .as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                );
+                shot.velocity = movement_velocity(shot.velocity, in_water);
                 if shot.age >= MAX_AGE || !segment_loaded(world, pos, shot.velocity) {
                     let _ = arrow.discard();
                     return false;
@@ -352,7 +378,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     e.id() != shot.shooter
                 });
                 if matches!(hit, Some((ProjectileStep::Miss(_), _))) {
-                    shot.velocity = advance_velocity(shot.velocity);
+                    shot.velocity = advance_velocity(shot.velocity, in_water);
                     shot.age += 1;
                     return true;
                 }
@@ -530,8 +556,19 @@ mod tests {
 
     #[test]
     fn arrow_velocity_decays_and_falls() {
-        let v = advance_velocity([2., 0., 0.]);
+        let v = advance_velocity(movement_velocity([2., 0., 0.], false), false);
         assert_eq!(v, [1.98, -0.05, 0.]);
-        assert!(advance_velocity(v)[1] < v[1]);
+        assert!(advance_velocity(v, false)[1] < v[1]);
+    }
+
+    #[test]
+    fn submerged_arrow_slows_before_sweeping_and_resumes_air_drag_on_exit() {
+        let movement = movement_velocity([2., 0., 0.], true);
+        assert!((movement[0] - 1.2).abs() < 1e-9);
+        let next = advance_velocity(movement, true);
+        assert!((next[0] - 1.2).abs() < 1e-9);
+        assert!((next[1] + 0.05).abs() < 1e-9);
+        assert_eq!(movement_velocity(next, false), next);
+        assert!((advance_velocity(next, false)[0] - 1.188).abs() < 1e-9);
     }
 }
