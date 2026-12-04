@@ -668,6 +668,8 @@ fn configure(
             .get(key)
             .map_or(fallback, String::as_str)
     };
+    // Headless comparisons always persist players; client runs opt in explicitly.
+    let persist_player_data = persist_player_data || get("save-player-data", "false") == "true";
     let seed = scenario.seed;
     let difficulty = get("difficulty", "normal");
     let gamemode = get("gamemode", "survival");
@@ -676,10 +678,6 @@ fn configure(
     let simulation = get("simulation-distance", "3");
     let protection = get("spawn-protection", "0");
     let players = get("max-players", "20");
-    let persist_player_data = get(
-        "save-player-data",
-        if persist_player_data { "true" } else { "false" },
-    );
     let files = if vanilla {
         vec![
             ("eula.txt", "eula=true\n".into()),
@@ -730,7 +728,28 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::feedback;
+    use super::{configure, feedback};
+    use crate::scenario::parse_client;
+
+    #[test]
+    fn isolated_player_save_config_preserves_default_and_honors_opt_in()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for (headless, property, expected) in [
+            (false, "", false),
+            (false, "properties save-player-data=true", true),
+            (false, "properties save-player-data=false", false),
+            (true, "", true),
+        ] {
+            let scenario = parse_client(&format!(
+                "area 0 149 0 1 155 1\n{property}\nstart\nprobe time query gametime\nstop\n"
+            ))?;
+            let dir = tempfile::tempdir()?;
+            configure(&scenario, dir.path(), 25660, false, headless)?;
+            let config = std::fs::read_to_string(dir.path().join("pumpkin.toml"))?;
+            assert!(config.contains(&format!("[player_data]\nsave_player_data = {expected}\n")));
+        }
+        Ok(())
+    }
 
     #[test]
     fn legacy_feedback_keeps_command_values_and_drops_other_loggers() {
