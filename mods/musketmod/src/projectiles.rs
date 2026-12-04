@@ -20,7 +20,7 @@ use moddedmc_api::{
 
 use crate::{
     ballistics::{self, Flight, Profile, Segment, Vec3},
-    hit_logic::{self, BlockEffect},
+    hit_logic::{self, BlockEffect, Bounds},
 };
 
 struct Host {
@@ -102,6 +102,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::MobGeometry,
         EntitiesExtension::Attackable,
         EntitiesExtension::WaterContact,
+        EntitiesExtension::PreviousPosition,
     ] {
         entities.require_extension(extension)?;
     }
@@ -356,7 +357,7 @@ fn step(
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((mut hit, target)) =
+    let Some((mut hit, mut target)) =
         host.mobs
             .step_controlled_projectile_hit(carrier, movement.0, |entity| {
                 entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
@@ -364,6 +365,14 @@ fn step(
     else {
         return false;
     };
+    let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
+        |(id, position, bounds)| {
+            carrier.set_position(position);
+            hit = ProjectileStep::Entity(position);
+            target = Some((id, 1.0));
+            bounds
+        },
+    );
     if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
         return false;
     }
@@ -391,13 +400,14 @@ fn step(
                             "entity_type",
                             "musketmod:headshotable",
                             target.type_id(),
-                        ) && target.body().is_some_and(|body| {
-                            crate::hit_logic::Bounds {
-                                min: Vec3(body.min),
-                                max: Vec3(body.max),
-                            }
-                            .clips_head(segment)
-                        });
+                        ) && previous_bounds
+                            .or_else(|| {
+                                target.body().map(|body| Bounds {
+                                    min: Vec3(body.min),
+                                    max: Vec3(body.max),
+                                })
+                            })
+                            .is_some_and(|bounds| bounds.clips_head(segment));
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
@@ -438,6 +448,65 @@ fn step(
             false
         }
     }
+}
+
+/// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
+/// test the same box translated to the entity's previous position. Keep
+/// native multipart hits and terrain occlusion ahead of any fallback.
+fn previous_entity_hit(
+    host: &Host,
+    world: World<'_>,
+    carrier: Entity<'_>,
+    owner: i32,
+    segment: Segment,
+    hit: ProjectileStep,
+) -> Option<(i32, [f64; 3], Bounds)> {
+    let stop = match hit {
+        ProjectileStep::Miss(position)
+        | ProjectileStep::Block(position)
+        | ProjectileStep::Entity(position) => Vec3(position),
+    };
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let min = std::array::from_fn(|i| {
+        segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 0.5 } else { 0.75 }
+    });
+    let max = std::array::from_fn(|i| {
+        segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.0 } else { 0.75 }
+    });
+    let mut closest = stop.plus(segment.from.scale(-1.0)).length();
+    let mut result = None;
+    for id in host.entities.entities_in(world, min, max, carrier.id()) {
+        if id == owner {
+            continue;
+        }
+        let candidate = host
+            .entities
+            .with_entity(world, id, |entity| {
+                if !entity.is_attackable().unwrap_or(false) {
+                    return None;
+                }
+                let body = entity.body()?;
+                Bounds {
+                    min: Vec3(body.min),
+                    max: Vec3(body.max),
+                }
+                .previous_hit(
+                    segment,
+                    Vec3(entity.view()?.position),
+                    Vec3(entity.previous_position()?),
+                )
+            })
+            .flatten();
+        if let Some((fraction, bounds)) = candidate {
+            let position = segment.from.plus(movement.scale(fraction));
+            let distance = position.plus(segment.from.scale(-1.0)).length();
+            if distance < closest {
+                closest = distance;
+                result = Some((id, position.0, bounds));
+            }
+        }
+    }
+    result
 }
 
 fn apply_fluid_entry(

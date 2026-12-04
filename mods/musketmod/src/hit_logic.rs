@@ -24,6 +24,25 @@ impl Bounds {
             && (0..3).all(|i| self.max.0[i] >= self.min.0[i])
     }
 
+    /// BulletEntity translates the current box to the previous tick's
+    /// position only if its current box misses the ray.
+    pub fn previous_hit(
+        self,
+        segment: Segment,
+        current_position: Vec3,
+        previous_position: Vec3,
+    ) -> Option<(f64, Self)> {
+        if self.clip(segment).is_some() {
+            return None;
+        }
+        let delta = previous_position.plus(current_position.scale(-1.0));
+        let previous = Self {
+            min: self.min.plus(delta),
+            max: self.max.plus(delta),
+        };
+        previous.clip(segment).map(|fraction| (fraction, previous))
+    }
+
     /// Slab clipping against the *finite* segment. Returns entry time in
     /// [0,1] or None. Also accepts a point ray originating inside a box.
     pub fn clip(self, segment: Segment) -> Option<f64> {
@@ -341,6 +360,25 @@ mod tests {
         };
         let hit = nearest_entity_hit(segment(), None, [entity], 1).unwrap();
         assert!((hit.fraction - 7.7 / 12.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn previous_position_translates_the_box_only_when_current_box_misses() {
+        let current = target("zombie", 8.0).current_bounds;
+        let moved = Bounds {
+            min: current.min.plus(Vec3([0.0, 0.0, 0.5])),
+            max: current.max.plus(Vec3([0.0, 0.0, 0.5])),
+        };
+        let (fraction, previous) = moved
+            .previous_hit(segment(), Vec3([8.0, 0.0, 0.5]), Vec3([8.0, 0.0, 0.0]))
+            .unwrap();
+        assert!((fraction - 7.7 / 12.0).abs() < 1e-10);
+        assert!(previous.clips_head(segment()));
+        assert!(
+            current
+                .previous_hit(segment(), Vec3([8.0, 0.0, 0.0]), Vec3([2.0, 0.0, 0.0]))
+                .is_none()
+        );
     }
 
     #[test]
