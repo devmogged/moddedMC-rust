@@ -282,7 +282,9 @@ fn armor_slot(item: &str) -> Option<&'static str> {
     if item == "minecraft:elytra" {
         return Some("chest");
     }
-    if item == "minecraft:turtle_helmet" {
+    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90 (10.18)
+    // also accept carved pumpkins because they occupy the head armor slot.
+    if matches!(item, "minecraft:turtle_helmet" | "minecraft:carved_pumpkin") {
         return Some("head");
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
@@ -924,6 +926,21 @@ mod tests {
         let data = components(&result).unwrap().unwrap();
         assert_eq!(data["minecraft:damage"], Value::Int(17));
         assert!(remove_decorations(&[&attached]).is_some());
+    }
+
+    #[test]
+    fn carved_pumpkin_accepts_and_recovers_head_decorations() {
+        let pumpkin = stack("minecraft:carved_pumpkin", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        assert!(apply_decoration(&[&pumpkin, &hood]).is_none());
+        let attached = apply_decoration(&[&pumpkin, &duck]).unwrap();
+        let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+        assert_eq!(id(&result), Some("minecraft:carved_pumpkin"));
+        let removed: Tag = fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+        let contents = bag_contents(&removed).unwrap();
+        assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
+        assert_eq!(id(&contents[1]), Some("minecraft:carved_pumpkin"));
     }
 
     #[test]

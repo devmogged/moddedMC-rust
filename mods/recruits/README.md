@@ -75,7 +75,9 @@ Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
-their existing hunger and morale.
+their existing hunger and morale. Loaded unhired recruits also lose hunger
+and recover morale when healthy or saturated, without ownership-based morale
+penalties.
 
 The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use
@@ -88,6 +90,8 @@ alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
 Use `/recruits group red ungroup` to remove nearby owned recruits from that
 banner group without dismissing them or changing their orders.
+Use `/recruits group red assign` to assign all nearby owned recruits to the
+red group, including recruits already in another banner group.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 
