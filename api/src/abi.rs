@@ -713,7 +713,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
         assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
-        assert_eq!(size_of::<EntitiesV1>(), 680);
+        assert_eq!(offset_of!(EntitiesV1, display_name), 680);
+        assert_eq!(size_of::<EntitiesV1>(), 688);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2216,6 +2217,8 @@ pub struct EntitiesV1 {
     pub compare_data_archive: unsafe extern "C" fn(EntityRef, Str, Str, Str, u64, Str, Str) -> bool,
     /// Native entity type arthropod tag: 1 true, 0 false, -1 unavailable.
     pub is_arthropod: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Copy the live display name as plain UTF-8 to sink key zero.
+    pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
 }
 
 #[repr(C)]

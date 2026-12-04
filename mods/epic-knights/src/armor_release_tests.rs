@@ -743,16 +743,45 @@ fn all_release_armor_defaults() {
                 );
             }
         }
-        let jousting = matches!(
+    }
+}
+
+#[test]
+fn release_humanoid_armor_dyeability_hint() {
+    // ModItems.java:40-43,68-84,112-113; JoustingItem.java:38-41.
+    let dyeable = [
+        "greathelm",
+        "crusader_chestplate",
+        "crusader_boots",
+        "coif",
+        "gambeson_chestplate",
+        "pantyhose",
+        "gambeson_boots",
+        "brigandine_chestplate",
+        "norman_helmet",
+        "cuirassier_chestplate",
+        "cuirassier_leggings",
+    ];
+    let mut matched = 0;
+    for armor in catalog::ARMOR {
+        let id = armor.id;
+        let components = armor_components(armor);
+        let expected = if dyeable.contains(&id) {
+            matched += 1;
+            Some(Value::List(vec![map([
+                ("text", text("Can be dyed in any color")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])]))
+        } else if matches!(
             id,
             "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate"
-        );
-        assert_eq!(
-            components.get("minecraft:lore"),
-            jousting
-                .then(|| Value::List(vec![penalty_lore_line("Slow movement speed")]))
-                .as_ref(),
-            "{id}"
-        );
+        ) {
+            Some(Value::List(vec![penalty_lore_line("Slow movement speed")]))
+        } else {
+            None
+        };
+        assert_eq!(components.get("minecraft:lore"), expected.as_ref(), "{id}");
     }
+    assert_eq!(matched, dyeable.len());
 }
