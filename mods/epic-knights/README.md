@@ -101,6 +101,10 @@ coordinator owns packaging and live scenario execution.
   speeds are not exact. Shields are unaffected. Random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
+  Dyeable armor retains its release default color component. Standalone
+  decorations have their original IDs, one-item stack limits and blue italic
+  attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
+  with standard crafting recipes imported when available. Decoration rendering is pending.
   Dyeable armor retains its release default color component. The eleven
   ordinary dyeable humanoid armor pieces display the blue italic dyeability
   hint; jousting armor retains only its movement warning
