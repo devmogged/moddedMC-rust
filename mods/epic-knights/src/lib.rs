@@ -724,6 +724,19 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
     }
 }
 
+// MedievalArmorItem.java:24-28 and ModItems.java:77-80,261 create custom
+// armor, not vanilla leather wearables. Keep the leather model and equipment
+// asset without inheriting vanilla powder-snow movement and freeze immunity.
+fn armor_carrier(armor: &catalog::Armor) -> &'static str {
+    match armor.carrier {
+        "leather_helmet" => "iron_helmet",
+        "leather_chestplate" => "iron_chestplate",
+        "leather_leggings" => "iron_leggings",
+        "leather_boots" => "iron_boots",
+        carrier => carrier,
+    }
+}
+
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
     // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
@@ -753,7 +766,16 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-    if let Some(sound) = armor_equip_sound(armor.id) {
+    if armor.carrier.starts_with("leather_") {
+        components.insert(
+            "minecraft:equippable".into(),
+            map([
+                ("slot", text(armor.slot)),
+                ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                ("asset_id", text("minecraft:leather")),
+            ]),
+        );
+    } else if let Some(sound) = armor_equip_sound(armor.id) {
         components.insert(
             "minecraft:equippable".into(),
             map([
@@ -998,10 +1020,11 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
-            register_equipment(
+            register_equipment_with_model(
                 reg,
                 armor.id,
                 &armor_name(armor.id),
+                armor_carrier(armor),
                 armor.carrier,
                 armor_components(armor),
             )?;
@@ -1649,6 +1672,9 @@ mod tests {
         let mut chain = 0;
         let mut leather = 0;
         for armor in catalog::ARMOR {
+            if armor.carrier.starts_with("leather_") {
+                continue;
+            }
             let components = armor_components(armor);
             if let Some(Value::Compound(equip)) = components.get("minecraft:equippable") {
                 assert_eq!(equip["slot"], text(armor.slot));
@@ -1709,6 +1735,33 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn leather_model_armor_does_not_inherit_vanilla_cold_protection() {
+        let mut changed = 0;
+        for armor in catalog::ARMOR {
+            if armor.carrier.starts_with("leather_") {
+                changed += 1;
+                assert_eq!(
+                    armor_carrier(armor),
+                    armor.carrier.replace("leather_", "iron_")
+                );
+                let components = armor_components(armor);
+                assert_eq!(
+                    components["minecraft:equippable"],
+                    map([
+                        ("slot", text(armor.slot)),
+                        ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                        ("asset_id", text("minecraft:leather")),
+                    ])
+                );
+                assert!(components.contains_key("minecraft:dyed_color"));
+            } else {
+                assert_eq!(armor_carrier(armor), armor.carrier);
+            }
+        }
+        assert_eq!(changed, 5);
     }
 
     #[test]

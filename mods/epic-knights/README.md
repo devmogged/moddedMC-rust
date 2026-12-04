@@ -52,6 +52,9 @@ coordinator owns packaging and live scenario execution.
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
   (en_us.json:380-383). Stock carrier armor visuals are retained.
+  Gambeson pieces and the flower crown retain their leather models and equip
+  sound without inheriting vanilla leather armor's powder-snow protection
+  (MedievalArmorItem.java:24-28; ModItems.java:77-80,261).
   Jousting armor also uses its release display names, including Frog-Mouth
   Helm and Jousting Armor (en_us.json:340-343).
   All 70 humanoid armor pieces use the release defaults, including the
