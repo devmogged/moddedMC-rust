@@ -338,7 +338,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     // at frame ten without another range or sight check.
                     mob.change(&entities::EntityChange {
                         mask: entities::SET_MOTION,
-                        motion: super::pack3::gorilla_lunge(view.motion, view.yaw),
+                        motion: super::pack3::capuchin_lunge(view.motion, view.yaw),
                         ..Default::default()
                     });
                     entities.with_entity(world, target, |enemy| {

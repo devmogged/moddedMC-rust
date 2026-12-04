@@ -607,13 +607,21 @@ fn gorilla_hit_tick(elapsed: i64) -> bool {
     elapsed == 10
 }
 
-pub(super) fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+fn attack_lunge(motion: [f64; 3], yaw: f32, strength: f64) -> [f64; 3] {
     let yaw = f64::from(yaw).to_radians();
     [
-        motion[0] - yaw.sin() * 0.3,
+        motion[0] - yaw.sin() * strength,
         motion[1],
-        motion[2] + yaw.cos() * 0.3,
+        motion[2] + yaw.cos() * strength,
     ]
+}
+
+fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+    attack_lunge(motion, yaw, 0.02)
+}
+
+pub(super) fn capuchin_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+    attack_lunge(motion, yaw, 0.3)
 }
 
 pub(super) fn gorilla_knockback(
@@ -2503,8 +2511,20 @@ mod tests {
     }
 
     #[test]
-    fn gorilla_lunge_and_release_knockback() {
-        assert_eq!(gorilla_lunge([0.1, 0.2, 0.], 0.), [0.1, 0.2, 0.3]);
+    fn attack_lunge_preserves_species_strength_and_heading() {
+        let motion = [0.1, 0.2, 0.3];
+        for (actual, expected) in [
+            (gorilla_lunge(motion, 90.), [0.08, 0.2, 0.3]),
+            (capuchin_lunge(motion, 90.), [-0.2, 0.2, 0.3]),
+        ] {
+            for (actual, expected) in actual.into_iter().zip(expected) {
+                assert!((actual - expected).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn gorilla_release_knockback() {
         let v = gorilla_knockback([0.; 3], [0.; 3], [3., 0., 4.], 0.5, true);
         assert!((v[0] + 0.3).abs() < 1e-6);
         assert!((v[2] + 0.4).abs() < 1e-6);
