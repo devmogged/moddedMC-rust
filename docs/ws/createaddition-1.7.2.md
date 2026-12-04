@@ -1405,3 +1405,19 @@ Logs `run/ca-oracle-alternator-energy-v4/scenario.log` and
 `run/ca-native-alternator-energy-v3/scenario.log`. No production or state
 allocation changes. This verifies running output, not frozen-world semantic
 parity or client animation.
+
+Electric pump item rendering: the released 1.7.2 item model contains four
+unresolved `#missing` collar end faces, all strictly inside the housing
+or end caps. The port registers a separate model retaining every other
+released face, UV, texture and display transform. This avoids overwriting
+the original asset when packaging. The isolated real-client scenario
+`tests/client/createaddition-electric-pump-model.txt` passed 19/19 steps
+on freshly gated development packages from base `8e10d4e55` and the
+merged #1384 server (SHA-256 `0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`).
+Create SHA-256 `EB508786A09338BFA8D62E05BB53A0CAEEDA87FE811184A8F49A2DD097B3E70E`;
+Additions `A6B9B256054B3D672F76923A6F26A49728CE4F62B2A9BAE57C88ED6001153465`.
+Report `cache/ca-render-final/report-pump-v1.json`, run
+`93208799df78f27bce12bbcd967f60b9/run-000001a23e5fb3b6-c33fe14eca2b4880992b8148d094b766`.
+Both inspected screenshots show the textured pump in hand and in the
+hotbar; the renderer reported zero missing/failed asset warnings or errors.
+No additional block states or gameplay changes.

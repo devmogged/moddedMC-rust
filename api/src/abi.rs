@@ -2838,6 +2838,19 @@ pub struct EffectsV1 {
     pub pvp_allowed: unsafe extern "C" fn(WorldRef) -> bool,
     /// PvP and scoreboard friendly-fire admission for two loaded players.
     pub can_harm_player: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
+    /// Read a live orb regardless of its spawn grace period.
+    pub experience_orb_snapshot:
+        unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
+    /// Debit exact XP only if the entire live snapshot still matches.
+    pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExperienceOrbSnapshot {
+    pub value: u32,
+    pub count: u32,
+    pub total: u64,
 }
 
 #[repr(C)]
@@ -2957,7 +2970,17 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, can_harm_player),
         projectile_prefix + 10 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 11 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, experience_orb_snapshot),
+        projectile_prefix + 11 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, debit_experience_orb),
+        projectile_prefix + 12 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 13 * pointer);
+    assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
+    assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
