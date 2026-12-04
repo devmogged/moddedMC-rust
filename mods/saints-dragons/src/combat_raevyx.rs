@@ -2765,11 +2765,13 @@ fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
         return wanted;
     }
     let perpendicular = flight::offset(wanted, current.map(|v| v * angle.cos()));
-    let tangent = if flight::length_squared(perpendicular) < 1e-12 {
-        if current[1].abs() > 0.9 {
-            unit([0.0, current[2], -current[1]])
+    // DragonAimHelper.java:121-125 (0.9.88): use the cross product
+    // with a stable axis when the target is nearly opposite the shot.
+    let tangent = if flight::length_squared(perpendicular) < 1e-8 {
+        if current[1].abs() < 0.9 {
+            unit([-current[2], 0.0, current[0]])
         } else {
-            unit([current[2], 0.0, -current[0]])
+            unit([0.0, current[2], -current[1]])
         }
     } else {
         unit(perpendicular)
@@ -2778,6 +2780,17 @@ fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
         current.map(|v| v * step.cos()),
         tangent.map(|v| v * step.sin()),
     ))
+}
+
+#[test]
+fn beam_aim_reverses_using_upstream_cross_product() {
+    let step = 12.0_f64.to_radians();
+    let horizontal = turn_aim([0.0, 0.0, 1.0], [0.0, 0.0, -1.0], 12.0);
+    assert!(distance(horizontal, [-step.sin(), 0.0, step.cos()]) < 1e-9);
+    let vertical = turn_aim([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], 12.0);
+    assert!(distance(vertical, [0.0, step.cos(), -step.sin()]) < 1e-9);
+    let near_opposite = unit([1e-5, 0.0, -1.0]);
+    assert!(distance(turn_aim([0.0, 0.0, 1.0], near_opposite, 12.0), horizontal) < 1e-9);
 }
 
 /// DragonCombatAim.ShotGrace: consecutive alignment/obstruction and combined loss.
