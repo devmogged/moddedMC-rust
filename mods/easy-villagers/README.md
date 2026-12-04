@@ -52,6 +52,11 @@ capsules are always consumed.
 | Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. Sneak-right-click with any held item retrieves the resident before other interactions (`IronFarmBlock.java:65-81`), provided the capsule fits in the player's inventory. Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
 | Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
 
+Inventory Viewer extraction returns the capsule to the selected hotbar slot
+when the main hand is empty, or to available inventory space when it is occupied
+(`InventoryViewerBlock.java:71-79`). A full inventory still leaves the resident
+in place for safe transactional withdrawal.
+
 Seven craftable station items have matching source recipes in
 `resources/data/easy_villagers/recipe/`; the pinned Inventory Viewer has no
 crafting recipe. The module supplies its required `c:` item-tag fallbacks

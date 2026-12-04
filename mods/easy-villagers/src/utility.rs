@@ -2566,11 +2566,22 @@ fn plan_receive(
     inventory: &[Option<Vec<u8>>],
     item: &[u8],
     maximum: u32,
+    preferred_empty_slot: Option<u32>,
 ) -> Option<Vec<ReceiveEdit>> {
     let maximum = i32::try_from(maximum)
         .ok()
         .filter(|n| (1..=99).contains(n))?;
     let mut left = stack_count(item)?;
+    if let Some(slot) = preferred_empty_slot
+        && inventory.get(slot as usize).is_some_and(Option::is_none)
+        && left <= maximum
+    {
+        return Some(vec![ReceiveEdit {
+            slot,
+            before: Vec::new(),
+            after: with_count(item, left)?,
+        }]);
+    }
     let mut edits = Vec::new();
     for (slot, before) in inventory.iter().enumerate() {
         let Some(before) = before else { continue };
@@ -2635,7 +2646,15 @@ pub(crate) fn withdraw_to_player(
     let inventory: Vec<_> = (0..36)
         .map(|slot| player.player_inventory_stack(slot))
         .collect();
-    let Some(edits) = plan_receive(&inventory, item, maximum) else {
+    // InventoryViewerBlock.java:71-79 returns the resident to an empty hand
+    // before falling back to the player's inventory when the hand is occupied.
+    let preferred_empty_slot =
+        if ctx.main_hand && from_state(snapshot.state) == Some(Kind::InventoryViewer) {
+            player.player_selected_slot().filter(|slot| *slot < 9)
+        } else {
+            None
+        };
+    let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
         ctx.action_bar("Make room in your inventory before extracting");
         return BlockUseResult::Success;
     };
@@ -2797,15 +2816,32 @@ mod tests {
         let stone = make_stack("minecraft:stone", 64).unwrap();
         let mut slots = vec![Some(stone); 36];
         slots[4] = Some(almost_full);
-        assert!(plan_receive(&slots, &item, 64).is_none());
+        assert!(plan_receive(&slots, &item, 64, None).is_none());
         slots[12] = None;
-        let edits = plan_receive(&slots, &item, 64).unwrap();
+        let edits = plan_receive(&slots, &item, 64, None).unwrap();
         assert_eq!(edits.len(), 2);
         assert_eq!((edits[0].slot, stack_count(&edits[0].after)), (4, Some(64)));
         assert_eq!((edits[1].slot, stack_count(&edits[1].after)), (12, Some(2)));
         assert!(edits[1].before.is_empty());
         assert_eq!(stack_count(slots[4].as_ref().unwrap()), Some(63));
         assert!(slots[12].is_none());
+    }
+
+    #[test]
+    fn viewer_withdrawal_prefers_empty_selected_hand() {
+        let capsule = capsule::encode_item(&capsule::tests::sample()).unwrap();
+        let mut slots = vec![None; 36];
+        let edits = plan_receive(&slots, &capsule, 1, Some(5)).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].slot, 5);
+        assert!(edits[0].before.is_empty());
+        assert_same_nbt(&edits[0].after, &capsule);
+
+        slots[5] = make_stack("minecraft:stone", 1);
+        let edits = plan_receive(&slots, &capsule, 1, Some(5)).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].slot, 0);
+        assert_same_nbt(&edits[0].after, &capsule);
     }
 
     const POS: Pos = Pos {
