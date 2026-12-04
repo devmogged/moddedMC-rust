@@ -32,7 +32,7 @@ client assert_sound {"id":"minecraft:entity.lightning_bolt.thunder","since_tick"
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
 cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
-expect Test passed
+expect ^Test passed\. Count: 1$
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
 expect Test passed
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
@@ -50,6 +50,10 @@ client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
 cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
 expect Test passed
 client assert_model {"pos":[0,300,0],"expected":"create:block/moddedmc/lit_burner_regular"}
 client assert_result {"pointer":"/quads","equals":42}

@@ -24,7 +24,8 @@ bot use 3001 300 3001 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3001 ActiveEnchanting.StrikeLightning
 cmd tp tester 3008.5 300 3008.5
 await-cmd 30 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
-await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
 bot quit
 stop
@@ -33,7 +34,9 @@ botstart tester
 await 15 \[bot\] joined as tester
 await-cmd 30 Test passed && execute if loaded 3001 300 3001
 await-cmd 5 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
-await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed|CEI committed special processing
 bot quit
 stop
