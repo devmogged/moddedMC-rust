@@ -644,8 +644,8 @@ fn actor_event(event: Event<'_>) -> bool {
     }
     match event.phase {
         Phase::Loaded => {
-            if let Some(name) = &ship.custom_name {
-                let _ = actor.entity.set_custom_name(name);
+            if let Some(name) = name_tag::published_name(&ship) {
+                let _ = actor.entity.set_custom_name(&name);
             }
             let mut offsets = Vec::with_capacity(pr.seats);
             let mut dismounts = Vec::with_capacity(pr.seats);

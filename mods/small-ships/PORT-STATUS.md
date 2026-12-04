@@ -497,6 +497,15 @@ Unit fixtures cover default and configured mitigation, immunity, increased
 damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
+### Default ship names
+
+`Ship.java:377-380` initializes the custom name from the capitalized hull
+entity ID. Newly loaded and legacy unnamed hulls now publish that name
+through the existing native entity naming interface; saved player-assigned
+names take precedence. Regression coverage checks all seven hull defaults
+and preservation of styled names across reload. Exact nameplate visibility
+remains outstanding; CI and live verification remain pending.
+
 ### Staff banners
 
 `Bannerable.java:23-45` persists the full staff-banner stack, consumes one
