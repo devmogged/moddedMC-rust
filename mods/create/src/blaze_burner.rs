@@ -221,7 +221,13 @@ pub fn use_lit(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let id = crate::processing_recipes::item_id(&item)?;
     let tags = TAGS.get()?;
     let (next, wear, sound, volume, pitch) = if empty && id == "minecraft:flint_and_steel" {
-        (regular, true, "minecraft:item.flintandsteel.use", 1.0, 1.0)
+        (
+            regular,
+            true,
+            "minecraft:item.flintandsteel.use",
+            1.0,
+            lit_use_pitch(),
+        )
     } else if !empty && tags.contains("item", "minecraft:shovels", id) {
         (
             CONTENT
@@ -235,7 +241,13 @@ pub fn use_lit(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     } else if context.state == regular
         && tags.contains("item", "minecraft:soul_fire_base_blocks", id)
     {
-        (soul, false, "minecraft:block.soul_sand.place", 1.0, 1.0)
+        (
+            soul,
+            false,
+            "minecraft:block.soul_sand.place",
+            1.0,
+            lit_use_pitch(),
+        )
     } else {
         return None;
     };
@@ -273,6 +285,11 @@ pub fn use_lit(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         );
     }
     Some(BlockUseResult::Success)
+}
+
+/// Released ignition and soul conversion use nextFloat() * 0.4 + 0.8.
+fn lit_use_pitch() -> f32 {
+    0.8 + 0.4 * (crate::belt_inventory::next_int(1 << 24) as f32 / (1 << 24) as f32)
 }
 
 type States = HashMap<u32, (Heat, u8)>;
