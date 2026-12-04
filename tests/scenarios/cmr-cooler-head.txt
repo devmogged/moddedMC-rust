@@ -1,0 +1,49 @@
+# Native head projection: heat, basin activation, goggles, stock hat, restart and removal.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=idle]
+cmd setblock 2321 100 2319 cmr:snowman_cooler[facing=west,snowman=idle]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/inert"}}}]
+await-cmd 10 entity data: 100\.44[0-9]*d?$ && data get entity @e[type=minecraft:item_display,x=2319.5,y=100.5,z=2319.5,distance=..0.25,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/inert"}}}] Pos[1]
+await-cmd 10 entity data: 100\.55[0-9]*d?$ && data get entity @e[type=minecraft:item_display,x=2319.5,y=100.5,z=2319.5,distance=..0.25,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/inert"}}}] Pos[1]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles_small"}}}]
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/idle"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles"}}}]
+cmd setblock 2319 101 2319 create:basin
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/active"}}}]
+bot use 2319 100 2319 north
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super_active"}}}]
+cmd setblock 2319 101 2319 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super"}}}]
+cmd setblock 2319 101 2319 create:fluid_tank
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super_active"}}}]
+cmd setblock 2322 100 2319 create:stock_ticker
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}}}]
+cmd save-all flush
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super_active"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}}}]
+cmd setblock 2322 100 2319 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}}}]
+cmd setblock 2319 100 2319 minecraft:air
+cmd setblock 2321 100 2319 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
