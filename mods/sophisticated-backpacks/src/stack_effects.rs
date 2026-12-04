@@ -5,7 +5,7 @@ use std::collections::HashSet;
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Config {
-    non_stackable_items: HashSet<String>,
+    non_stackable_items: Option<HashSet<String>>,
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -57,12 +57,11 @@ pub(super) fn base_limit(upgrades: &[Stack]) -> u32 {
     (product * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
 }
 
-fn excluded(id: &str) -> bool {
+fn default_excluded(id: &str) -> bool {
     id == "minecraft:bundle"
         || id
             .strip_prefix("minecraft:")
             .is_some_and(|s| s == "shulker_box" || s.ends_with("_shulker_box"))
-        || tier(id).is_some()
 }
 
 pub(super) fn limit(id: &str, native: u32, base: u32) -> u32 {
@@ -70,7 +69,7 @@ pub(super) fn limit(id: &str, native: u32, base: u32) -> u32 {
         id,
         native,
         base,
-        CONFIG.get().map(|c| &c.non_stackable_items),
+        CONFIG.get().and_then(|c| c.non_stackable_items.as_ref()),
     )
 }
 
@@ -80,7 +79,9 @@ fn limit_with_exclusions(
     base: u32,
     exclusions: Option<&HashSet<String>>,
 ) -> u32 {
-    if excluded(id) || exclusions.is_some_and(|items| items.contains(id)) {
+    if tier(id).is_some()
+        || exclusions.map_or_else(|| default_excluded(id), |items| items.contains(id))
+    {
         return native;
     }
     ((u64::from(native) * u64::from(base)) / 64).clamp(1, i32::MAX as u64) as u32
@@ -289,7 +290,7 @@ mod tests {
     fn configured_stack_exclusions_preserve_native_limits() {
         let config: Config =
             serde_json::from_str(r#"{"nonStackableItems":["minecraft:ender_pearl"]}"#).unwrap();
-        let exclusions = Some(&config.non_stackable_items);
+        let exclusions = config.non_stackable_items.as_ref();
         assert_eq!(
             limit_with_exclusions("minecraft:ender_pearl", 16, 128, exclusions),
             16
@@ -304,10 +305,35 @@ mod tests {
         );
         assert_eq!(
             limit_with_exclusions("minecraft:bundle", 1, 128, exclusions),
-            1
+            2
         );
         assert_eq!(
             limit_with_exclusions("sophisticatedbackpacks:backpack", 1, 128, exclusions),
+            1
+        );
+    }
+
+    #[test]
+    fn configured_stack_exclusions_replace_release_defaults() {
+        let defaults: Config = serde_json::from_str("{}").unwrap();
+        let empty: Config = serde_json::from_str(r#"{"nonStackableItems":[]}"#).unwrap();
+        for id in ["minecraft:bundle", "minecraft:red_shulker_box"] {
+            assert_eq!(
+                limit_with_exclusions(id, 1, 128, defaults.non_stackable_items.as_ref()),
+                1
+            );
+            assert_eq!(
+                limit_with_exclusions(id, 1, 128, empty.non_stackable_items.as_ref()),
+                2
+            );
+        }
+        assert_eq!(
+            limit_with_exclusions(
+                "sophisticatedbackpacks:backpack",
+                1,
+                128,
+                empty.non_stackable_items.as_ref()
+            ),
             1
         );
     }
