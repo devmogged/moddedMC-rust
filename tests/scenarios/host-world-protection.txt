@@ -1,0 +1,45 @@
+# Build tests/fixtures/host-world-protection/Cargo.toml and copy the DLL to target/fixtures/.
+mods target\fixtures\host_world_protection_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+cmd fill 3095 299 3095 3106 299 3106 minecraft:obsidian
+cmd fill 3095 300 3095 3106 306 3106 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:dirt 2
+cmd gamemode survival tester
+wait 1
+
+# Final placement veto applies to a vanilla block, preserving the held stack.
+bot place 3100 299 3100 up
+await 5 global protection action=Place x=3100 allow=false
+await-cmd 5 ^Test passed$ && execute if block 3100 300 3100 minecraft:air
+await-cmd 5 Found 2 matching item && clear tester minecraft:dirt 0
+bot place 3101 299 3100 up
+await 5 global protection action=Place x=3101 allow=true
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:dirt
+await-cmd 5 Found 1 matching item && clear tester minecraft:dirt 0
+
+# Creative destruction also reaches the final global permission decision.
+cmd gamemode creative tester
+cmd setblock 3100 300 3100 minecraft:dirt
+wait 1
+bot break 3100 300 3100
+await 5 global protection action=Destroy x=3100 allow=false
+await-cmd 5 ^Test passed$ && execute if block 3100 300 3100 minecraft:dirt
+bot break 3101 300 3100
+await 5 global protection action=Destroy x=3101 allow=true
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+
+# One blast removes the unprotected glass but retains the protected glass.
+cmd setblock 3100 300 3100 minecraft:glass
+cmd setblock 3101 300 3100 minecraft:glass
+cmd summon minecraft:tnt 3101.5 300.1 3100.5 {fuse:1s,explosion_power:4.0f}
+await 10 global blast removed=true
+await-cmd 5 ^Test passed$ && execute if block 3100 300 3100 minecraft:glass
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+reject \[bot\] error|panicked
+stop

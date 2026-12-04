@@ -260,10 +260,14 @@ is not implemented.
 Claims and inventory purchases share the host's durable archive transaction.
 Claim ownership uses the player UUID; scoreboard teams substitute for factions
 and players without teams have individual territories. Claim protection covers
-player mining starts, supported right-click targets, and placement/destruction
-of Recruits blocks. It is not full region protection: vanilla placement,
-non-player placement, final break revalidation, creative operator bypass,
-arbitrary container interactions and explosion cancellation are unavailable.
+final player placement and destruction of vanilla and native blocks, including
+the creative operator bypass, and supported right-click targets. When
+`ExplosionBreaksBlocksInClaims` is enabled, affected positions inside claims
+are removed from native explosion block effects and fire, including blasts
+originating outside the claim. Entity damage and knockback still occur.
+Non-player placement, secondary block mutations, arbitrary container interactions,
+creative operator bypass for right-click interactions and full explosion cancellation
+remain unavailable.
 Do not rely on claims as a complete anti-grief system. Siege, conquest,
 claim-specific faction diplomacy and villager takeover are not active.
 

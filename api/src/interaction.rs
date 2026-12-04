@@ -371,6 +371,108 @@ pub enum InteractionExtension {
     /// `Interaction::on_pre_use_living`.
     PreLivingUse,
     PreUseRay,
+    GlobalBlockPermission,
+    ExplosionBlocks,
+}
+
+/// Global player block permission, including creative operator status.
+pub type GlobalBlockPermissionCallback = fn(&PlayerBlockPermission<'_>, bool) -> bool;
+static GLOBAL_BLOCK_PERMISSION: OnceLock<GlobalBlockPermissionCallback> = OnceLock::new();
+
+/// Read-only world and direct source, with a removal-only view of affected positions.
+pub struct ExplosionBlocks<'a> {
+    pub world: World<'a>,
+    pub source: Option<Entity<'a>>,
+    pub creative_operator: bool,
+    positions: &'a [Pos],
+    allowed: &'a mut [u8],
+}
+
+impl ExplosionBlocks<'_> {
+    /// Remove positions for which the predicate returns false.
+    pub fn retain(&mut self, mut predicate: impl FnMut(Pos) -> bool) {
+        for (&position, allowed) in self.positions.iter().zip(self.allowed.iter_mut()) {
+            if *allowed != 0 && !predicate(position) {
+                *allowed = 0;
+            }
+        }
+    }
+}
+
+pub type ExplosionBlocksCallback = fn(&mut ExplosionBlocks<'_>);
+static EXPLOSION_BLOCKS: OnceLock<ExplosionBlocksCallback> = OnceLock::new();
+
+unsafe extern "C" fn global_block_permission(
+    context: *const abi::GlobalBlockPermissionContext,
+) -> bool {
+    guard("global block permission", false, || {
+        // SAFETY: the host supplies the context for the duration of the callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            GLOBAL_BLOCK_PERMISSION.get(),
+            World::borrowed(context.world),
+            Entity::borrowed(context.player),
+        ) else {
+            return false;
+        };
+        callback(
+            &PlayerBlockPermission {
+                world,
+                player,
+                position: context.position,
+                state: context.state,
+                action: if context.placing {
+                    PlayerBlockAction::Place
+                } else {
+                    PlayerBlockAction::Destroy
+                },
+                creative: context.creative,
+                sneaking: context.sneaking,
+            },
+            context.creative_operator,
+        )
+    })
+}
+
+unsafe extern "C" fn explosion_blocks(
+    world: abi::WorldRef,
+    source: abi::EntityRef,
+    creative_operator: bool,
+    positions: *const Pos,
+    allowed: *mut u8,
+    count: usize,
+) -> bool {
+    guard("explosion blocks", false, || {
+        let (Some(callback), Some(world)) = (EXPLOSION_BLOCKS.get(), World::borrowed(world)) else {
+            return false;
+        };
+        if count == 0 {
+            return true;
+        }
+        if positions.is_null()
+            || allowed.is_null()
+            || count > isize::MAX as usize / size_of::<Pos>()
+        {
+            return false;
+        }
+        // SAFETY: the host supplies disjoint, valid arrays of count elements for this call.
+        let (positions, allowed) = unsafe {
+            (
+                std::slice::from_raw_parts(positions, count),
+                std::slice::from_raw_parts_mut(allowed, count),
+            )
+        };
+        callback(&mut ExplosionBlocks {
+            world,
+            source: Entity::borrowed(source),
+            creative_operator,
+            positions,
+            allowed,
+        });
+        true
+    })
 }
 
 /// A synchronous, server-clipped use ray. End is the first outline hit or
@@ -1552,6 +1654,14 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_pre_use_ray),
                 "moddedmc:interaction.pre_use_ray",
             ),
+            InteractionExtension::GlobalBlockPermission => (
+                std::mem::offset_of!(abi::InteractionV1, on_global_block_permission),
+                "moddedmc:interaction.global_block_permission",
+            ),
+            InteractionExtension::ExplosionBlocks => (
+                std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
+                "moddedmc:interaction.explosion_blocks",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1889,6 +1999,43 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_use_ray).read())(reg.reg, pre_use_ray)
+        })
+    }
+
+    /// Register one read-only veto for final player placement and destruction, including vanilla.
+    pub fn on_global_block_permission(
+        self,
+        reg: &mut Registry<'_>,
+        callback: GlobalBlockPermissionCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::GlobalBlockPermission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        GLOBAL_BLOCK_PERMISSION
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_global_block_permission).read())(
+                reg.reg,
+                global_block_permission,
+            )
+        })
+    }
+
+    /// Register one removal-only blast filter. A panic prevents block effects and fire.
+    pub fn on_explosion_blocks(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ExplosionBlocksCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ExplosionBlocks)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        EXPLOSION_BLOCKS
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_explosion_blocks).read())(reg.reg, explosion_blocks)
         })
     }
 
