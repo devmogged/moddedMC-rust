@@ -788,7 +788,9 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
             id: PUMP,
             display_name: "Electric Pump",
             entity: PUMP,
-            item_model: "createaddition:item/electric_pump",
+            // The release item model has four unresolved faces fully inside
+            // the housing/end caps. The port model omits only those faces.
+            item_model: "createaddition:block/electric_pump/port_item",
             states: &states,
         },
         Some(placement),
