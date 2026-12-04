@@ -97,6 +97,10 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
+    match super::comb_jelly::remove_rainbow(click) {
+        UseResult::Pass => {}
+        result => return result,
+    }
     match super::comb_jelly::apply_jelly(click) {
         UseResult::Pass => feed_rabbit(click),
         result => result,
