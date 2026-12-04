@@ -23,6 +23,11 @@ fn attack_damage(animation: i32, tick: i32) -> bool {
 fn duration(animation: i32) -> i32 {
     if animation == 3 { 15 } else { 20 }
 }
+fn remember_salmon_thrower(state: &mut Held, honeyed: bool, tameable: bool) {
+    if !honeyed || !tameable {
+        state.thrower = None;
+    }
+}
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(view)) = (
         mobs::require(),
@@ -33,6 +38,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    let honeyed_at_pickup = s.timer > 0;
     s.timer = (s.timer - 1).max(0);
     let mut target = ai.target(mob).filter(|&id| {
         entities
@@ -88,7 +94,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 mobs.heal(mob, 4.);
             }
-            if items::tagged(SALMON, &id) && s.timer > 0 {
+            if items::tagged(SALMON, &id) && s.owner.is_none() && s.thrower.is_some() {
                 items::tame(world, mob, &mut s, random(10) < 3);
             }
             items::finish_food(world, mob, &mut s);
@@ -134,10 +140,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             ai.stop(mob);
         } else if random(1500) == 0 {
             s.rest = 300 + random(250) as i32;
-        } else if !items::pickup(world, mob, &mut s, 16., 1.6, |id| items::tagged(FOOD, id))
-            && !items::follow(world, mob, s.owner, 5.)
-            && random(120) == 0
-        {
+        } else if items::pickup(world, mob, &mut s, 16., 1.6, |id| items::tagged(FOOD, id)) {
+            if !s.stack.is_empty() {
+                let tameable = s.item().is_some_and(|id| items::tagged(SALMON, &id));
+                remember_salmon_thrower(&mut s, honeyed_at_pickup, tameable);
+            }
+        } else if !items::follow(world, mob, s.owner, 5.) && random(120) == 0 {
             let p = [
                 view.position[0] + random(15) as f64 - 7.,
                 view.position[1],
@@ -176,6 +184,23 @@ pub(super) fn register(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn salmon_thrower_is_latched_at_honeyed_pickup() {
+        let thrower = Some([1; 16]);
+        let mut state = Held {
+            thrower,
+            timer: 1,
+            ..Held::default()
+        };
+        remember_salmon_thrower(&mut state, true, true);
+        state.timer = 0;
+        assert_eq!(state.thrower, thrower);
+        remember_salmon_thrower(&mut state, false, true);
+        assert_eq!(state.thrower, None);
+        state.thrower = thrower;
+        remember_salmon_thrower(&mut state, true, false);
+        assert_eq!(state.thrower, None);
+    }
     #[test]
     fn maul_and_swipe_have_distinct_source_hit_windows() {
         assert_eq!(
