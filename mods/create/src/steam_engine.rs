@@ -511,6 +511,7 @@ pub(crate) fn tick(
     kinetics.boilers.loaded_tanks(world, events);
     let efficiency = kinetics.boilers.tick(
         world,
+        states,
         &mut groups,
         |owner, pos, kind| {
             let state = read(world, pos);

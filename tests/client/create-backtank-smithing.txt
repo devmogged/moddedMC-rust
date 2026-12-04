@@ -1,0 +1,79 @@
+# Both release recipes preserve the smithing base and filter unsupported enchantments.
+seed 12345
+area 2 147 2 9 158 9
+gamerules deterministic
+properties save-player-data=true
+start
+cmd fill 2 149 2 9 158 9 minecraft:air
+cmd fill 2 149 2 9 149 9 minecraft:smooth_stone
+cmd setblock 5 150 5 minecraft:smithing_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity TestClient hotbar.1 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":245,Marker:31},minecraft:enchantments={"minecraft:protection":2,"minecraft:unbreaking":3}]
+cmd item replace entity TestClient hotbar.2 with minecraft:netherite_ingot
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":22}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.SmithingScreen"}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 5 slot_click {"slot":3,"button":0}
+client-step 5 slot_click {"slot":34,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:3b}].id
+expect entity data: "create:netherite_backtank"$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 245$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".Marker
+expect entity data: 31$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"."minecraft:protection"
+expect entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"."minecraft:unbreaking"
+expect Found no elements matching
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_chestplate[minecraft:custom_data={Marker:58},minecraft:enchantments={"minecraft:protection":4,"minecraft:mending":1}]
+cmd item replace entity TestClient hotbar.2 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":500,Marker:99}]
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.SmithingScreen"}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client screenshot {"name":"netherite-backtank-smithing"}
+client-step 5 slot_click {"slot":3,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:4b}].id
+expect entity data: "create:netherite_backtank"$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data".Marker
+expect entity data: 58$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."create:banktank_air"
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:enchantments"."minecraft:protection"
+expect entity data: 4$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:enchantments"."minecraft:mending"
+expect Found no elements matching
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 245$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:enchantments"."minecraft:protection"
+expect entity data: 4$
+client assert_no_render_errors
+stop

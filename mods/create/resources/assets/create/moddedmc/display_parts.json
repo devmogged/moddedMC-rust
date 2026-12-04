@@ -1,4 +1,6 @@
 {
+  "backtank/copper_cogs": "create:block/copper_backtank/block_cogs",
+  "backtank/netherite_cogs": "create:block/netherite_backtank/block_cogs",
   "doors/andesite_door/fold_left": "create:block/andesite_door/fold_left",
   "doors/andesite_door/fold_right": "create:block/andesite_door/fold_right",
   "doors/copper_door/fold_left": "create:block/copper_door/fold_left",

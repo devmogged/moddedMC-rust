@@ -545,9 +545,13 @@ pub(crate) fn tick(
         if whistle.pitch != Some(pitch)
             && let Some(mut data) = crate::advancements::block_data(world, pos)
         {
+            let changed = saved_pitch(&data) != pitch;
             data.insert("Pitch".into(), fastnbt::Value::Int(pitch));
             if crate::advancements::write_block_data(world, pos, &data) {
                 whistle.pitch = Some(pitch);
+                if changed && let Some(owner) = owner {
+                    kinetics.boilers.check_pipe_organ(world, states, owner);
+                }
             }
         }
         if powered {
@@ -560,6 +564,19 @@ pub(crate) fn tick(
         }
         let sounding = powered && owner.is_some_and(|owner| kinetics.boilers.heated(owner));
         whistle.tick_display(world, pos, block, pitch, time, sounding);
+    }
+}
+
+pub(crate) fn pitch_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<(u8, i32)> {
+    let block = states.steam_whistles.get(&read(world, pos))?;
+    let data = crate::advancements::block_data(world, pos)?;
+    Some((block.size, saved_pitch(&data)))
+}
+
+fn saved_pitch(data: &std::collections::HashMap<String, fastnbt::Value>) -> i32 {
+    match data.get("Pitch") {
+        Some(fastnbt::Value::Int(pitch)) => *pitch,
+        _ => 0,
     }
 }
 

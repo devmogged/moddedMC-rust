@@ -1,0 +1,61 @@
+# A backtank charges from the top, saves its air, preserves its stack and equips once.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 104 1030.5 180 0
+await-cmd 20 ^Test passed && execute if loaded 1026 103 1026
+cmd fill 1023 103 1023 1031 108 1032 minecraft:air
+cmd fill 1023 103 1023 1031 103 1032 minecraft:stone
+cmd recipe give tester create:crafting/appliances/copper_backtank
+await 6 Unlocked 1 recipe
+cmd recipe give tester create:crafting/appliances/netherite_backtank
+await 6 Unlocked 1 recipe
+cmd item replace entity tester weapon.mainhand with create:copper_backtank[minecraft:custom_data={"create:banktank_air":11,Marker:42},minecraft:enchantments={"minecraft:protection":2}]
+await 6 Replaced a slot
+bot place 1026 103 1026 up
+await-cmd 12 ^Test passed && execute if block 1026 104 1026 create:copper_backtank[facing=south,waterlogged=false] if data block 1026 104 1026 Owner
+await-cmd 6 block data: 11$ && data get block 1026 104 1026 Air
+await-cmd 6 block data: 0$ && data get block 1026 104 1026 CapacityEnchantment
+cmd setblock 1026 105 1026 create:creative_motor[facing=down]
+await-cmd 12 create:copper_backtank.*Speed=-?16\b && kinetics 1026 104 1026
+cmd kinetics 1026 105 1026 128
+await-cmd 12 create:copper_backtank.*Speed=-?128\b && kinetics 1026 104 1026
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:backtank=true}]
+await-cmd 12 block data: [2-9][0-9]+$ && data get block 1026 104 1026 Air
+cmd kinetics 1026 105 1026 0
+await-cmd 12 create:copper_backtank.*Speed=0\b && kinetics 1026 104 1026
+cmd data merge block 1026 104 1026 {Air:898,Timer:0}
+await-cmd 6 block data: 898$ && data get block 1026 104 1026 Air
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 block data: 898$ && data get block 1026 104 1026 Air
+await-cmd 12 create:creative_motor.*Speed=0\b && kinetics 1026 105 1026
+cmd kinetics 1026 105 1026 128
+await-cmd 12 block data: 900$ && data get block 1026 104 1026 Air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 6 Replaced a slot
+bot use 1026 104 1026 south main 0.5 0.5 0.9
+await-cmd 12 ^Test passed && execute if block 1026 104 1026 minecraft:air
+await-cmd 12 entity data: "create:copper_backtank"$ && data get entity tester equipment.chest.id
+await-cmd 6 entity data: 900$ && data get entity tester equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+await-cmd 6 entity data: 42$ && data get entity tester equipment.chest.components."minecraft:custom_data".Marker
+await-cmd 6 entity data: 2$ && data get entity tester equipment.chest.components."minecraft:enchantments"."minecraft:protection"
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 1026 104 1026 minecraft:air
+await-cmd 12 entity data: "create:copper_backtank"$ && data get entity tester equipment.chest.id
+await-cmd 6 entity data: 900$ && data get entity tester equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+await-cmd 6 entity data: 42$ && data get entity tester equipment.chest.components."minecraft:custom_data".Marker
+await-cmd 6 entity data: 2$ && data get entity tester equipment.chest.components."minecraft:enchantments"."minecraft:protection"
+reject (?i)panicked|trapped|\[bot\] error
+stop

@@ -1,0 +1,47 @@
+# The release drops the saved air and component patch on survival break or sneak-wrench.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 104 1030.2 180 0
+await-cmd 20 ^Test passed && execute if loaded 1026 103 1026
+cmd fill 1023 103 1023 1031 108 1032 minecraft:air
+cmd fill 1023 103 1023 1031 103 1032 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":173,Marker:42},minecraft:enchantments={"minecraft:protection":2}]
+await 8 Replaced a slot
+bot place 1026 103 1026 up
+await-cmd 12 block data: 173$ && data get block 1026 104 1026 Air
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe
+await 8 Replaced a slot
+bot dig start 1026 104 1026 south
+wait 2.5
+bot dig finish
+await-cmd 12 ^Test passed && execute if block 1026 104 1026 minecraft:air
+await-cmd 8 entity data: 173$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"create:copper_backtank"}},limit=1] Item.components."minecraft:custom_data"."create:banktank_air"
+await-cmd 8 entity data: 42$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"create:copper_backtank"}},limit=1] Item.components."minecraft:custom_data".Marker
+await-cmd 8 entity data: 2$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"create:copper_backtank"}},limit=1] Item.components."minecraft:enchantments"."minecraft:protection"
+cmd item replace entity tester hotbar.0 with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":521,Marker:43}]
+await 8 Replaced a slot
+bot place 1027 103 1026 up
+await-cmd 12 block data: 521$ && data get block 1027 104 1026 Air
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 521$ && data get block 1027 104 1026 Air
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot
+bot input sneak
+wait 0.5
+bot use 1027 104 1026 south
+bot input none
+await-cmd 12 ^Test passed && execute if block 1027 104 1026 minecraft:air
+await-cmd 8 entity data: 521$ && data get entity tester Inventory[{id:"create:netherite_backtank"}].components."minecraft:custom_data"."create:banktank_air"
+await-cmd 8 entity data: 43$ && data get entity tester Inventory[{id:"create:netherite_backtank"}].components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|\[bot\] error
+stop

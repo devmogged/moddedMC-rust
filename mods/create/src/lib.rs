@@ -105,6 +105,7 @@ mod toolbox;
 mod value_settings;
 // WS-2 Create fluids
 mod addon_polishing;
+mod backtank;
 pub mod fluids;
 mod gantry;
 mod glue;
@@ -335,6 +336,7 @@ impl Mod for Create {
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
         let _ = STACKS.set(item_stacks);
         let _ = CRAFTING.set(crafting::require()?);
+        backtank::start()?;
         let item_input = item_input::require()?;
         item_input.require_output()?;
         let _ = ITEM_INPUT.set(item_input);
@@ -555,6 +557,7 @@ impl Mod for Create {
         sticker::register(*content, registry)?;
         glue::register(registry)?;
         goggles::register(registry)?;
+        backtank::register(*content, registry)?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;
@@ -605,6 +608,7 @@ impl Mod for Create {
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
         interaction.on_player_destroyed(registry, toolbox::player_destroyed)?;
         interaction.on_player_placed(registry, player_placed)?;
+        interaction.on_block_item_placed(registry, backtank::placed_stack)?;
         content.on_tick(registry, tick)?;
         ENTITIES
             .get()
@@ -1176,6 +1180,7 @@ struct StateIds {
     contraption_blocks: contraption::BlockMovementChecks,
     steam_engines: HashMap<u32, steam_engine::EngineBlock>,
     steam_whistles: HashMap<u32, steam_whistle::WhistleBlock>,
+    backtanks: HashMap<u32, backtank::BacktankState>,
     whistle_extensions: HashMap<u32, steam_whistle::Extension>,
     chutes: HashMap<u32, chute::ChuteState>,
     funnels: HashMap<u32, funnel::FunnelState>,
@@ -1413,6 +1418,7 @@ fn states() -> Option<&'static StateIds> {
         sticker::add_states(content, &mut ids);
         ids.contraption_blocks.register_states(content);
         millstone::add_states(content, &mut ids);
+        backtank::add_states(content, &mut ids);
         crusher::add_states(content, &mut ids);
         for name in [
             "air",
@@ -1616,6 +1622,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         (None, _) => face_axis(look),
     };
     let selector = match placed.kind {
+        Some(Kind::Backtank) => return backtank::placed(&args, states, placed.block),
         Some(Kind::Arm(_)) => return arm::placed(args, states),
         Some(Kind::Crafter(_)) => {
             return crafter::placed(
@@ -2338,6 +2345,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
 
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
+            if states.backtanks.contains_key(&event.state)
+                || states.backtanks.contains_key(&event.previous)
+            {
+                kinetics.backtanks.event(world, states, event);
+            }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
             kinetics.portable_interfaces.event(world, event);
@@ -2477,6 +2489,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             match event.reason {
                 content::LOADED => {
                     if let Some(kind) = after {
+                        if kind == Kind::Backtank && backtank::remove_taken(world, pos) {
+                            continue;
+                        }
                         kinetics.insert(pos, load(world, pos, kind));
                     }
                 }
@@ -2627,6 +2642,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             millstone.drop_contents(world, pos);
         }
         millstone::tick(world, kinetics);
+        let mut backtanks = std::mem::take(&mut kinetics.backtanks);
+        backtanks.tick(world, kinetics, time);
+        kinetics.backtanks = backtanks;
         belt_movement::tick(world, kinetics, states);
         arm::tick(world, states, kinetics, time);
         threshold_switch::tick(world, states, kinetics, time);
@@ -3091,6 +3109,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         if let Some(result) = metal_ladder::use_block(context, states) {
             return result;
         }
+        if let Some(block) = states.by_id.get(&context.state)
+            && block.kind == Some(Kind::Backtank)
+        {
+            return backtank::use_block(context, block.block);
+        }
         if let Some(&block) = states.steam_engines.get(&context.state) {
             return steam_engine::use_block(context, states, block);
         }
@@ -3422,6 +3445,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             fluids::hose_pulley::save_kinetics(world, pos, &data)
         } else if matches!(be.kind, Kind::DisplayBoard(_)) {
             display_board::save_kinetics(world, pos, &data)
+        } else if be.kind == Kind::Backtank {
+            backtank::save_kinetics(world, pos, &data)
         } else {
             fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
         };
