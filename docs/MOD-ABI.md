@@ -1040,6 +1040,32 @@ world's thunder state. Require `WorldExtension::Weather` before using it.
 `dimension_id(world)` returns the loaded world's static dimension identifier.
 Require `WorldExtension::DimensionId` before using it.
 
+### Automated block-item placement
+
+`moddedmc:block_world` v1 appends `place_block_item` at byte 616 (64-bit
+table size 624). Require `WorldExtension::PlaceBlockItem` at startup.
+The Rust entry point is
+`World::place_block_item(pos, face, hit, yaw, pitch, stack)`.
+Supply exactly one item as named-root saved ItemStack NBT, including its
+components. The face is the vanilla clicked face (down, up, north, south,
+west, east), the hit is relative to the target cell in [0, 1], and angles
+are in degrees. The target must be loaded and inside the build limit and
+world border. It never redirects placement to a neighboring cell.
+
+The engine uses a temporary survival actor that is not admitted to the
+world's player roster, does not watch chunks, and has no connected client.
+Native block selection, replacement, survival, obstruction, component
+application, block placement hooks and neighbor updates still apply.
+Non-block items, fluid buckets and fireworks are not accepted by this
+operation; their native use strategies are separate. There is no player
+advancement or source-inventory decrement.
+
+The return value authorizes settlement of one item from a source the caller
+has already reserved. A rejected operation must release the reservation.
+This API is not a durable cross-storage/world transaction: a mod must not
+perform an unreserved placement followed by a fallible extraction, and must
+not claim crash-atomic settlement without a shared durable transaction.
+
 The appended `moddedmc:block_world` v1 fields `in_biome(world, pos, biomes)`,
 `surface_height(world, x, z, heightmap)` and `can_see_sky(world, pos)` answer
 spawn placement questions: whether the loaded biome is a biome id or `#tag`

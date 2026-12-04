@@ -1713,6 +1713,11 @@ pub struct BlockWorldV1 {
     /// Compare the live sign identity and exact raw/filtered row, then write literal text.
     pub compare_native_sign_line:
         unsafe extern "C" fn(WorldRef, Pos, u32, u64, bool, u8, Str, Str, Str) -> bool,
+    /// Place one exact block item at this loaded cell using a non-connected actor.
+    /// Face uses the vanilla packet direction; hit is relative to the cell.
+    /// Does not debit an inventory; returns false when placement is rejected.
+    pub place_block_item:
+        unsafe extern "C" fn(WorldRef, Pos, u8, Vec3, f32, f32, Str) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1850,7 +1855,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_native_sign_line) + size_of::<usize>()
+            offset_of!(BlockWorldV1, place_block_item) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1880,6 +1885,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
         assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
+        assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

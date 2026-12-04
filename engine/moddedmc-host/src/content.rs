@@ -245,7 +245,45 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_block_metadata,
     native_sign_line_snapshot,
     compare_native_sign_line,
+    place_block_item,
 };
+
+unsafe extern "C" fn place_block_item(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+) -> bool {
+    if !yaw.is_finite() || !pitch.is_finite()
+        || !(-90.0..=90.0).contains(&pitch)
+        || hit.0.iter().any(|value| !(0.0..=1.0).contains(value))
+    {
+        return false;
+    }
+    let (Some(world), Some(face), Some(stack)) = (
+        unsafe { world(raw) }.and_then(shared),
+        BlockDirection::all().get(usize::from(face)).copied(),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    if stack.item_count != 1 || stack.is_empty() {
+        return false;
+    }
+    let packet = SUseItemOn {
+        hand: pumpkin_protocol::codec::var_int::VarInt(0),
+        position: block_pos(pos),
+        face: pumpkin_protocol::codec::var_int::VarInt(i32::from(face.to_index())),
+        cursor_pos: Vector3::new(hit.0[0] as f32, hit.0[1] as f32, hit.0[2] as f32),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: pumpkin_protocol::codec::var_int::VarInt(0),
+    };
+    world.block_registry.place_block_at(&world, &stack, &packet, face, yaw, pitch)
+}
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
     use pumpkin_world::chunk::palette::BiomePalette;

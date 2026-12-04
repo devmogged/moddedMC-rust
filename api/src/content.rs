@@ -247,6 +247,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn place_block_item_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, place_block_item),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::PlaceBlockItem.available(api));
+        assert!(!world.place_block_item(Pos { x: 0, y: 0, z: 0 }, 1, [0.5; 3], 0., 0., &[]));
+        assert!(WorldExtension::PlaceBlockItem.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn structure_piece_query_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -540,6 +559,7 @@ pub enum WorldExtension {
     Outline,
     NativeBlockEntityMetadata,
     NativeSignLines,
+    PlaceBlockItem,
 }
 
 /// The world's current Minecraft difficulty.
@@ -777,6 +797,10 @@ impl WorldExtension {
             Self::NativeSignLines => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_native_sign_line),
                 "moddedmc:block_world.compare_native_sign_line",
+            ),
+            Self::PlaceBlockItem => (
+                std::mem::offset_of!(abi::BlockWorldV1, place_block_item),
+                "moddedmc:block_world.place_block_item",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -1721,6 +1745,28 @@ impl World<'_> {
         unsafe {
             ((&raw const (*self.api.ptr).write).read())(self.raw, updates.as_ptr(), updates.len())
         }
+    }
+
+    /// Place one saved block item at exactly `pos`, without a connected player.
+    /// `face` is the clicked face (0 down, 1 up, 2 north, 3 south, 4 west, 5 east),
+    /// `hit` is relative to the cell, and yaw/pitch are degrees.
+    /// The source stack remains the caller's responsibility; settle its debit
+    /// only on success. This operation does not make storage and placement atomic.
+    pub fn place_block_item(
+        self,
+        pos: Pos,
+        face: u8,
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        stack: &[u8],
+    ) -> bool {
+        WorldExtension::PlaceBlockItem.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).place_block_item).read())(
+                    self.raw, pos, face, abi::Vec3(hit), yaw, pitch, abi::Str::new(stack),
+                )
+            }
     }
 
     /// Change properties without replacing the block entity or overwriting a changed block.

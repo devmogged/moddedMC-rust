@@ -1,0 +1,102 @@
+use std::collections::HashMap;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, abi,
+    content::{self, Content, World, WorldExtension, loaded_worlds},
+};
+
+struct Fixture;
+
+fn stack(id: &str, count: i32, axis: Option<&str>) -> Vec<u8> {
+    let mut root = HashMap::from([
+        ("id".to_owned(), Value::String(id.to_owned())),
+        ("count".to_owned(), Value::Int(count)),
+    ]);
+    if let Some(axis) = axis {
+        root.insert(
+            "components".to_owned(),
+            Value::Compound(HashMap::from([(
+                "minecraft:block_state".to_owned(),
+                Value::Compound(HashMap::from([(
+                    "axis".to_owned(),
+                    Value::String(axis.to_owned()),
+                )])),
+            )])),
+        );
+    }
+    fastnbt::to_bytes(&root).unwrap()
+}
+
+fn pos(x: i32, z: i32) -> Pos {
+    Pos { x, y: 150, z }
+}
+
+fn read(world: World<'_>, pos: Pos) -> Option<u32> {
+    let mut state = [abi::UNLOADED_STATE];
+    world.read(&[pos], &mut state).then_some(state[0])
+}
+
+fn check(world: World<'_>, api: Content, tag: u64) -> bool {
+    if tag == 1 {
+        let at = pos(1_000_000, 1_000_000);
+        let before = read(world, at);
+        let placed = world.place_block_item(at, 1, [0.5; 3], 0., 0., &stack("minecraft:stone", 1, None));
+        return !placed && before == Some(abi::UNLOADED_STATE) && read(world, at) == before;
+    }
+    let mut passed = true;
+    for (name, at, item, face, hit, axis, expected, state) in [
+        ("stone", pos(0, 0), "minecraft:stone", 1, [0.5; 3], None, true, "minecraft:stone"),
+        ("occupied", pos(1, 0), "minecraft:stone", 1, [0.5; 3], None, false, "minecraft:glass"),
+        ("log face", pos(2, 0), "minecraft:oak_log", 5, [0.5; 3], None, true, "minecraft:oak_log[axis=x]"),
+        ("log component", pos(3, 0), "minecraft:oak_log", 1, [0.5; 3], Some("z"), true, "minecraft:oak_log[axis=z]"),
+        ("supported torch", pos(4, 0), "minecraft:torch", 1, [0.5; 3], None, true, "minecraft:torch"),
+        ("unsupported torch", pos(5, 0), "minecraft:torch", 1, [0.5; 3], None, false, "minecraft:air"),
+        ("waterlogged slab", pos(6, 0), "minecraft:oak_slab", 1, [0.5; 3], None, true, "minecraft:oak_slab[type=bottom,waterlogged=true]"),
+        ("merge slab", pos(7, 0), "minecraft:oak_slab", 1, [0.5; 3], None, true, "minecraft:oak_slab[type=double,waterlogged=false]"),
+        ("non-block", pos(8, 0), "minecraft:diamond", 1, [0.5; 3], None, false, "minecraft:air"),
+        ("fluid bucket", pos(9, 0), "minecraft:water_bucket", 1, [0.5; 3], None, false, "minecraft:air"),
+        ("firework", pos(10, 0), "minecraft:firework_rocket", 1, [0.5; 3], None, false, "minecraft:air"),
+        ("entity obstruction", pos(11, 0), "minecraft:stone", 1, [0.5; 3], None, false, "minecraft:air"),
+        ("out of border", pos(12, 0), "minecraft:stone", 1, [0.5; 3], None, false, "minecraft:air"),
+    ] {
+        let item = stack(item, 1, axis);
+        let actual = world.place_block_item(at, face, hit, 0., 0., &item);
+        let state_ok = api.state(state).is_some_and(|expected| read(world, at) == Some(expected));
+        moddedmc_api::info(&format!("playerless placement {name}: actual={actual} expected={expected} state_ok={state_ok}"));
+        passed &= actual == expected && state_ok;
+    }
+    let at = pos(8, 0);
+    let before = read(world, at);
+    let stone = stack("minecraft:stone", 1, None);
+    passed &= !world.place_block_item(at, 6, [0.5; 3], 0., 0., &stone);
+    passed &= !world.place_block_item(at, 1, [f64::NAN, 0.5, 0.5], 0., 0., &stone);
+    passed &= !world.place_block_item(at, 1, [0.5; 3], 0., 0., &stack("minecraft:stone", 2, None));
+    passed &= !world.place_block_item(at, 1, [0.5; 3], 0., 0., &[0]);
+    passed && before == read(world, at)
+        && read(world, Pos { y: 151, ..pos(1, 0) }) == api.state("minecraft:air")
+}
+
+impl Mod for Fixture {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?.require_extension(WorldExtension::PlaceBlockItem)?;
+        loaded_worlds::require().map(|_| ())
+    }
+
+    fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        reg.add_command("playerless_placement_probe", "Native item placement probe", 0)?;
+        reg.add_command("playerless_placement_unloaded", "Unloaded placement probe", 1)
+    }
+
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        let (Ok(api), Ok(worlds)) = (content::require(), loaded_worlds::require()) else {
+            return 0;
+        };
+        let passed = worlds.with_world("minecraft:overworld", |world| check(world, api, tag)).unwrap_or(false);
+        moddedmc_api::info(&format!("playerless placement probe tag={tag} passed={passed}"));
+        command.reply(if passed { "Playerless placement PASS" } else { "Playerless placement FAIL" });
+        i32::from(passed)
+    }
+}
+
+moddedmc_api::export_mod!(Fixture, id = "playerless_placement_probe");
