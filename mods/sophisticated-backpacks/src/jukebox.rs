@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     hash::{BuildHasher, RandomState},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +58,46 @@ impl Control {
 }
 
 const DATA: &str = "sophisticatedbackpacks:jukebox";
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default)]
+struct Config {
+    size: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { size: 12 }
+    }
+}
+
+impl Config {
+    // Core JukeboxUpgradeConfig.java:11; Backpacks Config.java:196.
+    fn valid(&self) -> bool {
+        (1..=16).contains(&self.size)
+    }
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("jukebox.json")) {
+            Ok(bytes) => serde_json::from_slice::<Config>(&bytes)
+                .ok()
+                .filter(Config::valid)
+                .unwrap_or_else(|| {
+                    moddedmc_api::warn("Backpacks: invalid jukebox.json; using release defaults");
+                    Config::default()
+                }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read jukebox.json; using release defaults");
+                Config::default()
+            }
+        },
+    );
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Song {
@@ -171,9 +211,15 @@ pub(super) struct Jukebox {
 pub(super) fn capacity(raw: &[u8]) -> Option<usize> {
     match single_item_id(raw)?.as_str() {
         "sophisticatedbackpacks:jukebox_upgrade" => Some(1),
-        "sophisticatedbackpacks:advanced_jukebox_upgrade" => Some(12),
+        "sophisticatedbackpacks:advanced_jukebox_upgrade" => {
+            Some(CONFIG.get().copied().unwrap_or_default().size)
+        }
         _ => None,
     }
+}
+
+pub(super) fn advanced(raw: &[u8]) -> bool {
+    single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:advanced_jukebox_upgrade")
 }
 
 // The host does not expose resolved jukebox song components yet. Recognize
@@ -232,7 +278,7 @@ impl Jukebox {
             .filter(|&i| (!exclude_active || self.active != Some(i)) && self.at(i).is_some())
             .collect();
         if self.shuffle {
-            // Fisher-Yates on a maximum of twelve slots; the seed is supplied
+            // Fisher-Yates on a maximum of sixteen slots; the seed is supplied
             // by the caller so tests can exercise a reproducible permutation.
             for i in (1..self.pending.len()).rev() {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -337,6 +383,10 @@ impl Jukebox {
 
     pub fn load(raw: &[u8]) -> Option<Self> {
         let capacity = capacity(raw)?;
+        Self::load_with_capacity(raw, capacity)
+    }
+
+    fn load_with_capacity(raw: &[u8], capacity: usize) -> Option<Self> {
         let mut state = match super::custom_data(raw).and_then(|mut fields| fields.remove(DATA)) {
             None => Self {
                 discs: vec![None; capacity],
@@ -353,31 +403,50 @@ impl Jukebox {
             }
             Some(_) => return None,
         };
-        if state.discs.len() > capacity
+        let max_capacity = if advanced(raw) { 16 } else { 1 };
+        if state.discs.len() > max_capacity
             || state
                 .active
                 .is_some_and(|i| state.discs.get(i).is_none_or(Option::is_none))
         {
             return None;
         }
-        state.discs.resize(capacity, None);
+        // Keep occupied legacy slots accessible after a config reduction.
+        // Empty trailing slots can be removed without losing any discs.
+        let retained = state
+            .discs
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |i| i + 1);
+        let capacity = capacity.max(retained);
         // A shuffle toggle rebuilds the queue but retains history. Going
         // backwards can then prepend up to one full inventory of history.
-        if state.pending.len() > 2 * capacity
-            || state.history.len() > capacity
+        if state.pending.len() > 2 * max_capacity
+            || state.history.len() > max_capacity
             || state
                 .pending
                 .iter()
                 .chain(&state.history)
-                .any(|&i| i >= capacity)
+                .any(|&i| i >= max_capacity)
         {
             return None;
+        }
+        state.discs.resize(capacity, None);
+        state.pending.retain(|&i| i < capacity);
+        state.history.retain(|&i| i < capacity);
+        if state.history.len() > capacity {
+            state.history.drain(..state.history.len() - capacity);
+        }
+        if state.pending.len() > 2 * capacity {
+            state.pending.truncate(2 * capacity);
         }
         Some(state)
     }
 
     pub fn save(&self, raw: &[u8]) -> Option<Vec<u8>> {
-        if self.discs.len() != capacity(raw)? {
+        let capacity = capacity(raw)?;
+        let max_capacity = if advanced(raw) { 16 } else { 1 };
+        if !(capacity..=max_capacity).contains(&self.discs.len()) {
             return None;
         }
         let mut fields = stack_fields(raw)?;
@@ -671,14 +740,14 @@ fn transition(
             (song, stop)
         }
         Control::Shuffle => {
-            if state.discs.len() <= 1 {
+            if !advanced(raw) {
                 return false;
             }
             state.toggle_shuffle(seed);
             (None, false)
         }
         Control::Repeat => {
-            if state.discs.len() <= 1 {
+            if !advanced(raw) {
                 return false;
             }
             state.cycle_repeat();
@@ -1193,6 +1262,31 @@ mod tests {
         assert_eq!(expanded.discs[0], state.discs[0]);
         assert!(expanded.shuffle);
         assert_eq!(expanded.repeat, RepeatMode::One);
+    }
+
+    #[test]
+    fn configured_advanced_capacity_preserves_discs_when_reduced() {
+        let config: Config = serde_json::from_str(r#"{"size":16}"#).unwrap();
+        assert!(config.valid());
+        assert!(!Config { size: 17 }.valid());
+        assert!(!Config { size: 0 }.valid());
+        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
+        let mut state = Jukebox::load_with_capacity(&raw, config.size).unwrap();
+        assert_eq!(state.discs.len(), 16);
+        state.discs[15] = marker("minecraft:music_disc_cat");
+        let saved = state.save(&raw).unwrap();
+        let mut reduced = Jukebox::load_with_capacity(&saved, 4).unwrap();
+        assert_eq!(reduced.discs.len(), 16);
+        assert_eq!(
+            stack_fields(reduced.discs[15].as_deref().unwrap()),
+            stack_fields(state.discs[15].as_deref().unwrap())
+        );
+        reduced.discs[15] = None;
+        let saved = reduced.save(&raw).unwrap();
+        assert_eq!(
+            Jukebox::load_with_capacity(&saved, 4).unwrap().discs.len(),
+            4
+        );
     }
 
     #[test]

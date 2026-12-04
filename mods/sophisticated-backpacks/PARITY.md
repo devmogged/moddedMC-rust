@@ -83,6 +83,13 @@ Both the extraction and displacement commit together (Backpacks
 RefillUpgradeWrapper.java:162–188; InceptionInventoryHandler.java:45–63,
 108–133). Live verification remains.
 
+Advanced jukebox disc capacity is configurable at startup via
+`config/sophisticated-backpacks/jukebox.json` (`{"size":16}`, default 12,
+range 1–16; Core JukeboxUpgradeConfig.java:11; Backpacks Config.java:196).
+Reducing the size retains occupied legacy slots until emptied. Advanced
+playback controls remain available even at size one. Configurable row
+layout, placed/linked playback and live verification remain.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
