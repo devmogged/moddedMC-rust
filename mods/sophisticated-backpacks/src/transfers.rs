@@ -684,6 +684,25 @@ fn relocate_main(
     Some(false)
 }
 
+fn pick_extract(
+    sources: &mut [(u64, Bag)],
+    owner: u64,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
+    let mut moved = 0;
+    for (id, bag) in sources {
+        if filters::processing_allowed(bag, *id != owner, raw, false, native) {
+            moved += extract(bag, raw, limit - moved, native)?;
+            if moved == limit {
+                break;
+            }
+        }
+    }
+    Some(moved)
+}
+
 fn pick_inner(
     world: World<'_>,
     player: Entity<'_>,
@@ -723,65 +742,60 @@ fn pick_inner(
         }) {
             continue;
         }
-        for source in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
-            let bag = store.bags.get_mut(&source)?;
-            if !filters::processing_allowed(bag, source != id, raw, false, &host.stacks) {
-                continue;
-            }
-            let mut trial = bag.clone();
-            let moved = extract(&mut trial, raw, limit, &host.stacks)?;
-            if moved == 0 {
-                continue;
-            }
-            let mut slots = snapshot.slots.clone();
-            let previous = &snapshot.slots[selected];
-            if !previous.is_empty() {
-                let mut stash = trial.clone();
-                let stashed = ordinary(previous)
-                    && filters::processing_allowed(
-                        &stash,
-                        source != id,
-                        previous,
-                        true,
-                        &host.stacks,
-                    )
-                    && insert(
-                        &mut stash,
-                        previous,
-                        amount(previous)?,
-                        host.stacks.info(previous)?.max_count,
-                        &host.stacks,
-                    )? == 0;
-                if stashed {
-                    trial = stash;
-                } else if !relocate_main(
-                    &mut slots,
-                    selected,
-                    host.stacks.info(previous)?.max_count,
-                    &host.stacks,
-                )? {
-                    continue;
+        let mut sources = inception::ordered(&store, id, &ids, inception::inventories_enabled())
+            .into_iter()
+            .map(|source| Some((source, store.bags.get(&source)?.clone())))
+            .collect::<Option<Vec<_>>>()?;
+        let moved = pick_extract(&mut sources, id, raw, limit, &host.stacks)?;
+        if moved == 0 {
+            continue;
+        }
+        let mut slots = snapshot.slots.clone();
+        let previous = &snapshot.slots[selected];
+        if !previous.is_empty() {
+            let previous_limit = host.stacks.info(previous)?.max_count;
+            let mut stash = sources.clone();
+            let mut remaining = amount(previous)?;
+            if ordinary(previous) {
+                for (source, bag) in &mut stash {
+                    if filters::processing_allowed(bag, *source != id, previous, true, &host.stacks)
+                    {
+                        remaining = insert(bag, previous, remaining, previous_limit, &host.stacks)?;
+                        if remaining == 0 {
+                            break;
+                        }
+                    }
                 }
             }
-            slots[selected] = counted(raw, moved)?;
-            processing::schedule_insert_compaction(&mut trial, &bag.items);
-            processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
-            processing::automatic_compaction(world, &mut trial);
-            *bag = trial;
-            return commit_using(
-                world,
-                player,
-                host,
-                key,
-                Some(&before),
-                &store,
-                &snapshot,
-                &slots,
-                Some(selected as u8),
-                None,
-                Some(transaction),
-            );
+            if remaining == 0 {
+                sources = stash;
+            } else if !relocate_main(&mut slots, selected, previous_limit, &host.stacks)? {
+                continue;
+            }
         }
+        slots[selected] = counted(raw, moved)?;
+        for (source, mut trial) in sources {
+            let bag = store.bags.get_mut(&source)?;
+            if trial.items != bag.items {
+                processing::schedule_insert_compaction(&mut trial, &bag.items);
+                processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
+                processing::automatic_compaction(world, &mut trial);
+                *bag = trial;
+            }
+        }
+        return commit_using(
+            world,
+            player,
+            host,
+            key,
+            Some(&before),
+            &store,
+            &snapshot,
+            &slots,
+            Some(selected as u8),
+            None,
+            Some(transaction),
+        );
     }
     Some(false)
 }
@@ -1747,6 +1761,29 @@ mod tests {
             Some(0)
         );
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
+    }
+
+    #[test]
+    fn block_pick_combines_ordered_nested_sources_without_consuming_infinity_seed() {
+        let stone = marker("minecraft:stone").unwrap();
+        let mut first = Bag::new(0);
+        first.items[0] = Some(counted(&stone, 12).unwrap());
+        let mut second = Bag::new(0);
+        second.items[0] = Some(counted(&stone, 60).unwrap());
+        let mut sources = vec![(2, first.clone()), (1, second.clone())];
+        assert_eq!(pick_extract(&mut sources, 1, &stone, 64, &Exact), Some(64));
+        assert!(sources[0].1.items[0].is_none());
+        assert_eq!(amount(sources[1].1.items[0].as_deref().unwrap()), Some(8));
+
+        second.upgrades[0] = marker("sophisticatedbackpacks:survival_infinity_upgrade");
+        second.items[0] = Some(counted(&stone, 3).unwrap());
+        let mut third = Bag::new(0);
+        third.items[0] = Some(counted(&stone, 20).unwrap());
+        let mut sources = vec![(2, first), (3, second), (1, third)];
+        assert_eq!(pick_extract(&mut sources, 1, &stone, 64, &Exact), Some(64));
+        assert!(sources[0].1.items[0].is_none());
+        assert_eq!(amount(sources[1].1.items[0].as_deref().unwrap()), Some(3));
+        assert_eq!(amount(sources[2].1.items[0].as_deref().unwrap()), Some(20));
     }
 
     #[test]
