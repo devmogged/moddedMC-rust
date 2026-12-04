@@ -916,7 +916,7 @@ All checks below are **pending owner real-client verification**. Native runtime 
   screenshots, release stack sizes and item names/textures, including a
   repeat stack split after restart.
 - **[auto]** [Recipe acquisition](../tests/client/createaddition-recipe-advancements.txt):
-  83/83 steps on the same packages, all 25 unconditional recipe criteria
+  83/83 steps on both the retained and fresh packages (v5), all 25 unconditional recipe criteria
   through actual item pickup, initially locked recipes, pickup sound and
   inspected inventory. Graphical player-save persistence remains #1517;
   the native restart fixture covers persistence.

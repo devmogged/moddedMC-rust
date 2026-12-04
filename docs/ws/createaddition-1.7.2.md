@@ -1657,3 +1657,13 @@ The signed-short total is -7936s; generic menu property narrowing is a
 likely cause. Reported separately as #1779, pending reference comparison;
 visual fuel-indicator parity is not established. Fresh recipe v3 was
 again slot-blocked before startup.
+
+Recipe acquisition v5 subsequently passed 83/83 actual client steps:
+`cache/ca-render-final/report-recipe-advancements-v5.json`, run
+`3d1a5c0faf0458dca11b70d26b401ee3/run-000001a241995148-ee2c1f8d981f4db3a2e7b0c3420b1789`.
+Both copied server `.mmc` packages in that run match the fresh `5b9e6cbd6`
+package hashes above. All 25 unconditional unlock criteria, initially locked
+recipes, pickup sound (16 observed events) and zero render diagnostics passed.
+The inspected `release-recipe-pickups.png` shows the acquired release items
+in the real inventory and hotbar with distinct textures. Graphical player
+save persistence remains #1517; the native restart fixture covers it.
