@@ -73,7 +73,14 @@ bot use 1027 105 1024 up
 await-cmd 10 following entity data: "alexsmobs:roadrunner" && data get entity @e[type=minecraft:chicken,x=1027.5,y=105,z=1024.5,distance=..0.5,limit=1] data.moddedmc.mob
 await-cmd 5 ^Test passed && execute unless entity @e[x=1027.5,y=106,z=1024.5,distance=..0.5,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}]
 await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+# A roadrunner produces feathers, never the chicken carrier's eggs.
+cmd tag @e[type=minecraft:chicken,x=1027.5,y=105,z=1024.5,distance=..0.5,limit=1] add roadrunner_egg_probe
+cmd data merge entity @e[tag=roadrunner_egg_probe,limit=1] {Age:0,EggLayTime:1}
+await-cmd 5 following entity data: 1$ && data get entity @e[tag=roadrunner_egg_probe,limit=1] EggLayTime
+cmd summon minecraft:chicken 1028.5 105 1028.5 {Tags:["roadrunner_egg_control"],EggLayTime:1,Age:0}
 cmd tick unfreeze
+await-cmd 10 following entity data: [1-9][0-9]{3,4}$ && data get entity @e[tag=roadrunner_egg_control,limit=1] EggLayTime
+await-cmd 5 following entity data: 1$ && data get entity @e[tag=roadrunner_egg_probe,limit=1] EggLayTime
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

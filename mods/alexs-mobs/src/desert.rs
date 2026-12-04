@@ -50,6 +50,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?;
     tags::require()?;
     mobs::require_storage()?;
+    mobs::require_lifecycle()?;
     Ok(())
 }
 
@@ -115,7 +116,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     // shortcut: the carriers provide basic movement/idle goals; geometry, baby
-    // behavior, native food/temptation and the chicken's egg logic need dedicated host support.
+    // behavior and native food/temptation remain approximate.
     for (kind, carrier, speed, attack, weight, min_count, max_count) in [
         (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
         (
@@ -144,6 +145,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        if kind == ROADRUNNER {
+            // EntityRoadrunner.java:125-144: feathers, never chicken eggs.
+            mobs::require_lifecycle().map_err(missing)?.configure(
+                reg,
+                kind,
+                mobs::carrier_behavior::EGG_LAYING,
+                None,
+                None,
+            )?;
+        }
         // One entry avoids double weighting overlapping biome alternatives.
         mobs.add_spawn(
             reg,
