@@ -315,7 +315,7 @@ Seal: the dig reward carries the first rolled stack back to the feeder and drops
 
 Lobster: the delayed pinch and lobster attack sound occur on the fourth tick after initiating an attack, corresponding to attackProgress 3 and ATTACK_TICK 2. The sound plays even if the target has left range or disappeared; the second hit still requires a valid target within 1.3 blocks (EntityLobster.java:185–216; AMSoundRegistry.java:76). Regression coverage checks the single strike window and cooldown expiry. Goal callback cadence, randomized voice pitch, original audio and live verification remain pending.
 
-Triops feeding: successful hand feeding and consumption of edible dropped food emit the mob-sourced EAT game event (EntityTriops.java:283–315), alongside existing healing and sound feedback. Live verification remains pending.
+Triops feeding: successful hand feeding and consumption of edible dropped food emit the mob-sourced EAT game event (EntityTriops.java:283–315), alongside existing healing and sound feedback. Dropped food uses the source's offset nine-block search, age greater than ten, squared pickup range of two, retained UUID and 30–69 callback path refresh (CreatureAITargetItems.java:70–107,110–157); breeding food uses the released tag. Carrier selector timing, controlling-passenger and inactivity checks and live verification remain pending.
 
 Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.
 
