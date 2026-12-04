@@ -112,6 +112,12 @@ fn avoided(key: u64, befriended: bool) -> Option<(&'static str, f64)> {
 fn avoidance_speed(distance: f64) -> f64 {
     if distance < 7. { 1. } else { 1.3 }
 }
+// AvoidEntityGoal uses a combat targeting predicate, including sight.
+fn visible_threat(flags: u32) -> bool {
+    use mob_ai::native_target_predicate as predicate;
+    let required = predicate::CAN_ATTACK | predicate::LINE_OF_SIGHT;
+    flags & required == required
+}
 pub fn owns(key: u64) -> bool {
     matches!(
         key,
@@ -187,12 +193,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some((kind, range)) = avoided(key, s.befriended) else {
         return false;
     };
+    let Ok(goals) = mob_ai::require_goal_control() else {
+        return false;
+    };
     let threat = super::pack2_items::nearest(world, mob, range, |e| {
         m.kind(e).unwrap_or(e.type_id()) == kind
             && e.flags() & entities::ENTITY_ALIVE != 0
             && (kind != "minecraft:player"
                 || m.game_mode(e) == Some(0)
                 || m.game_mode(e) == Some(2))
+            && visible_threat(goals.target_predicates(mob, e.id()))
     });
     match phase {
         goal_phase::CAN_START => threat.is_some(),
@@ -669,6 +679,16 @@ mod tests {
         );
         assert!((avoidance_speed(6.9) - 1.).abs() < 1e-9);
         assert!((avoidance_speed(7.) - 1.3).abs() < 1e-9);
+    }
+    #[test]
+    fn avoidance_requires_a_visible_attackable_threat() {
+        use mob_ai::native_target_predicate as predicate;
+        assert!(!visible_threat(0));
+        assert!(!visible_threat(predicate::CAN_ATTACK));
+        assert!(!visible_threat(predicate::LINE_OF_SIGHT));
+        assert!(visible_threat(
+            predicate::CAN_ATTACK | predicate::LINE_OF_SIGHT | predicate::VALID
+        ));
     }
     #[test]
     fn friendship_and_healing_precede_breeding_and_seed_gifts() {

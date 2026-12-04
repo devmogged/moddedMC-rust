@@ -276,6 +276,8 @@ Rain frog: stopping the burrow goal replaces any existing burrow cooldown with t
 
 Jerboa seed gifts: item particles sample the upper half of the registered body instead of clustering at its feet; the Fleet-Footed award uses the release's inclusive 24-bit float roll (EntityJerboa.java:232–245). Regression coverage checks the particle bounds and adjacent probability thresholds. Particle count sampling, carrier scaling, exact sound pitch and live verification remain approximate or pending.
 
+Jerboa avoidance: the four released AvoidEntityGoal registrations (EntityJerboa.java:92–99) now require native attackability and line of sight before selecting a threat. The source's visibility-scaled range, inflated search box, stored escape path and random position scoring remain approximations; custom hopping, original models and audio remain pending. Natural spawning uses the engine's OnGround floor check. Regression coverage checks the required targeting flags; runtime verification remains pending.
+
 Skunk: the avoidance goal uses the released far speed 1.3 and near speed 1.1 (EntitySkunk.java:86–101), switching below seven blocks as in vanilla AvoidEntityGoal. Panic retains its separate 1.5 speed (EntitySkunk.java:74–79). Regression coverage checks the speed boundary; exact native path selection and live verification remain pending.
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
