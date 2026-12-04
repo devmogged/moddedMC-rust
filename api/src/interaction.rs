@@ -1875,6 +1875,7 @@ impl Interaction {
 
     /// Register one global right-click ray handler. True handles the action;
     /// false must have no side effects and continues native use.
+    /// Require `content` and `entities` in `Mod::start` for the borrowed handles.
     pub fn on_pre_use_ray(
         self,
         reg: &mut Registry<'_>,

@@ -95,6 +95,7 @@ fn ray(event: &PreUseRay<'_>) -> bool {
 struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::content::require()?;
         moddedmc_api::entities::require()?;
         interaction::require()?.require_extension(InteractionExtension::PreUseRay)
     }

@@ -16,11 +16,11 @@ bot look 0 0
 bot use-item main
 await 5 pre_use_ray lane=0 hand=main held=empty block=miss may_build=true handled=true
 await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
-await-cmd 5 ^Test passed && execute if items entity tester hotbar.* minecraft:emerald[minecraft:custom_data={ray_fixture:622}]
+await-cmd 5 following entity data: 622$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".ray_fixture
 bot use-item main
 await 5 pre_use_ray lane=0 hand=main held=.* handled=false
 await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
-await-cmd 5 ^Test passed && execute if items entity tester hotbar.* minecraft:emerald[minecraft:custom_data={ray_fixture:622}]
+await-cmd 5 following entity data: 622$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".ray_fixture
 cmd clear tester
 # Vanilla and foreign item owners do not gate ray dispatch.
 cmd tp tester 3101.5 150 3101.5 0 0
