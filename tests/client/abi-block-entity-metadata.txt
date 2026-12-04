@@ -21,7 +21,7 @@ cmd abi_be_update
 expect abi_be check 2 PASS
 client join
 client wait_resource_pack {"required":false}
-client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client screenshot {"name":"ordinary-initial","hide_hud":true}
 cmd abi_be_capture
@@ -39,11 +39,11 @@ cmd abi_be_stale_edit
 expect abi_be check 8 PASS
 cmd data get block 0 150 0 back_text.messages[3]
 expect following block data: .*Editor preserved.*
-client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20}
 client screenshot {"name":"ordinary-front","hide_hud":true}
-client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":20}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
 client screenshot {"name":"ordinary-back","hide_hud":true}
-client camera {"pos":[2.5,150,3.0],"yaw":180,"pitch":20}
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":20}
 client screenshot {"name":"hanging-front","hide_hud":true}
 cmd data get block 2 150 0 is_waxed
 expect following block data: 1b
@@ -57,9 +57,9 @@ cmd data get block 0 150 0 front_text.messages[0]
 expect following block data: .*Player edit.*
 cmd data get block 0 150 0 back_text.messages[3]
 expect following block data: .*Editor preserved.*
-client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20}
 client screenshot {"name":"ordinary-restored","hide_hud":true}
-client camera {"pos":[2.5,150,3.0],"yaw":180,"pitch":20}
+client camera {"pos":[2.5,150,3.5],"yaw":180,"pitch":20}
 client screenshot {"name":"hanging-restored","hide_hud":true}
 client assert_no_render_errors
 stop
