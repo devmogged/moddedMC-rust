@@ -1,0 +1,70 @@
+# Real-client playback at the positive-demand storage satisfaction edge.
+# The headless scenario separately checks zero demand.
+seed 12345
+area -5 145 -6 5 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -6 5 149 8 minecraft:smooth_stone
+cmd fill -5 150 -6 5 155 8 minecraft:air
+cmd setblock 0 150 -2 minecraft:chest
+cmd setblock 0 150 -1 create:packager[facing=south,powered=false]
+cmd setblock 0 151 -1 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 0 150 2 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+tick 20
+cmd data merge block 0 151 -1 {Freq:[I;3,4,5,6]}
+cmd data merge block 0 150 2 {bottom_left:{Freq:[I;3,4,5,6],Filter:{id:"minecraft:diamond",count:1},FilterAmount:1,UpTo:1b}}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 150 2 bottom_left.Satisfied
+expect following block data: 0b$
+client screenshot {"name":"factory-confirmation-shortage","hide_hud":true}
+cmd item replace block 0 150 -2 container.0 with minecraft:diamond 1
+client-step 80 wait_ticks {"ticks":80}
+cmd data get block 0 150 2 bottom_left.Satisfied
+expect following block data: 1b$
+client assert_sound {"id":"create:confirm","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:confirm_2","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client screenshot {"name":"factory-confirmation-satisfied","hide_hud":true}
+client-step 60 wait_ticks {"ticks":60}
+client assert_sound {"id":"create:confirm","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:confirm_2","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 150 2 bottom_left.Satisfied
+expect following block data: 1b$
+client assert_sound {"id":"create:confirm","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:confirm_2","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client screenshot {"name":"factory-confirmation-restart","hide_hud":true}
+cmd item replace block 0 150 -2 container.0 with minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+cmd data get block 0 150 2 bottom_left.Satisfied
+expect following block data: 0b$
+cmd item replace block 0 150 -2 container.0 with minecraft:diamond 1
+client-step 80 wait_ticks {"ticks":80}
+cmd data get block 0 150 2 bottom_left.Satisfied
+expect following block data: 1b$
+# Reconnect keeps the isolated client and its observation history alive.
+client assert_sound {"id":"create:confirm","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:confirm_2","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client screenshot {"name":"factory-confirmation-replenished","hide_hud":true}
+client assert_no_render_errors
+stop
