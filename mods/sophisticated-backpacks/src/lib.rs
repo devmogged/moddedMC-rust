@@ -5782,6 +5782,21 @@ mod tests {
         );
         assert_eq!(ordinary["components"], Value::Compound(components));
     }
+    #[test]
+    fn gold_backpack_extends_piglin_safe_armor() {
+        let tag: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/minecraft/tags/item/piglin_safe_armor.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            tag,
+            serde_json::json!({
+                "replace": false,
+                "values": ["sophisticatedbackpacks:gold_backpack"]
+            })
+        );
+        assert!(tier("sophisticatedbackpacks:gold_backpack").is_some());
+    }
     fn select_current_child(
         store: &mut Store,
         ctx: Context,
