@@ -6266,3 +6266,21 @@ const _: () = {
     assert!(std::mem::offset_of!(BlockEntityPresentationV1, publish) == 8);
     assert!(size_of::<BlockEntityPresentationV1>() == 16);
 };
+
+pub const TEXT_LOCALIZATION: &str = "moddedmc:text_localization";
+pub const MAX_COMPONENT_JSON: usize = 16 * 1024;
+pub const MAX_LOCALIZED_TEXT: usize = 64 * 1024;
+
+#[repr(C)]
+pub struct TextLocalizationV1 {
+    pub size: usize,
+    /// Resolve bounded component JSON to plain en_us UTF-8. On success emit
+    /// exactly one value at key zero, including empty text. On failure emit none.
+    pub resolve: unsafe extern "C" fn(Str, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
+    assert!(size_of::<TextLocalizationV1>() == 16);
+};

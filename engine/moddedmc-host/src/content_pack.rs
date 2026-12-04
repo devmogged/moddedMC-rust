@@ -42,6 +42,7 @@ pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 static ASSET_ROOTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn add_asset_root(root: PathBuf) {
+    crate::text_localization::add_languages(&root);
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -2357,7 +2358,7 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
     .then(|| format!("{directory}/{name}"))
 }
 
-fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
+pub(crate) fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
     fs::metadata(file)
         .is_ok_and(|meta| meta.len() <= MAX_ASSET)
         .then(|| fs::read(file).ok())

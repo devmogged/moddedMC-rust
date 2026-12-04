@@ -2470,3 +2470,31 @@ Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered
 1.25 blocks above the block origin; omitting the field hides the item.
+
+## Text localization (`moddedmc:text_localization` v1)
+
+The size-prefixed table exposes `resolve(component_json, sink) -> bool`
+(offset 8, size 16 on 64-bit hosts). In Rust, require it during startup
+with `text_localization::require()` and call `resolve(&str)` during
+gameplay after mod resources have loaded. The return is owned UTF-8 plain
+text; an empty valid component succeeds, while invalid input returns
+`None`. The ABI emits exactly one value at sink key zero on success and
+none on failure.
+
+The resolver uses server English (`en_us`), including the vanilla language
+table and shipped `assets/*/lang/en_us.json` from accepted native mods.
+Mod keys take precedence over vanilla; among shipped files, the first
+accepted asset root wins, with namespaces visited in sorted order.
+Translations support sequential `%s`, one-based positional `%2$s`, repeated
+arguments, `%%`, nested components, literal text and ordered `extra` children.
+Missing keys use the explicit fallback or original key; malformed format
+strings are displayed literally. Style and event metadata do not affect
+the returned text and are never executed.
+
+The input is limited to 16 KiB of JSON, 32 component levels, 1024 component
+nodes, 64 KiB of UTF-8 output and 1 MiB of cumulative emitted text during
+resolution. Oversized or malformed components and contextual content
+(selectors, scores, NBT, keybinds and sprites) fail without partial output.
+This interface performs no world reads, commands, network operations or
+client-language negotiation. Consumer-specific display length constraints
+remain with the mod.

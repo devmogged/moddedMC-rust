@@ -178,6 +178,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
             ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
         }
+        (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();
