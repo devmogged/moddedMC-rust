@@ -483,6 +483,22 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     });
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum RiderAbility {
+    Teleport,
+    Cloak,
+    Bite,
+}
+
+fn rider_ability(action: &str, owner: bool) -> Option<RiderAbility> {
+    match action {
+        "saintsdragons:ability_primary" => Some(RiderAbility::Teleport),
+        "saintsdragons:ability_secondary" if owner => Some(RiderAbility::Cloak),
+        "moddedmc:mounted_attack" => Some(RiderAbility::Bite),
+        _ => None,
+    }
+}
+
 pub fn rider_action(
     world: World<'_>,
     mob: Entity<'_>,
@@ -493,15 +509,15 @@ pub fn rider_action(
     if phase != moddedmc_api::player_actions::ACTION_PRESSED || !controlling_rider(mob, player) {
         return;
     }
-    match action {
-        "saintsdragons:ability_primary" => forward_teleport(world, mob, player),
-        "saintsdragons:ability_secondary" if taming::is_owner(mob, player) => {
+    match rider_ability(action, taming::is_owner(mob, player)) {
+        Some(RiderAbility::Teleport) => forward_teleport(world, mob, player),
+        Some(RiderAbility::Cloak) => {
             toggle_cloak(world, mob, player);
         }
-        "moddedmc:mounted_attack" if taming::is_owner(mob, player) => {
+        Some(RiderAbility::Bite) => {
             start_bite(world, mob, tick_count());
         }
-        _ => {}
+        None => {}
     }
 }
 
@@ -1351,6 +1367,26 @@ mod tests {
         assert!(approaching_owner([8.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([8.1, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn authorized_wild_rider_can_bite_and_teleport_but_not_cloak() {
+        assert_eq!(
+            rider_ability("moddedmc:mounted_attack", false),
+            Some(RiderAbility::Bite)
+        );
+        assert_eq!(
+            rider_ability("saintsdragons:ability_primary", false),
+            Some(RiderAbility::Teleport)
+        );
+        assert_eq!(
+            rider_ability("saintsdragons:ability_secondary", false),
+            None
+        );
+        assert_eq!(
+            rider_ability("saintsdragons:ability_secondary", true),
+            Some(RiderAbility::Cloak)
+        );
     }
 
     #[test]
