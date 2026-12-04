@@ -6,7 +6,15 @@ use crate::model::Class;
 struct Settings {
     require_arrows: bool,
     hire_costs: [Option<u16>; 6],
+    food_blacklist: Option<Vec<String>>,
 }
+
+// RecruitsServerConfig.java:95–96,180–186: replaceable, restart-time list.
+const DEFAULT_FOOD_BLACKLIST: [&str; 3] = [
+    "minecraft:poisonous_potato",
+    "minecraft:spider_eye",
+    "minecraft:pufferfish",
+];
 
 const HIRE_COST_KEYS: [(Class, &str); 6] = [
     (Class::Recruit, "RecruitCost"),
@@ -20,6 +28,13 @@ const HIRE_COST_KEYS: [(Class, &str); 6] = [
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 impl Settings {
+    fn food_blacklisted(&self, id: &str) -> bool {
+        self.food_blacklist.as_ref().map_or_else(
+            || DEFAULT_FOOD_BLACKLIST.contains(&id),
+            |list| list.iter().any(|entry| entry == id),
+        )
+    }
+
     fn hire_cost(&self, class: Class) -> u16 {
         HIRE_COST_KEYS
             .iter()
@@ -45,6 +60,15 @@ fn parse(text: &str) -> Option<Settings> {
         if let Some(value) = object.get(*key) {
             settings.hire_costs[index] = Some(value.as_u64().filter(|cost| *cost <= 1453)? as u16);
         }
+    }
+    if let Some(value) = object.get("FoodBlackList") {
+        settings.food_blacklist = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
     }
     Some(settings)
 }
@@ -78,9 +102,35 @@ pub(crate) fn hire_cost(class: Class) -> u16 {
     )
 }
 
+pub(crate) fn food_blacklisted(id: &str) -> bool {
+    SETTINGS.get().map_or_else(
+        || DEFAULT_FOOD_BLACKLIST.contains(&id),
+        |settings| settings.food_blacklisted(id),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn food_blacklist_replaces_defaults_including_empty_lists() {
+        let defaults = parse("{}").unwrap();
+        for id in DEFAULT_FOOD_BLACKLIST {
+            assert!(defaults.food_blacklisted(id));
+        }
+        assert!(!defaults.food_blacklisted("minecraft:bread"));
+        let custom = parse(r#"{"FoodBlackList":["minecraft:bread"]}"#).unwrap();
+        assert!(custom.food_blacklisted("minecraft:bread"));
+        assert!(!custom.food_blacklisted("minecraft:pufferfish"));
+        assert!(
+            !parse(r#"{"FoodBlackList":[]}"#)
+                .unwrap()
+                .food_blacklisted("minecraft:pufferfish")
+        );
+        assert!(parse(r#"{"FoodBlackList":[42]}"#).is_none());
+        assert!(parse(r#"{"FoodBlackList":"minecraft:bread"}"#).is_none());
+    }
 
     #[test]
     fn unlimited_by_default_and_opt_in_is_boolean() {
