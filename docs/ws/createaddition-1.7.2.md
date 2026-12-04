@@ -2046,3 +2046,22 @@ Rebased on `5bf84d831` with unchanged Create, Additions and SDK sources.
 This run precedes the merged #1947 server/companion lighting fix and
 still shows dark cages/floor holes. Integrated rendering, configured
 capacity and live creative refueling readouts remain to be accepted.
+
+Post-#1947 cake-spout lighting regression: the unchanged committed
+`tests/client/createaddition-cake-spout.txt` passes 111/111 with both
+survival inserts, refusal at 499 mB, exact 500 mB consumption from 501 mB,
+two restarts and both cakes recovered. Four screenshots inspected: the
+first shows normally lit copper spout bodies and continuous floor; the
+last shows the recovered cakes and continuous floor under the depot.
+The active screenshot is misframed after reconnect and the completion
+frame is too close; nozzle/fluid/animation remains #1960, not accepted.
+Server engine tree `2914a49d452cf9fe54f6c7af096b99dbea0570b3` matches
+the merged #1947 source at `5bf84d831`; server SHA256
+`D0067E8C261982602DFF0D34A4ECE4A3F7E7E5BBF5DCE2AA95C28B9E4CFC5F12`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `32DB4E1E2911AED95A434FF1F7481304483AF123848F567D113395670F53AE2D`,
+companion `573A35ADBF0A5F6D62CBD04D9D1B7379752D26F46B9271005BAB7F5F31817432`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-cake-spout-lighting-v1.json`;
+run `c7fbc2c98afa7e4e58613c08a118de4e/run-000001a243557e69-656423bd10174c79bb04a06a09b17d02`,
+compact evidence `cache/ca-render-final/evidence/cake-spout-lighting-v1/`.
