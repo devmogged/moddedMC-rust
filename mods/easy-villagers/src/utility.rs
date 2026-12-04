@@ -605,13 +605,18 @@ fn convert_farmer(villager: &mut Vec<u8>) {
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
         return;
     };
-    if data.get("profession") == Some(&Value::String("minecraft:nitwit".into())) {
+    if matches!(
+        data.get("profession"),
+        Some(Value::String(id)) if id == "minecraft:nitwit" || id == "minecraft:farmer"
+    ) {
         return;
     }
     data.insert(
         "profession".into(),
         Value::String("minecraft:farmer".into()),
     );
+    // A profession change invalidates the old profession's merchant offers.
+    fields.remove("Offers");
     if let Ok(bytes) = fastnbt::to_bytes(&fields) {
         *villager = bytes;
     }
@@ -3574,13 +3579,14 @@ mod tests {
 
     #[test]
     fn farmer_assigns_profession_for_nonpositive_xp_except_nitwits() {
-        for (xp, profession, expected) in [
-            (-1, "minecraft:librarian", "minecraft:farmer"),
-            (0, "minecraft:librarian", "minecraft:farmer"),
-            (1, "minecraft:librarian", "minecraft:librarian"),
-            (-1, "minecraft:nitwit", "minecraft:nitwit"),
+        for (xp, profession, expected, keeps_offers) in [
+            (-1, "minecraft:librarian", "minecraft:farmer", false),
+            (0, "minecraft:librarian", "minecraft:farmer", false),
+            (1, "minecraft:librarian", "minecraft:librarian", true),
+            (-1, "minecraft:nitwit", "minecraft:nitwit", true),
+            (0, "minecraft:farmer", "minecraft:farmer", true),
         ] {
-            let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+            let mut villager: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
             villager.insert("Xp".into(), Value::Int(xp));
             let Some(Value::Compound(data)) = villager.get_mut("VillagerData") else {
                 panic!("missing villager data");
@@ -3598,6 +3604,7 @@ mod tests {
                 data.get("profession"),
                 Some(&Value::String(expected.into()))
             );
+            assert_eq!(fields.contains_key("Offers"), keeps_offers);
         }
     }
 
