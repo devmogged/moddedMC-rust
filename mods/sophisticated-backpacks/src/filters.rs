@@ -3,8 +3,61 @@
 use super::{Stack, Value, custom_data, item_id, single_item_id, stack_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 const KEY: &str = "moddedmc:backpack_filter";
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct IoConfig {
+    filter_slots: usize,
+    advanced_filter_slots: usize,
+}
+
+impl Default for IoConfig {
+    fn default() -> Self {
+        Self {
+            filter_slots: 9,
+            advanced_filter_slots: 16,
+        }
+    }
+}
+
+impl IoConfig {
+    // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:171–172.
+    fn valid(&self) -> bool {
+        (1..=20).contains(&self.filter_slots) && (1..=20).contains(&self.advanced_filter_slots)
+    }
+
+    fn slots(&self, advanced: bool) -> usize {
+        if advanced {
+            self.advanced_filter_slots
+        } else {
+            self.filter_slots
+        }
+    }
+}
+
+static IO_CONFIG: OnceLock<IoConfig> = OnceLock::new();
+
+pub(super) fn configure() {
+    IO_CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("filter.json")) {
+            Ok(bytes) => serde_json::from_slice::<IoConfig>(&bytes)
+                .ok()
+                .filter(IoConfig::valid)
+                .unwrap_or_else(|| {
+                    moddedmc_api::warn("Backpacks: invalid filter.json; using release defaults");
+                    IoConfig::default()
+                }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => IoConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read filter.json; using release defaults");
+                IoConfig::default()
+            }
+        },
+    );
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Primary {
@@ -107,6 +160,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         _ => return None,
     };
     let slots = match (kind, advanced) {
+        (Kind::Io, _) => IO_CONFIG.get().copied().unwrap_or_default().slots(advanced),
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
         (Kind::ToolSwapper | Kind::Alchemy, true) => 8,
@@ -157,6 +211,10 @@ impl Filter {
 
     pub fn read(raw: &[u8]) -> Option<Self> {
         let (kind, advanced, slots) = kind(raw)?;
+        Self::read_with_slots(raw, kind, advanced, slots)
+    }
+
+    fn read_with_slots(raw: &[u8], kind: Kind, advanced: bool, slots: usize) -> Option<Self> {
         let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
@@ -186,9 +244,12 @@ impl Filter {
                 alchemy: Default::default(),
             },
         };
-        if settings.templates.len() > slots
+        // Configurable I/O filters may have been saved with a larger slot count.
+        // Retain the active prefix; excess ghost templates are not physical items.
+        let saved_limit = if kind == Kind::Io { 20 } else { slots };
+        if settings.templates.len() > saved_limit
             || kind == Kind::Alchemy && !settings.alchemy.valid()
-            || settings.targets.len() > slots
+            || settings.targets.len() > saved_limit
             || settings.targets.iter().any(|&t| t > 11)
             || settings
                 .templates
@@ -468,6 +529,41 @@ mod tests {
     }
     fn stack(id: &str) -> Vec<u8> {
         super::super::marker(id).unwrap()
+    }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn configured_io_slots_resize_saved_ghost_templates() {
+        let config: IoConfig =
+            serde_json::from_str(r#"{"filterSlots":1,"advancedFilterSlots":20}"#).unwrap();
+        assert!(config.valid());
+        assert!(
+            !IoConfig {
+                filter_slots: 0,
+                ..config
+            }
+            .valid()
+        );
+        assert!(
+            !IoConfig {
+                advanced_filter_slots: 21,
+                ..config
+            }
+            .valid()
+        );
+        let raw = stack("sophisticatedbackpacks:advanced_filter_upgrade");
+        let mut filter = Filter::read_with_slots(&raw, Kind::Io, true, config.slots(true)).unwrap();
+        assert_eq!(filter.templates.len(), 20);
+        let stone = stack("minecraft:stone");
+        assert!(filter.set_io_template(0, Some(&stone), &Fake));
+        assert!(filter.set_io_template(19, Some(&stack("minecraft:diamond")), &Fake));
+        let saved = filter.write(&raw).unwrap();
+        let reduced = Filter::read_with_slots(&saved, Kind::Io, true, config.slots(false)).unwrap();
+        assert_eq!(reduced.templates.len(), 1);
+        assert_eq!(
+            stack_fields(reduced.templates[0].as_deref().unwrap()),
+            stack_fields(&stone)
+        );
+        assert_eq!(reduced.targets.len(), 1);
     }
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
