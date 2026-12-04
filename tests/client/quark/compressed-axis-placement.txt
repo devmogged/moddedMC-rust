@@ -1,0 +1,220 @@
+# Quark 4.1-489: actual survival placement of every compressed pillar on three faces.
+# Assert real crosshair face, exact state, wood placement sound and inventory debit.
+# Capture models before and after graceful restart. Reference UV/collision review is separate.
+seed 12345
+area -10 145 -10 10 158 48
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 155 46 minecraft:air
+cmd fill -8 149 -8 8 149 46 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient
+client hotbar_select {"slot":0}
+
+# sugar_cane_block
+cmd item replace entity TestClient hotbar.0 with quark:sugar_cane_block 3
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[-2.5,150,1.5],"yaw":0,"pitch":30}
+client look_at {"pos":[-2.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 4 quark:sugar_cane_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,4],"expected":"quark:block/sugar_cane_block"}
+client camera {"pos":[0.5,150,4.5],"yaw":90,"pitch":20}
+client look_at {"pos":[-2.01,150.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,4]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -2 150 4 quark:sugar_cane_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,4],"expected":"quark:block/sugar_cane_block"}
+client camera {"pos":[-2.5,150,0.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-2.5,150.5,4.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 3 quark:sugar_cane_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,3],"expected":"quark:block/sugar_cane_block"}
+cmd clear TestClient quark:sugar_cane_block 0
+expect No items were found
+client camera {"pos":[-1.5,150,-1.5],"yaw":0,"pitch":12}
+client screenshot {"name":"sugar_cane_block-initial","hide_hud":true}
+
+# cactus_block
+cmd item replace entity TestClient hotbar.0 with quark:cactus_block 3
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[-2.5,150,13.5],"yaw":0,"pitch":30}
+client look_at {"pos":[-2.5,149.99,16.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,16]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 16 quark:cactus_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,16],"expected":"quark:block/cactus_block"}
+client camera {"pos":[0.5,150,16.5],"yaw":90,"pitch":20}
+client look_at {"pos":[-2.01,150.5,16.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,16]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -2 150 16 quark:cactus_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,16],"expected":"quark:block/cactus_block"}
+client camera {"pos":[-2.5,150,12.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-2.5,150.5,16.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,16]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 15 quark:cactus_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,15],"expected":"quark:block/cactus_block"}
+cmd clear TestClient quark:cactus_block 0
+expect No items were found
+client camera {"pos":[-1.5,150,10.5],"yaw":0,"pitch":12}
+client screenshot {"name":"cactus_block-initial","hide_hud":true}
+
+# chorus_fruit_block
+cmd item replace entity TestClient hotbar.0 with quark:chorus_fruit_block 3
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[-2.5,150,25.5],"yaw":0,"pitch":30}
+client look_at {"pos":[-2.5,149.99,28.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,28]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 28 quark:chorus_fruit_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,28],"expected":"quark:block/chorus_fruit_block"}
+client camera {"pos":[0.5,150,28.5],"yaw":90,"pitch":20}
+client look_at {"pos":[-2.01,150.5,28.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,28]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -2 150 28 quark:chorus_fruit_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,28],"expected":"quark:block/chorus_fruit_block"}
+client camera {"pos":[-2.5,150,24.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-2.5,150.5,28.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,28]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 27 quark:chorus_fruit_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,27],"expected":"quark:block/chorus_fruit_block"}
+cmd clear TestClient quark:chorus_fruit_block 0
+expect No items were found
+client camera {"pos":[-1.5,150,22.5],"yaw":0,"pitch":12}
+client screenshot {"name":"chorus_fruit_block-initial","hide_hud":true}
+
+# stick_block
+cmd item replace entity TestClient hotbar.0 with quark:stick_block 3
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[-2.5,150,37.5],"yaw":0,"pitch":30}
+client look_at {"pos":[-2.5,149.99,40.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,40]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 40 quark:stick_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,40],"expected":"quark:block/stick_block"}
+client camera {"pos":[0.5,150,40.5],"yaw":90,"pitch":20}
+client look_at {"pos":[-2.01,150.5,40.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,40]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -2 150 40 quark:stick_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,40],"expected":"quark:block/stick_block"}
+client camera {"pos":[-2.5,150,36.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-2.5,150.5,40.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,40]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.wood.place"}
+cmd execute if block -3 150 39 quark:stick_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,39],"expected":"quark:block/stick_block"}
+cmd clear TestClient quark:stick_block 0
+expect No items were found
+client camera {"pos":[-1.5,150,34.5],"yaw":0,"pitch":12}
+client screenshot {"name":"stick_block-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd time set noon
+cmd weather clear
+
+client camera {"pos":[-1.5,150,-1.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd execute if block -3 150 4 quark:sugar_cane_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,4],"expected":"quark:block/sugar_cane_block"}
+cmd execute if block -2 150 4 quark:sugar_cane_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,4],"expected":"quark:block/sugar_cane_block"}
+cmd execute if block -3 150 3 quark:sugar_cane_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,3],"expected":"quark:block/sugar_cane_block"}
+client screenshot {"name":"sugar_cane_block-restart","hide_hud":true}
+
+client camera {"pos":[-1.5,150,10.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd execute if block -3 150 16 quark:cactus_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,16],"expected":"quark:block/cactus_block"}
+cmd execute if block -2 150 16 quark:cactus_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,16],"expected":"quark:block/cactus_block"}
+cmd execute if block -3 150 15 quark:cactus_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,15],"expected":"quark:block/cactus_block"}
+client screenshot {"name":"cactus_block-restart","hide_hud":true}
+
+client camera {"pos":[-1.5,150,22.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd execute if block -3 150 28 quark:chorus_fruit_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,28],"expected":"quark:block/chorus_fruit_block"}
+cmd execute if block -2 150 28 quark:chorus_fruit_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,28],"expected":"quark:block/chorus_fruit_block"}
+cmd execute if block -3 150 27 quark:chorus_fruit_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,27],"expected":"quark:block/chorus_fruit_block"}
+client screenshot {"name":"chorus_fruit_block-restart","hide_hud":true}
+
+client camera {"pos":[-1.5,150,34.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd execute if block -3 150 40 quark:stick_block[axis=y]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,40],"expected":"quark:block/stick_block"}
+cmd execute if block -2 150 40 quark:stick_block[axis=x]
+expect ^Test passed$
+client assert_model {"pos":[-2,150,40],"expected":"quark:block/stick_block"}
+cmd execute if block -3 150 39 quark:stick_block[axis=z]
+expect ^Test passed$
+client assert_model {"pos":[-3,150,39],"expected":"quark:block/stick_block"}
+client screenshot {"name":"stick_block-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
