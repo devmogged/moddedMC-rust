@@ -176,7 +176,9 @@ coordinator owns packaging and live scenario execution.
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Darkening and gilding templates display
+  Pumpkin's dynamic recipe loader. The iron nugget conventional tag includes
+  vanilla iron nuggets so the Messer Sword recipe is retained
+  (recipe/messer_sword.json:8). Darkening and gilding templates display
   their armor and ingredient instructions using stock lore, without the
   unrelated netherite upgrade tooltip; the smithing template icon and custom
   recipe IDs are retained. The release's template descriptions are defined in
