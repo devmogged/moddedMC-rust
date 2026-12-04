@@ -1269,14 +1269,40 @@ fn block_clear(world: World<'_>, p: [f64; 3]) -> bool {
             .any(|b| (0..3).all(|i| (b.min[i]..=b.max[i]).contains(&local[i])))
     })
 }
+fn sound_cue(event: &str) -> (&str, Option<u32>) {
+    match event {
+        // Volitans.java:567-569 plays flex at the current position, unlike
+        // the moving combat roar in VolitansRoarAbility.java:92-97.
+        "flex_roar" => ("roar", None),
+        "roar" => ("roar", Some(100)),
+        "roar_air_water" => ("roar_air_water", Some(60)),
+        "slamming" => ("slamming", Some(90)),
+        _ => (event, None),
+    }
+}
+
 fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
     if let (Some(e), Some(v)) = (EFFECTS.get(), mob.view()) {
+        let (cue, tracked_duration) = sound_cue(event);
         let id = if cfg!(feature = "original-assets") {
-            format!("saintsdragons:volitans_{event}")
+            format!("saintsdragons:volitans_{cue}")
         } else {
             "minecraft:entity.ender_dragon.growl".into()
         };
         if cfg!(feature = "original-assets") {
+            if let Some(duration) = tracked_duration {
+                e.start_entity_audio(
+                    world,
+                    mob.id(),
+                    &id,
+                    SOUND_NEUTRAL,
+                    volume,
+                    1.0,
+                    duration,
+                    false,
+                );
+                return;
+            }
             match event {
                 "breathing" => {
                     // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
@@ -1293,24 +1319,6 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
                 "breath_start" | "enter_burrow" | "burrow_exit" | "claws" => {
                     let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
                     crate::audio::moving(world, mob, &id, volume, pitch);
-                    return;
-                }
-                "roar" | "roar_air_water" | "slamming" => {
-                    let duration = match event {
-                        "roar" => 100,
-                        "roar_air_water" => 60,
-                        _ => 90,
-                    };
-                    e.start_entity_audio(
-                        world,
-                        mob.id(),
-                        &id,
-                        SOUND_NEUTRAL,
-                        volume,
-                        1.0,
-                        duration,
-                        false,
-                    );
                     return;
                 }
                 "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
@@ -2931,7 +2939,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         ),
         Attack::Burrow => (BURROW_STARTUP + BURROW_ACTIVE_MAX, "enter_burrow", 2.0),
         Attack::Ultimate => (12045, "slamming", 1.6),
-        Attack::Flex => (65, "roar", 1.6),
+        Attack::Flex => (65, "flex_roar", 1.6),
     };
     if kind == Attack::Roar {
         block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
@@ -4698,6 +4706,13 @@ mod tests {
         assert!(spine_impact(ShotKind::DashSpine, false, true));
         assert!(spine_impact(ShotKind::Spine, true, true));
     }
+    #[test]
+    fn flex_roar_uses_positional_audio_without_changing_combat_roar() {
+        assert_eq!(sound_cue("flex_roar"), ("roar", None));
+        assert_eq!(sound_cue("roar"), ("roar", Some(100)));
+        assert_eq!(sound_cue("roar_air_water"), ("roar_air_water", Some(60)));
+    }
+
     #[test]
     fn roar_windows_and_spine_rings_match_release() {
         let ground: Vec<_> = (0..64)
