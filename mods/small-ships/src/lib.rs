@@ -1404,6 +1404,12 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         return true;
                     }
                 }
+                if let Some(contact) = result {
+                    cannon_impact_particles(contact, |particle, position, spread, speed, count| {
+                        api.effects
+                            .particles(world, particle, position, spread, speed, count);
+                    });
+                }
                 if let Some(ProjectileContact::Block { .. }) = result
                     && let Some(before) = before
                     && let Some(power) = shot.ammo.block_blast_power(
@@ -1479,6 +1485,25 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
     }
 }
 
+// AbstractCannonBall.java:229-239,311-319: every impact emits both
+// particle types, independently of whether damage or an explosion is allowed.
+fn cannon_impact_particles(
+    contact: ProjectileContact,
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    let position = match contact {
+        ProjectileContact::Block { position, .. } | ProjectileContact::Entity { position, .. } => {
+            position
+        }
+        ProjectileContact::Miss(_) => return,
+    };
+    // shortcut: batch the release's per-particle positions around the contact
+    // until the companion can render the exact projectile-local effect.
+    for particle in ["minecraft:poof", "minecraft:large_smoke"] {
+        emit(particle, position, [0.5; 3], 0.6, 300);
+    }
+}
+
 // Scoreboard allies with friendly fire disabled still intercept the shot,
 // but must not take damage. Player victims also obey the server PvP policy.
 fn living_hit_allowed(
@@ -1533,6 +1558,47 @@ mod content_tests {
         assert!(!first_water_entry(&mut entered, false));
         assert!(!first_water_entry(&mut entered, true));
         assert!(entered);
+    }
+
+    #[test]
+    fn cannon_impact_particles_cover_blocks_and_entities_but_not_misses() {
+        let position = [1., 65., -2.];
+        for contact in [
+            ProjectileContact::Block {
+                position,
+                block: Some(Pos { x: 1, y: 65, z: -2 }),
+            },
+            ProjectileContact::Entity {
+                position,
+                target: 7,
+                region: Some(0),
+                multiplier: 1.,
+            },
+            ProjectileContact::Miss(position),
+        ] {
+            let mut emitted = Vec::new();
+            cannon_impact_particles(contact, |particle, at, spread, speed, count| {
+                assert!(
+                    at.into_iter()
+                        .zip(position)
+                        .all(|(a, b)| (a - b).abs() < 1e-9)
+                );
+                assert!(spread.into_iter().all(|v| (v - 0.5).abs() < 1e-9));
+                assert!((speed - 0.6).abs() < 1e-6);
+                emitted.push((particle.to_owned(), count));
+            });
+            if matches!(contact, ProjectileContact::Miss(_)) {
+                assert!(emitted.is_empty());
+            } else {
+                assert_eq!(
+                    emitted,
+                    vec![
+                        ("minecraft:poof".to_owned(), 300),
+                        ("minecraft:large_smoke".to_owned(), 300)
+                    ]
+                );
+            }
+        }
     }
 
     #[test]

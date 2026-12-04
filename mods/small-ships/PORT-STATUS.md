@@ -660,6 +660,16 @@ collision with sustained ram impulses remain outstanding. Regression
 coverage checks the rotated reach and waterline; CI and live verification
 remain pending.
 
+### Configurable hull acceleration
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines a separate acceleration attribute for each hull (0–100).
+`Ship.java:850,890,1058-1084` uses that attribute directly in both
+propulsion ramps. Server JSON now accepts `shipAttribute{Hull}Acceleration`
+for all seven hulls, retaining 0.010 by default and 0.007 for the galleon.
+Regression coverage checks independent overrides, both directions, zero
+acceleration and invalid bounds; CI and live verification remain pending.
+
 ### Drakkar icebreaking
 
 `DrakkarEntity.java:20`, `abilities/IceBreakable.java:15-21` and
@@ -683,3 +693,15 @@ entity name after the save and on reload. Unnamed tags fall through.
 Off-hand-triggered main-hand naming and exact nameplate visibility remain
 outstanding. Regression coverage checks named-tag admission, styled text
 and save round trips; CI and live verification remain pending.
+
+### Cannon impact particles
+
+`AbstractCannonBall.java:229-239,311-319` emits 300 poofs and 300
+large-smoke particles on every impact, even when damage is denied or a
+water impact suppresses the explosion. Controlled projectile contacts now
+emit those two batches at the collision position, independently of damage
+and destruction settings. Misses and projectile expiry emit neither.
+The host's batched spread approximates the release's individual
+projectile-local particle positions and velocities. Regression coverage
+checks block and entity contacts and misses; CI and real-client
+verification remain pending.

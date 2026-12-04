@@ -918,6 +918,8 @@ The host and companion expose semantic rider actions.
 
 Raevyx rider abilities include storm tap, ground rend hold, beam, roar, flex and movement controls. [Scenario](../tests/scenarios/p2c-raevyx-combat.txt).
 
+Issue #196: Raevyx rider and AI beam damage use the beam origin for knockback when only an endpoint overlaps the inflated target box, and exclude endpoint-only contact on the box's maximum face. Interior entries retain the contact position (`RaevyxBeamAbility.java:330-341,358-383`). Unit regression coverage; CI pending.
+
 Volitans rider input and medium-specific movement are ported.
 
 Volitans poison-ball release counts the shoot animation and sound trigger as the first of eight release ticks, matching VolitansPoisonBallAbility.java:90-123. Early release completes the 13 ready ticks without entering the hold loop; a later release fires seven ticks after the shoot cue. Both autonomous and mounted actions use the same timing (unit regression coverage; CI pending).
@@ -939,6 +941,8 @@ Volitans mounted fall recovery now requires ascend input during a dry fall after
 Issue #196 remaining differences against 0.9.88: Volitans still uses vanilla cloud dust and lacks the animated mound, ground chunks, falling block renderer and simultaneous animation layers. Ignivorus mounted bite now exclusively uses its nearest-first body sweep, even when it misses (IgnivorusBiteAbility.java:117-134); bite reach and impulse follow the active rider or autonomous flight controller rather than physical ground contact (IgnivorusBiteAbility.java:99-100,112-115). A continuous grounded Ignivorus ride no longer enters flight merely by falling off a ledge (IgnivorusRiderController.java:45-65; Ignivorus.java:1450-1460). Ability movement locks now retain the current rider's explicit ground or flight state, matching the controller's use of `dragon.isFlying()` for movement (IgnivorusRiderController.java:45-65,150-172). Flight state on a new or otherwise interrupted rider session is still inferred; exact animated multipart collision and native knockback synchronization remain. Raevyx beam uses the available mouth locator/fallback rather than the original client animation transform; exact key-pitch flight control remains pending. Non-movement ability sound keys still use server timing instead of the original animation callbacks.
 
 Ignivorus mounted roar now requires explicit flight or grounded-for-action support. Flight permits the cosmetic roar without magma waves; falling without flight or ground support rejects the ability (`IgnivorusRoarAbility.java:96-109,153-171`, issue #196). Unit regression coverage; CI pending.
+
+Issue #196: Volitans rider and AI breath sections capture their configured water/poison damage, poison duration and poison level at emission. Zero damage skips the attack while water push and eligible poison effects remain independent; zero duration or poison level disables the effect. Java: `VolitansBreathStream.java:44-51,75-93`, `Volitans.java:2129-2136`. Unit regression coverage; CI and live verification pending.
 
 Varasuchus rider combat and movement are ported.
 
