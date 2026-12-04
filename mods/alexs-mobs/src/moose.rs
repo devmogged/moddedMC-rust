@@ -83,6 +83,19 @@ impl State {
         self.antler_ticks = antler_delay(self.antlered, roll);
         !self.antlered
     }
+    // MooseAIJostle.java:28-45,140-142: the initiator and active pair
+    // do not need to be animation-free.
+    fn jostle_ready(&self) -> bool {
+        self.antlered && self.cooldown == 0
+    }
+    // EntityMoose.java:413-415: only a newly selected partner must
+    // have no animation or existing partner.
+    fn available_jostle_partner(&self) -> bool {
+        self.jostle_ready()
+            && self.attack_frame == 0
+            && self.grass_frame == 0
+            && self.partner.is_none()
+    }
 }
 fn antler_delay(antlered: bool, roll: u32) -> u32 {
     (if antlered { 7 } else { 2 } + roll) * DAY
@@ -248,10 +261,7 @@ fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
 }
 fn eligible(mob: Entity<'_>, s: &State) -> bool {
     !baby(mob)
-        && s.antlered
-        && s.cooldown == 0
-        && s.attack_frame == 0
-        && s.grass_frame == 0
+        && s.jostle_ready()
         && mob.flags() & entities::ENTITY_ALIVE != 0
         && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
 }
@@ -295,7 +305,7 @@ fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
                 return None;
             }
             let other = State::load(e);
-            if !eligible(e, &other) || other.partner.is_some() {
+            if !eligible(e, &other) || !other.available_jostle_partner() {
                 return None;
             }
             Some((
@@ -794,6 +804,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn jostling_only_requires_new_partners_to_be_animation_free() {
+        let mut s = State::default();
+        assert!(s.jostle_ready());
+        assert!(s.available_jostle_partner());
+        s.grass_frame = 1;
+        assert!(s.jostle_ready());
+        assert!(!s.available_jostle_partner());
+        s.grass_frame = 0;
+        s.attack_frame = 1;
+        assert!(s.jostle_ready());
+        assert!(!s.available_jostle_partner());
+        s.attack_frame = 0;
+        s.partner = Some((42, [0; 16]));
+        assert!(s.jostle_ready());
+        assert!(!s.available_jostle_partner());
+        s.cooldown = 1;
+        assert!(!s.jostle_ready());
+    }
     #[test]
     fn antlers_shed_then_regrow_on_release_intervals() {
         let mut s = State {
