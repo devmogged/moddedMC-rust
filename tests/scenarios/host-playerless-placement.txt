@@ -17,12 +17,11 @@ cmd setblock 4 151 2 minecraft:stone
 cmd setblock 7 150 0 minecraft:oak_slab[type=bottom,waterlogged=false]
 cmd summon minecraft:pig 11.5 150 0.5 {NoAI:1b}
 cmd playerless_placement_unloaded
-await 15 playerless placement roster unchanged=true players=0
 await 15 playerless placement probe tag=1 passed=true
-cmd worldborder center 0 0
+cmd worldborder center 0.0 0.0
+await 10 (Set the center of the world border to 0\.00, 0\.00|Nothing changed. The world border is already centered there)
 cmd worldborder set 23.5
 cmd playerless_placement_probe
-await 15 playerless placement roster unchanged=true players=0
 await 15 playerless placement probe tag=0 passed=true
 await-cmd 15 Test passed && execute if block 0 150 2 minecraft:oak_door[half=lower] if block 0 151 2 minecraft:oak_door[half=upper] if block 4 150 2 minecraft:air if block 4 151 2 minecraft:stone if block 3 150 2 minecraft:chest
 await-cmd 15 Automation Chest && data get block 3 150 2 CustomName

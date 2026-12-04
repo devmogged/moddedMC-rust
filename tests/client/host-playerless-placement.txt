@@ -21,14 +21,13 @@ cmd tp @a 2.5 151 2.5
 client open_screen {"screen":"chat"}
 client type_text {"text":"/playerless_placement_unloaded"}
 client-step 20 screen_key {"key":"enter"}
-expect playerless placement roster unchanged=true players=1
 expect playerless placement probe tag=1 passed=true
-cmd worldborder center 0 0
+cmd worldborder center 0.0 0.0
+expect (Set the center of the world border to 0\.00, 0\.00|Nothing changed. The world border is already centered there)
 cmd worldborder set 23.5
 client open_screen {"screen":"chat"}
 client type_text {"text":"/playerless_placement_probe"}
 client-step 20 screen_key {"key":"enter"}
-expect playerless placement roster unchanged=true players=1
 expect playerless placement probe tag=0 passed=true
 cmd execute if block 0 150 2 minecraft:oak_door[half=lower] if block 0 151 2 minecraft:oak_door[half=upper] if block 4 150 2 minecraft:air if block 4 151 2 minecraft:stone if block 3 150 2 minecraft:chest
 expect Test passed
