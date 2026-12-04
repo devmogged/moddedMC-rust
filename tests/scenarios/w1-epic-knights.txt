@@ -8,6 +8,9 @@ wait 2
 cmd recipe give tester magistuarmory:steel_pike
 wait 0.5
 expect Unlocked 1 recipe
+cmd recipe give tester magistuarmory:stone_ahlspiess
+wait 0.5
+expect Unlocked 1 recipe
 cmd item replace entity tester weapon.mainhand with magistuarmory:steel_pike
 wait 0.5
 cmd attribute tester minecraft:attack_damage get

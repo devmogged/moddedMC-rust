@@ -178,6 +178,9 @@ coordinator owns packaging and live scenario execution.
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
+  Pumpkin's dynamic recipe loader. The importer supplies the conventional
+  cobblestones tag for stone weapon and shield recipes
+  (recipe/stone_ahlspiess.json:9). Darkening and gilding templates display
   Pumpkin's dynamic recipe loader. The iron nugget conventional tag includes
   vanilla iron nuggets so the Messer Sword recipe is retained
   (recipe/messer_sword.json:8). Darkening and gilding templates display

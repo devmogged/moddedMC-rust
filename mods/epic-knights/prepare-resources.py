@@ -155,6 +155,14 @@ def main(jar):
         "nuggets/iron": "iron_nugget",
     }.items():
         resources.setdefault(f"data/c/tags/item/{tag}.json", {"replace": False, "values": ["minecraft:" + item]})
+    # Epic Knights 10.18: recipe/stone_ahlspiess.json:9 and the other stone recipes
+    # require c:cobblestones, including all four vanilla NeoForge variants.
+    resources.setdefault("data/c/tags/item/cobblestones.json", {
+        "replace": False,
+        "values": ["minecraft:" + item for item in (
+            "cobblestone", "mossy_cobblestone", "cobbled_deepslate", "infested_cobblestone"
+        )],
+    })
     # Never emit recipes requiring conventional tags that this local pack does not provide.
     tags = {
         "#" + entry.split("/")[1] + ":" + entry.split("/tags/item/", 1)[1][:-5]
