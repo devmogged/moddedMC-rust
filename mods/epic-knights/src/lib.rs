@@ -214,6 +214,9 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
+    if !config::item_enabled(&id) {
+        return Ok(());
+    }
     let profile = config::weapon(profile);
     register_equipment_with_model(
         reg,
@@ -347,6 +350,9 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
+    if !config::item_enabled(&format!("magistuarmory:{path}")) {
+        return Ok(());
+    }
     register_equipment(
         reg,
         path,
@@ -1078,6 +1084,9 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
+            if !config::item_enabled(&format!("magistuarmory:{}", armor.id)) {
+                continue;
+            }
             register_equipment_with_model(
                 reg,
                 armor.id,
@@ -1124,6 +1133,9 @@ impl Mod for EpicKnights {
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             let (durability, pull_ticks, speed) =
                 config::ranged(path, durability, pull_ticks, speed);
             register_equipment(

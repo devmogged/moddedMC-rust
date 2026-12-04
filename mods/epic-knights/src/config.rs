@@ -49,7 +49,7 @@ const DEFAULT: General = General {
 static GENERAL: OnceLock<General> = OnceLock::new();
 static PROFILES: OnceLock<Profiles> = OnceLock::new();
 
-const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n";
+const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n# pike.enabled=false\n# iron_pike.enabled=true\n# chainmail.enabled=false\n# heavy_crossbow.enabled=false\n";
 
 #[derive(Default)]
 struct Profiles(HashMap<String, HashMap<String, String>>);
@@ -88,6 +88,12 @@ impl Profiles {
             .and_then(|value| value.parse::<T>().ok())
             .filter(|value| valid(*value))
             .unwrap_or(default)
+    }
+
+    fn item_enabled(&self, path: &str) -> bool {
+        let family = item_family(path);
+        let enabled = self.value(family, "enabled", true, |_| true);
+        self.value(path, "enabled", enabled, |_| true)
     }
 
     fn weapon(&self, mut profile: Weapon) -> Weapon {
@@ -148,6 +154,46 @@ impl Profiles {
         armor.enchant = self.value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
         armor
     }
+}
+
+// The Java registration helpers select a weapon/shield type before selecting
+// the material, and an armor type before selecting the equipment slot.
+fn item_family(path: &str) -> &str {
+    use crate::catalog::{ARMOR, SHIELDS, TIERS, WEAPONS};
+    if let Some((tier, kind)) = path.split_once('_')
+        && TIERS.iter().any(|entry| entry.id == tier)
+        && (WEAPONS.iter().any(|entry| entry.id == kind)
+            || SHIELDS.iter().any(|entry| entry.id == kind))
+    {
+        return kind;
+    }
+    if !ARMOR.iter().any(|armor| armor.id == path) {
+        return path;
+    }
+    match path {
+        "coif" | "pantyhose" => "gambeson",
+        "face_helmet" => "lamellar",
+        "maximilian_helmet" => path,
+        _ => [
+            "_boots",
+            "_leggings",
+            "_chestplate",
+            "_helmet",
+            "_decoration",
+        ]
+        .into_iter()
+        .find_map(|suffix| path.strip_suffix(suffix))
+        .unwrap_or(path),
+    }
+}
+
+pub fn item_enabled(item: &str) -> bool {
+    let Some(path) = item.strip_prefix("magistuarmory:") else {
+        return true;
+    };
+    PROFILES
+        .get()
+        .is_none_or(|config| config.item_enabled(path))
 }
 
 pub fn weapon(profile: Weapon) -> Weapon {
@@ -294,6 +340,41 @@ pub fn load() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_enablement_uses_release_families_and_exact_overrides() {
+        let config = Profiles::parse(concat!(
+            "pike.enabled=false\niron_pike.enabled=true\n",
+            "pavese.enabled=false\nchainmail.enabled=false\n",
+            "gambeson.enabled=false\nlamellar.enabled=false\n",
+            "maximilian.enabled=false\nheavy_crossbow.enabled=false\n",
+            "steel_pike.enabled=invalid\n",
+        ));
+        for path in [
+            "wood_pike",
+            "steel_pike",
+            "iron_pavese",
+            "chainmail_helmet",
+            "chainmail_boots",
+            "coif",
+            "pantyhose",
+            "face_helmet",
+            "maximilian_boots",
+            "heavy_crossbow",
+        ] {
+            assert!(!config.item_enabled(path), "{path}");
+        }
+        for path in [
+            "iron_pike",
+            "iron_rondache",
+            "rustedchainmail_helmet",
+            "maximilian_helmet",
+            "armet",
+            "longbow",
+        ] {
+            assert!(config.item_enabled(path), "{path}");
+        }
+    }
 
     #[test]
     fn profile_overrides_preserve_unspecified_fields_and_reject_invalid_numbers() {

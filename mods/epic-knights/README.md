@@ -280,8 +280,12 @@ coordinator owns packaging and live scenario execution.
   and slot-specific durability/defense (e.g. `chestplateDefense`).
   Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
   two currently affect lore only). Unspecified or invalid values preserve
-  defaults. Disabling item registration requires filtering dependent
-  recipes, tags and loot and is not supported yet.
+  defaults. Equipment profiles also accept `enabled=false` to omit
+  registration after a restart: `pike.enabled=false` disables every material
+  variant, and `iron_pike.enabled=true` overrides that family for one item.
+  Armor type keys (such as `chainmail`) apply to the matching pieces, with
+  exact item overrides taking precedence. Resource filtering is still required
+  before using these switches with the prepared datapack.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and
