@@ -320,11 +320,15 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     mob.reset_fall_distance();
-    // shortcut: the host has no cheap NoAI reader; only inspect native NBT
-    // in the Nether, where the flag affects the conversion clock.
     let in_nether = world.dimension_id() == Some("minecraft:the_nether");
     let no_ai = in_nether
-        && super::mob_nbt(mob).is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(Value::Byte(1))));
+        && mobs::require_lifecycle()
+            .ok()
+            .and_then(|lifecycle| lifecycle.no_ai(mob))
+            .unwrap_or_else(|| {
+                super::mob_nbt(mob)
+                    .is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(Value::Byte(1))))
+            });
     let nether = conversion_active(in_nether, no_ai);
     if nether || mobs.is_in_love(mob) == Some(true) {
         mobs.make_persistent(mob);

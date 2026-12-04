@@ -182,7 +182,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
-| [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
+| [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base`, `no_ai` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
@@ -1333,6 +1333,8 @@ to receive typed world and entity handles in callbacks.
   respectively. They do not suppress the carrier's other goals or lifecycle.
 - `age(entity)` returns native signed age ticks for ageable mobs.
   `name(entity)` returns plain text with a custom name taking priority.
+  The appended `no_ai(entity)` reads the native mob flag without serializing
+  NBT; returns no value for non-mobs or older host table prefixes.
   `attribute_base(entity, attribute)` reads the unmodified base value of a
   recognized attribute on a living entity, without serializing its NBT.
 

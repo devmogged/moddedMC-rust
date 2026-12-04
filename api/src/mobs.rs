@@ -22,7 +22,7 @@ pub const MAX_STATE: usize = 64 * 1024;
 pub use abi::carrier_behavior;
 
 #[derive(Clone, Copy)]
-pub struct MobLifecycle(&'static abi::MobLifecycleV1);
+pub struct MobLifecycle(InterfacePrefix<abi::MobLifecycleV1>);
 
 pub type TickHandler = fn(World<'_>, Entity<'_>);
 pub type TravelHandler = fn(World<'_>, Entity<'_>, [f64; 3]) -> Option<[f64; 3]>;
@@ -30,8 +30,15 @@ static MOB_TICK: OnceLock<TickHandler> = OnceLock::new();
 static MOB_TRAVEL: OnceLock<TravelHandler> = OnceLock::new();
 
 pub fn require_lifecycle() -> Result<MobLifecycle, InterfaceUnavailable> {
-    // SAFETY: this is the published mob_lifecycle v1 table.
-    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobLifecycle)
+    // SAFETY: the original table ends before the appended NoAI reader.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_LIFECYCLE,
+            1,
+            std::mem::offset_of!(abi::MobLifecycleV1, no_ai),
+        )
+    }
+    .map(MobLifecycle)
 }
 
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
@@ -91,7 +98,7 @@ impl MobLifecycle {
         }
         // SAFETY: the registration and kind are borrowed; trampolines are static.
         RegistrationError::from_code(unsafe {
-            (self.0.configure)(
+            ((&raw const (*self.0.ptr).configure).read())(
                 reg.reg,
                 s(kind),
                 suppress,
@@ -105,7 +112,7 @@ impl MobLifecycle {
     pub fn age(self, entity: Entity<'_>) -> Option<i32> {
         let mut age = 0;
         // SAFETY: the entity and output are borrowed for this call.
-        unsafe { (self.0.age)(entity.raw(), &mut age) }.then_some(age)
+        unsafe { ((&raw const (*self.0.ptr).age).read())(entity.raw(), &mut age) }.then_some(age)
     }
 
     /// Plain name, including a custom name if present.
@@ -116,7 +123,7 @@ impl MobLifecycle {
             put: crate::content::bytes,
         };
         // SAFETY: the entity and sink are borrowed for this call.
-        if unsafe { (self.0.name)(entity.raw(), sink) } {
+        if unsafe { ((&raw const (*self.0.ptr).name).read())(entity.raw(), sink) } {
             String::from_utf8(bytes).ok()
         } else {
             None
@@ -127,7 +134,24 @@ impl MobLifecycle {
     pub fn attribute_base(self, entity: Entity<'_>, attribute: &str) -> Option<f64> {
         let mut value = 0.0;
         // SAFETY: the entity, identifier and output are borrowed for this call.
-        unsafe { (self.0.attribute_base)(entity.raw(), s(attribute), &mut value) }.then_some(value)
+        unsafe {
+            ((&raw const (*self.0.ptr).attribute_base).read())(
+                entity.raw(),
+                s(attribute),
+                &mut value,
+            )
+        }
+        .then_some(value)
+    }
+
+    /// Native NoAI flag; None on older hosts or non-mobs.
+    pub fn no_ai(self, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLifecycleV1, no_ai))?;
+        let mut value = false;
+        // SAFETY: the appended field is size-checked and arguments are borrowed.
+        unsafe { ((&raw const (*api).no_ai).read())(entity.raw(), &mut value) }.then_some(value)
     }
 }
 

@@ -1244,6 +1244,7 @@ pub static MOB_LIFECYCLE: abi::MobLifecycleV1 = abi::MobLifecycleV1 {
     age: native_age,
     name: native_name,
     attribute_base: native_attribute_base,
+    no_ai: native_no_ai,
 };
 
 #[derive(Clone, Copy)]
@@ -1350,6 +1351,18 @@ unsafe extern "C" fn native_age(raw: EntityRef, out: *mut i32) -> bool {
         return false;
     };
     *out = ageable.get_age();
+    true
+}
+
+unsafe extern "C" fn native_no_ai(raw: EntityRef, out: *mut bool) -> bool {
+    // SAFETY: entity and output are borrowed for the call.
+    let (Some(mob), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = mob.get_mob_entity().is_no_ai();
     true
 }
 
