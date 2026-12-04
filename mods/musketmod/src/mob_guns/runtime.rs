@@ -210,36 +210,6 @@ fn with_loaded(mut saved: Value, loaded: bool) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&saved).ok()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mob_loading_updates_only_the_shared_gun_state() {
-        let original = Value::Compound(HashMap::from([
-            ("id".into(), Value::String("musketmod:musket".into())),
-            ("count".into(), Value::Int(1)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(HashMap::from([("other:marker".into(), Value::Int(42))])),
-                )])),
-            ),
-        ]));
-        let loaded = with_loaded(original.clone(), true)
-            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
-        assert_eq!(
-            loaded.as_ref().and_then(rifle_state),
-            Some(ReloadState::Loaded)
-        );
-        let unloaded = loaded
-            .and_then(|stack| with_loaded(stack, false))
-            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
-        assert_eq!(unloaded, Some(original));
-    }
-}
-
 fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(host) = HOST.get() else { return false };
     let id = mob.id();
@@ -452,5 +422,35 @@ fn tick(
                 let _ = host.equipment.swing_living_arm(mob, gun.hand);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mob_loading_updates_only_the_shared_gun_state() {
+        let original = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("musketmod:musket".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("other:marker".into(), Value::Int(42))])),
+                )])),
+            ),
+        ]));
+        let loaded = with_loaded(original.clone(), true)
+            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
+        assert_eq!(
+            loaded.as_ref().and_then(rifle_state),
+            Some(ReloadState::Loaded)
+        );
+        let unloaded = loaded
+            .and_then(|stack| with_loaded(stack, false))
+            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
+        assert_eq!(unloaded, Some(original));
     }
 }
