@@ -967,7 +967,7 @@ connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
 The [wire wrench and shears client scenario](../tests/client/createaddition-wire-wrench.txt)
-passes 84/84 steps on retained packages: real survival mode cycling, exact
+passes 84/84 steps on both retained and freshly built packages: real survival mode cycling, exact
 model IDs, restart with the selected mode and link, both shears sounds,
 four raw copper wires and removal of the link display without breaking the
 connector. Four inspected screenshots show dark connector bodies, floating

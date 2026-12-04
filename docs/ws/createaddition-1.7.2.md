@@ -1686,3 +1686,19 @@ Copied run packages verified: Create SHA256
 Additions `86D51E9080E3C0A9F93C173412A2824C31FF917455F267086C88A5DA94439CD9`;
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
 This run did not exercise newly added Create content on current main.
+
+Fresh integrated follow-up v2 on `2d11c39b3` (base `fe0fab844`): the
+gated dev builds and full packages succeeded after removing only the two
+factory-panel texture duplicates from a copy of the cached Create overlay
+(the repository now supplies both textures). Embedded DLL hashes match
+the newly built DLLs. Create package SHA256
+`92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`;
+Additions `26682009F8E16E77B1B0E9429533AEE54FB2EA7FC5229D1133FD550B969A8884`;
+shared compatible server `357c113fa37b`, SHA256
+`BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`.
+This is a retained server, not the current-main engine tree `fe06b3fe49e7`.
+All 84/84 real-client steps passed again, report
+`cache/ca-render-final/report-wire-wrench-v2.json`, run
+`2c3342f6b6b99f19298609ea720cc83c/run-000001a241ee56bd-fd43709c131948d98ac13b17022e3cfd`.
+All four screenshots inspected: link and removal work, but mode texture
+distinction, dark bodies, floating ends and floor gaps remain open.
