@@ -2655,6 +2655,12 @@ fn rider_roar_mode(flying: bool, grounded: impl FnOnce() -> bool) -> Option<bool
     }
 }
 
+// Ignivorus.java:1573-1583: flex requires ground contact and no active
+// flight, takeoff or landing state.
+fn rider_flex_grounded(on_ground: bool, flying: bool, clip: Option<&str>) -> bool {
+    on_ground && !flying && !matches!(clip, Some("takeoff" | "landing" | "landed"))
+}
+
 fn mounted_melee(phase_two: bool, secondary: bool, flying: bool) -> Attack {
     match (phase_two, secondary, flying) {
         (_, _, true) | (false, false, false) => Attack::Bite,
@@ -2957,13 +2963,13 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         }
         "saintsdragons:flex"
             if pressed
-                && v.on_ground
+                && rider_flex_grounded(
+                    v.on_ground,
+                    crate::rider_flight::airborne(mob.id(), tick_count()),
+                    crate::rider_flight::visual_clip(mob.id(), tick_count()),
+                )
                 && !s.phase_two
                 && !wet(world, mob)
-                && !matches!(
-                    crate::rider_flight::visual_clip(mob.id(), tick_count()),
-                    Some("takeoff" | "landing" | "landed")
-                )
                 && s.attack.is_none()
                 && !s.bulldoze
                 && now() >= s.locked_until
@@ -3775,6 +3781,16 @@ mod tests {
             rider_roar_mode(true, || panic!("flight needs no ground probe")),
             Some(true)
         );
+    }
+
+    #[test]
+    fn mounted_flex_rejects_flight_even_with_ground_contact() {
+        assert!(rider_flex_grounded(true, false, None));
+        assert!(!rider_flex_grounded(true, true, None));
+        assert!(!rider_flex_grounded(false, false, None));
+        for clip in ["takeoff", "landing", "landed"] {
+            assert!(!rider_flex_grounded(true, false, Some(clip)));
+        }
     }
 
     #[test]
