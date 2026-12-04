@@ -104,6 +104,12 @@ or overlapping controls. Verify a nondefault width and access to every disc
 after reducing width or size. Exact taller upstream layouts, placed/linked
 playback and live verification remain.
 
+Feeding upgrades can use food from an eligible Inception child with either
+infinity upgrade without consuming the saved seed (Core
+FeedingUpgradeWrapper.java:81–99, InfinityInventoryPart.java:94–108;
+Backpacks InceptionInventoryHandler.java:74–77,101–104). Native food effects,
+remainders and live verification remain.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
