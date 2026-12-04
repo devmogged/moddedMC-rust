@@ -1,7 +1,7 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry, content,
     entities::{self, EntitiesExtension},
-    equipment,
+    equipment, stacks,
 };
 
 struct Fixture;
@@ -10,7 +10,11 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
         entities::require()?.require_extension(EntitiesExtension::Movement)?;
-        equipment::require()?.require_living_armor()
+        let equipment = equipment::require()?;
+        equipment.require_living_armor()?;
+        equipment.require_living_hands()?;
+        stacks::require()?;
+        Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -28,6 +32,7 @@ fn check(command: &Command<'_>) -> Option<bool> {
     let world = content::require().ok()?.command_world(command)?;
     let entities = entities::require().ok()?;
     let equipment = equipment::require().ok()?;
+    let stacks = stacks::require().ok()?;
     let mut player = false;
     let mut zombie = false;
     let mut boat = false;
@@ -35,6 +40,16 @@ fn check(command: &Command<'_>) -> Option<bool> {
         entities.with_entity(world, id, |entity| {
             let armor = equipment.living_armor(entity);
             let old = equipment.worn_armor(entity);
+            let hand = |main_hand| {
+                let item = equipment.living_held_item(entity, main_hand);
+                let count = equipment
+                    .living_held_stack(entity, main_hand)
+                    .and_then(|bytes| stacks.info(&bytes))
+                    .map(|info| info.count);
+                (item, count)
+            };
+            let main = hand(true);
+            let offhand = hand(false);
             moddedmc_api::info(&format!(
                 "abi armor {} {armor:?} old={old:?}",
                 entity.type_id()
@@ -48,7 +63,9 @@ fn check(command: &Command<'_>) -> Option<bool> {
                             "minecraft:air",
                             "minecraft:leather_boots",
                         ]
-                    }) && old == armor;
+                    }) && old == armor
+                        && main == (Some("minecraft:stick".to_owned()), Some(4))
+                        && offhand == (None, None);
                 }
                 "minecraft:zombie" | "zombie" => {
                     zombie = armor.as_ref().is_some_and(|ids| {
@@ -58,9 +75,16 @@ fn check(command: &Command<'_>) -> Option<bool> {
                             "minecraft:air",
                             "minecraft:air",
                         ]
-                    }) && old.is_none();
+                    }) && old.is_none()
+                        && main == (Some("minecraft:apple".to_owned()), Some(3))
+                        && offhand == (Some("minecraft:torch".to_owned()), Some(2));
                 }
-                "minecraft:oak_boat" | "oak_boat" => boat = armor.is_none() && old.is_none(),
+                "minecraft:oak_boat" | "oak_boat" => {
+                    boat = armor.is_none()
+                        && old.is_none()
+                        && main == (None, None)
+                        && offhand == (None, None);
+                }
                 _ => {}
             }
         });

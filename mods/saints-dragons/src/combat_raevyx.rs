@@ -411,6 +411,10 @@ impl State {
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
     }
 
+    fn ai_beam_ready(&self) -> bool {
+        self.ready(Attack::Beam) && self.energy >= 0.6 && !self.depleted && self.mobility >= 0.25
+    }
+
     /// RaevyxBeamAbility sets DATA_BEAMING for the active section, not the startup clip.
     fn beaming(&self) -> bool {
         self.active == Some(Attack::Beam) && self.age >= 20
@@ -1400,10 +1404,7 @@ fn choose_learned(
                 12.0 + expected.spacing()
             }
         && gap <= 54.4
-        && state.energy >= 0.6
-        && !state.depleted
-        && state.mobility >= 0.25
-        && state.ready(Attack::Beam)
+        && state.ai_beam_ready()
         && (roll as f64) < 65.0 * expected.weight()
     {
         return Some(Attack::Beam);
@@ -1436,13 +1437,9 @@ fn choose_ground(
     }
     if beam_ok
         && gap >= 12.0 + expected.spacing()
-        && gap <= 54.4
-        && state.energy >= 0.6
-        && !state.depleted
-        && state.mobility >= 0.25
+        && state.ai_beam_ready()
         && state.beam_lock == 0
         && state.decision == 0
-        && state.ready(Attack::Beam)
     {
         state.decision = 10;
         let chance = match state.ground_mode {
@@ -1580,8 +1577,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let to = observation.map_or(target.position, |o| o.center);
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
-            let beam_ok = visible
-                && !bite_only_prey(world, mob, id)
+            let beam_ok = !bite_only_prey(world, mob, id)
                 && MOBS
                     .get()
                     .and_then(|m| {
@@ -1610,7 +1606,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.save(mob);
                 return false;
             }
-            let choice = match air_control {
+            let mut choice = match air_control {
                 air::Control::Flying(choice) => choice,
                 air::Control::Ground if visible => {
                     state.update_ground_mode(gap, ai.last_hurt_by(mob).map(|(_, stamp)| stamp));
@@ -1618,6 +1614,47 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 air::Control::Ground => None,
             };
+            // The ground AI only starts a beam after its tracked shot is
+            // aligned at the shorter startup range. Aim before spending the
+            // mobility budget or playing the windup.
+            let mut ground_beam_direction = None;
+            if choice == Some(Attack::Beam) && matches!(air_control, air::Control::Ground) {
+                let origin = beam_fallback(view);
+                let wanted = learning::predict(mob, 0.0, 2.0)
+                    .map(|point| unit(flight::offset(point, origin)));
+                if let Some(wanted) = wanted {
+                    let direction = ai_beam_aim(
+                        aim_angles(f64::from(view.head_yaw), f64::from(view.pitch)),
+                        wanted,
+                        f64::from(view.body_yaw),
+                        false,
+                    );
+                    apply_ai_beam_facing(mob, view, wanted, direction, false);
+                    let origin = beam_fallback(mob.view().unwrap_or(view));
+                    let aligned = ENTITIES.get().is_some_and(|entities| {
+                        entities
+                            .with_entity(world, id, |t| {
+                                t.body().is_some_and(|body| {
+                                    assess_beam_shot(
+                                        origin,
+                                        direction,
+                                        body,
+                                        RANGE * 0.85,
+                                        |point| clear_line(world, mob, origin, point),
+                                    ) == BeamShot::Aligned
+                                })
+                            })
+                            .unwrap_or(false)
+                    });
+                    if aligned {
+                        ground_beam_direction = Some(direction);
+                    }
+                }
+                if ground_beam_direction.is_none() {
+                    state.beam_lock = 0;
+                    choice = None;
+                }
+            }
             if let Some(attack) = choice {
                 state.start(attack, id, dir);
                 if attack == Attack::Beam {
@@ -1627,9 +1664,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     state.beam_air_pacing =
                         air::uses_air_target_pacing(world, mob, id, flight && aerial && !wet);
                     state.direction = if flight {
-                        unit(flight::offset(to, from))
+                        let aimed = mob.view().unwrap_or(view);
+                        aim_angles(f64::from(aimed.head_yaw), f64::from(aimed.pitch))
                     } else {
-                        aim(view)
+                        ground_beam_direction.unwrap_or_else(|| {
+                            aim_angles(f64::from(view.head_yaw), f64::from(view.pitch))
+                        })
                     };
                 }
                 if attack == Attack::Roar {
@@ -1649,7 +1689,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     1.3,
                 );
                 ai.stop(mob);
-                if matches!(air_control, air::Control::Ground) {
+                if matches!(air_control, air::Control::Ground) && attack != Attack::Beam {
                     turn(mob, dir, None);
                 }
                 state.save(mob);
@@ -1869,7 +1909,7 @@ fn tick_attack(
                 if age == 20 {
                     sound(world, mob, "lightning_beaming", 1.3);
                 }
-                rider_beam(world, mob, view, state);
+                rider_beam(world, mob, mob.view().unwrap_or(view), state);
             }
         }
         Attack::Beam => {
@@ -1960,25 +2000,9 @@ fn tick_attack(
                 if visible && let Some(prediction) = learning::predict(mob, 0.0, 2.0) {
                     let wanted = unit(flight::offset(prediction, from));
                     if flight::length_squared(wanted) > 0.0 {
-                        let head = f64::from(view.head_yaw);
-                        let (yaw, _) = direction_angles(wanted, head);
                         let body = f64::from(view.body_yaw);
                         state.direction = ai_beam_aim(state.direction, wanted, body, aerial);
-                        let (head_yaw, pitch) = direction_angles(state.direction, head);
-                        let body_yaw = beam_body_yaw(view, yaw, head_yaw, aerial);
-                        mob.change(&EntityChange {
-                            mask: SET_HEAD_YAW
-                                | if body_yaw.is_some() {
-                                    SET_YAW | SET_BODY_YAW
-                                } else {
-                                    0
-                                },
-                            yaw: body_yaw.unwrap_or(view.yaw),
-                            body_yaw: body_yaw.unwrap_or(view.body_yaw),
-                            head_yaw: head_yaw as f32,
-                            ..Default::default()
-                        });
-                        mob.set_pitch(pitch as f32);
+                        apply_ai_beam_facing(mob, view, wanted, state.direction, aerial);
                     }
                 }
                 if !state.beam_aerial && age >= 32 && gap <= 8.0 {
@@ -2016,25 +2040,21 @@ fn tick_attack(
             }
             // Raevyx.java:1039-1061 samples the anchor again after aim refresh.
             // Use the same updated origin for shot grace, damage, wires and VFX.
-            let (from, endpoint) = beam_path(view, mob.view(), state.direction);
-            let visible = clear_line(world, mob, from, to);
-            let aligned = visible
-                && distance(from, to) <= RANGE
-                && entities
-                    .with_entity(world, id, |t| {
-                        t.body().is_some_and(|b| {
-                            segment_hits(
-                                from,
-                                endpoint,
-                                b.min.map(|v| v - 0.55),
-                                b.max.map(|v| v + 0.55),
-                            )
+            let (from, _) = beam_path(view, mob.view(), state.direction);
+            let shot = entities
+                .with_entity(world, id, |t| {
+                    t.body().map(|body| {
+                        assess_beam_shot(from, state.direction, body, RANGE, |point| {
+                            clear_line(world, mob, from, point)
                         })
                     })
-                    .unwrap_or(false);
-            let blocked = !visible || distance(from, to) > RANGE;
-            if state.beam_retreat == 0 && !shot_grace(state, aligned, blocked, aerial) {
-                let outcome = if !visible {
+                })
+                .flatten()
+                .unwrap_or(BeamShot::Blocked);
+            if state.beam_retreat == 0
+                && !shot_grace(state, shot == BeamShot::Aligned, shot.obstructed(), aerial)
+            {
+                let outcome = if shot == BeamShot::Blocked {
                     learning::Outcome::Blocked
                 } else if state.beam_firing >= 8 {
                     learning::Outcome::Completed
@@ -2063,7 +2083,8 @@ fn tick_attack(
                     learning::release(mob);
                     sound(world, mob, "lightning_beaming", 1.3);
                 }
-                state.beam_firing += 1;
+                // The initial shot on section entry does not count as an active tick.
+                state.beam_firing += i32::from(age > 20);
                 let impact = clipped_beam(world, mob, from, state.direction);
                 beam_wires(world, mob, from, impact, 0.75);
                 let damage = crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
@@ -2643,6 +2664,39 @@ fn rider_beam_aim(view: EntityView, rider: EntityView, previous: Option<[f64; 3]
     })
 }
 
+// Raevyx.applyBeamLook turns the head toward the smoothed shot during
+// startup and firing, and only turns the body beyond the head's soft limit.
+fn rider_beam_facing(view: EntityView, direction: [f64; 3]) -> EntityView {
+    let (yaw, pitch) = direction_angles(direction, f64::from(view.head_yaw));
+    let approach = |current: f32, limit: f64| {
+        (f64::from(current) + yaw_error(f64::from(current), yaw).clamp(-limit, limit)) as f32
+    };
+    let mut result = EntityView {
+        head_yaw: approach(view.head_yaw, 15.0),
+        pitch: view.pitch + (pitch as f32 - view.pitch).clamp(-12.0, 12.0),
+        ..view
+    };
+    if yaw_error(f64::from(view.body_yaw), yaw).abs() > 24.0 {
+        result.yaw = approach(view.yaw, 8.0);
+        result.body_yaw = approach(view.body_yaw, 8.0);
+    }
+    result
+}
+
+#[test]
+fn rider_beam_facing_tracks_head_before_moving_body() {
+    let view = EntityView::default();
+    let near = rider_beam_facing(view, aim_angles(20.0, 30.0));
+    assert!((near.head_yaw - 15.0).abs() < 1e-5);
+    assert!((near.pitch - 12.0).abs() < 1e-5);
+    assert_eq!(near.body_yaw, 0.0);
+    let far = rider_beam_facing(view, aim_angles(-40.0, -30.0));
+    assert!((far.head_yaw + 15.0).abs() < 1e-5);
+    assert!((far.body_yaw + 8.0).abs() < 1e-5);
+    assert!((far.pitch + 12.0).abs() < 1e-5);
+    assert!(distance(beam_fallback(view), beam_fallback(far)) > 1.0);
+}
+
 fn ai_beam_aim(current: [f64; 3], wanted: [f64; 3], body_yaw: f64, aerial: bool) -> [f64; 3] {
     if aerial {
         turn_aim(current, wanted, 12.0)
@@ -2658,6 +2712,106 @@ fn beam_body_yaw(view: EntityView, wanted: f64, shot: f64, aerial: bool) -> Opti
     let yaw = f64::from(view.yaw);
     let (target, step) = if aerial { (shot, 12.0) } else { (wanted, 6.0) };
     Some((yaw + yaw_error(yaw, target).clamp(-step, step)) as f32)
+}
+
+fn apply_ai_beam_facing(
+    mob: Entity<'_>,
+    view: EntityView,
+    wanted: [f64; 3],
+    direction: [f64; 3],
+    aerial: bool,
+) {
+    let head = f64::from(view.head_yaw);
+    let (yaw, _) = direction_angles(wanted, head);
+    let (head_yaw, pitch) = direction_angles(direction, head);
+    let body_yaw = beam_body_yaw(view, yaw, head_yaw, aerial);
+    mob.change(&EntityChange {
+        mask: SET_HEAD_YAW
+            | if body_yaw.is_some() {
+                SET_YAW | SET_BODY_YAW
+            } else {
+                0
+            },
+        yaw: body_yaw.unwrap_or(view.yaw),
+        body_yaw: body_yaw.unwrap_or(view.body_yaw),
+        head_yaw: head_yaw as f32,
+        ..Default::default()
+    });
+    mob.set_pitch(pitch as f32);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BeamShot {
+    Aligned,
+    Aligning,
+    Blocked,
+    OutOfRange,
+}
+
+impl BeamShot {
+    fn obstructed(self) -> bool {
+        matches!(self, Self::Blocked | Self::OutOfRange)
+    }
+}
+
+/// DragonCombatAim.assess: range to the closest point on the actual box,
+/// then visibility to the covered portion, rather than the center alone.
+fn assess_beam_shot(
+    origin: [f64; 3],
+    direction: [f64; 3],
+    body: moddedmc_api::abi::EntityBody,
+    range: f64,
+    visible: impl FnOnce([f64; 3]) -> bool,
+) -> BeamShot {
+    let nearest = std::array::from_fn(|i| origin[i].clamp(body.min[i], body.max[i]));
+    if distance(origin, nearest) > range {
+        return BeamShot::OutOfRange;
+    }
+    let end = flight::add(origin, direction.map(|v| v * range));
+    let min = body.min.map(|v| v - 0.55);
+    let max = body.max.map(|v| v + 0.55);
+    let contact = if (0..3).all(|i| origin[i] >= min[i] && origin[i] < max[i]) {
+        Some(origin)
+    } else {
+        segment_entry(origin, end, min, max).filter(|hit| *hit != origin && *hit != end)
+    };
+    let point =
+        contact.unwrap_or_else(|| std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5));
+    let blocked = distance(origin, point) > 1e-4 && !visible(point);
+    if blocked {
+        BeamShot::Blocked
+    } else if contact.is_some() {
+        BeamShot::Aligned
+    } else {
+        BeamShot::Aligning
+    }
+}
+
+#[test]
+fn beam_shot_assesses_box_range_and_contact_visibility() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-1.0, -1.0, 9.0],
+        max: [1.0, 1.0, 13.0],
+        ..Default::default()
+    };
+    let from = [0.0; 3];
+    let dir = [0.0, 0.0, 1.0];
+    assert_eq!(
+        assess_beam_shot(from, dir, body, 10.0, |p| p[2] < 9.0),
+        BeamShot::Aligned
+    );
+    assert_eq!(
+        assess_beam_shot(from, dir, body, 10.0, |_| false),
+        BeamShot::Blocked
+    );
+    assert_eq!(
+        assess_beam_shot(from, dir, body, 8.0, |_| true),
+        BeamShot::OutOfRange
+    );
+    assert_eq!(
+        assess_beam_shot(from, [1.0, 0.0, 0.0], body, 10.0, |_| true),
+        BeamShot::Aligning
+    );
 }
 
 #[test]
@@ -4101,6 +4255,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                     .and_then(|e| e.with_entity(world, id, |p| p.view()).flatten())
                 {
                     state.direction = rider_beam_aim(view, look, Some(state.direction));
+                    let facing = rider_beam_facing(view, state.direction);
+                    mob.change(&EntityChange {
+                        mask: SET_HEAD_YAW | SET_YAW | SET_BODY_YAW,
+                        yaw: facing.yaw,
+                        body_yaw: facing.body_yaw,
+                        head_yaw: facing.head_yaw,
+                        ..Default::default()
+                    });
+                    mob.set_pitch(facing.pitch);
                 }
             }
             if state.active.is_some() {

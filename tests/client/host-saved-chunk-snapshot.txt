@@ -1,0 +1,37 @@
+# Client submits requests while distant saved chunks remain unloaded.
+seed 12345
+area 0 145 0 2 155 2
+properties gamemode=creative
+start
+client join
+client wait_resource_pack {"required":false}
+cmd forceload add 1600 1600
+cmd tp @a 1600.5 151 1600.5
+client-step 60 wait_chunks
+cmd setblock 1600 150 1600 minecraft:stone
+cmd setblock 1601 150 1600 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 1601 150 1600 container.0 with minecraft:diamond 3
+cmd setblock 1602 150 1600 minecraft:stone
+cmd setblock 1602 150 1600 minecraft:air
+client open_screen {"screen":"chat"}
+client type_text {"text":"/snapshot_live_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect snapshot live passed=true
+cmd tp @a 0.5 151 0.5
+client-step 60 wait_chunks
+cmd forceload remove 1600 1600
+# Let the normal unload-save path run; the harness owns explicit saves.
+client-step 200 wait_ticks {"ticks":200,"timeout_ms":30000}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/snapshot_saved_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect snapshot saved passed=true
+client open_screen {"screen":"chat"}
+client type_text {"text":"/snapshot_missing_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect snapshot missing passed=true
+client open_screen {"screen":"chat"}
+client screenshot {"name":"saved-chunk-snapshot-chat","hide_hud":false}
+client assert_no_render_errors
+client close_screen
+stop

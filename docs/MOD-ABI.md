@@ -178,6 +178,7 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
+| `moddedmc:saved_chunk_snapshots` v1 | `request(dimension, positions, count, ctx, completed)` | Read 1–256 block positions in one chunk without tickets, generation, publication or block-entity activation. At most 16 requests globally; reject invalid dimension, coordinates, shutdown or saturation without callback. Accepted requests complete exactly once, in input order, on a server runtime thread. Each cell contains its position and status: 0 unknown (unavailable, malformed, unsupported or over budget), 1 missing chunk (absence is not proof of air), 2 present. Present cells contain canonical named-root block-state NBT (`Name`, `Properties`) and complete block-entity NBT if applicable (`id`, coordinates and data). Payloads are borrowed during completion; up to 2 MiB per entity and 4 MiB per batch. Live data supersedes saved data; queued saves are respected. Results are point-in-time observations, not mutation preconditions. SDK: `chunks::require_saved_snapshots()`. |
 | `moddedmc:commands` | `add(reg, name, description, op_level, nodes, count)` | Stage a root and its children during registration. The 1 to 128 child nodes name an earlier parent or the root. Nodes are literals, bounded integers or (with the appended extension) quotable strings and single/multiple entity/player selectors. Executable nodes pass a tag to `ModApi::command`. The permission is `<mod id>:command.<name>`, with a default operator level from 0 to 4. |
 | | `integer(source, name, out)` | Copy a parsed integer to the caller's output slot. False means the argument was absent. |
 | | `feedback(source, text)` | Send command feedback using the source's feedback settings. |
@@ -997,6 +998,15 @@ and the handler receives the item id. Require the table with
   effective enchantment effects through Pumpkin, including the native
   prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
   for invalid or empty stacks. Require `Equipment::require_armor_change`.
+- `living_held_item(entity, main_hand, out)` (offset 64 on 64-bit) and
+  `living_held_stack(entity, main_hand, out)` (offset 72, table size 80):
+  read a living entity's native main hand (true) or offhand (false), including
+  the player's selected hotbar slot. Emit the namespaced item ID or canonical
+  Java named-root stack NBT at sink key zero, respectively. Return false
+  without emitting for empty hands, invalid handles or nonliving entities.
+  Obtain the borrowed entity by ID with `Entities::with_entity`. These
+  operations do not mutate inventory or equipment. Require
+  `Equipment::require_living_hands()` at startup.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

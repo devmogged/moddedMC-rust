@@ -14,6 +14,7 @@ struct Settings {
     max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
+    claims: crate::claims::ClaimConfig,
 }
 
 #[derive(Clone, Copy)]
@@ -123,6 +124,7 @@ fn parse(text: &str) -> Option<Settings> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
     let mut settings = Settings {
+        claims: crate::claims::ClaimConfig::parse(object)?,
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -235,6 +237,12 @@ pub(crate) fn load() {
         }
     };
     let _ = SETTINGS.set(value);
+}
+
+pub(crate) fn claims() -> crate::claims::ClaimConfig {
+    SETTINGS
+        .get()
+        .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
 }
 
 pub(crate) fn require_arrows() -> bool {

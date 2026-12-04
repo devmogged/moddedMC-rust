@@ -10,6 +10,9 @@
 
 pub mod ai;
 mod ammo;
+mod claim_commands;
+mod claim_protection;
+mod claims;
 mod config;
 pub mod factions;
 pub mod model;
@@ -124,6 +127,8 @@ impl Mod for Recruits {
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
+        claim_commands::initialize()?;
+        claim_protection::initialize(interaction, content)?;
 
         let _ = MOBS.set(mobs);
         let _ = ENTITIES.set(entities);
@@ -213,9 +218,11 @@ impl Mod for Recruits {
             }
         }
         interaction.on_use_block(reg, units::used_worksite)?;
+        claim_protection::register(interaction, reg)?;
         content.on_tick(reg, ranged::tick)?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
+        claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
             if matches!(*name, "ungroup" | "assign" | "disband") {
@@ -315,6 +322,9 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| factions::command(tag, command, *commands));
+        }
+        if tag >= claim_commands::FIRST_TAG {
+            return claim_commands::command(tag, command);
         }
         if tag == TRANSFER_TAG {
             return COMMANDS
