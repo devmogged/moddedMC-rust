@@ -2035,6 +2035,15 @@ pub(super) fn schedule_gui_compaction(
     }
 }
 
+fn extracted_compacting_output(before: &[Stack], after: &[Stack], output: &[u8]) -> bool {
+    let Some(output_id) = item_id(output) else {
+        return false;
+    };
+    before.iter().zip(after).any(|(old, new)| {
+        grew(new, old) && old.as_deref().and_then(item_id).as_ref() == Some(&output_id)
+    })
+}
+
 // A full source slot that could not insert its output is retried when that
 // output is extracted, even when ordinary GUI compaction is disabled.
 pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, before: &[Stack]) {
@@ -2072,13 +2081,9 @@ pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
             }
             compacting_definition(raw, *advanced, filter.compact_non_reversible, &lookup)
                 .is_some_and(|(count, recipe)| {
-                    before.iter().zip(&bag.items).any(|(old, new)| {
-                        grew(new, old)
-                            && old
-                                .as_deref()
-                                .is_some_and(|old| same_item(old, &recipe.result))
-                    }) && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
-                        .is_some_and(|plan| plan.apply(before, max).is_none())
+                    extracted_compacting_output(before, &bag.items, &recipe.result)
+                        && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
+                            .is_some_and(|plan| plan.apply(before, max).is_none())
                 })
         });
         if retry {
@@ -3614,6 +3619,31 @@ mod tests {
         bag.items[2] = Some(stack("minecraft:coal", 8));
         schedule_insert_compaction(&mut bag, &before);
         assert_eq!(bag.pending_compact, [(1, false)].into_iter().collect());
+    }
+
+    #[test]
+    fn extraction_of_component_variant_retries_blocked_compaction() {
+        let before = vec![
+            Some(stack("minecraft:gold_ingot", 64)),
+            icon("minecraft:gold_block", "Named block"),
+        ];
+        let output = stack("minecraft:gold_block", 1);
+        let mut after = before.clone();
+        after[1] = None;
+        assert!(!same_item(before[1].as_deref().unwrap(), &output));
+        assert!(!extracted_compacting_output(&before, &before, &output));
+        assert!(!extracted_compacting_output(
+            &before,
+            &after,
+            &stack("minecraft:iron_block", 1)
+        ));
+        assert!(extracted_compacting_output(&before, &after, &output));
+        let plan =
+            || compact_plan(&before, 0, 9, recipe("minecraft:gold_block", 1), |_| None).unwrap();
+        assert!(plan().apply(&before, |_| Some(64)).is_none());
+        let result = plan().apply(&after, |_| Some(64)).unwrap();
+        assert_eq!(amount(result[0].as_deref().unwrap()), Some(55));
+        assert!(same_stack(&result[1], &Some(output)));
     }
 
     #[test]
