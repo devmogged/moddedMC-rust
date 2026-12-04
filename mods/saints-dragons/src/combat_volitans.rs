@@ -3302,22 +3302,17 @@ fn update_dash(
             }
         });
     } else if dash.direction == 1 && age == BACK_DASH_TICKS {
-        let forward = look_dir(v.yaw, 0.0);
-        let right = [-forward[2], 0.0, forward[0]];
         let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
         let muzzle = breath_origin(mob, v, v.head_yaw, v.pitch);
         for spread in [-0.24, 0.0, 0.24] {
-            let direction = unit(add(forward, right.map(|x| x * spread)));
+            let (position, direction) = dash_spine_geometry(v.yaw, width, muzzle, spread);
             let jitter = || {
                 let sample = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
                 (sample() - sample()) * 0.0172275 * 0.10
             };
             rt.shots.push(Shot {
                 kind: ShotKind::DashSpine,
-                pos: add(
-                    add(muzzle, direction.map(|x| x * (width * 0.7).max(1.2))),
-                    [0.0, -3.0, 0.0],
-                ),
+                pos: position,
                 velocity: direction.map(|x| (x + jitter()) * 2.9),
                 age: 0,
                 display: None,
@@ -3949,16 +3944,35 @@ fn spine_impact(kind: ShotKind, poison_active: bool, immune: bool) -> bool {
     kind == ShotKind::Spine || !poison_active || !immune
 }
 
+fn dash_spine_geometry(
+    yaw: f32,
+    width: f64,
+    muzzle: [f64; 3],
+    spread: f64,
+) -> ([f64; 3], [f64; 3]) {
+    let forward = look_dir(yaw, 0.0);
+    let right = [-forward[2], 0.0, forward[0]];
+    let direction = unit(add(forward, right.map(|x| x * spread)));
+    let position = add(
+        add(muzzle, direction.map(|x| x * (width * 0.7).max(1.2))),
+        [0.0, -3.0, 0.0],
+    );
+    (position, direction)
+}
+
 fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
     let end = add(shot.pos, shot.velocity);
     let block = collider_entry(world, shot.pos, shot.velocity);
+    let poison_active = !venom_neutralized(mob);
     let mut closest = None;
     if let Some(entities) = ENTITIES.get() {
         let min = std::array::from_fn(|i| shot.pos[i].min(end[i]) - 0.3);
         let max = std::array::from_fn(|i| shot.pos[i].max(end[i]) + 0.3);
         for id in entities.entities_in(world, min, max, mob.id()) {
             entities.with_entity(world, id, |target| {
-                if !enemy(world, mob, target) {
+                if !enemy(world, mob, target)
+                    || !spine_impact(shot.kind, poison_active, poison_immune(target))
+                {
                     return;
                 }
                 let Some(body) = target.body() else { return };
@@ -3975,12 +3989,8 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             });
         }
         if let Some((_, id)) = closest {
-            let poison_active = !venom_neutralized(mob);
             let consumed = entities
                 .with_entity(world, id, |target| {
-                    if !spine_impact(shot.kind, poison_active, poison_immune(target)) {
-                        return false;
-                    }
                     if shot.kind == ShotKind::DashSpine {
                         target.hurt_by(mob.id(), "minecraft:mob_attack", 5.0);
                         if poison_active {
@@ -3995,9 +4005,7 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             }
         }
     }
-    if closest.is_none()
-        && let Some(t) = block
-    {
+    if let Some(t) = block {
         if let Some(effects) = EFFECTS.get() {
             effects.play_sound(
                 world,
@@ -4786,6 +4794,25 @@ mod tests {
         assert_eq!(sound_cue("flex_roar"), ("roar", None));
         assert_eq!(sound_cue("roar"), ("roar", Some(100)));
         assert_eq!(sound_cue("roar_air_water"), ("roar_air_water", Some(60)));
+    }
+
+    #[test]
+    fn dash_spine_spread_rotates_with_yaw_and_scales_origin_by_width() {
+        let muzzle = [1.0, 5.0, 3.0];
+        let (center, direction) = dash_spine_geometry(0.0, 4.0, muzzle, 0.0);
+        assert!(length_squared(offset(center, [1.0, 2.0, 5.8])) < 1e-12);
+        assert!(length_squared(offset(direction, [0.0, 0.0, 1.0])) < 1e-12);
+        let (_, left) = dash_spine_geometry(90.0, 1.0, muzzle, -0.24);
+        let (right_origin, right) = dash_spine_geometry(90.0, 1.0, muzzle, 0.24);
+        assert!((left[0] - right[0]).abs() < 1e-9);
+        assert!((left[2] + right[2]).abs() < 1e-9);
+        assert!((right[2] / right[0] - 0.24).abs() < 1e-9);
+        assert!(
+            length_squared(offset(
+                right_origin,
+                add([1.0, 2.0, 3.0], right.map(|x| x * 1.2))
+            )) < 1e-12
+        );
     }
 
     #[test]
