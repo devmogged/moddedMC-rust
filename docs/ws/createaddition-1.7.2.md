@@ -1751,3 +1751,18 @@ connector darkness and floor gaps remain unchanged. Reports
 `cache/ca-render-final/report-recipe-persistence-v1.json`, runs
 `e27930dd8ed2b239ad5567279476a6ba/run-000001a242090be3-d5c6bc4288bb4d679a54c2ba0e22a8a4`
 and `ff7a1bd8f31ace6fe84ed7fadd15fd93/run-000001a2420b1048-c562a435027443728d4ae43b4fa589c3`.
+
+Gold/electrum actual-client scenario `createaddition-wire-variants.txt`
+v3 passed 97/97 steps on the fresh `2d11c39b3` packages and compatible
+retained server recorded above. V1 linked both variants but stopped on
+the empty-spool console wording (`Found 2 matching item(s)`); v2 failed
+the second link after first selection (48 PASS). V3 moves the client
+closer and uses live input for that click, preserving the selection and
+link assertions. Both actual survival links, six model displays of each
+variant, two returned empty spools, restart, four electrum wires refunded,
+electrum display removal and untouched gold displays passed. Five
+screenshots inspected: distinct gold/electrum colors and both links
+persist; dark connectors, floor gaps, oversized outlines and floating
+attachment remain #1472/#1370. Report
+`cache/ca-render-final/report-wire-variants-v3.json`, run
+`8d8b9a07c1073729057efb2e2da7d7be/run-000001a24204f56a-cce2671f9b0a4b20b56ecf784a04bee9`.

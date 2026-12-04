@@ -1002,7 +1002,11 @@ The [copper wire real-client scenario](../tests/client/createaddition-wire-link.
 passes 51/51 steps: survival linking, sound event, empty spool, restart and
 display cleanup. Inspected screenshots show the sagging wire and removal,
 but dark connectors, floor holes and visibly floating endpoints remain
-open (#1472, #1370). Other wire variants still require client acceptance.
+open (#1472, #1370). The [gold/electrum client scenario](../tests/client/createaddition-wire-variants.txt)
+passes 97/97 steps: two actual survival links, six displays per variant,
+two empty spools, restart, four-wire refund and selective electrum removal.
+All five screenshots were inspected; the two wire colors are distinct,
+but connector lighting, floor gaps and endpoint attachment remain open.
 The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
 passes 56/56 steps with real spool input, quarter-turn settlement and
 restart. Four inspected frames show the wire before and after movement,
@@ -1019,7 +1023,7 @@ parity remain open.
   passes 69/69 with player saves enabled: selection metadata and preview
   survive restart, deselection clears the preview, and the original spool
   completes the link with exactly one empty spool returned. Four frames inspected.
-  Exact frame interpolation, lighting, other wire variants and unloaded-end
+  Exact frame interpolation, lighting and unloaded-end
   rendering remain open.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
