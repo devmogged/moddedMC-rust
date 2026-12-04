@@ -101,6 +101,17 @@ fn banner_pattern_name(pattern: &str) -> String {
     format!("{motif} Banner Pattern")
 }
 
+fn armor_name(path: &str) -> String {
+    // en_us.json:380-383 (10.18) names the rusted chainmail set explicitly.
+    match path {
+        "rustedchainmail_helmet" => "Rusted Chainmail Helm".into(),
+        "rustedchainmail_chestplate" => "Rusted Chainmail Armor".into(),
+        "rustedchainmail_leggings" => "Rusted Chainmail Leggings".into(),
+        "rustedchainmail_boots" => "Shabby Boots".into(),
+        _ => label(path),
+    }
+}
+
 // ModItems.java:227,230-231,233-235,238 registers these as plain ingredients.
 // Stick and iron ingot carriers would supply vanilla fuel and trim components.
 fn material_carrier(model: &str) -> &str {
@@ -955,7 +966,7 @@ impl Mod for EpicKnights {
             register_equipment(
                 reg,
                 armor.id,
-                &label(armor.id),
+                &armor_name(armor.id),
                 armor.carrier,
                 armor_components(armor),
             )?;
@@ -1022,6 +1033,20 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn rusted_chainmail_has_release_display_names() {
+        for (id, name) in [
+            ("rustedchainmail_helmet", "Rusted Chainmail Helm"),
+            ("rustedchainmail_chestplate", "Rusted Chainmail Armor"),
+            ("rustedchainmail_leggings", "Rusted Chainmail Leggings"),
+            ("rustedchainmail_boots", "Shabby Boots"),
+            ("knight_boots", "Knight Boots"),
+        ] {
+            assert!(catalog::ARMOR.iter().any(|armor| armor.id == id));
+            assert_eq!(armor_name(id), name);
+        }
+    }
 
     #[test]
     fn wooden_weapons_do_not_inherit_vanilla_sword_fuel() {
