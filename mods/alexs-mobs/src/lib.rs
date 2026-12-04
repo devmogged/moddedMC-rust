@@ -1605,6 +1605,7 @@ mod tests {
             bison::SPAR,
             moose::TARGET,
             moose::MELEE,
+            moose::TEMPT,
             moose::JOSTLE,
             centipede::TARGET,
             centipede::MELEE,

@@ -30,6 +30,8 @@ struct Config {
     advanced_magnet_range: u8,
     filter_slots: usize,
     advanced_filter_slots: usize,
+    slots_in_row: usize,
+    advanced_slots_in_row: usize,
 }
 
 impl Default for Config {
@@ -39,6 +41,8 @@ impl Default for Config {
             advanced_magnet_range: 5,
             filter_slots: 9,
             advanced_filter_slots: 16,
+            slots_in_row: 3,
+            advanced_slots_in_row: 4,
         }
     }
 }
@@ -49,6 +53,8 @@ impl Config {
             && (1..=20).contains(&self.advanced_magnet_range)
             && (1..=20).contains(&self.filter_slots)
             && (1..=20).contains(&self.advanced_filter_slots)
+            && (1..=6).contains(&self.slots_in_row)
+            && (1..=6).contains(&self.advanced_slots_in_row)
     }
 
     // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:173–174.
@@ -96,6 +102,15 @@ pub(super) fn range(advanced: bool) -> u8 {
 
 pub(super) fn filter_slots(advanced: bool) -> usize {
     CONFIG.get().copied().unwrap_or_default().slots(advanced)
+}
+
+pub(super) fn filter_row_width(advanced: bool) -> usize {
+    let config = CONFIG.get().copied().unwrap_or_default();
+    if advanced {
+        config.advanced_slots_in_row
+    } else {
+        config.slots_in_row
+    }
 }
 
 #[cfg(test)]

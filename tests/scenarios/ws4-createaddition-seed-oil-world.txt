@@ -1,0 +1,31 @@
+# Released seed oil: bucket/dispenser, level decrease 2, no infinite sources and restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -16 -16 15 15
+await-cmd 60 ^Test passed && execute if loaded -2 149 -1 if loaded 5 150 4
+cmd fill -2 149 -1 5 149 1 minecraft:stone
+cmd fill 0 150 0 4 150 0 minecraft:air
+cmd fill -2 150 -1 5 150 -1 minecraft:stone
+cmd fill -2 150 1 5 150 1 minecraft:stone
+cmd setblock 5 150 0 minecraft:stone
+cmd setblock -1 150 0 minecraft:dispenser[facing=east]
+cmd item replace block -1 150 0 container.0 with createaddition:seed_oil_bucket
+cmd setblock -1 151 0 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if block 0 150 0 createaddition:seed_oil[level=0]
+await-cmd 15 ^Test passed && execute if block 1 150 0 createaddition:seed_oil[level=2] if block 2 150 0 createaddition:seed_oil[level=4] if block 3 150 0 createaddition:seed_oil[level=6] if block 4 150 0 minecraft:air
+await-cmd 5 block data: "minecraft:bucket" && data get block -1 150 0 Items[0].id
+stop
+start
+await-cmd 15 ^Test passed && execute if block 0 150 0 createaddition:seed_oil[level=0] if block 3 150 0 createaddition:seed_oil[level=6]
+cmd setblock -1 151 0 minecraft:air
+cmd setblock -1 151 0 minecraft:redstone_block
+await-cmd 10 block data: "createaddition:seed_oil_bucket" && data get block -1 150 0 Items[0].id
+await-cmd 15 ^Test passed && execute if block 0 150 0 minecraft:air if block 3 150 0 minecraft:air
+cmd setblock 0 150 0 createaddition:seed_oil[level=0]
+cmd setblock 2 150 0 createaddition:seed_oil[level=0]
+await-cmd 15 ^Test passed && execute if block 1 150 0 createaddition:seed_oil[level=2]
+wait 2
+await-cmd 5 ^Test passed && execute if block 1 150 0 createaddition:seed_oil[level=2]
+reject (?i)panicked|trapped|failed to register|dependencies missing
+stop

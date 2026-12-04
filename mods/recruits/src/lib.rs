@@ -15,10 +15,13 @@ mod claim_protection;
 mod claims;
 mod config;
 pub mod factions;
+mod groups;
 pub mod model;
 mod noble;
+mod orders;
 mod patrols;
 mod ranged;
+mod routes;
 pub mod shield;
 mod special;
 pub mod units;
@@ -73,6 +76,7 @@ const TRANSFER_TAG: u64 = 900;
 const FORMATION_TAG: u64 = 1000;
 const GROUP_FORMATION_TAG: u64 = 1100;
 const TIGHT_FORMATION_OFFSET: u64 = 10;
+const FOLLOW_FORMATION_OFFSET: u64 = 20;
 const FORMATIONS: [&str; 9] = [
     "line",
     "square",
@@ -133,6 +137,8 @@ impl Mod for Recruits {
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
+        groups::initialize()?;
+        routes::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
@@ -272,6 +278,26 @@ impl Mod for Recruits {
                 None,
                 FORMATION_TAG + TIGHT_FORMATION_OFFSET,
                 "formation-tight",
+            ),
+            (
+                None,
+                FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
+                "formation-follow",
+            ),
+            (
+                Some(group + 1),
+                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
+                "formation-follow",
+            ),
+            (
+                None,
+                FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
+                "formation-follow-tight",
+            ),
+            (
+                Some(group + 1),
+                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
+                "formation-follow-tight",
             ),
             (
                 Some(group + 1),
@@ -415,6 +441,9 @@ impl Mod for Recruits {
                 tag: Some(noble::SELECT_GROUP),
             },
         ]);
+        routes::register(reg, &mut nodes)?;
+        groups::register(reg, &mut nodes)?;
+        orders::register(&mut nodes, group + 1);
         commands.add(
             reg,
             "recruits",
@@ -426,6 +455,21 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if orders::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| orders::command(tag, command, *commands));
+        }
+        if groups::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| groups::command(tag, command, *commands));
+        }
+        if routes::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| routes::command(tag, command, *commands));
+        }
         if factions::handles(tag) {
             return COMMANDS
                 .get()
@@ -468,6 +512,12 @@ impl Mod for Recruits {
             } else {
                 (tag - FORMATION_TAG, None)
             };
+            let follow = index >= FOLLOW_FORMATION_OFFSET;
+            let index = if follow {
+                index - FOLLOW_FORMATION_OFFSET
+            } else {
+                index
+            };
             let tight = index >= TIGHT_FORMATION_OFFSET;
             let layout_index = if tight {
                 index - TIGHT_FORMATION_OFFSET
@@ -475,7 +525,7 @@ impl Mod for Recruits {
                 index
             };
             return FORMATIONS.get(layout_index as usize).map_or(0, |name| {
-                units::formation_command(command, name, color.as_deref(), tight)
+                units::formation_command(command, name, color.as_deref(), tight, follow)
             });
         }
         let (index, color) = if tag >= GROUP_TAG {

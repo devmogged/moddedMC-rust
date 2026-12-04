@@ -299,13 +299,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 pub fn owns(key: u64) -> bool {
     matches!(key, TEMPT | WANDER)
 }
+fn temptation_player(alive: bool, game_mode: Option<i32>, has_food: bool) -> bool {
+    alive && game_mode != Some(3) && has_food
+}
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
         e.type_id() == "minecraft:player"
-            && [e.player_selected_slot(), Some(40)]
-                .into_iter()
-                .flatten()
-                .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
+            && temptation_player(
+                e.flags() & entities::ENTITY_ALIVE != 0,
+                mobs::require().ok().and_then(|m| m.game_mode(e)),
+                [e.player_selected_slot(), Some(40)]
+                    .into_iter()
+                    .flatten()
+                    .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id))),
+            )
     })
     .map(|(_, p)| p)
 }
@@ -491,6 +498,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_ignores_spectators_and_dead_players_even_with_food() {
+        assert!(!temptation_player(true, Some(3), true));
+        assert!(!temptation_player(false, Some(0), true));
+        assert!(!temptation_player(true, Some(0), false));
+        assert!(temptation_player(true, Some(0), true));
+        assert!(temptation_player(true, Some(1), true));
+    }
     #[test]
     fn wandering_requires_no_passengers_and_an_eligible_stroll() {
         assert!(!wander_allowed(&[42], || panic!(
