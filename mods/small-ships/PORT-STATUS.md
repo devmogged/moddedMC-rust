@@ -979,3 +979,11 @@ fields, outside the saved ship data. Actor load now clears the port's signed
 obstacle hold while ordinary payload reads preserve it. Regression coverage
 checks ahead and astern lockouts before and after load; CI and live
 verification remain pending.
+
+### Propulsion and rudder on reload
+
+`Ship.java:583-584,639-679` initializes propulsion and rotation speeds to
+zero and omits both from save data. Actor load now clears both values while
+ordinary payload reads retain live motion. Heading and sail stage remain
+saved. Regression coverage checks ahead, astern and turn-only motion;
+CI and live verification remain pending.
