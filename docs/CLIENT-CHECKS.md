@@ -54,7 +54,7 @@ observations remain pending.
 
 ## Saints Dragons carrier hitboxes
 
-- **[auto]** Join the carrier hitbox fixture with the companion and inspect the adult and juvenile Atroxiia. Expect widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks. Aim at each center and at an offset between the two boxes within interaction range. Both centers should pick their carrier, and only the adult should be picked at the offset. Repeat after the juvenile grows and after leaving and returning to tracking range.
+- **[auto]** Run [the carrier geometry scenario](../tests/client/pack/saints-dragons-carrier-bounds.txt) with the Saints Dragons package and companion. It observes the adult and juvenile Atroxiia widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks, plus the ordinary Ravager control. Both dragon centers should pick their carrier, and only the adult should be picked at the offset. The juvenile must pick at that offset after growth and after leaving and returning to tracking range. The [vanilla control](../tests/client/pack/entity-bounds-vanilla.txt) also checks block face, ray distance, misses and restoration of the debug state.
 - **[review]** Capture the F3+B outlines for both sizes beside an ordinary Ravager in Java 26.3. Compare the dragon boxes to the 0.9.88 reference and confirm the ordinary Ravager keeps its vanilla outline. The [protocol fixture](../tests/scenarios/q-sd-client-carrier-hitbox.txt) exercises the underlying size updates.
 
 ## Full-width runtime block states (issue #72)
@@ -1041,6 +1041,13 @@ not establish the graphical presentation.
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback
 and continuous client ambience remain pending.
+The [discharge client scenario](../tests/client/createaddition-tesla-discharge.txt)
+passes 79/79 steps with the fresh-placement lifecycle fix: both 1000 FE
+pulses, protected and exposed mob health, restart, both loud zaps and the
+little zap, powered/off model identities and zero render diagnostics. All
+three screenshots inspected; the body and powered head remain dark and the
+outline is oversized (#1472/#1370). Sound-event receipt establishes client
+delivery, but exact audible volume and visual parity remain open.
 
 **[review]** Tesla and electrum amulet item FE: charge Refined Storage wireless grid and
 monitor stacks, observe their energy tooltips and the Tesla powered animation,
@@ -1048,6 +1055,12 @@ then hold an amulet opposite a partly charged battery. Compare the charging
 sound, particles and Shocking effect to the release; creative batteries must
 remain unchanged. Headless fresh/restart checks verify exact energy and stack
 component preservation, not the graphical or audible presentation.
+The [capacitor depot client scenario](../tests/client/createaddition-tesla-capacitor.txt)
+passes 74/74 steps: survival placement, 1500 FE partial charge and restart,
+5000 FE full charge with exactly 500 FE remaining in the coil, actual pickup,
+preserved marker and both coil model identities. Both screenshots inspected;
+the active head and body are dark (#1472). Charge bar, tooltip, belt-side
+presentation and foreign-item charging still need client acceptance.
 
 **[review]** Tesla sequenced assembly: load the test-only charging assembly datapack and
 compare the intermediate item progress tooltip, coil powered animation,
@@ -1368,7 +1381,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Blaze Enchanter (issue #69; pending manual execution)
 
-- **[review]** [Real-client machine scenario](../tests/client/cei-machines.txt): the rerun after #1173 passed all 56 steps, including eleven model assertions, persisted 27/250 mB balances and zero render diagnostics. Inspected screenshots still show invisible Blaze cages (released OBJ loader, #1387), dark printer/drain/grindstone and floor gaps (#1472). Model identity and clean logs alone are not visual acceptance.
+- **[review]** [Real-client machine scenario](../tests/client/cei-machines.txt): the shared released cage conversion (#1387) passed 61/61 with the fresh Create package and CEI, including five exact 38-quad cage assertions and persisted 27/250 mB balances. All four screenshots inspected: textured cold/seething/restarted cages and continuous floor below them; printer/drain/grindstone remain dark with floor gaps on overflow carriers (#1472). [Native Create cage regression](../tests/client/create-blaze-cage.txt) passed 32/32 with the same Create package and server, including the original brazier sprite and 38 baked quads before/after restart. Animated heads, goggles and complete release visual parity remain separate checks.
 - **[review]** [Real-client controls scenario](../tests/client/cei-enchanter-controls.txt): all 45 steps passed on engine `4b37bb0e192b`. The survival interaction opened the level dialog, three Tab presses focused Level 0, Enter committed the action, and the exact server level 0 and dialog description persisted after restart. Screenshots inspected; the native dialog is functional, but release scroll-value UI and cage geometry remain unverified.
 - **[review]** [Floating stacks](../tests/client/cei-blaze-displays.txt): 44 real-client steps passed on engine `4b37bb0e192b`, including eight extracted model checks and four extracted rotation-change checks before/after restart. The inspected screenshots show both Forger inputs, the glinting replacement book, and the separate Enchanter/Classic stacks. [Headless lifecycle](../tests/scenarios/cei-blaze-displays.txt) verifies exact stack components, idle heights, replacement and cleanup without duplicates. Cage geometry, smooth partial-tick interpolation, ghost templates, classic animated book, hats and sound/particles remain separate visual work.
 - **[review]** [Blaze completion cues](../tests/client/cei-blaze-cues.txt): 50/50 real-client steps passed against the #1173 fixed engine. One enchantment-table sound at completion, one anvil sound after resuming a persisted 55 mB operation, neither repeats during subsequent ticks. The respective balances were 79 and 45 mB. Classic's configured headless restart scenario and completion/particle-vector unit tests passed; the twenty enchant particles still require configured Classic real-client observation. Forced visibility is unavailable in the existing particle API.

@@ -1021,6 +1021,8 @@ struct Host {
     menus: Managed,
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
+    ground: moddedmc_api::stacks::GroundEntities,
+    magnet_transfers: player_transactions::MagnetTransfers,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
     transfers: player_transactions::ArchiveTransfers,
@@ -5206,6 +5208,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
             tick_placed_processing(world, now);
             transfers::tick(world, host);
         }
+        if now.is_multiple_of(10) {
+            transfers::tick_magnets(world, host);
+        }
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {
@@ -5484,6 +5489,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::PlayerActivity)?;
         entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
+        entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         let mobs = mobs::require()?;
         let effects = effects::require()?;
         effects.require_entity_audio()?;
@@ -5513,6 +5519,8 @@ impl Mod for Backpacks {
             menus,
             cursor,
             stacks,
+            ground: moddedmc_api::stacks::require_ground_entities()?,
+            magnet_transfers: player_transactions::require_magnet_transfers()?,
             tags,
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,

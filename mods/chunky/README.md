@@ -10,6 +10,9 @@ the selected dimension. The server's active generator and dynamic registries
 remain authoritative, so custom dimensions, biome overrides and placed
 features supplied by enabled datapacks participate in normal chunk generation.
 The port does not synthesize terrain or substitute a vanilla generator.
+Each in-flight request holds a non-ticking chunk lease until its completion
+callback, including interrupted requests. Pause and cancellation drain accepted
+requests and release their leases; tickets are never persisted.
 
 Each task checkpoint stores its center, radius, shape and completed prefix.
 The worker checkpoints only the contiguous prefix before its lowest in-flight

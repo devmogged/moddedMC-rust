@@ -230,6 +230,9 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
 
 // LanceItem.java:164-168,218-223 (10.18): raise on impact and while cooling down.
 pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
+    if crate::config::general().disable_lance {
+        return;
+    }
     let Some(slot) = player.player_selected_slot() else {
         return;
     };
@@ -564,7 +567,7 @@ fn before_hit(
     let mut impulse = None;
     // A stock client's direct mounted strike stands in for the release's
     // client collision packet. An immediate strike is the dismount attempt.
-    if weapon.id == "chivalrylance" {
+    if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_item_ready(item, 0)
         {

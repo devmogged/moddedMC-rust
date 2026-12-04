@@ -53,6 +53,7 @@ mod player_damage;
 mod player_death;
 mod player_transactions;
 mod private_mesh;
+mod projectile_world;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
@@ -185,7 +186,9 @@ pub struct Staging<'a> {
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
+    villager_work: Option<abi::VillagerWorkFn>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
+    criterion_triggers: Vec<String>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
@@ -200,6 +203,7 @@ pub struct Staging<'a> {
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
+    item_void: Option<abi::GroundVoidFn>,
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
     item_pickup: Option<player_transactions::PickupHook>,
     block_pick: Option<abi::BlockPickFn>,
@@ -644,7 +648,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         content_items,
         content_hooks,
         mobs,
+        villager_work,
         ai,
+        criterion_triggers,
         target_veto,
         saved_keys,
         player_death_callback,
@@ -659,6 +665,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         equipment_hooks,
         item_destroyed,
         item_loss,
+        item_void,
         item_explosion_immunity,
         item_pickup,
         block_pick,
@@ -690,7 +697,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
+            villager_work: None,
             mob_ai: std::collections::BTreeMap::new(),
+            criterion_triggers: Vec::new(),
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
@@ -705,6 +714,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             equipment: Vec::new(),
             item_destroyed: None,
             item_loss: None,
+            item_void: None,
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
@@ -735,7 +745,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.content_items,
             staging.content_hooks,
             staging.mobs,
+            staging.villager_work,
             staging.mob_ai,
+            staging.criterion_triggers,
             staging.target_veto,
             staging.saved_keys,
             staging.player_death,
@@ -750,6 +762,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.equipment,
             staging.item_destroyed,
             staging.item_loss,
+            staging.item_void,
             staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
@@ -806,7 +819,11 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
+    mobs::register_villager_work(villager_work);
     mob_ai::register(ai);
+    for id in criterion_triggers {
+        let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
+    }
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
@@ -821,6 +838,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
+    stacks::register_item_void(item_void);
     entities::register_item_explosion_immunity(item_explosion_immunity);
     player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {

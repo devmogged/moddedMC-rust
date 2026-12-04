@@ -1188,6 +1188,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match mobs.kind(mob) {
+        Some(super::GAZELLE) => super::gazelle_tick(mob),
         Some(super::desert::RATTLESNAKE) => super::desert::snake_tick(world, mob),
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
@@ -1255,6 +1256,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::pack6a::LOBSTER) => super::pack6a::lobster_tick(world, mob),
+        Some(super::pack6a::SHARK) => super::pack6a_combat::shark_tick(mob),
         Some(super::pack6a::ORCA) => super::pack6a_combat::orca_tick(world, mob),
         Some(super::pack6a::SUNBIRD) => super::pack6a::sunbird_tick(world, mob),
         Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(world, mob),
@@ -1265,6 +1267,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
+        Some(super::insects::ANT) => super::insects::ant_tick(mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),

@@ -345,6 +345,27 @@ pub struct ChunksV1 {
     pub ensure_generated: ChunkRequest,
 }
 
+pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
+
+#[repr(C)]
+pub struct ChunkTicketsV1 {
+    pub size: usize,
+    /// Retain the square of chunks around the center. Zero means rejected.
+    pub acquire: unsafe extern "C" fn(Str, Str, i32, i32, u8, bool) -> u64,
+    pub release: unsafe extern "C" fn(Str, u64) -> bool,
+    pub count: unsafe extern "C" fn(Str) -> usize,
+}
+
+pub const DIMENSION_TRAVEL: &str = "moddedmc:dimension_travel";
+
+#[repr(C)]
+pub struct DimensionTravelV1 {
+    pub size: usize,
+    /// Submit a dimension transfer. Accepted requests complete exactly once.
+    pub teleport:
+        unsafe extern "C" fn(EntityRef, Str, Vec3, f32, f32, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -606,6 +627,12 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
         assert_eq!(offset_of!(ChunksV1, ensure_generated), 16);
         assert!(size_of::<ChunksV1>() >= 24);
+        assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
+        assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
+        assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
+        assert_eq!(size_of::<ChunkTicketsV1>(), 32);
+        assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
+        assert_eq!(size_of::<DimensionTravelV1>(), 16);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -694,6 +721,20 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, pickup_delay),
+            2 * size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, take_items),
+            3 * size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, on_void),
+            4 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3256,6 +3297,24 @@ pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 
+pub const GROUND_ENTITIES: &str = "moddedmc:ground_entities";
+
+/// Ground item and experience-orb access. IDs are resolved with Entities::with_entity.
+#[repr(C)]
+pub struct GroundEntitiesV1 {
+    pub size: usize,
+    /// Live intersecting item or XP orb IDs; returns the total before truncation.
+    pub query: unsafe extern "C" fn(WorldRef, Vec3, Vec3, bool, *mut i32, usize) -> usize,
+    /// Exact vanilla pickup delay, including 32767 (never pickup).
+    pub pickup_delay: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Debit count from the exact saved item stack, never from a never-pickup item.
+    pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
+    /// Called before native void removal. True vetoes removal for this tick.
+    pub on_void: unsafe extern "C" fn(Reg, GroundVoidFn) -> i32,
+}
+
+pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
 #[repr(C)]
@@ -4311,6 +4370,29 @@ pub struct BlockLightV1 {
 
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
+pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+
+/// The saved stack is borrowed for the callback; return the exact count consumed.
+pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
+
+#[repr(C)]
+pub struct ProjectileWorldV1 {
+    pub size: usize,
+    pub register_dispense: unsafe extern "C" fn(Reg, Str, DispenseItemFn) -> i32,
+    pub prime_tnt: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
+    pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV1, register_dispense) == size_of::<usize>());
+    assert!(std::mem::offset_of!(ProjectileWorldV1, prime_tnt) == 2 * size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV1, spawn_ownerless_controlled)
+            == 3 * size_of::<usize>()
+    );
+    assert!(size_of::<ProjectileWorldV1>() == 4 * size_of::<usize>());
+};
+
 #[repr(C)]
 pub struct BlockFireV1 {
     pub size: usize,
@@ -4789,6 +4871,20 @@ pub struct MobsV1 {
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
     /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
     pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
+    /// Start sleeping at a nearby, unoccupied bed head at night.
+    pub start_bed_sleep: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    pub stop_bed_sleep: unsafe extern "C" fn(EntityRef) -> bool,
+    /// 1 asleep, 0 awake, -1 not a mob.
+    pub mob_sleeping: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Observe native villager work; true means offers were restocked.
+    pub on_villager_work: unsafe extern "C" fn(Reg, VillagerWorkFn) -> i32,
+    /// Register a custom criterion trigger during mod registration.
+    pub register_criterion_trigger: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Fire a registered custom trigger with a JSON object payload.
+    pub fire_criterion_trigger: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+    /// Read the lethal source during this mob's death callback. IDs of absent
+    /// entities are -1; the damage type is written into the sink.
+    pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -4814,6 +4910,7 @@ pub struct MultipartRegion {
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
 pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
+pub type VillagerWorkFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -5187,8 +5284,36 @@ mod mobs_layout {
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, start_bed_sleep),
             offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, stop_bed_sleep),
+            offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mob_sleeping),
+            offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, on_villager_work),
+            offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, register_criterion_trigger),
+            offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, fire_criterion_trigger),
+            offset_of!(MobsV1, register_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, death_source),
+            offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, death_source) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -5297,6 +5422,10 @@ pub struct MobAiV1 {
     pub set_aggressive: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Ask the native mob's sensing cache whether the loaded target is visible.
     pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Add a callback goal to the individual mob during its vanilla spawn hook.
+    pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
+    /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
+    pub prepare_horse: unsafe extern "C" fn(EntityRef, *const [u8; 16]) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5349,7 +5478,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, strafe), 160);
         assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
-        assert_eq!(size_of::<MobAiV1>(), 184);
+        assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
+        assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
+        assert_eq!(size_of::<MobAiV1>(), 200);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -6507,9 +6638,43 @@ pub struct EquipmentV1 {
     /// Roll the selected loot table with the mob and its position as selector context.
     /// Return the first nonempty saved stack at sink key 0.
     pub roll_spawn_equipment: unsafe extern "C" fn(WorldRef, EntityRef, Str, Sink) -> bool,
+    /// Register a callback for fresh spawns of one vanilla mob type.
+    pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
+
+/// Borrowed native RNG. The context is valid only during the spawn callback.
+#[repr(C)]
+pub struct SpawnRandom {
+    pub ctx: *mut c_void,
+    pub next_u64: unsafe extern "C" fn(*mut c_void) -> u64,
+}
+
+pub type VanillaSpawnFn = unsafe extern "C" fn(WorldRef, EntityRef, u32, SpawnRandom);
+
+/// Stable spawn reasons for the scoped vanilla mob hook.
+pub mod vanilla_spawn_reason {
+    pub const NATURAL: u32 = 0;
+    pub const CHUNK_GENERATION: u32 = 1;
+    pub const SPAWNER: u32 = 2;
+    pub const STRUCTURE: u32 = 3;
+    pub const BREEDING: u32 = 4;
+    pub const MOB_SUMMONED: u32 = 5;
+    pub const JOCKEY: u32 = 6;
+    pub const EVENT: u32 = 7;
+    pub const CONVERSION: u32 = 8;
+    pub const REINFORCEMENT: u32 = 9;
+    pub const TRIGGERED: u32 = 10;
+    pub const BUCKET: u32 = 11;
+    pub const SPAWN_ITEM_USE: u32 = 12;
+    pub const COMMAND: u32 = 13;
+    pub const DISPENSER: u32 = 14;
+    pub const PATROL: u32 = 15;
+    pub const TRIAL_SPAWNER: u32 = 16;
+    pub const LOAD: u32 = 17;
+    pub const DIMENSION_TRAVEL: u32 = 18;
+}
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -6534,7 +6699,10 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_use_state), 112);
         assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
-        assert_eq!(size_of::<EquipmentV1>(), 136);
+        assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
+        assert_eq!(size_of::<EquipmentV1>(), 144);
+        assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
+        assert_eq!(size_of::<SpawnRandom>(), 16);
     }
 }
 

@@ -147,6 +147,7 @@ pub(crate) fn select_death_loot(mob: Entity<'_>) {
 struct State {
     attack: i32,
     age: i32,
+    mounted_rider: Option<i32>,
     cooldown: i32,
     bite_cooldown: i32,
     chin_cooldown: i32,
@@ -506,6 +507,15 @@ fn finish_attack(state: &mut State) {
     }
     state.attack = 0;
     state.age = 0;
+    state.mounted_rider = None;
+}
+
+fn interrupt_mounted_melee(state: &mut State, rider: Option<i32>) -> bool {
+    if state.attack != 0 && state.mounted_rider.is_some() && state.mounted_rider != rider {
+        finish_attack(state);
+        return true;
+    }
+    false
 }
 
 fn clear_sight(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
@@ -997,6 +1007,7 @@ pub fn rider_action(
                 {
                     combat.attack = attack;
                     combat.age = 0;
+                    combat.mounted_rider = Some(player.id());
                     combat.save(mob);
                     play(world, mob, attack);
                 }
@@ -1536,16 +1547,21 @@ fn melee_tick(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     }
+    let rider = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    // RideableDragonBase force-ends the active ability when its rider leaves.
+    if interrupt_mounted_melee(&mut state, rider) {
+        state.save(mob);
+        return;
+    }
     if melee_hit_tick(state.age) {
-        let aim = MOBS
-            .get()
-            .and_then(|mobs| mobs.passengers(mob).first().copied())
-            .and_then(|id| {
-                ENTITIES
-                    .get()?
-                    .with_entity(world, id, |r| r.view().map(|v| look(v.yaw, v.pitch)))
-                    .flatten()
-            });
+        let aim = rider.and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |r| r.view().map(|v| look(v.yaw, v.pitch)))
+                .flatten()
+        });
         if let Some(aim) = aim {
             rider_melee(world, mob, aim, state.attack);
         } else if let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob)) {
@@ -2268,5 +2284,24 @@ mod tests {
         );
         assert_eq!(choose_attack(0, 0, false), 2);
         assert_eq!(choose_attack(0, 0, true), 1);
+    }
+
+    #[test]
+    fn dismount_cancels_mounted_melee_before_damage_and_starts_cooldown() {
+        for (attack, cooldown) in [(1, 16), (2, 18)] {
+            let mut state = State {
+                attack,
+                age: 13,
+                mounted_rider: Some(7),
+                ..State::default()
+            };
+            assert!(!interrupt_mounted_melee(&mut state, Some(7)));
+            assert!(interrupt_mounted_melee(&mut state, None));
+            assert_eq!(state.attack, 0);
+            assert_eq!(state.mounted_rider, None);
+            assert_eq!(state.bite_cooldown.max(state.chin_cooldown), cooldown);
+            state.attack = attack;
+            assert!(!interrupt_mounted_melee(&mut state, None));
+        }
     }
 }

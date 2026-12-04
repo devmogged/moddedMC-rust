@@ -15,6 +15,7 @@ pub const ROACH_TICK: u64 = 11;
 const ROACH: &str = "alexsmobs:cockroach";
 pub(super) const FLY: &str = "alexsmobs:fly";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
+pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
 
 type Species = (
     &'static str,
@@ -95,12 +96,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    for kind in [FLY, ROACH, MOSQUITO] {
+    for kind in [FLY, ROACH, MOSQUITO, ANT] {
         interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, kind, interact)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
+    ai.replace_goals(reg, ANT)?;
     ai.add_goal(
         reg,
         &Goal {
@@ -110,7 +112,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: 0,
         },
     )?;
-    for kind in [FLY, MOSQUITO] {
+    for kind in [FLY, MOSQUITO, ANT] {
         mobs::require_lifecycle().map_err(missing)?.configure(
             reg,
             kind,
@@ -119,7 +121,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             None,
         )?;
     }
-    for kind in [FLY, MOSQUITO, ROACH] {
+    for kind in [FLY, MOSQUITO, ROACH, ANT] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     effects::require().map_err(missing)?.mob_sounds(
@@ -542,6 +544,74 @@ fn select_loot(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn ant_state(mob: Entity<'_>) -> super::MobNbt {
+    mob.data(ANT)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn ant_can_spawn_baby(state: &super::MobNbt) -> bool {
+    flag(state, "Queen")
+        && !matches!(state.get("BabyCooldown"), Some(fastnbt::Value::Int(n)) if *n != 0)
+}
+
+pub(super) fn ant_tick(mob: Entity<'_>) {
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        use mob_ai::native_goal_kind as native;
+        for (kind, priority, speed, target) in [
+            (native::SWIM, 0, 1., ""),
+            (native::MELEE_ATTACK, 2, 1., ""),
+            (native::WANDER, 6, 1., ""),
+            (native::LOOK_AT_ENTITY, 7, 6., "minecraft:player"),
+            (native::LOOK_AROUND, 8, 1., ""),
+            (native::REVENGE, 1, 1., ""),
+        ] {
+            g.add(mob, kind, priority, speed, target);
+        }
+    }
+    mob.set_step_height(if flag(&ant_state(mob), "Queen") {
+        1.
+    } else {
+        0.5
+    });
+}
+
+fn feed_ant(click: &mut UseMob<'_>, mob: Entity<'_>, m: mobs::Mobs) -> UseResult {
+    let (Some(v), Ok(es), Ok(ai)) = (mob.view(), entities::require(), mob_ai::require()) else {
+        return UseResult::Fail;
+    };
+    let mut state = ant_state(mob);
+    if ant_can_spawn_baby(&state) {
+        let Some(id) = m.spawn(click.world, ANT, v.position) else {
+            return UseResult::Fail;
+        };
+        es.with_entity(click.world, id, |baby| m.set_age(baby, -24000));
+        state.insert("BabyCooldown".into(), fastnbt::Value::Int(24000));
+        if let Ok(bytes) = fastnbt::to_bytes(&state) {
+            mob.set_data(ANT, &bytes);
+        }
+        m.set_age(mob, 0);
+    } else {
+        m.heal(mob, 3.);
+    }
+    ai.set_target(click.world, mob, None);
+    let min = [v.position[0] - 20., v.position[1] - 6., v.position[2] - 20.];
+    let max = [v.position[0] + 20., v.position[1] + 6., v.position[2] + 20.];
+    for id in es.entities_in(click.world, min, max, mob.id()) {
+        es.with_entity(click.world, id, |other| {
+            if m.kind(other) == Some(ANT) {
+                ai.set_target(click.world, other, None);
+            }
+        });
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Ok(mobs)) = (click.mob, mobs::require()) else {
         return UseResult::Pass;
@@ -558,6 +628,16 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             _ => None,
         });
     match mobs.kind(mob) {
+        Some(ANT)
+            if click.stack.count() > 0
+                && held.as_deref().is_some_and(|id| {
+                    tags::require().is_ok_and(|t| {
+                        t.contains("item", "alexsmobs:leafcutter_ant_foodstuffs", id)
+                    })
+                }) =>
+        {
+            feed_ant(click, mob, mobs)
+        }
         Some("alexsmobs:fly")
             if held.as_deref().is_some_and(|id| {
                 tags::require()
@@ -583,6 +663,7 @@ pub(super) fn immune(kind: &str, damage: &str) -> bool {
     let in_tag = |tag| tags::require().is_ok_and(|tags| tags.contains("damage_type", tag, damage));
     match kind {
         FLY => damage == "minecraft:fall",
+        ANT => damage == "minecraft:fall",
         "alexsmobs:crimson_mosquito" => {
             matches!(
                 damage,
@@ -823,6 +904,17 @@ mod tests {
         assert!(egg_due(&mut state, true));
         assert!(egg_due(&mut state, true));
         assert!((24000..48000).contains(&next_egg()));
+    }
+
+    #[test]
+    fn leafcutter_queen_food_only_spawns_when_cooldown_is_zero() {
+        let mut state = super::super::MobNbt::new();
+        assert!(!ant_can_spawn_baby(&state));
+        state.insert("Queen".into(), Value::Byte(1));
+        assert!(ant_can_spawn_baby(&state));
+        state.insert("BabyCooldown".into(), Value::Int(24000));
+        assert!(!ant_can_spawn_baby(&state));
+        assert!(immune(ANT, "minecraft:fall"));
     }
 
     #[test]

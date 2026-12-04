@@ -923,7 +923,8 @@ fn can_phase_shift(mob: Entity<'_>, view: EntityView, wet: bool) -> bool {
                 mob.collision_box_clear(view.position, min, max) == Some(false)
             })))
 }
-fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
+fn begin_ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
+    end_ride_if_changed(world, mob, Some(rider.id()));
     state(mob, |s| {
         if s.rider != Some(rider.id()) {
             s.finish_guard(tick_count());
@@ -936,10 +937,28 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
         }
     });
 }
-fn end_ride(mob: Entity<'_>) {
+fn interrupt_rider_abilities(s: &mut State, now: u64) -> Option<Running> {
+    let active = s.active.take();
+    for running in [active, s.claw.take()].into_iter().flatten() {
+        if now < running.end {
+            s.ready[running.attack as usize] = now + running.attack.cooldown();
+            if matches!(running.attack, Attack::Bite | Attack::Bite2) {
+                s.bite_recovery_until = now + 10;
+            }
+        }
+    }
+    s.fast_animation = None;
+    s.horn_hits.clear();
+    active
+}
+
+fn end_ride_if_changed(world: World<'_>, mob: Entity<'_>, passenger: Option<i32>) {
     let now = tick_count();
+    let mut interrupted = None;
     state(mob, |s| {
-        if s.rider.take().is_some() {
+        if s.rider.is_some() && s.rider != passenger {
+            s.rider = None;
+            interrupted = interrupt_rider_abilities(s, now);
             s.finish_guard(now);
             s.dash = None;
             s.flex_end = 0;
@@ -948,6 +967,7 @@ fn end_ride(mob: Entity<'_>) {
             s.jump = GroundJump::default();
         }
     });
+    clear_shift_shake(world, mob, interrupted);
 }
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
@@ -986,7 +1006,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     {
         return;
     }
-    begin_ride(mob, rider);
+    begin_ride(world, mob, rider);
     let action = match action {
         "moddedmc:mounted_attack" => "attack",
         "moddedmc:double_tap/forward" => "double_tap_forward",
@@ -1335,7 +1355,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     else {
         return;
     };
-    begin_ride(mob, rider);
+    begin_ride(world, mob, rider);
     rider_breathing(rider);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
@@ -2001,11 +2021,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.set_target(world, mob, None);
         clear_baby_protection(mob);
         if mobs.passengers(mob).is_empty() {
-            end_ride(mob);
+            end_ride_if_changed(world, mob, None);
         }
         return false;
     }
-    end_ride(mob);
+    end_ride_if_changed(world, mob, None);
     let s = snapshot(mob);
     let current = ai.target(mob);
     if let Some(id) = current
@@ -2532,6 +2552,9 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    if let Some(mobs) = MOBS.get() {
+        end_ride_if_changed(world, mob, mobs.passengers(mob).first().copied());
+    }
     let mut saved = Saved::load(mob);
     if saved.tick_feeding() {
         saved.save(mob);
@@ -2921,6 +2944,41 @@ fn forward_target(toward: [f64; 3], direction: [f64; 3], gap: f64, reach: f64, c
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dismount_interrupts_main_and_overlay_abilities_with_end_cooldowns() {
+        use super::*;
+        let mut s = State {
+            active: Some(Running {
+                attack: Attack::Bite,
+                start: 100,
+                end: 117,
+                clip: "bite",
+            }),
+            claw: Some(Running {
+                attack: Attack::Claw,
+                start: 102,
+                end: 107,
+                clip: "claw",
+            }),
+            fast_animation: Some(("claw", 114)),
+            ..State::default()
+        };
+        assert_eq!(
+            interrupt_rider_abilities(&mut s, 104).map(|r| r.attack),
+            Some(Attack::Bite)
+        );
+        assert!(s.active.is_none() && s.claw.is_none() && s.fast_animation.is_none());
+        assert_eq!(
+            s.ready[Attack::Bite as usize],
+            104 + Attack::Bite.cooldown()
+        );
+        assert_eq!(
+            s.ready[Attack::Claw as usize],
+            104 + Attack::Claw.cooldown()
+        );
+        assert_eq!(s.bite_recovery_until, 114);
+    }
+
     #[test]
     fn barrage_catches_up_each_hit_once_and_locks_other_abilities() {
         use super::*;

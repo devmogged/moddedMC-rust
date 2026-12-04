@@ -1,0 +1,31 @@
+# Build tests/fixtures/host-mob-sleep/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_mob_sleep_fixture.dll
+start
+await 15 abi sleep ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 3000 3000
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd tp tester 3005.5 300 3007.5
+cmd setblock 3005 300 3006 minecraft:red_bed[facing=north,part=foot,occupied=false]
+cmd setblock 3005 300 3005 minecraft:red_bed[facing=north,part=head,occupied=false]
+cmd time set midnight
+bot cmd abi_sleep_start
+await 10 abi sleep operation 0 passed=true
+bot cmd abi_sleep_wake
+await 10 abi sleep operation 1 passed=true
+bot cmd abi_sleep_damage
+await 10 abi sleep operation 2 passed=true
+bot cmd abi_sleep_again
+await 10 abi sleep operation 3 passed=true
+cmd time set 3000
+wait 1
+bot cmd abi_sleep_day
+await 10 abi sleep operation 4 passed=true
+cmd setblock 3008 300 3005 minecraft:lectern
+cmd summon minecraft:villager 3008.5 300 3006.5 {Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},Xp:1,Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;3008,300,3005]}}}},Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:bread",count:1},uses:1,maxUses:12,xp:1}]}}
+await 90 abi villager work restocked=true
+stop

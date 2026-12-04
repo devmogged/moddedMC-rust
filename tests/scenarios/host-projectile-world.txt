@@ -1,0 +1,42 @@
+# Build tests/fixtures/host-projectile-world/Cargo.toml and copy the DLL to target/fixtures.
+mods target\fixtures\host_projectile_world_fixture.dll
+start
+expect abi projectile dispenser ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1024.5 103 1028.5
+wait 3
+cmd fill 1023 100 1023 1032 100 1032 minecraft:obsidian
+cmd fill 1023 101 1023 1032 106 1032 minecraft:air
+cmd setblock 1025 101 1025 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1025 container.4 with abi_projectile_world:charge 3
+cmd setblock 1028 101 1025 minecraft:tnt
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await 5 abi projectile dispenser consumed two
+await-cmd 5 block data: 1$ && data get block 1025 101 1025 Items[0].count
+await-cmd 5 Test passed && execute if block 1028 101 1025 minecraft:air if entity @e[type=minecraft:tnt,x=1028,y=101,z=1025,distance=..3]
+cmd kill @e[type=minecraft:tnt,x=1028,y=101,z=1025,distance=..3]
+cmd setblock 1024 101 1025 minecraft:air
+wait 0.5
+cmd setblock 1028 101 1025 minecraft:tnt
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await 5 abi projectile dispenser refused
+await-cmd 5 block data: 1$ && data get block 1025 101 1025 Items[0].count
+await-cmd 5 Test passed && execute if block 1028 101 1025 minecraft:tnt
+cmd setblock 1024 101 1025 minecraft:air
+wait 0.5
+cmd setblock 1028 101 1025 minecraft:air
+cmd item replace block 1025 101 1025 container.4 with abi_projectile_world:charge 3
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await 5 abi projectile dispenser refused
+await-cmd 5 block data: 3$ && data get block 1025 101 1025 Items[0].count
+cmd setblock 1024 101 1025 minecraft:air
+wait 0.5
+cmd item replace block 1025 101 1025 container.4 with abi_projectile_world:plain 3
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await-cmd 5 block data: 2$ && data get block 1025 101 1025 Items[0].count
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
