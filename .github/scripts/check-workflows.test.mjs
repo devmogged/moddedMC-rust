@@ -38,6 +38,8 @@ test("permissions, header, timeout, pin and version comment are checked", () => 
   has(lint(original.replace("    timeout-minutes: 5\n", "")), "timeout-minutes");
   has(lint(workflow(step("actions/checkout@v4"))), "full commit SHA");
   has(lint(original.replace(" # v4.2.2", "")), "version comment");
+  assert.deepEqual(lint(original.replace("# v4.2.2", "# v4.2.2 (upstream tag)")), []);
+  has(lint(original.replace("# v4.2.2", "# v4.2.2oops")), "version comment");
   has(lint(original.replace("jobs:", "jobs:\n  broken: [")), "invalid YAML");
 });
 

@@ -26,7 +26,7 @@ print(json.dumps(encode(yaml.compose(sys.stdin.read(), Loader=yaml.SafeLoader)))
 
 const val = (node) => node?.value;
 const mapping = (node) => val(node) && typeof val(node) === "object" && !Array.isArray(val(node));
-const versionComment = /[ \t]+#\s+(?:action-)?v\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s+#\s*lint-allow: persist-credentials)?\s*$/;
+const versionComment = /[ \t]+#\s+(?:action-)?v\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s|$)/;
 const credentialComment = /(?:^|\s)#\s*lint-allow: persist-credentials\s*$/;
 const unsafeRef = /(?:pull_request\.head\b|workflow_run\.head_(?:sha|branch|repository)\b|github\.head_ref\b|(?:^|[^\w])head\.(?:sha|ref)\b|refs\/pull\/)/i;
 
