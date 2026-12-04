@@ -964,8 +964,12 @@ pub(crate) fn tick(
     stations.stations.retain(|station| {
         station.dimension != dimension || !removed.contains(&pos(station.position))
     });
-    if stations.stations.len() != count && !write(world, &stations) {
-        moddedmc_api::warn("Could not save the updated train stations");
+    if stations.stations.len() != count {
+        if write(world, &stations) {
+            trains.refresh(world);
+        } else {
+            moddedmc_api::warn("Could not save the updated train stations");
+        }
     }
     moved
 }

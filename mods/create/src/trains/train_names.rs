@@ -56,56 +56,75 @@ pub(crate) fn button(
     position: Pos,
     actor: i32,
     incarnation: u64,
-) -> Option<MenuButton> {
+    doors: &[MenuButton],
+) -> Option<[MenuButton; 2]> {
     let (train, name) = station::train_name_at(world, position)?;
     let now = moddedmc_api::tick_count();
     let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     sessions.retain(|_, session| session.expires > now);
-    sessions.insert(
-        player.name().into(),
-        Session {
-            nonce,
-            actor,
-            expires: now.saturating_add(1200),
-            dimension: world.dimension_id()?.into(),
-            position,
-            incarnation,
-            train,
-            name,
+    let session = Session {
+        nonce,
+        actor,
+        expires: now.saturating_add(1200),
+        dimension: world.dimension_id()?.into(),
+        position,
+        incarnation,
+        train,
+        name,
+    };
+    let screen = screen_button(&session, doors);
+    sessions.insert(player.name().into(), session);
+    Some([
+        MenuButton {
+            label: "Rename train".into(),
+            tooltip: "Edit the present train's name".into(),
+            action: format!("{PREFIX}{nonce}/open"),
         },
-    );
-    Some(MenuButton {
-        label: "Rename train".into(),
-        tooltip: "Edit the present train's name".into(),
-        action: format!("{PREFIX}{nonce}/open"),
-    })
+        screen,
+    ])
 }
 
-fn show(player: &Player<'_>, session: &Session) {
+fn screen_button(session: &Session, doors: &[MenuButton]) -> MenuButton {
     let open = format!("{PREFIX}{}/open", session.nonce);
     let save = format!("{PREFIX}{}/set", session.nonce);
     let current = display_name(&session.name);
+    let mut actions = serde_json::Map::new();
+    actions.insert(open.clone(), false.into());
+    actions.insert(save.clone(), true.into());
+    let mut rows = vec![serde_json::json!({
+        "label":"Save train name","action":open,"typed":save,"free_text":true,"close":true
+    })];
+    for door in doors {
+        actions.insert(door.action.clone(), false.into());
+        rows.push(serde_json::json!({
+            "label":format!("Doors: {}", door.label),"action":door.action,"close":true
+        }));
+    }
+    MenuButton {
+        label: String::new(),
+        action: "moddedmc:pack_screen".into(),
+        tooltip: serde_json::json!({
+            "id": "create:train_name_config",
+            "state": {
+                "title": "Train Name",
+                "current": current,
+                "hint": "Enter: apply selected row",
+                "keyboard_rows": true,
+                "rows": rows
+            },
+            "actions": actions,
+            "free_text_actions": [save]
+        })
+        .to_string(),
+    }
+}
+
+fn show(player: &Player<'_>, session: &Session) {
     player.show_menu(&Menu {
         title: "Train Name".into(),
-        body: format!("Current train: {current}"),
-        buttons: vec![MenuButton {
-            label: String::new(),
-            action: "moddedmc:pack_screen".into(),
-            tooltip: serde_json::json!({
-                "id": "create:train_name_config",
-                "state": {
-                    "title": "Train Name",
-                    "current": current,
-                    "hint": "Enter: save name",
-                    "keyboard_rows": true,
-                    "rows": [{"label":"Save train name","action":open,"typed":save,"free_text":true,"close":true}]
-                },
-                "actions": {(open):false,(save.clone()):true},
-                "free_text_actions": [save]
-            })
-            .to_string(),
-        }],
+        body: format!("Current train: {}", display_name(&session.name)),
+        buttons: vec![screen_button(session, &[])],
     });
 }
 
