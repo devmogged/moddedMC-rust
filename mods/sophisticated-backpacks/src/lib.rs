@@ -2462,6 +2462,46 @@ fn open(
                             Some((expected, preview))
                         })
                         .ok_or("Crafting result is no longer available.")?;
+                    let transaction = if matches!(destination, Destination::CraftTake)
+                        && expected
+                            .as_deref()
+                            .and_then(processing::CraftGrid::decode)
+                            .is_some_and(|grid| grid.refill)
+                    {
+                        let key = *KEY.get().ok_or("Backpack storage is unavailable.")?;
+                        let before = host
+                            .transfers
+                            .read(world, key)
+                            .flatten()
+                            .ok_or("Backpack storage is unavailable.")?;
+                        store = Store::decode(&before).ok_or("Backpack storage is unavailable.")?;
+                        if let Some(message) = store.context_lockout(context) {
+                            return Err(message);
+                        }
+                        let snapshot = host
+                            .transfers
+                            .snapshot(entity)
+                            .ok_or("Player inventory is unavailable.")?;
+                        if !unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
+                            || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root_id)
+                        {
+                            return Err("Backpack carrier changed, is missing, or is duplicated.");
+                        }
+                        Some((key, before, snapshot))
+                    } else {
+                        None
+                    };
+                    let mut player_items: Vec<Stack> = transaction
+                        .as_ref()
+                        .map(|(_, _, snapshot)| {
+                            snapshot
+                                .slots
+                                .iter()
+                                .take(36)
+                                .map(|raw| (!raw.is_empty()).then(|| raw.clone()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     let bag = store
                         .bags
                         .get_mut(&context.bag)
@@ -2469,16 +2509,39 @@ fn open(
                     processing::execute_grid(
                         world,
                         bag,
+                        &mut player_items,
                         index,
                         &expected,
                         preview.as_ref(),
                         matches!(destination, Destination::CraftNext),
                     )?;
+                    let needs_save = transaction.is_none();
+                    if let Some((key, before, snapshot)) = transaction {
+                        let mut replacement = snapshot.slots.clone();
+                        for (slot, item) in replacement.iter_mut().zip(player_items) {
+                            *slot = item.unwrap_or_default();
+                        }
+                        if transfers::commit(
+                            world,
+                            entity,
+                            host,
+                            key,
+                            Some(&before),
+                            &store,
+                            &snapshot,
+                            &replacement,
+                            None,
+                            None,
+                        ) != Some(true)
+                        {
+                            return Err("Crafting refill failed: inventory or storage changed.");
+                        }
+                    }
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, true))
+                    Ok((context.bag, context.tier, context.page, None, needs_save))
                 }
                 Destination::AnvilTake => {
                     let index = processing::anvil_index(context.page)
