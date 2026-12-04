@@ -1140,6 +1140,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match mobs.kind(mob) {
+        Some(super::desert::RATTLESNAKE) => super::desert::snake_tick(world, mob),
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             let passive = counter(mob, PASSIVE);
@@ -1253,6 +1254,7 @@ pub(super) fn lifecycle_travel(
 ) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::desert::RATTLESNAKE => super::desert::snake_travel(mob),
         super::jerboa::JERBOA => super::jerboa::travel(mob),
         super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),

@@ -42,6 +42,7 @@ struct State {
     circle: u16,
     clockwise: bool,
     plant_ticks: u16,
+    tempt_delay: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -82,6 +83,13 @@ impl State {
         if self.peck == 0 {
             self.peck = 7;
         }
+    }
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
     }
 }
 fn sapling_for(id: &str) -> Option<&'static str> {
@@ -706,6 +714,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
+        if key == TEMPT {
+            s.tempt_delay = 100;
+        }
         if key == WANDER {
             s.destination = None;
         }
@@ -725,6 +736,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return plant_goal(phase, world, mob, &mut s);
     }
     if key == TEMPT {
+        if phase == goal_phase::CAN_START && !s.can_tempt() {
+            s.save(mob);
+            return false;
+        }
         let at = tempting(world, mob);
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             return at.is_some();
@@ -797,6 +812,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_waits_one_hundred_admission_checks() {
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn fruit_mapping_and_timing() {
         assert_eq!(

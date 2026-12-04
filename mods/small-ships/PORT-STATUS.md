@@ -7,6 +7,80 @@ commit 628cb82ee0273a902409b80054d02392529272b1 (version 2.0.2).
 The release is ARR. This implementation contains independent Rust logic and
 uses stock Minecraft item models and block displays, not upstream code or assets.
 
+## Current parity checklist
+
+Reference for this pass: the assigned Fabric 1.20.1 release source at
+`628cb82e`, checked against the cached Java bytecode. Modrinth and CurseForge
+also publish 2.0.2 for newer Minecraft targets, including Fabric 1.21.1.
+This checklist follows the repository's pinned release artifact EVC4lV4p.
+
+- [x] Audit all seven `*Entity` hull definitions against the registered items,
+  profile, seats, hull/mast regions, container sizes and cannon mount tables.
+  Cog (108 cargo slots / 4 guns), Brigg (162 / 6), Galley (54 / 2), Dhow
+  (135 / 4), Drakkar (54 / 0), Caravel (81 / 4), Galleon (216 / 10).
+  Galley and Drakkar have oars, Drakkar has shields and breaks ice, Dhow
+  ignores hold load, and Galleon ignores cannon load.
+- [x] Audit `Ship`, `Sailable`, the hull profiles and `WindManager`. Sail
+  toggle/stages, wind and biome modifiers, rowing and signed propulsion are
+  implemented. Stable seats and the saved helm gate control.
+- [ ] Finish vanilla-placement and immersion parity, exact multipart movement
+  and vessel-to-vessel ramming, non-player boarding/helm policy, per-rider
+  yaw and floor-search dismounts. Finish fence mooring and leash recovery.
+- [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
+  components, live stale-page rejection, cargo fill and drop handling are
+  present. Construction/repair/upgrade quotes are advisory.
+- [ ] Finish paid dockyard construction, mounting/removal, upgrades, rename,
+  sail banners and full repair, including time, reload, refunds and ownership
+  of debited materials. Add crash-durable hold/player transfers.
+- [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
+  and projectile subclasses. Independent fuse/reload, mount geometry, damage,
+  trajectory and gunner reservation are implemented.
+- [x] Wire companion Space firing to live hold-then-shooter ammunition and powder
+  debit. Persist port/starboard and per-mount aim, with an independent gunner
+  shot and occupied-mount exclusion for the helm.
+- [ ] Add the upstream mouse-delta aim and scroll packets, fixed camera and
+  trajectory preview. Ground cannons, complete impact callbacks and the NPC
+  cannon bridge remain.
+- [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
+  mitigation, wreck state, sinking lifetime and drops are implemented.
+- [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
+  iron nugget), with their separate caps and 5–9 point rolls.
+- [ ] Complete struck-part damage and dockyard repair. Verify exact wreck
+  interactions and shield returns.
+- [x] Audit `ShipItems`, Fabric item registration and release recipe data.
+  All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
+  crafting recipes are registered. Seven ship construction recipes are quoted.
+- [ ] Finish paid recipe execution, recipe reload, loot and cross-mod items.
+- [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
+  dockyard quote settings are present. Stock displays and optional licensed
+  local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
+- [ ] Finish reverse speed, hull health and hold capacity overrides, collision,
+  upgrade effects, entity lists, remaining wind/vanilla-boat settings, the
+  companion HUD/aim/camera, rig animation, shields, and banner rendering.
+- [ ] Verify fresh artifacts with the affected ship scenarios and companion
+  client checks. Unit, scenario, restart and client evidence are tracked
+  separately.
+
+Hand repairs follow `Ship.java:1263-1335` and `SailDamage.java:143-183`.
+Hull repair stops at 66% health and sail patching stops at 33% canvas.
+A repaired wreck stays a wreck. The actor's next tick commits the two
+physical survival slots and the updated hull together via the existing
+actor transaction, after the held-stack callback returns. The commit rejects
+changed payment stacks, a changed player identity or mode, a distant player
+and dockyard work. Creative requires the same materials but spends neither.
+The repair regression passed with 117 existing crate tests and strict Clippy.
+
+Companion firing commits the exact ship cargo pages, changed player slots
+and pending gun charges together. Preferred ammunition is searched across
+both inventories before fallback. One powder per new charge raises projectile
+speed by 50%. Space triggers the current broadside for a helm and the assigned
+carriage for a gunner. Press or hold C to update the release's saved bounded
+angle and traverse from companion look, and select a cannon round in the
+hotbar to prefer that type. These are stock-look and hotbar substitutes for
+captured mouse motion and scroll selection. Discharge uses the latest saved
+mount or broadside aim. The prior held-item firing path remains available to
+stock clients. Strict Clippy and all 120 unit tests passed.
+
 ## Initial vertical slice
 
 The hold menu requires the actor transaction interface and the managed-menu

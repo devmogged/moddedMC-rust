@@ -19,7 +19,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ballistics::{self, Flight, Segment, Vec3},
+    ballistics::{self, Flight, Profile, Segment, Vec3},
     hit_logic::{self, BlockEffect, Bounds},
 };
 
@@ -184,15 +184,63 @@ pub fn fire(
     flame: bool,
     creative: bool,
 ) -> Option<()> {
-    let host = HOST.get()?;
-    let mut profile = ballistics::profile(item)?;
-    let dimension = world.dimension_id()?;
     let view = player.view()?;
+    let host = HOST.get()?;
+    let shot = Shot {
+        direction: aim(view.yaw, view.pitch),
+        item,
+        profile: ballistics::profile(item)?,
+        power,
+        flame,
+    };
+    fire_with(world, player, shot, || {
+        let saved = stack.read();
+        let updated = saved.as_ref().is_some_and(|_| {
+            if !stack.set_data(&[]) {
+                return false;
+            }
+            if creative {
+                return true;
+            }
+            stack
+                .read()
+                .and_then(|bytes| host.stacks.damage(&bytes, 1))
+                .is_some_and(|bytes| stack.write(&bytes))
+        });
+        if !updated && let Some(saved) = saved {
+            stack.write(&saved);
+        }
+        updated
+    })
+}
+
+pub(super) struct Shot<'a> {
+    pub direction: Vec3,
+    pub item: &'a str,
+    pub profile: Profile,
+    pub power: u8,
+    pub flame: bool,
+}
+
+pub(super) fn fire_with(
+    world: World<'_>,
+    shooter: Entity<'_>,
+    Shot {
+        direction,
+        item,
+        mut profile,
+        power,
+        flame,
+    }: Shot<'_>,
+    consume_loaded: impl FnOnce() -> bool,
+) -> Option<()> {
+    let host = HOST.get()?;
+    let dimension = world.dimension_id()?;
+    let view = shooter.view()?;
     let mut origin = view.position;
-    origin[1] += player.eye_height()?;
+    origin[1] += shooter.eye_height()?;
     profile.base_damage += crate::config::get().damage_per_power_level * f64::from(power);
-    let direction = aim(view.yaw, view.pitch);
-    let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (player.id() as u64).rotate_left(32);
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (shooter.id() as u64).rotate_left(32);
     let mut bullets = Vec::with_capacity(usize::from(profile.pellets));
     for _ in 0..profile.pellets {
         let Some(flight) = ballistics::spread(direction, profile.spread_degrees, &mut seed)
@@ -204,7 +252,7 @@ pub fn fire(
         let Some(id) = host.mobs.spawn_controlled_projectile(
             world,
             "minecraft:snowball",
-            player.id(),
+            shooter.id(),
             origin,
             flight.velocity.0,
         ) else {
@@ -214,29 +262,13 @@ pub fn fire(
         bullets.push(Bullet {
             dimension,
             id,
-            owner: player.id(),
+            owner: shooter.id(),
             flight,
             flame,
             impact_roll: ballistics::random_unit(&mut seed),
         });
     }
-    let saved = stack.read();
-    let updated = saved.as_ref().is_some_and(|_| {
-        if !stack.set_data(&[]) {
-            return false;
-        }
-        if creative {
-            return true;
-        }
-        stack
-            .read()
-            .and_then(|bytes| host.stacks.damage(&bytes, 1))
-            .is_some_and(|bytes| stack.write(&bytes))
-    });
-    if !updated {
-        if let Some(saved) = saved {
-            stack.write(&saved);
-        }
+    if !consume_loaded() {
         discard(host, world, &bullets);
         return None;
     }

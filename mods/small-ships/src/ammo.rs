@@ -39,21 +39,21 @@ impl AmmoStock {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AmmoSource {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum AmmoSource {
     Hold(usize),
     Shooter(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PlannedRound {
-    source: AmmoSource,
-    ammo: Ammo,
+pub(crate) struct PlannedRound {
+    pub source: AmmoSource,
+    pub ammo: Ammo,
 }
 
 /// Plan against copies of the two inventories, in their original slot order.
 /// A plan is not a reservation: neither inventory is modified here.
-fn plan_rounds(
+pub(crate) fn plan_rounds(
     preferred: Ammo,
     hold: &[Option<AmmoStock>],
     shooter: &[Option<AmmoStock>],
@@ -152,15 +152,20 @@ impl Ammo {
         }
     }
 
-    pub fn velocities(self, direction: [f64; 3], rng: &mut impl Rng) -> Vec<[f64; 3]> {
+    pub fn velocities(
+        self,
+        direction: [f64; 3],
+        fine_grain: bool,
+        rng: &mut impl Rng,
+    ) -> Vec<[f64; 3]> {
         let count = if self == Self::Grape { 6 } else { 1 };
+        let speed = self.speed() * if fine_grain { 1.5 } else { 1. };
         (0..count)
             .map(|index| {
                 // Vanilla projectile spread uses triangular noise on each axis.
                 let spread = 0.0172275 * if index == 0 { 1. } else { 7. };
-                direction.map(|v| {
-                    (v + (rng.random::<f64>() - rng.random::<f64>()) * spread) * self.speed()
-                })
+                direction
+                    .map(|v| (v + (rng.random::<f64>() - rng.random::<f64>()) * spread) * speed)
             })
             .collect()
     }
@@ -190,6 +195,10 @@ pub struct Charge {
     pub due: i64,
     pub yaw_offset: f64,
     pub pitch: f64,
+    #[serde(default)]
+    pub fine_grain: bool,
+    #[serde(default)]
+    pub use_mount_aim: bool,
 }
 
 impl Charge {
@@ -236,6 +245,8 @@ pub struct Gun {
     pub next_fire: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charge: Option<Charge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<Aim>,
 }
 
 impl Gun {
@@ -247,6 +258,37 @@ impl Gun {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Aim {
+    rotation: f64,
+    angle: f64,
+}
+
+impl Aim {
+    pub fn new(angle: f64, rotation: f64) -> Option<Self> {
+        (angle.is_finite() && rotation.is_finite()).then(|| Self {
+            angle: angle.clamp(-10., 30.),
+            rotation: rotation.clamp(-10., 10.),
+        })
+    }
+
+    pub fn from_look(yaw: f64, look: f64, pitch: f64, right: bool) -> Option<Self> {
+        let (offset, pitch) = station_aim(yaw, look, pitch, right);
+        Self::new(-pitch, if right { offset } else { -offset })
+    }
+
+    pub fn angles(self, right: bool) -> (f64, f64) {
+        (
+            if right { self.rotation } else { -self.rotation },
+            -self.angle,
+        )
+    }
+
+    fn valid(self) -> bool {
+        (-10. ..=30.).contains(&self.angle) && (-10. ..=10.).contains(&self.rotation)
+    }
+}
+
 /// Legacy count/deadline and contiguous guns migrate to explicit mount slots.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct CannonData {
@@ -255,6 +297,8 @@ pub struct CannonData {
     next_fire: i64,
     #[serde(default)]
     pub guns: Vec<Gun>,
+    #[serde(default)]
+    broadside_aim: [Aim; 2],
 }
 
 impl CannonData {
@@ -268,6 +312,7 @@ impl CannonData {
                     slot: Some(slot),
                     next_fire: self.next_fire,
                     charge: None,
+                    aim: None,
                 })
                 .collect();
             self.next_fire = 0;
@@ -286,13 +331,43 @@ impl CannonData {
                 return false;
             };
             let bit = 1u16 << slot;
-            if occupied & bit != 0 {
+            if occupied & bit != 0 || gun.aim.is_some_and(|aim| !aim.valid()) {
                 return false;
             }
             occupied |= bit;
         }
         self.guns.sort_unstable_by_key(|gun| gun.slot);
-        true
+        self.broadside_aim.iter().all(|aim| aim.valid())
+    }
+
+    pub fn set_aim(&mut self, right: bool, station: Option<u8>, aim: Aim) -> Option<bool> {
+        if let Some(slot) = station {
+            let gun = self.guns.iter_mut().find(|gun| gun.slot == Some(slot))?;
+            return Some(gun.aim.replace(aim) != Some(aim));
+        }
+        let old = std::mem::replace(&mut self.broadside_aim[usize::from(right)], aim);
+        Some(old != aim)
+    }
+
+    pub fn aim(&self, slot: u8, manned: bool) -> (f64, f64) {
+        let right = slot.is_multiple_of(2);
+        let aim = if manned {
+            self.guns
+                .iter()
+                .find(|gun| gun.slot == Some(slot))
+                .and_then(|gun| gun.aim)
+                .unwrap_or_default()
+        } else {
+            self.broadside_aim[usize::from(right)]
+        };
+        aim.angles(right)
+    }
+
+    pub fn ready_mounts(&self, slots: u16, now: i64) -> impl Iterator<Item = u8> + '_ {
+        self.guns.iter().filter_map(move |gun| {
+            let slot = gun.slot?;
+            (slots & (1 << slot) != 0 && gun.ready(slot.is_multiple_of(2), now)).then_some(slot)
+        })
     }
 
     pub fn install(&mut self, capacity: u8) -> bool {
@@ -464,6 +539,8 @@ mod tests {
             due: 110,
             yaw_offset: 2.,
             pitch: -3.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         let (yaw, pitch) = charge.discharge_aim(0., 0, Some((98., -20.)));
         assert!((yaw - 8.).abs() < 1e-9);
@@ -491,6 +568,8 @@ mod tests {
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         let manned = 1 << 2;
         assert_eq!(
@@ -610,6 +689,8 @@ mod tests {
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         assert!(charge.valid(100));
         assert!(!charge.valid(111));
@@ -667,7 +748,7 @@ mod tests {
             (Ammo::Grape, 15., 1.56, 6),
         ] {
             assert!((ammo.damage() - damage).abs() < 1e-5);
-            let shots = ammo.velocities([0., 0., 1.], &mut rng);
+            let shots = ammo.velocities([0., 0., 1.], false, &mut rng);
             assert_eq!(shots.len(), count);
             for (i, shot) in shots.iter().enumerate() {
                 let max_error = speed * 0.0172275 * if i == 0 { 1. } else { 7. };
@@ -728,6 +809,8 @@ mod tests {
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Ball, 2, charge), 2);
         assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 2, charge), 0);
@@ -770,6 +853,8 @@ mod tests {
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 0, charge), 0);
         assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 1, charge), 1);
@@ -789,7 +874,7 @@ mod tests {
         let mut data = CannonData {
             installed: 2,
             next_fire: 175,
-            guns: vec![],
+            ..CannonData::default()
         };
         assert!(data.normalize(4));
         assert!(data.guns.iter().all(|gun| gun.next_fire == 175));
@@ -813,6 +898,8 @@ mod tests {
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
+            fine_grain: false,
+            use_mount_aim: false,
         };
         let bytes = fastnbt::to_bytes(&data).unwrap();
         let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
@@ -842,4 +929,25 @@ mod tests {
         assert!(!legacy.normalize(6));
         assert_eq!(legacy.ignite(6, 0x5555, 200, Ammo::Ball, 1, charge), 0);
     }
+}
+#[test]
+fn saved_aim_is_separate_for_each_broadside_and_gunner_station() {
+    let mut data = CannonData::default();
+    assert!(data.install(4));
+    assert!(data.install(4));
+    let right = Aim::new(80., 12.).unwrap();
+    let left = Aim::new(-30., 5.).unwrap();
+    let station = Aim::new(9., -2.).unwrap();
+    assert_eq!(data.set_aim(true, None, right), Some(true));
+    assert_eq!(data.set_aim(false, None, left), Some(true));
+    assert_eq!(data.set_aim(false, Some(1), station), Some(true));
+    assert!(Aim::new(f64::NAN, 0.).is_none());
+    assert_eq!(data.set_aim(true, Some(3), right), None);
+    let bytes = fastnbt::to_bytes(&data).unwrap();
+    let mut loaded: CannonData = fastnbt::from_bytes(&bytes).unwrap();
+    assert!(loaded.normalize(4));
+    assert_eq!(loaded.aim(0, false), (10., -30.));
+    assert_eq!(loaded.aim(0, true), (0., 0.));
+    assert_eq!(loaded.aim(1, false), (-5., 10.));
+    assert_eq!(loaded.aim(1, true), (2., -9.));
 }

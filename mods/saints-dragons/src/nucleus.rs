@@ -174,7 +174,23 @@ pub fn register(
         },
         None,
     )?;
-    let components = HashMap::from([("minecraft:max_stack_size", Value::Int(1))]);
+    let components = HashMap::from([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        (
+            "minecraft:lore",
+            Value::List(
+                [
+                    "",
+                    "Pandora's Key",
+                    "Right-click to summon the Draconian Swarm.",
+                    "(Requires a Draconian Nucleus)",
+                ]
+                .into_iter()
+                .map(|line| Value::String(line.into()))
+                .collect(),
+            ),
+        ),
+    ]);
     let defaults = fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:paper".into())),
         (

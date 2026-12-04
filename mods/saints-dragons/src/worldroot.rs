@@ -233,6 +233,30 @@ pub fn register(
         ]);
         if let Some(weapon) = &tool.weapon {
             attributes.push(modifier("entity_interaction_range", weapon.reach - 3.0));
+            let lore: &[&str] = if tool.path == "blood_tempest_katana" {
+                &[
+                    "",
+                    "Raevyxian Wrath",
+                    "On hit, chain lightning to up to 5 additional targets.",
+                    "",
+                    "Heaven's Divide",
+                    "Press R to dash through enemies while chaining lightning.",
+                ]
+            } else {
+                &[
+                    "",
+                    "Worldscar",
+                    "Press R to conjure 3 forward-facing magma pillars.",
+                ]
+            };
+            components.insert(
+                "minecraft:lore".into(),
+                Value::List(
+                    lore.iter()
+                        .map(|line| Value::String((*line).into()))
+                        .collect(),
+                ),
+            );
             components.insert(
                 "minecraft:rarity".into(),
                 Value::String(weapon.rarity.into()),

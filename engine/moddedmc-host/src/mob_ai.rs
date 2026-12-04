@@ -156,6 +156,10 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     add_vanilla_tempt,
     add_navigation_goal,
     add_random_swimming,
+    add_vanilla_goal,
+    strafe,
+    set_aggressive,
+    can_see,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -679,6 +683,33 @@ struct VanillaTempt {
     speed: f64,
     can_scare: bool,
     items: Option<&'static [&'static Item]>,
+}
+
+unsafe extern "C" fn add_vanilla_goal(reg: Reg, def: *const abi::GoalDefinition) -> i32 {
+    // SAFETY: the definition and kind are borrowed for the call.
+    let Some(def) = (unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the definition borrows the kind string for this call.
+    let Some(kind) = (unsafe { def.kind.str() })
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration is live for this call.
+    let ai = unsafe { native::staging(reg) }
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default();
+    ai.goals.push(StagedGoal {
+        key: def.key,
+        priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
+        controls: def.controls,
+        callback: def.callback,
+    });
+    code::OK
 }
 
 impl VanillaTempt {
@@ -1843,19 +1874,29 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
-        let goals: Vec<_> = {
+        let (temptations, goals) = {
             let mut types = types();
-            types
-                .get_mut(entity.get_entity().entity_type.registry_key())
-                .into_iter()
-                .flat_map(|ai| &mut ai.vanilla_tempt)
+            let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
+                return;
+            };
+            let temptations: Vec<_> = ai
+                .vanilla_tempt
+                .iter_mut()
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
-                .collect()
+                .collect();
+            (temptations, ai.goals.clone())
         };
-        for (priority, goal) in goals {
-            mob.get_mob_entity()
-                .goals_selector
-                .add_managed_goal(priority, Box::new(goal));
+        let me = mob.get_mob_entity();
+        for (priority, goal) in temptations {
+            me.goals_selector.add_managed_goal(priority, Box::new(goal));
+        }
+        for goal in goals {
+            let selector = if goal.controls & goal_control::TARGET == 0 {
+                &me.goals_selector
+            } else {
+                &me.target_selector
+            };
+            selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
         }
         return;
     };
@@ -2132,6 +2173,38 @@ unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
         .unwrap_or_else(PoisonError::into_inner)
         .look_at(mob, at.x, at.y, at.z);
     true
+}
+
+unsafe extern "C" fn strafe(raw: EntityRef, forward: f32, sideways: f32) -> bool {
+    if !forward.is_finite() || !sideways.is_finite() {
+        return false;
+    }
+    // SAFETY: the mob is live for the callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .steered()
+        .move_control()
+        .strafe(forward, sideways);
+    true
+}
+
+unsafe extern "C" fn set_aggressive(raw: EntityRef, aggressive: bool) -> bool {
+    // SAFETY: the mob is live for the callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity().set_attacking(aggressive);
+    true
+}
+
+unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both entities are live for the callback.
+    let (Some(mob), Some(target)) = (unsafe { mob(raw) }, unsafe { entity(target) }) else {
+        return false;
+    };
+    mob.has_line_of_sight(target.get_entity())
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {

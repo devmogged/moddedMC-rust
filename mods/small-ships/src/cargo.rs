@@ -3,6 +3,7 @@ use crate::{
     API, LIVE,
     ammo::AmmoStock,
     ship::{Ship, TYPES},
+    supplies,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -44,18 +45,66 @@ struct Hold {
     slots: Vec<Stack>,
 }
 
+pub(crate) struct CargoPage {
+    pub key: String,
+    pub before: Option<Vec<u8>>,
+    hold: Hold,
+    changed: bool,
+}
+
+impl CargoPage {
+    pub fn slots(&self) -> &[Stack] {
+        &self.hold.slots
+    }
+
+    pub fn debit(&mut self, slot: usize, amount: i32) -> Option<()> {
+        supplies::take(self.hold.slots.get_mut(slot)?, amount)?;
+        self.changed = true;
+        Some(())
+    }
+
+    pub fn replacement(&self) -> Option<Option<Vec<u8>>> {
+        if self.changed {
+            Some(Some(fastnbt::to_bytes(&self.hold).ok()?))
+        } else {
+            Some(None)
+        }
+    }
+}
+
+pub(crate) fn pages(ship: Entity<'_>, kind: usize) -> Option<Vec<CargoPage>> {
+    let (pages, count) = layout(kind)?;
+    (0..pages)
+        .map(|page| {
+            let key = key(page);
+            let before = ship.data(&key);
+            let hold = Hold::decode(before.as_deref(), count)?;
+            Some(CargoPage {
+                key,
+                before,
+                hold,
+                changed: false,
+            })
+        })
+        .collect()
+}
+
 fn key(page: usize) -> String {
     format!("smallships:cargo/{page}")
 }
 
 impl Hold {
     fn load(ship: Entity<'_>, page: usize, count: usize) -> Option<Self> {
-        match ship.data(&key(page)) {
+        Self::decode(ship.data(&key(page)).as_deref(), count)
+    }
+
+    fn decode(saved: Option<&[u8]>, count: usize) -> Option<Self> {
+        match saved {
             None => Some(Self {
                 slots: vec![Stack::new(); count],
             }),
             Some(bytes) => {
-                let hold: Self = fastnbt::from_bytes(&bytes).ok()?;
+                let hold: Self = fastnbt::from_bytes(bytes).ok()?;
                 (hold.slots.len() == count).then_some(hold)
             }
         }

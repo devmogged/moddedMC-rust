@@ -197,7 +197,7 @@ impl Ship {
                     && self.hull_damage.is_none_or(|damage| {
                         damage.is_finite() && damage >= 0. && self.health == p.health - damage
                     })
-                    && (self.health >= 0.) == self.wreck.afloat()
+                    && (!self.wreck.afloat() || self.health >= 0.)
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
                     // The configured maximum is 100 km/h. Maximum biome and cargo
