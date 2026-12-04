@@ -954,6 +954,8 @@ pub struct Projectile {
     pub source_machine: Option<[u8; 16]>,
     #[serde(default)]
     pub left_owner: bool,
+    #[serde(default)]
+    splashed: bool,
     // The host calls Loaded both for an explicit launch and for a restored
     // carrier. Only the former uses the launch constructor's profile.
     #[serde(default)]
@@ -991,6 +993,7 @@ impl Projectile {
             team_owner: Some(shot.team_owner),
             source_machine: None,
             left_owner: false,
+            splashed: false,
             fresh_launch: true,
             position: shot.origin,
             velocity: shot.velocity,
@@ -1131,6 +1134,15 @@ impl Projectile {
     /// underwater) after the entity/block hit and movement for that tick.
     pub fn expires_after_sweep(&self, in_water: bool) -> bool {
         self.ammunition != Ammunition::BallistaBolt && in_water && self.age > 400
+    }
+
+    /// Catapult rounds play their splash only on the first water contact.
+    pub fn first_splash(&mut self, in_water: bool) -> bool {
+        if self.ammunition == Ammunition::BallistaBolt || !in_water || self.splashed {
+            return false;
+        }
+        self.splashed = true;
+        true
     }
 
     /// Retry a step into an unavailable chunk without losing its trajectory.
@@ -2036,6 +2048,32 @@ mod tests {
         assert_eq!(projectile.damage_for_next_hit(), 65.0);
         assert_eq!(projectile.damage_for_next_hit(), 32.5);
         assert_eq!(projectile.hit_count, 2);
+    }
+
+    #[test]
+    fn catapult_splash_is_once_per_projectile_and_survives_save() {
+        let shot = Shot {
+            ammunition: Ammunition::Cluster,
+            origin: [0.0; 3],
+            velocity: [1.0, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 12,
+        };
+        let mut projectile = Projectile::new(shot).unwrap();
+        assert!(!projectile.first_splash(false));
+        assert!(projectile.first_splash(true));
+        let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+        assert!(!restored.first_splash(false));
+        assert!(!restored.first_splash(true));
+        let mut bolt = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            pellet_count: 1,
+            ..shot
+        })
+        .unwrap();
+        assert!(!bolt.first_splash(true));
     }
 
     #[test]

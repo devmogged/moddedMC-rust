@@ -1566,6 +1566,16 @@ fn tick_projectile(
         actor.entity.discard();
         return false;
     }
+    if projectile.first_splash(in_water) {
+        let _ = runtime.apis.effects.play_sound(
+            world,
+            projectile.position,
+            "minecraft:entity.generic.splash",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            3.3,
+            rand::random_range(0.8..1.2),
+        );
+    }
     let end = projectile.position;
     let block = block_hit(world, previous, end);
     let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
@@ -1634,6 +1644,21 @@ fn tick_projectile(
                         let allowed =
                             projectile_team_allows(runtime, world, shooter, target_entity);
                         projectile_contact_damage(projectile.ammunition, allowed, || {
+                            if projectile.ammunition != Ammunition::BallistaBolt
+                                && owner.view().is_some_and(|view| {
+                                    view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
+                                })
+                                && runtime.apis.mobs.passengers(target).is_empty()
+                            {
+                                let _ = runtime.apis.effects.play_sound(
+                                    world,
+                                    [previous[0], previous[1] + 4.0, previous[2]],
+                                    "minecraft:entity.generic.explode",
+                                    moddedmc_api::abi::SOUND_NEUTRAL,
+                                    3.3,
+                                    rand::random_range(0.8..1.2),
+                                );
+                            }
                             runtime.apis.mobs.hurt_from(
                                 target,
                                 actor.entity,
@@ -1714,6 +1739,16 @@ fn tick_projectile(
             return true;
         }
         projectile_impact(runtime, world, hit, previous, projectile, in_water);
+        if let Some(sound) = catapult_impact_sound(projectile.ammunition) {
+            let _ = runtime.apis.effects.play_sound(
+                world,
+                previous,
+                sound,
+                moddedmc_api::abi::SOUND_NEUTRAL,
+                3.0,
+                1.0 / rand::random_range(0.8..1.2),
+            );
+        }
         actor.entity.discard();
         return false;
     }
@@ -1726,6 +1761,17 @@ fn tick_projectile(
         let _ = actor.set_data(&data);
     }
     true
+}
+
+fn catapult_impact_sound(ammunition: Ammunition) -> Option<&'static str> {
+    match ammunition {
+        Ammunition::Cobble => Some("minecraft:block.stone.break"),
+        Ammunition::Cluster => Some("minecraft:block.stone.hit"),
+        Ammunition::FirePot | Ammunition::ExplosivePot => {
+            Some("minecraft:block.decorated_pot.fall")
+        }
+        Ammunition::BallistaBolt => None,
+    }
 }
 
 /// A protected ally rejects a bolt (which bounces), but catapult rounds
@@ -2238,6 +2284,27 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catapult_impact_sound_matches_each_release_projectile() {
+        assert_eq!(
+            catapult_impact_sound(Ammunition::Cobble),
+            Some("minecraft:block.stone.break")
+        );
+        assert_eq!(
+            catapult_impact_sound(Ammunition::Cluster),
+            Some("minecraft:block.stone.hit")
+        );
+        assert_eq!(
+            catapult_impact_sound(Ammunition::FirePot),
+            Some("minecraft:block.decorated_pot.fall")
+        );
+        assert_eq!(
+            catapult_impact_sound(Ammunition::ExplosivePot),
+            catapult_impact_sound(Ammunition::FirePot)
+        );
+        assert_eq!(catapult_impact_sound(Ammunition::BallistaBolt), None);
+    }
 
     #[test]
     fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
