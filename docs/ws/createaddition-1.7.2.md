@@ -1621,3 +1621,27 @@ the acquired items. Reports are
 retained packages, not a fresh build of the latest main. Recipe persistence
 is covered by the existing native restart fixture; graphical persistence
 remains #1517. The fuel-menu fixture is still pending.
+
+Fresh package follow-up: rebased `5b9e6cbd6` passed the full root workspace
+gate (`check: passed`). Development packaging verified the embedded DLLs
+against the freshly compiled DLL hashes. Create package SHA256
+`A70A6DAD61A26C7A3D469DB33CEC779839B404CF39FC093E7656954D93D44FFC`;
+Additions `86D51E9080E3C0A9F93C173412A2824C31FF917455F267086C88A5DA94439CD9`.
+Server SHA256 `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`
+(retained compatible server, not a newly compiled engine). The item-defaults
+client run passed 128/128 steps again on these fresh packages; all eight
+screenshots inspected, with the expected distinct sprites and stack splits.
+Report `cache/ca-render-final/report-item-defaults-v3.json`. The native
+recipe acquisition and restart scenario passed all 25 recipe criteria
+(`run/ca-defaults-5b9e6cbd6-recipes/scenario.log`); the fresh graphical recipe
+rerun was blocked before startup by the occupied client slot (report v2).
+The pellet furnace/smoker headless fixture passed again, including exact
+6400/3200 burn times, three outputs per appliance and consumed fuel after
+restart (`run/ca-defaults-5b9e6cbd6-fuel/scenario.log`).
+
+The separate graphical biomass fuel fixture remains unverified: v1 was
+slot-blocked; v2 accidentally used the older server `0B4D51AB...`, which
+refused Additions registration and rejected the first custom item grant.
+Corrected v3/v4 use the retained compatible `28A1DC78...` server and were
+slot-blocked before startup. Reports `cache/ca-render-final/report-biomass-fuel-v1.json`
+through `report-biomass-fuel-v4.json`. Do not interpret v2 as a fuel defect.

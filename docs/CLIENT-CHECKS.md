@@ -912,7 +912,7 @@ All checks below are **pending owner real-client verification**. Native runtime 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
 - **[auto]** [Item defaults](../tests/client/createaddition-item-defaults.txt):
-  128/128 steps on the retained cake-support packages, eight inspected
+  128/128 steps on both the retained cake-support and fresh `5b9e6cbd6` packages, eight inspected
   screenshots, release stack sizes and item names/textures, including a
   repeat stack split after restart.
 - **[auto]** [Recipe acquisition](../tests/client/createaddition-recipe-advancements.txt):
