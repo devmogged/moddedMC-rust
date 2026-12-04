@@ -49,6 +49,8 @@ coordinator owns packaging and live scenario execution.
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
   (en_us.json:380-383). Stock carrier armor visuals are retained.
+  Jousting armor also uses its release display names, including Frog-Mouth
+  Helm and Jousting Armor (en_us.json:340-343).
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
   tag, so gambeson has no default repair ingredient unless a datapack
@@ -176,7 +178,9 @@ coordinator owns packaging and live scenario execution.
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Darkening and gilding templates display
+  Pumpkin's dynamic recipe loader. The iron nugget conventional tag includes
+  vanilla iron nuggets so the Messer Sword recipe is retained
+  (recipe/messer_sword.json:8). Darkening and gilding templates display
   their armor and ingredient instructions using stock lore, without the
   unrelated netherite upgrade tooltip; the smithing template icon and custom
   recipe IDs are retained. The release's template descriptions are defined in

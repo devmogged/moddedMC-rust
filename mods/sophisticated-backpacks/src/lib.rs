@@ -1597,6 +1597,11 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
             && processing::GRID_SLOTS.contains(&usize::from(slot))
             && processing::safe_stack(stack);
     }
+    if ctx.jukebox_slot().is_some() {
+        return ctx.link.is_none()
+            && jukebox::menu_slots(ctx.slots).any(|index| index == usize::from(slot))
+            && jukebox::accepts_disc(stack);
+    }
     if ctx.selector_page().is_some()
         || processing::is_choice_page(ctx.page)
         || xp::index(ctx.page).is_some()
@@ -1615,8 +1620,6 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         ctx.link.is_none() && processing::safe_stack(stack)
     } else if battery::index(ctx.page).is_some() {
         ctx.link.is_none() && battery::accepts(stack)
-    } else if ctx.jukebox_slot().is_some() {
-        ctx.link.is_none() && jukebox::accepts_disc(stack)
     } else if ctx.page == UPGRADES {
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
@@ -1648,6 +1651,11 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     if processing::craft_index(ctx.page).is_some() {
         return processing::GRID_SLOTS
             .into_iter()
+            .filter(|&slot| accepts(context, slot as u8, stack))
+            .fold(0, |mask, slot| mask | (1 << slot));
+    }
+    if ctx.jukebox_slot().is_some() {
+        return jukebox::menu_slots(ctx.slots)
             .filter(|&slot| accepts(context, slot as u8, stack))
             .fold(0, |mask, slot| mask | (1 << slot));
     }
@@ -1688,6 +1696,8 @@ fn changed(mut event: ManagedChange<'_>) {
     }
     let indices: Vec<_> = if processing::craft_index(ctx.page).is_some() {
         processing::GRID_SLOTS.to_vec()
+    } else if ctx.jukebox_slot().is_some() {
+        jukebox::menu_slots(ctx.slots).collect()
     } else {
         (0..ctx.slots).collect()
     };
@@ -2917,6 +2927,14 @@ fn open(
             };
             stacks[slot] = contents[i].clone();
         }
+    } else if jukebox_index.is_some() {
+        for (i, slot) in jukebox::menu_slots(ctx.slots).enumerate() {
+            access[slot] = Access {
+                take: true,
+                insert: true,
+            };
+            stacks[slot] = contents[i].clone();
+        }
     } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
             if let Some(id) = raw.as_deref().and_then(item_id)
@@ -3769,7 +3787,9 @@ fn open(
             })
     } else if jukebox_index.is_some() {
         let mut limits = [0; SLOTS];
-        limits[..ctx.slots].fill(1);
+        for slot in jukebox::menu_slots(ctx.slots) {
+            limits[slot] = 1;
+        }
         host.menus
             .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
                 Some(stacks)

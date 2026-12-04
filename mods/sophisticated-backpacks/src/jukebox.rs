@@ -60,25 +60,44 @@ impl Control {
 const DATA: &str = "sophisticatedbackpacks:jukebox";
 
 #[derive(Clone, Copy, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 struct Config {
     size: usize,
+    slots_in_row: usize,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { size: 12 }
+        Self {
+            size: 12,
+            slots_in_row: 4,
+        }
     }
 }
 
 impl Config {
-    // Core JukeboxUpgradeConfig.java:11; Backpacks Config.java:196.
+    // Core JukeboxUpgradeConfig.java:11–12; Backpacks Config.java:196.
     fn valid(&self) -> bool {
-        (1..=16).contains(&self.size)
+        (1..=16).contains(&self.size) && (1..=6).contains(&self.slots_in_row)
     }
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
+
+fn slots_for_width(count: usize, width: usize) -> impl Iterator<Item = usize> {
+    let count = count.min(16);
+    // The stock chest menu has five disc rows and one control row. Widen
+    // only when necessary to keep every disc reachable in that fixed space.
+    let width = width.max(count.div_ceil(5));
+    (0..count).map(move |index| index / width * 9 + index % width)
+}
+
+pub(super) fn menu_slots(count: usize) -> impl Iterator<Item = usize> {
+    slots_for_width(
+        count,
+        CONFIG.get().copied().unwrap_or_default().slots_in_row,
+    )
+}
 
 pub(super) fn configure() {
     CONFIG.get_or_init(
@@ -1268,8 +1287,20 @@ mod tests {
     fn configured_advanced_capacity_preserves_discs_when_reduced() {
         let config: Config = serde_json::from_str(r#"{"size":16}"#).unwrap();
         assert!(config.valid());
-        assert!(!Config { size: 17 }.valid());
-        assert!(!Config { size: 0 }.valid());
+        assert!(
+            !Config {
+                size: 17,
+                ..Config::default()
+            }
+            .valid()
+        );
+        assert!(
+            !Config {
+                size: 0,
+                ..Config::default()
+            }
+            .valid()
+        );
         let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
         let mut state = Jukebox::load_with_capacity(&raw, config.size).unwrap();
         assert_eq!(state.discs.len(), 16);
@@ -1287,6 +1318,38 @@ mod tests {
             Jukebox::load_with_capacity(&saved, 4).unwrap().discs.len(),
             4
         );
+    }
+
+    #[test]
+    fn configured_disc_rows_keep_all_slots_below_controls() {
+        let config: Config = serde_json::from_str(r#"{"slotsInRow":3}"#).unwrap();
+        assert!(config.valid());
+        assert!(
+            !Config {
+                slots_in_row: 0,
+                ..config
+            }
+            .valid()
+        );
+        assert!(
+            !Config {
+                slots_in_row: 7,
+                ..config
+            }
+            .valid()
+        );
+        assert_eq!(
+            slots_for_width(7, config.slots_in_row).collect::<Vec<_>>(),
+            vec![0, 1, 2, 9, 10, 11, 18]
+        );
+        for count in 1..=16 {
+            for width in 1..=6 {
+                let slots: Vec<_> = slots_for_width(count, width).collect();
+                assert_eq!(slots.len(), count);
+                assert!(slots.windows(2).all(|pair| pair[0] < pair[1]));
+                assert!(slots.iter().all(|&slot| slot < 45));
+            }
+        }
     }
 
     #[test]

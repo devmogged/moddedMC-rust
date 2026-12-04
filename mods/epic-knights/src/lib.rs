@@ -104,6 +104,9 @@ fn banner_pattern_name(pattern: &str) -> String {
 fn armor_name(path: &str) -> String {
     // en_us.json:380-383 (10.18) names the rusted chainmail set explicitly.
     match path {
+        // en_us.json:340-343 (10.18) names the jousting set.
+        "stechhelm" => "Frog-Mouth Helm".into(),
+        "jousting_chestplate" => "Jousting Armor".into(),
         "rustedchainmail_helmet" => "Rusted Chainmail Helm".into(),
         "rustedchainmail_chestplate" => "Rusted Chainmail Armor".into(),
         "rustedchainmail_leggings" => "Rusted Chainmail Leggings".into(),
@@ -1040,6 +1043,19 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn jousting_armor_has_release_display_names() {
+        for (id, name) in [
+            ("stechhelm", "Frog-Mouth Helm"),
+            ("jousting_chestplate", "Jousting Armor"),
+            ("jousting_leggings", "Jousting Leggings"),
+            ("jousting_boots", "Jousting Boots"),
+        ] {
+            assert!(catalog::ARMOR.iter().any(|armor| armor.id == id));
+            assert_eq!(armor_name(id), name);
+        }
+    }
 
     #[test]
     fn rusted_chainmail_has_release_display_names() {

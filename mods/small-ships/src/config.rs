@@ -29,6 +29,7 @@ pub struct Config {
     pub ship_general_cannon_modifier: f64,
     pub ship_general_shield_damage_reduction: f64,
     pub ship_upgrade_cost_modifier: f64,
+    pub ship_upgrade_time_modifier: f64,
     pub ship_attribute_cog_acceleration: f64,
     pub ship_attribute_brigg_acceleration: f64,
     pub ship_attribute_galley_acceleration: f64,
@@ -92,6 +93,8 @@ impl Default for Config {
             ship_general_shield_damage_reduction: 3.,
             // SmallShipsConfig.java:339-340.
             ship_upgrade_cost_modifier: 100.,
+            // SmallShipsConfig.java:343-344.
+            ship_upgrade_time_modifier: 100.,
             ship_attribute_cog_acceleration: 0.010,
             ship_attribute_brigg_acceleration: 0.010,
             ship_attribute_galley_acceleration: 0.010,
@@ -148,6 +151,7 @@ impl Config {
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
             && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
             && (1. ..=1000.).contains(&self.ship_upgrade_cost_modifier)
+            && (0. ..=1000.).contains(&self.ship_upgrade_time_modifier)
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
@@ -300,6 +304,7 @@ mod tests {
         assert_eq!(c.ship_general_cannon_destruction, 1.);
         assert_eq!(c.ship_general_container_modifier, 10.);
         assert!((c.ship_upgrade_cost_modifier - 100.).abs() < 1e-9);
+        assert!((c.ship_upgrade_time_modifier - 100.).abs() < 1e-9);
         for invalid in [
             r#"{"windChangeIntervalMin":601}"#,
             r#"{"windStormMinStrength":1.1}"#,
@@ -313,6 +318,8 @@ mod tests {
             r#"{"shipGeneralShieldDamageReduction":-501}"#,
             r#"{"shipUpgradeCostModifier":0}"#,
             r#"{"shipUpgradeCostModifier":1001}"#,
+            r#"{"shipUpgradeTimeModifier":-1}"#,
+            r#"{"shipUpgradeTimeModifier":1001}"#,
             r#"{"shipAttributeCogAcceleration":-0.01}"#,
             r#"{"shipAttributeGalleonAcceleration":101}"#,
             r#"{"shipAttributeCogMaxSpeed":-1}"#,

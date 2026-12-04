@@ -769,6 +769,12 @@ fn protect_needs_move(position: [f64; 3], owner: [f64; 3]) -> bool {
     distance_squared(position, owner) > 100.0
 }
 
+// RecruitProtectEntityGoal.java:36–41,59–63: reset the path timer on
+// start and retry every ten ticks while outside the protection radius.
+fn protect_path_due(id: i32, now: u64, starting: bool, needs_move: bool) -> bool {
+    needs_move && follow_retry_due(id, now, starting)
+}
+
 fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -811,7 +817,12 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
             goal_phase::START | goal_phase::TICK => {
-                if needs_move && (phase == goal_phase::START || tick_count().is_multiple_of(10)) {
+                if protect_path_due(
+                    mob.id(),
+                    tick_count(),
+                    phase == goal_phase::START,
+                    needs_move,
+                ) {
                     let _ = ai.walk_to(mob, target, 1.15);
                 }
                 false
@@ -1024,6 +1035,12 @@ fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> b
     true
 }
 
+// AbstractRecruitEntity.java:345 supplies 1.05 to RecruitMeleeAttackGoal;
+// RecruitMeleeAttackGoal.java:121–129 varies the retry delay, not the speed.
+fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> Option<f64> {
+    melee_path_due(next, now, id, distance_squared).then_some(1.05)
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1148,20 +1165,20 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
             } else if distance > attack_distance {
                 clear_ranged_charge(mob.id());
-                let due = {
+                let speed = {
                     let mut paths = MELEE_PATHING
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
-                    melee_path_due(
+                    melee_chase_speed(
                         paths.entry(mob.id()).or_default(),
                         tick_count(),
                         mob.id(),
                         distance_squared(pos, enemy),
                     )
                 };
-                if due {
-                    let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
+                if let Some(speed) = speed {
+                    let _ = ai.walk_to(mob, enemy, speed);
                 }
             } else {
                 clear_ranged_charge(mob.id());
@@ -1471,6 +1488,16 @@ mod tests {
     }
 
     #[test]
+    fn melee_chase_uses_source_speed_at_every_distance() {
+        for squared in [9.0, 64.0, 81.0, 257.0, 2025.0] {
+            let mut next = 0;
+            let speed = melee_chase_speed(&mut next, 100, 0, squared).unwrap();
+            assert!((speed - 1.05).abs() < 1e-9);
+            assert!(melee_chase_speed(&mut next, 101, 0, squared).is_none());
+        }
+    }
+
+    #[test]
     fn melee_chase_waits_between_path_requests_and_backs_off_at_distance() {
         for (squared, extra) in [(256.0, 0), (257.0, 5), (2024.0, 5), (2025.0, 10)] {
             for id in 0..4 {
@@ -1724,6 +1751,21 @@ mod tests {
         assert!(protect_needs_move([10.01, 64., 0.], owner));
         assert!(!protect_needs_move([6., 72., 0.], owner));
         assert!(protect_needs_move([6., 73., 0.], owner));
+    }
+
+    #[test]
+    fn protect_path_retries_are_relative_to_goal_start() {
+        let id = -103;
+        assert!(protect_path_due(id, 9, true, true));
+        assert!(!protect_path_due(id, 10, false, true));
+        assert!(!protect_path_due(id, 18, false, true));
+        assert!(!protect_path_due(id, 19, false, false));
+        assert!(protect_path_due(id, 19, false, true));
+        clear_follow_retry(id);
+        assert!(protect_path_due(id, 21, true, true));
+        assert!(!protect_path_due(id, 30, false, true));
+        assert!(protect_path_due(id, 31, false, true));
+        clear_follow_retry(id);
     }
 
     #[test]

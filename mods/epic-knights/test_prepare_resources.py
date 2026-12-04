@@ -1,0 +1,59 @@
+"""Regression checks for the local Epic Knights resource importer."""
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+
+spec = importlib.util.spec_from_file_location(
+    "prepare_resources", Path(__file__).with_name("prepare-resources.py")
+)
+prepare = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(prepare)
+
+
+class PrepareResourcesTest(unittest.TestCase):
+    def test_iron_nugget_recipe_survives_without_forge_tags(self):
+        # Synthetic recipe exercising the dependency in 10.18's
+        # data/magistuarmory/recipe/messer_sword.json:8.
+        recipe_path = "data/magistuarmory/recipe/messer_sword.json"
+        recipe = {
+            "type": "minecraft:crafting_shaped",
+            "pattern": ["NT", "M "],
+            "key": {
+                "N": "#c:nuggets/iron",
+                "T": "magistuarmory:iron_shortsword",
+                "M": "#c:ingots/iron",
+            },
+            "result": {"id": "magistuarmory:messer_sword", "count": 1},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w") as archive:
+                archive.writestr(recipe_path, json.dumps(recipe))
+            with patch.multiple(
+                prepare, ROOT=root, SHA1=hashlib.sha1(jar.read_bytes()).hexdigest()
+            ), patch.object(
+                prepare, "registered_ids",
+                return_value={"magistuarmory:iron_shortsword", "magistuarmory:messer_sword"},
+            ), patch.object(prepare, "add_heraldry"):
+                prepare.main(jar)
+
+            resources = root / "resources"
+            alias = json.loads(
+                (resources / "data/c/tags/item/nuggets/iron.json").read_text()
+            )
+            self.assertEqual(alias, {"replace": False, "values": ["minecraft:iron_nugget"]})
+            imported = json.loads((resources / recipe_path).read_text())
+            self.assertEqual(imported["key"]["N"], {"tag": "c:nuggets/iron"})
+            self.assertEqual(imported["result"], recipe["result"])
+
+
+if __name__ == "__main__":
+    unittest.main()
