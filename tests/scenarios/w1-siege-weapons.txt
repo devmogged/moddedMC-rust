@@ -61,5 +61,17 @@ await-cmd 5 following entity data: \[B; 1B\] && data get entity tester Inventory
 bot look 180 0
 bot use-item main
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=siege_catapult_probe]
+# Air-use must find a fluid surface even when the solid floor is out of reach.
+cmd setblock 1032 301 1032 minecraft:water
+await 15 Changed the block|Successfully set block
+cmd tp tester 1032.5 300 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*300\.0.*1029\.5
+cmd item replace entity tester hotbar.0 with siegeweapons:ballista_item 1
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await 15 Siege vehicle placed
+await-cmd 15 Found 0 matching items|No items were found && clear tester siegeweapons:ballista_item 0
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1032.5,y=302,z=1032.5,distance=..5]
 bot quit
 stop

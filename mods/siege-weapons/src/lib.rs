@@ -24,10 +24,11 @@ use moddedmc_api::{
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
     effects::{self, Effects},
-    entities::{self, Entities, EntitiesExtension},
+    entities::{self, Entities, EntitiesExtension, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::{
-        self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
-        UseResult,
+        self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, Stack,
+        UseOnBlock, UseResult,
     },
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
@@ -66,6 +67,7 @@ static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new()
 struct Apis {
     content: Content,
     effects: Effects,
+    fluid: FluidGeometry,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
@@ -131,6 +133,7 @@ impl Mod for SiegeWeapons {
             WorldExtension::FluidId,
             WorldExtension::GameTime,
             WorldExtension::MovementProperties,
+            WorldExtension::Outline,
             WorldExtension::Survival,
         ] {
             content.require_extension(extension)?;
@@ -145,6 +148,7 @@ impl Mod for SiegeWeapons {
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
+            EntitiesExtension::MobGeometry,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::MayBuild,
@@ -168,6 +172,7 @@ impl Mod for SiegeWeapons {
         let _ = APIS.set(Apis {
             content,
             effects,
+            fluid: fluid_world::require_geometry()?,
             interaction,
             items: items::require()?,
             mobs,
@@ -843,7 +848,105 @@ fn on_actor(event: Event<'_>) -> bool {
 }
 
 fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
-    let placement = match ctx.item {
+    if !matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
+    ) {
+        return UseResult::Pass;
+    }
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return UseResult::Fail;
+    };
+    let Some(player) = ctx.player else {
+        return UseResult::Fail;
+    };
+    let Some((mut hit, _)) = placement_position(ctx.position, ctx.hit) else {
+        return UseResult::Fail;
+    };
+    if matches!(ctx.item, CATAPULT_ITEM | BALLISTA_ITEM)
+        && let Some(mut eye) = player.view().map(|view| view.position)
+        && let Some(height) = player.eye_height()
+    {
+        eye[1] += height;
+        hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
+    }
+    if !place_vehicle(
+        runtime,
+        ctx.world,
+        player,
+        ctx.item,
+        &mut ctx.stack,
+        ctx.creative,
+        hit,
+    ) {
+        return UseResult::Fail;
+    }
+    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
+    UseResult::Consume
+}
+
+fn nearest_fluid(
+    runtime: Runtime,
+    world: World<'_>,
+    from: [f64; 3],
+    to: [f64; 3],
+) -> Option<[f64; 3]> {
+    // Item use has a short, bounded reach; inspect only the swept cell box.
+    if !from.iter().chain(&to).all(|v| v.is_finite()) || squared_distance(from, to) > 64.0 {
+        return None;
+    }
+    let min: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
+    let max: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
+    let mut closest = squared_distance(from, to);
+    let mut hit = None;
+    for x in min[0]..=max[0] {
+        for y in min[1]..=max[1] {
+            for z in min[2]..=max[2] {
+                let Some(point) = runtime.apis.fluid.clip(world, Pos { x, y, z }, from, to) else {
+                    continue;
+                };
+                let distance = squared_distance(from, point);
+                if distance < closest {
+                    hit = Some(point);
+                    closest = distance;
+                }
+            }
+        }
+    }
+    hit
+}
+
+fn item_placement_hit(runtime: Runtime, world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
+    let view = player.view()?;
+    let mut eye = view.position;
+    eye[1] += player.eye_height()?;
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    // 1.20.1 Item.getPlayerPOVHitResult uses the player's block reach.
+    let reach = player
+        .attribute_value("minecraft:block_interaction_range")
+        .unwrap_or(5.0)
+        .clamp(0.0, 8.0);
+    let end = [
+        eye[0] - yaw.sin() * pitch.cos() * reach,
+        eye[1] - pitch.sin() * reach,
+        eye[2] + yaw.cos() * pitch.cos() * reach,
+    ];
+    let outline = world.outline(eye, end)?;
+    nearest_fluid(runtime, world, eye, outline.location.0)
+        .or_else(|| outline.hit.then_some(outline.location.0))
+}
+
+fn place_vehicle(
+    runtime: Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    item: &str,
+    stack: &mut Stack<'_>,
+    creative: bool,
+    hit: [f64; 3],
+) -> bool {
+    let placement = match item {
         CATAPULT_ITEM => {
             let (width, height) = WeaponKind::Catapult.dimensions();
             (Some(WeaponKind::Catapult), None, width, height)
@@ -854,26 +957,18 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
         }
         TRANSPORT_CART_ITEM => (None, Some(CartKind::Transport), 3.0, 3.0),
         SMALL_HORSE_CART_ITEM => (None, Some(CartKind::SmallHorse), 2.5, 1.5),
-        _ => return UseResult::Pass,
+        _ => return false,
     };
-    let Some(runtime) = RUNTIME.get().copied() else {
-        return UseResult::Fail;
+    let Some(owner) = runtime.apis.mobs.uuid(player) else {
+        return false;
     };
-    let (Some(player), Some(owner)) = (
-        ctx.player,
-        ctx.player.and_then(|p| runtime.apis.mobs.uuid(p)),
-    ) else {
-        return UseResult::Fail;
-    };
-    if ctx.stack.count() == 0 || !player.may_build() {
-        return UseResult::Fail;
+    if stack.count() == 0 || !player.may_build() {
+        return false;
     }
     let Some(view) = player.view() else {
-        return UseResult::Fail;
+        return false;
     };
-    let Some((hit, position)) = placement_position(ctx.position, ctx.hit) else {
-        return UseResult::Fail;
-    };
+    let position = [hit[0], hit[1] + 1.0, hit[2]];
     let actor_data = if let Some(kind) = placement.0 {
         // Both release placement items deploy a drawn weapon rotated 90 degrees.
         Machine::new_configured(kind, owner, view.yaw + 90.0, config::get()).map(ActorData::Machine)
@@ -884,22 +979,20 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
             .map(ActorData::Cart)
     };
     let Some(actor_data) = actor_data else {
-        return UseResult::Fail;
+        return false;
     };
     let Some(data) = encode_actor(&actor_data) else {
-        return UseResult::Fail;
+        return false;
     };
     let uuid = new_actor_uuid();
     let key = uuid_key(&uuid);
     let mut records = cache_snapshot();
     if let ActorData::Machine(machine) = &actor_data {
-        records.extend(read_machines(runtime, ctx.world));
+        records.extend(read_machines(runtime, world));
         if records.len() >= MAX_MACHINES {
-            ctx.action_bar("Too many active siege weapons in this world.");
-            return UseResult::Fail;
+            return false;
         }
-        let dimension = ctx
-            .world
+        let dimension = world
             .dimension_id()
             .unwrap_or("minecraft:overworld")
             .to_owned();
@@ -911,8 +1004,8 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
                 machine: machine.clone(),
             },
         );
-        if !write_machines(runtime, ctx.world, &records) {
-            return UseResult::Fail;
+        if !write_machines(runtime, world, &records) {
+            return false;
         }
         cache_replace(records.clone());
     }
@@ -927,26 +1020,25 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !runtime
         .apis
         .actors
-        .spawn(&ctx.world, runtime.actor_kind, &spawn)
+        .spawn(&world, runtime.actor_kind, &spawn)
     {
         if matches!(actor_data, ActorData::Machine(_)) {
             records.remove(&key);
-            let _ = write_machines(runtime, ctx.world, &records);
+            let _ = write_machines(runtime, world, &records);
             cache_replace(records);
         }
-        return UseResult::Fail;
+        return false;
     }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
+    if !creative {
+        stack.shrink(1);
     }
     let _ = runtime.apis.effects.emit_game_event(
-        ctx.world,
+        world,
         "minecraft:entity_place",
         hit,
         Some(player.id()),
     );
-    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
-    UseResult::Consume
+    true
 }
 
 /// The release uses the ray's actual block hit, offset one block upward,
@@ -1108,6 +1200,22 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     };
     if ctx.item == BALLISTA_BOLT {
         return vehicle_interactions::load_mounted_bolt(ctx, runtime);
+    }
+    if matches!(ctx.item, CATAPULT_ITEM | BALLISTA_ITEM)
+        && let Some(player) = ctx.player
+        && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
+        && place_vehicle(
+            runtime,
+            ctx.world,
+            player,
+            ctx.item,
+            &mut ctx.stack,
+            ctx.creative,
+            hit,
+        )
+    {
+        ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
+        return ItemUseResult::Handled;
     }
     ItemUseResult::Pass
 }
