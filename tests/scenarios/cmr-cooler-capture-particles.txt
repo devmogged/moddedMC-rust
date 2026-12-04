@@ -1,0 +1,61 @@
+# CMR 1.2.1-fix1 emits 40 directed particles of each kind, only to the user.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+botstart tester
+botstart observer
+wait 3
+cmd tp tester 1032.5 100 1026.5 90 0
+cmd tp observer 1034.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with cmr:empty_snowman_cooler
+cmd summon minecraft:pig 1030.5 100 1026.5 {NoAI:1b,Tags:["cmr_control"]}
+wait 1
+botselect observer
+bot particles-clear
+botselect tester
+bot particles-clear
+bot use-entity minecraft:pig 1030.5 100 1026.5 main
+await-cmd 5 Test passed && execute if entity @e[tag=cmr_control]
+bot expect particle minecraft:item_snowball near 1030.5 100 1026.5 within 1 count 0 packets 0
+bot expect particle minecraft:snowflake near 1030.5 100 1026.5 within 1 count 0 packets 0
+cmd summon minecraft:snow_golem 1031.5 100 1026.5 {NoAI:1b,Tags:["cmr_capture"]}
+wait 1
+bot particles-clear
+bot use-entity minecraft:snow_golem 1031.5 100 1026.5 main
+await-cmd 5 Test passed && execute unless entity @e[tag=cmr_capture]
+await-cmd 5 Found 1 matching item && clear tester cmr:snowman_cooler 0
+bot expect particle minecraft:item_snowball near 1031.5 100 1026.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
+bot expect particle minecraft:snowflake near 1031.5 100 1026.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
+bot expect particle minecraft:smoke near 0 100 0 within 0.501 count 0 offset 0 -0.125 0 speed 1 1 1 within 0.0001 packets 40
+botselect observer
+bot expect particle minecraft:item_snowball near 1031.5 100 1026.5 within 1 count 0 packets 0
+bot expect particle minecraft:snowflake near 1031.5 100 1026.5 within 1 count 0 packets 0
+bot expect particle minecraft:smoke near 0 100 0 within 1 count 0 packets 0
+botselect tester
+bot quit
+botselect observer
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 5 Test passed && execute unless entity @e[tag=cmr_capture]
+cmd tp tester 1029.5 100 1026.5 90 0
+cmd setblock 1029 100 1025 minecraft:spawner{SpawnData:{entity:{id:"minecraft:snow_golem"}},RequiredPlayerRange:0s}
+cmd item replace entity tester weapon.mainhand with cmr:empty_snowman_cooler
+wait 1
+bot particles-clear
+bot use 1029 100 1025 south
+await-cmd 5 Found 1 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 5 Test passed && execute if block 1029 100 1025 minecraft:spawner
+bot expect particle minecraft:item_snowball near 1029.5 100.5 1025.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
+bot expect particle minecraft:snowflake near 1029.5 100.5 1025.5 within 0.01 count 0 offset 0 0 0 speed 1 1 1 within 0.217 packets 40
+bot expect particle minecraft:smoke near 0 100.5 0 within 0.501 count 0 offset 0 -0.125 0 speed 1 1 1 within 0.0001 packets 40
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
