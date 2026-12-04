@@ -62,6 +62,13 @@ cmd data get block 5 150 5 Boiler.Supply
 expect block data: 128(?:\.0)?f$
 cmd execute if entity @a[name=TestClient,advancements={create:steam_engine_maxed=false}]
 expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,2.2],"yaw":0,"pitch":10}
+tick 20
 cmd kinetics 3 157 4 0
 expect create:creative_motor.*Speed=0
 cmd kinetics 9 157 8 0
