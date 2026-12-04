@@ -109,6 +109,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_comparator_output,
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
+    set_block_entityless,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2788,6 +2789,28 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
         return code::INVALID_DEFINITION;
     }
     block.item_alias = Some(alias.into());
+    code::OK
+}
+
+unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
+    if reg.is_null() || id.ptr.is_null() || id.len == 0 || id.len > 256 || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration handle and bounded ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    register_entityless(&mut staging.content, id)
+}
+
+fn register_entityless(blocks: &mut [Registration], id: &str) -> i32 {
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    // Explicit mod-specific entities cannot be suppressed accidentally.
+    if !block.default_entity {
+        return code::INVALID_DEFINITION;
+    }
+    block.entity.clear();
+    block.default_entity = false;
     code::OK
 }
 
@@ -9517,12 +9540,9 @@ mod tests {
         }
     }
 
-    #[test]
-    #[allow(clippy::too_many_lines)]
-    fn beacon_registration_survives_registry_reopen() -> std::io::Result<()> {
-        use moddedmc_api::abi::code;
+    fn test_registration(id: &str, template: &'static Block) -> super::Registration {
         use pumpkin_data::block_properties::{BlockProperties, OakFenceLikeProperties};
-        let make = |id: &str, template: &'static Block| super::Registration {
+        super::Registration {
             id: id.into(),
             name: id.into(),
             entity: id.into(),
@@ -9591,12 +9611,75 @@ mod tests {
             copper_stage: None,
             copper_ids: None,
             model_tints: std::collections::BTreeMap::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn explicit_entityless_registration_preserves_other_blocks() -> std::io::Result<()> {
+        use moddedmc_api::abi::code;
+
+        let mut implicit = test_registration("test:implicit", &Block::STONE);
+        implicit.default_entity = true;
+        let mut stateless = test_registration("test:stateless", &Block::STONE);
+        stateless.default_entity = true;
+        stateless.item_alias = Some("minecraft:stick".into());
+        let explicit = test_registration("test:explicit", &Block::STONE);
+        let mut blocks = [implicit, stateless, explicit];
+        assert_eq!(
+            super::register_entityless(&mut blocks, "test:missing"),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            super::register_entityless(&mut blocks, "test:explicit"),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            super::register_entityless(&mut blocks, "test:stateless"),
+            code::OK
+        );
+        assert_eq!(
+            super::register_entityless(&mut blocks, "test:stateless"),
+            code::INVALID_DEFINITION
+        );
+        let mut staged: Vec<_> = blocks.into_iter().map(|block| (0, block)).collect();
+        let definitions = super::block_definitions(&mut staged)?;
+        let root = std::env::temp_dir().join(format!("mmc-entityless-{}", uuid::Uuid::new_v4()));
+        let path = root.join("registry.dat");
+        let initial = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        let reopened = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        for registry in [&initial, &reopened] {
+            for (name, expected) in [
+                ("test:implicit", Some("test:implicit")),
+                ("test:stateless", None),
+                ("test:explicit", Some("test:explicit")),
+            ] {
+                let block = registry
+                    .block(name)
+                    .ok_or_else(|| std::io::Error::other("missing registered block"))?;
+                let state = registry
+                    .state(block.default_state.id.as_u32())
+                    .ok_or_else(|| std::io::Error::other("missing registered state"))?;
+                assert_eq!(state.entity, expected);
+                assert_eq!(block.default_state.has_block_entity(), expected.is_some());
+            }
+        }
+        assert_eq!(
+            definitions[1].item_alias.as_deref(),
+            Some("minecraft:stick")
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn beacon_registration_survives_registry_reopen() -> std::io::Result<()> {
+        use moddedmc_api::abi::code;
         let mut registrations = [
-            make("test:brown", &Block::GLASS),
-            make("test:clear", &Block::GLASS),
-            make("test:green", &Block::GLASS),
-            make("test:pane", &Block::GLASS_PANE),
+            test_registration("test:brown", &Block::GLASS),
+            test_registration("test:clear", &Block::GLASS),
+            test_registration("test:green", &Block::GLASS),
+            test_registration("test:pane", &Block::GLASS_PANE),
         ];
         assert_eq!(
             super::register_beacon_color(&mut registrations, "test:brown[]", 0x3f_1f_00),

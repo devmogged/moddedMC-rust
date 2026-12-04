@@ -268,6 +268,7 @@ impl Mod for Create {
         content.require_replaced()?;
         content.require_block_material()?;
         content.require_block_itemless()?;
+        content.require_block_entityless()?;
         content.require_comparator_output()?;
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;

@@ -85,6 +85,30 @@ mod extension_tests {
     }
 
     #[test]
+    fn entityless_registration_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, set_block_entityless),
+        };
+        let world = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 0,
+        };
+        assert!(Content(api, world).require_block_entityless().is_err());
+        assert!(
+            Content(
+                InterfacePrefix {
+                    size: size_of::<abi::ContentV1>(),
+                    ..api
+                },
+                world
+            )
+            .require_block_entityless()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn weather_and_raycast_are_unavailable_on_old_hosts() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -801,6 +825,7 @@ impl WorldExtension {
 pub struct Block<'a> {
     pub id: &'a str,
     pub display_name: &'a str,
+    /// Empty selects the default block entity; opt out with `set_block_entityless`.
     pub entity: &'a str,
     pub item_model: &'a str,
     pub states: &'a [State<'a>],
@@ -1470,6 +1495,34 @@ impl Content {
                 s(id),
                 s(alias.unwrap_or_default()),
             )
+        })
+    }
+
+    /// Require explicit stateless block registration before staging blocks.
+    pub fn require_block_entityless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_entityless",
+                version: 1,
+            })
+    }
+
+    /// Remove a staged block's implicit default entity, without affecting
+    /// its item, state properties, collision, comparator or loot.
+    pub fn set_block_entityless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and both arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_entityless).read())(reg.reg, s(id))
         })
     }
 

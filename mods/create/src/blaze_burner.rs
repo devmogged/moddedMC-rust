@@ -179,6 +179,7 @@ fn register_lit(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         None,
     )?;
     content.set_block_itemless(registry, LIT, Some(EMPTY))?;
+    content.set_block_entityless(registry, LIT)?;
     content.set_block_material(
         registry,
         LIT,

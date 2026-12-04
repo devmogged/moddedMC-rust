@@ -18,6 +18,7 @@ wait 0.5
 cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=regular]
 wait 0.5
 expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
 wait 0.5
 expect entity data: 1
@@ -28,6 +29,7 @@ wait 0.5
 cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=soul]
 wait 0.5
 expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
 bot expect slot 36 minecraft:soul_sand 3
 wait 0.5
 expect ^\[bot\] expect inventory ok
@@ -42,9 +44,11 @@ expect \[bot\] joined as tester
 cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=soul]
 wait 0.5
 expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
 cmd execute if block 1030 99 1026 create:lit_blaze_burner[flame_type=regular]
 wait 0.5
 expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1030 99 1026
 cmd item replace entity tester weapon.mainhand with minecraft:iron_shovel
 wait 0.5
 bot use 1027 99 1026
