@@ -171,6 +171,7 @@ impl Mod for CreateAddition {
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         items::require_block_defaults()?;
+        moddedmc_api::fluid_world::require_registration()?;
         let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
@@ -193,6 +194,52 @@ impl Mod for CreateAddition {
                     model,
                 },
             )?;
+        }
+        // Register the release's bucket items and fluid identities independently
+        // of the world-fluid block states (which have a separate state budget).
+        let fluids = moddedmc_api::fluid_world::require_registration()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let bucket_defaults = fastnbt::to_bytes(&HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:paper".into())),
+            (
+                "components",
+                fastnbt::Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    fastnbt::Value::Int(1),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (source, flowing, bucket, name, model) in [
+            (
+                "createaddition:seed_oil",
+                "createaddition:flowing_seed_oil",
+                "createaddition:seed_oil_bucket",
+                "Bucket of Seed Oil",
+                "createaddition:item/seed_oil_bucket",
+            ),
+            (
+                "createaddition:bioethanol",
+                "createaddition:flowing_bioethanol",
+                "createaddition:bioethanol_bucket",
+                "Bucket of Biofuel",
+                "createaddition:item/bioethanol_bucket",
+            ),
+        ] {
+            DEFAULTS
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .add_item(
+                    registry,
+                    &Item {
+                        id: bucket,
+                        display_name: name,
+                        carrier: "minecraft:paper",
+                        model,
+                    },
+                    &bucket_defaults,
+                )?;
+            fluids.register_pair(registry, source, flowing, bucket)?;
         }
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:paper".into())),
