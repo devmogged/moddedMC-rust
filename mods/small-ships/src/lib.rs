@@ -896,6 +896,23 @@ fn actor_event(event: Event<'_>) -> bool {
         _ => {}
     }
     if let Some(view) = actor.entity.view() {
+        if matches!(event.phase, Phase::Tick) {
+            wake_particles(
+                &ship,
+                view.position,
+                || {
+                    water(
+                        event.world,
+                        [view.position[0], view.position[1] - 0.25, view.position[2]],
+                    )
+                },
+                || rand::random_range(0.0..0.7),
+                |particle, position| {
+                    api.effects
+                        .particles(event.world, particle, position, [0.; 3], 0., 2);
+                },
+            );
+        }
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
             live.banner
@@ -920,6 +937,50 @@ fn actor_event(event: Event<'_>) -> bool {
         }
     }
     true
+}
+
+// Ship.java:444-445,2293-2299: cruising in either direction emits a wake in water.
+// CogEntity.java:139-168, DhowEntity.java:134-163, CaravelEntity.java:130-159
+// share the narrow bow and wider stern. BriggEntity.java:111-138,
+// GalleyEntity.java:106-133, DrakkarEntity.java:120-147 and
+// GalleonEntity.java:147-174 share the longer layout.
+fn wake_particles(
+    ship: &Ship,
+    position: [f64; 3],
+    in_water: impl FnOnce() -> bool,
+    mut jitter: impl FnMut() -> f64,
+    mut emit: impl FnMut(&'static str, [f64; 3]),
+) {
+    if !ship.wreck.afloat() || ship.speed.abs() <= 0.085 || !in_water() {
+        return;
+    }
+    let (bow, stern, bow_width, stern_width, dolphin_spread) = match ship.kind {
+        0 | 3 | 5 => (2.5, -1.3, 0.8, 1.6, 1.1),
+        1 | 2 | 4 | 6 => (4., -2.3, 1.2, 1.2, 5.1),
+        _ => return,
+    };
+    let bow = bow - jitter();
+    let stern = stern - jitter();
+    let (sin, cos) = f64::from(ship.yaw).to_radians().sin_cos();
+    for (particle, along, width, height, spread) in [
+        ("minecraft:dolphin", bow, bow_width, 0.5, dolphin_spread),
+        ("minecraft:splash", bow, bow_width, 0.8, 1.1),
+        ("minecraft:splash", stern, stern_width, 0.8, 1.1),
+        ("minecraft:bubble", stern, stern_width, 0.8, 1.1),
+    ] {
+        for sign in [-1., 1.] {
+            for z_scale in [1., spread] {
+                emit(
+                    particle,
+                    [
+                        position[0] + sin * along + sign * cos * width,
+                        position[1] + height,
+                        position[2] - cos * along + sign * sin * width * z_scale,
+                    ],
+                );
+            }
+        }
+    }
 }
 
 fn save_seats(entity: Entity<'_>, seats: &Seats) -> bool {
@@ -1527,6 +1588,53 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn wakes_follow_hull_geometry_and_cruising_in_water() {
+        for kind in 0..7 {
+            let mut ship = Ship::new(0, kind, 90.).unwrap();
+            let mut emitted = Vec::new();
+            for (speed, wet) in [(0.085, true), (-0.085, true), (0.1, false)] {
+                ship.speed = speed;
+                wake_particles(
+                    &ship,
+                    [0.; 3],
+                    || wet,
+                    || 0.,
+                    |_, _| panic!("unexpected wake"),
+                );
+            }
+            ship.speed = -0.1;
+            wake_particles(
+                &ship,
+                [0.; 3],
+                || true,
+                || 0.25,
+                |particle, at| {
+                    emitted.push((particle, at));
+                },
+            );
+            assert_eq!(emitted.len(), 16);
+            assert_eq!(
+                emitted
+                    .iter()
+                    .filter(|(p, _)| *p == "minecraft:splash")
+                    .count(),
+                8
+            );
+            assert_eq!(emitted[0].0, "minecraft:dolphin");
+            assert_eq!(emitted[12].0, "minecraft:bubble");
+            let (bow, stern, width, spread) = if matches!(kind, 0 | 3 | 5) {
+                (2.25, -1.55, 0.8, 1.1)
+            } else {
+                (3.75, -2.55, 1.2, 5.1)
+            };
+            assert!((emitted[0].1[0] - bow).abs() < 1e-6);
+            assert!((emitted[1].1[2] + width * spread).abs() < 1e-6);
+            assert!((emitted[12].1[0] - stern).abs() < 1e-6);
+            assert!((emitted[12].1[1] - 0.8).abs() < 1e-6);
+        }
+    }
 
     #[test]
     fn cargo_drops_require_destruction_and_enabled_entity_drops() {
