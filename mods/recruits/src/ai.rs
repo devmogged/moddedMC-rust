@@ -359,7 +359,13 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
             {
                 return false;
             }
-            if let Some(kind) = mobs.kind(enemy)
+            let kind = mobs.kind(enemy);
+            // AbstractRecruitEntity.java:1915–1919 rejects blacklisted types
+            // before considering aggression or faction rules.
+            if crate::config::target_blacklisted(kind.unwrap_or_else(|| enemy.type_id())) {
+                return false;
+            }
+            if let Some(kind) = kind
                 && let Some(recruit) = Class::from_id(kind)
             {
                 if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))
@@ -652,7 +658,9 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 return false;
             }
             tick_face(*ai, mob);
-            if tick_count().is_multiple_of(20)
+            // RecruitEatGoal.java:23-35 skips periodic morale and hunger when disabled.
+            if crate::config::update_hunger_and_morale()
+                && tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();

@@ -514,6 +514,30 @@ pub unsafe extern "C" fn set_custom_name(raw: abi::EntityRef, json: Str) -> bool
     true
 }
 
+pub unsafe extern "C" fn display_name(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for the current callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let name = if base.get_player().is_some() {
+        base.get_display_name()
+    } else {
+        // Some native display-name overrides are for trading screens; preserve
+        // the actual custom name before falling back to the native default.
+        base.get_entity()
+            .custom_name
+            .load()
+            .as_ref()
+            .clone()
+            .or_else(|| crate::mobs::death_name(base))
+            .unwrap_or_else(|| base.get_display_name())
+    }
+    .get_text();
+    // SAFETY: the sink and UTF-8 bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(name.as_bytes())) };
+    true
+}
+
 pub unsafe extern "C" fn attribute_value(raw: abi::EntityRef, attribute: Str) -> f64 {
     use pumpkin_data::data_component_impl::combat::attribute_from_name;
     // SAFETY: the entity and attribute are borrowed for this call.

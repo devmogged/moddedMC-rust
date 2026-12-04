@@ -407,7 +407,7 @@ pub(super) fn exchange(
     only: Option<usize>,
     tag: Option<u64>,
 ) -> bool {
-    exchange_at(world, entity, id, tier, (only, tag), None, 0).is_some()
+    exchange_at(world, entity, id, tier, (only, tag), None, None).is_some()
 }
 
 fn exchange_at(
@@ -417,7 +417,7 @@ fn exchange_at(
     tier: u8,
     manual: (Option<usize>, Option<u64>),
     placed: Option<&PlacedCarrier>,
-    start: usize,
+    target: Option<(u64, usize)>,
 ) -> Option<usize> {
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
@@ -447,10 +447,18 @@ fn exchange_at(
             }
             inception::held_members(&store, id, &snapshot)
         };
+        let (upgrade, slot) = target.map_or((id, only), |(bag, slot)| (bag, Some(slot)));
         let (delta, next) =
-            plan_next_exchange(&mut store, &members, id, only, balance, tag, start)?;
+            match plan_next_exchange(&mut store, &members, upgrade, slot, balance, tag, 0) {
+                Some(plan) => plan,
+                None if target.is_some() => (0, 0),
+                None => return None,
+            };
         Some((before, store, delta, next))
     })()?;
+    if delta == 0 {
+        return Some(next);
+    }
     // The host holds the player's experience mutation lock, validates its
     // preimage and publishes the points only after this guarded commit.
     transaction
@@ -466,16 +474,52 @@ fn exchange_at(
         .then_some(next)
 }
 
-fn exchange_automatic(
+fn tick_automatic(
     world: World<'_>,
     entity: Entity<'_>,
     id: u64,
     tier: u8,
     placed: Option<&PlacedCarrier>,
 ) {
-    let mut start = 0;
-    while let Some(next) = exchange_at(world, entity, id, tier, (None, None), placed, start) {
-        start = next;
+    let Some(store) = read(world) else { return };
+    let members = if placed.is_some() {
+        inception::members(&store, id)
+    } else {
+        let Some(snapshot) = HOST.get().and_then(|host| host.transfers.snapshot(entity)) else {
+            return;
+        };
+        inception::held_members(&store, id, &snapshot)
+    };
+    run_pumps(pump_slots(&store, &members), |target, repair| {
+        if repair {
+            mend_at(world, entity, id, tier, placed, target).is_some()
+        } else {
+            exchange_at(world, entity, id, tier, (None, None), placed, Some(target)).is_some()
+        }
+    });
+}
+
+fn pump_slots(store: &Store, members: &[u64]) -> Vec<(u64, usize)> {
+    let mut result = Vec::new();
+    for id in inception::upgrade_bags(members) {
+        if let Some(bag) = store.bags.get(&id) {
+            for (slot, raw) in bag.upgrades.iter().enumerate() {
+                if raw.as_deref().and_then(Pump::decode).is_some() {
+                    result.push((id, slot));
+                }
+            }
+        }
+    }
+    result
+}
+
+// Each wrapper exchanges XP and then repairs before the next wrapper ticks
+// (Core XpPumpUpgradeWrapper.java:48-67).
+fn run_pumps(slots: Vec<(u64, usize)>, mut step: impl FnMut((u64, usize), bool) -> bool) {
+    for target in slots {
+        if !step(target, false) || !step(target, true) {
+            break;
+        }
     }
 }
 
@@ -518,6 +562,7 @@ fn plan_next_mend(
     damage: u32,
     max_points: u32,
     start: usize,
+    target: Option<(u64, usize)>,
 ) -> Option<(u32, usize)> {
     let mut ordinal = 0;
     for upgrade in inception::upgrade_bags(members) {
@@ -525,6 +570,7 @@ fn plan_next_mend(
         for slot in 0..slots {
             ordinal += 1;
             if ordinal <= start
+                || target.is_some_and(|wanted| wanted != (upgrade, slot))
                 || !store.bags.get(&upgrade)?.upgrades[slot]
                     .as_deref()
                     .and_then(Pump::decode)
@@ -555,16 +601,18 @@ fn mend_at(
     id: u64,
     tier: u8,
     placed: Option<&PlacedCarrier>,
-    start: usize,
-) -> Option<usize> {
+    target: (u64, usize),
+) -> Option<()> {
     use std::hash::BuildHasher;
     let config = CONFIG.get().copied().unwrap_or_default();
     if !config.mending_on {
-        return None;
+        return Some(());
     }
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
-    let repair = moddedmc_api::stacks::require_mending().ok()?;
+    let Ok(repair) = moddedmc_api::stacks::require_mending() else {
+        return Some(());
+    };
     let _lock = STORE_LOCK.try_lock().ok()?;
     if ACTIVE.lock().ok()?.contains_key(&id) {
         return None;
@@ -590,7 +638,7 @@ fn mend_at(
         })
         .collect();
     if candidates.is_empty() {
-        return None;
+        return Some(());
     }
     let index =
         std::collections::hash_map::RandomState::new().hash_one(id) as usize % candidates.len();
@@ -600,13 +648,16 @@ fn mend_at(
     } else {
         inception::held_members(&store, id, &snapshot)
     };
-    let (repaired, next) = plan_next_mend(
+    let Some((repaired, _)) = plan_next_mend(
         &mut store,
         &members,
         damage,
         config.max_xp_points_per_mending,
-        start,
-    )?;
+        0,
+        Some(target),
+    ) else {
+        return Some(());
+    };
     let mut replacement = snapshot.slots.clone();
     let (actual, after) = repair.repair(&replacement[slot], repaired as i32)?;
     if actual != repaired
@@ -628,19 +679,11 @@ fn mend_at(
         None,
         None,
     )?
-    .then_some(next)
-}
-
-fn mend(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, placed: Option<&PlacedCarrier>) {
-    let mut start = 0;
-    while let Some(next) = mend_at(world, entity, id, tier, placed, start) {
-        start = next;
-    }
+    .then_some(())
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) {
-    exchange_automatic(world, entity, id, tier, None);
-    mend(world, entity, id, tier, None);
+    tick_automatic(world, entity, id, tier, None);
 }
 
 pub(super) fn tick_placed(world: World<'_>) {
@@ -679,8 +722,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                     .as_player()
                     .is_some_and(|p| in_range(p.position(), placement.position))
                 {
-                    exchange_automatic(world, entity, id, tier, Some(placement));
-                    mend(world, entity, id, tier, Some(placement));
+                    tick_automatic(world, entity, id, tier, Some(placement));
                 }
             });
         }
@@ -859,11 +901,53 @@ mod tests {
         let mut store = Store::default();
         store.bags.insert(1, bag);
 
-        assert_eq!(plan_next_mend(&mut store, &[1], 30, 5, 0), Some((10, 1)));
-        assert_eq!(plan_next_mend(&mut store, &[1], 20, 5, 1), Some((10, 3)));
-        assert_eq!(plan_next_mend(&mut store, &[1], 10, 5, 3), None);
+        assert_eq!(
+            plan_next_mend(&mut store, &[1], 30, 5, 0, None),
+            Some((10, 1))
+        );
+        assert_eq!(
+            plan_next_mend(&mut store, &[1], 20, 5, 1, None),
+            Some((10, 3))
+        );
+        assert_eq!(plan_next_mend(&mut store, &[1], 10, 5, 3, None), None);
         let tank = tank::Tank::decode(store.bags[&1].upgrades[3].as_deref().unwrap()).unwrap();
         assert_eq!(tank.amount, 10 * RATIO);
+    }
+
+    #[test]
+    fn each_pump_repairs_before_the_next_pump_withdraws_xp() {
+        let mut bag = Bag::new(3);
+        let raw = marker(ID).unwrap();
+        bag.upgrades[0] = Pump::default().encode(&raw);
+        bag.upgrades[1] = Pump {
+            direction: Direction::Output,
+            level: 20,
+            ..Pump::default()
+        }
+        .encode(&raw);
+        bag.upgrades[2] = marker(tank::ID);
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+        let mut balance = 165;
+        let mut repaired = 0;
+        run_pumps(pump_slots(&store, &[1]), |(id, slot), repair| {
+            if repair {
+                if let Some((amount, _)) =
+                    plan_next_mend(&mut store, &[1], 10 - repaired, 5, 0, Some((id, slot)))
+                {
+                    repaired += amount;
+                }
+            } else if let Some((delta, _)) =
+                plan_next_exchange(&mut store, &[1], id, Some(slot), balance, None, 0)
+            {
+                balance += delta;
+            }
+            true
+        });
+        assert_eq!(repaired, 10);
+        assert_eq!(balance, 160);
+        let tank = tank::Tank::decode(store.bags[&1].upgrades[2].as_deref().unwrap()).unwrap();
+        assert_eq!(tank.amount, 0);
     }
 
     #[test]

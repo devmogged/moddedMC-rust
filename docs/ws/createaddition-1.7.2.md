@@ -1460,3 +1460,67 @@ Report `cache/ca-render-final/report-cage-v2.json`, run
 All three inspected screenshots show textured cages and colored heads;
 small gaps remain underneath the shared carrier (#1370). Scrolling flame
 geometry and viewer-local head tracking remain separate acceptance work.
+
+Rotating machinery real-client regression: `createaddition-rotating-machinery.txt`
+passed all 44 steps in `cache/ca-render-final/report-machines-v4.json` on the
+same Create/Additions and server artifacts as cage v2 above. Companion SHA-256
+`B025220BF53C5B8558FBCEB23B5876BE216E3B6CD70CA7C2225440E87474F9AC`.
+Both mill axes resolve the upper shaft model and change rendered rotation
+before and after restart; the render diagnostic list is empty. Run directory
+`b53020810fba877552f6969c0fac3f9b/run-000001a23e91f7f0-de4eb27736aa4c80bc400b227882e47d`.
+All three framebuffer screenshots were inspected: the four Additions machine
+bodies appear as black partial silhouettes, with gaps in the floor, while
+the Create creative motors are visible. The model-ID and rotation assertions
+therefore do not establish appearance parity. Keep the machine visual check
+open; the generic dark overflow presentation is tracked by #1472 and
+the carrier shape problem by #1370.
+
+Copper wire real-client regression: `createaddition-wire-link.txt` passed
+all 51 steps on the same package/server hashes above. Actual survival
+use selects the first connector, links the second, returns one empty spool,
+and emits the linking sound. The wire model and graph persist after restart;
+removing the endpoint removes all matching wire displays. Report
+`cache/ca-render-final/report-wire-v1.json`, run
+`90ef67f36d89cc9af6603bf4f3f38d89/run-000001a23ea2549b-92fea2a0042d4fc5b4ea9764f52e43d4`.
+All four screenshots show the expected sagging copper wire after linking
+and restart and its absence after removal. Connectors remain dark, the
+floor underneath is occluded, and the wire ends visibly float above the
+connector bodies. Renderer diagnostics are empty; visual attachment and
+lighting parity remain open (#1472, #1370). No additional block states.
+
+Cake bite models: `createaddition-cake-models.txt` passes 62/62 steps on
+the same retained cage v2 artifacts, including all fourteen model IDs
+before and after restart and zero render diagnostics. Report
+`cache/ca-render-final/report-cake-v3.json`, run
+`da6bc2ccb90b3e7af936148005656cbb/run-000001a23ea98a98-d2e67c81d4144fba80b732c49c05cff6`.
+Both inspected screenshots show textured chocolate and honey cakes with
+all seven distinct slice widths; floor holes remain under the overflow
+carriers (#1472, #1370). Eating and spout presentation are separate checks.
+
+Contraption wire settlement (#606): Create's `create:contraption_hooks` v1
+now drives the four native wire-node block types. Convert right-handed Create
+quarter turns into the release's `NodeRotation` convention, rotate relative
+`nodes` offsets, preserve the connector mode/variant and relay state, and
+observe the restored block entities only after the body is settled. Legacy
+absolute coordinates are migrated on loaded observation; a still-unmigrated
+capture is rejected because the hook omits the source coordinates. No new
+states (378/400). Fresh `ws4-createaddition-wire-contraption.txt` passed on
+the shared `18db4d6bd2b4` server: a linked small/large connector pair moved
+through a Y quarter turn, both reciprocal offsets/facings matched, the
+external stationary link was pruned and the result survived restart. Log
+`run/ca-wire-contraption-v1/scenario.log`, source base `726ccf042`, Create
+SHA256 `94A39762EACC0AB70A2C84265F9F3FEB5A5E97AC44EA4BE121198898F5F16B8D`,
+Additions `D799645CCA6EA7D968FA5E57DE5B193BA1D30A882BEE1E811635670EB7A3A6C7`,
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+Moving wire rendering, multi-axis in-game fixtures, and crash durability
+remain separate acceptance work.
+
+Isolated `createaddition-wire-contraption.txt` passes 56/56 steps on the
+same freshly built packages, including real spool use, body capture,
+settlement, reciprocal links after restart and no render diagnostics.
+Report `cache/ca-render-final/report-wire-contraption-v1.json`, run
+`d39b845e8d45c4be1382518b7c25c507/run-000001a23f09c557-70a5ecc8ae60424681d9abe9f1b6bbab`.
+The four inspected screenshots show the stationary wire before capture,
+only the slime body visible while mounted, and the wire restored after
+settlement/restart with dark or partially occluded connectors. Moving
+wire and connector geometry and exact stationary attachment remain open.

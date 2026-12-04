@@ -1,0 +1,68 @@
+# A reciprocal wire pair moves with a mechanical bearing; a stationary link
+# to the captured connector is invalidated instead of connecting to a ghost.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2264.5 280 2264.5 135 30
+await-cmd 30 Test passed && execute if loaded 2256 278 2256 if loaded 2267 285 2267
+cmd fill 2256 278 2256 2267 278 2267 minecraft:stone
+cmd fill 2256 279 2256 2267 285 2267 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd setblock 2261 281 2260 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 2260 281 2259 createaddition:large_connector[facing=south,mode=none,variant=default,rotation=none]
+cmd setblock 2265 281 2260 minecraft:stone
+cmd setblock 2264 281 2260 createaddition:connector[facing=east,mode=none,variant=default,rotation=none]
+await-cmd 8 Test passed && execute if block 2261 281 2260 createaddition:connector if block 2260 281 2259 createaddition:large_connector
+cmd tp tester 2262.5 280 2258.5
+wait 1
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 2261 281 2260
+wait 0.5
+bot use 2260 281 2259
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2261 281 2260
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2260 281 2259
+cmd item replace entity tester weapon.mainhand with createaddition:gold_spool
+wait 0.5
+bot use 2261 281 2260
+wait 0.5
+bot use 2264 281 2260
+await-cmd 8 nodes=2 healthy=true && createaddition_wire 2261 281 2260
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2264 281 2260
+cmd kinetics 2260 279 2260 5
+await-cmd 8 Test passed && execute if block 2261 281 2260 minecraft:air if block 2260 281 2259 minecraft:air
+await-cmd 12 block data: [6-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+await-cmd 8 Test passed && execute if block 2260 281 2259 createaddition:connector[facing=south,mode=none,variant=default,rotation=none] if block 2259 281 2260 createaddition:large_connector[facing=east,mode=none,variant=default,rotation=none]
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2260 281 2259
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2259 281 2260
+await-cmd 8 nodes=0 healthy=true && createaddition_wire 2264 281 2260
+await-cmd 8 block data: -1$ && data get block 2260 281 2259 nodes[0].x
+await-cmd 8 block data: 1$ && data get block 2260 281 2259 nodes[0].z
+await-cmd 8 block data: 1$ && data get block 2259 281 2260 nodes[0].x
+await-cmd 8 block data: -1$ && data get block 2259 281 2260 nodes[0].z
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2262.5 280 2258.5
+await-cmd 15 Test passed && execute if block 2260 281 2259 createaddition:connector[facing=south,mode=none,variant=default,rotation=none] if block 2259 281 2260 createaddition:large_connector[facing=east,mode=none,variant=default,rotation=none]
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2260 281 2259
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 2259 281 2260
+await-cmd 8 nodes=0 healthy=true && createaddition_wire 2264 281 2260
+await-cmd 8 block data: -1$ && data get block 2260 281 2259 nodes[0].x
+await-cmd 8 block data: 1$ && data get block 2259 281 2260 nodes[0].x
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -274,6 +274,24 @@ pub enum NodeRotation {
     Z270,
 }
 impl NodeRotation {
+    /// Create's settlement hook uses right-handed turns; the Java add-on's
+    /// named clockwise rotations use the opposite convention on each axis.
+    pub fn from_create_turns(axis: u8, turns: u8) -> Option<Self> {
+        Some(match (axis, turns) {
+            (0..=2, 0) => Self::None,
+            (0, 1) => Self::X270,
+            (0, 2) => Self::X180,
+            (0, 3) => Self::X90,
+            (1, 1) => Self::Y270,
+            (1, 2) => Self::Y180,
+            (1, 3) => Self::Y90,
+            (2, 1) => Self::Z270,
+            (2, 2) => Self::Z180,
+            (2, 3) => Self::Z90,
+            _ => return None,
+        })
+    }
+
     pub fn apply(self, BlockPos(x, y, z): BlockPos) -> BlockPos {
         let (nx, ny, nz) = (x.wrapping_neg(), y.wrapping_neg(), z.wrapping_neg());
         match self {
@@ -1339,6 +1357,32 @@ mod tests {
             let p = BlockPos(2, 3, 4);
             assert_eq!(back.apply(forward.apply(p)), p);
         }
+    }
+
+    #[test]
+    fn create_quarter_turns_match_settled_body_coordinates() {
+        let input = BlockPos(2, 3, 4);
+        for (axis, expected) in [
+            (0, BlockPos(2, -4, 3)),
+            (1, BlockPos(4, 3, -2)),
+            (2, BlockPos(-3, 2, 4)),
+        ] {
+            let step = NodeRotation::from_create_turns(axis, 1).unwrap();
+            assert_eq!(step.apply(input), expected);
+            let mut actual = input;
+            for turns in 0..4 {
+                assert_eq!(
+                    NodeRotation::from_create_turns(axis, turns)
+                        .unwrap()
+                        .apply(input),
+                    actual
+                );
+                actual = step.apply(actual);
+            }
+            assert_eq!(actual, input);
+        }
+        assert_eq!(NodeRotation::from_create_turns(3, 1), None);
+        assert_eq!(NodeRotation::from_create_turns(0, 4), None);
     }
 
     #[test]

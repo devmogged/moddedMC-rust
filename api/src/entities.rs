@@ -96,6 +96,8 @@ pub enum EntitiesExtension {
     JournaledData,
     JournaledDiscard,
     Arthropod,
+    /// Read the live entity's display name as owned text.
+    DisplayName,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -612,6 +614,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, is_arthropod),
                 "moddedmc:entities.is_arthropod",
             ),
+            EntitiesExtension::DisplayName => (
+                std::mem::offset_of!(abi::EntitiesV1, display_name),
+                "moddedmc:entities.display_name",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1000,6 +1006,25 @@ impl Entity<'_> {
     pub fn type_id(self) -> &'static str {
         // SAFETY: the host returns a static resource name.
         unsafe { ((&raw const (*self.api.ptr).type_id).read())(self.raw).str() }
+    }
+
+    /// Plain display text in the server's English locale, copied during this call.
+    /// Returns None on hosts without the extension or if the query fails.
+    pub fn display_name(self) -> Option<String> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, display_name))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the size-checked entry borrows the entity and sink only for this call.
+        if unsafe { ((&raw const (*api).display_name).read())(self.raw, sink) } {
+            String::from_utf8(bytes).ok()
+        } else {
+            None
+        }
     }
 
     pub fn change(self, change: &EntityChange) -> bool {
@@ -1948,6 +1973,30 @@ mod tests {
         }));
         assert!(panic.is_err());
         assert!(RETURNED.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn display_name_is_unavailable_on_older_hosts() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EntitiesV1, display_name),
+        };
+        let entity = Entity {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(
+            Entities(api)
+                .require_extension(EntitiesExtension::Arthropod)
+                .is_ok()
+        );
+        assert!(
+            Entities(api)
+                .require_extension(EntitiesExtension::DisplayName)
+                .is_err()
+        );
+        assert_eq!(entity.display_name(), None);
     }
 
     #[test]

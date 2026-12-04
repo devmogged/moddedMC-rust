@@ -1,5 +1,11 @@
 # WS-4: Create addons (P5)
 
+W1 contraption wire settlement: the four native wire node types consume
+Create's merged #606 hooks. Fresh/restart bearing scenario verifies a
+reciprocal small/large connector pair's rotated facings and relative offsets
+and pruning of the external stationary link. State budget unchanged at
+378/400; see the release ledger for artifact evidence and visual limits.
+
 W1 food/movement milestone: both flavored cakes, 500 mB filling recipes,
 biomass block fuel and native barbed wire slowdown are implemented. Five
 fresh/restart scenarios and the rebased workspace gate passed; 378/400

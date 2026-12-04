@@ -16,9 +16,7 @@ cmd item replace entity tester weapon.mainhand with minecraft:iron_axe
 wait 0.5
 bot use 1027 100 1025
 wait 0.5
-cmd execute if block 1027 100 1025 minecraft:stripped_oak_log
-wait 0.5
-expect Test passed
+await-cmd 12 ^Test passed && execute if block 1027 100 1025 minecraft:stripped_oak_log
 cmd item replace entity tester weapon.mainhand with minecraft:copper_ingot 2
 wait 0.5
 bot use 1027 99 1025

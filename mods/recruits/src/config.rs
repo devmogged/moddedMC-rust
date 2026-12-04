@@ -5,9 +5,21 @@ use crate::model::Class;
 #[derive(Default)]
 struct Settings {
     require_arrows: bool,
+    pause_needs_updates: bool,
     hire_costs: [Option<u16>; 6],
     food_blacklist: Option<Vec<String>>,
+    target_blacklist: Option<Vec<String>>,
 }
+
+// RecruitsServerConfig.java:93–94,172–178: preserve the release's literal IDs.
+const DEFAULT_TARGET_BLACKLIST: [&str; 6] = [
+    "minecraft:creeper",
+    "minecraft:ghast",
+    "minecraft:enderman",
+    "minecraft:zombified_piglin",
+    "corpse:corpse",
+    "minecraft:armorstand",
+];
 
 // RecruitsServerConfig.java:95–96,180–186: replaceable, restart-time list.
 const DEFAULT_FOOD_BLACKLIST: [&str; 3] = [
@@ -28,6 +40,16 @@ const HIRE_COST_KEYS: [(Class, &str); 6] = [
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 impl Settings {
+    fn target_blacklisted(&self, id: &str) -> bool {
+        let matches_id = |entry: &str| {
+            entry == id || (!id.contains(':') && entry.strip_prefix("minecraft:") == Some(id))
+        };
+        self.target_blacklist.as_ref().map_or_else(
+            || DEFAULT_TARGET_BLACKLIST.iter().copied().any(matches_id),
+            |list| list.iter().any(|entry| matches_id(entry)),
+        )
+    }
+
     fn food_blacklisted(&self, id: &str) -> bool {
         self.food_blacklist.as_ref().map_or_else(
             || DEFAULT_FOOD_BLACKLIST.contains(&id),
@@ -53,6 +75,11 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => value.as_bool()?,
             None => false,
         },
+        // RecruitsServerConfig.java:331-339 enables periodic needs updates by default.
+        pause_needs_updates: match object.get("RecruitsUpdateHungerAndMorale") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
@@ -63,6 +90,15 @@ fn parse(text: &str) -> Option<Settings> {
     }
     if let Some(value) = object.get("FoodBlackList") {
         settings.food_blacklist = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
+    if let Some(value) = object.get("TargetBlackList") {
+        settings.target_blacklist = Some(
             value
                 .as_array()?
                 .iter()
@@ -95,6 +131,12 @@ pub(crate) fn require_arrows() -> bool {
         .is_some_and(|settings| settings.require_arrows)
 }
 
+pub(crate) fn update_hunger_and_morale() -> bool {
+    !SETTINGS
+        .get()
+        .is_some_and(|settings| settings.pause_needs_updates)
+}
+
 pub(crate) fn hire_cost(class: Class) -> u16 {
     SETTINGS.get().map_or_else(
         || class.profile().hire_cost,
@@ -109,9 +151,38 @@ pub(crate) fn food_blacklisted(id: &str) -> bool {
     )
 }
 
+pub(crate) fn target_blacklisted(id: &str) -> bool {
+    SETTINGS.get().map_or_else(
+        || Settings::default().target_blacklisted(id),
+        |settings| settings.target_blacklisted(id),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn target_blacklist_replaces_defaults_and_matches_entity_ids() {
+        let defaults = parse("{}").unwrap();
+        for id in DEFAULT_TARGET_BLACKLIST {
+            assert!(defaults.target_blacklisted(id));
+        }
+        assert!(defaults.target_blacklisted("creeper"));
+        assert!(!defaults.target_blacklisted("other:creeper"));
+        assert!(!defaults.target_blacklisted("minecraft:zombie"));
+        let custom =
+            parse(r#"{"TargetBlackList":["minecraft:zombie","recruits:recruit"]}"#).unwrap();
+        assert!(custom.target_blacklisted("zombie"));
+        assert!(custom.target_blacklisted("recruits:recruit"));
+        assert!(!custom.target_blacklisted("minecraft:creeper"));
+        assert!(
+            !parse(r#"{"TargetBlackList":[]}"#)
+                .unwrap()
+                .target_blacklisted("creeper")
+        );
+        assert!(parse(r#"{"TargetBlackList":[42]}"#).is_none());
+    }
 
     #[test]
     fn food_blacklist_replaces_defaults_including_empty_lists() {
@@ -141,6 +212,23 @@ mod tests {
                 .require_arrows
         );
         assert!(parse(r#"{"RangedRecruitsNeedArrowsToShoot":"true"}"#).is_none());
+    }
+
+    #[test]
+    fn periodic_needs_updates_default_to_enabled_and_accept_boolean_opt_out() {
+        assert!(!Settings::default().pause_needs_updates);
+        assert!(!parse("{}").unwrap().pause_needs_updates);
+        assert!(
+            parse(r#"{"RecruitsUpdateHungerAndMorale":false}"#)
+                .unwrap()
+                .pause_needs_updates
+        );
+        assert!(
+            !parse(r#"{"RecruitsUpdateHungerAndMorale":true}"#)
+                .unwrap()
+                .pause_needs_updates
+        );
+        assert!(parse(r#"{"RecruitsUpdateHungerAndMorale":"false"}"#).is_none());
     }
 
     #[test]
