@@ -14,6 +14,7 @@ struct Settings {
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
+    patrols: crate::patrols::PatrolConfig,
 }
 
 const DEFAULT_XP_THRESHOLD: u32 = 250;
@@ -91,6 +92,7 @@ fn parse(text: &str) -> Option<Settings> {
     let object = value.as_object()?;
     let mut settings = Settings {
         claims: crate::claims::ClaimConfig::parse(object)?,
+        patrols: crate::patrols::PatrolConfig::parse(object)?,
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -178,6 +180,12 @@ pub(crate) fn claims() -> crate::claims::ClaimConfig {
     SETTINGS
         .get()
         .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
+}
+
+pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
+    SETTINGS
+        .get()
+        .map_or_else(crate::patrols::PatrolConfig::default, |s| s.patrols)
 }
 
 pub(crate) fn require_arrows() -> bool {

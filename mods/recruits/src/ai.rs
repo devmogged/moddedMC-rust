@@ -27,6 +27,7 @@ const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 const MOVE_TO: u64 = 5;
+const PATROL: u64 = 6;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -217,6 +218,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
+        (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
     ] {
@@ -349,7 +351,8 @@ fn can_attack_recruit(state: &Recruit, other: &Recruit) -> bool {
 }
 
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
-    if state.aggression == Aggression::Passive || state.owner.is_none() {
+    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    {
         return false;
     }
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
@@ -602,7 +605,8 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
 
     // An owned recruit defends its captain and self when harmed, even in the
     // neutral state. Passive units never retaliate or seek targets.
-    if state.aggression == Aggression::Passive || state.owner.is_none() {
+    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    {
         return None;
     }
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
@@ -758,7 +762,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                 }
             }
-            if state.owner.is_none() {
+            if state.owner.is_none() && state.patrol.is_none() {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1637,11 +1641,22 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     match key {
-        GUARD_TARGET => guard(phase, world, mob, &state),
+        GUARD_TARGET => {
+            let result = guard(phase, world, mob, &state);
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
+                && state.patrol.is_some()
+                && let Some(current) = self::state(mob)
+            {
+                crate::patrols::maintain(world, mob, &current);
+            }
+            result
+        }
         FIGHT => fight(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, mob, &state),
+        PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
     }
 }
