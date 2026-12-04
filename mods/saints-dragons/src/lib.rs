@@ -3,6 +3,7 @@
 //! Cindervane uses a vanilla carrier with its own saved state, AI, combat and rider controls.
 
 mod abilities;
+mod admin;
 mod advancements;
 mod ai;
 mod allies;
@@ -347,6 +348,7 @@ impl Mod for SaintsDragons {
         })?;
         codex::register(defaults, registry)?;
         allies::register(registry)?;
+        admin::register(registry)?;
         wiki_reminder::register(registry)?;
         ivy::register(defaults, registry)?;
         interaction.on_player_placed(registry, |world, player, pos, state| {
@@ -515,6 +517,9 @@ impl Mod for SaintsDragons {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if let Some(result) = admin::command(tag, &command) {
+            return result;
+        }
         if let Some(result) = debug::command(tag, &command) {
             return result;
         }
