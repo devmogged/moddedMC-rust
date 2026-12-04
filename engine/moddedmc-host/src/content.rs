@@ -240,6 +240,10 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_transition,
     update_comparator_output,
     outline,
+    native_block_metadata_snapshot,
+    compare_native_block_metadata,
+    native_sign_line_snapshot,
+    compare_native_sign_line,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -6052,6 +6056,205 @@ unsafe extern "C" fn content_entity_snapshot(
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
+}
+
+fn valid_metadata_key(namespace: &str, key: &str) -> bool {
+    let valid = |value: &str, path: bool| {
+        !value.is_empty()
+            && value.len() <= 128
+            && value.bytes().all(|b| {
+                b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || matches!(b, b'_' | b'-' | b'.')
+                    || (path && b == b'/')
+            })
+    };
+    valid(namespace, false) && valid(key, true)
+}
+
+unsafe extern "C" fn native_block_metadata_snapshot(
+    raw: WorldRef,
+    pos: Pos,
+    namespace: Str,
+    key: Str,
+    state: *mut u32,
+    incarnation: *mut u64,
+    out: Sink,
+) -> bool {
+    // SAFETY: the world, strings and distinct output slots are borrowed for this call.
+    let (Some(world), namespace, key, Some(state), Some(incarnation)) = (unsafe {
+        (
+            world(raw),
+            namespace.str(),
+            key.str(),
+            state.as_mut(),
+            incarnation.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || !valid_metadata_key(namespace, key) {
+        return false;
+    }
+    let Some((current, identity, value)) =
+        world.native_block_metadata_snapshot(&block_pos(pos), namespace, key)
+    else {
+        return false;
+    };
+    let bytes = match value {
+        None => Vec::new(),
+        Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes))
+            if !bytes.is_empty() && bytes.len() <= abi::MAX_BLOCK_ENTITY_METADATA_BYTES =>
+        {
+            bytes
+                .iter()
+                .map(|v| u8::from_ne_bytes(v.to_ne_bytes()))
+                .collect()
+        }
+        Some(_) => return false,
+    };
+    *state = current.as_u32();
+    *incarnation = identity;
+    // SAFETY: the synchronous sink borrows the bytes until it returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn compare_native_block_metadata(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    namespace: Str,
+    key: Str,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if expected.len > abi::MAX_BLOCK_ENTITY_METADATA_BYTES
+        || replacement.len > abi::MAX_BLOCK_ENTITY_METADATA_BYTES
+    {
+        return false;
+    }
+    // SAFETY: the world and all strings/byte slices are borrowed for this call.
+    let (Some(world), namespace, key, expected, replacement) = (unsafe {
+        (
+            world(raw),
+            namespace.str(),
+            key.str(),
+            expected.bytes(),
+            replacement.bytes(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(state) = BlockStateId::from_runtime_id(state) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || !valid_metadata_key(namespace, key) {
+        return false;
+    }
+    let tag = |bytes: &[u8]| {
+        (!bytes.is_empty()).then(|| {
+            pumpkin_nbt::tag::NbtTag::ByteArray(
+                bytes
+                    .iter()
+                    .map(|b| i8::from_ne_bytes([*b]))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            )
+        })
+    };
+    world.compare_native_block_metadata(
+        &block_pos(pos),
+        (state, incarnation),
+        namespace,
+        key,
+        tag(expected).as_ref(),
+        tag(replacement),
+    )
+}
+
+unsafe extern "C" fn native_sign_line_snapshot(
+    raw: WorldRef,
+    pos: Pos,
+    front: bool,
+    line: u8,
+    state: *mut u32,
+    incarnation: *mut u64,
+    out: Sink,
+) -> bool {
+    // SAFETY: the world and distinct output slots are borrowed for this call.
+    let (Some(world), Some(state), Some(incarnation)) =
+        (unsafe { (world(raw), state.as_mut(), incarnation.as_mut()) })
+    else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || line >= 4 {
+        return false;
+    }
+    let Some((current, identity, messages)) =
+        world.native_sign_line_snapshot(&block_pos(pos), front, usize::from(line))
+    else {
+        return false;
+    };
+    if messages
+        .iter()
+        .any(|line| line.len() > abi::MAX_SIGN_LINE_COMPONENT_BYTES)
+    {
+        return false;
+    }
+    *state = current.as_u32();
+    *incarnation = identity;
+    for (index, value) in (0u64..).zip(messages) {
+        // SAFETY: each string is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, index, Str::new(value.as_bytes())) };
+    }
+    true
+}
+
+unsafe extern "C" fn compare_native_sign_line(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    front: bool,
+    line: u8,
+    expected_raw: Str,
+    expected_filtered: Str,
+    replacement: Str,
+) -> bool {
+    if line >= 4
+        || expected_raw.len > abi::MAX_SIGN_LINE_COMPONENT_BYTES
+        || expected_filtered.len > abi::MAX_SIGN_LINE_COMPONENT_BYTES
+        || replacement.len > 1536
+    {
+        return false;
+    }
+    // SAFETY: the world and strings are borrowed for this call.
+    let (Some(world), Ok(expected_raw), Ok(expected_filtered), Ok(replacement)) = (unsafe {
+        (
+            world(raw),
+            std::str::from_utf8(expected_raw.bytes()),
+            std::str::from_utf8(expected_filtered.bytes()),
+            std::str::from_utf8(replacement.bytes()),
+        )
+    }) else {
+        return false;
+    };
+    let Some(state) = BlockStateId::from_runtime_id(state) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || replacement.encode_utf16().count() > 384 {
+        return false;
+    }
+    world.compare_native_sign_line(
+        &block_pos(pos),
+        (state, incarnation),
+        front,
+        usize::from(line),
+        [expected_raw, expected_filtered],
+        replacement,
+    )
 }
 
 unsafe extern "C" fn lectern_book_snapshot(

@@ -1,0 +1,65 @@
+# Real client: live ordinary and hanging sign rows, active native editor, restart.
+# Stage only the abi-block-entity-metadata.mmc fixture in --subject-mods.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:oak_sign[rotation=0]
+cmd setblock 2 151 0 minecraft:stone
+cmd setblock 2 150 0 minecraft:oak_hanging_sign[rotation=0]
+cmd setblock 4 150 0 minecraft:chest
+cmd data merge block 0 150 0 {front_text:{messages:[{text:""},{text:"Before"},{text:"Keep front"},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:""},{text:"Before"},{text:"Keep back"},{text:""}],color:"blue",has_glowing_text:1b}}
+cmd data merge block 2 150 0 {front_text:{messages:[{text:""},{text:"Before"},{text:"Keep hanging"},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:""},{text:"Before"},{text:"Keep back"},{text:""}],color:"blue"},is_waxed:1b}
+cmd abi_be_seed
+expect abi_be check 1 PASS
+cmd abi_be_update
+expect abi_be check 2 PASS
+client join
+client wait_resource_pack {"required":false}
+client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client screenshot {"name":"ordinary-initial","hide_hud":true}
+cmd abi_be_capture
+expect abi_be check 4 PASS
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Edit Sign Message"}
+client type_text {"text":"Player edit"}
+cmd abi_be_edit_while_open
+expect abi_be check 9 PASS
+client screenshot {"name":"ordinary-editor"}
+client-step 8 close_screen
+tick 8
+cmd abi_be_stale_edit
+expect abi_be check 8 PASS
+cmd data get block 0 150 0 back_text.messages[3]
+expect following block data: .*Editor preserved.*
+client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client screenshot {"name":"ordinary-front","hide_hud":true}
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":20}
+client screenshot {"name":"ordinary-back","hide_hud":true}
+client camera {"pos":[2.5,150,3.0],"yaw":180,"pitch":20}
+client screenshot {"name":"hanging-front","hide_hud":true}
+cmd data get block 2 150 0 is_waxed
+expect following block data: 1b
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+cmd abi_be_verify
+expect abi_be check 3 PASS
+cmd data get block 0 150 0 front_text.messages[0]
+expect following block data: .*Player edit.*
+cmd data get block 0 150 0 back_text.messages[3]
+expect following block data: .*Editor preserved.*
+client camera {"pos":[0.5,150,3.0],"yaw":180,"pitch":20}
+client screenshot {"name":"ordinary-restored","hide_hud":true}
+client camera {"pos":[2.5,150,3.0],"yaw":180,"pitch":20}
+client screenshot {"name":"hanging-restored","hide_hud":true}
+client assert_no_render_errors
+stop
