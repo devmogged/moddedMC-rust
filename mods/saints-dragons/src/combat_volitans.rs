@@ -285,6 +285,7 @@ struct Shot {
     age: u32,
     display: Option<i32>,
     learning_token: u64,
+    breath_stats: Option<crate::dragon_config::VolitansBreathStats>,
 }
 #[derive(Default)]
 struct Runtime {
@@ -2404,6 +2405,7 @@ fn run_action(
                         age: 0,
                         display: None,
                         learning_token: learning::token(mob),
+                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
                     });
                 }
             }
@@ -3220,6 +3222,7 @@ fn update_dash(
                 age: 0,
                 display: None,
                 learning_token: 0,
+                breath_stats: None,
             });
         }
     }
@@ -3380,6 +3383,7 @@ fn run_rider_action(
                         age: 0,
                         display: None,
                         learning_token: 0,
+                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
                     });
                 }
             }
@@ -3762,6 +3766,7 @@ fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing)
             age: 0,
             display: None,
             learning_token: 0,
+            breath_stats: None,
         });
     }
 }
@@ -3942,6 +3947,9 @@ fn step_shot(
     if shot.age >= 28 {
         return false;
     }
+    let Some(stats) = shot.breath_stats else {
+        return false;
+    };
     let next = add(shot.pos, shot.velocity);
     let radius = 0.8 + f64::from(shot.age) * 0.16;
     let block = collider_entry(world, shot.pos, shot.velocity);
@@ -3989,17 +3997,28 @@ fn step_shot(
                         let mut damaged = false;
                         if shot.kind == ShotKind::Poison {
                             if !poison_active || !poison_immune(t) {
-                                damaged = MOB_AI
-                                    .get()
-                                    .is_some_and(|ai| ai.attack(world, mob, t.id(), 1.4));
-                                if poison_active {
-                                    t.add_effect("minecraft:poison", 80, 0, false, true);
+                                damaged = stats.damage > 0.0
+                                    && MOB_AI.get().is_some_and(|ai| {
+                                        ai.attack(world, mob, t.id(), stats.damage)
+                                    });
+                                if poison_active
+                                    && stats.poison_ticks > 0
+                                    && stats.poison_amplifier >= 0
+                                {
+                                    t.add_effect(
+                                        "minecraft:poison",
+                                        stats.poison_ticks,
+                                        stats.poison_amplifier as u8,
+                                        false,
+                                        true,
+                                    );
                                 }
                             }
                         } else {
-                            damaged = MOB_AI
-                                .get()
-                                .is_some_and(|ai| ai.attack(world, mob, t.id(), 1.8));
+                            damaged = stats.damage > 0.0
+                                && MOB_AI
+                                    .get()
+                                    .is_some_and(|ai| ai.attack(world, mob, t.id(), stats.damage));
                             if let Some(v) = t.view() {
                                 let d = unit(offset(v.position, p));
                                 motion(t, add(v.motion, [d[0] * 0.14, 0.04, d[2] * 0.14]));
