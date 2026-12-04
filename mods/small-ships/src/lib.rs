@@ -446,6 +446,23 @@ fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     })
 }
 
+// Ship.java:913-926 resolves the turn before calculating translation.
+// Keep the old heading if the proposed rotation fails the hull sampler.
+fn resolve_turn(
+    ship: &mut Ship,
+    old_yaw: f32,
+    motion: [f64; 3],
+    clear: impl FnOnce(&Ship) -> bool,
+) -> [f64; 3] {
+    if ship.yaw == old_yaw || clear(ship) {
+        return motion;
+    }
+    ship.yaw = old_yaw;
+    ship.rudder = 0.;
+    let yaw = f64::from(old_yaw).to_radians();
+    [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
+}
+
 // Missing terrain data or lack of water prevents movement but is not evidence
 // of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
@@ -860,20 +877,32 @@ fn actor_event(event: Event<'_>) -> bool {
             };
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
+                let motion = if leashed {
+                    motion
+                } else {
+                    resolve_turn(&mut ship, view.yaw, motion, |candidate| {
+                        clear_hull(event.world, candidate, view.position)
+                    })
+                };
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
-                if clear_hull(event.world, &ship, next) {
+                let clear = clear_hull(event.world, &ship, next);
+                if clear || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
                         mask: SET_YAW,
                         yaw: ship.yaw,
                         ..Default::default()
                     });
+                }
+                if clear {
                     if motion != [0.; 3] {
                         actor.entity.move_by(motion);
                     }
                 } else {
-                    ship.yaw = view.yaw;
+                    if leashed {
+                        ship.yaw = view.yaw;
+                    }
                     // A rejected turn or tow is not a propulsion impact.
-                    if !leashed && ship.speed != 0. && !clear_hull(event.world, &ship, next) {
+                    if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
                         ship.stop_against_obstacle();
                         if solid_hull_obstacle(event.world, &ship, next) {
@@ -1731,6 +1760,30 @@ mod content_tests {
             display_translation(visuals::rig_rotation(90., initial), offset),
             [-2., 0., 0.],
         );
+    }
+
+    #[test]
+    fn obstructed_turn_retains_propulsion_along_the_previous_heading() {
+        for speed in [-0.1, 0.1] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.yaw = 5.;
+            ship.speed = speed;
+            ship.rudder = 5.;
+            let proposed_yaw = 5_f64.to_radians();
+            let proposed = [-proposed_yaw.sin() * speed, 0., proposed_yaw.cos() * speed];
+            let accepted = resolve_turn(&mut ship, 0., proposed, |_| true);
+            for (actual, expected) in accepted.into_iter().zip(proposed) {
+                assert!((actual - expected).abs() < 1e-5);
+            }
+            assert!((ship.yaw - 5.).abs() < 1e-5);
+            assert!((ship.rudder - 5.).abs() < 1e-5);
+            let motion = resolve_turn(&mut ship, 0., proposed, |_| false);
+            assert!(ship.yaw.abs() < 1e-5);
+            assert!(ship.rudder.abs() < 1e-5);
+            assert!((ship.speed - speed).abs() < 1e-5);
+            assert!(motion[0].abs() < 1e-5);
+            assert!((motion[2] - speed).abs() < 1e-5);
+        }
     }
 
     #[test]
