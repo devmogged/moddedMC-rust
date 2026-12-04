@@ -692,7 +692,7 @@ fn actor_event(event: Event<'_>) -> bool {
             {
                 return false;
             }
-            if ship.restore_sail_on_load()
+            if ship.restore_on_load()
                 && !serde_json::to_vec(&ship).is_ok_and(|bytes| actor.set_data(&bytes))
             {
                 return false;

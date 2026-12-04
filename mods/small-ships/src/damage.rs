@@ -24,6 +24,15 @@ fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
     (index != current).then_some(index)
 }
 
+// Ship.java:1196-1198,1225-1238 and Sailable.java:104-111 gate dyeing
+// on the interaction lock and changed color, not the sinking state.
+fn sail_dye_color(ship: &Ship, item: &str) -> Option<u8> {
+    if !ship.valid() {
+        return None;
+    }
+    changed_sail_color(ship.sail_color, item)
+}
+
 // The actor-use callback already holds SHIP_ACTION_LOCK and checked the UUID
 // and dockyard lock. Use the actual clicked hand, including the offhand.
 pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
@@ -46,10 +55,7 @@ pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) ->
     let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
         return UseResult::Pass;
     };
-    if !ship.valid() || !ship.wreck.afloat() {
-        return UseResult::Pass;
-    }
-    let Some(color) = changed_sail_color(ship.sail_color, item) else {
+    let Some(color) = sail_dye_color(&ship, item) else {
         return UseResult::Pass;
     };
     let count = ctx.stack.count();
@@ -889,6 +895,23 @@ mod tests {
         assert_eq!(restored.sail_color_name(), "red");
         ship.sail_color = 16;
         assert!(!ship.valid());
+    }
+
+    #[test]
+    fn sail_dye_admission_does_not_depend_on_wreck_state() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        let damage = ship.health + 1.;
+        assert_eq!(
+            hull_hit(&mut ship, damage, 0, 0),
+            Some(HullResult::StartedSinking)
+        );
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        ship.wreck = Wreck::Sunken { animation: 0 };
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        ship.sail_color = 14;
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), None);
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_wool"), None);
     }
 
     #[test]
