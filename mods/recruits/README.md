@@ -189,8 +189,28 @@ alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
 Use `/recruits group red ungroup` to remove nearby owned recruits from that
 banner group without dismissing them or changing their orders.
+Create and edit personal routes with `/recruits route create <name>`,
+`add <name> <x> <y> <z> <wait-seconds>`, `edit <name> <index> <x> <y> <z> <wait-seconds>`,
+`remove <name> <index>`, `rename <name> <new-name>` and `delete <name>`.
+Use `list` or `show <name>` under the same command to inspect saved routes.
+Waypoint indices start at one. Routes are saved server-side per world and owner;
+each route supports up to 512 ordered points.
+Use `/recruits route assign <name> <recruit>` to start an owned patrol leader
+within 64 blocks on a snapshot of that route. It starts at the nearest
+waypoint, waits at each point for the configured time and loops. The
+current point and wait survive reload. `/recruits route clear <recruit>`
+stops the patrol and holds its current position. Other movement orders
+cancel the assignment; edits to a saved route require assigning it again.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
+Named groups are also supported: `/recruits groups create <name>`,
+`groups rename <name> <new-name>`, `groups list`, and
+`groups assign <name> <recruit>` (one nearby owned recruit).
+Use the name in existing `/recruits group <name> <order>` commands, including
+formation orders. `groups split <name> <new-name>` moves alternating
+nearby loaded members to a new group; `groups merge <source> <destination>`
+retains the destination and redirects old group IDs, including unloaded
+members. Banner names remain reserved for their original shortcuts.
 Use `/recruits group red disband` to dismiss the nearby owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
@@ -204,6 +224,25 @@ wandering, preserving the saved hold position.
 Use `/recruits formation-tight line` or `/recruits group red formation-tight line`
 to assemble a formation at half the normal spacing; all named layouts support
 this variant.
+
+Use `/recruits formation-follow <layout>` (or `formation-follow-tight`) to
+assign persistent slots relative to your position and facing. Group selection
+works the same way as for stationary formations; issue a normal movement
+order to release the slots.
+
+`/recruits protect-entity <target>` and its group variant protect a loaded
+living entity instead of the commander. `/recruits mount <recruit> <target>`
+orders one owned recruit to approach an eligible nearby vanilla mount for
+up to ten seconds. `/recruits dismount` (also available per group) cancels
+pending mount orders and dismounts selected riders. Normal movement orders
+replace these entity-targeted orders.
+
+`/recruits strategic-fire` orders nearby owned bowmen and nomads holding
+bows to hold and fire high-arcing volleys at the block you are looking at
+(within 200 blocks). The group variant selects only that group.
+`strategic-fire-off` or a new movement order cancels the volley.
+Normal combat takes priority; ammunition and bow durability are consumed
+through the existing ranged combat implementation.
 
 ## Factions, diplomacy and treaties
 

@@ -109,16 +109,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply("Recruits army commands must be run by an online player");
         return 0;
     };
-    let group = if let Some(color) = color {
-        let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign|disband>");
-            return 0;
-        };
-        Some(color)
-    } else {
-        None
-    };
-    if matches!(requested, "ungroup" | "assign" | "disband") && group.is_none() {
+    if matches!(requested, "ungroup" | "assign" | "disband") && color.is_none() {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -156,6 +147,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                 return None;
             };
             let owner = mobs.uuid(owner_entity)?;
+            let group = match color {
+                Some(name) => {
+                    let Some(selection) = crate::groups::resolve(world, owner, name) else {
+                        command.reply("Unknown owned group or banner color");
+                        return None;
+                    };
+                    Some(selection)
+                }
+                None => None,
+            };
             let owner_view = owner_entity.view()?;
             let center = owner_view.position;
             // CommandEvents.java:134-145 selects a block within 100 blocks of the owner.
@@ -191,11 +192,12 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                     .with_entity(world, id, |mob| {
                         let mut recruit = read_state(mob)?;
                         if requested == "assign" {
-                            let color = group?;
-                            return assign_banner_group(&mut recruit, owner, color)
+                            let group = group.as_ref()?;
+                            return group
+                                .assign(&mut recruit, owner)
                                 .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
                         }
-                        if !matches_army_selection(&recruit, owner, group) {
+                        if !matches_army_selection(&recruit, owner, group.as_ref()) {
                             return None;
                         }
                         let class = recruit.class.profile().id;
@@ -247,6 +249,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 return Some((class, false));
                             };
                             recruit.order = Order::Hold;
+                            recruit.route = None;
+                            recruit.formation = None;
+                            recruit.target_order = None;
                             recruit.anchor = anchor;
                         }
                         if let Some(order) = order {
@@ -982,7 +987,7 @@ pub(crate) fn hire_currency() -> &'static str {
     })
 }
 
-fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
+pub(crate) fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     // Every owner has independent banner formations, including same-color
     // groups. The owner UUID is preserved except for a domain-separated
     // deterministic color marker in the last two bytes.
@@ -992,9 +997,12 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group
 }
 
-fn matches_army_selection(recruit: &Recruit, owner: [u8; 16], color: Option<u8>) -> bool {
-    recruit.owner == Some(owner)
-        && color.is_none_or(|color| recruit.group == Some(set_group(owner, color)))
+fn matches_army_selection(
+    recruit: &Recruit,
+    owner: [u8; 16],
+    group: Option<&crate::groups::Selection>,
+) -> bool {
+    recruit.owner == Some(owner) && group.is_none_or(|group| group.matches(recruit, owner))
 }
 
 // MessageApplyNoGroup.java:41-48 clears group membership without disbanding.
@@ -1043,6 +1051,9 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // A move uses state 0 (137-141), so repeating Wander preserves its destination.
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    recruit.route = None;
+    recruit.formation = None;
+    recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
     }
@@ -1059,6 +1070,9 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // AbstractRecruitEntity.java:999-1003:
 // assigning a new hold post also cancels the previous move destination.
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+    recruit.route = None;
+    recruit.formation = None;
+    recruit.target_order = None;
     recruit.order = Order::Hold;
     recruit.anchor = anchor;
     recruit.move_target = None;
@@ -1128,6 +1142,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
     };
     let min = position.map(|n| n - 48.);
     let max = position.map(|n| n + 48.);
+    let selection = crate::groups::resolve_id(world, owner, group);
     let mut changed = 0;
     for entity_id in entities.entities_matching(world, min, max, -1, 0) {
         let updated = entities
@@ -1136,7 +1151,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 if other.owner != Some(owner)
-                    || other.group != Some(group)
+                    || !selection.matches(&other, owner)
                     || crate::special::delivering(&other)
                 {
                     return false;
@@ -1372,6 +1387,9 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
         if id == "minecraft:compass" {
+            state.route = None;
+            state.formation = None;
+            state.target_order = None;
             state.order = Order::Return;
             state.move_target = None;
             if !write_state(mob, &state) {
@@ -1383,6 +1401,9 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:map"
             && let Some(at) = player.view().map(|view| view.position)
         {
+            state.route = None;
+            state.formation = None;
+            state.target_order = None;
             state.anchor = at;
             state.order = Order::HoldHere;
             state.move_target = None;
@@ -1641,24 +1662,26 @@ pub fn formation_command(
     name: &str,
     color: Option<&str>,
     tight: bool,
+    follow: bool,
 ) -> i32 {
     let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
         command.reply("Formation orders require an online player and a named layout");
         return 0;
     };
-    let group = if let Some(color) = color {
-        let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Unknown banner color");
-            return 0;
-        };
-        Some(color)
-    } else {
-        None
-    };
     let result = player
         .with_entity_context(|world, owner_entity| {
             let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
             let owner = mobs.uuid(owner_entity)?;
+            let group = match color {
+                Some(name) => {
+                    let Some(selection) = crate::groups::resolve(world, owner, name) else {
+                        command.reply("Unknown owned group or banner color");
+                        return None;
+                    };
+                    Some(selection)
+                }
+                None => None,
+            };
             let view = owner_entity.view()?;
             let center = view.position;
             let content = moddedmc_api::content::require().ok()?;
@@ -1681,7 +1704,8 @@ pub fn formation_command(
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
                             || group
-                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                                .as_ref()
+                                .is_some_and(|selection| !selection.matches(&state, owner))
                         {
                             return None;
                         }
@@ -1692,16 +1716,43 @@ pub fn formation_command(
                     members.push((uuid, id));
                 }
             }
-            // shortcut: stable UUID ordering instead of the upstream remembered slot index,
-            // until formation membership and slot state are persisted.
+            // Stable UUID ordering assigns one persisted slot per selected recruit.
             members.sort_unstable();
             let count = members.len();
             let mut updated = 0;
-            for ((_, id), slot) in members
-                .into_iter()
-                .zip(formation.slots(center, view.yaw, count, tight))
-            {
+            for ((_, id), slot) in members.into_iter().zip(formation.slots(
+                if follow { [0.; 3] } else { center },
+                if follow { 0. } else { view.yaw },
+                count,
+                tight,
+            )) {
                 if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
+                    continue;
+                }
+                if follow {
+                    if entities
+                        .with_entity(world, id, |mob| {
+                            let Some(mut state) = read_state(mob) else {
+                                return false;
+                            };
+                            if state.owner != Some(owner) || crate::special::delivering(&state) {
+                                return false;
+                            }
+                            state.route = None;
+                            state.move_target = None;
+                            state.order = Order::Follow;
+                            state.formation = Some([slot[0], slot[2]]);
+                            state.target_order = None;
+                            if !write_state(mob, &state) {
+                                return false;
+                            }
+                            clear_movement_target(world, mob);
+                            true
+                        })
+                        .unwrap_or(false)
+                    {
+                        updated += 1;
+                    }
                     continue;
                 }
                 // FormationUtils.java:681-694 checks three air blocks, then surface height.
@@ -1763,7 +1814,8 @@ pub fn formation_command(
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
                             || group
-                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                                .as_ref()
+                                .is_some_and(|selection| !selection.matches(&state, owner))
                         {
                             return false;
                         }
@@ -2082,16 +2134,18 @@ mod tests {
     #[test]
     fn group_disband_selects_only_owned_members_of_the_requested_group() {
         let owner = [7; 16];
+        let red = crate::groups::Selection::banner(owner, 14);
+        let blue = crate::groups::Selection::banner(owner, 11);
         let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
         assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
         assert!(assign_banner_group(&mut recruit, owner, 14));
-        assert!(matches_army_selection(&recruit, owner, Some(14)));
-        assert!(!matches_army_selection(&recruit, owner, Some(11)));
-        assert!(!matches_army_selection(&recruit, [8; 16], Some(14)));
+        assert!(matches_army_selection(&recruit, owner, Some(&red)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&blue)));
+        assert!(!matches_army_selection(&recruit, [8; 16], Some(&red)));
         assert!(recruit.dismiss());
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
     }
 
     #[test]

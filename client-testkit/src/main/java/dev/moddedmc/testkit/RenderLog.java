@@ -14,21 +14,8 @@ public final class RenderLog implements ClientModInitializer {
         if (!Observations.ENABLED) return;
         var appender = new AbstractAppender("moddedmc-testkit-render-log", null, null, true, null) {
             @Override public void append(LogEvent event) {
-                if (!event.getLevel().isMoreSpecificThan(Level.WARN)) return;
                 String message = event.getMessage().getFormattedMessage();
-                String lower = message.toLowerCase(Locale.ROOT);
-                String logger = event.getLoggerName().toLowerCase(Locale.ROOT);
-                boolean error = event.getLevel().isMoreSpecificThan(Level.ERROR);
-                boolean rendering = logger.contains(".renderer.") || logger.contains(".resources.model.")
-                    || logger.contains(".resources.server.") || logger.contains(".companion.")
-                    || logger.contains(".texture.") || event.getThreadName().equals("Render thread");
-                boolean failedAsset = lower.contains("missing model") || lower.contains("missing texture")
-                    || lower.contains("missing sprite") || lower.contains("unable to load model")
-                    || lower.contains("failed to load model") || lower.contains("failed to bake")
-                    || lower.contains("failed to reload") || lower.contains("resource reload failed")
-                    || lower.contains("error rendering") || lower.contains("couldn't render")
-                    || lower.contains("failed to render");
-                if ((error && rendering) || failedAsset)
+                if (isDiagnostic(event.getLevel(), event.getLoggerName(), event.getThreadName(), message))
                     Observations.renderError(event.getLevel() + " " + event.getLoggerName() + ": " + message);
             }
         };
@@ -37,5 +24,23 @@ public final class RenderLog implements ClientModInitializer {
             root.addAppender(appender);
             Observations.renderLogInstalled();
         }
+    }
+
+    static boolean isDiagnostic(Level level, String loggerName, String thread, String message) {
+        if (!level.isMoreSpecificThan(Level.WARN)) return false;
+        String lower = message.toLowerCase(Locale.ROOT);
+        String logger = loggerName.toLowerCase(Locale.ROOT);
+        boolean error = level.isMoreSpecificThan(Level.ERROR);
+        boolean rendering = logger.contains(".renderer.") || logger.contains(".resources.model.")
+            || logger.contains(".resources.server.") || logger.contains(".companion.")
+            || logger.contains(".texture.") || thread.equals("Render thread");
+        boolean failedAsset = lower.contains("missing model") || lower.contains("missing block model")
+            || lower.contains("missing item model") || lower.contains("missing texture")
+            || lower.contains("missing sprite") || lower.contains("unable to load model")
+            || lower.contains("failed to load model") || lower.contains("failed to bake")
+            || lower.contains("failed to reload") || lower.contains("resource reload failed")
+            || lower.contains("error rendering") || lower.contains("couldn't render")
+            || lower.contains("failed to render");
+        return (error && rendering) || failedAsset;
     }
 }

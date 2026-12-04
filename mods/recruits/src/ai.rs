@@ -29,6 +29,8 @@ const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 const MOVE_TO: u64 = 5;
 const PATROL: u64 = 6;
+const MOUNT: u64 = 7;
+const STRATEGIC_FIRE: u64 = 8;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -218,6 +220,8 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (MOUNT, 3, goal_control::MOVE),
+        (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
@@ -330,14 +334,27 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 }
 
 fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
+    owner_pose(world, owner).map(|(position, _)| position)
+}
+
+fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
         if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
             return None;
         }
-        e.view().map(|view| view.position)
+        e.view().map(|view| (view.position, view.yaw))
     })?
+}
+
+fn moving_formation_slot(center: [f64; 3], yaw: f32, [x, z]: [f64; 2]) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    [
+        center[0] + cos * x - sin * z,
+        center[1],
+        center[2] + sin * x + cos * z,
+    ]
 }
 
 fn may_target_owner(
@@ -410,7 +427,7 @@ pub(crate) fn target_allowed(
             }
             if mobs
                 .uuid(enemy)
-                .is_some_and(|uuid| state.owner == Some(uuid))
+                .is_some_and(|uuid| state.owner == Some(uuid) || matches!(state.target_order, Some(crate::orders::TargetOrder::Protect(target)) if target == uuid))
             {
                 return false;
             }
@@ -696,7 +713,11 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     {
         return Some(attacker);
     }
-    if let Some(owner) = state.owner
+    let protected = match state.target_order {
+        Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
+        _ => state.owner,
+    };
+    if let Some(owner) = protected
         && let Some(mobs) = MOBS.get()
         && let Some(owner_id) = mobs.by_uuid(world, &owner)
         && let Some(attacker) = entities
@@ -710,8 +731,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
     let search_center = if state.order == Order::Protect {
-        state
-            .owner
+        protected
             .and_then(|owner| owner_position(world, owner))
             .unwrap_or(center)
     } else {
@@ -968,9 +988,61 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     {
         return false;
     }
-    let Some(owner_pos) = owner_position(world, owner) else {
+    let follow_target = match state.target_order {
+        Some(crate::orders::TargetOrder::Protect(target)) => target,
+        _ => owner,
+    };
+    let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
         return false;
     };
+    if let Some(offset) = state.formation {
+        let mut target = moving_formation_slot(owner_pos, yaw, offset);
+        let pos = Pos {
+            x: target[0].floor() as i32,
+            y: target[1].floor() as i32,
+            z: target[2].floor() as i32,
+        };
+        let clear = |feet: Pos| {
+            (0..3).all(|dy| {
+                world
+                    .collision_shape(Pos {
+                        y: feet.y + dy,
+                        ..feet
+                    })
+                    .is_some_and(|shape| shape.is_empty())
+            })
+        };
+        let y = if clear(pos) {
+            pos.y
+        } else {
+            let Some(y) =
+                world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)
+            else {
+                return false;
+            };
+            if !clear(Pos { y, ..pos }) {
+                return false;
+            }
+            y
+        };
+        target[1] = f64::from(y);
+        let Some(view) = mob.view() else {
+            return false;
+        };
+        let needs_move = distance_squared(view.position, target) > HOLD_DISTANCE_SQUARED;
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
+            goal_phase::START | goal_phase::TICK => {
+                if needs_move
+                    && follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START)
+                {
+                    let _ = ai.walk_to(mob, target, 1.05);
+                }
+                false
+            }
+            _ => false,
+        };
+    }
     // Follow the owner directly; squad formation offsets are only useful
     // for the separate protect order.
     let target = if state.order == Order::Protect {
@@ -1016,6 +1088,54 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
                 ai.look_at(mob, owner_pos);
                 let _ = ai.walk_to(mob, target, 1.05);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let (Some(ai), Some(mobs), Some(owner)) = (MOB_AI.get(), MOBS.get(), state.owner) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(crate::orders::TargetOrder::Mount(target, seconds)) = state.target_order else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            let now = tick_count();
+            let mut mounted = mob.vehicle().is_some();
+            if !mounted
+                && (phase == goal_phase::START || now.is_multiple_of(10))
+                && let Some((id, target_pos)) = crate::orders::mount_position(world, target, owner)
+                && let Some(view) = mob.view()
+                && near(view.position, target_pos, 32.)
+            {
+                if distance_squared(view.position, target_pos) < 50. {
+                    mounted = mob.start_riding(id, false);
+                }
+                if !mounted {
+                    let _ = ai.walk_to(mob, target_pos, 1.15);
+                }
+            }
+            if mounted || (phase == goal_phase::TICK && now.is_multiple_of(20)) {
+                let mut next = state.clone();
+                next.target_order = if mounted || seconds <= 1 {
+                    None
+                } else {
+                    Some(crate::orders::TargetOrder::Mount(target, seconds - 1))
+                };
+                if next.target_order.is_none() {
+                    next.anchor = mob.view().map_or(state.anchor, |view| view.position);
+                    ai.stop(mob);
+                }
+                let _ = mobs.set_state(mob, &next.encode());
             }
             false
         }
@@ -1127,6 +1247,56 @@ fn clear_ranged_charge(id: i32) {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
+    }
+}
+
+fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        clear_ranged_charge(mob.id());
+        return false;
+    }
+    let Some(crate::orders::TargetOrder::Fire(target)) = state.target_order else {
+        return false;
+    };
+    let eligible = ai.target(mob).is_none()
+        && crate::orders::can_fire(state)
+        && crate::ammo::available(state, crate::config::require_arrows());
+    if !eligible {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            if phase == goal_phase::START {
+                clear_ranged_charge(mob.id());
+            }
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            let to = target.map(f64::from);
+            let distance = (to[0] - view.position[0]).hypot(to[2] - view.position[2]);
+            ai.look_at(mob, [to[0], to[1] + 16., to[2]]);
+            let ready = BOW_DRAW
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .tick(
+                    i32::MIN,
+                    tick_count(),
+                    crate::ranged::bow_interval(distance) - 20,
+                    true,
+                );
+            if ready {
+                crate::ranged::strategic_fire(world, mob, target, state);
+            }
+            false
+        }
+        _ => false,
     }
 }
 
@@ -1763,9 +1933,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        MOUNT => mount(phase, world, mob, &state),
+        STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, mob, &state),
+        PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
     }
@@ -1775,6 +1948,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_formation_rotates_with_commander() {
+        let slot = moving_formation_slot([10., 64., 20.], 90., [2., 3.]);
+        assert!((slot[0] - 7.).abs() < 1e-9);
+        assert!((slot[2] - 22.).abs() < 1e-9);
+        assert!((slot[1] - 64.).abs() < 1e-9);
+    }
 
     #[test]
     fn move_retries_are_relative_to_each_goal_start() {

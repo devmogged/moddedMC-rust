@@ -1566,6 +1566,42 @@ working server after the build completed. Rebased root gate printed
 `check: passed` at `ddb1880db`. World placement and fluid flow are not
 implemented: the two 16-level blocks would bring the state budget to 410/400.
 
+Seed oil follow-up: native registration now uses the exact released still/flow
+textures, 2000 viscosity, 1400 density, 15-tick update, two levels per step,
+slope distance six, resistance 100 and no infinite source conversion. The
+registered state count is 394/400 (16 new levels); bioethanol remains identity
+only until its own 16 levels fit the explicit budget. The changed-package
+gate passed all 102 Additions tests on base `c9267031e`. The new native
+`ws4-createaddition-seed-oil-world.txt` and the existing fluid-identities
+scenario both passed on fresh Additions and retained compatible Create/server
+artifacts. Dispenser placement and recovery, flow levels 0/2/4/6, drainage,
+nonconversion between two sources, restart, both burner bucket exchanges and
+persisted heat were verified. Logs `run/ca-seed-oil-world-v1/scenario.log`
+and `run/ca-seed-oil-identities-v1/scenario.log`.
+The complete biofuel processing fixture also passed with the same artifacts:
+200 mB seed oil, two biomass, 125 mB bioethanol, 100 mB consumed by the
+liquid burner and the remaining 25 mB persisted through restart. Log
+`run/ca-seed-oil-biofuel-v1/scenario.log`.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `044106F61ED0FFFFE7C5195CE56371C7D0442A23B5DA488ED8087A23D5FB178A`,
+server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`.
+Embedded DLL matches fresh build SHA256
+`BC244988B9AE29D45A9ECF1A26219556835FD7CFF626B40DAFD20CFF16FCA87F`.
+Actual client `createaddition-seed-oil-world.txt` v1 passed placement with
+survival input, empty bucket, exact flow levels, source and level-two model
+IDs with both resolved release textures and tint, but timed out at an
+unsupported elevated camera position. The corrected platform fixture v2/v3
+was slot-blocked before startup. Reports
+`cache/ca-render-final/report-seed-oil-world-v1.json` through `-v3.json`.
+Corrected v4 passed all 50 real-client steps including restart, actual bucket
+recovery and drainage, with no render diagnostics. Report
+`cache/ca-render-final/report-seed-oil-world-v4.json`, run
+`b302ec475763bee5be5f3b9f6b893784/run-000001a24233b0a2-e85dace30b10460094884da8673dc6bd`.
+All three screenshots inspected: pale green translucent seed oil spreads,
+persists and disappears after collection, and the filled bucket returns to
+the hotbar. Fluid surfaces are stepped flat cuboids rather than the original
+continuous sloped surface; shared renderer parity is tracked in #1907.
+
 Held-wire preview: the release's crossed 24-section strips and seven festive
 lights now use private textured mesh leases instead of dust particles. The
 server fixture `ws4-createaddition-wire-preview.txt` passes private delivery
@@ -1751,3 +1787,18 @@ connector darkness and floor gaps remain unchanged. Reports
 `cache/ca-render-final/report-recipe-persistence-v1.json`, runs
 `e27930dd8ed2b239ad5567279476a6ba/run-000001a242090be3-d5c6bc4288bb4d679a54c2ba0e22a8a4`
 and `ff7a1bd8f31ace6fe84ed7fadd15fd93/run-000001a2420b1048-c562a435027443728d4ae43b4fa589c3`.
+
+Gold/electrum actual-client scenario `createaddition-wire-variants.txt`
+v3 passed 97/97 steps on the fresh `2d11c39b3` packages and compatible
+retained server recorded above. V1 linked both variants but stopped on
+the empty-spool console wording (`Found 2 matching item(s)`); v2 failed
+the second link after first selection (48 PASS). V3 moves the client
+closer and uses live input for that click, preserving the selection and
+link assertions. Both actual survival links, six model displays of each
+variant, two returned empty spools, restart, four electrum wires refunded,
+electrum display removal and untouched gold displays passed. Five
+screenshots inspected: distinct gold/electrum colors and both links
+persist; dark connectors, floor gaps, oversized outlines and floating
+attachment remain #1472/#1370. Report
+`cache/ca-render-final/report-wire-variants-v3.json`, run
+`8d8b9a07c1073729057efb2e2da7d7be/run-000001a24204f56a-cce2671f9b0a4b20b56ecf784a04bee9`.
