@@ -1,5 +1,5 @@
 //! Six disk slots, persistent settings and exact cartridge ownership.
-//! Network transfer commits will use the atomic multi-entity host capability.
+//! Digital network transfers commit both owners through durable multi-entity CAS.
 use crate::{
     Runtime, decorated, disk,
     fluid_storage::{self, Resource},
@@ -14,9 +14,10 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
-    content::World,
+    content::{EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
+    multi_entity_cas::Participant,
 };
 
 const KEY: &str = "refinedstorage_disk_interface";
@@ -27,11 +28,11 @@ const SLOTS: usize = 6;
 
 /// Released processResult: a failed input does not monopolize the ticker.
 /// Success (including a full output tray) or partial transfer ends the tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InputResult {
+enum InputResult<T = ()> {
     Ready,
     Blocked,
     Pending,
+    Transfer(Stack, T),
 }
 
 pub struct Interface {
@@ -218,33 +219,40 @@ impl Interface {
         true
     }
 
-    /// No ownership crosses block entities here. Until #541, any input
-    /// which could transfer is a barrier to later inputs, whereas an input
-    /// known to fail may be skipped just as in the released doWork.
-    fn complete_ready(
+    /// Plan one successful input operation. A failed input may be skipped;
+    /// a partial transfer or completion ends the current work cycle.
+    fn prepare_work<T>(
         &mut self,
-        mut classify: impl FnMut(&Stack, &disk::Disk, &Self) -> InputResult,
-    ) -> bool {
+        mut classify: impl FnMut(&Stack, &disk::Disk, &Self) -> InputResult<T>,
+    ) -> Option<Option<T>> {
         for input in 0..INPUTS {
             let Some(stack) = &self.disks[input] else {
                 continue;
             };
-            let Some(disk) = disk::load_cartridge(stack) else {
-                return false;
-            };
+            let disk = disk::load_cartridge(stack)?;
             match classify(stack, &disk, self) {
                 InputResult::Blocked => continue,
-                InputResult::Pending => return false,
+                InputResult::Pending => return None,
+                InputResult::Transfer(replacement, edit) => {
+                    self.disks[input] = Some(replacement);
+                    return Some(Some(edit));
+                }
                 InputResult::Ready => {
-                    let Some(output) = (INPUTS..SLOTS).find(|&i| self.disks[i].is_none()) else {
-                        return false;
-                    };
+                    let output = (INPUTS..SLOTS).find(|&i| self.disks[i].is_none())?;
                     self.disks[output] = self.disks[input].take();
-                    return true;
+                    return Some(None);
                 }
             }
         }
-        false
+        None
+    }
+
+    #[cfg(test)]
+    fn complete_ready(
+        &mut self,
+        classify: impl FnMut(&Stack, &disk::Disk, &Self) -> InputResult,
+    ) -> bool {
+        self.prepare_work(classify).is_some()
     }
 }
 
@@ -274,7 +282,7 @@ fn transfer_quota(disk: &disk::Disk, policy: &Port) -> u64 {
 /// Stage both sides of one resource transfer without writing either owner.
 /// A target may accept less than the simulated cartridge quota. Rebuild the
 /// cartridge from the original contents for that exact accepted amount.
-/// The caller must eventually commit both complete preimages together (#541).
+/// The caller commits both complete preimages together (#541).
 fn prepare_pair<T>(
     stack: &Stack,
     disk: &disk::Disk,
@@ -305,7 +313,13 @@ fn prepare_pair<T>(
     ))
 }
 
-type PreparedPair = (Stack, (moddedmc_api::content::EntitySnapshot, Vec<u8>), u64);
+type PreparedPair = (Stack, (EntitySnapshot, Vec<u8>), u64);
+type TargetEdit = (Pos, EntitySnapshot, Vec<u8>);
+
+fn transfer_result(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit> {
+    let (stack, (before, bytes), _) = pair;
+    InputResult::Transfer(stack, (target.site, before, bytes))
+}
 
 fn prepare_item_pair(
     world: World<'_>,
@@ -362,7 +376,7 @@ fn prepare_fluid_pair(
 
 /// Read-only transfer preparation. A rejected capacity/filter check does not
 /// edit either owner. Unknown external sources are deliberately not treated
-/// as empty. A positive plan awaits the multi-owner commit API in #541.
+/// as empty. A positive plan carries the target's exact preimage and edit.
 fn classify(
     world: World<'_>,
     stack: &Stack,
@@ -370,7 +384,7 @@ fn classify(
     state: &Interface,
     targets: &[Target],
     external: bool,
-) -> Option<InputResult> {
+) -> Option<InputResult<TargetEdit>> {
     if cartridge_ready(disk, state) {
         return Some(InputResult::Ready);
     }
@@ -385,12 +399,16 @@ fn classify(
             if target.policy.access == Access::Insert {
                 continue;
             }
-            for entry in target.records(world)? {
+            for entry in target
+                .records(world)?
+                .into_iter()
+                .filter(|_| !disk.tier.fluid())
+            {
                 if !policy.allows(&entry.sample) {
                     continue;
                 }
                 available = true;
-                if prepare_item_pair(
+                if let Some(pair) = prepare_item_pair(
                     world,
                     stack,
                     disk,
@@ -398,16 +416,18 @@ fn classify(
                     &entry.sample,
                     entry.count.min(quota),
                     target,
-                )
-                .is_some()
-                {
-                    return Some(InputResult::Pending);
+                ) {
+                    return Some(transfer_result(target, pair));
                 }
             }
-            for entry in target.fluid_records(world)? {
+            for entry in target
+                .fluid_records(world)?
+                .into_iter()
+                .filter(|_| disk.tier.fluid())
+            {
                 if state.allows_fluid(&entry.resource) {
                     available = true;
-                    if prepare_fluid_pair(
+                    if let Some(pair) = prepare_fluid_pair(
                         world,
                         stack,
                         disk,
@@ -415,10 +435,8 @@ fn classify(
                         &entry.resource,
                         entry.amount.min(quota),
                         target,
-                    )
-                    .is_some()
-                    {
-                        return Some(InputResult::Pending);
+                    ) {
+                        return Some(transfer_result(target, pair));
                     }
                 }
             }
@@ -432,7 +450,7 @@ fn classify(
     for target in targets {
         for entry in &disk.items {
             if policy.allows(&entry.sample)
-                && prepare_item_pair(
+                && let Some(pair) = prepare_item_pair(
                     world,
                     stack,
                     disk,
@@ -441,14 +459,13 @@ fn classify(
                     entry.count.min(quota),
                     target,
                 )
-                .is_some()
             {
-                return Some(InputResult::Pending);
+                return Some(transfer_result(target, pair));
             }
         }
         for entry in &disk.fluids {
             if state.allows_fluid(&entry.resource)
-                && prepare_fluid_pair(
+                && let Some(pair) = prepare_fluid_pair(
                     world,
                     stack,
                     disk,
@@ -457,9 +474,8 @@ fn classify(
                     entry.amount.min(quota),
                     target,
                 )
-                .is_some()
             {
-                return Some(InputResult::Pending);
+                return Some(transfer_result(target, pair));
             }
         }
     }
@@ -467,25 +483,47 @@ fn classify(
 }
 
 pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
-    settings::update::<Interface>(world, site, |state| {
-        if !state.policy.enabled(world.has_neighbor_signal(site)) {
-            return false;
-        }
-        let Some(targets) = storage_policy::targets(api, world, net, !state.extract) else {
-            return false;
-        };
-        state.complete_ready(|stack, disk, state| {
-            classify(
-                world,
-                stack,
-                disk,
-                state,
-                &targets,
-                !net.external.is_empty(),
-            )
-            .unwrap_or(InputResult::Pending)
+    let Some((before, replacement, edit)) =
+        settings::prepare::<Interface, _>(world, site, |state| {
+            if !state.policy.enabled(world.has_neighbor_signal(site)) {
+                return None;
+            }
+            let targets = storage_policy::targets(api, world, net, !state.extract)?;
+            state.prepare_work(|stack, disk, state| {
+                classify(
+                    world,
+                    stack,
+                    disk,
+                    state,
+                    &targets,
+                    !net.external.is_empty(),
+                )
+                .unwrap_or(InputResult::Pending)
+            })
         })
-    });
+    else {
+        return;
+    };
+    if let Some((target, target_before, target_bytes)) = edit {
+        // Neither replacement is published if either participant changed.
+        api.multi_entity_cas.compare(
+            world,
+            &[
+                Participant {
+                    position: site,
+                    expected: &before,
+                    replacement: &replacement,
+                },
+                Participant {
+                    position: target,
+                    expected: &target_before,
+                    replacement: &target_bytes,
+                },
+            ],
+        );
+    } else {
+        world.compare_entity(site, &before, &replacement);
+    }
 }
 
 pub fn use_block(
@@ -807,6 +845,35 @@ mod tests {
         assert_eq!(state.disks[0].as_ref().unwrap().raw, filled.raw);
         assert!(state.disks[1].is_none());
         assert_eq!(state.disks[3].as_ref().unwrap().raw, blank.raw);
+    }
+
+    #[test]
+    fn transfer_stages_only_one_input_and_leaves_output_for_completion() {
+        let mut state = Interface::default();
+        let item = Stack::of("minecraft:diamond").unwrap();
+        let mut disk = disk::Disk::empty(disk::Tier::OneK);
+        disk.insert(&item, 7);
+        let original = Stack::parse(&disk::cartridge_item(&disk).unwrap()).unwrap();
+        state.disks[0] = Some(original.clone());
+        state.disks[1] = Stack::of(disk::Tier::OneK.item());
+        disk.withdraw(&item, 1);
+        let replacement = disk::replace_cartridge_contents(&original, &disk).unwrap();
+        let mut calls = 0;
+        let result = state.prepare_work(|_, _, _| {
+            calls += 1;
+            InputResult::Transfer(replacement.clone(), 42)
+        });
+        assert_eq!(result, Some(Some(42)));
+        assert_eq!(calls, 1);
+        assert_eq!(
+            disk::load_cartridge(state.disks[0].as_ref().unwrap())
+                .unwrap()
+                .used(),
+            6
+        );
+        assert!(state.disks[1].is_some());
+        assert!(state.disks[3].is_none());
+        assert_eq!(disk::load_cartridge(&original).unwrap().used(), 7);
     }
 
     #[test]
