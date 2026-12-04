@@ -1950,19 +1950,25 @@ fn compacting_definition(
     None
 }
 
+fn compacting_resource_matches(native: &impl filters::Native, a: &[u8], b: &[u8]) -> bool {
+    item_id(a).is_some_and(|id| item_id(b) == Some(id))
+        && (same_item(a, b) || native.components(a, b, true, true) == Some(true))
+}
+
 fn compact_plan(
     items: &[Stack],
     slot: usize,
     count: u32,
     recipe: crafting::RecipeMatch,
     remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+    matches: impl Fn(&[u8], &[u8]) -> bool,
 ) -> Option<Plan> {
     let input = items.get(slot)?.as_deref()?;
     let one = with_amount(input, 1)?;
     let mut left = count;
     let mut debits = Vec::new();
     for (slot, stack) in items.iter().enumerate() {
-        if let Some(raw) = stack.as_deref().filter(|raw| same_item(raw, input)) {
+        if let Some(raw) = stack.as_deref().filter(|raw| matches(raw, input)) {
             let take = left.min(amount(raw)?);
             debits.push((slot, take));
             left -= take;
@@ -2046,7 +2052,10 @@ fn compact_for_slot(
         }
         let (count, recipe) =
             compacting_definition(input, *advanced, filter.compact_non_reversible, &matches)?;
-        compact_plan(&bag.items, slot, count, recipe, &remainder)?.apply(&bag.items, &max)
+        compact_plan(&bag.items, slot, count, recipe, &remainder, |a, b| {
+            compacting_resource_matches(native, a, b)
+        })?
+        .apply(&bag.items, &max)
     })
 }
 
@@ -2178,8 +2187,15 @@ pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
             compacting_definition(raw, *advanced, filter.compact_non_reversible, &lookup)
                 .is_some_and(|(count, recipe)| {
                     extracted_compacting_output(before, &bag.items, &recipe.result)
-                        && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
-                            .is_some_and(|plan| plan.apply(before, max).is_none())
+                        && compact_plan(
+                            before,
+                            slot,
+                            count,
+                            recipe,
+                            |raw| craft.remainder(raw),
+                            |a, b| compacting_resource_matches(&native, a, b),
+                        )
+                        .is_some_and(|plan| plan.apply(before, max).is_none())
                 })
         });
         if retry {
@@ -2231,15 +2247,15 @@ pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
             .is_some_and(|raw| {
                 before[slot]
                     .as_deref()
-                    .is_some_and(|old| same_item(raw, old))
+                    .is_some_and(|old| compacting_resource_matches(&stacks, raw, old))
             })
         {
             queue_compact(bag, slot, gui);
         } else if let Some(raw) = before[slot].as_deref()
-            && let Some(other) = bag
-                .items
-                .iter()
-                .position(|item| item.as_deref().is_some_and(|item| same_item(item, raw)))
+            && let Some(other) = bag.items.iter().position(|item| {
+                item.as_deref()
+                    .is_some_and(|item| compacting_resource_matches(&stacks, item, raw))
+            })
         {
             queue_compact(bag, other, gui);
         }
@@ -3642,7 +3658,7 @@ mod tests {
             allow_non_reversible,
             &|side, grid| matches(side, grid).into_iter().collect(),
         )?;
-        compact_plan(items, slot, count, recipe, remainder)
+        compact_plan(items, slot, count, recipe, remainder, same_item)
     }
     #[test]
     fn anvil_inputs_and_name_are_persistent_on_the_upgrade() {
@@ -4003,7 +4019,7 @@ mod tests {
         };
         let (count, result) = compacting_definition(&input, true, false, &lookup).unwrap();
         assert_eq!(count, 9);
-        assert!(compact_plan(&items, 0, count, result, |_| None).is_none());
+        assert!(compact_plan(&items, 0, count, result, |_| None, same_item).is_none());
         assert_eq!(
             compacting_definition(&input, false, false, &lookup)
                 .unwrap()
@@ -4100,6 +4116,63 @@ mod tests {
     }
 
     #[test]
+    fn compaction_combines_effective_resource_variants_without_debiting_other_items() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+                let components = |raw: &[u8]| {
+                    stack_fields(raw)
+                        .and_then(|mut fields| fields.remove("components"))
+                        .unwrap_or_else(|| Value::Compound(Default::default()))
+                };
+                Some(components(a) == components(b))
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let input = stack("minecraft:gold_ingot", 5);
+        let mut fields = stack_fields(&stack("minecraft:gold_ingot", 7)).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&input, &equivalent));
+        let named = icon("minecraft:gold_ingot", "Different components").unwrap();
+        let other = stack("minecraft:iron_ingot", 9);
+        let items = vec![
+            Some(named.clone()),
+            Some(other.clone()),
+            Some(input),
+            Some(equivalent),
+            None,
+        ];
+        let result = compact_plan(
+            &items,
+            2,
+            9,
+            recipe("minecraft:gold_block", 1),
+            |_| None,
+            |a, b| compacting_resource_matches(&Native, a, b),
+        )
+        .unwrap()
+        .apply(&items, |_| Some(64))
+        .unwrap();
+        assert!(same_stack(&result[0], &Some(named)));
+        assert!(same_stack(&result[1], &Some(other)));
+        assert_eq!(
+            item_id(result[2].as_deref().unwrap()).as_deref(),
+            Some("minecraft:gold_block")
+        );
+        assert_eq!(amount(result[3].as_deref().unwrap()), Some(3));
+        assert_eq!(
+            stack_fields(result[3].as_deref().unwrap())
+                .unwrap()
+                .get("components"),
+            Some(&Value::Compound(Default::default()))
+        );
+        assert!(result[4].is_none());
+    }
+
+    #[test]
     fn insertion_queues_only_growing_slots_not_unrelated_storage() {
         let mut bag = Bag::new(0);
         bag.upgrades[0] = Some(stack("sophisticatedbackpacks:compacting_upgrade", 1));
@@ -4130,8 +4203,17 @@ mod tests {
             &stack("minecraft:iron_block", 1)
         ));
         assert!(extracted_compacting_output(&before, &after, &output));
-        let plan =
-            || compact_plan(&before, 0, 9, recipe("minecraft:gold_block", 1), |_| None).unwrap();
+        let plan = || {
+            compact_plan(
+                &before,
+                0,
+                9,
+                recipe("minecraft:gold_block", 1),
+                |_| None,
+                same_item,
+            )
+            .unwrap()
+        };
         assert!(plan().apply(&before, |_| Some(64)).is_none());
         let result = plan().apply(&after, |_| Some(64)).unwrap();
         assert_eq!(amount(result[0].as_deref().unwrap()), Some(55));
