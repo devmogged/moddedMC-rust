@@ -1,6 +1,8 @@
 //! Native stationary connector/relay gameplay. The graph remains a cache of
 //! authoritative block-entity endpoints; unloaded chunks are never forced in.
-use crate::wire_graph::{BlockPos, ConnectError, NodeKind, Port, Vertex, WireGraph, WireType};
+use crate::wire_graph::{
+    BlockPos, ConnectError, NodeKind, NodeRotation, Port, Vertex, WireGraph, WireType,
+};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -17,7 +19,10 @@ use moddedmc_api::{
     items::{self, Item},
     player_transactions::{self, SlotEdit, Transactions},
     saved_data::{self, Key, SavedData},
-    services::create_wrench::{self, Wrench},
+    services::{
+        create_contraption,
+        create_wrench::{self, Wrench},
+    },
     stacks::{self, ItemStacks},
 };
 use std::{
@@ -126,6 +131,24 @@ impl Spec {
         CONTENT
             .get()?
             .state(&format!("{}[{}]", self.id(), self.props()))
+    }
+    fn transformed(mut self, axis: u8, turns: u8, rotation: NodeRotation) -> Self {
+        // RedstoneRelayBlock.transform only rotates HORIZONTAL_FACING about Y.
+        // The released connector NodeRotation.rotate also flips the facing on
+        // a half turn about X/Z, even when it is parallel to that axis.
+        if self.block == 3 && axis != 1 {
+            return self;
+        }
+        if self.block != 3 && axis != 1 && turns == 2 {
+            self.face ^= 1;
+            return self;
+        }
+        let [x, y, z] = DIR[self.face as usize];
+        let BlockPos(x, y, z) = rotation.apply(BlockPos(x, y, z));
+        if let Some(face) = DIR.iter().position(|&v| v == [x, y, z]) {
+            self.face = face as u8;
+        }
+        self
     }
     fn limit(self, receive: bool) -> i32 {
         self.limit_with(receive, crate::config::get())
@@ -350,6 +373,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = ENTITIES.set(entities);
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     let _ = WRENCH.set(create_wrench::require()?);
+    create_contraption::require()?;
     let _ = DATA.set(saved_data::require()?);
     crate::wire_visuals::require()?;
     Ok(())
@@ -376,7 +400,7 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         )?;
     }
     // Rotation is transient contraption data, not a 10x Cartesian state
-    // multiplier. The full transform handoff is still pending host integration.
+    // multiplier. Apply the released transform at the settlement boundary.
     for block in 0..4 {
         let specs = specs(block);
         let props: Vec<_> = specs.iter().map(|s| s.props()).collect();
@@ -438,8 +462,12 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
     interaction.on_use_on_block(reg, use_spool)?;
     interaction.on_player_will_destroy(reg, player_destroy)?;
     let wrench = WRENCH.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for id in IDS {
         if !wrench.declare(id, wrench_pickup) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        if !hooks.declare(id, transform_wire_node, settle_wire_node) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -540,6 +568,48 @@ fn commit(world: World<'_>, p: BlockPos, ep: &Endpoint, vertex: &Vertex) -> bool
     let mut data = ep.data.clone();
     vertex.save_entity(p, &mut data);
     fastnbt::to_bytes(&data).is_ok_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
+}
+
+fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound) -> Option<()> {
+    // The legacy format uses absolute world coordinates, which must have
+    // been migrated while the source position was still known.
+    if data.contains_key("node0") {
+        return None;
+    }
+    let origin = BlockPos(0, 0, 0);
+    let mut vertex = Vertex::from_entity(spec.kind(), spec.powered, origin, data)?;
+    vertex.rotate_relative(origin, origin, rotation);
+    vertex.save_entity(origin, data);
+    Some(())
+}
+
+fn transform_wire_node(
+    offer: create_contraption::Offer<'_>,
+) -> Option<create_contraption::Replacement> {
+    let spec = *states().get(&offer.state)?;
+    let rotation = NodeRotation::from_create_turns(offer.axis, offer.turns)?;
+    let mut data = fastnbt::from_bytes::<Compound>(offer.nbt).ok()?;
+    transformed_node_data(spec, rotation, &mut data)?;
+    let state = spec
+        .transformed(offer.axis, offer.turns, rotation)
+        .state()?;
+    Some(create_contraption::Replacement {
+        state,
+        nbt: fastnbt::to_bytes(&data).ok()?,
+    })
+}
+
+fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
+    // Create only notifies after restoring every body entity. Observe the
+    // full saved endpoints before the next tick prunes nonreciprocal links.
+    let p = bp(position);
+    if let Some(ep) = endpoint(world, p) {
+        with_runtime(world, |r| {
+            if r.healthy {
+                r.observe(p, &ep);
+            }
+        });
+    }
 }
 fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> bool {
     let Some(now) = endpoint(world, p) else {
@@ -1424,6 +1494,12 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 r.graph.clear_relay_tick(p);
             }
             if let Some(ep) = endpoint(world, p) {
+                // The Java release migrates absolute legacy node NBT during
+                // load. Persist the relative form before it can be captured
+                // by a Create contraption, whose snapshot omits source XYZ.
+                if ep.data.contains_key("node0") {
+                    commit(world, p, &ep, &ep.vertex);
+                }
                 r.observe(p, &ep);
                 if event.reason == content::STATE_CHANGED
                     && ep.spec.block == 3
@@ -1762,6 +1838,38 @@ mod tests {
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(0));
         s.vertical = true;
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(4));
+    }
+    #[test]
+    fn settlement_rotates_relative_nodes_and_preserves_modes_and_payload() {
+        let spec = specs(0)
+            .into_iter()
+            .find(|s| s.face == 4 && s.mode == 2 && s.girder)
+            .unwrap();
+        let rotation = NodeRotation::from_create_turns(1, 1).unwrap();
+        let next = spec.transformed(1, 1, rotation);
+        assert_eq!(next, Spec { face: 3, ..spec });
+        let mut data = fastnbt::nbt!({
+            "nodes": [{"id": 0i32, "other": 2i32, "type": 0i32, "x": -1i32, "y": 0i32, "z": -1i32}],
+            "unrelated": 42i32
+        });
+        let Value::Compound(ref mut data) = data else {
+            panic!("compound")
+        };
+        transformed_node_data(spec, rotation, data).unwrap();
+        let origin = BlockPos(100, 80, -120);
+        let node = Vertex::from_entity(next.kind(), next.powered, origin, data).unwrap();
+        assert_eq!(node.slots[&0].other, BlockPos(99, 80, -119));
+        assert_eq!(node.slots[&0].slot, 2);
+        assert_eq!(node.slots[&0].wire, WireType::Copper);
+        assert_eq!(data["unrelated"], Value::Int(42));
+        let relay = specs(3)
+            .into_iter()
+            .find(|s| s.face == 2 && s.vertical && s.powered)
+            .unwrap();
+        assert_eq!(relay.transformed(0, 1, NodeRotation::X270), relay);
+        assert_eq!(relay.transformed(1, 1, rotation), Spec { face: 4, ..relay });
+        data.insert("node0".into(), Value::Int(1));
+        assert!(transformed_node_data(spec, rotation, data).is_none());
     }
     #[test]
     fn passive_capability_only_exposes_support_face_and_mode() {

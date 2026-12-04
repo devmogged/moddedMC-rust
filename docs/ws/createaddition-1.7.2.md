@@ -1496,3 +1496,31 @@ before and after restart and zero render diagnostics. Report
 Both inspected screenshots show textured chocolate and honey cakes with
 all seven distinct slice widths; floor holes remain under the overflow
 carriers (#1472, #1370). Eating and spout presentation are separate checks.
+
+Contraption wire settlement (#606): Create's `create:contraption_hooks` v1
+now drives the four native wire-node block types. Convert right-handed Create
+quarter turns into the release's `NodeRotation` convention, rotate relative
+`nodes` offsets, preserve the connector mode/variant and relay state, and
+observe the restored block entities only after the body is settled. Legacy
+absolute coordinates are migrated on loaded observation; a still-unmigrated
+capture is rejected because the hook omits the source coordinates. No new
+states (378/400). Fresh `ws4-createaddition-wire-contraption.txt` passed on
+the shared `18db4d6bd2b4` server: a linked small/large connector pair moved
+through a Y quarter turn, both reciprocal offsets/facings matched, the
+external stationary link was pruned and the result survived restart. Log
+`run/ca-wire-contraption-v1/scenario.log`, source base `726ccf042`, Create
+SHA256 `94A39762EACC0AB70A2C84265F9F3FEB5A5E97AC44EA4BE121198898F5F16B8D`,
+Additions `D799645CCA6EA7D968FA5E57DE5B193BA1D30A882BEE1E811635670EB7A3A6C7`,
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+Moving wire rendering, multi-axis in-game fixtures, and crash durability
+remain separate acceptance work.
+
+Isolated `createaddition-wire-contraption.txt` passes 56/56 steps on the
+same freshly built packages, including real spool use, body capture,
+settlement, reciprocal links after restart and no render diagnostics.
+Report `cache/ca-render-final/report-wire-contraption-v1.json`, run
+`d39b845e8d45c4be1382518b7c25c507/run-000001a23f09c557-70a5ecc8ae60424681d9abe9f1b6bbab`.
+The four inspected screenshots show the stationary wire before capture,
+only the slime body visible while mounted, and the wire restored after
+settlement/restart with dark or partially occluded connectors. Moving
+wire and connector geometry and exact stationary attachment remain open.
