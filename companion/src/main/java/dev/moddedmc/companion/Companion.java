@@ -47,7 +47,7 @@ public final class Companion implements ClientModInitializer {
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
-        private volatile Map<BlockState, ChunkSectionLayer> glassRendering = Map.of();
+        private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
@@ -147,12 +147,12 @@ public final class Companion implements ClientModInitializer {
 
     public static ChunkSectionLayer glassLayer(BlockState state) {
         var current = session;
-        return current == null ? null : current.glassRendering.get(state);
+        return current == null ? null : current.glassRendering.layer(state);
     }
 
     public static Boolean glassSkipRendering(BlockState state, BlockState neighbor) {
         var current = session;
-        return current == null ? null : GlassRendering.skipRendering(current.glassRendering, state, neighbor);
+        return current == null ? null : current.glassRendering.skipRendering(state, neighbor);
     }
 
     public static List<BlockTintSource> modelTints(BlockState state) {
