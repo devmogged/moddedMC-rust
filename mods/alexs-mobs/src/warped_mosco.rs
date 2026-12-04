@@ -898,6 +898,10 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
     let (enabled, triggers) = super::config::warped_mosco_transformation();
     let hit = |e: Entity<'_>| {
         if e.flags() & entities::ENTITY_ALIVE == 0
+            || effects::require().is_ok_and(|fx| {
+                fx.effect_instance(e, super::pack6_food::REPELLENT)
+                    .is_some()
+            })
             || e.view()
                 .is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
             || matches!(m.game_mode(e), Some(1 | 3))
@@ -969,6 +973,9 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
                 } else {
                     ai.walk_to(mob, v.position, 1.2);
                 }
+            } else {
+                ai.set_target(world, mob, None);
+                ai.stop(mob);
             }
         });
     }
