@@ -458,7 +458,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   presence assertions); the generated resource pack contains the hat model,
   parent and textures. The head follows the stationary burner facing; released
   head bob, heat-render override, dynamic tracking and lighting are not yet
-  matched. Actual client appearance remains unverified.
+  matched. Actual client appearance remains unverified. The dedicated
+  `tests/client/create-logistics-keeper-hat.txt` covers display counts,
+  south/east facing captures, restart and cleanup; graphical execution and
+  screenshot inspection remain pending.
   The Redstone Requester exposes its saved success flag to native comparators
   (#349), invalidating neighbors when the flag changes. The stock scenario checks
   zero on strict shortage, 15 on success, persistence and normal comparator
