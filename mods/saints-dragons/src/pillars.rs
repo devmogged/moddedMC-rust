@@ -85,6 +85,8 @@ pub(crate) struct Pillar {
     damage: f32,
     knockback: f64,
     hits: HashSet<[u8; 16]>,
+    #[serde(default)]
+    replay_impact: bool,
 }
 
 // Display IDs are process-local; recreate them on carrier load.
@@ -123,6 +125,7 @@ fn spawn(
             damage,
             knockback,
             hits: HashSet::new(),
+            replay_impact: false,
         }),
     );
 }
@@ -368,11 +371,19 @@ impl Pillar {
 }
 
 impl Pillar {
-    fn reset_loaded_hits(&mut self) {
+    fn reset_loaded_state(&mut self) {
         // Java saves the pillar's age and owner, but not its transient hit set.
         if matches!(self.kind, Kind::Amethyst) {
             self.hits.clear();
         }
+        // IgnivorusMagmaPillarEntity.java:142-159,278-330: impact effects
+        // are transient and replay on the first server tick after an active load.
+        self.replay_impact = matches!(self.kind, Kind::Magma(_)) && self.age < self.kind.timing().1;
+    }
+
+    fn take_magma_impact(&mut self) -> bool {
+        matches!(self.kind, Kind::Magma(_))
+            && (std::mem::take(&mut self.replay_impact) || self.age == 1)
     }
 
     /// The loaded carrier ticks independently of its owner.
@@ -393,7 +404,7 @@ impl Pillar {
             return false;
         }
         if event.phase == Phase::Loaded {
-            self.reset_loaded_hits();
+            self.reset_loaded_state();
         }
         let (warmup, lifetime, subside) = self.kind.timing();
         let age = self.age;
@@ -432,16 +443,15 @@ impl Pillar {
             let (model, clip, _) = self.kind.rig(true);
             vfx::pillar_clip(world, id, model, clip);
         }
-        // The magma impact sprites are emitted on the first active tick.
-        if age == 1
-            && let Kind::Magma(stage) = self.kind
-        {
+        // The magma impact sprites are emitted on the first active tick after spawn/load.
+        let magma_impact = self.take_magma_impact();
+        if magma_impact && let Kind::Magma(stage) = self.kind {
             vfx::magma_pillar_impact(world, self.position, 1.0 + stage as f32 * 0.2);
         }
         // Supplement the model with the release's sparse amethyst particles.
         if let Some(effects) = EFFECTS.get() {
             let [x, y, z] = self.position;
-            if age == 1 && matches!(self.kind, Kind::Magma(_)) {
+            if magma_impact {
                 effects.particles(
                     world,
                     "minecraft:lava",
@@ -516,15 +526,49 @@ mod tests {
             damage: 10.0,
             knockback: 0.9,
             hits: HashSet::from([[2; 16]]),
+            replay_impact: false,
         };
-        pillar.reset_loaded_hits();
+        pillar.reset_loaded_state();
         assert!(pillar.hits.is_empty());
         assert_eq!(pillar.age, 12);
         assert_eq!(pillar.owner, [1; 16]);
         pillar.kind = Kind::Magma(0);
         pillar.hits.insert([2; 16]);
-        pillar.reset_loaded_hits();
+        pillar.reset_loaded_state();
         assert!(pillar.hits.contains(&[2; 16]));
+    }
+
+    #[test]
+    fn magma_impact_replays_once_after_active_load_but_not_during_subside() {
+        let mut pillar = Pillar {
+            kind: Kind::Magma(0),
+            position: [0.0; 3],
+            owner: [1; 16],
+            player_owned: false,
+            age: 0,
+            yaw: 0.0,
+            damage: 18.0,
+            knockback: 0.9,
+            hits: HashSet::new(),
+            replay_impact: false,
+        };
+        pillar.age = 1;
+        assert!(pillar.take_magma_impact());
+        pillar.age = 2;
+        assert!(!pillar.take_magma_impact());
+        pillar.age = 12;
+        pillar.reset_loaded_state();
+        // Carrier data is serialized between load and tick callbacks.
+        let mut pillar: Pillar =
+            serde_json::from_slice(&serde_json::to_vec(&pillar).unwrap()).unwrap();
+        pillar.age += 1;
+        assert!(pillar.take_magma_impact());
+        pillar.age += 1;
+        assert!(!pillar.take_magma_impact());
+        pillar.age = 34;
+        pillar.reset_loaded_state();
+        pillar.age += 1;
+        assert!(!pillar.take_magma_impact());
     }
 
     #[test]
