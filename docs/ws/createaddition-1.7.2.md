@@ -1733,8 +1733,21 @@ powered, restarted). They show both wires and the redstone block but dark
 relay bodies, floating endpoints and missing floor faces remain open.
 Report `cache/ca-render-final/report-relay-client-v7.json`, run
 `635aba68be5925d1b820ab7a741a5565/run-000001a241f6f7e2-e05aaf98d52d4a489e87c255f3eefb60`.
-This establishes horizontal functional client acceptance; wall-mounted and
-exact visual parity remain open.
+This establishes horizontal functional client acceptance; exact visual parity
+remains open.
+
+Wall-mounted follow-up: `createaddition-wall-relay.txt` v3 passed all 122
+actual-client steps. Both survival spool tip selections, wrong-side power
+rejection, power above delivering exactly 5000 FE with empty producer,
+persisted links and energy, power removal and subsequent power below all pass.
+Model IDs 6/7 resolve the original off/on sprites. All three screenshots
+inspected: both links persist, but dark bodies, floating attachment, oversized
+outline and missing floor faces remain (#1472/#1370). V1/v2 were slot-blocked.
+Report `cache/ca-render-final/report-wall-relay-v3.json`, run
+`e93263f9c31ea881b2cdf5862945234e/run-000001a24237f252-cd7c2bf2aff144c0822a4bb8a4e665bc`.
+Retained Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `26682009F8E16E77B1B0E9429533AEE54FB2EA7FC5229D1133FD550B969A8884`,
+server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`.
 
 Player persistence follow-up: W5's verified #1517 harness built from
 `ed116605e` (SHA256 `3EEB61743B1C09103AA3F4FCD4D1692D60C147045E439ED5164313D1CE5C51FD`)
