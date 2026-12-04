@@ -106,7 +106,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   speed penalty and optional visual rig's cargo stage include every page.
   Remaining release settings are accepted and validated. The reference
   does not read windMaxSpeedInfluence or use the legacy paddling modifier
-  for propulsion; actual oar factors are hull-specific. Collision, non-player
+  for propulsion; actual oar factors are hull-specific. Cruising collision
+  pushes living targets and applies the configured forward-only damage,
+  excluding crew and respecting team and player damage rules. Non-player
   helm policy and vanilla boat slowdown still need runtime integration.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked

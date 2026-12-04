@@ -7,7 +7,7 @@ use crate::{
     supplies,
 };
 use moddedmc_api::{
-    abi::{MultipartRegion, SOUND_BLOCKS, SOUND_NEUTRAL},
+    abi::{ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange, MultipartRegion, SET_MOTION, SOUND_BLOCKS, SOUND_NEUTRAL},
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
     interaction::{UseMob, UseResult},
@@ -630,6 +630,68 @@ fn is_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, owner: Entity<
     false
 }
 
+fn collision_motion(speed: f64, yaw: f32, offset: [f64; 2]) -> [f64; 3] {
+    let [x, z] = offset;
+    let distance_squared = (x*x + z*z).max(0.1);
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let push = (1. + speed * 1.1) / distance_squared;
+    [-sin * speed + x * push, 0., cos * speed + z * push]
+}
+
+fn collision_damage(speed: f64, modifier: f64) -> f32 {
+    if speed > f64::from(0.1_f32) {
+        (speed * modifier) as f32
+    } else {
+        0.
+    }
+}
+
+/// Ship.java:2381-2434. The knockback setting gates both the push and
+/// collision damage; only forward motion above the damage threshold hurts.
+pub(crate) fn cruising_collision(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &Ship,
+    driver: Option<i32>,
+) {
+    let config = config::get();
+    if !config.ship_general_collision_knock_back || ship.speed.abs() <= f64::from(0.085_f32) {
+        return;
+    }
+    let (Some(body), Some(view)) = (actor.body(), actor.view()) else { return };
+    let min = [body.min[0] - 2.25, body.min[1] - 3.25, body.min[2] - 2.25];
+    let max = [body.max[0] + 2.25, body.max[1] - 0.75, body.max[2] + 2.25];
+    for target in api.entities.entities_matching(world, min, max, actor.id(), ENTITY_PUSH_IGNORED) {
+        api.entities.with_entity(world, target, |entity| {
+            let Some(target_view) = entity.view() else { return };
+            if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
+                return;
+            }
+            let motion = collision_motion(ship.speed, view.yaw, [
+                target_view.position[0] - view.position[0],
+                target_view.position[2] - view.position[2],
+            ]);
+            entity.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
+            let amount = collision_damage(ship.speed, config.ship_general_collision_damage);
+            if let Some(driver) = driver
+                && amount > 0.
+                && crate::living_hit_allowed(
+                    api.effects.teams_allow_damage(world, driver, target),
+                    entity.as_player().is_some(),
+                    || api.effects.can_harm_player(world, driver, target),
+                )
+            {
+                entity.hurt_by(driver, "minecraft:mob_attack", amount);
+            }
+        });
+    }
+}
+
 fn play_hit(
     api: &Interfaces,
     world: World<'_>,
@@ -1088,6 +1150,17 @@ mod tests {
             assert!(dockyard_particle_spread(&ship, 21, true).is_none());
             assert!(dockyard_particle_spread(&ship, 20, false).is_none());
         }
+    }
+
+    #[test]
+    fn cruising_collision_damage_is_forward_only_and_configurable() {
+        assert_eq!(collision_damage(-0.3, 7.5), 0.);
+        assert_eq!(collision_damage(0.08, 7.5), 0.);
+        assert_eq!(collision_damage(0.3, 0.), 0.);
+        assert!((collision_damage(0.3, 7.5) - 2.25).abs() < 1e-6);
+        let motion = collision_motion(0.2, 0., [2., 0.]);
+        assert!((motion[0] - 0.61).abs() < 1e-9);
+        assert!((motion[2] - 0.2).abs() < 1e-9);
     }
 
     #[test]

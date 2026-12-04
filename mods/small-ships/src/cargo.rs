@@ -44,7 +44,7 @@ pub(crate) fn capacity_layout(total: usize) -> Option<(usize, usize)> {
     let page = (1..=6)
         .rev()
         .map(|rows| rows * 9)
-        .find(|n| total % n == 0)?;
+        .find(|n| total.is_multiple_of(*n))?;
     // Leave room for layout metadata and cannon data in a 32-edit actor CAS.
     (total / page <= 30).then_some((total / page, page))
 }
@@ -623,10 +623,9 @@ fn changed(mut event: ManagedChange<'_>) {
             .unwrap()
             .get_mut(&id)
             .filter(|live| live.uuid == uuid)
+            && let Some(value) = live.cargo_fills.get_mut(page)
         {
-            if let Some(value) = live.cargo_fills.get_mut(page) {
-                *value = fill;
-            }
+            *value = fill;
         }
     });
 }

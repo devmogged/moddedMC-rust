@@ -942,6 +942,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 damage::publish_regions(api, actor.entity, &ship);
             }
             if ship.wreck.afloat() {
+                damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
                 if let Some(view) = actor.entity.view() {
                     let [x, y, z] = view.position;
                     if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {
