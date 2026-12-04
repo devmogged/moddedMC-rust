@@ -818,6 +818,16 @@ previous indirect-source heuristic; datapack tag overrides require host tag
 access. Regression coverage checks the vanilla projectile keys, indirect
 explosions and fallback; CI and live verification remain pending.
 
+### Signed propulsion ceiling
+
+`Ship.java:843-848,863-888` applies the configured speed ceiling to
+the sail and oar setpoint even with furled sails, then applies the
+manual ahead floor or astern override. The port now follows that order
+when configured penalties exceed 100%, preserving the release's signed
+setpoint instead of silently replacing it with zero on idle input.
+Regression coverage checks idle, ahead and astern under a 200% cargo
+penalty; CI and live verification remain pending.
+
 ### Cannon friendly fire during dockyard work
 
 `Ship.java:734-740,760-770` excludes a ship under dockyard work from
