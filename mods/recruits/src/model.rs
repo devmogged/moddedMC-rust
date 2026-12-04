@@ -635,9 +635,9 @@ impl Recruit {
         let (_, _, _, speed_bonus) = self.level_bonuses();
         let speed = ((self.class.profile().speed + speed_bonus) * 2.0) as u16;
         let increase = u16::from(shield) * 10 + speed + 4 + armor as u16 * 2 + self.level * 2;
-        // shortcut: keep the existing persisted cost bound until the record
-        // supports the source's unbounded repeated cost increases.
-        self.cost = self.cost.saturating_add(increase).min(1453);
+        // The configured starting-price limit does not cap earned prices.
+        // shortcut: saturate only at the existing u16 record's capacity.
+        self.cost = self.cost.saturating_add(increase);
     }
 
     fn adjust_hunger(&mut self, sixtieths: i16) {
@@ -882,7 +882,6 @@ impl Recruit {
             || xp > crate::config::MAX_XP_THRESHOLD
             || hunger > 100
             || morale > 100
-            || cost > 1453
         {
             return None;
         }
@@ -1222,10 +1221,19 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!(unit.cost, 72);
+    }
+
+    #[test]
+    fn earned_hire_cost_can_exceed_the_configured_starting_price_limit() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.cost = 1450;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
-        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, 1453);
+        assert!(unit.gain_xp_with_cap(250, 250, 20));
+        assert_eq!(unit.cost, 1458);
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.cost, 1458);
+        unit.cost = u16::MAX - 1;
+        unit.recalculate_cost();
+        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, u16::MAX);
     }
 
     #[test]
