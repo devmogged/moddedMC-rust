@@ -29,7 +29,7 @@ macro_rules! settings {
         }
 
         impl Config {
-            fn to_file(&self) -> String {
+            fn to_file(self) -> String {
                 use std::fmt::Write as _;
                 let mut text = format!("version = {CONFIG_VERSION}\n");
                 $(let _ = writeln!(text, "{} = {}", $key, self.$field);)*
