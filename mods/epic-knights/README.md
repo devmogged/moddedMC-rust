@@ -131,7 +131,10 @@ coordinator owns packaging and live scenario execution.
   Native equipment synchronization applies the changed damage/speed and
   exposes them in stock attribute tooltips. The active penalty also adds two
   red warning lines, clearing them on restoration.
-  Nonplayer inventory ticks and live multiplayer verification remain pending.
+  Both held weapon stacks on nonplayer living entities use the same penalty
+  transition during the once-per-second equipment scan, preserving other
+  components and native drop chances. Per-tick nonplayer timing and live
+  multiplayer verification remain pending.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations
@@ -201,7 +204,8 @@ coordinator owns packaging and live scenario execution.
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
   other saved components. Plain banners can be replaced; patterned equipment
-  must be stripped first. The default release configuration is used, and
+  must be stripped first. General configuration can restrict surcoats to
+  the mod's own armor, and
   surcoat/caparison names use English suffixes on stock clients.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
@@ -232,8 +236,8 @@ coordinator owns packaging and live scenario execution.
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Custom armor,
-  shield and decoration rendering, pavise block heraldry, configuration
-  overrides, and live verification remain pending; no custom blocks are added.
+  shield and decoration rendering, pavise block heraldry, and live
+  verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
@@ -244,6 +248,40 @@ coordinator owns packaging and live scenario execution.
   release emerald prices, use limits, experience and reputation discount.
   Native offer sampling and existing saved offers are preserved; live merchant
   verification remains pending.
+- New zombies and skeletons in the Overworld, piglin brutes, zombified
+  piglins and wither skeletons receive the release's default equipment pools
+  on Hard difficulty. Each slot rolls separately, with half chance for
+  shields; duplicate entries retain their weighting and missed rolls preserve
+  native gear. The reason-aware vanilla spawn callback skips saved mobs
+  and dimension transfers, and supplies the world RNG for every draw.
+  The generated `mobs_equipment.txt` accepts custom pools. Each line is
+  `mob[,mob] dimension[,dimension] chance | head | chest | legs | feet | main | off`.
+  Use full vanilla mob IDs, `*` for all dimensions or the default chance,
+  and space-separated item IDs in each slot. Unqualified items refer to
+  Epic Knights. Duplicate entries increase weight; empty slots are allowed.
+  One matching pool is selected uniformly per spawn. Restart to apply edits.
+  Live verification remains pending.
+- The native mod data directory's `general.txt` is created with the release
+  defaults on first startup. It accepts the original general option names as
+  key=value lines: monster equipment enablement, hard-only restriction, default
+  chance, replacement of native equipment, surcoat eligibility, and switches
+  disabling attack reach, lance collision, armor piercing, laceration,
+  two-handed penalties, and weapon blocking. Changes require a restart.
+- The same directory contains `profiles.txt`, with optional
+  `catalog_id.field=value` overrides. Melee and shield IDs are shared
+  across materials (for example `pike` or `pavese`); armor IDs name
+  individual pieces (for example `knight_chestplate`).
+  Melee fields: `baseAttackDamage`, `baseAttackSpeed`, `bonusAttackReach`,
+  `sizeFactor`, `weight`, `armorPiercing`, `twoHanded`, `maxBlockDamage`,
+  `canBlock`, `isFlamebladed`, `isHalberd`.
+  Shield fields: `baseDurability`, `materialFactor`, `weight`,
+  `maxBlockDamage`, `repairable`.
+  Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
+  and slot-specific durability/defense (e.g. `chestplateDefense`).
+  Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
+  two currently affect lore only). Unspecified or invalid values preserve
+  defaults. Disabling item registration requires filtering dependent
+  recipes, tags and loot and is not supported yet.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

@@ -1,0 +1,20 @@
+# Typed ground queries, finite/infinite delay and exact partial extraction.
+mods target/fixtures/host_orb_debit_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 0.5 150 -4.5
+wait 3
+cmd fill -6 149 -6 10 149 6 minecraft:stone
+cmd fill -6 150 -6 10 155 6 minecraft:air
+cmd summon minecraft:item -2.5 150.25 0.5 {Item:{id:"minecraft:diamond",count:5},PickupDelay:1200s}
+cmd summon minecraft:item 2.5 150.25 0.5 {Item:{id:"minecraft:gold_ingot",count:3},PickupDelay:32767s}
+cmd summon minecraft:item 8.5 150.25 0.5 {Item:{id:"minecraft:iron_ingot",count:2},PickupDelay:32767s}
+bot cmd ground_probe_items
+await orb debit tag=3 passed=true
+cmd summon minecraft:item 0.5 -130 0.5 {Item:{id:"minecraft:coal",count:1},Tags:["ground_void_probe"]}
+await ground void callback reached live tagged item
+bot quit
+stop

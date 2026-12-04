@@ -6,14 +6,11 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 
 ## Progress
 
-![Port progress: one tile per mod, sized by Rust lines, colored by status](docs/progress.svg)
+![How much of each original mod its port has](docs/progress.svg)
 
-33 ports: **4 done**, **24 in progress**, **5 not started**.
+Each bar is the share of the original mod's blocks, items and mobs that the Rust port registers. Add-ons that only add recipes are counted by recipe. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks. A full bar means all the content is there, not that every mechanic matches yet; a port is only marked done once it plays like the original.
 
-- Done: Chunky, Create: Copper and Zinc, Create Recycle Everything, Create: Ultimate Factory.
-- Not started: Alex's Caves, Create: Central Kitchen, L_Ender's Cataclysm, Sophisticated Storage, Steam 'n' Rails.
-
-Each port's status and what remains is in [docs/BACKLOG.md](docs/BACKLOG.md). After changing it, redraw the chart with `python scripts/progress-treemap.py`.
+`python scripts/port-progress.py` re-measures every port against its original release and redraws the chart.
 
 ## How it works
 

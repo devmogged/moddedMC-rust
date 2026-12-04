@@ -151,6 +151,7 @@ def main(jar):
     # 10.18 armor references the singular tag, but ships only the plural tag.
     # Keep the singular tag empty by default; a datapack can supply its values.
     resources.setdefault("data/magistuarmory/tags/item/woolen_fabric.json", {"replace": False, "values": []})
+    resources.setdefault("data/magistuarmory/tags/item/unrepairable.json", {"replace": False, "values": []})
     # Forge conventional aliases are absent from a standalone vanilla-compatible server.
     for tag, item in {
         "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",
