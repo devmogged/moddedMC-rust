@@ -305,6 +305,7 @@ filled binder. Raevyx, Cindervane, Ignivorus, and Volitans also have a five-bloc
 air release, also verified with a stock-protocol client. They descend using
 the port's shared flight goal. Capture requires the dragon to be free of
 passengers and vehicles. The original tamed flight AI and Codex tracking when a binder is destroyed remain pending. Pocket Dragon is awarded in [binders.rs](../mods/saints-dragons/src/binders.rs).
+Binder capture also preserves owner and styled custom-name metadata; host restoration already resets motion and fall distance and checks collision. Controller and Creative-tool hints, grooming tool stack limits, fixed potion drink particles, and Dragonheart ability hints follow the released item behavior. The stock-client implementation still lacks the katana's critical-hit bonus and exact client-side targeting/rendering.
 [Binder scenario](../tests/scenarios/p2aa-saints-dragons-binders.txt)
 
 The three swarm spawn eggs use the released creature identities and starting
