@@ -25,6 +25,7 @@ struct State {
     jump_delay: u32,
     attack_tick: u8,
     cooldown: u8,
+    ranged_charge: u8,
     airborne: bool,
 }
 
@@ -169,8 +170,13 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) -> bool {
                 s.helmet = Gear::copy(head, stack, "head");
             }
             if let Some(slot) = attacker.player_selected_slot() {
+                let previous = s.main.item.clone();
                 copy_hand(attacker, slot, &mut s.main, "mainhand");
                 copy_hand(attacker, 40, &mut s.off, "offhand");
+                if s.main.item != previous {
+                    s.ranged_charge = 0;
+                    s.cooldown = 0;
+                }
             }
             s.apply_stats(mob);
             s.save(mob);
@@ -182,6 +188,26 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) -> bool {
 fn sound(world: World<'_>, position: [f64; 3], id: &str) {
     if let Ok(fx) = effects::require() {
         fx.play_sound(world, position, id, abi::SOUND_NEUTRAL, 1., 1.);
+    }
+}
+
+fn ranged_ready(charge: &mut u8, crossbow: bool) -> bool {
+    if crossbow || *charge >= 20 {
+        *charge = 0;
+        true
+    } else {
+        *charge += 1;
+        false
+    }
+}
+
+fn ranged_cooldown(crossbow: bool, hard: bool) -> u8 {
+    if crossbow {
+        20
+    } else if hard {
+        10
+    } else {
+        30
     }
 }
 
@@ -221,7 +247,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             s.main.item.as_str(),
             "minecraft:bow" | "minecraft:crossbow" | "minecraft:trident"
         );
-        if s.attack_tick == 2 && d < 2.3 && visible {
+        let crossbow = s.main.item == "minecraft:crossbow";
+        if !ranged {
+            s.ranged_charge = 0;
+        }
+        if s.attack_tick == 2 && d < 2.3 {
             ai.attack(
                 world,
                 mob,
@@ -230,7 +260,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             );
         }
         if s.cooldown == 0 && s.attack_tick == 0 && visible {
-            if ranged && d <= 15. && d > 0. {
+            if ranged && d <= 15. && d > 0. && ranged_ready(&mut s.ranged_charge, crossbow) {
                 let origin = [v.position[0], v.position[1] + 0.7, v.position[2]];
                 let delta = [p[0] - origin[0], p[1] + 0.5 - origin[1], p[2] - origin[2]];
                 let horizontal = delta[0].hypot(delta[2]);
@@ -254,20 +284,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                         .is_some()
                     {
                         sound(world, v.position, shot);
-                        s.cooldown = if world.difficulty() == Some(Difficulty::Hard) {
-                            10
-                        } else {
-                            30
-                        };
+                        s.cooldown =
+                            ranged_cooldown(crossbow, world.difficulty() == Some(Difficulty::Hard));
                     }
                 }
-            } else if d < 2.3 {
+            } else if !ranged && d < 2.3 {
                 s.attack_tick = 5;
                 s.cooldown = 20;
             }
         }
     } else {
         s.attack_tick = 0;
+        s.ranged_charge = 0;
     }
     s.attack_tick = s.attack_tick.saturating_sub(1);
     s.cooldown = s.cooldown.saturating_sub(1);
@@ -412,4 +440,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:mimicube_hurt",
         "",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranged_weapons_charge_and_use_release_cooldowns() {
+        let mut charge = 0;
+        for _ in 0..20 {
+            assert!(!ranged_ready(&mut charge, false));
+        }
+        assert!(ranged_ready(&mut charge, false));
+        assert_eq!(charge, 0);
+        assert!(ranged_ready(&mut charge, true));
+        assert_eq!(ranged_cooldown(true, true), 20);
+        assert_eq!(ranged_cooldown(true, false), 20);
+        assert_eq!(ranged_cooldown(false, true), 10);
+        assert_eq!(ranged_cooldown(false, false), 30);
+    }
 }
