@@ -8,7 +8,7 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension, Entity},
-    equipment::{self, Equipment, Slot},
+    equipment::{self, Equipment, Slot, SpawnRandom},
     mob_ai::{self, MobAi, MobAiExtension, goal_control, goal_phase},
     tick_count,
 };
@@ -52,6 +52,7 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
     equipment.require_living_hands()?;
     equipment.require_living_actions()?;
     equipment.require_spawn_equipment()?;
+    equipment.require_vanilla_spawn()?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
     content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
@@ -69,7 +70,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
     host.ai.on_goal(run)?;
     for &(kind, species) in KINDS {
-        host.equipment.on_spawn_equipment(reg, kind, equip_spawn)?;
+        host.equipment.on_vanilla_spawn(reg, kind, equip_spawn)?;
         host.ai.add_vanilla_goal(
             reg,
             &mob_ai::Goal {
@@ -89,7 +90,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-fn equip_spawn(world: World<'_>, entity: Entity<'_>, sample: f32) {
+fn equip_spawn(world: World<'_>, entity: Entity<'_>, _reason: u32, mut random: SpawnRandom<'_>) {
     let Some(host) = HOST.get() else { return };
     let species = if entity.type_id().trim_start_matches("minecraft:") == "pillager" {
         GunMob::Pillager
@@ -103,7 +104,7 @@ fn equip_spawn(world: World<'_>, entity: Entity<'_>, sample: f32) {
         Some(content::Difficulty::Hard) => Difficulty::Hard,
         None => return,
     };
-    if let Some(table) = species.spawn_weapon_table(difficulty, sample)
+    if let Some(table) = species.spawn_weapon_table(difficulty, random.next_f32())
         && let Some(stack) = host.equipment.roll_spawn_equipment(world, entity, table)
     {
         let _ = host

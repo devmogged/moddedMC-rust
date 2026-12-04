@@ -1,0 +1,27 @@
+# Build tests/fixtures/host-vanilla-spawn/Cargo.toml and copy DLL to target/fixtures/.
+mods target\fixtures\host_vanilla_spawn_fixture.dll
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd fill 3000 305 3000 3010 305 3010 minecraft:stone
+cmd summon minecraft:zombie 3005.5 300 3005.5 {PersistenceRequired:1b}
+await abi vanilla spawn reason=13 passed=true
+cmd summon minecraft:pig 3007.5 300 3007.5 {PersistenceRequired:1b}
+wait 3
+bot cmd abi_vanilla_spawn
+await abi vanilla spawn count=1 ticked=true equipped=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3002.5 300 3002.5
+wait 5
+bot cmd abi_vanilla_spawn
+await abi vanilla spawn count=0 ticked=false equipped=true
+stop

@@ -160,6 +160,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     strafe,
     set_aggressive,
     can_see,
+    add_spawn_goal,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -174,6 +175,21 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
 };
 
 use abi::native_goal_kind as native_goal;
+
+thread_local! {
+    static SPAWN_MOB: Cell<*const pumpkin_core::entity::Entity> = const { Cell::new(ptr::null()) };
+}
+
+pub(crate) fn with_spawn_mob<T>(base: &dyn EntityBase, callback: impl FnOnce() -> T) -> T {
+    let previous = SPAWN_MOB.replace(ptr::from_ref(base.get_entity()));
+    let result = callback();
+    SPAWN_MOB.set(previous);
+    result
+}
+
+fn is_spawn_mob(base: &dyn EntityBase) -> bool {
+    ptr::eq(SPAWN_MOB.get(), base.get_entity())
+}
 use pumpkin_core::entity::ai::{
     goal::{
         active_target::ActiveTargetGoal, escape_danger::EscapeDangerGoal,
@@ -197,7 +213,7 @@ unsafe extern "C" fn add_native_goal(
     let Some(mob) = (unsafe { mob(raw) }) else {
         return false;
     };
-    if mobs::registered_kind(mob).is_none() {
+    if !is_spawn_mob(mob) && mobs::registered_kind(mob).is_none() {
         return false;
     }
     let me = mob.get_mob_entity();
@@ -710,6 +726,36 @@ unsafe extern "C" fn add_vanilla_goal(reg: Reg, def: *const abi::GoalDefinition)
         callback: def.callback,
     });
     code::OK
+}
+
+unsafe extern "C" fn add_spawn_goal(raw: EntityRef, def: *const abi::GoalDefinition) -> bool {
+    // SAFETY: the callback lends the mob and definition for this call.
+    let (Some(mob), Some(def)) = (unsafe { mob(raw) }, unsafe { def.as_ref() }) else {
+        return false;
+    };
+    if !is_spawn_mob(mob) {
+        return false;
+    }
+    // SAFETY: the definition borrows its type name for this call.
+    if unsafe { def.kind.str() }.strip_prefix("minecraft:")
+        != Some(mob.get_entity().entity_type.registry_key())
+    {
+        return false;
+    }
+    let me = mob.get_mob_entity();
+    let goal = StagedGoal {
+        key: def.key,
+        priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
+        controls: def.controls,
+        callback: def.callback,
+    };
+    let selector = if goal.controls & goal_control::TARGET == 0 {
+        &me.goals_selector
+    } else {
+        &me.target_selector
+    };
+    selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+    true
 }
 
 impl VanillaTempt {
