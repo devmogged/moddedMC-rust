@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::{OnceLock, RwLock};
 
 use crate::physics::{Ammunition, WeaponKind};
 
@@ -7,6 +8,43 @@ pub const MAX_STAT: f32 = 1453.0;
 // configured areas require a bounded host explosion/ignition operation.
 pub const MAX_RADIUS: u8 = 8;
 pub const MAX_BLAST_POWER: f32 = 64.0;
+
+static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
+
+fn live() -> &'static RwLock<Config> {
+    CONFIG.get_or_init(|| RwLock::new(Config::load()))
+}
+
+pub fn get() -> Config {
+    *live()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn apply_reload(current: &RwLock<Config>, bytes: &[u8]) -> bool {
+    let Ok(candidate) = serde_json::from_slice::<Config>(bytes) else {
+        return false;
+    };
+    if !candidate.valid() {
+        return false;
+    }
+    *current
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = candidate;
+    true
+}
+
+pub fn reload() -> bool {
+    if std::fs::read(moddedmc_api::data_dir().join("server.json"))
+        .is_ok_and(|bytes| apply_reload(live(), &bytes))
+    {
+        return true;
+    }
+    moddedmc_api::warn(
+        "siegeweapons: invalid or unreadable server.json; keeping previous configuration",
+    );
+    false
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -133,6 +171,22 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_replaces_only_a_valid_snapshot() {
+        let current = RwLock::new(Config::default());
+        assert!(apply_reload(
+            &current,
+            br#"{"catapultHealth":300,"ballistaProjectileDamage":40}"#
+        ));
+        assert!(!apply_reload(
+            &current,
+            br#"{"catapultHealth":900,"firePotRange":9}"#
+        ));
+        let config = *current.read().unwrap();
+        assert_eq!(config.health(WeaponKind::Catapult), 300.0);
+        assert_eq!(config.damage(Ammunition::BallistaBolt), 40.0);
+    }
 
     #[test]
     fn release_keys_defaults_and_bounds() {
