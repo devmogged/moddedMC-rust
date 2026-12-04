@@ -946,6 +946,8 @@ Ignivorus fireball display and collision animation now share the release's three
 
 Raevyx beam display leases now start at the active-section entry on tick 20 for riders and AI, matching the initial path computation in `RaevyxBeamAbility.java:102-116,276-294`, and renew every three ticks from that frame. The existing dive sonic ring emits on the first armed descending tick and after three cooldown ticks, matching `RaevyxDiveImpactAbility.java:82-122`. Exact animated mouth transform and live display validation remain pending.
 
+Volitans ultimate slam now starts at -2.5 blocks/tick on the 25-tick startup boundary; acceleration by -0.15 per tick and impact detection begin on the following tick, matching `VolitansUltimateAbility.java:109-156`. Source review also confirms the existing bite/claw/gore damage windows (5/3/5–6), body sweep offset, orb ready/release durations and projectile lead/speed, burrow entry/exit timing (13-tick mound, 14-tick entry, exit mound/burst/dust at 26/28/50, 52-tick recovery), and ground/air-water roar effect and spine pulse windows. Native live animation and effect verification remain pending.
+
 Issue #196: Volitans rider and AI breath sections capture their configured water/poison damage, poison duration and poison level at emission. Zero damage skips the attack while water push and eligible poison effects remain independent; zero duration or poison level disables the effect. Java: `VolitansBreathStream.java:44-51,75-93`, `Volitans.java:2129-2136`. Unit regression coverage; CI and live verification pending.
 
 Varasuchus rider combat and movement are ported.
