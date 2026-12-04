@@ -35,6 +35,7 @@ start
 botstart tester
 await 12 \[bot\] joined as tester
 await-cmd 8 block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
 # A malformed replacement compound must likewise leave the body unplaced.
 cmd kinetics 2260 279 2260 5
 await-cmd 12 block data: 1[5-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
