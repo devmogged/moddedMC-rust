@@ -13,7 +13,7 @@ use moddedmc_api::{
 };
 use moddedmc_api::{
     content::{ContentEvent, EntitySnapshot},
-    native_entity::{Spawn, SpawnSource},
+    native_entity::{DataEdit, PayloadEdit, Spawn, SpawnSource},
     player_transactions::{self, BlockEntityEdit},
 };
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,13 @@ const RANGE: f64 = 16.;
 const LEASE_TICKS: i64 = 40;
 const BUILD_ACTION: i32 = 100;
 const JOB_KEY: &str = "smallships:yard_job";
+const SERVICE_KEY: &str = "smallships:yard_service";
+const SERVICE_ACTION: i32 = 200;
+const UPGRADE_ITEMS: [&str; 3] = [
+    "smallships:iron_scantlings",
+    "smallships:cotton_sails",
+    "smallships:copper_plating",
+];
 static YARDS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -75,8 +82,321 @@ fn yard_busy(world: World<'_>, yard: Pos) -> bool {
         world
             .entity_snapshot(yard)
             .and_then(|snapshot| job(&snapshot)),
-        Some((_, None))
+        Some((fields, None)) if !fields.contains_key(SERVICE_KEY)
     )
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum Service {
+    Hull,
+    Sail,
+    Upgrade { index: usize, install: bool },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ServiceJob {
+    target: [u8; 16],
+    claim: [i32; 4],
+    remaining: u32,
+    operation: Service,
+    refund: Option<(String, u32)>,
+    #[serde(default)]
+    finished: bool,
+}
+
+fn service_job(fields: &Compound) -> Option<ServiceJob> {
+    let fastnbt::Value::String(value) = fields.get(SERVICE_KEY)? else {
+        return None;
+    };
+    serde_json::from_str(value).ok()
+}
+
+fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<Vec<u8>> {
+    if let Some(pending) = pending {
+        fields.insert(
+            SERVICE_KEY.into(),
+            fastnbt::Value::String(serde_json::to_string(pending).ok()?),
+        );
+    } else {
+        fields.remove(SERVICE_KEY);
+    }
+    fastnbt::to_bytes(&fields).ok()
+}
+
+type Costs = Vec<(String, u32)>;
+type ServiceQuote = (Costs, u32, Option<(String, u32)>);
+
+fn service_quote(
+    ship: &crate::Ship,
+    operation: Service,
+    stock: &HashMap<String, u32>,
+    creative: bool,
+) -> Option<ServiceQuote> {
+    let config = crate::config::get();
+    match operation {
+        Service::Hull => {
+            let (planks, nuggets, ticks) = hull_repair(ship.health, ship.saved_hull_max())?;
+            Some((
+                vec![
+                    (format!("minecraft:{}_planks", WOODS[ship.wood]), planks),
+                    ("minecraft:iron_nugget".into(), nuggets),
+                ],
+                ticks,
+                None,
+            ))
+        }
+        Service::Sail => {
+            let missing = crate::damage::sail_max_health(ship.kind) - ship.sail_hp();
+            if missing <= 0. {
+                return None;
+            }
+            let mut remaining = (missing / 5.).ceil() as u32;
+            let mut costs = Vec::new();
+            for color in crate::ship::SAIL_COLORS {
+                let item = format!("minecraft:{color}_wool");
+                let count = remaining.min(stock.get(&item).copied().unwrap_or(0));
+                if count > 0 {
+                    costs.push((item, count));
+                    remaining -= count;
+                }
+            }
+            (remaining == 0 || creative).then_some((costs, 240, None))
+        }
+        Service::Upgrade { index, install } => {
+            let item = *UPGRADE_ITEMS.get(index)?;
+            if !config.ship_upgrade_enable || ship.upgrades[index] == install {
+                return None;
+            }
+            let prices = upgrade_costs(ship.kind, config.ship_upgrade_cost_modifier)?;
+            if install {
+                Some((
+                    vec![(item.into(), prices[index])],
+                    upgrade_times(config.ship_upgrade_time_modifier)[index].max(20),
+                    None,
+                ))
+            } else {
+                let amount = upgrade_refunds(prices, config.ship_upgrade_refund_modifier)[index];
+                Some((
+                    Vec::new(),
+                    upgrade_removal_times(config.ship_upgrade_time_modifier)[index],
+                    (amount > 0).then(|| (item.into(), amount)),
+                ))
+            }
+        }
+    }
+}
+
+fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
+    match operation {
+        Service::Hull => {
+            ship.health = ship.saved_hull_max();
+            ship.hull_damage = Some(0.);
+        }
+        Service::Sail => ship.sail_health = Some(crate::damage::sail_max_health(ship.kind)),
+        Service::Upgrade { index, install } => {
+            *ship.upgrades.get_mut(index)? = install;
+            ship.refresh_hull(&crate::config::get());
+        }
+    }
+    Some(())
+}
+
+fn start_service(
+    world: World<'_>,
+    rider: Entity<'_>,
+    yard: Pos,
+    incarnation: u64,
+    target: [u8; 16],
+    operation: Service,
+) -> Option<()> {
+    let api = API.get()?;
+    let _guard = crate::SHIP_ACTION_LOCK.lock().unwrap();
+    let snapshot = world.entity_snapshot(yard)?;
+    let (fields, build) = job(&snapshot)?;
+    if snapshot.incarnation != incarnation
+        || !is_yard(snapshot.state)
+        || build.is_some()
+        || fields.contains_key(SERVICE_KEY)
+        || !rider.may_build()
+    {
+        return None;
+    }
+    let mode = api.mobs.game_mode(rider)?;
+    if !matches!(mode, 0 | 1 | 2) {
+        return None;
+    }
+    let creative = mode == 1;
+    let id = api.mobs.by_uuid(world, &target)?;
+    let dimension = world.dimension_id()?;
+    api.entities.with_entity(world, id, |actor| {
+        if api.mobs.uuid(actor) != Some(target) || working(world, actor) {
+            return None;
+        }
+        let before = api.actors.data(actor)?;
+        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
+        if !ship.valid() || ship.wreck.sunken() {
+            return None;
+        }
+        let view = actor.view()?;
+        hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
+        ship.refresh_hull(&crate::config::get());
+        let (costs, ticks, refund) =
+            service_quote(&ship, operation, &construction::snapshot(rider)?, creative)?;
+        let debits = if creative {
+            Vec::new()
+        } else {
+            crate::supplies::plan(rider, &costs)?
+        };
+        let edits: Vec<_> = debits.iter().map(crate::supplies::Debit::edit).collect();
+        let claim = Reservation {
+            dimension: dimension.into(),
+            yard: [yard.x, yard.y, yard.z],
+            job: rand::random(),
+            refreshed: world.game_time()?,
+        };
+        if !claim.valid() {
+            return None;
+        }
+        let previous = actor.data(CLAIM_KEY);
+        let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
+        let pending = ServiceJob {
+            target,
+            claim: claim.job,
+            remaining: if creative { 0 } else { ticks },
+            operation,
+            refund,
+            finished: false,
+        };
+        let replacement = service_image(fields, Some(&pending))?;
+        if !api.transactions.compare_with_block(
+            world,
+            actor,
+            target,
+            (!edits.is_empty()).then_some(rider),
+            &edits,
+            None,
+            &[DataEdit {
+                key: CLAIM_KEY,
+                expected: previous.as_deref(),
+                replacement: Some(&claim_bytes),
+            }],
+            Some(BlockEntityEdit {
+                position: yard,
+                expected: &snapshot,
+                replacement: &replacement,
+            }),
+        ) {
+            return None;
+        }
+        YARDS
+            .lock()
+            .unwrap()
+            .entry(dimension.into())
+            .or_default()
+            .insert(yard);
+        Some(())
+    })?
+}
+
+fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
+    let api = API.get()?;
+    let _guard = crate::SHIP_ACTION_LOCK.lock().unwrap();
+    let snapshot = world.entity_snapshot(yard)?;
+    if !is_yard(snapshot.state) {
+        return None;
+    }
+    let (fields, _) = job(&snapshot)?;
+    let mut pending = service_job(&fields)?;
+    if pending.finished {
+        let (item, amount) = pending.refund.as_mut()?;
+        // Return at most one legal stack per tick. If the live compare fails,
+        // retract the just-spawned drop; crash atomicity requires a host journal.
+        let count = (*amount).min(64);
+        let stack = Compound::from([
+            ("id".into(), fastnbt::Value::String(item.clone())),
+            ("count".into(), fastnbt::Value::Int(count as i32)),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).ok()?;
+        let [x, y, z] = center(yard);
+        let id = api
+            .stacks
+            .spawn(world, [x, y + 0.5, z], [0., 0.1, 0.], &bytes)?;
+        *amount -= count;
+        let replacement = service_image(fields, (*amount > 0).then_some(&pending));
+        if !replacement.is_some_and(|bytes| world.compare_entity(yard, &snapshot, &bytes)) {
+            api.entities.with_entity(world, id, |item| item.discard());
+        }
+        return Some(());
+    }
+    let id = api.mobs.by_uuid(world, &pending.target)?;
+    api.entities.with_entity(world, id, |actor| {
+        if api.mobs.uuid(actor) != Some(pending.target) {
+            return None;
+        }
+        let previous = actor.data(CLAIM_KEY)?;
+        let mut claim: Reservation = fastnbt::from_bytes(&previous).ok()?;
+        if claim.job != pending.claim || !claim.belongs_to(world.dimension_id()?, yard) {
+            return None;
+        }
+        claim.refreshed = world.game_time()?;
+        let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
+        let before = api.actors.data(actor)?;
+        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
+        if !ship.valid() || ship.wreck.sunken() {
+            return None;
+        }
+        let finishing = pending.remaining <= 1;
+        pending.remaining = pending.remaining.saturating_sub(1);
+        let after = if finishing {
+            apply_service(&mut ship, pending.operation)?;
+            pending.finished = true;
+            Some(serde_json::to_vec(&ship).ok()?)
+        } else {
+            None
+        };
+        let replacement = service_image(
+            fields,
+            (!finishing || pending.refund.is_some()).then_some(&pending),
+        )?;
+        if !api.transactions.compare_with_block(
+            world,
+            actor,
+            pending.target,
+            None,
+            &[],
+            after.as_deref().map(|replacement| PayloadEdit {
+                expected: &before,
+                replacement,
+            }),
+            &[DataEdit {
+                key: CLAIM_KEY,
+                expected: Some(&previous),
+                replacement: (!finishing).then_some(claim_bytes.as_slice()),
+            }],
+            Some(BlockEntityEdit {
+                position: yard,
+                expected: &snapshot,
+                replacement: &replacement,
+            }),
+        ) {
+            return None;
+        }
+        if finishing {
+            if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+                live.health = ship.health.max(0.);
+                live.wreck = ship.wreck;
+            }
+            api.effects.play_sound(
+                world,
+                center(yard),
+                "minecraft:block.anvil.use",
+                crate::SOUND_BLOCKS,
+                1.,
+                1.1,
+            );
+        }
+        Some(())
+    })?
 }
 
 fn start_build(
@@ -93,7 +413,7 @@ fn start_build(
         return None;
     }
     let (fields, pending) = job(&snapshot)?;
-    if pending.is_some() {
+    if pending.is_some() || fields.contains_key(SERVICE_KEY) {
         return None;
     }
     let mode = api.mobs.game_mode(rider)?;
@@ -246,6 +566,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     };
     for yard in yards {
         tick_build(world, yard, time);
+        tick_service(world, yard);
     }
 }
 
@@ -446,6 +767,8 @@ struct Candidate {
     kind: usize,
     wood: usize,
     health: f32,
+    max_health: f32,
+    upgrades: [bool; 3],
     mounts: u16,
     capacity: u8,
     working: bool,
@@ -509,6 +832,11 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                     }
                     working |= claim.is_some();
                     let view = ship.view()?;
+                    let saved: crate::Ship =
+                        serde_json::from_slice(&api.actors.data(ship)?).ok()?;
+                    if !saved.valid() {
+                        return None;
+                    }
                     let distance = hull_distance(kind, view.position, view.yaw, center)?;
                     let capacity = profile(kind)?.cannons;
                     let mut guns = cannons(ship)?;
@@ -524,6 +852,8 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                         kind,
                         wood,
                         health,
+                        max_health: saved.saved_hull_max(),
+                        upgrades: saved.upgrades,
                         mounts,
                         capacity,
                         working: claim.is_some(),
@@ -648,9 +978,9 @@ fn preview(ship: &Candidate) -> String {
         );
         body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
     }
-    if let Some(pr) = profile(ship.kind) {
-        body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
-        if let Some((planks, nuggets, ticks)) = hull_repair(ship.health, pr.health) {
+    if profile(ship.kind).is_some() {
+        body.push_str(&format!("\nHull HP: {}/{}.", ship.health, ship.max_health));
+        if let Some((planks, nuggets, ticks)) = hull_repair(ship.health, ship.max_health) {
             body.push_str(&format!(
                 " Repair quote: {planks} {} planks, {nuggets} iron nuggets, {ticks} ticks.",
                 WOODS[ship.wood]
@@ -659,7 +989,7 @@ fn preview(ship: &Candidate) -> String {
             body.push_str(" No hull repair needed.");
         }
     }
-    body.push_str("\nShip service jobs are currently advisory.");
+    body.push_str("\nRepair and upgrade jobs debit materials before timed work.");
     body
 }
 
@@ -792,6 +1122,39 @@ fn show(
                     ),
                 });
             }
+            if !yard_busy(world, yard) {
+                let mut actions = vec![
+                    ("Repair hull".to_string(), SERVICE_ACTION),
+                    ("Repair sails".to_string(), SERVICE_ACTION + 1),
+                ];
+                if crate::config::get().ship_upgrade_enable {
+                    for (index, item) in UPGRADE_ITEMS.iter().enumerate() {
+                        let install = !ship.upgrades[index];
+                        actions.push((
+                            format!(
+                                "{} {}",
+                                if install { "Install" } else { "Remove" },
+                                item.trim_start_matches("smallships:")
+                            ),
+                            SERVICE_ACTION + 2 + index as i32 * 2 + i32::from(install),
+                        ));
+                    }
+                }
+                for (label, direction) in actions {
+                    buttons.push(MenuButton {
+                        label,
+                        tooltip: "Start paid dockyard work.".into(),
+                        action: format!(
+                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{direction}",
+                            yard.x,
+                            yard.y,
+                            yard.z,
+                            hex(dimension.as_bytes()),
+                            hex(&ship.uuid)
+                        ),
+                    });
+                }
+            }
         }
         format!("{}\nShip {} of {}", preview(ship), i + 1, ships.len())
     } else if discovery.working {
@@ -834,7 +1197,14 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if yard_busy(ctx.world, ctx.position) {
         let progress = job(&snapshot).and_then(|(_, pending)| pending).map_or_else(
-            || "Dockyard job data unavailable.".into(),
+            || {
+                job(&snapshot)
+                    .and_then(|(fields, _)| service_job(&fields))
+                    .map_or_else(
+                        || "Dockyard job data unavailable.".into(),
+                        |service| format!("Ship service: {} ticks remaining.", service.remaining),
+                    )
+            },
             |build| {
                 format!(
                     "Building {} {}: {} ticks remaining.",
@@ -907,10 +1277,11 @@ pub fn click(player: Player<'_>, action: &str) {
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
+        && !(SERVICE_ACTION..SERVICE_ACTION + 8).contains(&direction)
     {
         return;
     }
-    if direction >= 2 && uuid != 0 {
+    if (2..SERVICE_ACTION).contains(&direction) && uuid != 0 {
         return;
     }
     let yard = Pos { x, y, z };
@@ -940,6 +1311,30 @@ pub fn click(player: Player<'_>, action: &str) {
         }
         if yard_busy(world, yard) {
             player.action_bar("Dockyard already has work in progress.");
+            return;
+        }
+        if direction >= SERVICE_ACTION {
+            let operation = match direction - SERVICE_ACTION {
+                0 => Service::Hull,
+                1 => Service::Sail,
+                n => Service::Upgrade {
+                    index: ((n - 2) / 2) as usize,
+                    install: n % 2 == 1,
+                },
+            };
+            let result = start_service(
+                world,
+                rider,
+                yard,
+                incarnation,
+                uuid.to_be_bytes(),
+                operation,
+            );
+            player.action_bar(if result.is_some() {
+                "Ship service started."
+            } else {
+                "Cannot start service: check the ship and materials."
+            });
             return;
         }
         if direction >= BUILD_ACTION {
@@ -1100,6 +1495,8 @@ mod tests {
             kind: 0,
             wood: 0,
             health: 400.,
+            max_health: 400.,
+            upgrades: [false; 3],
             mounts: 0,
             capacity: 4,
             working,
@@ -1180,5 +1577,30 @@ mod tests {
         assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
         assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));
         assert_eq!(hull_repair(f32::NAN, 400.), None);
+    }
+
+    #[test]
+    fn service_job_roundtrip_and_repairs_are_separate() {
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        ship.health -= 11.;
+        ship.hull_damage = Some(11.);
+        ship.sail_health = Some(15.);
+        let pending = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 168,
+            operation: Service::Hull,
+            refund: None,
+            finished: false,
+        };
+        let image = service_image(Compound::new(), Some(&pending)).unwrap();
+        let fields: Compound = fastnbt::from_bytes(&image).unwrap();
+        let restored = service_job(&fields).unwrap();
+        assert_eq!(restored.remaining, pending.remaining);
+        apply_service(&mut ship, restored.operation).unwrap();
+        assert_eq!(ship.hull_damage, Some(0.));
+        assert_eq!(ship.sail_hp(), 15.);
+        apply_service(&mut ship, Service::Sail).unwrap();
+        assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
     }
 }

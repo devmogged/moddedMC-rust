@@ -196,7 +196,7 @@ impl Mod for SmallShips {
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,
-            transactions: native_entity::require_transactions()?,
+            transactions: native_entity::require_block_transactions()?,
             leashes: native_entity::require_leashes()?,
             stacks: stacks::require()?,
             displays: block_displays::require()?,

@@ -37,6 +37,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   publishes the finished actor through the host's journaled block-to-actor
   spawn. The host's bounded vessel query still cannot certify all occupancy.
   Runtime and forced-crash scenarios for this path remain unverified.
+  Paid hull and sail repairs and individual upgrade installs/removals now
+  persist a timed block job and ship reservation using the live actor/block
+  transaction. Wool may be supplied in any color. Removal refunds are
+  retained in the block until spawned at the yard; crash atomicity of payment,
+  claim, completion, and refund delivery still requires a host journal.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
