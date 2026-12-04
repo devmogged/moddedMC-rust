@@ -11,10 +11,13 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x04`,
+  source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
-  slots; version 4 adds one byte for the plain-arrow reserve). Version-2 and
-  version-3 records remain readable. Owner/group, movement/combat
+  slots; version 4 adds one byte for the plain-arrow reserve, version 5 adds
+  fractional hunger and morale bytes; version 6 stores hunger in sixtieths
+  instead of tenths; version 7 adds a separate 12-byte active move destination).
+  Versions 2–6 remain readable; records without a move retain version 6.
+  Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
   enums, coordinates, equipment lengths and record lengths fail closed.
@@ -32,19 +35,59 @@ The source module contains:
   the host item-damage operation; broken equipment is removed. See
   AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
   CrossbowWeapon.java:159. Native `/recruits` commands
-  offer loaded-96-block army status, follow/hold/return/wander/protect/work,
-  aggression choices and optional `<color>` group order, each entity checked
+  offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
+  aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
+  Entering `hold` (including via the group bell) records each recruit's own post,
+  while `hold-here` records the invoking player's position. Repeating an active
+  `hold` preserves the saved post; `hold-here` can refresh it because the source
+  converts state 4 to 3 (`CommandEvents.java:115–127`;
+  `AbstractRecruitEntity.java:1007–1029`, Recruits 1.15.2). Army movement orders
+  clear the current combat target after saving the new order; normal target
+  acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
+  Forward/backward shift each unit's saved hold post ten blocks along the
+  player's look vector, using the unit's current position and world surface
+  height when the destination is obstructed. Unavailable or obstructed
+  fallback cells leave the unit unchanged. Collision-free cells approximate
+  the source's air check; mounted captain/siege distances and formation
+  rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
+  `FormationUtils.java:681–694`).
+  Formation-specific hold offsets and native retaliation-memory clearing are
+  not implemented by these commands.
+  `/recruits move` and `/recruits group <color> move` select the first
+  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  The first hit wins; a miss leaves orders
+  unchanged. The destination persists separately from the previous hold post;
+  recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
+  their actual arrival position once squared horizontal distance is below 10.
+  Other movement orders cancel the destination. See
+  `CommandEvents.java:134–145,183–190`,
+  `RecruitMoveToPosGoal.java:23–48` and
+  `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
+  The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
+  The port combines the host collider ray with native fluid-shape clipping,
+  including flowing and waterlogged fluid. Solid outline shapes without
+  collision remain a limitation of the host collider ray;
+  mounted movement, collision-triggered jumping and inventory-driven upkeep
+  interruption remain unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
   sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
   current compatibility ranges (15/13/13 blocks), and equipment-derived armor
   attributes.
+  The `/recruits face` and `/recruits group <color> face` orders refresh
+  each owned recruit's current hold post and capture the issuing player's yaw.
+  The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
+  while navigation is active; rotation is transient and does not survive
+  restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
+  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
+  branch; rotating selected formation layouts around their saved center and
+  rotating ships or siege weapons remain unsupported.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
-  shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
-  firing interval. Damage uses the mob-arrow base and impact speed, including
+  shooter-attributed arrow damage and kill credit. Crossbows use transient
+  reload, aim and shoot stages. Damage uses the mob-arrow base and impact speed, including
   the source bowman/nomad base modifiers. Unlimited ammunition is the default.
   Set `"RangedRecruitsNeedArrowsToShoot": true` in the mod data directory's
   `server.json` to require arrows. Owners can supply plain arrows by using the
@@ -88,7 +131,7 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, charge stages, full vanilla
+2. Extend ballistic combat with target leads, native item-use animation, native charged-crossbow state, full vanilla
    enchantment and tipped/spectral arrow effects, and recoverable arrows.
    BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
    only when ammunition is consumed. The existing controlled-arrow lease
@@ -131,6 +174,68 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
+- Melee uses the class base damage and the actual persisted main-hand
+  weapon's default vanilla modifier. Bows, crossbows and empty hands grant
+  no weapon bonus, including after a weapon breaks. The source delegates to
+  native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
+  Custom item modifiers, enchantments, native knockback and the random
+  spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
+  or unsupported; the host does not expose native equipped-stack combat.
+
+- Melee attempts grant one XP even when damage is refused. Confirmed melee
+  and controlled-arrow kills grant five XP and one morale point, with source
+  bonuses for raiders, withers and ender dragons. Crossing 250 XP resets the
+  counter, raises the level up to 20, restores five morale and heals ten
+  health after state persistence, even at the level cap
+  (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
+  Each attempted melee swing also costs 0.1 hunger and adds 0.25 morale,
+  including failed damage attempts. Both fractions survive reloads
+  (AbstractRecruitEntity.java:1425–1429). Level bonuses add two maximum
+  health per advance; the first ten advances also add 0.03 attack damage,
+  0.0012 knockback resistance and 0.0025 movement speed each. The bonuses
+  derive from the persisted level and are reconciled through the existing
+  attribute API before level-up healing and during the owned guard tick.
+  This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
+  1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
+  behavior is not reproduced. Every completed XP threshold also increases
+  the persisted hire cost, including at level 20: previous cost plus twice
+  armor, truncated twice movement speed, four for the weapon, ten for an
+  offhand shield and twice the new level
+  (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
+  saved equipment and class/level speed; native custom modifiers and costs
+  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  standalone recruits now retains the entity, equipment and experience,
+  clears ownership, group and active movement, and recalculates the hire
+  price using the same saved-state formula. They can be hired again after
+  reload (AbstractRecruitEntity.java:860–889,1646–1661;
+  MessageDisband.java:37). Worksite conscripts still restore their original
+  villager as a stock-client compatibility rule. Faction membership and
+  native level-up sound remain unported.
+
+- Owned recruits now lose morale when unsaturated (hunger below 90 and
+  morale above 35), lose two additional points when starving (hunger at most
+  1), and recover two points when below 65 morale and either saturated or at
+  least 85% healthy. All conditions use the original morale for that update.
+  Nobles are exempt. The loaded guard checks morale before hunger every
+  1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
+  RecruitEatGoal.java:28–35). Hunger decreases every 20 loaded ticks by
+  1/60 point while holding or 2/60 otherwise, using the current order and
+  preserving the fraction across saves (AbstractRecruitEntity.java:1563–1579).
+  Morale changes during
+  combat, feeding, manual payment and the periodic owned-unit update apply
+  the source's 200-tick native weakness, slowness, nausea, strength and
+  resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
+  replacing effects already present. Explicit melee damage still uses the
+  port's morale multiplier; native effect application is not exact damage
+  calculation parity. Inventory eating remains a separate gap.
+- Direct owner feeding now accepts native food components instead of only
+  bread and cooked beef, excluding the source default blacklist (poisonous
+  potato, spider eye and pufferfish). Healing uses saturation; hunger below
+  90 increases by five times nutrition plus saturation, capped at 100.
+  Hunger is stored to sixtieths and the source 2.5-point morale gain is
+  preserved exactly. This is still manual feeding, not inventory-driven
+  eating or synchronized item-use animation. See AbstractRecruitEntity.java:
+  2296–2303, RecruitsServerConfig.java:97–98 and RecruitEatGoal.java:79–100.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
@@ -144,19 +249,42 @@ Do not report any tests run until their actual output is inspected.
   Foreign-unit raid-only targeting and unconditional player protection remain
   deliberate restrictions until faction diplomacy is available.
 - `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
-  rejects spectators. `RecruitWanderGoal` records its current origin on start,
-  uses a 20-block land restriction and chooses new destinations every 200–249
+  rejects spectators. Ordinary follow eligibility is checked at ten-tick
+  intervals, staggered by entity ID in two-tick slots for Pumpkin's
+  alternating goal-start checks.
+  This approximates the source's per-goal last-check timestamp; a newly
+  eligible recruit may wait up to nine ticks for its slot
+  (`RecruitFollowOwnerGoal.java:27–45`). Active follow continuation and protect
+  formation checks are unchanged. `RecruitWanderGoal` records its current
+  origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
-  hold/return anchor. Its deterministic planar destinations are a fallback
-  for the source's terrain-aware random positions. Hold orders reserve the
+  hold/return anchor. Ground wandering samples up to ten horizontal offsets
+  within the source's 10-block search range, with a one-block step allowance.
+  It checks sturdy ground, dry collision-free feet and head cells, and
+  navigation acceptance before choosing a destination; unavailable cells
+  are rejected. Native water contact expands the search to 32 blocks
+  horizontally, samples elevations up to 16 blocks away and raises the
+  leash to 150 blocks. If no dry candidate is reachable, the search permits
+  water-filled cells over sturdy ground; collisions, lava and unknown cells
+  still fail closed. The 20-block land leash and 200–249-tick cadence remain
+  intact. This is a conservative approximation to the source's LandRandomPos
+  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
+  vanilla path-malus scoring, unsupported swimming destinations and captain
+  sailing remain unimplemented.
+  Hold orders reserve the
   movement goal at the post and correct displacement at the source's squared
   distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
   acquisition and pursuit stay strictly within squared distance 400 of the
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
+  Melee combat (including the ranged unit's melee fallback) yields to an
+  active move destination, so a nearby hostile cannot repeatedly interrupt
+  the move goal. Melee becomes eligible again when the destination is cleared
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
+  eligibility is unchanged.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
@@ -171,6 +299,19 @@ Do not report any tests run until their actual output is inspected.
   do not add a delay before the crash in the scenario.
 
 ### Shield and typed ammunition parity
+
+- Bowmen and nomads now wait a full 20 ticks before their first shot and
+  after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
+  `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
+  goal stop, target changes, melee fallback or lost ammunition. Native bow
+  draw animation still requires synchronized hand-stack/item-use support;
+  crossbows now wait through a 40-tick reload and separate aim/shoot stages
+  before the first and subsequent shots (CrossbowWeapon.java:44–46;
+  RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
+  accumulates during reload, so continuous sight permits shooting on the tick
+  after aiming. Losing ammunition, switching targets, leaving ranged combat
+  or stopping the goal cancels transient charge. Native charged item state,
+  loading animation/sound and strategic fire remain unsupported.
 
 - Shield policy follows `UseShield.java:26-96`: forced blocking ignores
   following, move orders and cooldown, but still requires a shield and no
@@ -204,7 +345,12 @@ Do not report any tests run until their actual output is inspected.
   shots snapshot the effects at launch; spectral arrows apply 200 ticks
   of Glowing, and timed tipped effects apply at reduced arrow duration
   after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. `AbstractInventoryEntity.java:375-392` consumes the first stack
+  arrow. Bowmen and nomads also read Power from the selected ammunition
+  stack before consumption, adding 0.5 base damage per level as in
+  `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
+  no ammunition Power bonus. Native Flame and full weapon enchantment
+  effects remain unsupported.
+  `AbstractInventoryEntity.java:375-392` consumes the first stack
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.

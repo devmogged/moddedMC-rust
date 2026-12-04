@@ -97,6 +97,27 @@ pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
     extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
 }
 
+pub fn cindervane_food_chance(item: &str) -> f64 {
+    with_profile("cindervane", |root| cindervane_food_chance_from(root, item))
+}
+
+// CindervaneInteractionHandler.java:312-330, shared by adult and baby taming.
+fn cindervane_food_chance_from(root: Option<&Value>, item: &str) -> f64 {
+    let chance = |key: &str| finite(root.and_then(|r| r.get("extra")?.get(key)));
+    let base = chance("taming_chance_base").unwrap_or(4.0);
+    let hearty = chance("taming_chance_hearty").unwrap_or(2.0);
+    match item {
+        crate::taming::HEARTY_MEAL => hearty,
+        "minecraft:chicken" => chance("taming_chance_chicken").unwrap_or(if base > hearty {
+            (base + hearty) * 0.5
+        } else {
+            base
+        }),
+        _ => base,
+    }
+    .clamp(0.0, 100.0)
+}
+
 pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity<'_>) -> f64 {
     if crate::taming::is_tamed(mob) {
         1.0
@@ -307,6 +328,34 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cindervane_chicken_chance_uses_profile_or_released_fallback() {
+        // CindervaneInteractionHandler.java:312-330; dragon_attributes/cindervane.json:26-28.
+        let packaged = parse(include_bytes!(
+            "../resources/data/saintsdragons/dragon_attributes/cindervane.json"
+        ));
+        let chicken = "minecraft:chicken";
+        assert_eq!(
+            cindervane_food_chance_from(packaged.as_ref(), chicken),
+            33.3333
+        );
+        assert_eq!(cindervane_food_chance_from(None, chicken), 3.0);
+        assert_eq!(
+            cindervane_food_chance_from(None, crate::taming::HEARTY_MEAL),
+            2.0
+        );
+        for (base, hearty, expected) in [(60.0, 20.0, 40.0), (20.0, 60.0, 20.0), (30.0, 30.0, 30.0)]
+        {
+            let profile = serde_json::json!({"extra": {"taming_chance_base": base, "taming_chance_hearty": hearty}});
+            assert_eq!(
+                cindervane_food_chance_from(Some(&profile), chicken),
+                expected
+            );
+        }
+        let explicit = serde_json::json!({"extra": {"taming_chance_chicken": 0.0}});
+        assert_eq!(cindervane_food_chance_from(Some(&explicit), chicken), 0.0);
+    }
+
     #[test]
     fn swarm_attribute_reload_clamps_without_healing() {
         for (hp, old, new, initial, expected) in [

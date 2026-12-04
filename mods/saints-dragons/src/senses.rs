@@ -218,7 +218,38 @@ fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
     Some([-sy * cp, -sp, cy * cp])
 }
 
-type ProjectilePressure = (u64, Vec<([u8; 16], u64)>);
+#[derive(Default)]
+struct ProjectilePressure {
+    started: Option<u64>,
+    last: Option<u64>,
+    impacts: u32,
+    recent: Vec<([u8; 16], u64)>,
+}
+
+impl ProjectilePressure {
+    // DragonAwarenessMemory.java:113-148: deduplication survives a pressure-window reset.
+    fn record(&mut self, id: Option<[u8; 16]>, now: u64) -> bool {
+        if let Some(id) = id {
+            self.recent.retain(|(_, at)| now.saturating_sub(*at) <= 60);
+            if self.recent.iter().any(|(other, _)| *other == id) {
+                return false;
+            }
+            self.recent.push((id, now));
+            if self.recent.len() > 8 {
+                self.recent.remove(0);
+            }
+        } else if self.last.is_some_and(|at| now.saturating_sub(at) <= 3) {
+            return false;
+        }
+        if self.started.is_none_or(|at| now.saturating_sub(at) > 60) {
+            self.started = Some(now);
+            self.impacts = 0;
+        }
+        self.last = Some(now);
+        self.impacts = self.impacts.saturating_add(1);
+        self.impacts >= 2
+    }
+}
 
 #[derive(Clone, Copy)]
 struct GroundTarget {
@@ -389,31 +420,20 @@ impl Memory {
         self.track = Some(candidate);
     }
 
-    fn projectile_pressure(&mut self, source: [u8; 16], id: [u8; 16], now: u64) {
+    fn projectile_pressure(&mut self, source: [u8; 16], id: Option<[u8; 16]>, now: u64) {
         self.pressure
-            .retain(|_, (start, _)| now.saturating_sub(*start) <= 60);
+            .retain(|_, record| record.last.is_some_and(|at| now.saturating_sub(at) <= 60));
         if self.pressure.len() >= 24
             && !self.pressure.contains_key(&source)
             && let Some(oldest) = self
                 .pressure
                 .iter()
-                .min_by_key(|(_, (start, _))| *start)
+                .min_by_key(|(_, record)| record.last)
                 .map(|(key, _)| *key)
         {
             self.pressure.remove(&oldest);
         }
-        let (_, recent) = self
-            .pressure
-            .entry(source)
-            .or_insert_with(|| (now, Vec::new()));
-        if recent.iter().any(|(other, _)| *other == id) {
-            return;
-        }
-        recent.push((id, now));
-        if recent.len() > 8 {
-            recent.remove(0);
-        }
-        if recent.len() >= 2 {
+        if self.pressure.entry(source).or_default().record(id, now) {
             if self
                 .projectile_threat
                 .is_none_or(|(uuid, until)| uuid == source || now >= until)
@@ -788,7 +808,7 @@ fn remember_projectile(
             tick: now,
         });
         if let Some(uuid) = source {
-            m.projectile_pressure(uuid, direct, now);
+            m.projectile_pressure(uuid, Some(direct), now);
         }
         if !m
             .projectile_observation
@@ -1402,10 +1422,18 @@ impl Sound {
 }
 
 fn confidence(loudness: f64, range: f64, distance: f64, sneaking: bool, obstructed: bool) -> f64 {
+    // DragonHearingListener.java:75-93 computes range in doubles but
+    // rounds the confidence and each attenuation to Java floats.
+    let loudness = f64::from(loudness as f32);
     let effective = range * (0.35 + loudness * 0.65);
-    (loudness * (1.0 - distance / effective)).max(0.0)
-        * if sneaking { 0.35 } else { 1.0 }
-        * if obstructed { 0.45 } else { 1.0 }
+    let mut confidence = (loudness * (1.0 - distance / effective)).max(0.0) as f32;
+    if sneaking {
+        confidence *= 0.35;
+    }
+    if obstructed {
+        confidence *= 0.45;
+    }
+    f64::from(confidence)
 }
 
 // DragonHearingListener.java:162-181 follows at most three owner links.
@@ -1449,6 +1477,17 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
     at[2] += angle.sin() * radial;
     at[1] += (random_fraction() - 0.5) * radius * 0.25;
     at
+}
+
+// DragonHearingListener.java:213-221 leaves sufficiently precise sounds
+// at their actual position without consuming random numbers.
+fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
+    let radius = (1.0 - confidence) * 5.0;
+    if radius < 0.15 {
+        at
+    } else {
+        uncertain(at, radius)
+    }
 }
 
 pub(crate) fn free(mob: Entity<'_>) -> bool {
@@ -1838,7 +1877,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 sound == Sound::Step && event.flags & GAME_EVENT_SOURCE_SNEAKING != 0,
                 blocked,
             );
-            if c < 0.08 {
+            if c < f64::from(0.08_f32) {
                 continue;
             }
             let ambient_accepted = memory(mob.id(), |m| {
@@ -1928,10 +1967,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         })
                         .unwrap_or(false)
                 });
-            if projectile_impact
-                && let Some(source) = source_uuid
-                && let Some((_, projectile)) = event.source.filter(|(_, uuid)| *uuid != source)
-            {
+            if projectile_impact && let Some(source) = source_uuid {
+                let projectile = event
+                    .source
+                    .filter(|(_, uuid)| *uuid != source)
+                    .map(|(_, uuid)| uuid);
                 memory(mob.id(), |m| m.projectile_pressure(source, projectile, now));
             }
             let recent_attacker = source.is_some_and(|(id, _)| {
@@ -1975,7 +2015,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if (ambient_accepted && alert && !ignore_sleep) || disturbed {
                 roost::wake(mob, false, 400);
             }
-            let at = uncertain(event.position, (1.0 - c) * 5.0);
+            let at = heard_position(event.position, c);
             let hostile = source.is_some_and(|(id, _)| ai_api.target(mob) == Some(id))
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
@@ -3073,6 +3113,32 @@ mod tests {
         assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
     }
     #[test]
+    fn projectile_pressure_deduplication_outlives_the_counting_window() {
+        // DragonAwarenessMemory.java:118-148: reset the count after 60 ticks,
+        // but keep individual projectile IDs for 60 ticks after each impact.
+        let mut memory = Memory::default();
+        let source = [9; 16];
+        memory.projectile_pressure(source, Some([1; 16]), 100);
+        memory.projectile_pressure(source, Some([2; 16]), 160);
+        assert_eq!(memory.projectile_threat, Some((source, 360)));
+        memory.projectile_pressure(source, Some([2; 16]), 161);
+        memory.projectile_pressure(source, Some([3; 16]), 161);
+        assert_eq!(memory.projectile_threat, Some((source, 360)));
+        memory.projectile_pressure(source, Some([4; 16]), 162);
+        assert_eq!(memory.projectile_threat, Some((source, 362)));
+    }
+
+    #[test]
+    fn projectile_pressure_without_a_distinct_id_has_a_three_tick_cooldown() {
+        // DragonAwarenessMemory.java:130-133.
+        let mut pressure = ProjectilePressure::default();
+        assert!(!pressure.record(None, 100));
+        assert!(!pressure.record(None, 103));
+        assert!(pressure.record(None, 104));
+        assert!(!pressure.record(None, 107));
+    }
+
+    #[test]
     fn hearing_resolves_nested_owners_with_the_java_depth_limit() {
         let entity = |id: i32| (id, [id as u8; 16]);
         assert_eq!(
@@ -3153,7 +3219,23 @@ mod tests {
         assert!(clear > 0.18);
         assert!(confidence(0.3, 24.0, 3.0, true, true) < 0.08);
         assert_eq!(confidence(0.3, 24.0, 24.0, false, false), 0.0);
-        assert!((confidence(0.3, 24.0, 3.0, false, true) - clear * 0.45).abs() < 1e-10);
+        assert_eq!(
+            confidence(0.3, 24.0, 3.0, false, true),
+            f64::from(clear as f32 * 0.45_f32)
+        );
+        assert_eq!(
+            confidence(0.3, 24.0, 0.0, true, true),
+            f64::from(0.3_f32 * 0.35_f32 * 0.45_f32)
+        );
+    }
+
+    #[test]
+    fn precise_hearing_keeps_the_actual_sound_position() {
+        // DragonHearingListener.java:213-217: radius below 0.15 blocks
+        // returns the position directly (e.g. a nearby explosion).
+        let at = [12.0, 64.0, -3.0];
+        assert_eq!(heard_position(at, f64::from(0.98_f32)), at);
+        assert_eq!(heard_position(at, 1.0), at);
     }
 
     #[test]

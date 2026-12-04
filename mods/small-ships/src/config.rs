@@ -25,6 +25,9 @@ pub struct Config {
     pub ship_general_despawn_time_sunken: f64,
     pub sail_damage_enable: bool,
     pub ship_general_biome_modifier: f64,
+    pub ship_general_container_modifier: f64,
+    pub ship_general_cannon_modifier: f64,
+    pub ship_general_shield_damage_reduction: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -49,6 +52,9 @@ impl Default for Config {
             ship_general_despawn_time_sunken: 15.,
             sail_damage_enable: true,
             ship_general_biome_modifier: 20.,
+            ship_general_container_modifier: 10.,
+            ship_general_cannon_modifier: 2.5,
+            ship_general_shield_damage_reduction: 3.,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -73,6 +79,18 @@ impl Config {
             && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
             && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
+            && (-500. ..=500.).contains(&self.ship_general_container_modifier)
+            && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
+            && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
+    }
+
+    // SmallShipsConfig.java:274-275; ContainerShip.java:415-418.
+    pub fn cargo_speed_factor(&self, kind: usize, fill: f64) -> f64 {
+        if kind == 3 {
+            1.
+        } else {
+            1. - fill.clamp(0., 1.) * self.ship_general_container_modifier / 100.
+        }
     }
 
     pub fn biome_speed_factor(&self, kind: usize, color: Option<u32>) -> f64 {
@@ -148,6 +166,7 @@ mod tests {
         assert_eq!(c.ship_general_sail_cooldown, 1000);
         assert_eq!(c.ship_general_cannon_damage, 40.);
         assert_eq!(c.ship_general_cannon_destruction, 1.);
+        assert_eq!(c.ship_general_container_modifier, 10.);
         for invalid in [
             r#"{"windChangeIntervalMin":601}"#,
             r#"{"windStormMinStrength":1.1}"#,
@@ -155,10 +174,31 @@ mod tests {
             r#"{"shipGeneralCannonDamage":-1}"#,
             r#"{"shipGeneralCannonDestruction":101}"#,
             r#"{"shipGeneralBiomeModifier":501}"#,
+            r#"{"shipGeneralContainerModifier":501}"#,
+            r#"{"shipGeneralContainerModifier":-501}"#,
+            r#"{"shipGeneralShieldDamageReduction":501}"#,
+            r#"{"shipGeneralShieldDamageReduction":-501}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }
         assert!(serde_json::from_str::<Config>(r#"{"unknown":1}"#).is_err());
+    }
+
+    #[test]
+    fn configured_hold_modifier_scales_with_fill_except_on_dhows() {
+        let c: Config = serde_json::from_str(r#"{"shipGeneralContainerModifier":40}"#).unwrap();
+        assert!(c.valid());
+        for kind in 0..7 {
+            assert_eq!(c.cargo_speed_factor(kind, 0.), 1.);
+            assert_eq!(
+                c.cargo_speed_factor(kind, 0.5),
+                if kind == 3 { 1. } else { 0.8 }
+            );
+        }
+        let c: Config = serde_json::from_str(r#"{"shipGeneralContainerModifier":-500}"#).unwrap();
+        assert!(c.valid());
+        assert_eq!(c.cargo_speed_factor(0, 1.), 6.);
+        assert_eq!(c.cargo_speed_factor(3, 1.), 1.);
     }
 
     #[test]

@@ -41,6 +41,33 @@ fn candidate(
     })
 }
 
+// A rejected native use may be followed by another food, but only once the
+// previous debit has been restored. None means persistence failed: stop.
+fn try_candidates(
+    store: &mut Store,
+    sources: &[u64],
+    select: impl Fn(&Bag, usize) -> Option<(usize, FoodInfo, Stack)>,
+    mut attempt: impl FnMut(&mut Store, u64, usize, FoodInfo, Stack) -> Option<bool>,
+) -> bool {
+    for &id in sources {
+        let mut offset = 0;
+        while let Some((relative, food, remaining)) = store
+            .bags
+            .get(&id)
+            .filter(|bag| bag.infinity() == 0)
+            .and_then(|bag| select(bag, offset))
+        {
+            let slot = offset + relative;
+            match attempt(store, id, slot, food, remaining) {
+                Some(true) => return true,
+                Some(false) => offset = slot + 1,
+                None => return false,
+            }
+        }
+    }
+    false
+}
+
 fn plain_consumable(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8]) -> bool {
     // shortcut: needs host native finish-consuming a stack (effects, use
     // remainder, item-specific behavior and statistics). Do not destroy food
@@ -161,67 +188,66 @@ fn feed(
     let Some((health, max_health)) = host.mobs.health(entity) else {
         return false;
     };
-    let mut consumed = false;
-    if health > 0.0
+    let consumed = health > 0.0
         && host.mobs.game_mode(entity).is_some_and(|mode| mode != 3)
-        && let Some((id, (slot, food, remaining))) = sources.iter().find_map(|&id| {
-            let bag = store.bags.get(&id)?;
-            if bag.infinity() != 0 {
-                return None;
-            }
-            candidate(
-                &bag.items,
-                hunger.food,
-                health,
-                max_health,
-                filter.feeding,
-                |raw| {
-                    (plain_consumable(host.stacks, raw)
-                        && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
-                            == Some(true))
-                    .then(|| inspection.food(raw))
-                    .flatten()
-                },
-            )
-            .map(|candidate| (id, candidate))
-        })
-    {
-        let original =
-            std::mem::replace(&mut store.bags.get_mut(&id).unwrap().items[slot], remaining);
-        // shortcut: needs host food compare-and-commit transaction for crash
-        // atomicity. Commit the debit first; never grant food on a failed write.
-        // Native rejection restores the exact stack while the store is locked.
-        if write(world, store) {
-            consumed = eat.eat(
-                entity,
-                food.nutrition as u8,
-                food.saturation / (2.0 * food.nutrition as f32),
-                food.always_edible,
-                None,
-            );
-            if !consumed {
-                if let Some(bag) = store.bags.get_mut(&id) {
-                    bag.items[slot] = original;
+        && try_candidates(
+            store,
+            sources,
+            |bag, offset| {
+                candidate(
+                    bag.items.get(offset..)?,
+                    hunger.food,
+                    health,
+                    max_health,
+                    filter.feeding,
+                    |raw| {
+                        (plain_consumable(host.stacks, raw)
+                            && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
+                                == Some(true))
+                        .then(|| inspection.food(raw))
+                        .flatten()
+                    },
+                )
+            },
+            |store, id, slot, food, remaining| {
+                let original =
+                    std::mem::replace(&mut store.bags.get_mut(&id).unwrap().items[slot], remaining);
+                // shortcut: needs host food compare-and-commit transaction for crash
+                // atomicity. Commit the debit first; never grant food on a failed write.
+                // Native rejection restores the exact stack while the store is locked.
+                if !write(world, store) {
+                    store.bags.get_mut(&id).unwrap().items[slot] = original;
+                    return None;
                 }
+                if eat.eat(
+                    entity,
+                    food.nutrition as u8,
+                    food.saturation / (2.0 * food.nutrition as f32),
+                    food.always_edible,
+                    None,
+                ) {
+                    return Some(true);
+                }
+                store.bags.get_mut(&id).unwrap().items[slot] = original;
                 if !write(world, store) {
                     moddedmc_api::error("Feeding upgrade could not restore rejected food debit");
+                    return None;
                 }
-            }
-        } else if let Some(bag) = store.bags.get_mut(&id) {
-            bag.items[slot] = original;
-        }
-    }
+                Some(false)
+            },
+        );
     let after = inspection
         .hunger(entity)
         .map_or(hunger.food, |value| value.food);
     player_upgrades::feeding_cooldown(consumed, after) == 10
 }
 
-fn in_range(position: moddedmc_api::Position, block: [i32; 3]) -> bool {
-    [position.x, position.y, position.z]
-        .into_iter()
-        .zip(block)
-        .all(|(p, b)| p >= f64::from(b) - 3.0 && p <= f64::from(b) + 4.0)
+fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
+    // The source queries intersecting player bounding boxes, not feet positions.
+    (0..3).all(|axis| {
+        let b = f64::from(block[axis]);
+        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
+    })
 }
 
 pub(super) fn tick_placed(world: World<'_>, now: u64) {
@@ -275,9 +301,8 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                 let mut hungry = false;
                 for &player in &players {
                     if host.entities.with_entity(world, player, |entity| {
-                        entity
-                            .as_player()
-                            .is_some_and(|p| in_range(p.position(), position))
+                        entity.as_player().is_some()
+                            && entity.body().is_some_and(|body| in_range(body, position))
                             && feed(world, entity, &sources, &mut store, &filter)
                     }) == Some(true)
                     {
@@ -339,6 +364,72 @@ mod tests {
                 .unwrap()
                 .2
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn rejected_food_advances_through_slots_and_sources_until_success_or_write_failure() {
+        let mut store = Store::default();
+        let mut first = Bag::new(2);
+        first.items[1] = stack("minecraft:bread", 3);
+        first.items[3] = stack("minecraft:apple", 2);
+        let mut second = Bag::new(2);
+        second.items[0] = stack("minecraft:carrot", 2);
+        store.bags.insert(1, first);
+        store.bags.insert(2, second);
+        let select = |bag: &Bag, offset| {
+            candidate(
+                bag.items.get(offset..)?,
+                10,
+                20.,
+                20.,
+                Default::default(),
+                |_| {
+                    Some(FoodInfo {
+                        nutrition: 4,
+                        saturation: 2.,
+                        always_edible: false,
+                    })
+                },
+            )
+        };
+        let mut attempts = Vec::new();
+        assert!(!try_candidates(
+            &mut store,
+            &[1, 2],
+            select,
+            |_, id, slot, _, _| {
+                attempts.push((id, slot));
+                None
+            }
+        ));
+        assert_eq!(attempts, [(1, 1)]);
+        attempts.clear();
+        assert!(try_candidates(
+            &mut store,
+            &[1, 2],
+            select,
+            |store, id, slot, _, remaining| {
+                attempts.push((id, slot));
+                if id == 1 {
+                    return Some(false);
+                }
+                store.bags.get_mut(&id).unwrap().items[slot] = remaining;
+                Some(true)
+            }
+        ));
+        assert_eq!(attempts, [(1, 1), (1, 3), (2, 0)]);
+        assert_eq!(
+            stack_count(store.bags[&1].items[1].as_deref().unwrap()),
+            Some(3)
+        );
+        assert_eq!(
+            stack_count(store.bags[&1].items[3].as_deref().unwrap()),
+            Some(2)
+        );
+        assert_eq!(
+            stack_count(store.bags[&2].items[0].as_deref().unwrap()),
+            Some(1)
         );
     }
 
@@ -424,14 +515,17 @@ mod tests {
 
     #[test]
     fn placed_range_is_a_three_block_expansion_of_the_block() {
-        let pos = |x, y, z| moddedmc_api::Position {
-            x,
-            y,
-            z,
+        let body = |min, max| moddedmc_api::abi::EntityBody {
+            min,
+            max,
             ..Default::default()
         };
-        assert!(in_range(pos(-3., 4., 4.), [0, 0, 0]));
-        assert!(!in_range(pos(-3.01, 0., 0.), [0, 0, 0]));
-        assert!(!in_range(pos(0., 4.01, 0.), [0, 0, 0]));
+        // Feet outside the range, but part of the player intersects it.
+        assert!(in_range(body([-3.5, 0., 0.], [-2.9, 1.8, 0.6]), [0; 3]));
+        assert!(in_range(body([0., -4., 0.], [0.6, -2.2, 0.6]), [0; 3]));
+        // Touching the boundary without overlap is not an intersection.
+        assert!(!in_range(body([-3.6, 0., 0.], [-3., 1.8, 0.6]), [0; 3]));
+        assert!(!in_range(body([0., 4., 0.], [0.6, 5.8, 0.6]), [0; 3]));
+        assert!(!in_range(body([0., 0., 4.1], [0.6, 1.8, 4.7]), [0; 3]));
     }
 }

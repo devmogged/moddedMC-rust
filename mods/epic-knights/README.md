@@ -26,13 +26,22 @@ coordinator owns packaging and live scenario execution.
   melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
   materials. Melee damage, attack speed, reach, durability, repair tags and
   enchantability follow source defaults across all 228 melee weapons.
+  Melee modifiers use the release's vanilla base attack damage and speed
+  identifiers and shared reach identifier, including during two-handed
+  penalties, so stock tooltips can recognize the base attack stats
+  (MedievalWeaponItem.java:36,62-76).
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
   Armor uses per-slot source defense,
-  toughness, knockback resistance and durability.
+  toughness, knockback resistance and durability. Humanoid armor modifiers use
+  vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
+  attribute, matching the release's native armor construction
+  (MedievalArmorItem.java:24-28). Equip sounds follow the
+  release's armor materials (including chain, leather and rusted variants);
+  stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
   tag, so gambeson has no default repair ingredient unless a datapack
@@ -48,16 +57,32 @@ coordinator owns packaging and live scenario execution.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
-  shields are fire resistant. Excess damage remains part of the original hit
+  shields are fire resistant. Shields retain the native shield carrier's lack
+  of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
+  ShieldsSupply.java:26-28). Excess damage remains part of the original hit
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
-  Block-capable melee weapons use the same native directional blocking
-  component, five-tick activation and their material-independent release
-  damage caps. Native blocking approximates the release: the attack-strength
-  and shield-in-either-hand restrictions, direct-hit/random parry checks,
+  Block-capable melee weapons use native directional blocking, five-tick
+  activation and their material-independent release damage caps. They also use
+  the shield break sound when the item breaks, as the release shares the shield
+  properties with blocking weapons (MedievalWeaponItem.java:46-48;
+  MedievalShieldItem.java:63-71). Other melee weapons retain their carrier's
+  break sound. The native damage-type filter allows ordinary melee attacks
+  (including mace and spear)
+  but excludes projectiles and explosions. This approximates the release's
+  direct-hit check; unusual or custom direct damage types are not covered.
+  The server rejects weapon blocking when a vanilla or Epic Knights shield
+  is held in either hand. Client selection of the shield over the weapon
+  and shields supplied by unrelated mods are not reproduced.
+  Blocking weapons also reject use after an observed direct player attack
+  until a full attack period has elapsed at the player's current attack speed
+  (MedievalWeaponItem.java:203-205). The host does not expose the native attack
+  timer, so this uses server ticks and a 1,200-tick history; unobserved resets,
+  rejected attack attempts, initial join state and very slow custom attack
+  speeds are not exact. Shields are unaffected. Random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
-  remain pending. Native blocking can also affect projectiles and explosions.
+  remain pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Decoration rendering is pending.
@@ -71,9 +96,11 @@ coordinator owns packaging and live scenario execution.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations
-  approximate source mitigation using armor, toughness and resistance;
-  enchantment protection, absorption consumption and custom damage sources
-  are not reproduced. Halberd dismount rolls use a uniform integer from 0
+  approximate source mitigation using armor, toughness, resistance and
+  the vanilla Protection enchantment on the target player's worn armor
+  (CombatHelper.java:88-134). Protection is summed and capped at 20 points;
+  nonplayer equipment, other enchantments, absorption consumption and custom
+  damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
   modifier; the SDK has no access to the world's seeded random stream, so
   the mod uses its own random generator. The player hit hooks do not expose
@@ -93,19 +120,34 @@ coordinator owns packaging and live scenario execution.
   icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A successful charge immediately raises the surviving lance, before a player
+  can switch slots; the inventory tick also raises a selected lance during
+  cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
+  and other stack data.
   A direct player strike substitutes for the source's automatic collision
   packet and five-tick click window (the host has no lance collision or
   attack-click timing hook for this mechanic); a qualifying direct strike
   always attempts dismount. Targets sharing the attacker's root vehicle
   are excluded. Nonqualifying living-target strikes
-  deal zero damage. Native swing/durability handling still applies, and
-  lance-specific armor/blocking wear, break drops, and model animation are
-  pending. Nonplayer melee, exact weapon parry and shield overflow, and
-  ranged draw/velocity remain pending. The release has no separate blunt
+  deal zero damage. Successful lance impacts use the release's one-point
+  ordinary wear or randomized armor/blocking-dependent wear based on material,
+  charge bonus and maximum durability. Native durability handling retains
+  enchantment and creative behavior; the release directly edits damage.
+  When impact wear actually breaks a lance, it drops two sticks plus the
+  release's material-specific recovery items. Native break handling prevents
+  duplicate recovery from the release's repeated pre-wear break callback;
+  ordinary wear and creative immunity are preserved. Fully blocked or rejected
+  hits and model animation remain pending. Nonplayer melee, exact weapon parry
+  and shield overflow, and ranged draw/velocity remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
+  Pumpkin's dynamic recipe loader. Darkening and gilding templates display
+  their armor and ingredient instructions using stock lore, without the
+  unrelated netherite upgrade tooltip; the smithing template icon and custom
+  recipe IDs are retained. The release's template descriptions are defined in
+  `ModItems.java:239-252` and `en_us.json:845-854`.
+  Dye recipes accept one target and multiple dyes, preserving saved components.
   The local importer also generates a native-module-scoped heraldry recipe:
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
@@ -116,6 +158,10 @@ coordinator owns packaging and live scenario execution.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Vanilla turtle helmets accept head-slot decorations, including wearable
+  decorations, through the native recipe and finisher
+  (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
+  ArmorDecorationItem.java:86-90; WearableArmorDecorationItem.java:46-51).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
@@ -131,6 +177,11 @@ coordinator owns packaging and live scenario execution.
   alternatives and variable rolls). The local resource preparation above
   remains required; no original loot JSON is committed. Coordinator must
   verify active datapacks and runtime loot.
+- The release's 18 novice shepherd pattern offers and 14 common wandering
+  trader decoration offers are appended through native merchant pools, with
+  release emerald prices, use limits, experience and reputation discount.
+  Native offer sampling and existing saved offers are preserved; live merchant
+  verification remains pending.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

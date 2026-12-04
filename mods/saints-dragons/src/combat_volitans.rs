@@ -195,6 +195,9 @@ fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
 }
 
 const BREATH_STARTUP: u64 = 17;
+const ORB_READY_TICKS: u64 = 13;
+// VolitansPoisonBallAbility.java:104-123 counts the shoot cue tick as release tick 1.
+const ORB_RELEASE_TICK_OFFSET: u64 = 7;
 const BURROW_STARTUP: u64 = 14;
 const BURROW_ACTIVE_MAX: u64 = 300;
 const BURROW_RECOVERY: u64 = 52;
@@ -288,6 +291,7 @@ struct Runtime {
     action: Option<Action>,
     melee_animation: [Option<TimedClip>; 3],
     movement_animation: Option<TimedClip>,
+    slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
     breath_hits: HashMap<i32, u64>,
     last_hurt: Option<(i32, i32)>,
@@ -690,6 +694,14 @@ impl TimedClip {
 }
 
 impl Runtime {
+    fn trigger_slam_impact_animation(&mut self, now: u64) {
+        // The released 1.6667-second flight clip outlasts the 20-tick recovery.
+        self.slam_impact_animation = Some(TimedClip {
+            name: "slammed",
+            end: now + 34,
+        });
+    }
+
     fn trigger_ability_animation(&mut self, action: &Action) {
         let end = |length| action.start + length;
         let (slot, name, length) = match action.kind {
@@ -746,9 +758,7 @@ impl Action {
             Attack::Gore => "horn_gore",
             Attack::Breath if age < BREATH_STARTUP => "breath_start",
             Attack::Breath => "breathing",
-            Attack::Orb if age < 13 => "poison_ball_ready",
-            Attack::Orb if age + 8 < self.duration => "poison_ball_hold",
-            Attack::Orb => "poison_ball_shoot",
+            Attack::Orb => orb_animation_clip(age, self.duration, self.released),
             Attack::Roar if self.medium != Medium::Ground => "roar_air_water",
             Attack::Roar | Attack::Flex => "roar",
             Attack::Burrow if self.exit.is_some() => "burrow_exit",
@@ -2272,14 +2282,14 @@ fn run_action(
                 };
                 !in_range || !clear_line(world, aim(mob, v), center)
             });
-            if release && !a.released && age + 8 <= a.duration {
+            if release && !a.released && age + ORB_RELEASE_TICK_OFFSET <= a.duration {
                 a.duration = a.duration.min(orb_release_end(age));
             }
-            if !a.released && (release || age + 8 >= a.duration) {
+            if !a.released && (release || age + ORB_RELEASE_TICK_OFFSET >= a.duration) {
                 a.released = true;
                 block_orb_takeoff(&mut rt.rider, tick_count(), 24);
             }
-            if age + 8 == a.duration {
+            if age + ORB_RELEASE_TICK_OFFSET == a.duration {
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age == a.duration {
@@ -2409,7 +2419,7 @@ fn run_action(
                 && age == begin
                 && let Some(effects) = crate::EFFECTS.get()
             {
-                effects.screen_shake(world, mob.id(), 20.0, 0.85, 40, 0.0);
+                crate::config::screen_shake(effects, world, mob.id(), 20.0, 0.85, 40, 0.0);
             }
             if (begin..end).contains(&age) {
                 let (damage, duration, amplifier) = roar_stats(ground);
@@ -2869,7 +2879,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
                 || crate::taming::order_name(mob) == "stay"
                 || crate::roost::sleep_clip(mob.id()).is_some()
                 || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
-        || kind == Attack::Ultimate && m != Medium::Air
+        || kind == Attack::Ultimate && !can_start_ultimate(m, rt.rider.movement.aerial())
     {
         return;
     }
@@ -2987,7 +2997,18 @@ fn block_orb_takeoff(rider: &mut RiderRuntime, tick: u64, duration: u64) {
 }
 
 fn orb_release_end(age: u64) -> u64 {
-    age.max(13) + 8
+    // A release during charging must wait for all 13 ready ticks to finish.
+    age.max(ORB_READY_TICKS + 1) + ORB_RELEASE_TICK_OFFSET
+}
+
+fn orb_animation_clip(age: u64, end: u64, released: bool) -> &'static str {
+    if age < ORB_READY_TICKS || (age == ORB_READY_TICKS && released) {
+        "poison_ball_ready"
+    } else if age + ORB_RELEASE_TICK_OFFSET < end {
+        "poison_ball_hold"
+    } else {
+        "poison_ball_shoot"
+    }
 }
 
 fn orb_velocity(
@@ -3297,7 +3318,7 @@ fn run_rider_action(
     match a.kind {
         Attack::Bite | Attack::Claw | Attack::Gore => rider_melee(world, mob, a, v, age),
         Attack::Orb => {
-            if a.released && age >= 13 && a.duration == u64::MAX {
+            if a.released && age > ORB_READY_TICKS && a.duration == u64::MAX {
                 a.duration = orb_release_end(age);
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
@@ -3357,11 +3378,12 @@ fn run_rider_action(
                 a.exit = Some((tick_count(), false));
             } else if v.on_ground {
                 a.exit = Some((tick_count(), false));
+                rt.trigger_slam_impact_animation(tick_count());
                 block_orb_takeoff(&mut rt.rider, tick_count(), 28);
                 motion(mob, [0.0; 3]);
                 sound(world, mob, "slammed", 1.9);
                 if let Some(effects) = crate::EFFECTS.get() {
-                    effects.screen_shake(world, mob.id(), 20.0, 1.2, 12, 0.0);
+                    crate::config::screen_shake(effects, world, mob.id(), 20.0, 1.2, 12, 0.0);
                 }
                 let ground = [
                     v.position[0],
@@ -3672,6 +3694,11 @@ fn impact_ring(wave: u32) -> SpineRing {
         jitter: 0.10,
         speed_jitter: 0.18,
     }
+}
+
+// VolitansUltimateAbility.tryAbility: falling without flight is not a slam.
+fn can_start_ultimate(medium: Medium, flying: bool) -> bool {
+    medium == Medium::Air && flying
 }
 
 fn slam_motion(current: [f64; 3], age: u64) -> [f64; 3] {
@@ -4096,6 +4123,7 @@ impl Runtime {
                 fast_action: action_clip(1),
                 flight: ability
                     .filter(|clip| matches!(*clip, "slamming" | "slammed"))
+                    .or_else(|| self.slam_impact_animation.and_then(|clip| clip.active(now)))
                     .or(flight)
                     .or_else(|| {
                         aerial
@@ -4176,7 +4204,7 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
     if (shake > 0.0 || was_shaking)
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 20.0, shake, 0, 0.0);
+        crate::config::screen_shake(effects, world, mob.id(), 20.0, shake, 0, 0.0);
     }
     // Reactive ground movement is independent of the combat goal (including stay).
     if rider.is_none()
@@ -4244,6 +4272,39 @@ mod tests {
             learning_outcome: learning::Outcome::Cancelled,
             breath_extended: false,
         }
+    }
+
+    #[test]
+    fn slam_impact_flight_clip_outlives_recovery() {
+        let mut rt = Runtime::default();
+        let mut slam = animation_action(Attack::Ultimate, Medium::Air, 100);
+        slam.exit = Some((130, false));
+        rt.rider.action = Some(slam);
+        rt.trigger_slam_impact_animation(130);
+        assert_eq!(
+            rt.visual_animation(149, false, None, None, false)
+                .layers(None, "idle")
+                .flight,
+            Some("slammed")
+        );
+        rt.rider.action = None;
+        let layers = rt
+            .visual_animation(150, true, None, None, false)
+            .layers(None, "walk");
+        assert_eq!(layers.movement, Some("walk"));
+        assert_eq!(layers.flight, Some("slammed"));
+        assert_eq!(
+            rt.visual_animation(163, true, None, None, false)
+                .layers(None, "walk")
+                .flight,
+            Some("slammed")
+        );
+        assert_eq!(
+            rt.visual_animation(164, true, None, None, false)
+                .layers(None, "walk")
+                .flight,
+            None
+        );
     }
 
     #[test]
@@ -4580,6 +4641,14 @@ mod tests {
     }
 
     #[test]
+    fn ultimate_requires_explicit_flight_not_just_airborne_position() {
+        assert!(!can_start_ultimate(Medium::Air, false));
+        assert!(can_start_ultimate(Medium::Air, true));
+        assert!(!can_start_ultimate(Medium::Ground, true));
+        assert!(!can_start_ultimate(Medium::Water, true));
+    }
+
+    #[test]
     fn slam_accelerates_and_uses_three_distinct_spine_waves() {
         assert_eq!(slam_motion([1.0, 0.0, 1.0], 25), [0.78, -2.65, 0.78]);
         assert_eq!(slam_motion([1.0, 0.0, 1.0], 26), [1.0, -2.8, 1.0]);
@@ -4627,10 +4696,20 @@ mod tests {
 
     #[test]
     fn poison_orb_early_release_waits_for_ready_and_blocks_takeoff() {
+        // VolitansPoisonBallAbility.java:90-123: 13 charge ticks, then
+        // shoot and advance releaseTicks on the same tick.
         assert_eq!(orb_release_end(0), 21);
         assert_eq!(orb_release_end(12), 21);
         assert_eq!(orb_release_end(13), 21);
-        assert_eq!(orb_release_end(30), 38);
+        assert_eq!(orb_release_end(14), 21);
+        assert_eq!(orb_release_end(30), 37);
+        assert_eq!(orb_animation_clip(12, u64::MAX, false), "poison_ball_ready");
+        assert_eq!(orb_animation_clip(13, u64::MAX, false), "poison_ball_hold");
+        assert_eq!(orb_animation_clip(13, 21, true), "poison_ball_ready");
+        assert_eq!(orb_animation_clip(14, 21, true), "poison_ball_shoot");
+        assert_eq!(orb_animation_clip(29, 37, false), "poison_ball_hold");
+        assert_eq!(orb_animation_clip(30, 37, true), "poison_ball_shoot");
+        assert_eq!(orb_animation_clip(36, 37, true), "poison_ball_shoot");
         let mut rider = RiderRuntime {
             ascend: true,
             descend: true,

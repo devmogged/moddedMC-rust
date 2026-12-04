@@ -20,6 +20,13 @@ const WIDTH: f64 = 2.2_f32 as f64;
 const FOOD: &str = "alexsmobs:tusklin_foodstuffs";
 const BREED: &str = "alexsmobs:tusklin_breedables";
 const SHOES: &str = "alexsmobs:pigshoes";
+// ItemPigshoes.java:15–24: enchantability 1, non-curse ARMOR_FEET enchantments.
+const SHOE_ENCHANTMENTS: &[&str] = &[
+    "minecraft:feather_falling",
+    "minecraft:depth_strider",
+    "minecraft:frost_walker",
+    "minecraft:soul_speed",
+];
 const BIOMES: &str = "minecraft:ice_spikes|minecraft:snowy_plains|terralith:snowy_badlands|terralith:gravel_desert|biomesoplenty:snowblossom_grove";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +74,8 @@ struct State {
     passive: u32,
     saddled: bool,
     shoes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shoe_stack: Option<Vec<u8>>,
     animation: Animation,
     tick: u8,
     fight_start: Option<[f64; 3]>,
@@ -105,6 +114,47 @@ impl State {
     }
     fn launch_strength(&self) -> f64 {
         if self.shoes { 0.4 } else { 0.9 }
+    }
+
+    fn accept_herd_alert(&mut self, attacker: (i32, [u8; 16]), adult: bool) -> bool {
+        if !adult || self.target.is_some() {
+            return false;
+        }
+        self.target = Some(attacker);
+        self.retaliation = true;
+        self.unseen = 0;
+        true
+    }
+
+    // EntityTusklin.java:241–246, 276–297, 320–341: keep the equipped stack.
+    fn equip_shoes(&mut self, raw: &[u8]) -> bool {
+        if self.shoes || super::pack2_items::item(raw).as_deref() != Some(SHOES) {
+            return false;
+        }
+        let Ok(mut stack) = fastnbt::from_bytes::<super::MobNbt>(raw) else {
+            return false;
+        };
+        stack.insert("count".into(), fastnbt::Value::Int(1));
+        let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+            return false;
+        };
+        self.shoes = true;
+        self.shoe_stack = Some(bytes);
+        true
+    }
+
+    fn shoe_drop(&self) -> Option<Vec<u8>> {
+        if !self.shoes {
+            return None;
+        }
+        // Preserve old saves, which stored only the equipped flag.
+        self.shoe_stack.clone().or_else(|| {
+            fastnbt::to_bytes(&super::MobNbt::from([
+                ("id".into(), fastnbt::Value::String(SHOES.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]))
+            .ok()
+        })
     }
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -170,14 +220,43 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && s.last_hit != Some(hit)
     {
         s.last_hit = Some(hit);
-        if !baby(mob) {
-            selected = es
-                .with_entity(world, id, |e| {
-                    valid(e).then(|| m.uuid(e).map(|u| (id, u))).flatten()
-                })
-                .flatten();
-            if selected.is_some() {
+        let attacker = es
+            .with_entity(world, id, |e| {
+                valid(e).then(|| m.uuid(e).map(|u| (id, u))).flatten()
+            })
+            .flatten();
+        if let Some(attacker) = attacker {
+            // EntityTusklin.java:124 and AnimalAIHurtByTargetNotBaby:
+            // adults retaliate; even a hurt baby alerts nearby idle adults.
+            if !baby(mob) {
+                selected = Some(attacker);
                 s.retaliation = true;
+            }
+            if let Some(body) = mob.body() {
+                for other in es.entities_matching(
+                    world,
+                    [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
+                    [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
+                    mob.id(),
+                    0,
+                ) {
+                    es.with_entity(world, other, |e| {
+                        if m.kind(e) != Some(KIND)
+                            || e.flags() & entities::ENTITY_ALIVE == 0
+                            || ai.target(e).is_some()
+                            || !m.passengers(e).is_empty()
+                            || !es
+                                .with_entity(world, id, |threat| !m.allied(e, threat))
+                                .unwrap_or(false)
+                        {
+                            return;
+                        }
+                        let mut ally = State::load(e);
+                        if ally.accept_herd_alert(attacker, !baby(e)) && ally.save(e) {
+                            ai.set_target(world, e, Some(id));
+                        }
+                    });
+                }
             }
         }
     }
@@ -365,19 +444,24 @@ fn drop_equipment(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Some(v), Ok(stacks)) = (mob.view(), stacks::require()) else {
         return;
     };
-    for (equipped, id) in [(s.saddled, "minecraft:saddle"), (s.shoes, SHOES)] {
-        if equipped {
-            let stack = super::MobNbt::from([
-                ("id".into(), fastnbt::Value::String(id.into())),
-                ("count".into(), fastnbt::Value::Int(1)),
-            ]);
-            if let Ok(bytes) = fastnbt::to_bytes(&stack) {
-                stacks.spawn(world, v.position, [0.; 3], &bytes);
-            }
+    if s.saddled {
+        let stack = super::MobNbt::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("minecraft:saddle".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+            stacks.spawn(world, v.position, [0.; 3], &bytes);
         }
+    }
+    if let Some(bytes) = s.shoe_drop() {
+        stacks.spawn(world, v.position, [0.; 3], &bytes);
     }
     s.saddled = false;
     s.shoes = false;
+    s.shoe_stack = None;
 }
 fn death(world: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
@@ -391,9 +475,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
-    let item = click
-        .stack
-        .read()
+    let raw = click.stack.read();
+    let item = raw
         .as_deref()
         .and_then(super::pack2_items::item)
         .unwrap_or_default();
@@ -402,7 +485,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if item == "minecraft:saddle" && !s.saddled && adult {
         s.saddled = true;
     } else if item == SHOES && !s.shoes && adult {
-        s.shoes = true;
+        if !raw.as_deref().is_some_and(|raw| s.equip_shoes(raw)) {
+            return UseResult::Fail;
+        }
     } else if super::pack2_items::tagged(FOOD, &item)
         && (s.passive == 0 || m.health(mob).is_some_and(|(hp, max)| hp < max))
     {
@@ -742,6 +827,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         m.require_extension(ext)?;
     }
     items::require_defaults()?;
+    moddedmc_api::enchantments::require()?.require_admission()?;
     mobs::require_loot()?.require_select_default()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
@@ -809,20 +895,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
-    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
-        (
-            "id".into(),
-            fastnbt::Value::String("minecraft:paper".into()),
-        ),
-        (
-            "components".into(),
-            fastnbt::Value::Compound(super::MobNbt::from([(
-                "minecraft:max_stack_size".into(),
-                fastnbt::Value::Int(1),
-            )])),
-        ),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let defaults =
+        fastnbt::to_bytes(&shoe_defaults()).map_err(|_| RegistrationError::InvalidDefinition)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
@@ -833,6 +907,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults,
     )?;
+    let enchantments = moddedmc_api::enchantments::require().map_err(missing)?;
+    for &enchantment in SHOE_ENCHANTMENTS {
+        enchantments.add_enchantment_support(reg, enchantment, SHOES, true)?;
+    }
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,
@@ -850,6 +928,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     Ok(())
 }
+
+fn shoe_defaults() -> super::MobNbt {
+    use fastnbt::Value;
+    super::MobNbt::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(super::MobNbt::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                (
+                    "minecraft:enchantable".into(),
+                    Value::Compound(super::MobNbt::from([("value".into(), Value::Int(1))])),
+                ),
+            ])),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -870,6 +966,66 @@ mod tests {
         );
         let bare = State::default();
         assert_eq!((bare.max_ride(), bare.launch_strength()), (60, 0.9));
+    }
+
+    #[test]
+    fn hogshoes_keep_components_through_save_and_drop() {
+        use fastnbt::Value;
+        let original = super::super::MobNbt::from([
+            ("id".into(), Value::String(SHOES.into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(super::super::MobNbt::from([(
+                    "minecraft:enchantments".into(),
+                    Value::Compound(super::super::MobNbt::from([(
+                        "minecraft:feather_falling".into(),
+                        Value::Int(3),
+                    )])),
+                )])),
+            ),
+        ]);
+        let mut state = State::default();
+        let bytes = fastnbt::to_bytes(&original).unwrap();
+        assert!(state.equip_shoes(&bytes));
+        assert!(!state.equip_shoes(&bytes));
+        let saved: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<super::super::MobNbt>(&saved.shoe_drop().unwrap()).unwrap(),
+            original
+        );
+        let legacy: State = serde_json::from_str(r#"{"shoes":true}"#).unwrap();
+        assert_eq!(
+            super::super::pack2_items::item(&legacy.shoe_drop().unwrap()).as_deref(),
+            Some(SHOES)
+        );
+        assert!(State::default().shoe_drop().is_none());
+    }
+
+    #[test]
+    fn hogshoes_have_only_release_foot_enchantment_admission() {
+        use fastnbt::Value;
+        let defaults = shoe_defaults();
+        let Value::Compound(components) = &defaults["components"] else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert_eq!(
+            components["minecraft:enchantable"],
+            Value::Compound(super::super::MobNbt::from([(
+                "value".into(),
+                Value::Int(1)
+            )]))
+        );
+        assert_eq!(
+            SHOE_ENCHANTMENTS,
+            [
+                "minecraft:feather_falling",
+                "minecraft:depth_strider",
+                "minecraft:frost_walker",
+                "minecraft:soul_speed"
+            ]
+        );
     }
     #[test]
     fn source_attack_windows() {
@@ -894,5 +1050,23 @@ mod tests {
         assert!(!player_hostile(1200, false, false));
         assert!(!player_hostile(0, true, false));
         assert!(player_hostile(1200, true, true));
+    }
+
+    #[test]
+    fn herd_alert_gives_idle_adults_retaliation_memory_only() {
+        let attacker = (42, [7; 16]);
+        let mut ally = State {
+            passive: 1200,
+            unseen: 30,
+            ..Default::default()
+        };
+        assert!(!ally.accept_herd_alert(attacker, false));
+        assert!(ally.target.is_none());
+        assert!(ally.accept_herd_alert(attacker, true));
+        assert_eq!(ally.target, Some(attacker));
+        assert_eq!(ally.unseen, 0);
+        assert!(player_hostile(ally.passive, true, ally.retaliation));
+        assert!(!ally.accept_herd_alert((43, [8; 16]), true));
+        assert_eq!(ally.target, Some(attacker));
     }
 }

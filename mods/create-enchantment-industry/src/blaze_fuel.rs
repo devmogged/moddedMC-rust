@@ -1,5 +1,5 @@
 //! Fabric CEI 2.5.4 Blaze Enchanter fuel and directional heat states.
-use crate::{blaze_automation::Machine, classic_enchanting};
+use crate::{blaze_automation::Machine, blaze_cues, blaze_display, classic_enchanting};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -10,7 +10,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
@@ -24,7 +24,8 @@ const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, (Machine, usize, usize)>> = OnceLock::new();
-static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+type Loaded = HashMap<Pos, blaze_display::FloatingStacks>;
+static LOADED: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::default);
 
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
@@ -70,6 +71,8 @@ pub fn place(ctx: Placement<'_>) -> Option<u32> {
     )
 }
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
+    blaze_cues::require()?;
+    blaze_display::require()?;
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::Surface)?;
     moddedmc_api::stacks::require()?
@@ -458,12 +461,14 @@ fn interact(machine: Machine, ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseRe
     }
 }
 
-pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let loaded = worlds.entry(world.id()).or_default();
     for event in events {
         if event.reason == content::UNLOADED {
-            loaded.remove(&event.position);
+            if let Some(mut displays) = loaded.remove(&event.position) {
+                displays.clear(world);
+            }
             if kind(event.previous).is_some_and(|(machine, _, _)| machine == Machine::Classic)
                 || kind(event.state).is_some_and(|(machine, _, _)| machine == Machine::Classic)
             {
@@ -481,7 +486,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 classic_enchanting::track_output(world, event.position, None);
             }
             if is_state(event.state) {
-                loaded.insert(event.position);
+                loaded.entry(event.position).or_default();
                 if event.reason == content::LOADED
                     && let Some(old) = world.entity_snapshot(event.position)
                     && let Some((_, _, heat)) = kind(old.state)
@@ -496,17 +501,25 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     }
                 }
             } else {
-                loaded.remove(&event.position);
+                if let Some(mut displays) = loaded.remove(&event.position) {
+                    displays.clear(world);
+                }
             }
         }
     }
-    loaded.retain(|&pos| {
+    let viewers = !loaded.is_empty() && blaze_display::has_viewers(world);
+    loaded.retain(|&pos, displays| {
         let Some(old) = world.entity_snapshot(pos) else {
+            displays.clear(world);
             return false;
         };
         let Some((machine, _, current)) = kind(old.state) else {
+            displays.clear(world);
             return false;
         };
+        if !viewers {
+            displays.clear(world);
+        }
         if let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
             && let Some(mut amounts) = amounts(&data, capacity(machine))
         {
@@ -526,7 +539,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                         .is_some_and(|top| top - 1 > pos.y),
                     _ => false,
                 };
-            let changed = match machine {
+            let outcome = match machine {
                 Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
                     &mut amounts,
@@ -558,9 +571,19 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
-            if (changed || next != current) && store(&mut data, amounts).is_some() {
-                commit(world, pos, &old, &data, next);
+            let committed = if outcome.changed() || next != current {
+                store(&mut data, amounts).is_some() && commit(world, pos, &old, &data, next)
+            } else {
+                true
+            };
+            if committed && outcome == blaze_cues::TickOutcome::Completed {
+                blaze_cues::completed(world, pos, machine);
             }
+            if viewers && committed {
+                displays.render(world, pos, machine, &data, ticks);
+            }
+        } else {
+            displays.clear(world);
         }
         true
     });

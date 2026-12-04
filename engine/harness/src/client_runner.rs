@@ -1,5 +1,6 @@
-//! Subject-only graphical scenario execution.
+//! Graphical scenario execution against a native subject or a Java oracle.
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
+    oracle,
     process::{Server, ServerProgram},
     runner::{expect, rejection},
     scenario::{self, Action, ClientAction, Scenario},
@@ -155,6 +157,7 @@ struct Run<'a> {
     restarts: usize,
     last: Option<Value>,
     connected: bool,
+    live: Option<Instant>,
 }
 
 impl Run<'_> {
@@ -163,6 +166,9 @@ impl Run<'_> {
         action: &Action,
         metrics: &mut Metrics,
     ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err("live visual window exceeded its deadline".into());
+        }
         let result = match action {
             Action::Start => {
                 let mut server = Server::start_at(
@@ -201,8 +207,13 @@ impl Run<'_> {
                 None
             }
             Action::Command(command) | Action::Probe(command) => {
+                let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+                    oracle::rewrite(command, &self.scenario.ids, true)
+                } else {
+                    command.clone()
+                };
                 let server = self.server.as_mut().ok_or("server is not running")?;
-                let output = server.command(command)?;
+                let output = server.command(&command)?;
                 if rejection(&output) {
                     return Ok((
                         Status::Fail,
@@ -231,6 +242,8 @@ impl Run<'_> {
                 advance(server, &mut self.elapsed, *count)?;
                 None
             }
+            Action::Live(timeout_ms) => Some(self.begin_live(*timeout_ms)?),
+            Action::Freeze => Some(self.freeze_live()?),
             Action::Client(action) => return self.client_step(action, metrics),
             _ => {
                 return Ok((
@@ -243,19 +256,57 @@ impl Run<'_> {
         Ok((Status::Pass, result, None))
     }
 
+    fn begin_live(&mut self, timeout_ms: u64) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.verify_clock(self.elapsed)?;
+        self.live = Some(Instant::now() + Duration::from_millis(timeout_ms));
+        server.require("tick unfreeze", "The game is running normally")?;
+        Ok(json!({"timeout_ms": timeout_ms}))
+    }
+
+    fn freeze_live(&mut self) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.require("tick freeze", "The game is frozen")?;
+        if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err("live visual window exceeded its deadline while freezing".into());
+        }
+        let clock = server.settled_frozen_clock()?;
+        let elapsed = clock
+            .checked_sub(server.origin)
+            .ok_or("game clock went backwards")?;
+        let live_ticks = elapsed
+            .checked_sub(self.elapsed)
+            .ok_or("game clock went backwards")?;
+        self.elapsed = elapsed;
+        self.live = None;
+        if live_ticks == 0 {
+            return Err("live visual window advanced no server ticks".into());
+        }
+        Ok(json!({"live_ticks":live_ticks}))
+    }
+
     fn client_step(
         &mut self,
         action: &ClientAction,
         metrics: &mut Metrics,
     ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let mut args = action.args.clone();
+        if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+            // Map values, not JSON keys or pointers. Keep observed reference IDs
+            // in the report so the comparison can verify the actual model.
+            if action.command == "assert_result" {
+                if let Some(expected) = args.get_mut("equals") {
+                    map_client_ids(expected, &self.scenario.ids);
+                }
+            } else {
+                map_client_ids(&mut args, &self.scenario.ids);
+            }
+        }
         if action.command == "assert_result" {
-            let pointer = action.args["pointer"]
+            let pointer = args["pointer"]
                 .as_str()
                 .ok_or("assert_result requires a JSON pointer")?;
-            let expected = action
-                .args
-                .get("equals")
-                .ok_or("assert_result requires equals")?;
+            let expected = args.get("equals").ok_or("assert_result requires equals")?;
             let actual = self.last.as_ref().and_then(|value| value.pointer(pointer));
             return Ok(if actual == Some(expected) {
                 (Status::Pass, actual.cloned(), None)
@@ -269,10 +320,12 @@ impl Run<'_> {
                 )
             });
         }
+        let live = self.live;
         let server = self.server.as_mut().ok_or("server is not running")?;
         let client = self.client.as_mut().ok_or("client is not running")?;
-        server.verify_clock(self.elapsed)?;
-        let mut args = action.args.clone();
+        if live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
         let command = match action.command.as_str() {
             "join" => {
                 args = json!({"host":"127.0.0.1","port":server.port});
@@ -293,15 +346,28 @@ impl Run<'_> {
             }
             command => command,
         };
-        let reply = client
-            .wire
-            .request_with(command, &args, action.timeout_ms, || {
-                if action.server_ticks != 0 {
-                    advance(server, &mut self.elapsed, action.server_ticks)?;
-                }
-                Ok(())
-            })?;
-        server.verify_clock(self.elapsed)?;
+        // A composite camera/teleport command may consume part of the window.
+        // Calculate its remaining budget only after the console fence returns.
+        let timeout_ms = if let Some(deadline) = live {
+            let remaining = deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u64;
+            if remaining == 0 {
+                return Err("live visual window exceeded its deadline".into());
+            }
+            action.timeout_ms.min(remaining)
+        } else {
+            action.timeout_ms
+        };
+        let reply = client.wire.request_with(command, &args, timeout_ms, || {
+            if action.server_ticks != 0 {
+                advance(server, &mut self.elapsed, action.server_ticks)?;
+            }
+            Ok(())
+        })?;
+        if live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
         let status = match reply.status.as_str() {
             "PASS" => Status::Pass,
             "FAIL" => Status::Fail,
@@ -325,6 +391,27 @@ impl Run<'_> {
                 .error
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
+    }
+}
+
+fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
+    match value {
+        Value::String(value) => {
+            if let Some(mapped) = ids.get(value) {
+                value.clone_from(mapped);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                map_client_ids(value, ids);
+            }
+        }
+        Value::Object(values) => {
+            for value in values.values_mut() {
+                map_client_ids(value, ids);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -435,6 +522,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         restarts: 0,
         last: None,
         connected: false,
+        live: None,
     };
     let skip = slot.is_err();
     if let Err(error) = &slot {
@@ -508,6 +596,12 @@ fn finish_run(
     report: &mut ClientReport,
     prune: bool,
 ) -> Result<(), String> {
+    if state.live.take().is_some()
+        && let Some(server) = state.server.as_mut()
+        && let Err(error) = server.require("tick freeze", "The game is frozen")
+    {
+        report.error = Some(error);
+    }
     let client_stopped = if let Some(mut client) = state.client.take() {
         match client.stop(&mut report.metrics) {
             Ok(()) => true,
@@ -557,4 +651,20 @@ fn finish_run(
         artifacts.prune()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    #[test]
+    fn maps_exact_reference_ids_in_client_values_only() {
+        let ids = BTreeMap::from([("create:native".into(), "create:original".into())]);
+        let mut args = json!({"expected":"create:native", "create:native":["create:native", "create:native_extra", 2]});
+        map_client_ids(&mut args, &ids);
+        assert_eq!(
+            args,
+            json!({"expected":"create:original", "create:native":["create:original", "create:native_extra", 2]})
+        );
+    }
 }

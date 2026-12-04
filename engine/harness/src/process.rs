@@ -402,7 +402,7 @@ impl Server {
             ));
         }
         server.require("tick freeze", "The game is frozen")?;
-        server.origin = server.clock()?;
+        server.origin = server.settled_frozen_clock()?;
         Ok(server)
     }
 
@@ -516,6 +516,29 @@ impl Server {
                     .ok()
             })
             .ok_or_else(|| format!("game clock missing in {}", self.dir.display()))
+    }
+
+    /// A freeze acknowledgement may precede the end of an in-flight tick.
+    /// Establish the boundary before counting any explicit scenario ticks.
+    pub fn settled_frozen_clock(&mut self) -> Result<u64, String> {
+        self.require("tick query", "The game is frozen")?;
+        let initial = self.clock()?;
+        thread::sleep(Duration::from_millis(100));
+        let next = self.clock()?;
+        if next == initial {
+            return Ok(next);
+        }
+        if next == initial + 1 {
+            thread::sleep(Duration::from_millis(100));
+            self.require("tick query", "The game is frozen")?;
+            if self.clock()? == next {
+                return Ok(next);
+            }
+        }
+        Err(format!(
+            "{} clock did not settle after freeze",
+            self.dir.display()
+        ))
     }
 
     pub fn verify_clock(&mut self, elapsed: u64) -> Result<(), String> {

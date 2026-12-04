@@ -16,7 +16,8 @@ const DIRECTION: u64 = 410;
 const HAND: u64 = 411;
 const WORLD: u64 = 412;
 const HANDLERS: u64 = 413;
-const FILTER: u64 = 414;
+const FILTER: u64 = 560;
+const MAX_FILTER_SLOTS: usize = 20;
 const HANDLER_COOLDOWN: u64 = 20;
 const HAND_COOLDOWN: u64 = 3;
 const IDLE_COOLDOWN: u64 = 40;
@@ -34,6 +35,7 @@ fn prune(next: &mut Cooldowns, world: World<'_>, now: u64) {
 struct Config {
     max_input_output: u32,
     stack_multiplier_ratio: f64,
+    filter_slots: usize,
 }
 
 impl Default for Config {
@@ -41,6 +43,7 @@ impl Default for Config {
         Self {
             max_input_output: 20,
             stack_multiplier_ratio: 1.0,
+            filter_slots: 4,
         }
     }
 }
@@ -56,6 +59,7 @@ pub(super) fn configure() {
                 .filter(|c| {
                     (1..=1000).contains(&c.max_input_output)
                         && (0.0..=5.0).contains(&c.stack_multiplier_ratio)
+                        && (1..=MAX_FILTER_SLOTS).contains(&c.filter_slots)
                 })
                 .unwrap_or_else(|| {
                     moddedmc_api::warn("Backpacks: invalid pump.json; using release defaults");
@@ -64,6 +68,15 @@ pub(super) fn configure() {
             Err(_) => Config::default(),
         }
     });
+}
+
+fn filter_menu_slot(index: usize) -> u8 {
+    // Keep the original four positions and avoid the return control at 45.
+    if index < 17 {
+        28 + index as u8
+    } else {
+        25 + (index - 17) as u8
+    }
 }
 
 fn max_transfer(bag: &Bag, config: Config) -> u32 {
@@ -503,7 +516,7 @@ pub(super) struct Pump {
     pub hand: bool,
     pub world: bool,
     pub handlers: bool,
-    pub filters: [Option<String>; 4],
+    pub filters: Vec<Option<String>>,
 }
 
 pub(super) fn index(page: u8) -> Option<usize> {
@@ -514,6 +527,10 @@ pub(super) fn index(page: u8) -> Option<usize> {
 
 impl Pump {
     pub fn decode(raw: &[u8]) -> Option<Self> {
+        Self::decode_with_slots(raw, CONFIG.get().copied().unwrap_or_default().filter_slots)
+    }
+
+    fn decode_with_slots(raw: &[u8], filter_slots: usize) -> Option<Self> {
         let id = single_item_id(raw)?;
         let advanced = match id.as_str() {
             BASIC => false,
@@ -539,7 +556,12 @@ impl Pump {
             state.hand = false;
             state.world = false;
             state.handlers = true;
-            state.filters = Default::default();
+            state.filters.clear();
+        } else {
+            if state.filters.len() > MAX_FILTER_SLOTS {
+                return None;
+            }
+            state.filters.resize(filter_slots, None);
         }
         state
             .filters
@@ -598,7 +620,7 @@ impl Pump {
                 _ => "minecraft:gray_stained_glass_pane",
             };
             controls.push((
-                28 + i as u8,
+                filter_menu_slot(i),
                 FILTER + i as u64,
                 icon,
                 format!(
@@ -617,7 +639,7 @@ impl Pump {
             HAND if advanced => self.hand = !self.hand,
             WORLD if advanced => self.world = !self.world,
             HANDLERS if advanced => self.handlers = !self.handlers,
-            n if advanced && (FILTER..FILTER + 4).contains(&n) => {
+            n if advanced && (FILTER..FILTER + self.filters.len() as u64).contains(&n) => {
                 let Some(cursor) = cursor else { return false };
                 self.filters[(n - FILTER) as usize] = if cursor.is_empty() {
                     None
@@ -636,7 +658,10 @@ impl Pump {
         true
     }
     pub fn is_filter(tag: u64) -> bool {
-        (FILTER..FILTER + 4).contains(&tag)
+        (FILTER..FILTER + MAX_FILTER_SLOTS as u64).contains(&tag)
+    }
+    pub fn cursor_mask(&self) -> u64 {
+        (0..self.filters.len()).fold(0, |mask, i| mask | (1u64 << filter_menu_slot(i)))
     }
     pub fn advanced(raw: &[u8]) -> bool {
         single_item_id(raw).as_deref() == Some(ADVANCED)
@@ -1630,6 +1655,43 @@ mod tests {
         };
         assert_eq!(amount(&drained), amount(&store));
         assert_eq!(amount(&trial), amount(&store) + 1000);
+    }
+
+    #[test]
+    fn configured_filter_slots_resize_legacy_state_and_route_cursor_controls() {
+        let raw = marker(ADVANCED).unwrap();
+        let mut legacy = Pump::decode_with_slots(&raw, 4).unwrap();
+        legacy.filters[0] = Some("minecraft:water".into());
+        let saved = legacy.encode(&raw).unwrap();
+        let config: Config = serde_json::from_str(r#"{"filterSlots":20}"#).unwrap();
+        let mut expanded = Pump::decode_with_slots(&saved, config.filter_slots).unwrap();
+        assert_eq!(expanded.filters.len(), 20);
+        assert!(expanded.matches("minecraft:water"));
+        assert!(!expanded.matches("minecraft:lava"));
+        let lava = tank::bucket("minecraft:lava_bucket", 1).unwrap();
+        assert!(expanded.edit(&saved, FILTER + 19, Some(&lava)));
+        assert!(expanded.matches("minecraft:lava"));
+        assert!(!expanded.edit(&saved, FILTER + 20, Some(&lava)));
+        let controls = expanded.controls(true);
+        let filter_controls: Vec<_> = controls.iter().filter(|c| Pump::is_filter(c.1)).collect();
+        assert_eq!(filter_controls.len(), 20);
+        assert_eq!(expanded.cursor_mask().count_ones(), 20);
+        assert_eq!(expanded.cursor_mask() & (1 << 45), 0);
+        assert!(
+            filter_controls
+                .iter()
+                .all(|c| expanded.cursor_mask() & (1u64 << c.0) != 0)
+        );
+        let saved = expanded.encode(&raw).unwrap();
+        let reduced = Pump::decode_with_slots(&saved, 1).unwrap();
+        assert_eq!(reduced.filters.len(), 1);
+        assert!(!reduced.matches("minecraft:lava"));
+        assert_eq!(
+            Pump::decode_with_slots(&marker(BASIC).unwrap(), 20)
+                .unwrap()
+                .cursor_mask(),
+            0
+        );
     }
 
     #[test]

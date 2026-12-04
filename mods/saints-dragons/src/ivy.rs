@@ -2783,22 +2783,40 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
 }
 
 pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
-    crate::abilities::enemy(world, ivy, target)
-        && (target.as_player().is_none() || taming::is_tamed(ivy))
-        && !matches!(
-            target.type_id().trim_start_matches("minecraft:"),
-            "iron_golem" | "villager" | "wandering_trader"
-        )
-        && !(taming::owner(target).is_some() && taming::owner(ivy) == taming::owner(target))
+    let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
+        return false;
+    };
+    view.kind & moddedmc_api::entities::ENTITY_LIVING != 0
+        && target.flags() & ENTITY_ALIVE != 0
+        && !friendly(world, ivy, target)
+        && (target.as_player().is_none()
+            || (taming::is_tamed(ivy) && !matches!(mobs.game_mode(target), Some(1 | 3))))
 }
 
 fn friendly(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
-    target.id() == ivy.id()
-        || crate::allies::is_ally(world, ivy, target)
+    ivy_friendly(
+        target.type_id(),
+        target.id() == ivy.id(),
+        || taming::owner(ivy).is_some_and(|owner| crate::allies::trusts(world, owner, target)),
+        || MOBS.get().is_some_and(|mobs| mobs.allied(ivy, target)),
+    )
+}
+
+// IvyTheDragonMerchant.java:1909-1916: owner trust and native alliances,
+// without the Cindervane-specific kin exception used by the dragon AI.
+fn ivy_friendly(
+    target_type: &str,
+    same_entity: bool,
+    trusted: impl FnOnce() -> bool,
+    allied: impl FnOnce() -> bool,
+) -> bool {
+    same_entity
+        || trusted()
         || matches!(
-            target.type_id().trim_start_matches("minecraft:"),
+            target_type.trim_start_matches("minecraft:"),
             "iron_golem" | "villager" | "wandering_trader"
         )
+        || allied()
 }
 
 fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
@@ -4077,6 +4095,28 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ivy_friendly_hits_do_not_inherit_dragon_kin() {
+        // IvyTheDragonMerchant.java:1579-1585,1909-1916;
+        // DragonTargetingHelper.java:101-103.
+        let friendly =
+            |kind, same, trusted, allied| ivy_friendly(kind, same, || trusted, || allied);
+        assert!(!friendly(crate::CINDERVANE_CARRIER, false, false, false));
+        assert!(friendly(crate::CINDERVANE_CARRIER, false, true, false));
+        assert!(friendly(crate::CINDERVANE_CARRIER, false, false, true));
+        assert!(friendly("minecraft:player", false, true, false));
+        assert!(friendly("minecraft:iron_golem", false, false, false));
+        assert!(friendly("minecraft:villager", false, false, false));
+        assert!(friendly("minecraft:wandering_trader", false, false, false));
+        assert!(friendly(
+            "saintsdragons:ivy_the_merchant",
+            true,
+            false,
+            false
+        ));
+        assert!(!friendly("minecraft:zombie", false, false, false));
+    }
 
     #[test]
     fn refuses_only_custom_named_tags() {

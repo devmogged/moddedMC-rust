@@ -1804,8 +1804,7 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
     if base.get_player().is_some() || entity.removed.load(Ordering::Acquire) {
         return false;
     }
-    entity.remove();
-    true
+    entity.world.load().discard_entity(base)
 }
 
 /// Journal an opaque caller-owned inventory replacement with a root entity removal.

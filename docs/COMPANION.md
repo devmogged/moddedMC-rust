@@ -4,6 +4,23 @@ The companion is a required Fabric mod for joining moddedMC servers with loaded 
 
 The companion implements shared client capabilities. A pack supplies rig descriptors, assets and state for the mods installed on that server. The animated display descriptor below is the existing example. A creative item catalog or new control bindings would also use shared code and per-pack definitions. A feature that needs its own client code can use an optional add-on.
 
+## Release JAR sound assets
+
+A mod with registered blocks or items can ship
+`assets/<namespace>/moddedmc/local_sounds.json`, a JSON array of sound event
+names in its namespace, such as `["machine.loop","machine.stop"]`. The host
+resolves these events and their aliases from the matching local release JAR,
+using its normal asset lookup. It includes referenced audio and available
+subtitle translations and gives shipped resources precedence.
+
+## Release JAR advancement assets
+
+A mod can declare advancement IDs from its own namespace in
+`assets/<namespace>/moddedmc/local_advancements.json`. The host reads the
+shipped advancement definitions and resolves their title and description
+translations and background sprites from the shipped assets or local release JAR.
+Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object
@@ -39,6 +56,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000001` | Hashed assets. Follow the six-byte header with 32 raw SHA-256 bytes for the manifest and 20 raw SHA-1 bytes tying the manifest to the vanilla ZIP offer. |
 | `0x00000002` | Player actions. No extra configuration bytes; the companion requests the versioned key catalog in play. See [the ABI and wire format](MOD-ABI.md#player-actions-moddedmcplayer_actions-v1). |
 | `0x00000004` | Moving block use. No extra configuration bytes. The companion uses the verified trapdoor catalog and the player-action session in play. |
+| `0x00000008` | ZIP assets. Follow the header with 20 raw SHA-1 bytes tying the companion catalogs to the vanilla ZIP offer. Mutually exclusive with hashed assets. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -50,7 +68,33 @@ The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "m
 
 The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. The manifest is limited to 2 MiB and 10,000 paths. Each asset is limited to 8 MiB and the total to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
 
+When hashed delivery is unavailable (for example, the pack exceeds the manifest limits), the host can negotiate ZIP assets with a supporting companion instead. Minecraft downloads and verifies the ordinary resource-pack ZIP; the companion loads its catalogs from that same verified file only when its offered SHA-1 matches the negotiated hash. The host prefers hashed assets when both sides support them. Clients without the ZIP capability retain the previous negotiation behavior.
+
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
+
+## Private meshes (version 1)
+
+The play channel `moddedmc:private_mesh` carries a viewer-only presentation
+lease. No entity is spawned, tracked or saved. The host sends it only to the
+selected player; the companion requires a negotiated connection and a matching
+current dimension. The packet uses big-endian fields:
+
+- u8 version (1), u16 key byte length and namespaced ASCII key, u16 dimension
+  byte length and namespaced ASCII dimension, u8 TTL in client ticks (0–40).
+- TTL zero ends the packet and removes that key. Otherwise: u8 flags (bit 0 =
+  first person only), u16 texture ID length and namespaced ASCII texture ID,
+  u32 ARGB, three f64 world-origin coordinates, u16 quad count (1–128), then
+  four vertices per quad, each five f32 values (local x/y/z, u/v).
+
+All identifiers are at most 256 bytes, coordinates are finite, local coordinates
+and UVs are within ±256, degenerate faces are rejected, and the packet is at most
+11,200 bytes. The texture must exist in the accepted client resources.
+The client retains at most eight leases, replacing a matching key on refresh.
+It clears leases on level change/disconnect, expires them without a new packet,
+and suppresses first-person-only geometry when the camera is in third person.
+Callers should refresh changed geometry or renew a lease before expiry rather
+than publish unchanged geometry every frame. See the generic
+[`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
 
 ## Pack inventory screens (version 1)
 

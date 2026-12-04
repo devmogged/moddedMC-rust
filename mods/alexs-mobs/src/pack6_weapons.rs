@@ -20,6 +20,7 @@ const SAND: &str = "alexsmobs:pocket_sand";
 const SAND_DAMAGE: i32 = 220;
 const BLOOD_SPRAYER: &str = "alexsmobs:blood_sprayer";
 const BLOOD_SPRAYER_DAMAGE: i32 = 100;
+const BLOOD_SAC: &str = "alexsmobs:blood_sac";
 const BLASTER: &str = "alexsmobs:hemolymph_blaster";
 const BLASTER_DAMAGE: i32 = 150;
 const SAC: &str = "alexsmobs:hemolymph_sac";
@@ -40,6 +41,7 @@ static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
 pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require()?.require_extension(InteractionExtension::ItemUse)?;
     let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_extension(EntitiesExtension::PlayerInventory)?;
     entities.require_extension(EntitiesExtension::PlayerFlight)?;
     player_transactions::require()?.require_equipment()?;
@@ -130,6 +132,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    super::pack6a::finish_fish_oil(ctx);
+    super::cosmic_cod::finish_food(ctx);
+    if matches!(
+        ctx.item,
+        "alexsmobs:emu_egg" | "alexsmobs:cockroach_ootheca"
+    ) {
+        return throw_animal_egg(ctx);
+    }
     if ctx.item == RAY
         && (ctx.phase != ItemUsePhase::Start
             || ctx
@@ -152,6 +162,7 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let item = match ctx.item {
         SAND => SAND,
         BLASTER => BLASTER,
+        BLOOD_SPRAYER => BLOOD_SPRAYER,
         RAY => RAY,
         _ => return ItemUseResult::Pass,
     };
@@ -300,6 +311,76 @@ fn gaussian() -> f64 {
     (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos()
 }
 
+// ItemAnimalEgg.java:27–48: native thrown egg, speed 1.5, spread 1,
+// creative exemption and the release egg sound.
+fn throw_animal_egg(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.phase != ItemUsePhase::Start {
+        return ItemUseResult::Handled;
+    }
+    let (Some(player), Ok(entities), Ok(effects)) =
+        (ctx.player, entities::require(), effects::require())
+    else {
+        return ItemUseResult::Handled;
+    };
+    let (Some(view), Some(eye)) = (player.view(), player.eye_height()) else {
+        return ItemUseResult::Handled;
+    };
+    let mut from = view.position;
+    from[1] += eye - 0.1;
+    let mut velocity =
+        aim(view.yaw, view.pitch).map(|v| (v + gaussian() * f64::from(0.0172275_f32)) * 1.5);
+    velocity[0] += view.motion[0];
+    velocity[2] += view.motion[2];
+    if !view.on_ground {
+        velocity[1] += view.motion[1];
+    }
+    let Ok(marker) = fastnbt::to_bytes(&Nbt::from([(
+        "Item".into(),
+        Value::String(ctx.item.into()),
+    )])) else {
+        return ItemUseResult::Handled;
+    };
+    let Some(id) = entities.spawn_projectile(
+        ctx.world,
+        "minecraft:egg",
+        player.id(),
+        None,
+        from,
+        velocity,
+    ) else {
+        return ItemUseResult::Handled;
+    };
+    if entities.with_entity(ctx.world, id, |egg| {
+        if egg.set_data(super::pack3_emu::ANIMAL_EGG, &marker) {
+            true
+        } else {
+            egg.discard();
+            false
+        }
+    }) != Some(true)
+    {
+        return ItemUseResult::Handled;
+    }
+    effects.emit_game_event(
+        ctx.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
+    effects.play_sound(
+        ctx.world,
+        view.position,
+        "minecraft:entity.egg.throw",
+        effects::SOUND_PLAYERS,
+        0.5,
+        0.4 / (0.8 + super::random(10000) as f32 * 0.00004),
+    );
+    if !ctx.creative {
+        ctx.stack.shrink(1);
+    }
+    ItemUseResult::Handled
+}
+
 fn launch(
     player: Entity<'_>,
     main_hand: bool,
@@ -329,6 +410,8 @@ fn find_ammo(player: Entity<'_>, item: &str) -> Option<(u32, Vec<u8>, Vec<u8>)> 
             tags.contains("item", "minecraft:sand", &id)
         } else if item == RAY {
             id == super::skunk_spray::BOTTLE
+        } else if item == BLOOD_SPRAYER {
+            id == BLOOD_SAC
         } else {
             id == SAC
         }) {
@@ -357,6 +440,11 @@ fn blaster_usable(damage: i32) -> bool {
     (0..BLASTER_DAMAGE - 1).contains(&damage)
 }
 
+// ItemBloodSprayer.java:38–55: reload before the final durability point.
+fn blood_usable(damage: i32) -> bool {
+    (0..BLOOD_SPRAYER_DAMAGE - 1).contains(&damage)
+}
+
 fn reload(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
     let Value::Compound(components) = nbt.get_mut("components")? else {
@@ -379,6 +467,7 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     let sand = req.item == SAND;
+    let blood = req.item == BLOOD_SPRAYER;
     let (Ok(m), Ok(tx), Ok(stacks), Some((from, velocity))) = (
         mobs::require(),
         player_transactions::require(),
@@ -387,7 +476,13 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
             player,
             req.main_hand,
             if sand { 1.2_f32 as f64 } else { 1. },
-            if sand { 11. } else { 3. },
+            if sand {
+                11.
+            } else if blood {
+                10.
+            } else {
+                3.
+            },
         ),
     ) else {
         return;
@@ -399,7 +494,11 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         let Some(damage) = damage(&req.stack) else {
             return;
         };
-        !blaster_usable(damage)
+        if blood {
+            !blood_usable(damage)
+        } else {
+            !blaster_usable(damage)
+        }
     };
     let mut edits = Vec::new();
     let ammo = if creative || (!sand && !reload_needed) {
@@ -439,11 +538,15 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     if reload_needed {
-        player.player_item_ready(BLASTER, 20);
+        if !blood {
+            player.player_item_ready(req.item, 20);
+        }
         return;
     }
     let spawned = if sand {
         super::guster::spawn_shot(world, player, req.owner, from, velocity, 0)
+    } else if blood {
+        super::hemolymph::spawn_blood(world, req.owner, from, velocity)
     } else {
         super::hemolymph::spawn(world, req.owner, from, velocity)
     };
@@ -483,7 +586,8 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
             if sand {
                 1.2 + super::random(10000) as f32 * 0.00004
             } else {
-                0.5 + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
+                (if blood { 1.2 } else { 0.5 })
+                    + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
             },
         );
     }
@@ -593,6 +697,11 @@ mod tests {
     }
     #[test]
     fn blood_sprayer_has_release_durability_and_resolves_blaster_ingredient() {
+        // ItemBloodSprayer.java:38–55,61–71: the last point is reserved for reload.
+        assert!(blood_usable(0));
+        assert!(blood_usable(98));
+        assert!(!blood_usable(99));
+        assert!(!blood_usable(100));
         let nbt = fastnbt::from_bytes::<Nbt>(&defaults(BLOOD_SPRAYER_DAMAGE).unwrap()).unwrap();
         let Value::Compound(components) = &nbt["components"] else {
             panic!("missing components");

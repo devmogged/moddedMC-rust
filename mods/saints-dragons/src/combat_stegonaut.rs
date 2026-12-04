@@ -561,16 +561,32 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     (attack != 0).then(|| attack_spec(attack).4)
 }
 
+/// Mounted forward sweeps use attackability and alliance, not AI prey rules.
+fn melee_target_allowed(
+    mounted: bool,
+    attackable: bool,
+    allied: bool,
+    ai_eligible: impl FnOnce() -> bool,
+) -> bool {
+    attackable && !allied && (mounted || ai_eligible())
+}
+
 /// Both Java AI abilities hit their current valid target at tick 13, with no second range check.
 fn melee_target(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, mounted: bool) -> bool {
     use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
     target.id() != mob.id()
         && target.flags() & ENTITY_ALIVE != 0
         && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
-        && target.is_attackable().unwrap_or(true)
-        && !abilities::impact_ally(world, mob, target)
-        && MOBS.get().and_then(|mobs| mobs.kind(target)) != Some(crate::ivy::KIND)
-        && (mounted || (!eggs::is_juvenile(mob) && enemy(world, mob, target)))
+        && melee_target_allowed(
+            mounted,
+            target.is_attackable() == Some(true),
+            abilities::impact_ally(world, mob, target),
+            || {
+                MOBS.get().and_then(|mobs| mobs.kind(target)) != Some(crate::ivy::KIND)
+                    && !eggs::is_juvenile(mob)
+                    && enemy(world, mob, target)
+            },
+        )
 }
 
 fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
@@ -1305,7 +1321,8 @@ fn slam_pillars(position: [f64; 3], yaw: f32) -> [([f64; 3], [f64; 3]); 16] {
 
 fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(
+        crate::config::screen_shake(
+            effects,
             world,
             mob.id(),
             24.0,
@@ -2195,6 +2212,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![13]
         );
+    }
+
+    #[test]
+    fn mounted_melee_ignores_ai_prey_exclusions_but_protects_allies() {
+        // An attackable non-allied Ivy is excluded from autonomous prey selection.
+        assert!(melee_target_allowed(true, true, false, || false));
+        assert!(!melee_target_allowed(false, true, false, || false));
+        assert!(!melee_target_allowed(true, true, true, || true));
+        assert!(!melee_target_allowed(true, false, false, || true));
+        assert!(melee_target_allowed(false, true, false, || true));
     }
 
     #[test]

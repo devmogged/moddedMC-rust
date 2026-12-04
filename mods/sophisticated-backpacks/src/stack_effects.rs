@@ -1,5 +1,30 @@
 //! Release stack multipliers and capacity checks, independent of wire stack size.
 use super::*;
+use std::collections::HashSet;
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    non_stackable_items: HashSet<String>,
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("stack.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                moddedmc_api::warn("Backpacks: invalid stack.json; using release defaults");
+                Config::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read stack.json; using release defaults");
+                Config::default()
+            }
+        },
+    );
+}
 
 fn multiplier(id: &str) -> f64 {
     match id.strip_prefix(NS).unwrap_or_default() {
@@ -41,7 +66,21 @@ fn excluded(id: &str) -> bool {
 }
 
 pub(super) fn limit(id: &str, native: u32, base: u32) -> u32 {
-    if excluded(id) {
+    limit_with_exclusions(
+        id,
+        native,
+        base,
+        CONFIG.get().map(|c| &c.non_stackable_items),
+    )
+}
+
+fn limit_with_exclusions(
+    id: &str,
+    native: u32,
+    base: u32,
+    exclusions: Option<&HashSet<String>>,
+) -> u32 {
+    if excluded(id) || exclusions.is_some_and(|items| items.contains(id)) {
         return native;
     }
     ((u64::from(native) * u64::from(base)) / 64).clamp(1, i32::MAX as u64) as u32
@@ -114,9 +153,8 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
         match tank::field(raw, "sophisticatedbackpacks:battery") {
             None => return false,
             Some(Some(_)) => {
-                return battery::Battery::decode(raw).is_some_and(|state| {
-                    u128::from(state.stored) * 64 <= u128::from(rows * 10_000) * u128::from(base)
-                });
+                return battery::Battery::decode(raw)
+                    .is_some_and(|state| state.stored <= battery::capacity_for(rows, base));
             }
             Some(None) => {}
         }
@@ -129,14 +167,13 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
         Some(Value::Compound(components)) => components,
         _ => return false,
     };
-    let (amount, capacity) = if kind == "battery_upgrade" {
-        (
-            components
-                .get("sophisticatedcore:energy_stored")
-                .map_or(Some(0), number),
-            rows * 10_000,
-        )
-    } else {
+    if kind == "battery_upgrade" {
+        return components
+            .get("sophisticatedcore:energy_stored")
+            .map_or(Some(0), number)
+            .is_some_and(|amount| amount <= u64::from(battery::capacity_for(rows, base)));
+    }
+    let (amount, capacity) = {
         let amount = match components.get("sophisticatedcore:fluid_contents") {
             None => Some(0),
             Some(Value::Compound(fluid)) => fluid.get("amount").and_then(number),
@@ -246,6 +283,33 @@ mod tests {
             1
         );
         assert_eq!(limit("minecraft:ender_pearl", 16, 1), 1);
+    }
+
+    #[test]
+    fn configured_stack_exclusions_preserve_native_limits() {
+        let config: Config =
+            serde_json::from_str(r#"{"nonStackableItems":["minecraft:ender_pearl"]}"#).unwrap();
+        let exclusions = Some(&config.non_stackable_items);
+        assert_eq!(
+            limit_with_exclusions("minecraft:ender_pearl", 16, 128, exclusions),
+            16
+        );
+        assert_eq!(
+            limit_with_exclusions("minecraft:ender_pearl", 16, 8, exclusions),
+            16
+        );
+        assert_eq!(
+            limit_with_exclusions("minecraft:diamond", 64, 128, exclusions),
+            128
+        );
+        assert_eq!(
+            limit_with_exclusions("minecraft:bundle", 1, 128, exclusions),
+            1
+        );
+        assert_eq!(
+            limit_with_exclusions("sophisticatedbackpacks:backpack", 1, 128, exclusions),
+            1
+        );
     }
 
     #[test]

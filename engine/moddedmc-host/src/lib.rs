@@ -52,6 +52,7 @@ mod player_actions;
 mod player_damage;
 mod player_death;
 mod player_transactions;
+mod private_mesh;
 mod resources;
 mod saved_data;
 mod services;

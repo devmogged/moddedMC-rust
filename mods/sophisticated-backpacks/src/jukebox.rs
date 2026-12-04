@@ -259,7 +259,7 @@ impl Jukebox {
         // stopped playback instead uses the queue prepared by disc edits or
         // a shuffle toggle, rebuilding only when it is empty.
         if self.playback == Playback::Playing {
-            self.stop();
+            self.clear_playing();
         }
         self.next(true, seed)
     }
@@ -317,15 +317,20 @@ impl Jukebox {
         if next.is_none() {
             // Natural exhaustion clears the playing flag and active slot;
             // only an explicit stop clears the previous-track history.
-            self.active = None;
-            self.playback = Playback::Stopped;
+            self.clear_playing();
         }
         next
     }
 
-    pub fn stop(&mut self) {
+    // Losing the playback keep-alive clears the active track, but does not
+    // discard the remaining playlist or previous-track history.
+    fn clear_playing(&mut self) {
         self.active = None;
         self.playback = Playback::Stopped;
+    }
+
+    pub fn stop(&mut self) {
+        self.clear_playing();
         self.pending.clear();
         self.history.clear();
     }
@@ -409,7 +414,9 @@ impl Jukebox {
             .active
             .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
         {
-            self.stop();
+            // A disc edit invalidates native playback, but is not an
+            // explicit stop. Keep the remaining playlist and history.
+            self.clear_playing();
         }
         // The source processes inventory changes even while not playing.
         for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
@@ -629,7 +636,7 @@ fn transition(
     };
     let live = current.as_ref().is_some_and(|s| s.matches(&state));
     if !live && state.playback == Playback::Playing {
-        state.stop();
+        state.clear_playing();
     }
     let seed = RandomState::new().hash_one((key.1, now));
     let (new_song, stop) = match control {
@@ -792,7 +799,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             && let Some(mut state) = state
             && let Some(raw) = upgrade(&mut store, key)
         {
-            state.stop();
+            state.clear_playing();
             if let Some(replacement) = state.save(raw) {
                 *raw = replacement;
                 write(world, &store);
@@ -1138,6 +1145,33 @@ mod tests {
     }
 
     #[test]
+    fn lost_playback_resumes_pending_tracks_and_retains_history() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+
+        // A persisted playing state can outlive the native session.
+        let mut stale = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        stale.start(42).unwrap();
+        assert_eq!(stale.active, Some(9));
+        stale.previous().unwrap();
+        assert_eq!(stale.active, Some(0));
+
+        // The keep-alive loss path persists a stopped state with the same
+        // queue and history; an explicit stop still clears both.
+        state.clear_playing();
+        let mut stopped = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        stopped.start(42).unwrap();
+        assert_eq!(stopped.active, Some(9));
+        stopped.previous().unwrap();
+        assert_eq!(stopped.active, Some(0));
+        stopped.stop();
+        stopped.start(42).unwrap();
+        assert!(stopped.previous().is_none());
+    }
+
+    #[test]
     fn inventory_and_preferences_travel_with_upgrade_and_expand() {
         let basic = marker("sophisticatedbackpacks:jukebox_upgrade").unwrap();
         let mut state = Jukebox::load(&basic).unwrap();
@@ -1176,5 +1210,25 @@ mod tests {
         assert_eq!(state.playback, Playback::Stopped);
         assert_eq!(state.active, None);
         assert_eq!(state.discs[1], slots[1]);
+    }
+
+    #[test]
+    fn removing_active_disc_preserves_pending_playlist_and_history() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+
+        let mut slots = state.discs.clone();
+        slots[3] = None;
+        assert!(state.replace_discs(&slots));
+        assert_eq!(state.playback, Playback::Stopped);
+        assert_eq!(state.active, None);
+
+        let mut restored = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        restored.start(42).unwrap();
+        assert_eq!(restored.active, Some(9));
+        restored.previous().unwrap();
+        assert_eq!(restored.active, Some(0));
     }
 }

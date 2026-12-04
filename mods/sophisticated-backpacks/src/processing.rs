@@ -11,7 +11,7 @@ pub fn is_choice_page(page: u8) -> bool {
     matches!(page, CRAFT_CHOICES | STONE_CHOICES)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Choice {
     pub result: Vec<u8>,
     id: Option<String>,
@@ -128,6 +128,8 @@ pub const ANVIL_TAKE: u64 = 427;
 pub const CRAFT_FIRST_PAGE: u8 = 89;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
+pub const CRAFT_REFILL: u64 = 448;
+pub const CRAFT_NEXT: u64 = 449;
 pub const GRID_SLOTS: [usize; 9] = [0, 1, 2, 9, 10, 11, 18, 19, 20];
 const CRAFT_DATA: &str = "sophisticatedbackpacks:crafting";
 
@@ -140,6 +142,10 @@ pub fn craft_index(page: u8) -> Option<usize> {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct CraftGrid {
     pub slots: [Stack; 9],
+    #[serde(default)]
+    pub refill: bool,
+    #[serde(default)]
+    selected: Option<Choice>,
 }
 
 impl CraftGrid {
@@ -194,7 +200,7 @@ impl CraftGrid {
         true
     }
 
-    pub fn preview(&self, world: World<'_>) -> Option<Choice> {
+    pub(super) fn previews(&self, world: World<'_>) -> Option<Vec<Choice>> {
         let grid = self
             .slots
             .iter()
@@ -203,17 +209,50 @@ impl CraftGrid {
                 None => Some(Vec::new()),
             })
             .collect::<Option<Vec<_>>>()?;
-        let recipe = crafting::require()
+        let recipes = crafting::require()
             .ok()?
             .enumerate_recipes(world, 3, 3, &grid, 45)?
             .matches
             .into_iter()
-            .find(ordinary_recipe)?;
-        Some(Choice {
-            result: recipe.result,
-            id: recipe.id,
-            serializer: recipe.serializer,
-        })
+            .filter(ordinary_recipe);
+        Some(
+            recipes
+                .map(|recipe| Choice {
+                    result: recipe.result,
+                    id: recipe.id,
+                    serializer: recipe.serializer,
+                })
+                .collect(),
+        )
+    }
+
+    pub(super) fn selected_index(&self, choices: &[Choice]) -> usize {
+        self.selected
+            .as_ref()
+            .and_then(|selected| {
+                choices.iter().position(|choice| {
+                    if selected.id.is_some() {
+                        selected.id == choice.id
+                    } else {
+                        choice.id.is_none()
+                            && selected.serializer == choice.serializer
+                            && same_stack(
+                                &Some(selected.result.clone()),
+                                &Some(choice.result.clone()),
+                            )
+                    }
+                })
+            })
+            .unwrap_or(0)
+    }
+
+    fn select_next(&mut self, choices: &[Choice]) -> bool {
+        if choices.len() < 2 {
+            return false;
+        }
+        let index = self.selected_index(choices);
+        self.selected = Some(choices[(index + 1) % choices.len()].clone());
+        true
     }
 
     fn apply(
@@ -231,6 +270,17 @@ impl CraftGrid {
         for slot in &mut next.slots {
             let Some(raw) = slot.as_deref() else { continue };
             let rest = remainder(&with_amount(raw, 1)?).filter(|raw| !raw.is_empty());
+            if self.refill
+                && rest.is_none()
+                && let Some(source) = items.iter_mut().find(|source| {
+                    source.as_deref().is_some_and(|candidate| {
+                        same_item(candidate, raw) && amount(candidate).is_some()
+                    })
+                })
+            {
+                debit(source, 1)?;
+                continue;
+            }
             debit(slot, 1)?;
             if let Some(rest) = rest {
                 if slot.is_none() && safe_stack(&rest) && amount(&rest)? <= max(&rest)? {
@@ -257,7 +307,8 @@ pub fn execute_grid(
     bag: &mut Bag,
     index: usize,
     expected: &Stack,
-    preview: &Choice,
+    preview: Option<&Choice>,
+    cycle: bool,
 ) -> Result<(), &'static str> {
     let raw = bag
         .upgrades
@@ -265,19 +316,49 @@ pub fn execute_grid(
         .filter(|raw| same_stack(raw, expected))
         .and_then(Option::as_deref)
         .ok_or("Crafting upgrade changed. Reopen the backpack.")?;
-    let state = CraftGrid::decode(raw).ok_or("Crafting upgrade unavailable.")?;
-    let current = state.preview(world).ok_or("No matching crafting recipe.")?;
+    let mut state = CraftGrid::decode(raw).ok_or("Crafting upgrade unavailable.")?;
+    let Some(preview) = preview else {
+        state.refill = !state.refill;
+        bag.upgrades[index] = Some(
+            state
+                .encode(raw)
+                .ok_or("Crafting upgrade could not be saved.")?,
+        );
+        return Ok(());
+    };
+    let choices = state
+        .previews(world)
+        .ok_or("No matching crafting recipe.")?;
+    let current = choices
+        .get(state.selected_index(&choices))
+        .ok_or("No matching crafting recipe.")?;
     if current.id != preview.id
         || current.serializer != preview.serializer
         || !same_stack(&Some(current.result.clone()), &Some(preview.result.clone()))
     {
         return Err("Crafting result changed. Reopen the backpack.");
     }
+    if cycle {
+        if !state.select_next(&choices) {
+            return Err("No alternate crafting result.");
+        }
+        bag.upgrades[index] = Some(
+            state
+                .encode(raw)
+                .ok_or("Crafting upgrade could not be saved.")?,
+        );
+        return Ok(());
+    }
+    // shortcut: player and nested inventory refill needs a cross-inventory transaction.
+    // Infinity storage needs seed-aware output routing.
+    if state.refill && bag.infinity() != 0 {
+        return Err("Disable crafting refill when using infinity storage.");
+    }
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, items) = state
         .apply(
-            &current,
+            current,
             &bag.items,
             |raw| craft.remainder(raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
@@ -654,6 +735,85 @@ pub fn slot_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
     basic_cooking_kind(raw).or_else(|| auto_cooking_kind(raw))
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CookingConfig {
+    smelting_speed_multiplier: f64,
+    fuel_efficiency_multiplier: f64,
+}
+
+impl Default for CookingConfig {
+    fn default() -> Self {
+        Self {
+            smelting_speed_multiplier: 1.0,
+            fuel_efficiency_multiplier: 1.0,
+        }
+    }
+}
+
+impl CookingConfig {
+    fn valid(self) -> bool {
+        (0.25..=4.0).contains(&self.smelting_speed_multiplier)
+            && (0.25..=4.0).contains(&self.fuel_efficiency_multiplier)
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CookingConfigs {
+    smelting_upgrade: CookingConfig,
+    smoking_upgrade: CookingConfig,
+    blasting_upgrade: CookingConfig,
+    auto_smelting_upgrade: CookingConfig,
+    auto_smoking_upgrade: CookingConfig,
+    auto_blasting_upgrade: CookingConfig,
+}
+
+impl CookingConfigs {
+    fn for_upgrade(&self, kind: crafting::CookingKind, automatic: bool) -> CookingConfig {
+        use crafting::CookingKind::*;
+        let config = match (kind, automatic) {
+            (Smelting, false) => self.smelting_upgrade,
+            (Smoking, false) => self.smoking_upgrade,
+            (Blasting, false) => self.blasting_upgrade,
+            (Smelting, true) => self.auto_smelting_upgrade,
+            (Smoking, true) => self.auto_smoking_upgrade,
+            (Blasting, true) => self.auto_blasting_upgrade,
+        };
+        if config.valid() {
+            config
+        } else {
+            CookingConfig::default()
+        }
+    }
+}
+
+static COOKING_CONFIG: OnceLock<CookingConfigs> = OnceLock::new();
+
+pub(super) fn configure() {
+    COOKING_CONFIG.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                moddedmc_api::warn("Backpacks: invalid cooking.json; using release defaults");
+                CookingConfigs::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => CookingConfigs::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read cooking.json; using release defaults");
+                CookingConfigs::default()
+            }
+        }
+    });
+}
+
+fn cooking_config(kind: crafting::CookingKind, automatic: bool) -> CookingConfig {
+    COOKING_CONFIG
+        .get()
+        .map_or_else(CookingConfig::default, |configs| {
+            configs.for_upgrade(kind, automatic)
+        })
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct AutoCooking {
     pub input: filters::Filter,
@@ -804,10 +964,12 @@ impl Smelting {
                 if !safe_stack(raw) || amount(raw).is_none() {
                     return None;
                 }
-                let extraction = old
-                    .as_deref()
-                    .is_some_and(|old| same_item(old, raw) && amount(raw) <= amount(old));
-                if !extraction
+                // CookingComponentItemHandler accepts an existing resource
+                // even when the current input/fuel filter rejects it.
+                let existing_allowed = old.as_deref().is_some_and(|old| {
+                    same_item(old, raw) && (i < 2 || amount(raw) <= amount(old))
+                });
+                if !existing_allowed
                     && !match i {
                         0 => input(raw),
                         1 => fuel(raw),
@@ -900,6 +1062,7 @@ impl Smelting {
         &mut self,
         kind: crafting::CookingKind,
         ticks: u32,
+        config: CookingConfig,
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
@@ -910,13 +1073,22 @@ impl Smelting {
                 let mut recipe = recipe(kind, raw)?;
                 // Java CookingLogic applies the wrapper's 0.5 modifier to
                 // the smoking/blasting recipe's own duration.
-                if kind != crafting::CookingKind::Smelting {
-                    recipe.ticks /= 2;
-                }
+                let modifier = if kind == crafting::CookingKind::Smelting {
+                    1.0
+                } else {
+                    0.5
+                };
+                recipe.ticks =
+                    (f64::from(recipe.ticks) * modifier / config.smelting_speed_multiplier) as u32;
                 Some(recipe)
             },
             // Native fuel lookup already applies the fast-cooking modifier.
-            |raw| fuel(kind, raw),
+            |raw| {
+                let (burn, remainder) = fuel(kind, raw)?;
+                let burn = (f64::from(burn) * config.fuel_efficiency_multiplier
+                    / config.smelting_speed_multiplier) as u32;
+                Some((burn, remainder))
+            },
             max,
         );
     }
@@ -1024,6 +1196,7 @@ impl Smelting {
         items: &mut [Stack],
         ticks: u32,
         kind: crafting::CookingKind,
+        config: CookingConfig,
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
@@ -1071,7 +1244,7 @@ impl Smelting {
                     *cooldown = 60;
                 }
             }
-            self.advance_kind(kind, 1, &recipe, &fuel, &max);
+            self.advance_kind(kind, 1, config, &recipe, &fuel, &max);
         }
         self.automatic = Some(auto);
         pushed
@@ -1089,6 +1262,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
     let Some(kind) = bag.upgrades[index].as_deref().and_then(slot_cooking_kind) else {
         return false;
     };
+    let config = cooking_config(kind, state.automatic.is_some());
     let recipe = |kind, raw: &[u8]| craft.cooking_recipe(world, kind, raw);
     let fuel = |kind, raw: &[u8]| craft.cooking_fuel(kind, raw);
     let max = |raw: &[u8]| {
@@ -1106,6 +1280,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
             &mut trial.items,
             ticks,
             kind,
+            config,
             recipe,
             fuel,
             max,
@@ -1134,6 +1309,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
         state.advance_kind(
             kind,
             ticks,
+            config,
             |kind, raw| craft.cooking_recipe(world, kind, raw),
             |kind, raw| craft.cooking_fuel(kind, raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
@@ -1859,6 +2035,15 @@ pub(super) fn schedule_gui_compaction(
     }
 }
 
+fn extracted_compacting_output(before: &[Stack], after: &[Stack], output: &[u8]) -> bool {
+    let Some(output_id) = item_id(output) else {
+        return false;
+    };
+    before.iter().zip(after).any(|(old, new)| {
+        grew(new, old) && old.as_deref().and_then(item_id).as_ref() == Some(&output_id)
+    })
+}
+
 // A full source slot that could not insert its output is retried when that
 // output is extracted, even when ordinary GUI compaction is disabled.
 pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, before: &[Stack]) {
@@ -1896,13 +2081,9 @@ pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
             }
             compacting_definition(raw, *advanced, filter.compact_non_reversible, &lookup)
                 .is_some_and(|(count, recipe)| {
-                    before.iter().zip(&bag.items).any(|(old, new)| {
-                        grew(new, old)
-                            && old
-                                .as_deref()
-                                .is_some_and(|old| same_item(old, &recipe.result))
-                    }) && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
-                        .is_some_and(|plan| plan.apply(before, max).is_none())
+                    extracted_compacting_output(before, &bag.items, &recipe.result)
+                        && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
+                            .is_some_and(|plan| plan.apply(before, max).is_none())
                 })
         });
         if retry {
@@ -2381,6 +2562,107 @@ mod tests {
         assert_eq!(grid.slots, input);
     }
     #[test]
+    fn crafting_refill_uses_exact_storage_once_per_cell_and_skips_remainders() {
+        let upgrade = stack("sophisticatedbackpacks:crafting_upgrade", 1);
+        let mut grid = CraftGrid::decode(&upgrade).unwrap();
+        assert!(!grid.refill);
+        grid.slots[0] = Some(stack("minecraft:sugar", 2));
+        grid.slots[1] = Some(stack("minecraft:sugar", 1));
+        grid.slots[2] = Some(stack("minecraft:milk_bucket", 1));
+        let choice = Choice {
+            result: stack("minecraft:cake", 1),
+            id: None,
+            serializer: "minecraft:crafting_shaped".into(),
+        };
+        let remainder = |raw: &[u8]| {
+            (item_id(raw).as_deref() == Some("minecraft:milk_bucket"))
+                .then(|| stack("minecraft:bucket", 1))
+        };
+        let mut variant = stack_fields(&stack("minecraft:sugar", 1)).unwrap();
+        variant.insert(
+            "components".into(),
+            Value::Compound(std::collections::HashMap::from([(
+                "minecraft:custom_name".into(),
+                Value::String("variant".into()),
+            )])),
+        );
+        let variant = fastnbt::to_bytes(&variant).unwrap();
+        let storage = vec![
+            Some(variant.clone()),
+            Some(stack("minecraft:sugar", 1)),
+            Some(stack("minecraft:milk_bucket", 1)),
+            None,
+        ];
+        let (normal, _) = grid
+            .apply(&choice, &storage, remainder, |_| Some(64))
+            .unwrap();
+        assert_eq!(amount(normal.slots[0].as_deref().unwrap()), Some(1));
+        assert!(normal.slots[1].is_none());
+        grid.refill = true;
+        assert_eq!(
+            CraftGrid::decode(&grid.encode(&upgrade).unwrap()),
+            Some(grid.clone())
+        );
+        let (next, items) = grid
+            .apply(&choice, &storage, remainder, |_| Some(64))
+            .unwrap();
+        assert_eq!(next.slots[0], grid.slots[0]);
+        assert!(next.slots[1].is_none());
+        assert!(same_stack(
+            &next.slots[2],
+            &Some(stack("minecraft:bucket", 1))
+        ));
+        assert_eq!(items[0], Some(variant));
+        assert_eq!(items[2], storage[2]);
+        assert!(same_stack(&items[1], &Some(stack("minecraft:cake", 1))));
+        // A matching source with two items cannot make room for the output.
+        let full = [Some(stack("minecraft:sugar", 3))];
+        assert!(
+            grid.apply(&choice, &full, remainder, |_| Some(64))
+                .is_none()
+        );
+    }
+    #[test]
+    fn crafting_selection_survives_recipe_order_changes_and_falls_back() {
+        let upgrade = stack("sophisticatedbackpacks:crafting_upgrade", 1);
+        let mut grid = CraftGrid::decode(&upgrade).unwrap();
+        grid.slots[0] = Some(stack("minecraft:oak_planks", 1));
+        let first = Choice {
+            result: stack("minecraft:stick", 1),
+            id: Some("test:first".into()),
+            serializer: "minecraft:crafting_shapeless".into(),
+        };
+        let second = Choice {
+            result: stack("minecraft:oak_button", 1),
+            id: Some("test:second".into()),
+            serializer: "minecraft:crafting_shapeless".into(),
+        };
+        let choices = [first.clone(), second.clone()];
+        assert_eq!(grid.selected_index(&choices), 0);
+        assert!(grid.select_next(&choices));
+        let mut grid = CraftGrid::decode(&grid.encode(&upgrade).unwrap()).unwrap();
+        assert_eq!(grid.selected_index(&choices), 1);
+        assert_eq!(grid.selected_index(&[second.clone(), first.clone()]), 0);
+        let (next, items) = grid
+            .apply(
+                &choices[grid.selected_index(&choices)],
+                &[None],
+                |_| None,
+                |_| Some(64),
+            )
+            .unwrap();
+        assert!(next.slots[0].is_none());
+        // NBT field order is not stable across re-encoding; compare decoded fields.
+        assert_eq!(
+            items[0].as_deref().and_then(crate::stack_fields),
+            crate::stack_fields(&second.result)
+        );
+        assert_eq!(grid.selected_index(std::slice::from_ref(&first)), 0);
+        assert!(!grid.select_next(&[first]));
+        assert!(grid.select_next(&choices));
+        assert_eq!(grid.selected_index(&choices), 0);
+    }
+    #[test]
     fn smithing_inputs_persist_and_result_consumes_one_of_each_atomically() {
         let raw = stack("sophisticatedbackpacks:smithing_upgrade", 1);
         let mut smith = Smithing::decode(&raw).unwrap();
@@ -2576,6 +2858,90 @@ mod tests {
     }
 
     #[test]
+    fn configured_cooking_speed_and_fuel_efficiency_are_variant_specific() {
+        use crafting::CookingKind::*;
+        let configs: CookingConfigs = serde_json::from_str(
+            r#"{"smokingUpgrade":{"smeltingSpeedMultiplier":2.0,"fuelEfficiencyMultiplier":1.5},"autoSmokingUpgrade":{"smeltingSpeedMultiplier":0.1}}"#,
+        )
+        .unwrap();
+        let config = configs.for_upgrade(Smoking, false);
+        assert_eq!(
+            configs.for_upgrade(Smoking, true).smelting_speed_multiplier,
+            1.0
+        );
+        assert_eq!(
+            configs
+                .for_upgrade(Smelting, false)
+                .fuel_efficiency_multiplier,
+            1.0
+        );
+        let mut state = self::Smelting {
+            slots: [
+                Some(stack("minecraft:raw_iron", 1)),
+                Some(stack("minecraft:coal", 1)),
+                None,
+            ],
+            ..Default::default()
+        };
+        let recipe = |_, _: &[u8]| {
+            Some(crafting::CookingRecipe {
+                id: "test:iron".into(),
+                result: stack("minecraft:iron_ingot", 1),
+                ticks: 100,
+                experience: 1.0,
+            })
+        };
+        let fuel = |_, _: &[u8]| Some((800, Vec::new()));
+        state.advance_kind(Smoking, 24, config, recipe, fuel, |_| Some(64));
+        assert_eq!(state.progress, 24);
+        assert_eq!(state.burn, 576);
+        assert!(state.slots[2].is_none());
+        state.advance_kind(Smoking, 1, config, recipe, fuel, |_| Some(64));
+        assert_eq!(state.burn, 575);
+        assert_eq!(state.slots[2].as_deref().and_then(amount), Some(1));
+    }
+
+    #[test]
+    fn cooking_slot_filters_allow_existing_resource_topups_only_in_input_and_fuel() {
+        let mut state = Smelting {
+            slots: [
+                Some(stack("minecraft:raw_iron", 1)),
+                Some(stack("minecraft:coal", 1)),
+                Some(stack("minecraft:iron_ingot", 1)),
+            ],
+            ..Default::default()
+        };
+        let before = state.slots.clone();
+        let mut after = before.clone();
+        after[0] = Some(stack("minecraft:raw_iron", 2));
+        after[1] = Some(stack("minecraft:coal", 2));
+        assert_eq!(
+            state.replace_with(&before, &after, |_| false, |_| false),
+            Some(0)
+        );
+        let before = state.slots.clone();
+        let mut rejected = before.clone();
+        rejected[0] = Some(stack("minecraft:raw_gold", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| false, |_| false),
+            None
+        );
+        rejected = before.clone();
+        rejected[1] = Some(stack("minecraft:charcoal", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| false, |_| false),
+            None
+        );
+        rejected = before.clone();
+        rejected[2] = Some(stack("minecraft:iron_ingot", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| true, |_| true),
+            None
+        );
+        assert_eq!(state.slots, before);
+    }
+
+    #[test]
     fn automatic_cooking_filters_pull_and_push_for_all_variants() {
         struct Native;
         impl filters::Native for Native {
@@ -2625,6 +2991,7 @@ mod tests {
                 &mut items,
                 1,
                 kind,
+                CookingConfig::default(),
                 recipe,
                 fuel,
                 |_| Some(64),
@@ -2649,6 +3016,7 @@ mod tests {
                 &mut items,
                 100,
                 kind,
+                CookingConfig::default(),
                 recipe,
                 fuel,
                 |_| Some(64),
@@ -2781,13 +3149,17 @@ mod tests {
                 assert_eq!(requested, kind);
                 Some((800, Vec::new()))
             };
-            state.advance_kind(kind, 49, recipe, fuel, |_| Some(64));
+            state.advance_kind(kind, 49, CookingConfig::default(), recipe, fuel, |_| {
+                Some(64)
+            });
             assert_eq!(state.progress, 49);
             assert_eq!(state.burn, 751);
             assert!(state.slots[2].is_none());
             bag.upgrades[0] = state.encode(&upgrade);
             let (_, mut state) = Smelting::on_page(&bag, page).unwrap();
-            state.advance_kind(kind, 51, recipe, fuel, |_| Some(64));
+            state.advance_kind(kind, 51, CookingConfig::default(), recipe, fuel, |_| {
+                Some(64)
+            });
             assert_eq!(state.burn, 700);
             assert!(same_stack(&state.slots[2], &Some(stack(output, 2))));
             assert!(state.slots[0].is_none());
@@ -3247,6 +3619,31 @@ mod tests {
         bag.items[2] = Some(stack("minecraft:coal", 8));
         schedule_insert_compaction(&mut bag, &before);
         assert_eq!(bag.pending_compact, [(1, false)].into_iter().collect());
+    }
+
+    #[test]
+    fn extraction_of_component_variant_retries_blocked_compaction() {
+        let before = vec![
+            Some(stack("minecraft:gold_ingot", 64)),
+            icon("minecraft:gold_block", "Named block"),
+        ];
+        let output = stack("minecraft:gold_block", 1);
+        let mut after = before.clone();
+        after[1] = None;
+        assert!(!same_item(before[1].as_deref().unwrap(), &output));
+        assert!(!extracted_compacting_output(&before, &before, &output));
+        assert!(!extracted_compacting_output(
+            &before,
+            &after,
+            &stack("minecraft:iron_block", 1)
+        ));
+        assert!(extracted_compacting_output(&before, &after, &output));
+        let plan =
+            || compact_plan(&before, 0, 9, recipe("minecraft:gold_block", 1), |_| None).unwrap();
+        assert!(plan().apply(&before, |_| Some(64)).is_none());
+        let result = plan().apply(&after, |_| Some(64)).unwrap();
+        assert_eq!(amount(result[0].as_deref().unwrap()), Some(55));
+        assert!(same_stack(&result[1], &Some(output)));
     }
 
     #[test]

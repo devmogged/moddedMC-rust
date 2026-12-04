@@ -2110,7 +2110,7 @@ fn begin_ai_attack(
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+        crate::config::screen_shake(effects, world, mob.id(), 30.0, 1.8, 0, 0.025);
     }
 }
 
@@ -2118,6 +2118,16 @@ fn begin_ai_attack(
 // including when it finds no targets.
 fn bite_targets(mounted: bool, ai_target: i32, sweep: impl FnOnce() -> Vec<i32>) -> Vec<i32> {
     if mounted { sweep() } else { vec![ai_target] }
+}
+
+// IgnivorusBiteAbility.java:99-100,112-115: flight state, rather than
+// ground contact, determines the bite impulse and additional reach.
+fn bite_profile(rider_flight: Option<bool>, autonomous_flight: bool) -> (f64, f64, f64) {
+    if rider_flight.unwrap_or(autonomous_flight) {
+        (8.0, 0.4, 0.2)
+    } else {
+        (6.0, 0.25, 0.08)
+    }
 }
 
 fn tick_attack(
@@ -2141,16 +2151,19 @@ fn tick_attack(
     match a {
         Attack::Bite if age == 6 => {
             let Some(view) = mob.view() else { return };
-            let air = !view.on_ground;
+            let (range, push, lift) = bite_profile(
+                s.rider
+                    .map(|_| crate::rider_flight::airborne(mob.id(), tick_count())),
+                air::active(mob) || crate::flight::released_active(mob.id()),
+            );
             let direction = look_direction(view.yaw, view.pitch);
             let hit = melee(
                 crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
                 60,
-                if air { 0.4 } else { 0.25 },
-                if air { 0.2 } else { 0.08 },
+                push,
+                lift,
             );
             let targets = bite_targets(s.rider.is_some(), s.target, || {
-                let range = if air { 8.0 } else { 6.0 };
                 if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
                     let body_forward = forward(view.body_yaw);
                     let origin = add(
@@ -2712,7 +2725,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+        crate::config::screen_shake(effects, world, mob.id(), 30.0, 1.8, 0, 0.025);
     }
     true
 }
@@ -3617,6 +3630,16 @@ mod tests {
             bite_targets(false, 42, || panic!("AI must not sweep")),
             vec![42]
         );
+    }
+
+    #[test]
+    fn bite_flight_profile_matches_release() {
+        // IgnivorusBiteAbility.java:99-100,112-115.
+        assert_eq!(bite_profile(None, false), (6.0, 0.25, 0.08));
+        assert_eq!(bite_profile(None, true), (8.0, 0.4, 0.2));
+        // Mounting changes which flight controller is authoritative.
+        assert_eq!(bite_profile(Some(false), true), (6.0, 0.25, 0.08));
+        assert_eq!(bite_profile(Some(true), false), (8.0, 0.4, 0.2));
     }
 
     #[test]

@@ -1056,6 +1056,8 @@ enum Destination {
     RecipeChoice(usize),
     AnvilTake,
     CraftTake,
+    CraftRefill,
+    CraftNext,
     SmithTake,
     StoneSelect(usize),
     StoneTake,
@@ -2438,7 +2440,7 @@ fn open(
                         .remove(&root_id);
                     Ok((context.bag, context.tier, context.page, None, true))
                 }
-                Destination::CraftTake => {
+                Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
                         .filter(|_| context.parent.is_none() && context.link.is_none())
                         .ok_or("Crafting menu is no longer active.")?;
@@ -2448,17 +2450,30 @@ fn open(
                         .and_then(|views| {
                             let view =
                                 views.get(&root_id).filter(|view| view.context == context)?;
-                            Some((
-                                view.selector.as_ref()?.first()?.clone(),
-                                view.choices.as_ref()?.first()?.clone(),
-                            ))
+                            let expected = view.selector.as_ref()?.first()?.clone();
+                            let preview = if matches!(
+                                destination,
+                                Destination::CraftTake | Destination::CraftNext
+                            ) {
+                                Some(view.choices.as_ref()?.first()?.clone())
+                            } else {
+                                None
+                            };
+                            Some((expected, preview))
                         })
                         .ok_or("Crafting result is no longer available.")?;
                     let bag = store
                         .bags
                         .get_mut(&context.bag)
                         .ok_or("Backpack is missing.")?;
-                    processing::execute_grid(world, bag, index, &expected, &preview)?;
+                    processing::execute_grid(
+                        world,
+                        bag,
+                        index,
+                        &expected,
+                        preview.as_ref(),
+                        matches!(destination, Destination::CraftNext),
+                    )?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2661,7 +2676,11 @@ fn open(
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
     let craft_state = craft_slot
         .and_then(|index| processing::CraftGrid::decode(bag.upgrades.get(index)?.as_deref()?));
-    let craft_preview = craft_state.as_ref().and_then(|state| state.preview(world));
+    let craft_choices = craft_state.as_ref().and_then(|state| state.previews(world));
+    let craft_preview = craft_state.as_ref().and_then(|state| {
+        let choices = craft_choices.as_ref()?;
+        choices.get(state.selected_index(choices)).cloned()
+    });
     let smith_state = smith_slot
         .and_then(|index| processing::Smithing::decode(bag.upgrades.get(index)?.as_deref()?));
     let smith_preview = smith_state.as_ref().and_then(|state| state.preview(world));
@@ -3344,12 +3363,40 @@ fn open(
             });
         }
     }
+    if let Some(state) = &craft_state {
+        stacks[14] = processing::icon(
+            if state.refill {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+            if state.refill {
+                "Refill grid: on"
+            } else {
+                "Refill grid: off"
+            },
+        );
+        controls.push(Control {
+            slot: 14,
+            tag: processing::CRAFT_REFILL,
+        });
+    }
     if let Some(preview) = &craft_preview {
         stacks[13] = Some(preview.result.clone());
         controls.push(Control {
             slot: 13,
             tag: processing::CRAFT_TAKE,
         });
+        if craft_choices
+            .as_ref()
+            .is_some_and(|choices| choices.len() > 1)
+        {
+            stacks[15] = processing::icon("minecraft:arrow", "Next crafting result");
+            controls.push(Control {
+                slot: 15,
+                tag: processing::CRAFT_NEXT,
+            });
+        }
     }
     if smith_slot.is_some() {
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
@@ -3528,8 +3575,8 @@ fn open(
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
-    } else if let Some((_, advanced)) = pump_state {
-        format!("{prefix}{}Pump", if advanced { "Advanced " } else { "" })
+    } else if let Some((_, advanced)) = &pump_state {
+        format!("{prefix}{}Pump", if *advanced { "Advanced " } else { "" })
     } else if xp_slot.is_some() {
         format!("{prefix}XP Pump")
     } else if let Some(state) = &battery_state {
@@ -3688,8 +3735,9 @@ fn open(
         host.cursor
             .accept(&player, kind, ctx.menu, ghost_mask | (1u64 << 32));
     }
-    if result && pump_slot.is_some() {
-        host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
+    if result && let Some((pump, _)) = &pump_state {
+        host.cursor
+            .accept(&player, kind, ctx.menu, pump.cursor_mask());
     }
     if result && tank_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 1 << 13);
@@ -3986,6 +4034,8 @@ fn action(event: Action<'_>) {
     } else if processing::craft_index(ctx.page).is_some() {
         match event.tag {
             processing::CRAFT_TAKE => Destination::CraftTake,
+            processing::CRAFT_REFILL => Destination::CraftRefill,
+            processing::CRAFT_NEXT => Destination::CraftNext,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }
@@ -4409,10 +4459,17 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 event.player.action_bar("Select an edible food item.");
                 return;
             }
-            if !filter.set_template(
-                (tag - GHOST) as usize,
-                (!cursor.is_empty()).then_some(cursor.as_slice()),
-            ) {
+            let slot = (tag - GHOST) as usize;
+            let template = (!cursor.is_empty()).then_some(cursor.as_slice());
+            let changed = if kind == Kind::Io {
+                let Ok(native) = moddedmc_api::stacks::require() else {
+                    return;
+                };
+                filter.set_io_template(slot, template, &native)
+            } else {
+                filter.set_template(slot, template)
+            };
+            if !changed {
                 return;
             }
         }
@@ -5261,7 +5318,10 @@ impl Mod for Backpacks {
         tank::configure();
         pump::configure();
         xp::configure();
+        processing::configure();
         magnet::configure();
+        battery::configure();
+        stack_effects::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

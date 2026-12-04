@@ -3,16 +3,96 @@ use crate::{
     API, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::Ammo,
     audio, cargo, config, dockyard,
-    ship::{Ship, profile},
+    ship::{SAIL_COLORS, Ship, profile},
 };
 use moddedmc_api::{
     abi::{MultipartRegion, SOUND_NEUTRAL},
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
+    interaction::{UseMob, UseResult},
     native_entity::DamageEvent,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+// Sailable.java:104-110: applying the current dye is a no-op.
+fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
+    let color = item.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
+    let index = SAIL_COLORS
+        .iter()
+        .position(|&candidate| candidate == color)? as u8;
+    (index != current).then_some(index)
+}
+
+// The actor-use callback already holds SHIP_ACTION_LOCK and checked the UUID
+// and dockyard lock. Use the actual clicked hand, including the offhand.
+pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
+    use fastnbt::Value;
+    let Some(before_hand) = ctx.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Ok(mut stack) = fastnbt::from_bytes::<HashMap<String, Value>>(&before_hand) else {
+        return UseResult::Pass;
+    };
+    let Some(Value::String(item)) = stack.get("id") else {
+        return UseResult::Pass;
+    };
+    if changed_sail_color(u8::MAX, item).is_none() {
+        return UseResult::Pass;
+    }
+    let Some(before_ship) = api.actors.data(actor) else {
+        return UseResult::Pass;
+    };
+    let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
+        return UseResult::Pass;
+    };
+    if !ship.valid() || !ship.wreck.afloat() {
+        return UseResult::Pass;
+    }
+    let Some(color) = changed_sail_color(ship.sail_color, item) else {
+        return UseResult::Pass;
+    };
+    let count = ctx.stack.count();
+    if count == 0 {
+        return UseResult::Pass;
+    }
+    ship.sail_color = color;
+    let Ok(after_ship) = serde_json::to_vec(&ship) else {
+        return UseResult::Fail;
+    };
+    let saved = if ctx.creative {
+        api.actors.set_data(actor, &after_ship)
+    } else {
+        let after_hand = if count == 1 {
+            Vec::new()
+        } else {
+            let Ok(count) = i32::try_from(count - 1) else {
+                return UseResult::Fail;
+            };
+            stack.insert("count".into(), Value::Int(count));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+                return UseResult::Fail;
+            };
+            bytes
+        };
+        ctx.compare_hand_entity(&before_hand, &after_hand, &before_ship, &after_ship)
+    };
+    if !saved {
+        return UseResult::Fail;
+    }
+    if let Some(view) = actor.view() {
+        let [x, y, z] = view.position;
+        api.effects.play_sound(
+            ctx.world,
+            [x, y + 4., z],
+            "minecraft:block.wool.hit",
+            SOUND_NEUTRAL,
+            15.,
+            1.5,
+        );
+    }
+    UseResult::Success
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wreck {
@@ -41,6 +121,22 @@ impl Wreck {
             Self::Afloat => true,
             Self::Sinking { animation, ticks } => animation < 4 && ticks < duration(animation),
             Self::Sunken { animation } => animation < 4,
+        }
+    }
+
+    // Ship.java:1610-1618 emits on even ticks after advancing the clock.
+    // Use the release's base entity width, not the multipart hull footprint.
+    fn sinking_particle_spread(self, kind: usize) -> Option<f64> {
+        match self {
+            Self::Sinking { ticks, .. } if !ticks.is_multiple_of(2) => {
+                let width = match kind {
+                    0 | 3 => 1.,
+                    1 | 2 | 4 | 5 | 6 => 3.5,
+                    _ => return None,
+                };
+                Some(width * 0.6)
+            }
+            _ => None,
         }
     }
 
@@ -298,7 +394,7 @@ fn apply_hull_hit(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
-    mut ship: Ship,
+    ship: &mut Ship,
     owner: Option<Entity<'_>>,
     amount: f32,
     projectile: bool,
@@ -314,10 +410,11 @@ fn apply_hull_hit(
         .unwrap()
         .get(&actor.id())
         .map_or(0, |l| l.sunken_ticks);
-    let Some(outcome) = hull_hit(&mut ship, amount, ticks, rand::random_range(0..4)) else {
+    let reduced = amount * crate::shields::damage_factor(actor, ship.kind);
+    let Some(outcome) = hull_hit(ship, reduced, ticks, rand::random_range(0..4)) else {
         return false;
     };
-    if !save(api, actor, &ship) {
+    if !save(api, actor, ship) {
         return false;
     }
     api.effects.emit_game_event(
@@ -341,7 +438,7 @@ fn apply_hull_hit(
         play_hit(api, world, [x, y + 1., z], false, 4., 0.6);
     }
     if outcome == HullResult::BreakWreck {
-        break_wreck(api, world, actor, &ship);
+        break_wreck(api, world, actor, ship);
     } else if owner.is_some_and(|owner| {
         api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
     }) {
@@ -351,10 +448,100 @@ fn apply_hull_hit(
     true
 }
 
+fn impact_kmh(speed: f64) -> f32 {
+    (speed.abs() as f32 * 20. * 60. * 60.) / 1000.
+}
+
+// Ship.java:223-225,2419-2424: quiet below 4 km/h, full volume at 15.
+fn collision_volume(speed: f64, max_volume: f32) -> Option<f32> {
+    let kmh = impact_kmh(speed);
+    (kmh >= 4.).then(|| max_volume * (kmh / 15.).clamp(0., 1.))
+}
+
+// Ship.java:1984-1988,2112-2120,2216-2229; Kalkuel.java:74-75.
+fn grounding_damage(speed: f64, position: [f64; 3], rearm: Option<[f64; 3]>) -> Option<f32> {
+    let kmh = impact_kmh(speed);
+    if kmh < 16.
+        || rearm.is_some_and(|last| {
+            position
+                .into_iter()
+                .zip(last)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                < 100.
+        })
+    {
+        return None;
+    }
+    Some(7. + (kmh - 16.) * 2.)
+}
+
+// The galley's reinforced bow and crew are immune to their own ram.
+fn grounding_shares(kind: usize, damage: f32) -> (f32, f32) {
+    if kind == 2 {
+        (0., 0.)
+    } else {
+        (damage, damage * 0.15)
+    }
+}
+
+pub fn grounding_hit(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &mut Ship,
+    speed: f64,
+    position: [f64; 3],
+) {
+    let [x, y, z] = position;
+    let sound_position = [x, y + 1., z];
+    if let Some(volume) = collision_volume(speed, 1.6) {
+        play_hit(
+            api,
+            world,
+            sound_position,
+            false,
+            volume,
+            rand::random_range(0.6..0.8),
+        );
+    }
+    let rearm = {
+        let live = LIVE.lock().unwrap();
+        let Some(live) = live.get(&actor.id()) else {
+            return;
+        };
+        live.ram_rearm_pos
+    };
+    let Some(damage) = grounding_damage(speed, position, rearm) else {
+        return;
+    };
+    let (hull, crew) = grounding_shares(ship.kind, damage);
+    if hull >= 1. {
+        let mut damaged = ship.clone();
+        if !apply_hull_hit(api, world, actor, &mut damaged, None, hull, false) {
+            return;
+        }
+        *ship = damaged;
+    }
+    if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+        live.ram_rearm_pos = Some(position);
+    }
+    if crew >= 1. {
+        for id in api.mobs.passengers(actor) {
+            api.entities.with_entity(world, id, |passenger| {
+                passenger.hurt("minecraft:fly_into_wall", crew);
+            });
+        }
+    }
+    if let Some(volume) = collision_volume(speed, 2.) {
+        play_hit(api, world, sound_position, false, volume, 0.6);
+    }
+}
+
 pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
-    let Some(ship) = saved_ship(api, event.actor) else {
+    let Some(mut ship) = saved_ship(api, event.actor) else {
         return false;
     };
     // The native callback does not supply the struck multipart region. Its
@@ -366,7 +553,7 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
         api,
         event.world,
         event.actor,
-        ship,
+        &mut ship,
         event.cause,
         event.amount,
         projectile,
@@ -416,7 +603,7 @@ pub fn cannon_hit(
             );
         }
     } else {
-        apply_hull_hit(api, world, actor, ship, Some(owner), amount, true);
+        apply_hull_hit(api, world, actor, &mut ship, Some(owner), amount, true);
     }
     play_hit(
         api,
@@ -430,6 +617,7 @@ pub fn cannon_hit(
 
 // Returns false once the wreck is removed; called under the ship action lock.
 pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &mut Ship) -> bool {
+    let spread = ship.wreck.sinking_particle_spread(ship.kind);
     if let Some((descent, finished)) = ship.wreck.descend() {
         if !save(api, actor, ship) {
             return true;
@@ -437,6 +625,21 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
         if let Some(view) = actor.view() {
             let [x, y, z] = view.position;
             actor.set_position([x, y - descent, z]);
+            if let Some(spread) = spread {
+                for (particle, height, vertical) in [
+                    ("minecraft:bubble", 0.5, 0.3),
+                    ("minecraft:splash", 1., 0.1),
+                ] {
+                    api.effects.particles(
+                        world,
+                        particle,
+                        [x, y - descent + height, z],
+                        [spread, vertical, spread],
+                        0.,
+                        50,
+                    );
+                }
+            }
         }
         if finished {
             for id in api.mobs.passengers(actor) {
@@ -467,6 +670,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn terrain_collision_audio_scales_and_is_independent_of_damage_rearm() {
+        assert!(collision_volume(3.99 / 72., 1.6).is_none());
+        assert!((collision_volume(4. / 72., 1.6).unwrap() - 1.6 * 4. / 15.).abs() < 1e-5);
+        assert!((collision_volume(-7.5 / 72., 1.6).unwrap() - 0.8).abs() < 1e-5);
+        assert!((collision_volume(15. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+        assert!((collision_volume(25. / 72., 2.).unwrap() - 2.).abs() < 1e-5);
+        let origin = [0.; 3];
+        assert!(grounding_damage(25. / 72., origin, Some(origin)).is_none());
+        assert!((collision_volume(25. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+    }
+
+    #[test]
+    fn grounding_damage_matches_release_threshold_rearm_and_galley_immunity() {
+        let origin = [0.; 3];
+        assert_eq!(grounding_damage(15. / 72., origin, None), None);
+        assert!((grounding_damage(16. / 72., origin, None).unwrap() - 7.).abs() < 1e-5);
+        assert_eq!(grounding_damage(-25. / 72., origin, None), Some(25.));
+        assert_eq!(
+            grounding_damage(25. / 72., [9.99, 0., 0.], Some(origin)),
+            None
+        );
+        assert_eq!(
+            grounding_damage(25. / 72., [6., 8., 0.], Some(origin)),
+            Some(25.)
+        );
+        assert_eq!(grounding_shares(2, 25.), (0., 0.));
+        let (hull, crew) = grounding_shares(0, 25.);
+        assert_eq!(hull, 25.);
+        assert!((crew - 3.75).abs() < 1e-5);
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let health = ship.health;
+        assert_eq!(hull_hit(&mut ship, 25., 0, 0), Some(HullResult::Damaged));
+        assert_eq!(ship.health, health - 25.);
+    }
+
+    #[test]
+    fn release_dyes_change_only_to_a_different_vanilla_color() {
+        // Sailable.java:46-67,104-110; Ship.java:602 starts with white.
+        for (index, color) in SAIL_COLORS.iter().enumerate() {
+            let item = format!("minecraft:{color}_dye");
+            assert_eq!(changed_sail_color(u8::MAX, &item), Some(index as u8));
+            assert_eq!(changed_sail_color(index as u8, &item), None);
+        }
+        assert_eq!(changed_sail_color(0, "other:red_dye"), None);
+        assert_eq!(changed_sail_color(0, "minecraft:red_wool"), None);
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let mut legacy = serde_json::to_value(&ship).unwrap();
+        legacy.as_object_mut().unwrap().remove("sail_color");
+        let old: Ship = serde_json::from_value(legacy).unwrap();
+        assert_eq!(old.sail_color_name(), "white");
+        ship.sail_color = changed_sail_color(0, "minecraft:red_dye").unwrap();
+        let restored: Ship = serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+        assert!(restored.valid());
+        assert_eq!(restored.sail_color_name(), "red");
+        ship.sail_color = 16;
+        assert!(!ship.valid());
+    }
+
+    #[test]
     fn hull_damage_accumulates_and_sinks_strictly_above_health() {
         for kind in 0..7 {
             let mut ship = Ship::new(0, kind, 0.).unwrap();
@@ -494,6 +756,30 @@ mod tests {
                 hull_hit(&mut restored, 1., 999, 2),
                 Some(HullResult::Damaged)
             );
+        }
+    }
+
+    #[test]
+    fn sinking_particles_follow_the_persisted_clock_and_base_width() {
+        for (kind, width) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+            let spread = width * 0.6;
+            assert_eq!(Wreck::Afloat.sinking_particle_spread(kind), None);
+            for animation in 0..4 {
+                let mut wreck = Wreck::Sinking {
+                    animation,
+                    ticks: 0,
+                };
+                let total = duration(animation);
+                for tick in 1..=total {
+                    assert_eq!(
+                        wreck.sinking_particle_spread(kind),
+                        tick.is_multiple_of(2).then_some(spread)
+                    );
+                    wreck.descend().unwrap();
+                }
+                assert!(wreck.sunken());
+                assert_eq!(wreck.sinking_particle_spread(kind), None);
+            }
         }
     }
 

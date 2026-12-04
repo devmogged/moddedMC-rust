@@ -71,6 +71,19 @@ fn combined_pellets(hits: &[PelletHit]) -> BTreeMap<i32, PelletHit> {
     combined
 }
 
+// BulletEntity.java:333-343 and DeferredDamage.java:22-27 ignite after
+// attempting damage, even if the target rejects the damage itself.
+fn damage_and_ignite(
+    hurt: impl FnOnce() -> Option<bool>,
+    ignite: impl FnOnce(u32),
+    ignite_ticks: u32,
+) {
+    let _ = hurt();
+    if ignite_ticks > 0 {
+        ignite(ignite_ticks);
+    }
+}
+
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     for extension in [
@@ -219,20 +232,26 @@ pub fn fire(
         0.8,
         1.5,
     );
-    host.effects
-        .particles(world, "minecraft:smoke", origin, [0.15; 3], 0.04, 12);
+    // A zero-count vanilla particle packet uses its offset as a velocity
+    // vector (scaled by speed), rather than spawning a Gaussian cloud.
+    for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
+        host.effects
+            .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
+    }
     Some(())
 }
 
-pub fn reload_sound(world: World<'_>, player: Entity<'_>, ready: bool) {
+pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        let sound = if ready {
-            "minecraft:item.crossbow.loading_end"
-        } else {
-            "minecraft:item.crossbow.loading_start"
+        // shortcut: vanilla substitutes until source audio is available.
+        let sound = match cue {
+            crate::ReloadCue::Insert => "minecraft:item.crossbow.loading_start",
+            crate::ReloadCue::Ram => "minecraft:item.crossbow.loading_middle",
+            crate::ReloadCue::Cock => "minecraft:item.flintandsteel.use",
+            crate::ReloadCue::Ready => "minecraft:item.crossbow.loading_end",
         };
         host.effects
-            .play_sound(world, view.position, sound, 7, 1.0, 1.0);
+            .play_sound(world, view.position, sound, 7, 0.8, 1.0);
     }
 }
 
@@ -278,14 +297,21 @@ fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
             host.entities.with_entity(world, hit.carrier, |carrier| {
                 host.entities.with_entity(world, hit.target, |target| {
                     host.mobs.reset_hurt_cooldown(target);
-                    if host
-                        .mobs
-                        .hurt_from(target, carrier, owner, "musketmod:bullet", hit.damage)
-                        == Some(true)
-                        && hit.ignite_ticks > 0
-                    {
-                        host.mobs.set_on_fire(target, hit.ignite_ticks);
-                    }
+                    damage_and_ignite(
+                        || {
+                            host.mobs.hurt_from(
+                                target,
+                                carrier,
+                                owner,
+                                "musketmod:bullet",
+                                hit.damage,
+                            )
+                        },
+                        |ticks| {
+                            host.mobs.set_on_fire(target, ticks);
+                        },
+                        hit.ignite_ticks,
+                    );
                 });
             });
         });
@@ -315,7 +341,16 @@ fn step(
     if submerged && is_lava(&fluid) {
         return false;
     }
-    let water = submerged && is_water(&fluid);
+    let water = touches_water(b.flight.position, |pos| {
+        if pos.x == cell.x && pos.y == cell.y && pos.z == cell.z {
+            return is_water(&fluid).then_some(f64::from(heights.height));
+        }
+        if is_water(&world.fluid_id(pos)?) {
+            host.fluid.heights(world, pos).map(|h| f64::from(h.height))
+        } else {
+            None
+        }
+    });
     let Some(mut segment) = b.flight.advance(water) else {
         return false;
     };
@@ -383,17 +418,21 @@ fn step(
                                 return;
                             }
                             host.mobs.reset_hurt_cooldown(target);
-                            if host.mobs.hurt_from(
-                                target,
-                                carrier,
-                                owner,
-                                "musketmod:bullet",
-                                damage,
-                            ) == Some(true)
-                                && ignite
-                            {
-                                host.mobs.set_on_fire(target, 100);
-                            }
+                            damage_and_ignite(
+                                || {
+                                    host.mobs.hurt_from(
+                                        target,
+                                        carrier,
+                                        owner,
+                                        "musketmod:bullet",
+                                        damage,
+                                    )
+                                },
+                                |ticks| {
+                                    host.mobs.set_on_fire(target, ticks);
+                                },
+                                if ignite { 100 } else { 0 },
+                            );
                         }
                     });
                 });
@@ -465,7 +504,8 @@ fn damage_multiplier(
     target: Entity<'_>,
 ) -> Option<f32> {
     let (shooter, victim) = (owner.view()?, target.view()?);
-    let pvp = shooter.kind & ENTITY_PLAYER != 0 && victim.kind & ENTITY_PLAYER != 0;
+    let shooter_is_player = shooter.kind & ENTITY_PLAYER != 0;
+    let pvp = shooter_is_player && victim.kind & ENTITY_PLAYER != 0;
     let allowed = if pvp {
         host.effects.can_harm_player(world, owner.id(), target.id())
     } else {
@@ -473,14 +513,28 @@ fn damage_multiplier(
             .teams_allow_damage(world, owner.id(), target.id())
     };
     admitted_damage(
-        pvp,
+        shooter_is_player,
+        victim.kind & ENTITY_PLAYER != 0,
         allowed,
         crate::config::get().pvp_damage_multiplier as f32,
+        crate::config::get().mob_damage_multiplier as f32,
     )
 }
 
-fn admitted_damage(pvp: bool, allowed: bool, pvp_multiplier: f32) -> Option<f32> {
-    allowed.then_some(if pvp { pvp_multiplier } else { 1.0 })
+fn admitted_damage(
+    shooter_is_player: bool,
+    target_is_player: bool,
+    allowed: bool,
+    pvp_multiplier: f32,
+    mob_multiplier: f32,
+) -> Option<f32> {
+    allowed.then_some(if !shooter_is_player {
+        mob_multiplier
+    } else if target_is_player {
+        pvp_multiplier
+    } else {
+        1.0
+    })
 }
 
 fn is_water(fluid: &str) -> bool {
@@ -489,6 +543,27 @@ fn is_water(fluid: &str) -> bool {
 
 fn is_lava(fluid: &str) -> bool {
     matches!(fluid, "minecraft:lava" | "minecraft:flowing_lava")
+}
+
+/// BulletEntity.java:75-79,147-154: the 0.5 by 0.5 bullet checks its
+/// bounding box for water before moving, even if its position is in air.
+fn touches_water(position: Vec3, mut water_height: impl FnMut(Pos) -> Option<f64>) -> bool {
+    // Minecraft's fluid contact scan deflates the entity box by 0.001.
+    let [x, y, z] = position.0;
+    let min = [x - 0.249, y + 0.001, z - 0.249];
+    let max = [x + 0.249, y + 0.499, z + 0.249];
+    for x in min[0].floor() as i32..max[0].ceil() as i32 {
+        for y in min[1].floor() as i32..max[1].ceil() as i32 {
+            for z in min[2].floor() as i32..max[2].ceil() as i32 {
+                if water_height(Pos { x, y, z })
+                    .is_some_and(|height| f64::from(y) + height >= min[1])
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Walk the segment in voxel order, querying each cell's actual fluid shape.
@@ -590,12 +665,39 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn damage_admission_respects_host_permissions_and_pvp_multiplier() {
-        assert_eq!(admitted_damage(true, false, 0.5), None);
-        assert_eq!(admitted_damage(false, false, 0.5), None);
-        assert_eq!(admitted_damage(true, true, 0.5), Some(0.5));
-        assert_eq!(admitted_damage(false, true, 0.5), Some(1.0));
+    fn flame_ignition_follows_damage_attempt_even_when_rejected() {
+        use std::cell::RefCell;
+
+        for (accepted, ticks) in [(true, 100), (false, 100), (false, 40), (false, 0)] {
+            let events = RefCell::new(Vec::new());
+            damage_and_ignite(
+                || {
+                    events.borrow_mut().push(0);
+                    Some(accepted)
+                },
+                |duration| events.borrow_mut().push(duration),
+                ticks,
+            );
+            assert_eq!(
+                events.into_inner(),
+                if ticks == 0 { vec![0] } else { vec![0, ticks] }
+            );
+        }
+    }
+    #[test]
+    fn damage_admission_respects_permissions_and_shooter_type() {
+        for (shooter, target, expected) in [
+            (true, true, 0.75),
+            (true, false, 1.0),
+            (false, true, 0.25),
+            (false, false, 0.25),
+        ] {
+            assert!(admitted_damage(shooter, target, false, 0.75, 0.25).is_none());
+            let actual = admitted_damage(shooter, target, true, 0.75, 0.25).unwrap();
+            assert!((actual - expected).abs() < 1e-6);
+        }
     }
     #[test]
     fn water_crossing_slows_a_fast_bullet_before_a_distant_hit() {
@@ -624,6 +726,18 @@ mod tests {
             (pos.x == 3).then_some((Vec3([3.0, 0.8, 0.5]), true))
         });
         assert_eq!(entry, Some((2.5, true)));
+    }
+    #[test]
+    fn water_contact_uses_source_bullet_bounds_before_moving() {
+        // BulletEntity.java:75-79,147-154. The bullet overlaps the next
+        // block horizontally, despite its center remaining in air.
+        let water = |pos: Pos| (pos.x == 1 && pos.y == 0 && pos.z == 0).then_some(0.75);
+        assert!(touches_water(Vec3([0.9, 0.5, 0.5]), water));
+        assert!(!touches_water(Vec3([0.7, 0.5, 0.5]), water));
+        assert!(!touches_water(Vec3([0.9, 0.8, 0.5]), water));
+        assert!(!touches_water(Vec3([0.75, 0.5, 0.5]), water));
+        let above = |pos: Pos| (pos.y == 1).then_some(1.0);
+        assert!(touches_water(Vec3([-0.1, 0.8, -0.1]), above));
     }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {

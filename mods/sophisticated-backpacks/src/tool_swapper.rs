@@ -104,7 +104,10 @@ fn damage(modifiers: Value) -> f64 {
     let mut add = 0.0;
     let mut base = 0.0;
     let mut total = 1.0;
-    for modifier in modifiers {
+    // Java removes an existing modifier with the same ID before adding
+    // the next one. Walk backwards so only the final main-hand entry wins.
+    let mut seen = std::collections::HashSet::new();
+    for modifier in modifiers.into_iter().rev() {
         let Value::Compound(m) = modifier else {
             continue;
         };
@@ -118,6 +121,11 @@ fn damage(modifiers: Value) -> f64 {
             Some(Value::Float(n)) => f64::from(*n),
             _ => continue,
         };
+        if let Some(Value::String(id)) = m.get("id")
+            && !seen.insert(id.clone())
+        {
+            continue;
+        }
         match m.get("operation") {
             Some(Value::String(s)) if s == "add_value" => add += amount,
             Some(Value::String(s)) if s == "add_multiplied_base" => base += amount,
@@ -152,10 +160,16 @@ fn best_weapon(main: f64, candidates: impl IntoIterator<Item = (usize, bool, f64
             *best = (Some(slot), damage);
         }
     }
-    best_sword
-        .0
-        .or(best_tool.0)
-        .map_or(Decision::Keep, Decision::Swap)
+    best_sword.0.or(best_tool.0).map_or_else(
+        || {
+            if main > 0.0 {
+                Decision::Keep
+            } else {
+                Decision::Pass
+            }
+        },
+        Decision::Swap,
+    )
 }
 
 fn run(
@@ -228,14 +242,20 @@ fn run(
 static LAST_BLOCK: LazyLock<Mutex<HashMap<u64, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn previous_block(id: u64, block: &str) -> bool {
+fn keep_mining_tool(id: u64, block: &str, good: bool, hardness: f32) -> bool {
+    // Java returns before updating lastMinedBlock for a suitable tool on
+    // zero-hardness blocks. Preserve the previous non-instant target.
+    if good && hardness == 0.0 {
+        return true;
+    }
     let Ok(mut last) = LAST_BLOCK.lock() else {
         return false;
     };
     if last.len() >= 4096 && !last.contains_key(&id) {
         last.clear();
     }
-    last.insert(id, block.to_owned()).as_deref() == Some(block)
+    let same_block = last.insert(id, block.to_owned()).as_deref() == Some(block);
+    good && same_block
 }
 
 fn base_progress(tool: moddedmc_api::abi::ToolInfo, hardness: f32) -> f32 {
@@ -324,8 +344,7 @@ pub fn on_block_click(
         };
         let good = (!main.requires_correct_tool || main.correct_for_drops)
             && (main.speed > 1.5 || progress(held, false) >= 1.0);
-        let same_block = previous_block(id, block);
-        if good && (same_block || hardness == 0.0) {
+        if keep_mining_tool(id, block, good, hardness) {
             return Decision::Keep;
         }
         let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
@@ -380,10 +399,25 @@ mod tests {
         assert!((base_progress(tool, 0.2) - 1.0).abs() < 0.0001);
         assert_eq!(base_progress(tool, -1.0), 0.0);
         assert_eq!(base_progress(tool, 0.0), 1.0);
-        assert!(!previous_block(u64::MAX, "minecraft:stone"));
-        assert!(previous_block(u64::MAX, "minecraft:stone"));
-        assert!(!previous_block(u64::MAX - 1, "minecraft:stone"));
-        assert!(!previous_block(u64::MAX, "minecraft:dirt"));
+        assert!(!keep_mining_tool(u64::MAX, "minecraft:stone", true, 1.5));
+        assert!(keep_mining_tool(u64::MAX, "minecraft:stone", true, 1.5));
+        assert!(!keep_mining_tool(
+            u64::MAX - 1,
+            "minecraft:stone",
+            true,
+            1.5
+        ));
+        assert!(!keep_mining_tool(u64::MAX, "minecraft:dirt", true, 0.5));
+    }
+
+    #[test]
+    fn instant_blocks_do_not_replace_the_last_mined_target() {
+        let id = u64::MAX - 2;
+        assert!(!keep_mining_tool(id, "minecraft:stone", true, 1.5));
+        assert!(keep_mining_tool(id, "minecraft:torch", true, 0.0));
+        assert!(keep_mining_tool(id, "minecraft:stone", true, 1.5));
+        assert!(!keep_mining_tool(id, "minecraft:dirt", false, 0.5));
+        assert!(!keep_mining_tool(id, "minecraft:stone", true, 1.5));
     }
 
     #[test]
@@ -397,6 +431,44 @@ mod tests {
             Decision::Swap(1)
         );
         assert_eq!(best_weapon(5.0, [(0, false, 5.0)]), Decision::Keep);
+        assert_eq!(
+            best_weapon(0.0, [(0, false, 0.0), (1, true, 0.0)]),
+            Decision::Pass
+        );
+        assert_eq!(best_weapon(0.0, [(0, false, 1.0)]), Decision::Swap(0));
+    }
+
+    #[test]
+    fn weapon_damage_replaces_duplicate_mainhand_modifier_ids() {
+        let modifier = |id: &str, slot: &str, amount: f64, operation: &str| {
+            Value::Compound(
+                [
+                    (
+                        "type".into(),
+                        Value::String("minecraft:attack_damage".into()),
+                    ),
+                    ("id".into(), Value::String(id.into())),
+                    ("slot".into(), Value::String(slot.into())),
+                    ("amount".into(), Value::Double(amount)),
+                    ("operation".into(), Value::String(operation.into())),
+                ]
+                .into_iter()
+                .collect(),
+            )
+        };
+        let damage = damage(Value::List(vec![
+            modifier(
+                "minecraft:base_attack_damage",
+                "mainhand",
+                20.0,
+                "add_value",
+            ),
+            modifier("minecraft:base_attack_damage", "hand", 3.0, "add_value"),
+            modifier("minecraft:base_attack_damage", "offhand", 99.0, "add_value"),
+            modifier("test:bonus", "any", 0.5, "add_multiplied_total"),
+        ]));
+        assert_eq!(damage, 7.5);
+        assert_eq!(best_weapon(8.0, [(0, false, damage)]), Decision::Keep);
     }
 
     #[test]

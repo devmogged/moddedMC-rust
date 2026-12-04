@@ -1939,6 +1939,26 @@ fn look_direction(view: EntityView) -> [f64; 3] {
     [f[0] * c, -s, f[2] * c]
 }
 
+fn forward_attack_origin(
+    position: [f64; 3],
+    body: EntityBody,
+    direction: [f64; 3],
+    yaw: f32,
+    extra_offset: f64,
+) -> [f64; 3] {
+    // DragonMeleeGeometry falls back to dragon yaw when horizontal length squared is tiny.
+    let horizontal = sweep_direction(direction, yaw);
+    let offset = width(body) * 0.35 + extra_offset;
+    inflate(
+        position,
+        [
+            horizontal[0] * offset,
+            (body.max[1] - body.min[1]) * 0.52,
+            horizontal[2] * offset,
+        ],
+    )
+}
+
 #[derive(Clone, Copy)]
 struct Hit {
     range: f64,
@@ -2029,14 +2049,12 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         forward(v.yaw)
     };
     let horizontal_dir = horizontal(dir, forward(v.yaw));
-    let offset = width(body) * 0.35 + if attack == Attack::Gungnir { 1.0 } else { 0.0 };
-    let origin = inflate(
+    let origin = forward_attack_origin(
         v.position,
-        [
-            horizontal_dir[0] * offset,
-            (body.max[1] - body.min[1]) * 0.52,
-            horizontal_dir[2] * offset,
-        ],
+        body,
+        dir,
+        v.yaw,
+        if attack == Attack::Gungnir { 1.0 } else { 0.0 },
     );
     let end = inflate(origin, dir.map(|d| d * spec.range));
     let (min, max) = if radial {
@@ -2344,7 +2362,7 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
         _ => None,
     } && let Some(effects) = crate::EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 20.0, intensity, hold, 0.18);
+        crate::config::screen_shake(effects, world, mob.id(), 20.0, intensity, hold, 0.18);
     }
     if a == Attack::Quake {
         crate::particles::quake(world, mob, t);
@@ -2947,6 +2965,26 @@ mod tests {
         x.gap = 4.0;
         assert_eq!(armed().combo_action(target, 50, true, true, &x), None);
     }
+    #[test]
+    fn forward_melee_origin_uses_dragon_yaw_for_nearly_vertical_rider_aim() {
+        let body = EntityBody {
+            min: [-2.0, 0.0, -2.0],
+            max: [2.0, 3.0, 2.0],
+            ..Default::default()
+        };
+        for pitch in [-89.97_f64, 89.97] {
+            let (s, c) = pitch.to_radians().sin_cos();
+            let origin = forward_attack_origin([0.0; 3], body, [c, -s, 0.0], 0.0, 0.0);
+            assert!(origin[0].abs() < 1e-9);
+            assert!((origin[1] - 1.56).abs() < 1e-9);
+            assert!((origin[2] - 1.4).abs() < 1e-9);
+        }
+        let (s, c) = 89.9_f64.to_radians().sin_cos();
+        let origin = forward_attack_origin([0.0; 3], body, [c, -s, 0.0], 0.0, 0.0);
+        assert!((origin[0] - 1.4).abs() < 1e-9);
+        assert!(origin[2].abs() < 1e-9);
+    }
+
     #[test]
     fn forward_geometry_rejects_behind() {
         let body = |z| EntityBody {

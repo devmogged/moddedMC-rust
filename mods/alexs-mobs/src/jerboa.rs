@@ -28,6 +28,7 @@ const LOOT: &str = "alexsmobs:entities/jerboa";
 const BREED: &str = "alexsmobs:jerboa_breedables";
 const SEEDS: &str = "alexsmobs:jerboa_begs_for";
 const FLEET: &str = "alexsmobs:fleet_footed";
+const GEOMETRY: [f32; 3] = [0.5, 0.5, 0.425];
 pub const BEG: u64 = 659911;
 pub const AVOID_PLAYER: u64 = 659912;
 pub const AVOID_CAT: u64 = 659913;
@@ -71,6 +72,11 @@ fn food(id: &str) -> bool {
 fn seeds(id: &str) -> bool {
     super::pack2_items::tagged(SEEDS, id)
 }
+// JerboaAIBeg.java:44–46 uses Forge's general seeds tag, while
+// EntityJerboa.java:221–232 uses JERBOA_BEGS_FOR for interactions.
+fn beg_food(id: &str, tagged: impl Fn(&str, &str) -> bool) -> bool {
+    tagged(BREED, id) || tagged("forge:seeds", id) || tagged("c:seeds", id)
+}
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let goals = mob_ai::require_goal_control().ok()?;
     let (id, pos) = super::pack2_items::nearest(world, mob, 32., |e| {
@@ -88,7 +94,7 @@ fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
                 .flatten()
                 .any(|slot| {
                     e.player_inventory_item(slot)
-                        .is_some_and(|id| food(&id) || seeds(&id))
+                        .is_some_and(|id| beg_food(&id, super::pack2_items::tagged))
                 })
         })
         .unwrap_or(false)
@@ -388,6 +394,21 @@ fn feeding(befriended: bool, hurt: bool, food: bool, seeds: bool) -> Feed {
         Feed::Pass
     }
 }
+// EntityJerboa.java:236–243 samples particle positions across the body,
+// with Y in the upper half, and uses an inclusive Java nextFloat roll.
+fn gift_particle_origin(position: [f64; 3], sample: [f64; 3]) -> [f64; 3] {
+    let width = f64::from(GEOMETRY[0]);
+    let height = f64::from(GEOMETRY[1]);
+    [
+        position[0] + (sample[0] - 0.5) * width,
+        position[1] + (0.5 + sample[1] * 0.5) * height,
+        position[2] + (sample[2] - 0.5) * width,
+    ]
+}
+const FLOAT_ROLLS: u64 = 1 << 24;
+fn gift_grants_fleet(roll: u64) -> bool {
+    (roll as f32 / FLOAT_ROLLS as f32) <= 0.3_f32
+}
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m), Some(id)) = (
         click.mob,
@@ -439,18 +460,23 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                     1.,
                     1.,
                 );
-                fx.particles_with_options(
-                    click.world,
-                    "minecraft:item",
-                    v.position,
-                    [0.02; 3],
-                    0.02,
-                    6 + super::random(3) as u32,
-                    effects::ParticleOption::Item(&id),
-                    None,
-                );
+                for _ in 0..6 + super::random(3) {
+                    let sample = std::array::from_fn(|_| {
+                        super::random(FLOAT_ROLLS) as f64 / FLOAT_ROLLS as f64
+                    });
+                    fx.particles_with_options(
+                        click.world,
+                        "minecraft:item",
+                        gift_particle_origin(v.position, sample),
+                        [0.; 3],
+                        0.02,
+                        1,
+                        effects::ParticleOption::Item(&id),
+                        None,
+                    );
+                }
             }
-            if super::random(100) < 30 {
+            if gift_grants_fleet(super::random(FLOAT_ROLLS)) {
                 player.add_effect(FLEET, 12000, 0, false, true);
             }
             // The release's gift interaction intentionally does not consume the seed.
@@ -504,13 +530,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
-    entities::require().map_err(missing)?.mob_geometry(
-        reg,
-        JERBOA,
-        [0.5, 0.5, 0.425],
-        false,
-        "",
-    )?;
+    entities::require()
+        .map_err(missing)?
+        .mob_geometry(reg, JERBOA, GEOMETRY, false, "")?;
     for biome in BIOMES {
         mobs.add_spawn(
             reg,
@@ -655,6 +677,44 @@ mod tests {
         assert_eq!(feeding(true, false, true, true), Feed::Breed);
         assert_eq!(feeding(true, false, false, true), Feed::Gift);
         assert_eq!(feeding(false, true, false, false), Feed::Pass);
+    }
+    #[test]
+    fn seed_gift_particles_cover_upper_body_and_fleet_roll_is_inclusive() {
+        let origin = [10., 20., -5.];
+        for (sample, expected) in [
+            ([0.; 3], [9.75, 20.25, -5.25]),
+            ([0.5; 3], [10., 20.375, -5.]),
+            ([1.; 3], [10.25, 20.5, -4.75]),
+        ] {
+            for (actual, expected) in gift_particle_origin(origin, sample)
+                .into_iter()
+                .zip(expected)
+            {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        assert!(gift_grants_fleet(0));
+        assert!(gift_grants_fleet(5_033_165));
+        assert!(!gift_grants_fleet(5_033_166));
+        assert!(!gift_grants_fleet(FLOAT_ROLLS - 1));
+    }
+    #[test]
+    fn begging_uses_general_seeds_independently_of_interaction_tag() {
+        // JerboaAIBeg.java:38–46; EntityJerboa.java:221–232.
+        let tagged = |tag: &str, item: &str| {
+            matches!(
+                (tag, item),
+                (BREED, "test:breeding_food")
+                    | ("forge:seeds", "test:forge_seed")
+                    | ("c:seeds", "test:common_seed")
+                    | (SEEDS, "test:interaction_only")
+            )
+        };
+        assert!(beg_food("test:breeding_food", tagged));
+        assert!(beg_food("test:forge_seed", tagged));
+        assert!(beg_food("test:common_seed", tagged));
+        assert!(!beg_food("test:interaction_only", tagged));
+        assert!(!beg_food("test:unrelated", tagged));
     }
     #[test]
     fn release_sounds_and_empty_loot() {

@@ -28,6 +28,19 @@ class RiderSeatsTest {
     }
 
     @Test
+    void cachedSeatUsesTheRenderHistoryWhenReprojectedBetweenFrames() {
+        // DragonRiderAttachments.java:135-139 uses xOld/yOld/zOld, matching LevelRenderer.
+        Vec3 current = new Vec3(14, 8, 4);
+        Vec3 sampledOrigin = RiderSeats.renderOrigin(10, 4, 0, current, .25f);
+        Vec3 sampledSeat = new Vec3(12, 7, 4);
+        Vec3 local = RiderSeats.toLocal(sampledSeat.subtract(sampledOrigin), 0);
+        Vec3 nextOrigin = RiderSeats.renderOrigin(10, 4, 0, current, .75f);
+        Vec3 seat = nextOrigin.add(RiderSeats.toWorld(local, 0));
+        assertEquals(new Vec3(14, 9, 6), seat);
+        assertEquals(current, RiderSeats.renderOrigin(10, 4, 0, current, 1f));
+    }
+
+    @Test
     void animatedYawSurvivesReprojectionToTheMount() {
         var boneYaw = new Quaternionf().rotationY((float) Math.toRadians(30));
         var local = RiderSeats.rotateWithYaw(boneYaw, -90);
@@ -35,6 +48,23 @@ class RiderSeatsTest {
         assertEquals(-Math.sqrt(3) / 2, facing.x, 1e-6);
         assertEquals(0, facing.y, 1e-6);
         assertEquals(.5, facing.z, 1e-6);
+    }
+
+    @Test
+    void cachedRiderRotationUpdatesBodyYawAfterAnimatedPitch() {
+        // DragonRiderAttachments.java:111-115: bone rotation precedes body yaw.
+        var bone = new Quaternionf().rotationX((float) Math.PI / 2);
+        var sampled = new Quaternionf(bone).rotateY((float) Math.PI / 6);
+        var local = RiderSeats.localRiderRotation(sampled, 0, 30);
+        var facing = RiderSeats.worldRiderRotation(local, 0, 90).transform(new Vector3f(0, 0, 1));
+        assertEquals(1, facing.x, 1e-6);
+        assertEquals(0, facing.y, 1e-6);
+        assertEquals(0, facing.z, 1e-6);
+
+        var turned = RiderSeats.worldRiderRotation(local, 90, 90).transform(new Vector3f(0, 0, 1));
+        assertEquals(0, turned.x, 1e-6);
+        assertEquals(0, turned.y, 1e-6);
+        assertEquals(1, turned.z, 1e-6);
     }
 
     @Test

@@ -8,6 +8,7 @@ const VERSION: u16 = 1;
 const ASSETS: u32 = 1;
 const PLAYER_ACTIONS: u32 = 2;
 const BLOCK_DISPLAY_USE: u32 = 4;
+const ZIP_ASSETS: u32 = 8;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
@@ -18,15 +19,16 @@ pub fn attach(server: &Server, has_mods: bool) {
             channel: CHANNEL,
             answer: |hello| answer(hello, CATALOG.get()),
             required: has_mods.then_some(REQUIRED),
-            status: CATALOG.get().map(|catalog| {
-                (
+            status: CATALOG.get().and_then(|catalog| {
+                let manifest = catalog.manifest?;
+                Some((
                     "moddedmc",
                     json!({
                         "protocol": VERSION,
                         "pack_url": catalog.zip_url,
-                        "manifest_sha256": hex(&catalog.manifest),
+                        "manifest_sha256": hex(&manifest),
                     }),
-                )
+                ))
             }),
         });
 }
@@ -39,19 +41,28 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         return None;
     }
     let mut reply = VERSION.to_be_bytes().to_vec();
-    let supported = u32::from_be_bytes([a, b, c, d])
-        & (PLAYER_ACTIONS
-            | if catalog.is_some() {
-                ASSETS | BLOCK_DISPLAY_USE
-            } else {
-                0
-            });
+    let requested = u32::from_be_bytes([a, b, c, d]);
+    let mut supported = requested & PLAYER_ACTIONS;
+    if let Some(catalog) = catalog {
+        if requested & ASSETS != 0 && catalog.manifest.is_some() {
+            supported |= ASSETS;
+        } else if requested & ZIP_ASSETS != 0 {
+            supported |= ZIP_ASSETS;
+        }
+        if catalog.manifest.is_some() || supported & ZIP_ASSETS != 0 {
+            supported |= requested & BLOCK_DISPLAY_USE;
+        }
+    }
     reply.extend_from_slice(&supported.to_be_bytes());
-    if supported & ASSETS != 0
-        && let Some(catalog) = catalog
-    {
-        reply.extend_from_slice(&catalog.manifest);
-        reply.extend_from_slice(&catalog.zip_sha1);
+    if let Some(catalog) = catalog {
+        if supported & ASSETS != 0
+            && let Some(manifest) = catalog.manifest
+        {
+            reply.extend_from_slice(&manifest);
+            reply.extend_from_slice(&catalog.zip_sha1);
+        } else if supported & ZIP_ASSETS != 0 {
+            reply.extend_from_slice(&catalog.zip_sha1);
+        }
     }
     Some(reply)
 }
@@ -64,7 +75,7 @@ mod tests {
     fn negotiates_a_baseline_and_ignores_bad_lengths() {
         let baseline = Some(vec![0, 1, 0, 0, 0, 0]);
         let catalog = Catalog {
-            manifest: [11; 32],
+            manifest: Some([11; 32]),
             zip_sha1: [22; 20],
             zip_url: String::new(),
         };
@@ -83,5 +94,21 @@ mod tests {
             answer(&[0, 1, 255, 255, 255, 255], Some(&catalog)),
             Some(expected)
         );
+    }
+
+    #[test]
+    fn oversized_pack_negotiates_verified_zip_only_for_supporting_clients() {
+        let catalog = Catalog {
+            manifest: None,
+            zip_sha1: [22; 20],
+            zip_url: String::new(),
+        };
+        assert_eq!(
+            answer(&[0, 1, 0, 0, 0, 7], Some(&catalog)),
+            Some(vec![0, 1, 0, 0, 0, 2])
+        );
+        let mut expected = vec![0, 1, 0, 0, 0, 14];
+        expected.extend_from_slice(&[22; 20]);
+        assert_eq!(answer(&[0, 1, 0, 0, 0, 15], Some(&catalog)), Some(expected));
     }
 }

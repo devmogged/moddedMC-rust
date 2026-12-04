@@ -366,7 +366,16 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   redstone arrows and dotted Display Link paths are also bot-tested across restart.
   Generated pack contains their tinted definitions, models and release textures.
   Verify actual arrow geometry, tint appearance and feedback in the client;
-  animated UV scrolling and pulsing tints remain pending.
+  a request with one sufficient and one insufficient ingredient now projects
+  white/red pulses on their respective paths, then decays to the base tint.
+  The bot verifies both peak colors, no partial debit, decay and restart
+  reconstruction in [the pulse scenario](../tests/scenarios/create-logistics-factory-pulse.txt).
+  Ingredient paths also use the release's animated UV texture during active
+  requests; support links and dotted Display Link paths stay static. The
+  fixed-capture real-client case is
+  [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
+  and remains unrun. Current harness/server tick-freeze synchronization is
+  tracked under #1035, so no visual appearance pass is claimed.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
@@ -997,8 +1006,15 @@ facing. Feed coal and a lava bucket in survival; compare the heat-dependent
 model, light, comparator, goggles, sound and particle feedback to the release.
 Restart with fuel left and break the burner for the original burner and straw.
 The full-package bot verified conversion, consumption, bucket return, saved
-fuel and loot. The full-package heat scenario also verified heated/superheated
-mixing and boiler heat across restart and removal. The pipe scenario verified
+fuel and loot. The itemless registration regression verifies absent direct
+item identity, the ordinary burner alias, straw consumption and released loot
+across restart. Actual creative pick-block is scripted in
+[createaddition-burner-itemless](../tests/client/createaddition-burner-itemless.txt);
+passed all 35 steps, including Creative mode and exact one ordinary burner
+before and after restart. Both inspected screenshots show the named burner
+in the hotbar. The cage still needs visual parity (#1173, #1254, #1260).
+The full-package heat scenario also verified heated/superheated mixing and
+boiler heat across restart and removal. The pipe scenario verified
 bidirectional transfer, default 1000 mB capacity, restart and pumped lava
 burning. For the non-default settings, set
 `liquid_blaze_burner_max_liquid_capacity = 2500` and
@@ -1238,13 +1254,19 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Blaze Enchanter (issue #69; pending manual execution)
 
+- **[review]** [Real-client machine scenario](../tests/client/cei-machines.txt): the rerun after #1173 passed all 56 steps, including eleven model assertions, persisted 27/250 mB balances and zero render diagnostics. Inspected screenshots still show invisible Blaze cages (released OBJ loader, #1387), dark printer/drain/grindstone and floor gaps (#1472). Model identity and clean logs alone are not visual acceptance.
+- **[review]** [Real-client controls scenario](../tests/client/cei-enchanter-controls.txt): all 45 steps passed on engine `4b37bb0e192b`. The survival interaction opened the level dialog, three Tab presses focused Level 0, Enter committed the action, and the exact server level 0 and dialog description persisted after restart. Screenshots inspected; the native dialog is functional, but release scroll-value UI and cage geometry remain unverified.
+- **[review]** [Floating stacks](../tests/client/cei-blaze-displays.txt): 44 real-client steps passed on engine `4b37bb0e192b`, including eight extracted model checks and four extracted rotation-change checks before/after restart. The inspected screenshots show both Forger inputs, the glinting replacement book, and the separate Enchanter/Classic stacks. [Headless lifecycle](../tests/scenarios/cei-blaze-displays.txt) verifies exact stack components, idle heights, replacement and cleanup without duplicates. Cage geometry, smooth partial-tick interpolation, ghost templates, classic animated book, hats and sound/particles remain separate visual work.
+- **[review]** [Blaze completion cues](../tests/client/cei-blaze-cues.txt): 50/50 real-client steps passed against the #1173 fixed engine. One enchantment-table sound at completion, one anvil sound after resuming a persisted 55 mB operation, neither repeats during subsequent ticks. The respective balances were 79 and 45 mB. Classic's configured headless restart scenario and completion/particle-vector unit tests passed; the twenty enchant particles still require configured Classic real-client observation. Forced visibility is unavailable in the existing particle API.
+- **[review]** [Ghost-template cues](../tests/client/cei-template-cues.txt): 54/54 real-client steps passed against the #1173 fixed engine. The invalid stick produces one Create denial sound, a valid diamond pickaxe produces one item-frame add sound without consumption, and clearing the template via the native dialog produces one remove sound. The empty template persists across restart; exact released ghost-overlay rendering remains open.
+
 - **[review]** Place the enchanter facing each horizontal direction. Apply an ordinary XP block and a cake slice, expect 27 mB ordinary and 250 mB special in separate tanks, and restart. Compare cage shape, blaze hat, facing, fuel effects and tank goggles with the Fabric release. Headless fuel quantities, source heat states, partial fill/full refusal and creative cake cycling are verified; renderer, sound and enchanting behavior remain pending.
 
 - **[review]** Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Headless creative cycling and reload verify the live two-creative-handler behavior and finite normal tank after seething reload; compare tank goggles and piping visuals in the client.
 
-- **[review]** With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI and special enchanting remain pending.
+- **[review]** With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI remains pending. Effective tag/cap reload, refusal of an ineligible sword and frozen result across two restarts pass in [registry scenario](../tests/scenarios/cei-modern-registry.txt).
 
-- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result and retrieval. Check the super template's presentation separately; uncovered lightning behavior remains #883.
+- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result. Empty-hand retrieval fails on both previous and new packages on cached engine ffe2dafc9c4c (#1261). Check the super template's presentation separately; uncovered lightning behavior remains #883.
 
 ## CEI Blaze Forger (issue #69; pending manual execution)
 
@@ -1258,10 +1280,11 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Classic Blaze Enchanter (issue #69; pending manual execution)
 
-- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 311 mB ordinary XP, pause and restart below 310 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Exposed lightning and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 301 mB ordinary XP, pause and restart below 300 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Exposed lightning and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
 - **[review]** Block both adjacent depots, finish an enchantment, and restart; the output remains inside without a loose item. Clear one depot and expect one marked result. Place a powered pulling funnel above with a chest behind it and an empty adjacent depot; the completed item must remain inside until the funnel is unpowered, then enter only the chest. Compare transfer animations and funnel orientation with the release. [Automatic output scenario](../tests/scenarios/cei-classic-enchanter-output.txt).
 - **[review]** Fuel by hand with ordinary experience blocks and a super-experience cake slice; check heat, consumption, partial fill, full rejection and creative cake cycling. Pump from below, reverse extraction, reject water and top insertion. For covered super enchanting with curse probability 1.0, test the frozen 1160 mB cost and Efficiency V to IV downgrade across restart. Compare fluid fittings, heat, ghost template, sound, particles and curse feedback with the original client. [Fuel](../tests/scenarios/cei-classic-fuel.txt), [Pipes](../tests/scenarios/cei-classic-pipes.txt), [Covered super](../tests/scenarios/cei-classic-super-covered.txt).
-- **[review]** Enable Classic with the [nondefault configuration](../tests/fixtures/cei-classic-enchanter/classic-nondefault.json). Headless fresh/restart scenarios verified 6000 mB capacity, 6350 mB exact reverse extraction and the doubled 620 mB ordinary enchanting cost, preserving the marked output. Compare goggles capacity/fuel readout and heat/processing feedback with the release in the actual client. [Capacity](../tests/scenarios/cei-classic-capacity.txt), [Settings](../tests/scenarios/cei-classic-settings.txt).
+- **[review]** Enable Classic with the [nondefault configuration](../tests/fixtures/cei-classic-enchanter/classic-nondefault.json). Headless fresh/restart scenarios verified 6000 mB capacity, 6350 mB exact reverse extraction and the doubled 600 mB ordinary enchanting cost, preserving the marked output. Compare goggles capacity/fuel readout and heat/processing feedback with the release in the actual client. [Capacity](../tests/scenarios/cei-classic-capacity.txt), [Settings](../tests/scenarios/cei-classic-settings.txt).
+- **[review]** With the [registry fixture](../tests/fixtures/cei-forger-registry), check that a level IV template cannot admit a pickaxe when Efficiency is capped at III, but the level III template admits it for 290 mB. Disable the datapack during a paused operation, restart, refill and verify the frozen result. The headless [registry scenario](../tests/scenarios/cei-classic-registry.txt) passes; actual client filter feedback and display remain unverified.
 
 ## Generic food, block-item defaults and stuck movement (#266)
 

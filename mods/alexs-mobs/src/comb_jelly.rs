@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
+    interaction::{ItemUse, ItemUsePhase, UseMob, UseResult},
     items::{self, Item},
     mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:comb_jelly";
 const BUCKET: &str = "alexsmobs:comb_jelly_bucket";
 const JELLY: &str = "alexsmobs:rainbow_jelly";
+const RAINBOW_DATA: &str = "alexsmobs:rainbow_type";
 const BIOMES: &str = "minecraft:frozen_ocean|minecraft:deep_frozen_ocean|alexscaves:abyssal_chasm";
 const VARIANTS: [&str; 3] = ["blue", "green", "red"];
 
@@ -62,7 +64,131 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_particle_options()?;
     Ok(())
+}
+
+// ItemRainbowJelly.java:62-80; RainbowUtil.java:40-43.
+fn rainbow_type(name: &str) -> i32 {
+    let name = name.to_lowercase();
+    if name.contains("nonbi") || name.contains("non-bi") {
+        3
+    } else if name.contains("trans") {
+        2
+    } else if name.contains("bi") {
+        4
+    } else if name.contains("asexual") || name.contains("ace") {
+        5
+    } else if name.contains("weezer") {
+        6
+    } else if name.contains("brazil") {
+        7
+    } else {
+        1
+    }
+}
+
+fn text_name(value: &fastnbt::Value) -> String {
+    use fastnbt::Value;
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Compound(fields) => ["text", "extra"]
+            .into_iter()
+            .filter_map(|key| fields.get(key))
+            .map(text_name)
+            .collect(),
+        Value::List(parts) => parts.iter().map(text_name).collect(),
+        _ => String::new(),
+    }
+}
+
+fn jelly_type(bytes: &[u8]) -> Option<i32> {
+    use fastnbt::Value;
+    let stack = fastnbt::from_bytes::<super::MobNbt>(bytes).ok()?;
+    if stack.get("id") != Some(&Value::String(JELLY.into())) {
+        return None;
+    }
+    let name = match stack.get("components") {
+        Some(Value::Compound(fields)) => fields.get("minecraft:custom_name").map(text_name),
+        _ => None,
+    };
+    Some(rainbow_type(name.as_deref().unwrap_or_default()))
+}
+
+fn read_rainbow(entity: Entity<'_>) -> i32 {
+    use fastnbt::Value;
+    entity
+        .data(RAINBOW_DATA)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .and_then(|tag| match tag.get("Type") {
+            Some(Value::Int(value)) => Some(*value),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+fn set_rainbow(entity: Entity<'_>, kind: i32) -> bool {
+    let data = super::MobNbt::from([("Type".into(), fastnbt::Value::Int(kind))]);
+    fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(RAINBOW_DATA, &bytes))
+}
+
+// ItemRainbowJelly.java:24-42. Save the type before acknowledging or debiting.
+pub(super) fn apply_jelly(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(target), Some(_)) = (click.mob, click.player) else {
+        return UseResult::Pass;
+    };
+    let Some(kind) = click.stack.read().as_deref().and_then(jelly_type) else {
+        return UseResult::Pass;
+    };
+    if read_rainbow(target) == kind {
+        return UseResult::Pass;
+    }
+    if !set_rainbow(target, kind) {
+        return UseResult::Fail;
+    }
+    if let (Ok(fx), Some(view)) = (effects::require(), target.view()) {
+        let mut at = view.position;
+        at[1] += 0.5;
+        fx.particles_with_options(
+            click.world,
+            "minecraft:item",
+            at,
+            [0.3, 0.25, 0.3],
+            0.02,
+            6 + super::random(3) as u32,
+            effects::ParticleOption::Item("minecraft:glow_ink_sac"),
+            None,
+        );
+        fx.emit_game_event(
+            click.world,
+            "minecraft:item_interact_start",
+            view.position,
+            Some(target.id()),
+        );
+        fx.play_sound(
+            click.world,
+            view.position,
+            "minecraft:entity.slime.squish_small",
+            effects::SOUND_NEUTRAL,
+            1.,
+            1.,
+        );
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+
+// ItemRainbowJelly.java:45-47. Native food components own the consumption.
+pub(super) fn finish_jelly(ctx: &ItemUse<'_>) {
+    if ctx.item == JELLY
+        && ctx.phase == ItemUsePhase::Finish
+        && let Some(player) = ctx.player
+        && let Some(kind) = ctx.stack.read().as_deref().and_then(jelly_type)
+    {
+        set_rainbow(player, kind);
+    }
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -135,7 +261,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ])),
         ),
     ]);
-    // shortcut: rainbow jelly's entity glint needs a separate presentation mechanic.
+    // shortcut: rendering the saved rainbow type needs client presentation support.
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
@@ -334,6 +460,43 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jelly_names_follow_release_precedence_and_ordinals() {
+        for (name, kind) in [
+            ("Rainbow Jelly", 1),
+            ("TRANS", 2),
+            ("non-bi trans", 3),
+            ("nonbinary", 3),
+            ("bi ace", 4),
+            ("asexual", 5),
+            ("Weezer", 6),
+            ("Brazil", 7),
+        ] {
+            assert_eq!(rainbow_type(name), kind);
+        }
+        use fastnbt::Value;
+        let stack = super::super::MobNbt::from([
+            ("id".into(), Value::String(JELLY.into())),
+            (
+                "components".into(),
+                Value::Compound(super::super::MobNbt::from([(
+                    "minecraft:custom_name".into(),
+                    Value::Compound(super::super::MobNbt::from([
+                        ("text".into(), Value::String("non-".into())),
+                        (
+                            "extra".into(),
+                            Value::List(vec![Value::String("bi".into())]),
+                        ),
+                    ])),
+                )])),
+            ),
+        ]);
+        assert_eq!(jelly_type(&fastnbt::to_bytes(&stack).unwrap()), Some(3));
+        let unrelated =
+            super::super::MobNbt::from([("id".into(), Value::String("minecraft:paper".into()))]);
+        assert_eq!(jelly_type(&fastnbt::to_bytes(&unrelated).unwrap()), None);
+    }
 
     #[test]
     fn dark_night_spawn_window_matches_java() {

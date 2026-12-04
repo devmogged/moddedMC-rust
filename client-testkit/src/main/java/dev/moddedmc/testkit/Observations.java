@@ -2,10 +2,15 @@ package dev.moddedmc.testkit;
 
 import com.google.gson.JsonObject;
 import java.util.*;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.sdl.SDLVideo;
 
 /** Bounded test-only observations. Hooks record client effects, not network packets. */
 public final class Observations {
+    public interface CustomParticle {
+        Identifier moddedmc$effectId();
+    }
+
     private Observations() {}
     public static final boolean ENABLED = System.getenv("MODDEDMC_TESTKIT_TOKEN") != null
         && System.getenv("MODDEDMC_TESTKIT_RUN_DIR") != null;

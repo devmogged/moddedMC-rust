@@ -37,11 +37,39 @@ struct Course {
     exit: Option<(u64, u8, Point)>,
     started: u64,
     roam: Option<Point>,
+    following: bool,
     breach: Option<(Point, u64)>,
     preference_failed: bool,
 }
 
 impl Course {
+    /// DragonSwimFollowBehaviour.java:71-92,162-185: use the stop
+    /// distance only while following; a stopped follow must start again.
+    fn update_follow(
+        &mut self,
+        distance: Option<f64>,
+        volitans: bool,
+        baby: bool,
+        mounted: bool,
+    ) -> bool {
+        let (start, stop): (f64, f64) = if baby {
+            (10.0, 8.0)
+        } else if volitans {
+            (20.0, 8.0)
+        } else {
+            (20.0, 16.0)
+        };
+        let threshold = if self.following {
+            stop
+        } else if mounted {
+            start.min(12.0)
+        } else {
+            start
+        };
+        self.following = distance.is_some_and(|d| d > threshold * threshold);
+        self.following
+    }
+
     // A completed wander ends before another one can start. Failed initial
     // searches must pass the release's 1-in-30 start roll again.
     fn refresh_wander(&mut self, now: u64, position: Point, start: impl FnOnce() -> bool) -> bool {
@@ -292,6 +320,13 @@ fn swim(
     }
 }
 
+/// DragonSwimFollowBehaviour.java:106-113: species swim speed times the
+/// follow modifier, with a catch-up boost beyond fifteen blocks.
+fn follow_swim_speed(volitans: bool, base_speed: f64, distance_squared: f64) -> f64 {
+    let modifier = if volitans { 0.24 } else { 0.25 };
+    base_speed * modifier * if distance_squared > 225.0 { 1.5 } else { 1.0 }
+}
+
 /// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
 pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point) -> bool {
     let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
@@ -430,14 +465,19 @@ fn chase_inner(
     handled
 }
 
-fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<Point> {
+fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<(Point, bool)> {
     let uuid = crate::taming::owner(mob)?;
     let dimension = world.dimension_id()?;
     ENTITIES
         .get()?
         .with_entity_uuid(world, uuid, |level, owner| {
-            (level.dimension_id() == Some(dimension))
-                .then(|| owner.view().map(|v| v.position))
+            (level.dimension_id() == Some(dimension)
+                && owner.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0)
+                .then(|| {
+                    owner
+                        .view()
+                        .map(|v| (v.position, owner.vehicle().is_some()))
+                })
                 .flatten()
         })
         .flatten()
@@ -498,22 +538,52 @@ pub fn escape_supported(name: &str) -> bool {
 /// water column, rather than remaining indefinitely at the local surface.
 fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Option<Point> {
     let body = mob.body()?;
-    for _ in 0..28 {
-        let angle = crate::ai::random(360) as f64 * std::f64::consts::PI / 180.0;
-        let distance = 12.0 + crate::ai::random(24) as f64;
-        let x = (position[0] + angle.cos() * distance).floor() + 0.5;
-        let z = (position[2] + angle.sin() * distance).floor() + 0.5;
-        for dy in (-8..=32).rev() {
-            let target = [x, position[1].floor() + f64::from(dy) + 0.5, z];
-            if wet(world, target)
+    let origin = cell(position);
+    let (bottom, top) = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?;
+    let min_y = (bottom + 1).max(origin.y - 8);
+    let max_y = (top - 2).min(origin.y + 32);
+    let column = |x, z| {
+        (min_y..=max_y).rev().find_map(|y| {
+            let pos = Pos { x, y, z };
+            let target = center(pos);
+            (wet(world, target)
+                && clear(world, pos)
                 && crate::flight_route::box_clear(
                     world,
                     mob,
                     body,
                     position,
                     offset(target, position),
-                )
-            {
+                ))
+            .then_some(target)
+        })
+    };
+    let unit = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+    for _ in 0..28 {
+        let angle = unit() * std::f64::consts::TAU;
+        let distance = 12.0 + unit() * 24.0;
+        let x = origin.x + (angle.cos() * distance).floor() as i32;
+        let z = origin.z + (angle.sin() * distance).floor() as i32;
+        if let Some(target) = column(x, z) {
+            return Some(target);
+        }
+    }
+    nearby_escape_column(|dx, dz| column(origin.x + dx, origin.z + dz))
+}
+
+// DragonWaterEscapeBehaviour.java:356-389: after random attempts,
+// try the perimeter of each four-block ring, nearest first.
+fn nearby_escape_column<T>(mut column: impl FnMut(i32, i32) -> Option<T>) -> Option<T> {
+    for radius in (4..=24).step_by(4) {
+        for offset in -radius..=radius {
+            if let Some(target) = column(offset, -radius).or_else(|| column(offset, radius)) {
+                return Some(target);
+            }
+        }
+        for offset in (-radius + 1)..radius {
+            if let Some(target) = column(-radius, offset).or_else(|| column(radius, offset)) {
                 return Some(target);
             }
         }
@@ -599,7 +669,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
-    let owner = owner_position(world, mob);
+    let owner_data = owner_position(world, mob);
+    let owner = owner_data.map(|(position, _)| position);
     let volitans = name == "volitans";
     if key == ENTER_WATER {
         let dry_owner =
@@ -817,19 +888,48 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             } else {
-                let follow = owner.filter(|&p| {
-                    wet(world, p)
-                        && length_squared(offset(p, v.position))
-                            > if volitans { 400.0 } else { 256.0 }
-                });
+                let target = owner.filter(|&p| wet(world, p));
+                let was_following = c.following;
+                let following = c.update_follow(
+                    target.map(|p| length_squared(offset(p, v.position))),
+                    volitans,
+                    crate::eggs::is_juvenile(mob),
+                    owner_data.is_some_and(|(_, mounted)| mounted),
+                );
+                let follow = target.filter(|_| following);
+                if was_following != c.following {
+                    crate::flight_route::forget(mob.id());
+                    c.roam = None;
+                    c.velocity = None;
+                    c.pitch = None;
+                    if !c.following {
+                        ai.stop(mob);
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion: v.motion.map(|x| x * 0.8),
+                            ..Default::default()
+                        });
+                        put(mob, c);
+                        return false;
+                    }
+                }
                 if let Some(target) = follow {
+                    let base_speed = if volitans {
+                        1.42
+                    } else {
+                        crate::dragon_config::extra("varasuchus", "swim_speed", 1.45)
+                    };
                     swim(
                         world,
                         mob,
                         v,
                         &mut c,
                         target,
-                        if volitans { 0.24 } else { 0.25 },
+                        follow_swim_speed(
+                            volitans,
+                            base_speed,
+                            length_squared(offset(target, v.position)),
+                        ),
                         8.0,
                     );
                 } else {
@@ -859,6 +959,68 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swim_follow_uses_released_start_and_stop_distances() {
+        // VolitansBrain.java:139-145; VarasuchusBrain.java:151-152;
+        // DragonSwimFollowBehaviour.java:71-92,162-185;
+        // DragonBabyOwnerFollowTuning.java:4-5; DragonOwnerFollowTarget.java:17,42-45.
+        for (volitans, baby, mounted, start, stop) in [
+            (true, false, false, 20.0, 8.0),
+            (false, false, false, 20.0, 16.0),
+            (true, true, false, 10.0, 8.0),
+            (false, true, true, 10.0, 8.0),
+            (true, false, true, 12.0, 8.0),
+            (false, false, true, 12.0, 16.0),
+        ] {
+            let mut course = Course::default();
+            let squared = |d: f64| Some(d * d);
+            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
+            assert!(course.update_follow(squared(start.max(stop) + 1.0), volitans, baby, mounted));
+            assert!(course.update_follow(squared(stop + 0.1), volitans, baby, mounted));
+            assert!(!course.update_follow(squared(stop), volitans, baby, mounted));
+            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
+            assert!(course.update_follow(squared(start + 0.1), volitans, baby, mounted));
+            assert!(!course.update_follow(None, volitans, baby, mounted));
+        }
+    }
+
+    #[test]
+    fn swim_follow_scales_species_speed_and_boosts_distant_targets() {
+        // DragonSwimFollowBehaviour.java:106-110; VolitansStatProfile.java:97,172;
+        // VarasuchusStatProfile.java:80 and Varasuchus.java:777-780.
+        for (volitans, base_speed, near, far) in [
+            (true, 1.42, 0.3408, 0.5112),
+            (false, 1.45, 0.3625, 0.54375),
+            (false, 2.0, 0.5, 0.75),
+        ] {
+            assert!((follow_swim_speed(volitans, base_speed, 225.0) - near).abs() < 1e-9);
+            assert!((follow_swim_speed(volitans, base_speed, 225.01) - far).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn escape_roam_fallback_checks_nearby_rings_in_released_order() {
+        let mut visited = Vec::new();
+        let target = nearby_escape_column(|x, z| {
+            visited.push((x, z));
+            ((x, z) == (-4, 4) || (x, z) == (-8, -8)).then_some((x, z))
+        });
+        assert_eq!(target, Some((-4, 4)));
+        assert_eq!(visited, vec![(-4, -4), (-4, 4)]);
+
+        let mut visited = std::collections::HashSet::new();
+        assert_eq!(
+            nearby_escape_column(|x, z| {
+                assert!(visited.insert((x, z)));
+                None::<()>
+            }),
+            None
+        );
+        assert_eq!(visited.len(), 672);
+        assert!(visited.contains(&(24, 23)));
+        assert!(!visited.contains(&(0, 0)));
+    }
+
     #[test]
     fn swim_wander_samples_only_top_three_blocks_of_first_water_column() {
         let usable = |y| (4..=9).contains(&y) || (0..=2).contains(&y);

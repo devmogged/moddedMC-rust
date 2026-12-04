@@ -1,4 +1,6 @@
 pub mod blaze_automation;
+mod blaze_cues;
+mod blaze_display;
 mod blaze_enchanting;
 mod blaze_forger;
 mod blaze_fuel;
@@ -16,8 +18,10 @@ pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
+#[cfg(test)]
 mod legacy_enchantments;
 mod lightning_charge;
+mod modern_registry;
 mod printer;
 mod printer_recipes;
 mod processing_config;

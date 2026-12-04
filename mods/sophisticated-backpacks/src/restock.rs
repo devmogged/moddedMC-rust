@@ -166,7 +166,7 @@ fn transfer_slot(
     let planned = host.stacks.info(&taken).and_then(|info| {
         transfers::restock_plan(bag, upgrade_slot, &taken, info.max_count, &host.stacks)
     });
-    let Some((trial, moved)) = planned else {
+    let Some((mut trial, moved)) = planned else {
         refund(world, entity, request, slot, &taken);
         return Some(false);
     };
@@ -176,6 +176,7 @@ fn transfer_slot(
         refund(world, entity, request, slot, &taken);
         return Some(false);
     }
+    processing::automatic_compaction(world, &mut trial);
     store.bags.insert(canonical, trial);
     if transfers::commit(
         world,
@@ -197,12 +198,33 @@ fn transfer_slot(
     }
 }
 
+fn deposit_sources(
+    store: &Store,
+    canonical: u64,
+    request: Request,
+    snapshot: &player_transactions::InventorySnapshot,
+) -> Option<Vec<u64>> {
+    if canonical != request.id {
+        return Some(vec![canonical]);
+    }
+    let members = inception::held_members(store, canonical, snapshot);
+    let active = ACTIVE.lock().ok()?;
+    Some(
+        inception::ordered(store, canonical, &members, inception::inventories_enabled())
+            .into_iter()
+            .filter(|id| !active.contains_key(id))
+            .collect(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn deposit_slot(
     world: World<'_>,
     entity: Entity<'_>,
     request: Request,
     destination: &containers::Container<'_>,
     target: &[Stack],
+    storage_id: u64,
     slot: usize,
     upgrade_slot: usize,
 ) -> Option<u32> {
@@ -211,7 +233,11 @@ fn deposit_slot(
     let (snapshot, before, mut store, canonical) = load(world, entity, request, |bag| {
         deposit::filter(bag, upgrade_slot).is_some()
     })?;
-    let bag = store.bags.get(&canonical)?;
+    if !deposit_sources(&store, canonical, request, &snapshot)?.contains(&storage_id) {
+        return None;
+    }
+    let upgrade_bag = store.bags.get(&canonical)?;
+    let bag = store.bags.get(&storage_id)?;
     let Some(limit) = bag
         .items
         .get(slot)
@@ -222,9 +248,21 @@ fn deposit_slot(
     else {
         return Some(0);
     };
-    let Some(offer) =
+    let offer = if storage_id == canonical {
         transfers::deposit_offer(bag, upgrade_slot, slot, target, limit, &host.stacks)
-    else {
+    } else {
+        transfers::deposit_offer_from(
+            upgrade_bag,
+            upgrade_slot,
+            bag,
+            true,
+            slot,
+            target,
+            limit,
+            &host.stacks,
+        )
+    };
+    let Some(offer) = offer else {
         return Some(0);
     };
     let Some(simulated) = destination.insert_stacked(&offer, true) else {
@@ -240,7 +278,7 @@ fn deposit_slot(
     let offered = fastnbt::to_bytes(&fields).ok()?;
     // shortcut: needs host exact container-slot plus archive compare-and-commit
     // for crash atomicity. Debit the saved bag before inserting into the world.
-    let original = store.bags.insert(canonical, debit)?;
+    let original = store.bags.insert(storage_id, debit)?;
     if transfers::commit(
         world,
         entity,
@@ -267,7 +305,7 @@ fn deposit_slot(
         // Restore the unaccepted portion to its original slot (including stacked
         // counts), even if the backpack's input filter would reject it.
         let restored = transfers::deposit_debit(&original, slot, moved)?;
-        store.bags.insert(canonical, restored);
+        store.bags.insert(storage_id, restored);
         let restored = host
             .transfers
             .read(world, key)
@@ -303,34 +341,38 @@ fn deposit(
     destination: &containers::Container<'_>,
     upgrade_slot: usize,
 ) -> Option<()> {
-    let (_, _, store, canonical) = load(world, entity, request, |bag| {
+    let (snapshot, _, store, canonical) = load(world, entity, request, |bag| {
         deposit::filter(bag, upgrade_slot).is_some()
     })?;
-    let slots = store.bags.get(&canonical)?.items.len();
+    let sources = deposit_sources(&store, canonical, request, &snapshot)?;
     let target: Vec<_> = (0..destination.slots()?)
         .map(|slot| destination.stack(slot))
         .collect();
     let mut stacks = 0;
-    for slot in 0..slots {
-        let mut changed = false;
-        // Native containers accept at most a vanilla-sized stack per offer.
-        // Continue until the saved slot empties or the destination refuses it.
-        loop {
-            match deposit_slot(
-                world,
-                entity,
-                request,
-                destination,
-                &target,
-                slot,
-                upgrade_slot,
-            ) {
-                Some(0) => break,
-                Some(_) => changed = true,
-                None => return None,
+    for storage_id in sources {
+        let slots = store.bags.get(&storage_id)?.items.len();
+        for slot in 0..slots {
+            let mut changed = false;
+            // Native containers accept at most a vanilla-sized stack per offer.
+            // Continue until the saved slot empties or the destination refuses it.
+            loop {
+                match deposit_slot(
+                    world,
+                    entity,
+                    request,
+                    destination,
+                    &target,
+                    storage_id,
+                    slot,
+                    upgrade_slot,
+                ) {
+                    Some(0) => break,
+                    Some(_) => changed = true,
+                    None => return None,
+                }
             }
+            stacks += usize::from(changed);
         }
-        stacks += usize::from(changed);
     }
     let player = entity.as_player()?;
     if stacks == 0 {

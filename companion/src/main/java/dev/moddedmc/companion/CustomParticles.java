@@ -79,7 +79,7 @@ final class CustomParticles {
         return result.isFinite() ? result : null;
     }
 
-    private record Profile(List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
+    private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke) {}
 
     record RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
@@ -144,7 +144,7 @@ final class CustomParticles {
             if (sprite == atlas.missingSprite()) return null;
             sprites.add(sprite);
         }
-        var profile = new Profile(List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut, radialQuads, smoke);
+        var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut, radialQuads, smoke);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -155,6 +155,10 @@ final class CustomParticles {
         private final Quaternionf radialRotation;
         private final BlockPos lightOrigin;
         private final int baseLifetime;
+
+        public Identifier effectId() {
+            return profile.id();
+        }
 
         Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile) {
             super(level, at.x, at.y, at.z, profile.frames.getFirst());

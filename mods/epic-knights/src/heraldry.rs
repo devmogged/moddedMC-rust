@@ -277,6 +277,9 @@ fn decoration_slot(path: &str) -> Option<&'static str> {
 }
 
 fn armor_slot(item: &str) -> Option<&'static str> {
+    if item == "minecraft:turtle_helmet" {
+        return Some("head");
+    }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
         return catalog::ARMOR
             .iter()
@@ -847,6 +850,39 @@ mod tests {
                 ("extra", Value::List(vec![original])),
             ])
         );
+    }
+
+    #[test]
+    fn turtle_helmet_accepts_head_decorations_and_preserves_damage() {
+        let helmet = stack(
+            "minecraft:turtle_helmet",
+            Tag::from([("minecraft:damage".into(), Value::Int(17))]),
+        );
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        let crown = stack("magistuarmory:crown_decoration", Tag::new());
+        assert!(apply_decoration(&[&helmet, &hood]).is_none());
+        assert!(apply_decoration(&[&helmet, &crown]).is_some());
+        let attached = apply_decoration(&[&helmet, &duck]).unwrap();
+        let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+        assert_eq!(id(&result), Some("minecraft:turtle_helmet"));
+        let data = components(&result).unwrap().unwrap();
+        assert_eq!(data["minecraft:damage"], Value::Int(17));
+        let Value::Compound(custom) = &data[CUSTOM_DATA] else {
+            panic!("custom data")
+        };
+        assert_eq!(
+            custom[DECORATIONS],
+            crate::map([(
+                "Items",
+                Value::List(vec![crate::map([
+                    ("name", crate::text("magistuarmory:duck")),
+                    ("dyeable", Value::Byte(0)),
+                    ("color", Value::Int(1)),
+                ])])
+            )])
+        );
+        assert!(remove_decorations(&[&attached]).is_some());
     }
 
     #[test]

@@ -472,7 +472,12 @@ pub(crate) fn event(
         update_extension(world, states, pos, block);
     }
     if let Some(&block) = states.steam_whistles.get(&read(world, pos)) {
-        actors.entry(pos).or_default();
+        let whistle = actors.entry(pos).or_default();
+        if matches!(event.reason, content::LOADED | content::STATE_CHANGED) {
+            whistle.placer = crate::advancements::block_data(world, pos)
+                .as_ref()
+                .and_then(crate::advancements::owner);
+        }
         let support = read(world, block.tank(pos));
         if support != content::UNLOADED_STATE && !is_tank(support) {
             world.destroy(pos, true);
@@ -485,6 +490,7 @@ pub(crate) fn event(
 #[derive(Default)]
 pub(crate) struct Whistle {
     pitch: Option<i32>,
+    placer: Option<[u8; 16]>,
     mouth: ModelDisplay,
     rim: ModelDisplay,
     last_pose: Option<(u8, u8, i32)>,
@@ -536,11 +542,21 @@ pub(crate) fn tick(
             continue;
         };
         let pitch = pitch(world, states, pos);
-        if whistle.pitch != Some(pitch) {
-            let nbt = fastnbt::nbt!({ "Pitch": pitch });
-            if fastnbt::to_bytes(&nbt).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        if whistle.pitch != Some(pitch)
+            && let Some(mut data) = crate::advancements::block_data(world, pos)
+        {
+            data.insert("Pitch".into(), fastnbt::Value::Int(pitch));
+            if crate::advancements::write_block_data(world, pos, &data) {
                 whistle.pitch = Some(pitch);
             }
+        }
+        if powered {
+            crate::advancements::award_placer(
+                world,
+                pos,
+                &mut whistle.placer,
+                "create:steam_whistle",
+            );
         }
         let sounding = powered && owner.is_some_and(|owner| kinetics.boilers.heated(owner));
         whistle.tick_display(world, pos, block, pitch, time, sounding);

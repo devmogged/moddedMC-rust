@@ -423,7 +423,13 @@ const ARMOR: &[Armor] = &[
     },
 ];
 fn armor_components(a: &Armor) -> Value {
-    let modifiers = [("armor", a.defense), ("armor_toughness", a.toughness)]
+    let mut attributes = vec![("armor", a.defense), ("armor_toughness", a.toughness)];
+    // ItemModArmor.java:77–86. Forge swim speed has no direct 26.3 equivalent;
+    // water movement efficiency is the native, bounded swimming benefit.
+    if a.id == "alexsmobs:crocodile_chestplate" {
+        attributes.push(("water_movement_efficiency", 1.));
+    }
+    let modifiers = attributes
         .into_iter()
         .map(|(kind, amount)| {
             compound([
@@ -663,10 +669,19 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
     if context.item != DUST {
         return UseResult::Pass;
     }
-    let (Some(view), Ok(effects)) = (context.player.and_then(|p| p.view()), effects::require())
-    else {
+    let (Some(player), Ok(effects)) = (context.player, effects::require()) else {
         return UseResult::Fail;
     };
+    let Some(view) = player.view() else {
+        return UseResult::Fail;
+    };
+    // ItemBearDust.java:25–31 emits a vibration before playing the sound.
+    effects.emit_game_event(
+        context.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
     effects.play_sound(
         context.world,
         view.position,
@@ -676,6 +691,9 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
         0.9 + super::random(10000) as f32 * 0.00002,
     );
     context.cooldown(3);
+    if let Ok(mobs) = mobs::require() {
+        let _ = mobs.award_stat(player, "minecraft:used", DUST, 1);
+    }
     UseResult::Success
 }
 
@@ -734,8 +752,31 @@ mod tests {
                 .collect::<Vec<_>>();
             assert_eq!(
                 amounts,
-                vec![Value::Double(defense), Value::Double(toughness)]
+                if a.id == "alexsmobs:crocodile_chestplate" {
+                    vec![
+                        Value::Double(defense),
+                        Value::Double(toughness),
+                        Value::Double(1.),
+                    ]
+                } else {
+                    vec![Value::Double(defense), Value::Double(toughness)]
+                }
             );
+            if a.id == "alexsmobs:crocodile_chestplate" {
+                assert_eq!(
+                    modifiers[2],
+                    compound([
+                        ("type", string("minecraft:water_movement_efficiency")),
+                        (
+                            "id",
+                            string("alexsmobs:crocodile_chestplate/water_movement_efficiency")
+                        ),
+                        ("amount", Value::Double(1.)),
+                        ("operation", string("add_value")),
+                        ("slot", string("chest")),
+                    ])
+                );
+            }
         }
     }
 }

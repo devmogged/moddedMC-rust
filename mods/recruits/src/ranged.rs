@@ -43,15 +43,10 @@ pub(crate) const STOP_RANGE: f64 = 5.;
 pub(crate) const FAR_SQUARED: f64 = 3500.;
 pub(crate) const ABANDON_SQUARED: f64 = 4500.;
 
-pub(crate) fn interval(class: Class, distance: f64) -> u64 {
-    // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:180-200.
+pub(crate) fn bow_interval(distance: f64) -> u64 {
     // BowmanEntity.java:92; RecruitRangedBowAttackGoal.java:145-155;
     // NomadAttackAI.java:126-137: draw for 20 ticks plus distance-dependent delay.
-    if class == Class::Crossbowman {
-        80
-    } else {
-        20 + (10. + distance / 44. * 10.).floor() as u64
-    }
+    20 + (10. + distance / 44. * 10.).floor() as u64
 }
 
 fn height_factor(class: Class, distance: f64) -> f64 {
@@ -219,7 +214,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     let Some(worn) = crate::units::wear_main_hand(&mut next) else {
         return;
     };
-    let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
+    let base_damage = base_damage(state.class, difficulty, ammunition_power(state), &mut seed);
     let Some(velocity) = aim(
         state.class,
         from,
@@ -254,6 +249,12 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
             effects: ammo::effects(state),
             age: 0,
         });
+}
+
+fn ammunition_power(state: &Recruit) -> u32 {
+    ammo::selected(state)
+        .1
+        .map_or(0, |stack| enchantment_level(stack, "minecraft:power"))
 }
 
 fn enchantment_level(stack: &[u8], id: &str) -> u32 {
@@ -341,7 +342,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         {
                             return;
                         }
-                        let killed = entities
+                        let victim = entities
                             .with_entity(world, target, |enemy| {
                                 let accepted = mobs.hurt_from(
                                     enemy,
@@ -355,13 +356,20 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                 {
                                     ammo::apply(enemy, &shot.effects);
                                 }
-                                accepted
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                (accepted
+                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
+                                    .then(|| enemy.type_id())
                             })
-                            .unwrap_or(false);
-                        if killed {
-                            state.reward_kill();
-                            let _ = mobs.set_state(shooter, &state.encode());
+                            .flatten();
+                        if let Some(victim) = victim {
+                            let level_reward = state.reward_kill(victim);
+                            if mobs.set_state(shooter, &state.encode()) {
+                                crate::ai::apply_morale_effects(shooter, &state);
+                                if level_reward {
+                                    crate::ai::sync_level_attributes(shooter, &state);
+                                    let _ = mobs.heal(shooter, 10.);
+                                }
+                            }
                         }
                     });
                 }
@@ -405,9 +413,8 @@ mod tests {
         assert!((bow[1] / bow[0] - (144. / 47. - 3.) / 100.).abs() < 1e-9);
         assert!((crossbow[1] / crossbow[0] - (144. / 85. - 3.) / 100.).abs() < 1e-9);
         assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100, &mut 0).is_none());
-        assert_eq!(interval(Class::Crossbowman, 44.), 80);
-        assert_eq!(interval(Class::Bowman, 44.), 40);
-        assert_eq!(interval(Class::Nomad, 22.), 35);
+        assert_eq!(bow_interval(44.), 40);
+        assert_eq!(bow_interval(22.), 35);
         assert_eq!(accuracy(0), 6.);
         assert_eq!(accuracy(60), 0.);
         assert_eq!(height_factor(Class::Bowman, 2000.), 1.15);
@@ -431,6 +438,43 @@ mod tests {
         );
         assert_eq!(impact_damage(3.5, [1.9, 0., 0.]), 7.);
         assert_eq!(impact_damage(3.5, [1., 0., 0.]), 4.);
+    }
+
+    #[test]
+    fn ammunition_power_uses_selected_arrow_before_debit() {
+        use fastnbt::Value;
+        use std::collections::HashMap;
+
+        let enchanted_stack = |id: &str| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("count", Value::Int(1)),
+                (
+                    "components",
+                    Value::Compound(HashMap::from([(
+                        "minecraft:enchantments".into(),
+                        Value::Compound(HashMap::from([("minecraft:power".into(), Value::Int(3))])),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        for class in [Class::Bowman, Class::Nomad, Class::Crossbowman] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            recruit.equipment[0] = Some(enchanted_stack("minecraft:bow"));
+            assert_eq!(ammunition_power(&recruit), 0);
+            recruit.equipment[1] = Some(enchanted_stack("minecraft:tipped_arrow"));
+            let power = ammunition_power(&recruit);
+            assert_eq!(power, if class == Class::Crossbowman { 0 } else { 3 });
+            let plain = base_damage(class, Difficulty::Normal, 0, &mut 0);
+            let enchanted = base_damage(class, Difficulty::Normal, power, &mut 0);
+            let expected = if class == Class::Crossbowman { 0. } else { 1.5 };
+            assert!((enchanted - plain - expected).abs() < 1e-9);
+            if class != Class::Crossbowman {
+                assert_eq!(ammo::debit(&mut recruit, true, false), Some(true));
+                assert_eq!(ammunition_power(&recruit), 0);
+            }
+        }
     }
 
     #[test]

@@ -12,7 +12,7 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     mob_ai::{Goal, MobAi, goal_control, goal_phase},
     tick_count,
 };
@@ -26,9 +26,11 @@ const FOLLOW: u64 = 1;
 const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
+const MOVE_TO: u64 = 5;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
+const WATER_PATROL_DISTANCE: f64 = 150.0;
 // Java compares squared distance directly to 9 and 7.
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
@@ -39,7 +41,61 @@ const TARGET_RANGE: f64 = 18.0;
 const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
+static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
+
+// AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
+// without consuming the timer while navigation is active.
+struct FaceRotation {
+    yaw: f32,
+    remaining: u8,
+}
+
+impl FaceRotation {
+    fn tick(&mut self, navigating: bool) -> Option<EntityChange> {
+        if navigating || self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        Some(EntityChange {
+            mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+            yaw: self.yaw,
+            head_yaw: self.yaw,
+            body_yaw: self.yaw,
+            ..Default::default()
+        })
+    }
+}
+
+pub fn request_face(id: i32, yaw: f32) {
+    FACE_ROTATIONS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, FaceRotation { yaw, remaining: 40 });
+}
+
+fn tick_face(ai: MobAi, mob: Entity<'_>) {
+    let Some(rotations) = FACE_ROTATIONS.get() else {
+        return;
+    };
+    let change = {
+        let mut rotations = rotations.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(rotation) = rotations.get_mut(&mob.id()) else {
+            return;
+        };
+        let change = rotation.tick(ai.navigating(mob));
+        if rotation.remaining == 0 {
+            rotations.remove(&mob.id());
+        }
+        change
+    };
+    if let Some(change) = change {
+        mob.change(&change);
+    }
+}
 
 struct WanderMemory {
     home: [f64; 3],
@@ -54,7 +110,7 @@ impl WanderMemory {
         }
     }
 
-    fn next_target(&mut self, current: [f64; 3], id: i32, now: u64) -> Option<[f64; 3]> {
+    fn next_seed(&mut self, id: i32, now: u64) -> Option<u64> {
         if now < self.next_move {
             return None;
         }
@@ -63,23 +119,101 @@ impl WanderMemory {
             .wrapping_add(now);
         // The source chooses a new ground destination every 200–249 ticks.
         self.next_move = now.saturating_add(200 + seed % 50);
-        if !near(current, self.home, PATROL_DISTANCE) {
-            return Some(self.home);
-        }
-        let offset = |step: u32| ((seed.rotate_left(step) % 21) as i32 - 10) as f64;
-        let target = [current[0] + offset(17), current[1], current[2] + offset(33)];
-        Some(if near(target, self.home, PATROL_DISTANCE) {
-            target
-        } else {
-            self.home
-        })
+        Some(seed)
     }
+}
+
+// RecruitWanderGoal.java:101–110 expands the search in water (32 horizontal,
+// 16 vertical, 150 home restriction), preferring land over DefaultRandomPos.
+fn wander_destination(
+    home: [f64; 3],
+    current: [f64; 3],
+    seed: u64,
+    in_water: bool,
+    mut accept: impl FnMut(Pos) -> bool,
+    mut fallback: impl FnMut(Pos) -> bool,
+) -> Option<[f64; 3]> {
+    let block = |point: [f64; 3]| Pos {
+        x: point[0].floor() as i32,
+        y: point[1].floor() as i32,
+        z: point[2].floor() as i32,
+    };
+    let center = |pos: Pos| {
+        [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y),
+            f64::from(pos.z) + 0.5,
+        ]
+    };
+    let origin = block(current);
+    let (radius, leash) = if in_water {
+        (32, WATER_PATROL_DISTANCE)
+    } else {
+        (10, PATROL_DISTANCE)
+    };
+    if near(current, home, leash) {
+        let mut candidates = Vec::new();
+        for attempt in 0..10u64 {
+            let sample = seed.wrapping_add(attempt.wrapping_mul(0x9E3779B97F4A7C15));
+            let span = (radius * 2 + 1) as u64;
+            let dx = (sample.rotate_left(17) % span) as i32 - radius;
+            let dz = (sample.rotate_left(33) % span) as i32 - radius;
+            if dx == 0 && dz == 0 {
+                continue;
+            }
+            // Prefer the current elevation, but permit a one-block step.
+            let water_dy = (sample.rotate_left(49) % 33) as i32 - 16;
+            let heights = [0, 1, -1, water_dy];
+            for &dy in &heights[..if in_water { 4 } else { 3 }] {
+                let pos = Pos {
+                    x: origin.x + dx,
+                    y: origin.y + dy,
+                    z: origin.z + dz,
+                };
+                let target = center(pos);
+                if near(target, home, leash) {
+                    if accept(pos) {
+                        return Some(target);
+                    }
+                    if in_water {
+                        candidates.push(pos);
+                    }
+                }
+            }
+        }
+        // Only consider non-land positions after exhausting dry candidates.
+        if in_water {
+            for pos in candidates {
+                if fallback(pos) {
+                    return Some(center(pos));
+                }
+            }
+        }
+    }
+    let pos = block(home);
+    accept(pos).then(|| center(pos))
+}
+
+fn standable(
+    feet: Pos,
+    support: impl FnOnce(Pos) -> bool,
+    mut clear: impl FnMut(Pos) -> bool,
+) -> bool {
+    support(Pos {
+        y: feet.y - 1,
+        ..feet
+    }) && clear(feet)
+        && clear(Pos {
+            y: feet.y + 1,
+            ..feet
+        })
 }
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (MOVE_TO, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
     ] {
@@ -97,6 +231,13 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    clear_ranged_charge(id);
+    if let Some(rotations) = FACE_ROTATIONS.get() {
+        rotations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -279,20 +420,59 @@ fn hostile(id: &str) -> bool {
 }
 
 fn effective_melee_damage(state: &Recruit) -> f32 {
-    let equipped = state.weapon_damage_bonus();
-    let tool = if equipped > 0.0 {
-        equipped
-    } else {
-        match state.class {
-            Class::Recruit | Class::Shieldman | Class::PatrolLeader | Class::Captain => 4.0,
-            Class::Horseman => 5.0,
-            Class::SiegeEngineer | Class::Scout => 2.0,
-            Class::Bowman | Class::Crossbowman | Class::Nomad => 1.0,
-            Class::Messenger | Class::Noble => 0.0,
-        }
-    };
-    (state.class.profile().damage + tool + f32::from(state.level - 1) * 0.10)
+    (state.class.profile().damage + state.weapon_damage_bonus() + state.level_bonuses().1)
         * state.attack_multiplier()
+}
+
+pub(crate) fn sync_level_attributes(mob: Entity<'_>, state: &Recruit) {
+    if state.level <= 1 {
+        return;
+    }
+    let Some(health) = crate::MOB_HEALTH.get() else {
+        return;
+    };
+    let lifecycle = moddedmc_api::mobs::require_lifecycle().ok();
+    let profile = state.class.profile();
+    let (extra_health, damage, knockback, speed) = state.level_bonuses();
+    for (attribute, value) in [
+        ("minecraft:max_health", profile.health + extra_health),
+        (
+            "minecraft:attack_damage",
+            f64::from(profile.damage + damage),
+        ),
+        ("minecraft:knockback_resistance", knockback),
+        ("minecraft:movement_speed", profile.speed + speed),
+    ] {
+        if lifecycle.and_then(|api| api.attribute_base(mob, attribute)) != Some(value) {
+            let _ = health.set_attribute(mob, attribute, value);
+        }
+    }
+}
+
+// AbstractRecruitEntity.java:1534-1560. Existing effects are left alone,
+// including effects from other sources or the previous morale band.
+fn morale_effects(morale: u8) -> &'static [(&'static str, u8)] {
+    match morale {
+        0..=19 => &[
+            ("minecraft:weakness", 3),
+            ("minecraft:slowness", 2),
+            ("minecraft:nausea", 1),
+        ],
+        20..=39 => &[("minecraft:weakness", 1), ("minecraft:slowness", 1)],
+        90..=100 => &[("minecraft:strength", 0), ("minecraft:resistance", 0)],
+        _ => &[],
+    }
+}
+
+pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
+    let Some(effects) = crate::EFFECTS.get() else {
+        return;
+    };
+    for &(id, amplifier) in morale_effects(state.morale) {
+        if effects.has_effect(mob, id) == Some(false) {
+            let _ = effects.add_effect_with_flags(mob, id, 200, amplifier, false, false, true);
+        }
+    }
 }
 
 fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
@@ -440,12 +620,24 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
-            if tick_count().is_multiple_of(1200) {
+            tick_face(*ai, mob);
+            if tick_count().is_multiple_of(20)
+                && let Some(mobs) = MOBS.get()
+            {
                 let mut next = state.clone();
-                if next.needs_interval()
-                    && let Some(mobs) = MOBS.get()
+                // RecruitEatGoal.java:28–35 checks morale before hunger.
+                let morale_due = tick_count().is_multiple_of(1200);
+                let morale_changed = morale_due
+                    && next.update_morale(
+                        mobs.health(mob)
+                            .is_some_and(|(health, maximum)| health >= maximum * 0.85),
+                    );
+                let changed = next.needs_interval() || morale_changed;
+                if (!changed || mobs.set_state(mob, &next.encode()))
+                    && morale_due
+                    && state.class != Class::Noble
                 {
-                    let _ = mobs.set_state(mob, &next.encode());
+                    apply_morale_effects(mob, &next);
                 }
             }
             if tick_count().is_multiple_of(50)
@@ -488,6 +680,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// RecruitFollowOwnerGoal.java:27–30 checks eligibility at most every 10 ticks.
+// shortcut: stagger by entity ID instead of retaining a per-goal timestamp.
+// Pumpkin checks goal starts on alternate entity ticks, so each slot spans
+// two server ticks to accommodate either selector phase.
+fn follow_start_check_due(order: Order, now: u64, id: i32) -> bool {
+    order != Order::Follow || (now >= 10 && (now % 10) / 2 == id.rem_euclid(5) as u64)
+}
+
 fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -500,6 +700,11 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order != Order::Follow && state.order != Order::Protect {
+        return false;
+    }
+    if phase == goal_phase::CAN_START
+        && !follow_start_check_due(state.order, tick_count(), mob.id())
+    {
         return false;
     }
     let Some(owner_pos) = owner_position(world, owner) else {
@@ -544,11 +749,124 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// RecruitRangedBowAttackGoal.java:140–156: wait the distance-based interval,
+// then draw for at least 20 ticks before releasing a shot.
+#[derive(Default)]
+struct BowDraw {
+    target: Option<i32>,
+    next_draw: u64,
+    started: Option<u64>,
+}
+
+impl BowDraw {
+    fn tick(&mut self, target: i32, now: u64, interval: u64, has_ammo: bool) -> bool {
+        if self.target != Some(target) {
+            *self = Self {
+                target: Some(target),
+                ..Self::default()
+            };
+        }
+        if let Some(started) = self.started {
+            if !has_ammo {
+                self.started = None;
+            } else if now.saturating_sub(started) >= 20 {
+                self.started = None;
+                self.next_draw = now.saturating_add(interval);
+                return true;
+            }
+        } else if now >= self.next_draw && has_ammo {
+            self.started = Some(now);
+        }
+        false
+    }
+}
+
+// CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:93-105,
+// 171-231. Visibility accumulates during reload as well as aiming.
+const CROSSBOW_LOAD_TICKS: u64 = 40;
+
+#[derive(Default)]
+enum CrossbowStage {
+    #[default]
+    Idle,
+    Reload(Option<u64>),
+    Aiming,
+    Shoot,
+}
+
+#[derive(Default)]
+struct CrossbowCharge {
+    target: Option<i32>,
+    stage: CrossbowStage,
+    see_time: u64,
+}
+
+impl CrossbowCharge {
+    fn tick(&mut self, target: i32, now: u64, has_ammo: bool) -> bool {
+        if !has_ammo {
+            *self = Self::default();
+            return false;
+        }
+        if self.target != Some(target) {
+            *self = Self {
+                target: Some(target),
+                ..Self::default()
+            };
+        }
+        self.see_time = self.see_time.saturating_add(1);
+        self.stage = match self.stage {
+            CrossbowStage::Idle => CrossbowStage::Reload(None),
+            CrossbowStage::Reload(None) => CrossbowStage::Reload(Some(now)),
+            CrossbowStage::Reload(Some(started))
+                if now.saturating_sub(started) >= CROSSBOW_LOAD_TICKS =>
+            {
+                CrossbowStage::Aiming
+            }
+            CrossbowStage::Reload(started) => CrossbowStage::Reload(started),
+            CrossbowStage::Aiming => {
+                self.see_time = self.see_time.saturating_add(1);
+                if self.see_time >= CROSSBOW_LOAD_TICKS {
+                    self.see_time = 0;
+                    CrossbowStage::Shoot
+                } else {
+                    CrossbowStage::Aiming
+                }
+            }
+            CrossbowStage::Shoot => {
+                self.stage = CrossbowStage::Idle;
+                return true;
+            }
+        };
+        false
+    }
+}
+
+fn clear_ranged_charge(id: i32) {
+    if let Some(draws) = BOW_DRAW.get() {
+        draws
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+    if let Some(charges) = CROSSBOW_CHARGE.get() {
+        charges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+// RecruitMeleeAttackGoal.java:44,74 excludes active move orders.
+fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
+    ranged_attack || state.move_target.is_none()
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_ranged_charge(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -585,7 +903,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>()
         .sqrt();
-    let ranged = state.is_ranged_weapon();
+    let ranged_attack = state.is_ranged_weapon()
+        && distance >= crate::ranged::STOP_RANGE
+        && distance * distance < crate::ranged::ABANDON_SQUARED;
+    if !combat_allowed(state, ranged_attack) {
+        return false;
+    }
     let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
@@ -604,10 +927,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::CAN_START | goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged
-                && distance >= crate::ranged::STOP_RANGE
-                && distance * distance < crate::ranged::ABANDON_SQUARED
-            {
+            if ranged_attack {
                 if distance * distance >= crate::ranged::FAR_SQUARED
                     && state.order != Order::HoldHere
                 {
@@ -615,19 +935,38 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 } else {
                     ai.stop(mob);
                 }
-                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
-                if last.get(&mob.id()).is_none_or(|previous| {
-                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class, distance)
-                }) {
-                    last.insert(mob.id(), now);
-                    drop(last);
+                let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
+                let ready = if state.class == Class::Crossbowman {
+                    CROSSBOW_CHARGE
+                        .get_or_init(|| Mutex::new(HashMap::new()))
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .entry(mob.id())
+                        .or_default()
+                        .tick(target, now, has_ammo)
+                } else {
+                    BOW_DRAW
+                        .get_or_init(|| Mutex::new(HashMap::new()))
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .entry(mob.id())
+                        .or_default()
+                        .tick(
+                            target,
+                            now,
+                            crate::ranged::bow_interval(distance) - 20,
+                            has_ammo,
+                        )
+                };
+                if ready {
                     crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
+                clear_ranged_charge(mob.id());
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
+                clear_ranged_charge(mob.id());
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -640,24 +979,36 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     drop(last);
                     let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
-                    let killed = hit
-                        && ENTITIES
+                    let victim = if hit {
+                        ENTITIES
                             .get()
                             .and_then(|entities| {
                                 entities.with_entity(world, target, |enemy| {
-                                    enemy.flags() & ENTITY_ALIVE == 0
+                                    (enemy.flags() & ENTITY_ALIVE == 0).then(|| enemy.type_id())
                                 })
                             })
-                            .unwrap_or(false);
+                            .flatten()
+                    } else {
+                        None
+                    };
                     // AbstractRecruitEntity.java:1420-1430 wears the weapon
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
-                        let worn = crate::units::wear_main_hand(&mut next).unwrap_or(false);
-                        if killed {
-                            next.reward_kill();
-                        }
-                        if killed || worn {
-                            let _ = mobs.set_state(mob, &next.encode());
+                        let kill_level = victim.is_some_and(|id| next.reward_kill(id));
+                        let swing_level = next.reward_melee_attempt();
+                        let _ = crate::units::wear_main_hand(&mut next);
+                        if mobs.set_state(mob, &next.encode()) {
+                            if next.morale < 100
+                                || state.morale < 100
+                                || victim.is_some()
+                                || swing_level
+                            {
+                                apply_morale_effects(mob, &next);
+                            }
+                            if kill_level || swing_level {
+                                sync_level_attributes(mob, &next);
+                                let _ = mobs.heal(mob, 10.);
+                            }
                         }
                     }
                 }
@@ -668,7 +1019,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
-fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
@@ -682,10 +1033,12 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
         ai.stop(mob);
         return false;
     }
-    if !matches!(
-        state.order,
-        Order::Wander | Order::Hold | Order::HoldHere | Order::Return
-    ) {
+    if state.move_target.is_some()
+        || !matches!(
+            state.order,
+            Order::Wander | Order::Hold | Order::HoldHere | Order::Return
+        )
+    {
         return false;
     }
     let Some(current) = mob.view().map(|view| view.position) else {
@@ -697,17 +1050,56 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
                 let now = tick_count();
-                let target = {
+                let search = {
                     let memory = WANDER_MEMORY.get_or_init(|| Mutex::new(HashMap::new()));
                     let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
                     // Wander has its own transient origin, not the saved hold/return anchor.
-                    memory
+                    let entry = memory
                         .entry(mob.id())
-                        .or_insert_with(|| WanderMemory::new(current, now))
-                        .next_target(current, mob.id(), now)
+                        .or_insert_with(|| WanderMemory::new(current, now));
+                    entry
+                        .next_seed(mob.id(), now)
+                        .map(|seed| (entry.home, seed))
                 };
-                if let Some(target) = target {
-                    let _ = ai.walk_to(mob, target, 0.85);
+                if let Some((home, seed)) = search {
+                    let in_water = mob.water_contact().is_some_and(|(water, _, _)| water);
+                    let walk = |pos: Pos| {
+                        ai.walk_to(
+                            mob,
+                            [
+                                f64::from(pos.x) + 0.5,
+                                f64::from(pos.y),
+                                f64::from(pos.z) + 0.5,
+                            ],
+                            0.85,
+                        )
+                    };
+                    let destination = |pos, allow_water| {
+                        standable(
+                            pos,
+                            |below| world.face_sturdy(below, 1),
+                            |cell| {
+                                world
+                                    .collision_shape(cell)
+                                    .is_some_and(|shape| shape.is_empty())
+                                    && match world.fluid_id(cell).as_deref() {
+                                        Some("minecraft:empty") => true,
+                                        Some("minecraft:water" | "minecraft:flowing_water") => {
+                                            allow_water
+                                        }
+                                        _ => false,
+                                    }
+                            },
+                        ) && walk(pos)
+                    };
+                    let _ = wander_destination(
+                        home,
+                        current,
+                        seed,
+                        in_water,
+                        |pos| destination(pos, false),
+                        |pos| destination(pos, true),
+                    );
                 }
                 false
             }
@@ -746,18 +1138,63 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
     }
 }
 
+// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
+// switch to holding the actual arrival position within squared XZ distance 10.
+fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = state.move_target else {
+        return false;
+    };
+    if state.owner.is_none() || state.order != Order::Wander {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+                let Some(current) = mob.view().map(|view| view.position) else {
+                    return false;
+                };
+                let mut next = state.clone();
+                if next.finish_move(current) {
+                    if MOBS
+                        .get()
+                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+                    {
+                        ai.stop(mob);
+                    }
+                } else {
+                    let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
     };
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
+        if key == GUARD_TARGET && phase == goal_phase::TICK {
+            sync_level_attributes(mob, &state);
+        }
     }
     match key {
         GUARD_TARGET => guard(phase, world, mob, &state),
         FIGHT => fight(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
-        WANDER => wander(phase, mob, &state),
+        WANDER => wander(phase, world, mob, &state),
+        MOVE_TO => move_to(phase, mob, &state),
         _ => false,
     }
 }
@@ -766,6 +1203,66 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bow_draw_waits_for_full_charge_and_distance_delay() {
+        // RecruitRangedBowAttackGoal.java:145–156; NomadAttackAI.java:126–137.
+        let mut draw = BowDraw::default();
+        let delay = crate::ranged::bow_interval(44.) - 20;
+        for now in 100..120 {
+            assert!(!draw.tick(1, now, delay, true));
+        }
+        assert!(draw.tick(1, 120, delay, true));
+        for now in 121..160 {
+            assert!(!draw.tick(1, now, delay, true));
+        }
+        assert!(draw.tick(1, 160, delay, true));
+    }
+
+    #[test]
+    fn bow_draw_restarts_after_ammunition_loss_or_target_change() {
+        // RecruitRangedBowAttackGoal.java:98–105,145–156.
+        let mut draw = BowDraw::default();
+        assert!(!draw.tick(1, 0, 10, true));
+        assert!(!draw.tick(1, 19, 10, false));
+        assert!(!draw.tick(1, 20, 10, true));
+        assert!(!draw.tick(2, 39, 10, true));
+        assert!(!draw.tick(2, 58, 10, true));
+        assert!(draw.tick(2, 59, 10, true));
+    }
+
+    #[test]
+    fn crossbow_reloads_before_first_and_subsequent_shots() {
+        // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:
+        // 102-105, 173-230. Reload starts on the tick after IDLE; aiming
+        // includes the visibility accumulated during reload.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 43, true));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 87, true));
+    }
+
+    #[test]
+    fn crossbow_cancels_charge_on_ammo_loss_and_target_change() {
+        // RecruitRangedCrossbowAttackGoal.java:40-78, 173-178, 245-247.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(!charge.tick(1, 43, false));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        for now in 87..130 {
+            assert!(!charge.tick(2, now, true));
+        }
+        assert!(charge.tick(2, 130, true));
+    }
 
     #[test]
     fn aggression_never_flags_passive_villagers_or_players_as_hostile() {
@@ -832,6 +1329,36 @@ mod tests {
     }
 
     #[test]
+    fn follow_start_checks_are_ten_ticks_apart_and_leave_protect_unchanged() {
+        for id in [0, 7, 12] {
+            for selector_phase in [0, 1] {
+                let checks: Vec<_> = (0..40)
+                    .filter(|&now| {
+                        now % 2 == selector_phase && follow_start_check_due(Order::Follow, now, id)
+                    })
+                    .collect();
+                assert_eq!(checks.len(), 3);
+                assert!(checks[0] >= 10);
+                assert!(checks.windows(2).all(|pair| pair[1] - pair[0] == 10));
+            }
+        }
+        assert!(follow_start_check_due(Order::Protect, 11, 7));
+    }
+
+    #[test]
+    fn melee_yields_to_active_move_orders_until_arrival() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(combat_allowed(&recruit, false));
+        recruit.move_to([20, 64, 0]);
+        assert!(!combat_allowed(&recruit, false));
+        assert!(combat_allowed(&recruit, true));
+        assert!(!recruit.finish_move([10., 64., 0.]));
+        assert!(!combat_allowed(&recruit, false));
+        assert!(recruit.finish_move([20., 64., 0.]));
+        assert!(combat_allowed(&recruit, false));
+    }
+
+    #[test]
     fn hold_orders_correct_small_displacements_and_bound_melee_pursuit() {
         let home = [0., 64., 0.];
         let mut soldier = Recruit::new(Class::Recruit, home);
@@ -855,20 +1382,110 @@ mod tests {
     fn wandering_starts_at_current_position_and_keeps_its_own_leash_and_cadence() {
         let home = [100.5, 64.0, 100.5];
         let mut memory = WanderMemory::new(home, 20);
-        let first = memory.next_target(home, 123, 20).unwrap();
+        let seed = memory.next_seed(123, 20).unwrap();
+        let first = wander_destination(home, home, seed, false, |_| true, |_| false).unwrap();
         assert!(near(first, home, PATROL_DISTANCE));
         assert!((220..270).contains(&memory.next_move));
-        assert!(memory.next_target(first, 123, 219).is_none());
+        assert!(memory.next_seed(123, 219).is_none());
 
         let outside = [121.5, 64.0, 100.5];
         let due = memory.next_move;
-        assert_eq!(memory.next_target(outside, 123, due), Some(home));
+        let seed = memory.next_seed(123, due).unwrap();
+        assert_eq!(
+            wander_destination(home, outside, seed, false, |_| true, |_| false),
+            Some(home)
+        );
         let edge = [119.5, 64.0, 100.5];
         for _ in 0..50 {
             let due = memory.next_move;
-            let next = memory.next_target(edge, 123, due).unwrap();
+            let seed = memory.next_seed(123, due).unwrap();
+            let next = wander_destination(home, edge, seed, false, |_| true, |_| false).unwrap();
             assert!(near(next, home, PATROL_DISTANCE));
         }
+    }
+
+    #[test]
+    fn wandering_rejects_unsafe_destinations_and_tries_a_step() {
+        // RecruitWanderGoal.java:101–110 chooses land positions and may return null.
+        let home = [0.5, 64., 0.5];
+        let next =
+            wander_destination(home, home, 123, false, |pos| pos.y == 65, |_| false).unwrap();
+        assert_eq!(next[1], 65.);
+        assert!(near(next, home, PATROL_DISTANCE));
+        assert_eq!(
+            wander_destination(home, home, 123, false, |_| false, |_| true),
+            None
+        );
+
+        let feet = Pos { x: 1, y: 64, z: 2 };
+        assert!(standable(feet, |below| below.y == 63, |_| true));
+        assert!(!standable(feet, |_| false, |_| true));
+        assert!(!standable(feet, |_| true, |cell| cell.y != 64));
+        assert!(!standable(feet, |_| true, |cell| cell.y != 65));
+    }
+
+    #[test]
+    fn water_wandering_expands_leash_and_search_and_prefers_dry_land() {
+        // RecruitWanderGoal.java:101–109: water uses 32/16 search, a 150
+        // block restriction and DefaultRandomPos only if LandRandomPos fails.
+        let home = [0.5, 64., 0.5];
+        let current = [60.5, 64., 0.5];
+        let distant_land =
+            |pos: Pos| (pos.x - 60).abs().max(pos.z.abs()) > 10 && (pos.y - 64).abs() > 1;
+        let target = (0..100)
+            .find_map(|seed| wander_destination(home, current, seed, true, distant_land, |_| false))
+            .unwrap();
+        assert!(near(target, home, WATER_PATROL_DISTANCE));
+        assert!((target[0] - current[0]).abs() <= 32.);
+        assert!((target[2] - current[2]).abs() <= 32.);
+        assert!((target[1] - current[1]).abs() <= 16.);
+        assert!(!near(target, home, PATROL_DISTANCE));
+        assert_eq!(
+            wander_destination(home, current, 123, false, distant_land, |_| true),
+            None
+        );
+        assert!(
+            wander_destination(
+                home,
+                current,
+                123,
+                true,
+                |_| true,
+                |_| { panic!("fallback must not run when dry land is accepted") }
+            )
+            .is_some()
+        );
+        assert!(wander_destination(home, current, 123, true, |_| false, |_| true).is_some());
+        assert_eq!(
+            wander_destination(home, [151.5, 64., 0.5], 123, true, |_| false, |_| true),
+            None
+        );
+    }
+
+    #[test]
+    fn morale_effects_match_source_bands_and_amplifiers() {
+        // AbstractRecruitEntity.java:1534-1560.
+        assert_eq!(
+            morale_effects(0),
+            &[
+                ("minecraft:weakness", 3),
+                ("minecraft:slowness", 2),
+                ("minecraft:nausea", 1)
+            ]
+        );
+        assert_eq!(morale_effects(19), morale_effects(0));
+        assert_eq!(
+            morale_effects(20),
+            &[("minecraft:weakness", 1), ("minecraft:slowness", 1)]
+        );
+        assert_eq!(morale_effects(39), morale_effects(20));
+        assert!(morale_effects(40).is_empty());
+        assert!(morale_effects(89).is_empty());
+        assert_eq!(
+            morale_effects(90),
+            &[("minecraft:strength", 0), ("minecraft:resistance", 0)]
+        );
+        assert_eq!(morale_effects(100), morale_effects(90));
     }
 
     #[test]
@@ -882,6 +1499,56 @@ mod tests {
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);
         }
+    }
+
+    #[test]
+    fn melee_level_damage_stops_increasing_after_level_eleven() {
+        // AbstractRecruitEntity.java:891–903,1433–1443.
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.morale = 60;
+        recruit.level = 2;
+        assert!((effective_melee_damage(&recruit) - 3.53).abs() < 0.00001);
+        recruit.level = 11;
+        let maximum = effective_melee_damage(&recruit);
+        assert!((maximum - 3.8).abs() < 0.00001);
+        recruit.level = 20;
+        assert_eq!(effective_melee_damage(&recruit), maximum);
+    }
+
+    #[test]
+    fn broken_weapon_and_ranged_weapon_do_not_grant_phantom_melee_damage() {
+        // AbstractRecruitEntity.java:1420-1430 delegates to native melee and
+        // damages the actual main-hand item; RecruitEntity.java:49 sets base 0.5.
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.morale = 60;
+        assert_eq!(effective_melee_damage(&recruit), 3.5);
+        recruit.equipment[0] = None;
+        assert_eq!(effective_melee_damage(&recruit), 0.5);
+        let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
+        bowman.morale = 60;
+        assert_eq!(effective_melee_damage(&bowman), 0.5);
+        let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
+        crossbowman.morale = 60;
+        assert_eq!(effective_melee_damage(&crossbowman), 1.5);
+    }
+
+    #[test]
+    fn face_rotation_waits_for_navigation_and_expires_after_forty_idle_ticks() {
+        let mut rotation = FaceRotation {
+            yaw: -135.0,
+            remaining: 40,
+        };
+        for _ in 0..50 {
+            assert!(rotation.tick(true).is_none());
+        }
+        for _ in 0..40 {
+            let change = rotation.tick(false).expect("idle facing tick");
+            assert_eq!(change.mask, SET_YAW | SET_HEAD_YAW | SET_BODY_YAW);
+            for yaw in [change.yaw, change.head_yaw, change.body_yaw] {
+                assert!((yaw + 135.0).abs() < 0.001);
+            }
+        }
+        assert!(rotation.tick(false).is_none());
     }
 
     #[test]

@@ -9,6 +9,8 @@ use moddedmc_api::{
     entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
 };
 
+pub(crate) use crate::flight_route::AirPurpose;
+
 pub(crate) type Point = [f64; 3];
 pub(crate) fn scale(v: Point, n: f64) -> Point {
     v.map(|x| x * n)
@@ -352,6 +354,7 @@ impl TacticalFlight {
             && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
             && !water(world, view.position);
         if self.target != Some(id) {
+            crate::landing::forget(mob.id());
             *self = Self {
                 target: Some(id),
                 aerial,
@@ -498,7 +501,7 @@ impl TacticalFlight {
                     *progress = (now, view.position);
                 }
                 if now.saturating_sub(progress.0) > 40 {
-                    self.landing_retry = now + 40;
+                    self.landing_retry = now + crate::landing::FAILURE_RETRY_TICKS;
                     self.landing_progress = None;
                     crate::landing::forget(mob.id());
                 }
@@ -591,7 +594,7 @@ fn flight_velocity(
     delta: Point,
     steering: Point,
     speed: f64,
-    arrival: Option<f64>,
+    arrival: Option<(f64, f64)>,
     pass_through: bool,
     takeoff: bool,
     diving: bool,
@@ -602,8 +605,9 @@ fn flight_velocity(
     }
     let direction = unit(delta);
     let mut speed = if takeoff { speed.min(1.0) } else { speed };
-    if let Some(tolerance) = arrival {
-        speed = speed.min(((speed * 0.3).powi(2) + 0.24 * (distance - tolerance).max(0.0)).sqrt());
+    if !pass_through && let Some((remaining, tolerance)) = arrival {
+        // AsyncFlightMovementExecutor.java:63-66; FlightMotionPolicy.java:33-37.
+        speed = speed.min(((speed * 0.3).powi(2) + 0.24 * (remaining - tolerance).max(0.0)).sqrt());
     }
     if diving && !takeoff {
         speed *= 1.0 + 0.8 * (-direction[1] / 55_f64.to_radians().sin()).clamp(0.0, 1.0);
@@ -698,6 +702,19 @@ fn turn_direction(direction: Point, motion: Point, yaw: f32, width: f64) -> Poin
     ]
 }
 
+// DragonFlightRequest.java:51-53; AsyncFlightController.java:362-366.
+fn arrival_distance(width: f64, tolerance: f64) -> f64 {
+    if tolerance > 0.0 {
+        tolerance
+    } else {
+        1.5 * (width * 2.0).sqrt().max(1.0)
+    }
+}
+
+fn reached_flight_target(at: Point, target: Point, tolerance: f64) -> bool {
+    length_squared(offset(target, at)) <= tolerance * tolerance
+}
+
 /// Shared executor for idle, combat and landing approach. Only an explicit dive
 /// request gets the released overdrive; an ordinary descent keeps cruise thrust.
 #[allow(clippy::too_many_arguments)]
@@ -709,16 +726,37 @@ pub(crate) fn route_motion(
     speed: f64,
     brake: bool,
     diving: bool,
+    arrival_tolerance: f64,
+    purpose: AirPurpose,
 ) -> (Point, bool) {
     let Some(body) = mob.body() else {
         return ([0.0; 3], false);
     };
-    let waypoint = flight_route::waypoint(world, mob, view.position, dest, false);
+    let width = body.max[0] - body.min[0];
+    let tolerance = arrival_distance(width, arrival_tolerance);
+    let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
+    // AsyncFlightController.java:55-58,97-101,260-289. Arrival clears
+    // pathing without changing velocity; later idle ticks apply friction.
+    use flight_route::AirCommand;
+    match flight_route::request_air(
+        world,
+        mob.id(),
+        view.position,
+        dest,
+        purpose,
+        reached_flight_target(view.position, dest, tolerance),
+    ) {
+        AirCommand::Failed => return ([0.0; 3], false),
+        command @ (AirCommand::Arrived | AirCommand::Settling) => {
+            let motion = arrival_motion(view.motion, command);
+            return (if clear(motion) { motion } else { [0.0; 3] }, true);
+        }
+        AirCommand::Move => {}
+    }
+    let waypoint = flight_route::air_waypoint(world, mob, view.position, dest, tolerance);
     if flight_route::exhausted(mob.id(), dest) {
         return ([0.0; 3], false);
     }
-    let width = body.max[0] - body.min[0];
-    let tolerance = 1.5 * (width * 2.0).sqrt().max(1.0);
     let taking_off = view.on_ground;
     let diving = diving && !taking_off;
     let waypoint = flight_route::guide_descent(
@@ -726,7 +764,6 @@ pub(crate) fn route_motion(
     );
     let final_leg = length(offset(waypoint, dest)) < 0.1;
     let delta = offset(waypoint, view.position);
-    let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
     let direction = unit(delta);
     // Match the released controller's bounded lookahead, including while the
     // async search is pending. Do not fly blindly into an unconfirmed corridor.
@@ -738,7 +775,7 @@ pub(crate) fn route_motion(
             .min(lookahead),
     );
     let direct_clear = length_squared(direct) < 1.0e-6 || clear(direct);
-    let desired = if (final_leg && length(delta) <= tolerance && !taking_off) || !direct_clear {
+    let desired = if !direct_clear {
         scale(view.motion, 0.85)
     } else {
         let mut steering = direction;
@@ -753,7 +790,7 @@ pub(crate) fn route_motion(
             delta,
             steering,
             speed,
-            (brake && final_leg).then_some(tolerance),
+            brake.then_some((length(offset(dest, view.position)), tolerance)),
             !brake,
             taking_off,
             diving,
@@ -771,6 +808,16 @@ pub(crate) fn route_motion(
     }
     flight_route::blocked(mob.id());
     ([0.0; 3], false)
+}
+
+fn arrival_motion(motion: Point, command: flight_route::AirCommand) -> Point {
+    match command {
+        flight_route::AirCommand::Arrived => motion,
+        flight_route::AirCommand::Settling if length_squared(motion) > 1.0e-4 => {
+            scale(motion, 0.85)
+        }
+        _ => [0.0; 3],
+    }
 }
 
 /// Java getFlightSpeed reads the current attribute, including hunger effects.
@@ -807,6 +854,7 @@ pub(crate) fn fit(world: World<'_>, mob: Entity<'_>, view: EntityView, p: Point)
         })
 }
 pub(crate) fn hold(mob: Entity<'_>) {
+    flight_route::forget(mob.id());
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
@@ -850,7 +898,19 @@ pub(crate) fn steer_request(
     turn: f32,
     brake: bool,
 ) -> bool {
-    steer_flight(world, mob, view, dest, Some(aim), speed, turn, brake, false)
+    steer_flight(
+        world,
+        mob,
+        view,
+        dest,
+        Some(aim),
+        speed,
+        turn,
+        brake,
+        false,
+        0.0,
+        AirPurpose::Track,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -864,6 +924,8 @@ pub(crate) fn steer_flight(
     turn: f32,
     brake: bool,
     diving: bool,
+    arrival_tolerance: f64,
+    purpose: AirPurpose,
 ) -> bool {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
@@ -871,7 +933,17 @@ pub(crate) fn steer_flight(
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let (motion, clear) = route_motion(world, mob, view, dest, speed, brake, diving);
+    let (motion, clear) = route_motion(
+        world,
+        mob,
+        view,
+        dest,
+        speed,
+        brake,
+        diving,
+        arrival_tolerance,
+        purpose,
+    );
     let heading = horizontal(
         aim.map_or(motion, |p| offset(p, view.position)),
         forward(view.body_yaw),
@@ -935,6 +1007,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn flight_arrival_uses_requested_endpoint_and_explicit_tolerance() {
+        // DragonFlightRequest.java:51-53; AsyncFlightController.java:97-101,362-366.
+        let at = [0.0; 3];
+        assert_eq!(arrival_distance(0.25, 0.0), 1.5);
+        assert_eq!(arrival_distance(8.0, 0.0), 6.0);
+        assert_eq!(arrival_distance(8.0, 3.0), 3.0);
+        assert!(reached_flight_target(at, [0.0, 3.0, 0.0], 3.0));
+        assert!(!reached_flight_target(at, [0.0, 3.01, 0.0], 3.0));
+        assert!(!reached_flight_target(at, [2.0, 2.0, 2.0], 3.0));
+        assert!(reached_flight_target(at, [4.0, 0.0, 0.0], 6.0));
+    }
+
+    #[test]
+    fn arrival_preserves_velocity_until_the_next_idle_tick() {
+        // AsyncFlightController.java:55-58,260-289;
+        // AsyncFlightMovementExecutor.java:188-208.
+        use flight_route::AirCommand;
+        assert_eq!(
+            arrival_motion([1.0, 0.0, 0.0], AirCommand::Arrived),
+            [1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            arrival_motion([1.0, 0.0, 0.0], AirCommand::Settling),
+            [0.85, 0.0, 0.0]
+        );
+        assert_eq!(
+            arrival_motion([0.001, 0.0, 0.0], AirCommand::Settling),
+            [0.0; 3]
+        );
+    }
+
+    #[test]
     fn confirmation_requires_sustained_observation() {
         let mut m = MediumMemory::default();
         assert!(!m.observe(0, true, true));
@@ -952,7 +1056,7 @@ mod tests {
             [100.0, 0.0, 0.0],
             [1.0, 0.0, 0.0],
             5.0,
-            Some(1.5),
+            Some((100.0, 1.5)),
             false,
             false,
             false,
@@ -963,7 +1067,7 @@ mod tests {
             [0.01, 0.0, 0.0],
             [1.0, 0.0, 0.0],
             5.0,
-            Some(1.5),
+            Some((0.01, 1.5)),
             false,
             false,
             false,
@@ -974,12 +1078,32 @@ mod tests {
             [0.0, 8.0, 0.0],
             [0.0, 1.0, 0.0],
             5.0,
-            Some(1.5),
+            Some((8.0, 1.5)),
             false,
             true,
             false,
         );
         assert!(launch[1] > 0.0 && launch[1] <= 0.12);
+    }
+
+    #[test]
+    fn braking_uses_final_destination_not_lookahead() {
+        // AsyncFlightMovementExecutor.java:63-66; FlightMotionPolicy.java:33-37.
+        let motion = |remaining, pass_through| {
+            flight_velocity(
+                [1.0, 0.0, 0.0],
+                [6.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                2.0,
+                Some((remaining, 1.5)),
+                pass_through,
+                false,
+                false,
+            )[0]
+        };
+        assert!(motion(2.0, false) < 1.0);
+        assert!(motion(100.0, false) > 1.0);
+        assert!(motion(2.0, true) > 1.0);
     }
 
     #[test]

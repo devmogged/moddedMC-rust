@@ -15,13 +15,13 @@ enum Motion {
     Hover,
 }
 
-fn motion(phase: Option<&[u8]>, wet: bool, velocity: [f64; 3]) -> Motion {
+fn motion(phase: Option<&[u8]>, wet: Option<bool>, velocity: [f64; 3]) -> Motion {
     if phase == Some(HOVERING) {
         Motion::Unchanged
-    } else if wet {
+    } else if wet == Some(true) {
         // Vanilla onInsideBubbleColumn(false): +0.06, capped at 0.7.
         Motion::Rise([velocity[0], (velocity[1] + 0.06).min(0.7), velocity[2]])
-    } else if phase == Some(RISING) {
+    } else if wet == Some(false) && phase == Some(RISING) {
         Motion::Hover
     } else {
         Motion::Unchanged
@@ -72,10 +72,11 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             }
             let [x, y, z] = view.position;
             let phase = entity.data(PHASE_KEY);
-            let wet = below_world(world.dimension_id(), y)
-                || entity
-                    .water_contact()
-                    .is_some_and(|(water, _, lava)| water || lava);
+            let wet = if below_world(world.dimension_id(), y) {
+                Some(true)
+            } else {
+                entity.water_contact().map(|(water, _, lava)| water || lava)
+            };
             match motion(phase.as_deref(), wet, view.motion) {
                 Motion::Rise(velocity) => {
                     if set_motion(entity, velocity) && phase.as_deref() != Some(RISING) {
@@ -121,17 +122,42 @@ mod tests {
 
     #[test]
     fn rises_only_in_liquid_or_void_and_stops_at_the_surface() {
-        assert_eq!(motion(None, false, [0.0; 3]), Motion::Unchanged);
+        assert_eq!(motion(None, Some(false), [0.0; 3]), Motion::Unchanged);
+        for (phase, velocity, expected) in [
+            (None, [0.2, 0.0, -0.1], [0.2, 0.06, -0.1]),
+            (Some(RISING), [0.0, 0.69, 0.0], [0.0, 0.7, 0.0]),
+        ] {
+            let Motion::Rise(actual) = motion(phase, Some(true), velocity) else {
+                panic!("expected upward motion");
+            };
+            for (actual, expected) in actual.into_iter().zip(expected) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
         assert_eq!(
-            motion(None, true, [0.2, 0.0, -0.1]),
-            Motion::Rise([0.2, 0.06, -0.1])
+            motion(Some(RISING), Some(false), [0.0, 0.7, 0.0]),
+            Motion::Hover
         );
         assert_eq!(
-            motion(Some(RISING), true, [0.0, 0.69, 0.0]),
-            Motion::Rise([0.0, 0.7, 0.0])
+            motion(Some(HOVERING), Some(true), [0.0; 3]),
+            Motion::Unchanged
         );
-        assert_eq!(motion(Some(RISING), false, [0.0, 0.7, 0.0]), Motion::Hover);
-        assert_eq!(motion(Some(HOVERING), true, [0.0; 3]), Motion::Unchanged);
+    }
+
+    #[test]
+    fn unavailable_fluid_contact_does_not_permanently_hover_a_rising_bag() {
+        assert_eq!(
+            motion(Some(RISING), None, [0.0, 0.3, 0.0]),
+            Motion::Unchanged
+        );
+        assert!(matches!(
+            motion(Some(RISING), Some(true), [0.0, 0.3, 0.0]),
+            Motion::Rise(_)
+        ));
+        assert_eq!(
+            motion(Some(RISING), Some(false), [0.0, 0.3, 0.0]),
+            Motion::Hover
+        );
     }
 
     #[test]

@@ -61,14 +61,14 @@ Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
-mob boarding, fixed seats, seat switching, individual gunner stations,
+mob boarding, exact seat and dismount behavior, companion gunner controls,
 hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact parity, fine-grain powder,
-ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
+ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
-temporary shortcut until that system exists. Dyeing an actor needs a held-stack
-interaction with the actual hand, which the native actor callback lacks.
+temporary shortcut until that system exists. Sail dyeing now uses the held-stack
+actor interaction; field shields and staff banners now have separate parity slices.
 Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 
 ## December 1 static verification slice
@@ -388,7 +388,7 @@ the companion and GeckoLib for faithful rendering; without them the displays
 show their stock item models. The coordinator must inspect all hull families
 and stages in a real client, including UV orientation, hull alignment, stage
 switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
-animation, sail dye/damage state, heraldry and HUD remain outstanding.
+animation, heraldry and HUD remain outstanding.
 
 The rig metadata publishes the mounted actor UUID and actual helm entity ID.
 The companion validates both IDs before applying the release camera behavior:
@@ -476,3 +476,175 @@ still consume the projectile. Unit fixtures cover allied mobs, allied
 players, hostile mobs and permitted/disabled PvP. Hull and mast damage are
 not covered by this living-target rule. Root formatting, all 46 crate
 tests and strict crate Clippy passed; live team and PvP cases remain pending.
+
+### Drakkar field shields
+
+`DrakkarEntity.java:155-156` supplies five shield anchors per side;
+`Shieldable.java:47-52,119-158` specifies first-free mounting, one held shield
+per installation, creative exemption, saved item components and the damage
+modifier. The actor-use hook accepts vanilla shields in either hand on an
+afloat Drakkar outside dockyard work, preserving complete stack NBT and
+rejecting full or malformed saved records. Hull damage uses
+`shipGeneralShieldDamageReduction` (default 3% per shield, range -500 to 500;
+`SmallShipsConfig.java:289-291`, `Shieldable.java:119-137`,
+`Ship.java:2342`); mast damage is unchanged. Negative reductions amplify
+damage; protection above 100% is capped at immunity to preserve the port's
+nonnegative hull damage and wreck invariants instead of healing on impact.
+Shield rendering, modded shield recognition, removal/refunds and dockyard work remain
+outstanding. Like existing held-item actions, mounting is not crash-atomic.
+Unit fixtures cover default and configured mitigation, immunity, increased
+damage, configuration bounds and saved stack bounds;
+CI and live verification remain pending.
+
+### Staff banners
+
+`Bannerable.java:23-45` persists the full staff-banner stack, consumes one
+held banner outside creative and returns the previous banner one at a time
+at ship height plus four. `Ship.java:1225-1235` orders this after lead and
+sail interactions and before shields. All seven hulls accept the sixteen
+vanilla banner items from either hand. The actor payload preserves the
+complete stack components, and survival fitting uses the existing hand/actor
+transaction. Replacement persists a pending return before spawning it;
+failed spawns retry on ticks, and another fitting cannot overwrite the return.
+The spawn and subsequent clear are not crash-atomic, and destructive removal
+before return can lose the pending item. A transient vanilla item display
+follows the stock mast and is removed on unload/removal. Exact per-hull
+staff geometry, rendered patterns, wave animation, modded banners and the
+separate dockyard sail banner remain outstanding. Tests cover normalization,
+component preservation, invalid stacks and replacement payload persistence.
+CI and live verification remain pending.
+
+### Sail dyeing
+
+`Sailable.java:46-67,101-114` saves the canvas color and consumes one dye
+from the interacting hand only when the color changes; `Ship.java:602`
+defaults to white. The actor-use hook now handles all sixteen vanilla dyes
+after lead handling, with a durable hand/actor payload comparison for
+survival and no debit in creative. Old ship payloads default to white.
+Stock wool displays change color and optional rig displays select the matching
+intact or torn texture. Tests cover all dyes, same-color rejection, save
+migration, invalid colors and torn rig textures. CI and live checks remain
+pending. No host or ABI changes.
+
+### Propulsion and sail input parity
+
+`Ship.java:1058-1084,2287-2289` applies natural resistance toward zero
+when speed meets or exceeds a nonnegative setpoint, rather than clamping
+the resistance step to that setpoint. The port now preserves the resulting
+small cruise oscillation and the separate reverse acceleration ramp.
+`Sailable.java:70-99` checks forward and backward independently, so a
+configured zero sail cooldown permits both requests in the same tick.
+Regression cases check resistance crossing the setpoint, recovery, exact
+reverse and simultaneous input across all four sail stages. The port
+publishes the final sail stage per tick but preserves both ordered sound
+cues when zero cooldown allows raising and lowering in the same tick
+(`Sailable.java:73-94,126-128`). Cues follow the successful actor save;
+the regression checks intermediate stages and the upper-stage boundary.
+CI and live verification remain pending.
+
+### Cannon impact audio
+
+`AbstractCannonBall.java:173-177,209-215,297-307` plays a splash once per
+projectile and an explosion sound for admitted living hits. The controlled
+projectile now latches the first sampled water entry and plays both sounds
+with the release volume and pitch range. The living-hit sound follows the
+existing team and PvP admission checks. Water-cell sampling and stock sound
+substitutions remain approximations; the projectile latch regression and
+runtime audio verification are pending CI and coordinator checks.
+
+### Cargo fill and configurable propulsion penalty
+
+`ContainerShip.java:302-312,356-360,415-418` truncates the weighted fill
+of the entire hold to a whole percentage before applying the speed modifier.
+The port now does the same across all persisted pages. The server JSON
+accepts `shipGeneralContainerModifier` (-500 to 500, default 10), matching
+`SmallShipsConfig.java:274-275`; the dhow exemption is retained. The cargo
+factor participates in the multiplicative speed calculation from
+`Ship.java:843-848`, and saved speed validation admits the combined maximum
+configured boost. Tests cover multi-page rounding, config bounds, fill
+scaling and the exemption. CI and runtime verification remain pending.
+
+### Gunner stations
+
+`Cannonable.java:66-93`, `Seatable.java:309-315` and
+`ShipCannon.java:123-153` reserve each manned cannon for its gunner.
+Using held ammunition now fires the installed mount mapped to the player's
+live seat, even without a helm or when looking toward the other broadside.
+Helm volleys skip player-manned mounts, and normal passengers cannot fire.
+The existing independent fuse, reload, shooter UUID and held-stack debit
+are retained. Aim uses the rider's stock look relative to their own mount.
+The original aim packets, Space firing, hold-first debit and powder remain
+outstanding. Regression fixtures cover seat admission, reserved mounts,
+independent firing and cooldown; CI and live checks remain pending.
+
+### Sinking particles
+
+`Ship.java:1610-1620` emits 50 bubbles and 50 splashes on every even
+sinking tick, including the final tick before becoming a wreck. The port
+uses the committed sinking clock and the post-descent position, with the
+release's particle offsets, spread and zero speed. Horizontal spread uses
+the base entity widths from Fabric `ModEntityTypesImpl.java:69-108`, not
+the multipart hull footprint. Afloat and sunken ships emit neither effect.
+Regression coverage checks all hull widths and animation durations.
+CI and real-client particle verification remain pending; grounding damage
+and sinking pose rendering remain outstanding.
+
+### Configurable cannon propulsion modifier
+
+`SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and
+`Ship.java:843-848` define the per-mounted-cannon percentage and its
+multiplication with the other speed factors. Server JSON now accepts
+`shipGeneralCannonModifier` (-500 to 500, default 2.5); galleons retain
+their exemption. Saved speed validation accounts for the maximum configured
+cannon boost. Regression coverage checks configured propulsion, the exemption
+and boosted saved speed; CI and live verification remain pending.
+
+### Directional obstacle stop
+
+`Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
+on terrain impact and suppresses propulsion in that direction for ten
+ticks, leaving opposite-direction manoeuvring available. The existing
+sampled hull movement check now records the hold when translation is
+blocked, excluding turn-only rejection and towing. Older payloads default
+to no hold; the countdown is saved with the actor. Exact swept collision,
+partial displacement remain outstanding. Regression
+coverage checks the countdown, reverse escape and astern impacts; CI and
+live verification remain pending.
+
+### Grounding damage
+
+`Ship.java:217-231,1984-1988,2112-2120,2216-2229` and
+`Kalkuel.java:74-75` apply 7 damage plus 2 per km/h above 16 km/h
+on a terrain stop, with a 10-block positional rearm gate and 15% crew
+damage from fly-into-wall. `GalleyEntity.java:194-207` exempts its hull
+and crew. Confirmed solid terrain in the existing hull sampler now uses
+the same thresholds and transient rearm position, normal shield reduction
+and sinking logic; missing cells or dry water samples alone cannot deal
+damage. Exact swept geometry and shared ship-to-ship ram rearm remain
+outstanding. Regression coverage checks speed, direction,
+distance, damage and immunity; CI and live verification remain pending.
+
+### Terrain collision audio
+
+`Ship.java:223-225,2216-2229,2419-2424` plays an impact at hull height
+plus one, silent below 4 km/h and scaled to full volume at 15 km/h.
+Confirmed terrain stops now play that cue (maximum volume 1.6, pitch
+0.6–0.8), with a second cue (volume 2, pitch 0.6) after an admitted
+grounding ram. Reverse impacts use absolute speed; the first cue is
+independent of the damage rearm distance. The existing authorized audio
+manifest selects the release ship-hit sound, otherwise the stock wood
+hit is used. Ship-to-ship audio and exact swept collision remain pending.
+Regression coverage checks the threshold, scaling, reverse speed, cap
+and independence from the damage rearm; CI and live audio checks remain pending.
+
+### Lily pad breakthrough
+
+`Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops
+every other tick, extending its footprint one block horizontally. The port
+scans the waterline of its existing rotated hull approximation before
+movement and breaks only the exact lily-pad state through the protected
+entity block-break operation. Missing cells and vetoed breaks are left
+intact. Exact multipart coverage, icebreaking and ship-to-ship swept
+collision with sustained ram impulses remain outstanding. Regression
+coverage checks the rotated reach and waterline; CI and live verification
+remain pending.

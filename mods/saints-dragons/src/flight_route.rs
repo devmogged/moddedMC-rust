@@ -470,6 +470,31 @@ fn remember_path_node(history: &mut VecDeque<Point>, point: Point) {
 }
 
 impl Route {
+    // AsyncFlightPathResolver.java:173-187; FlightRoutePolicy.java:8.
+    // Search::finish appends the exact target after the last grid node.
+    fn retarget_endpoint(
+        &mut self,
+        target: Point,
+        mut clear: impl FnMut(Point, Point) -> bool,
+    ) -> bool {
+        let Some(&end) = self.points.back() else {
+            return length_squared(offset(self.anchor, target)) < 1.0e-8;
+        };
+        if length_squared(offset(end, target)) < 1.0e-8 {
+            return true;
+        }
+        let anchor = self
+            .points
+            .len()
+            .checked_sub(2)
+            .map_or(self.anchor, |index| self.points[index]);
+        if length_squared(offset(anchor, target)) > 24.0 * 24.0 || !clear(anchor, target) {
+            return false;
+        }
+        *self.points.back_mut().unwrap() = target;
+        true
+    }
+
     // AsyncFlightPathGeometry.java:24-96 and AsyncFlightPathResolver.java:190-211,
     // 281-300. Recover progress across the next seven segments, then walk along
     // the path instead of cutting across a sharp horizontal corner.
@@ -1119,20 +1144,135 @@ struct Request {
     water: HashMap<Pos, bool>,
     sweeps: HashMap<[u64; 6], bool>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AirPurpose {
+    Cruise,
+    Track,
+    Maneuver,
+    Dive,
+}
+
+impl AirPurpose {
+    // FlightRoutePolicy.java:21-32: tracking and diving share an objective.
+    fn same(self, other: Self) -> bool {
+        self == other
+            || matches!(self, Self::Track | Self::Dive) && matches!(other, Self::Track | Self::Dive)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AirObjective {
+    dimension: &'static str,
+    target: Point,
+    purpose: AirPurpose,
+    touched: u64,
+    arrived_at: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AirCommand {
+    Move,
+    Arrived,
+    Settling,
+    Failed,
+}
+
 #[derive(Default)]
 struct Planner {
     requests: HashMap<i32, Request>,
+    objectives: HashMap<i32, AirObjective>,
     queue: VecDeque<i32>,
     tick: u64,
     steps: usize,
     elapsed: Duration,
     cell_reads: usize,
 }
+
+impl Planner {
+    fn clear_route(&mut self, id: i32) {
+        self.requests.remove(&id);
+        self.queue.retain(|&entry| entry != id);
+    }
+
+    fn forget(&mut self, id: i32) {
+        self.clear_route(id);
+        self.objectives.remove(&id);
+    }
+
+    // AsyncFlightController.java:173-199,228-240,260-289:
+    // arrival cancels the path, but retains the request until a new objective
+    // or an explicit stop. Repeated pursuit updates retain their recovery budget.
+    fn request_air(&mut self, id: i32, next: AirObjective, at: Point, reached: bool) -> AirCommand {
+        let previous = self.objectives.get(&id).copied();
+        let same_purpose = previous
+            .is_some_and(|old| old.dimension == next.dimension && old.purpose.same(next.purpose));
+        let same_objective = same_purpose
+            && previous.is_some_and(|old| !needs_new_flight_route(at, old.target, next.target));
+        if !same_purpose
+            && (previous.is_none_or(|old| old.dimension != next.dimension)
+                || self
+                    .requests
+                    .get(&id)
+                    .and_then(|r| r.air)
+                    .is_some_and(|air| air.failed || air.retry_at.is_some()))
+        {
+            self.clear_route(id);
+        }
+        if same_objective
+            && self
+                .requests
+                .get(&id)
+                .and_then(|r| r.air)
+                .is_some_and(|air| air.failed)
+        {
+            if let Some(old) = self.objectives.get_mut(&id) {
+                old.touched = next.touched;
+            }
+            if let Some(route) = self.requests.get_mut(&id) {
+                route.touched = next.touched;
+            }
+            return AirCommand::Failed;
+        }
+        let mut next = next;
+        let recovering = self
+            .requests
+            .get(&id)
+            .and_then(|r| r.air)
+            .is_some_and(|air| air.in_backoff(next.touched));
+        let command = if reached && !recovering {
+            let prior_arrival = previous
+                .filter(|_| same_objective)
+                .and_then(|old| old.arrived_at);
+            let arrived_at = prior_arrival.unwrap_or(next.touched);
+            next.arrived_at = Some(arrived_at);
+            if prior_arrival.is_none() {
+                self.clear_route(id);
+            }
+            if arrived_at == next.touched {
+                AirCommand::Arrived
+            } else {
+                AirCommand::Settling
+            }
+        } else {
+            AirCommand::Move
+        };
+        self.objectives.insert(id, next);
+        command
+    }
+}
 static PLANNER: LazyLock<Mutex<Planner>> = LazyLock::new(|| Mutex::new(Planner::default()));
 
 pub fn debug_snapshot(id: i32) -> serde_json::Value {
     let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(request) = planner.requests.get(&id) else {
+        if let Some(objective) = planner.objectives.get(&id)
+            && objective.arrived_at.is_some()
+        {
+            return serde_json::json!({
+                "mode": "flight", "state": "ARRIVED", "target": objective.target,
+                "reached": true, "searching": false,
+            });
+        }
         return serde_json::Value::Null;
     };
     serde_json::json!({
@@ -1162,14 +1302,54 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
 
 pub fn forget(id: i32) {
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
-    planner.requests.remove(&id);
-    planner.queue.retain(|&entry| entry != id);
+    planner.forget(id);
+}
+
+pub(crate) fn request_air(
+    world: World<'_>,
+    id: i32,
+    at: Point,
+    target: Point,
+    purpose: AirPurpose,
+    reached: bool,
+) -> AirCommand {
+    let Some(dimension) = world.dimension_id() else {
+        return AirCommand::Failed;
+    };
+    PLANNER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .request_air(
+            id,
+            AirObjective {
+                dimension,
+                target,
+                purpose,
+                touched: tick_count(),
+                arrived_at: None,
+            },
+            at,
+            reached,
+        )
 }
 
 /// Request or consume a route. Until a result arrives, the caller retains its short
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
-    route_waypoint(world, mob, at, target, swarm, false)
+    route_waypoint(world, mob, at, target, swarm, false, 0.0)
+        .0
+        .unwrap_or(at)
+}
+
+/// Ordinary flight with the request's actual arrival distance for stuck detection.
+pub(crate) fn air_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    target: Point,
+    tolerance: f64,
+) -> Point {
+    route_waypoint(world, mob, at, target, false, false, tolerance)
         .0
         .unwrap_or(at)
 }
@@ -1182,7 +1362,7 @@ pub fn swarm_waypoint(
     at: Point,
     target: Point,
 ) -> (Option<Point>, bool) {
-    route_waypoint(world, mob, at, target, true, false)
+    route_waypoint(world, mob, at, target, true, false, 0.0)
 }
 
 /// Ordinary flight fails only after exhausting its recovery budget. An unfinished
@@ -1247,7 +1427,7 @@ pub(crate) fn guide_descent(
 
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
-    route_waypoint(world, mob, at, target, false, true)
+    route_waypoint(world, mob, at, target, false, true, 0.0)
         .0
         .unwrap_or(at)
 }
@@ -1271,6 +1451,7 @@ fn route_waypoint(
     target: Point,
     swarm: bool,
     swim: bool,
+    arrival_tolerance: f64,
 ) -> (Option<Point>, bool) {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
         return (if swim { None } else { Some(target) }, true);
@@ -1279,6 +1460,10 @@ fn route_waypoint(
     let now = tick_count();
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let age = mob.age().map_or(now, |age| age as u64);
+    // Legacy waypoint, swim and swarm callers own their own completion.
+    if arrival_tolerance <= 0.0 && planner.objectives.remove(&id).is_some() {
+        planner.clear_route(id);
+    }
     let width = body.max[0] - body.min[0];
     let ordinary_air = !swarm && !swim;
     let air_lookahead = || air_lookahead_distance(mob.view().map_or([0.0; 3], |v| v.motion));
@@ -1329,8 +1514,24 @@ fn route_waypoint(
             air.retry_at = None;
             r.replan = true;
         }
-        let following =
-            r.route.is_some() && distance(at, target) > 1.5 * (width * 2.0).sqrt().max(1.0);
+        if r.search.is_none()
+            && !r.replan
+            && !needs_new_flight_route(at, r.target, target)
+            && let Some(route) = r.route.as_mut()
+            && route.reached
+            && !route.retarget_endpoint(target, |start, end| {
+                crate::flight::corridor_clear(world, body, at, start, end)
+            })
+        {
+            route.reached = false;
+            r.replan = true;
+        }
+        let tolerance = if arrival_tolerance > 0.0 {
+            arrival_tolerance
+        } else {
+            1.5 * (width * 2.0).sqrt().max(1.0)
+        };
+        let following = r.route.is_some() && distance(at, target) > tolerance;
         if air.sample(now, at, following) {
             air.fail(now);
             r.route = None;
@@ -1658,6 +1859,9 @@ fn advance(
         planner
             .requests
             .retain(|_, r| now.saturating_sub(r.touched) <= LEASE);
+        planner
+            .objectives
+            .retain(|_, objective| now.saturating_sub(objective.touched) <= LEASE);
         let Planner {
             requests, queue, ..
         } = &mut *planner;
@@ -1755,9 +1959,9 @@ fn advance(
                     r.replan = true;
                 } else if route.useful_result(search.origin, search.requested, width) {
                     let mut route = route;
+                    r.replan = moved;
                     if moved {
                         route.reached = false;
-                        r.replan = true;
                     }
                     r.route = Some(route);
                 } else if !r
@@ -1803,6 +2007,50 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn arrival_cancels_pending_route_and_retains_objective_until_reissued_or_stopped() {
+        // AsyncFlightController.java:173-199,228-240,260-289;
+        // FlightRoutePolicy.java:21-32.
+        let mut planner = Planner::default();
+        let at = [0.0; 3];
+        let mut request = AirObjective {
+            dimension: "minecraft:overworld",
+            target: [2.0, 0.0, 0.0],
+            purpose: AirPurpose::Track,
+            touched: 1,
+            arrived_at: None,
+        };
+        assert_eq!(planner.request_air(1, request, at, false), AirCommand::Move);
+        planner.queue.push_back(1);
+        request.touched = 2;
+        assert_eq!(
+            planner.request_air(1, request, at, true),
+            AirCommand::Arrived
+        );
+        assert!(planner.queue.is_empty());
+        assert_eq!(planner.objectives[&1].arrived_at, Some(2));
+        request.touched = 3;
+        request.purpose = AirPurpose::Dive;
+        assert_eq!(
+            planner.request_air(1, request, at, true),
+            AirCommand::Settling
+        );
+        request.purpose = AirPurpose::Maneuver;
+        assert_eq!(
+            planner.request_air(1, request, at, true),
+            AirCommand::Arrived
+        );
+        request.touched = 4;
+        assert_eq!(planner.request_air(1, request, at, false), AirCommand::Move);
+        assert_eq!(planner.objectives[&1].arrived_at, None);
+        planner.forget(1);
+        assert!(!planner.objectives.contains_key(&1));
+        assert_eq!(
+            planner.request_air(1, request, at, true),
+            AirCommand::Arrived
+        );
+    }
+
     #[test]
     fn flight_lookahead_recovers_progress_and_respects_sharp_corners() {
         // AsyncFlightPathGeometry.java:36-83: nearest segment and sharp corner dot.
@@ -1859,6 +2107,34 @@ mod tests {
             safe_direct_air_lookahead([0.0; 3], [30.0, 0.0, 0.0], 6.0, |_| false),
             None
         );
+    }
+
+    #[test]
+    fn flight_endpoint_retargets_from_last_grid_node_only_when_clear() {
+        // AsyncFlightPathResolver.java:173-187; FlightRoutePolicy.java:8.
+        let grid = [10.0, 0.0, 0.0];
+        let mut route = Route {
+            anchor: [0.0; 3],
+            history: VecDeque::new(),
+            points: VecDeque::from([grid, [10.5, 0.0, 0.0]]),
+            reached: true,
+            direct: false,
+        };
+        let first = [11.0, 0.0, 0.0];
+        assert!(route.retarget_endpoint(first, |from, to| from == grid && to == first));
+        assert_eq!(route.points, VecDeque::from([grid, first]));
+        let second = [12.0, 0.0, 0.0];
+        assert!(!route.retarget_endpoint(second, |_, _| false));
+        assert_eq!(route.points.back(), Some(&first));
+        assert!(!route.retarget_endpoint([34.01, 0.0, 0.0], |_, _| true));
+        assert!(route.retarget_endpoint([34.0, 0.0, 0.0], |from, _| from == grid));
+        assert_eq!(route.points.len(), 2);
+        route.points.pop_front();
+        route.anchor = grid;
+        assert!(route.retarget_endpoint(second, |from, to| from == grid && to == second));
+        route.anchor = route.points.pop_front().unwrap();
+        assert!(route.retarget_endpoint(second, |_, _| false));
+        assert!(!route.retarget_endpoint(first, |_, _| true));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Independent caller of the host's sided fluid-handler ABI.
+//! Independent caller of the host's liquid burner fluid and block-item APIs.
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -11,7 +11,7 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         commands::require()?;
-        content::require()?;
+        content::require()?.require_extension(content::WorldExtension::Survival)?;
         fluid_handlers::require()?;
         Ok(())
     }
@@ -22,7 +22,7 @@ impl Mod for Fixture {
             ("y", -2048, 2047),
             ("z", -30000000, 30000000),
             ("face", 0, 6),
-            ("op", 0, 5),
+            ("op", 0, 6),
             ("amount", 0, 100000),
         ];
         let nodes: Vec<_> = nodes
@@ -61,7 +61,17 @@ impl Mod for Fixture {
             return 0;
         };
         let handlers = fluid_handlers::require().unwrap();
-        if op == 0 {
+        if op == 6 {
+            let mut state = [content::UNLOADED_STATE];
+            let item = world
+                .read(&[pos], &mut state)
+                .then(|| content::require().unwrap().block_item(state[0]))
+                .flatten();
+            command.reply(&format!(
+                "fixture block item={}",
+                item.as_deref().unwrap_or("unknown")
+            ));
+        } else if op == 0 {
             let tanks = handlers.tanks(world, pos, face);
             let description = match tanks.as_deref() {
                 Some([tank]) => format!(

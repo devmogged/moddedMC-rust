@@ -3,6 +3,7 @@ mod catalog;
 mod combat;
 mod heraldry;
 mod loot;
+mod trades;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -34,8 +35,16 @@ fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
     )
 }
 fn modifier(id: &str, attribute: &str, amount: f32, slot: &str) -> Value {
+    let modifier_id = match (slot, attribute) {
+        ("mainhand", "attack_damage") => "minecraft:base_attack_damage".to_owned(),
+        ("mainhand", "attack_speed") => "minecraft:base_attack_speed".to_owned(),
+        ("mainhand", "entity_interaction_range") => {
+            "magistuarmory:base_entity_interaction_range_id".to_owned()
+        }
+        _ => format!("{id}/{attribute}"),
+    };
     map([
-        ("id", text(format!("{id}/{attribute}"))),
+        ("id", text(modifier_id)),
         ("type", text(format!("minecraft:{attribute}"))),
         ("amount", Value::Double(f64::from(amount))),
         ("operation", text("add_value")),
@@ -87,8 +96,19 @@ fn register_equipment(
     carrier: &str,
     components: HashMap<String, Value>,
 ) -> Result<(), RegistrationError> {
+    register_equipment_with_model(reg, path, name, carrier, carrier, components)
+}
+
+fn register_equipment_with_model(
+    reg: &mut Registry<'_>,
+    path: &str,
+    name: &str,
+    carrier: &str,
+    model_item: &str,
+    components: HashMap<String, Value>,
+) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let model = format!("minecraft:item/{carrier}");
+    let model = format!("minecraft:item/{model_item}");
     let carrier = format!("minecraft:{carrier}");
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", text(&carrier)),
@@ -110,6 +130,27 @@ fn register_equipment(
             &bytes,
         )
 }
+
+// Use a neutral carrier so the vanilla netherite upgrade instructions do not
+// appear alongside the custom smithing template's instructions.
+fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
+    let ingredient = match path {
+        "darkening_template" => "Black dye",
+        "gilding_template" => "Gold and silver ingots",
+        _ => return None,
+    };
+    let line = |value, color| map([("text", text(value)), ("color", text(color))]);
+    Some(HashMap::from([(
+        "minecraft:lore".into(),
+        Value::List(vec![
+            line("Applies to:", "gray"),
+            line("  Select Epic Knights armor", "blue"),
+            line("Ingredients:", "gray"),
+            line(ingredient, "blue"),
+        ]),
+    )]))
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -146,10 +187,21 @@ fn weapon_components(
             map([("types", text("#minecraft:is_fire"))]),
         );
     }
+    if profile.id == "chivalrylance" {
+        // LanceItem.java:153-174 (10.18) handles impact wear separately.
+        components.insert(
+            "minecraft:weapon".into(),
+            map([("item_damage_per_attack", Value::Int(0))]),
+        );
+    }
     if profile.block_limit > 0.0 {
         components.insert(
             "minecraft:blocks_attacks".into(),
-            blocking_component(profile.block_limit),
+            blocking_component(profile.block_limit, true),
+        );
+        components.insert(
+            "minecraft:break_sound".into(),
+            text("minecraft:item.shield.break"),
         );
     }
     components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
@@ -229,9 +281,11 @@ fn shield(
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
+    components.remove("minecraft:enchantable");
     components.insert(
         "minecraft:blocks_attacks".into(),
-        blocking_component(profile.max_block_damage(tier)),
+        blocking_component(profile.max_block_damage(tier), false),
     );
     components.insert(
         "minecraft:break_sound".into(),
@@ -249,20 +303,42 @@ fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<S
 
 // MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
 // (10.18): blocking weapons share the shield's native blocking properties.
-fn blocking_component(limit: f32) -> Value {
+fn blocking_component(limit: f32, weapon: bool) -> Value {
     // The release blocks normally, then deals a separate hit for damage above
     // its limit. The native component instead leaves that excess in the original hit.
     // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    let mut reduction = HashMap::from([
+        ("horizontal_blocking_angle".into(), Value::Float(90.0)),
+        ("base".into(), Value::Float(limit)),
+        ("factor".into(), Value::Float(0.0)),
+    ]);
+    if weapon {
+        // MedievalWeaponItem.java:213-216,252-259 (10.18): only direct
+        // non-explosion hits can be parried. Native reductions see damage
+        // types rather than the source entities; allow ordinary melee types.
+        reduction.insert(
+            "type".into(),
+            Value::List(
+                [
+                    "player_attack",
+                    "mob_attack",
+                    "mob_attack_no_aggro",
+                    "sting",
+                    "mace_smash",
+                    "spear",
+                ]
+                .into_iter()
+                .map(|kind| text(format!("minecraft:{kind}")))
+                .collect(),
+            ),
+        );
+    }
     map([
         ("block_delay_seconds", Value::Float(0.25)),
         ("disable_cooldown_scale", Value::Float(1.0)),
         (
             "damage_reductions",
-            Value::List(vec![map([
-                ("horizontal_blocking_angle", Value::Float(90.0)),
-                ("base", Value::Float(limit)),
-                ("factor", Value::Float(0.0)),
-            ])]),
+            Value::List(vec![Value::Compound(reduction)]),
         ),
         (
             "item_damage",
@@ -520,8 +596,45 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+// ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
+// Only override sounds that differ from the stock carrier; retain its asset.
+fn armor_equip_sound(id: &str) -> Option<&'static str> {
+    match id {
+        "chainmail_boots"
+        | "chainmail_leggings"
+        | "chainmail_chestplate"
+        | "chainmail_helmet"
+        | "kettlehat"
+        | "platemail_boots"
+        | "platemail_leggings"
+        | "platemail_chestplate"
+        | "crusader_boots"
+        | "crusader_leggings"
+        | "crusader_chestplate"
+        | "greathelm"
+        | "rustedcrusader_boots"
+        | "rustedcrusader_chestplate"
+        | "rustedgreathelm"
+        | "rustednorman_helmet"
+        | "rustedkettlehat"
+        | "lamellar_boots"
+        | "lamellar_chestplate"
+        | "face_helmet" => Some("minecraft:item.armor.equip_chain"),
+        "brigandine_chestplate" => Some("minecraft:item.armor.equip_leather"),
+        _ => None,
+    }
+}
+
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
+    // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
+    let modifier_id = match armor.slot {
+        "head" => "minecraft:armor.helmet",
+        "chest" => "minecraft:armor.chestplate",
+        "legs" => "minecraft:armor.leggings",
+        "feet" => "minecraft:armor.boots",
+        _ => unreachable!("unknown catalog armor slot"),
+    };
     let attributes = [
         ("armor", armor.defense),
         ("armor_toughness", armor.toughness),
@@ -529,10 +642,28 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     ]
     .into_iter()
     .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .map(|(attribute, amount)| {
+        map([
+            ("id", text(modifier_id)),
+            ("type", text(format!("minecraft:{attribute}"))),
+            ("amount", Value::Double(f64::from(amount))),
+            ("operation", text("add_value")),
+            ("slot", text(armor.slot)),
+        ])
+    })
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+    if let Some(sound) = armor_equip_sound(armor.id) {
+        components.insert(
+            "minecraft:equippable".into(),
+            map([
+                ("slot", text(armor.slot)),
+                ("equip_sound", text(sound)),
+                ("asset_id", text("minecraft:iron")),
+            ]),
+        );
+    }
     if let Some(color) = armor_color(armor.id) {
         components.insert("minecraft:dyed_color".into(), Value::Int(color));
     }
@@ -590,6 +721,8 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::villager_trades::require()?;
+        moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -630,6 +763,17 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if let Some(components) = smithing_template_components(path) {
+                register_equipment_with_model(
+                    reg,
+                    path,
+                    &label(path),
+                    "paper",
+                    carrier,
+                    components,
+                )?;
+                continue;
+            }
             items.add_item(
                 reg,
                 &Item {
@@ -731,7 +875,7 @@ impl Mod for EpicKnights {
                 ranged_components(durability, pull_ticks, speed),
             )?;
         }
-        Ok(())
+        trades::register(reg)
     }
 }
 
@@ -748,6 +892,32 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn smithing_templates_describe_their_own_ingredients() {
+        for (path, ingredient) in [
+            ("darkening_template", "Black dye"),
+            ("gilding_template", "Gold and silver ingots"),
+        ] {
+            let components = smithing_template_components(path).unwrap();
+            let Value::List(lines) = &components["minecraft:lore"] else {
+                panic!("expected template lore");
+            };
+            assert_eq!(lines.len(), 4);
+            assert_eq!(
+                lines[1],
+                map([
+                    ("text", text("  Select Epic Knights armor")),
+                    ("color", text("blue"))
+                ])
+            );
+            assert_eq!(
+                lines[3],
+                map([("text", text(ingredient)), ("color", text("blue"))])
+            );
+        }
+        assert!(smithing_template_components("steel_ingot").is_none());
+    }
 
     #[test]
     fn release_stats() {
@@ -809,12 +979,76 @@ mod tests {
     }
 
     #[test]
+    fn melee_modifiers_use_release_ids_even_with_two_handed_penalty() {
+        let id = "magistuarmory:iron_pike";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            let ids: Vec<_> = attributes
+                .iter()
+                .map(|attribute| {
+                    let Value::Compound(fields) = attribute else {
+                        panic!("attribute modifier");
+                    };
+                    fields["id"].clone()
+                })
+                .collect();
+            assert_eq!(
+                ids,
+                vec![
+                    text("minecraft:base_attack_damage"),
+                    text("minecraft:base_attack_speed"),
+                    text("magistuarmory:base_entity_interaction_range_id"),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn only_lances_replace_native_melee_wear() {
+        let id = "magistuarmory:iron_chivalrylance";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        assert_eq!(
+            weapon_components(id, weapon, tier)["minecraft:weapon"],
+            map([("item_damage_per_attack", Value::Int(0))])
+        );
+        let id = "magistuarmory:iron_stylet";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        assert!(!weapon_components(id, weapon, tier).contains_key("minecraft:weapon"));
+    }
+
+    #[test]
     fn source_weight_threshold() {
         assert!(heavy_shield("magistuarmory:wood_pavese"));
         assert!(heavy_shield("magistuarmory:netherite_rondache"));
         assert!(!heavy_shield("magistuarmory:diamond_rondache"));
         assert!(!heavy_shield("magistuarmory:netherite_kiteshield"));
         assert!(!heavy_shield("other:wood_pavese"));
+    }
+
+    #[test]
+    fn blocking_weapons_use_shield_break_sound() {
+        let iron = catalog::TIERS[2];
+        for profile in catalog::WEAPONS
+            .iter()
+            .chain(catalog::SPECIAL_WEAPONS.iter().map(|(profile, _)| profile))
+        {
+            let components = weapon_components(profile.id, *profile, iron);
+            if profile.block_limit > 0.0 {
+                assert_eq!(
+                    components.get("minecraft:break_sound"),
+                    Some(&text("minecraft:item.shield.break")),
+                    "{}",
+                    profile.id
+                );
+            } else {
+                assert!(
+                    !components.contains_key("minecraft:break_sound"),
+                    "{}",
+                    profile.id
+                );
+            }
+        }
     }
 
     #[test]
@@ -963,6 +1197,50 @@ mod tests {
         assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
         assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
         assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn armor_equip_sounds_match_release_without_changing_carrier_assets() {
+        // ArmorTypes.java distinguishes normal and rusted chainmail, and
+        // normal and rusted Norman helmets; the carrier is iron for both.
+        let mut chain = 0;
+        let mut leather = 0;
+        for armor in catalog::ARMOR {
+            let components = armor_components(armor);
+            if let Some(Value::Compound(equip)) = components.get("minecraft:equippable") {
+                assert_eq!(equip["slot"], text(armor.slot));
+                assert_eq!(equip["asset_id"], text("minecraft:iron"));
+                assert!(armor.carrier.starts_with("iron_"));
+                match &equip["equip_sound"] {
+                    Value::String(sound) if sound == "minecraft:item.armor.equip_chain" => {
+                        chain += 1
+                    }
+                    Value::String(sound) if sound == "minecraft:item.armor.equip_leather" => {
+                        leather += 1
+                    }
+                    other => panic!("unexpected sound: {other:?}"),
+                }
+            }
+        }
+        assert_eq!((chain, leather), (20, 1));
+        for (id, expected) in [
+            ("chainmail_helmet", Some("minecraft:item.armor.equip_chain")),
+            ("rustedchainmail_helmet", None),
+            ("norman_helmet", None),
+            (
+                "rustednorman_helmet",
+                Some("minecraft:item.armor.equip_chain"),
+            ),
+            ("face_helmet", Some("minecraft:item.armor.equip_chain")),
+            (
+                "brigandine_chestplate",
+                Some("minecraft:item.armor.equip_leather"),
+            ),
+            ("gambeson_chestplate", None),
+            ("crown_decoration", None),
+        ] {
+            assert_eq!(armor_equip_sound(id), expected, "{id}");
+        }
     }
 
     #[test]

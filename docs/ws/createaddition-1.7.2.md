@@ -1260,3 +1260,164 @@ shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
 and `run/ca-native-loot-v1/scenario.log`. This checks released loot
 identity and count, not mining duration or every tool/enchantment.
 Earlier native fresh/restart inventory acceptance remains recorded above.
+
+Itemless liquid burner: the exact 1.7.2 registration has no `.item()` and
+`LiquidBlazeBurnerBlock.asItem()` returns `create:blaze_burner`. Use the
+merged #1042 registration extension with the explicit alias, requiring it
+at mod startup. The independent fixture's op 6 probes the live host
+`Content::block_item`, and the scenario also checks rejected direct give,
+straw conversion, restart and the original two-item loot. Both DLLs built
+through the gated dev packers. Cached shared server `63e5c645faa7` refuses
+to start Additions with `missing required interface
+moddedmc:content.set_block_itemless version 1`; thus the scenario failed
+and the unknown-item output alone is not evidence of correct registration.
+Log `run/ca-burner-itemless-v1/scenario.log`; await a new shared server
+with #1042 before repeating. No extra states.
+
+V2 passed on the newly available shared server `79c598a9e29a` (SHA-256
+`EBD11278406BEC1537614FD0E611AB3AD0514DFE6B3B568D48F95A49FE870C38`).
+Fresh gated development packages from `bc184e6e6`: Additions
+`18A7973435492EBE0EB50AFDA18C216F84AD60D49A36A330DA8521C691B9059B`,
+fixture `6E10CFA03E578C5A9DA4E6A712ABFC1F4DD063C8E3B662B423312F7C75B14100`;
+unchanged Create package `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`.
+Both boots reject direct item grants, the survival straw conversion consumes
+one straw, the fixture resolves the exact ordinary burner alias before and
+after restart, and the release loot produces one burner and one straw.
+Log `run/ca-burner-itemless-v2/scenario.log`. Actual creative inventory and
+pick-block presentation still require real-client evidence.
+The rebased root workspace gate passed (`check: passed` on `cfa729af7`).
+`tests/client/createaddition-burner-itemless.txt` exercises the actual
+creative pick key and exact ordinary burner inventory count before/after
+restart. Its first attempt returned BLOCKED (graphical client slot occupied)
+before any steps ran. Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d29da68-b002170b53f243479075a9f6f609c5e8/report.json`.
+After the graphical slot became free, the next attempt reached server startup
+but blocked on #1258 (`expected 0 (0+0), observed 1`); client never launched.
+Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d2c5d24-334e0854c57a49e3b63628fd281e82cb/report.json`.
+Reproduction posted to #1258; no unchanged retry. Full-stack native item
+particle support for the rolling mill is tracked separately by #1263.
+
+After #1258 landed, the updated shared harness (SHA-256
+`A543039D2E464BCAAEEE82EE0AADD5A742847683D572A48F7C99BD71C9E59827`)
+and server `4b37bb0e192b` (SHA-256
+`5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`)
+joined and loaded the full prior Create/Additions packages above. The
+real pick key selected exactly one ordinary blaze burner on the first boot;
+the inspected screenshot shows the named burner in the hotbar and a dark
+liquid burner cage with smoke. After reconnect the camera still targeted the
+correct block, but the pick returned no item. The report is
+`target/client-runs/0fd907ae9dbe9d77293280a9a457d45b/run-000001a23dcd3376-68ce892fb58945db9904083abcaa26b8/report.json`.
+The generated server configuration has `save_player_data = false`,
+`default_gamemode = "Survival"` and `force_gamemode = false`, and no player
+save exists. Thus the fixture's initial explicit creative-mode change is
+not a valid setup for the second boot. The corrected fixture declares
+`properties gamemode=creative`, asserts that mode on both joins, and retains
+both exact item-count assertions with screenshots on both boots. The
+corrected run passed all 35 steps on those same packages and harness/server:
+creative mode, exact one ordinary burner from the real pick key, and
+terrain-ready screenshots on both boots. Both inspected screenshots show
+the named ordinary Blaze Burner in the hotbar and held item. The dark cage,
+opening underneath and purple texture visible after restart are separate
+rendering defects, not item-identity failures. Visual cage/texture parity
+remains #1173 and PRs #1254/#1260. Report
+`target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23dd5a3b8-47f79356f1044c3bb2c5b3470d67f6ef/report.json`.
+
+Fresh gated dev rebuild on rebased `6aa8b5df0` also passed the complete
+headless itemless fresh/restart scenario on server `4b37bb0e192b`, port
+25610, seed 20261126. Create SHA-256
+`CF2A66E30F7B42BD764586547E367CDEFCFBAAE0F49F8527146FB0CF1F0D83F8`;
+Additions `CBB9DEFC8CC87BE72FF0F13F97275F5783C2B61D72E0C8745787EB70AFF306A5`;
+fixture `915F7EB111BEFEA96A4EB74E0390478553659E07264F6D72B9B0093D7138CC32`.
+Log `run/ca-burner-itemless-v3/scenario.log`. The root workspace gate
+passed; cached Create asset packaging required removing exactly the two
+factory panel animated texture entries now provided by tracked resources.
+
+Electric motor threshold oracle: `tests/oracle/createaddition-motor-energy.txt`
+passed on original NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2.
+At 32 RPM, 120 FE never starts the shaft; 121 FE starts on the first
+stepped tick, continues for two more, and stops on the fourth. Both shafts
+remain stopped after restart. Log `run/ca-oracle-motor-energy-v2/scenario.log`.
+The native counterpart `ws4-createaddition-motor-energy.txt` uses an
+independent DLL to inject FE via the stationary energy service and read
+the connected shaft through Create's public kinetic service. Simulation
+leaves the balance unchanged; the same four-tick sequence passes with
+balances 121, 61, 1, 0 FE and the other motor retains 120 FE after restart.
+Native v2 omitted the fixture DLL; v3 proved live motor timing but exposed
+the one-tick lag of saved shaft NBT (Create's flush precedes the add-on's
+tick). V4 measures the live connected shaft rather than its cached save
+and passes every assertion. The saved-NBT and display flush timing is not
+claimed to match Java. No production changes or new states.
+Native packages from `9c1f3a5f4` (Create/Additions source unchanged from
+their gated builds on `93625489a`), shared server `ffe2dafc9c4c`, port
+25610, seed 20261126. Create SHA-256
+`4C9993789458306E683AEF88B4D63FAF3F76D1103E76200CFEAAC755B45939D4`;
+Additions `497D678C0563886EA7C4326AD1C79BA53BA8EE0C737ACDE90A2F0E0C8734D6FC`;
+fixture `845101473A7221850AECF6499A667CF694712CEDAA59E4F92A5DB35EC875DE21`;
+server `9D5C775EBFB4D65B8BC35AB27658915C97C52D762A68334950BE1BFFAFFC2304`.
+Logs `run/ca-native-motor-energy-v{2,3,4}/scenario.log`.
+
+Electric pump threshold oracle: `tests/oracle/createaddition-pump-energy.txt`
+passes on original NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2.
+At the default 32 RPM, 14 FE remains idle and 15 FE activates the pump
+and is consumed on the same tick. The pump stops on the next tick.
+Redstone inhibits activation without consuming the injected 30 FE,
+including across restart; removing redstone runs two ticks and then stops.
+The native counterpart `ws4-createaddition-pump-energy.txt` passes the same
+sequence and additionally verifies read-only simulated FE reception and
+32/0 RPM through the native machine query. It reuses the independent
+stationary FE fixture from the motor oracle.
+Both runs used fresh worlds, port 25610 and seed 20261126. Native v1 reused
+the previously gated motor-oracle packages and shared server
+`ffe2dafc9c4c` (hashes above); pump machine, electricity and stationary
+service source are unchanged. Original jars SHA-256: Create
+`EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A`,
+Additions `71E9C3AC39089E72C1E47A129A44E41EB55EFC9534EECFDEAD8DA8FB64313414`.
+Logs: `run/ca-oracle-pump-energy-v1/scenario.log` and
+`run/ca-native-pump-energy-v1/scenario.log`. No production or state
+allocation changes; this establishes the energy/activation sequence,
+not the pump's graphical animation or the timing of fluid transfer.
+Native v2 repeated the complete sequence on newly gated development
+packages built from `2c0e35552`, using shared server `4b37bb0e192b`.
+Create SHA-256 `A16EF433537952D93177A2385AB2126474DBFEF22CD2178643073D2D7028C134`;
+Additions `B36BE27ABED472F37CC9A058D92F93CDB07189D25986D346A3FC7BC789A9B1D0`;
+server `5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`;
+same independent FE fixture hash as v1. All assertions passed
+(`run/ca-native-pump-energy-v2/scenario.log`). The full workspace gate
+also printed `check: passed` on the rebased `2c0e35552` head.
+
+Alternator signed-speed oracle: `tests/oracle/createaddition-alternator-energy.txt`
+passes on NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2 (jar hashes above).
+At either +16 or -16 RPM the released alternator produces and transfers 22 FE
+per live tick to an adjacent redstone-inhibited electric pump. Two ticks give
+44 FE, five more give 154 FE, and removing the drive stops generation. Both
+receivers retain exactly 154 FE after restart. The Java `tick step` probe
+initially produced zero because Create masks live kinetic speed while frozen;
+`tick sprint` temporarily unfreezes and advances one extra game tick in this
+release. The final scenario independently checks elapsed game time with a
+scoreboard, rather than trusting the requested sprint length.
+Native counterpart `ws4-createaddition-alternator-energy.txt` passed with 2
+then 5 stepped ticks. Its initial attempt set source RPM before registration;
+the corrected setup registers and stops the motors before placing machines,
+checks zero starting balances, then drives both directions. Artifacts reused
+from the freshly gated pump v2 build (`2c0e35552`, shared server `4b37bb0e192b`,
+Create/Additions/server SHA-256 above); the relevant mod sources are unchanged
+on the new base `c3be1fff7`. Port 25610, seed 20261126, fresh worlds and restart.
+Logs `run/ca-oracle-alternator-energy-v4/scenario.log` and
+`run/ca-native-alternator-energy-v3/scenario.log`. No production or state
+allocation changes. This verifies running output, not frozen-world semantic
+parity or client animation.
+
+Electric pump item rendering: the released 1.7.2 item model contains four
+unresolved `#missing` collar end faces, all strictly inside the housing
+or end caps. The port registers a separate model retaining every other
+released face, UV, texture and display transform. This avoids overwriting
+the original asset when packaging. The isolated real-client scenario
+`tests/client/createaddition-electric-pump-model.txt` passed 19/19 steps
+on freshly gated development packages from base `8e10d4e55` and the
+merged #1384 server (SHA-256 `0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`).
+Create SHA-256 `EB508786A09338BFA8D62E05BB53A0CAEEDA87FE811184A8F49A2DD097B3E70E`;
+Additions `A6B9B256054B3D672F76923A6F26A49728CE4F62B2A9BAE57C88ED6001153465`.
+Report `cache/ca-render-final/report-pump-v1.json`, run
+`93208799df78f27bce12bbcd967f60b9/run-000001a23e5fb3b6-c33fe14eca2b4880992b8148d094b766`.
+Both inspected screenshots show the textured pump in hand and in the
+hotbar; the renderer reported zero missing/failed asset warnings or errors.
+No additional block states or gameplay changes.

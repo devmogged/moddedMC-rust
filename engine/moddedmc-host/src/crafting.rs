@@ -331,53 +331,110 @@ fn emit_placement(
     out: &Sink,
 ) -> bool {
     match_crafting_recipe_with(input, provider, |recipe, result| {
-        let Some(saved) = saved_stack(&result.to_item_stack()) else {
+        let Some(fields) = placement_fields(input, recipe, &result, manager) else {
             return false;
         };
-        let grid = input
-            .items
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        let slots = placement_slots(recipe, &grid, usize::from(input.width));
-        let mut fields = Vec::new();
-        for (i, stack) in grid.iter().enumerate() {
-            if stack.is_empty() {
-                continue;
-            }
-            let mut ids =
-                slots[i].map_or_else(Vec::new, |ingredient| alternatives(ingredient, manager));
-            if ids.is_empty() {
-                ids.push(stack.item.identifier().into_owned());
-            }
-            let key = 3 + 2 * i as u64;
-            fields.extend(ids.into_iter().map(|id| (key, id.into_bytes())));
-            if let Some(remainder) = result
-                .remaining_item_for_slot(i, stack)
-                .filter(|s| !s.is_empty())
-            {
-                let Some(saved) = saved_stack(&remainder) else {
-                    return false;
-                };
-                fields.push((key + 1, saved));
-            }
-        }
-        let (id, serializer) = recipe_definition(recipe);
-        let emit = |key, bytes: &[u8]| {
-            // SAFETY: sink is synchronous and borrows the bytes only for this call.
-            unsafe { (out.put)(out.ctx, key, Str::new(bytes)) };
-        };
-        emit(0, &saved);
-        if let Some(id) = id {
-            emit(1, id.as_bytes());
-        }
-        emit(2, serializer.as_bytes());
-        for (key, bytes) in fields {
-            emit(key, &bytes);
-        }
+        emit_placement_fields(fields, out);
         true
     })
     .unwrap_or(false)
+}
+
+fn placement_fields(
+    input: &CraftingInventory,
+    recipe: GenericRecipe<'_>,
+    result: &RecipeResult,
+    manager: Option<&DatapackManager>,
+) -> Option<Vec<(u64, Vec<u8>)>> {
+    let saved = saved_stack(&result.to_item_stack())?;
+    let grid = input
+        .items
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let slots = placement_slots(recipe, &grid, usize::from(input.width));
+    let mut fields = Vec::new();
+    for (i, stack) in grid.iter().enumerate() {
+        if stack.is_empty() {
+            continue;
+        }
+        let mut ids =
+            slots[i].map_or_else(Vec::new, |ingredient| alternatives(ingredient, manager));
+        if ids.is_empty() {
+            ids.push(stack.item.identifier().into_owned());
+        }
+        let key = 3 + 2 * i as u64;
+        fields.extend(ids.into_iter().map(|id| (key, id.into_bytes())));
+        if let Some(remainder) = result
+            .remaining_item_for_slot(i, stack)
+            .filter(|s| !s.is_empty())
+        {
+            let saved = saved_stack(&remainder)?;
+            fields.push((key + 1, saved));
+        }
+    }
+    let (id, serializer) = recipe_definition(recipe);
+    let mut output = vec![(0, saved)];
+    if let Some(id) = id {
+        output.push((1, id.into_bytes()));
+    }
+    output.push((2, serializer.as_bytes().to_vec()));
+    output.extend(fields);
+    Some(output)
+}
+
+fn emit_placement_fields(fields: Vec<(u64, Vec<u8>)>, out: &Sink) {
+    for (key, bytes) in fields {
+        // SAFETY: sink is synchronous and borrows the bytes only for this call.
+        unsafe { (out.put)(out.ctx, key, Str::new(&bytes)) };
+    }
+}
+
+struct SelectedRecipe<'a> {
+    id: &'a str,
+    serializer: &'a str,
+    result: &'a [u8],
+}
+
+fn emit_selected_placement(
+    input: &CraftingInventory,
+    provider: Option<&dyn RecipeProvider>,
+    manager: Option<&DatapackManager>,
+    selected: &SelectedRecipe<'_>,
+    out: &Sink,
+) -> bool {
+    if selected.id.is_empty()
+        || selected.serializer.is_empty()
+        || selected.result.is_empty()
+        || selected.result.len() > abi::MAX_STACK_BYTES
+    {
+        return false;
+    }
+    let mut found = None;
+    let mut count = 0;
+    for_each_matching_crafting_recipe(input, provider, |recipe, result| {
+        let (id, serializer) = recipe_definition(recipe);
+        if id.as_deref() != Some(selected.id) || serializer != selected.serializer {
+            return true;
+        }
+        if saved_stack(&result.to_item_stack()).as_deref() != Some(selected.result) {
+            return true;
+        }
+        count += 1;
+        if count != 1 {
+            return false;
+        }
+        found = placement_fields(input, recipe, &result, manager);
+        true
+    });
+    if count != 1 {
+        return false;
+    }
+    let Some(fields) = found else {
+        return false;
+    };
+    emit_placement_fields(fields, out);
+    true
 }
 
 unsafe extern "C" fn match_placement(
@@ -398,6 +455,42 @@ unsafe extern "C" fn match_placement(
         &input,
         Some(server.recipe_manager.as_ref()),
         Some(&server.datapack_manager),
+        &out,
+    )
+}
+
+unsafe extern "C" fn match_selected_placement(
+    raw: WorldRef,
+    width: u8,
+    height: u8,
+    grid: *const Str,
+    id: Str,
+    serializer: Str,
+    result: Str,
+    out: Sink,
+) -> bool {
+    // SAFETY: world, grid and identity slices are borrowed for this call.
+    let (Some(server), Some(input)) = (
+        unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
+        unsafe { read_grid(width, height, grid) },
+    ) else {
+        return false;
+    };
+    // SAFETY: all three identity slices are borrowed for this synchronous call.
+    let (id, serializer, result) = unsafe { (id.bytes(), serializer.bytes(), result.bytes()) };
+    let (Ok(id), Ok(serializer)) = (std::str::from_utf8(id), std::str::from_utf8(serializer))
+    else {
+        return false;
+    };
+    emit_selected_placement(
+        &input,
+        Some(server.recipe_manager.as_ref()),
+        Some(&server.datapack_manager),
+        &SelectedRecipe {
+            id,
+            serializer,
+            result,
+        },
         &out,
     )
 }
@@ -963,6 +1056,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     anvil,
     match_placement,
     smithing_ingredient,
+    match_selected_placement,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
@@ -1288,5 +1382,86 @@ mod placement_tests {
         let (found, out) = query(&grid(&[(4, &Item::BEDROCK), (8, &Item::BEDROCK)]), None);
         assert!(!found);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn selected_placement_resolves_conflicts_and_rejects_stale_or_duplicate_identity() {
+        struct Conflicts(Vec<OwnedCraftingRecipe>);
+        impl RecipeProvider for Conflicts {
+            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+                self.0
+                    .iter()
+                    .cloned()
+                    .map(DynamicRecipe::Crafting)
+                    .collect()
+            }
+        }
+        let recipe = |id: &str, alternative: &str| OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some(id.into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            ingredients: vec![
+                OwnedRecipeIngredient::OneOf(vec!["minecraft:diamond".into(), alternative.into()]),
+                OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+            ],
+            result: output(),
+        };
+        let first = recipe("test:first", "minecraft:emerald");
+        let selected = recipe("test:selected", "minecraft:coal");
+        let mut provider = Conflicts(vec![first, selected.clone()]);
+        let input = grid(&[(4, &Item::DIAMOND), (8, &Item::MILK_BUCKET)]);
+        let (found, default) = query(&input, Some(&provider));
+        assert!(found);
+        assert_eq!(values(&default, 1), ["test:first"]);
+        let mut choices = Vec::new();
+        assert_eq!(
+            emit_choices(&input, &provider, 64, &crate::native::sink(&mut choices)),
+            2
+        );
+        let result = &choices.iter().find(|(key, _)| *key == 3).unwrap().1;
+        let lookup = |provider: &Conflicts, id, serializer, result| {
+            let mut out = Vec::new();
+            let found = emit_selected_placement(
+                &input,
+                Some(provider),
+                None,
+                &SelectedRecipe {
+                    id,
+                    serializer,
+                    result,
+                },
+                &crate::native::sink(&mut out),
+            );
+            (found, out)
+        };
+        let serializer = "minecraft:crafting_shapeless";
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:selected"]);
+        assert_eq!(values(&out, 11), ["minecraft:diamond", "minecraft:coal"]);
+        let remainder = out.iter().find(|(key, _)| *key == 20).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&remainder.1)).unwrap().item.id,
+            Item::BUCKET.id
+        );
+        for (id, kind, saved) in [
+            ("test:missing", serializer, result.as_slice()),
+            (
+                "test:selected",
+                "minecraft:crafting_shaped",
+                result.as_slice(),
+            ),
+            ("test:selected", serializer, &[1u8][..]),
+        ] {
+            let (found, out) = lookup(&provider, id, kind, saved);
+            assert!(!found && out.is_empty());
+        }
+        provider.0.push(selected);
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(!found && out.is_empty());
+        provider.0.truncate(1);
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(!found && out.is_empty());
     }
 }

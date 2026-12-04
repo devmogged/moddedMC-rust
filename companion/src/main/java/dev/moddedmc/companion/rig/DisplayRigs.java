@@ -50,7 +50,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Display.BillboardConstraints;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
@@ -163,10 +162,7 @@ public final class DisplayRigs {
                 (float) Math.toRadians(-display.getYRot(delta)), (float) Math.toRadians(display.getXRot(delta)), 0));
         pose.mulPose(visual.transformation().get(display.calculateInterpolationProgress(delta)));
         var camera = new CameraRenderState();
-        // EntityRenderer interpolates xOld rather than the entity's previous tick position.
-        camera.pos = new Vec3(Mth.lerp(delta, display.xOld, display.getX()),
-                Mth.lerp(delta, display.yOld, display.getY()),
-                Mth.lerp(delta, display.zOld, display.getZ()));
+        camera.pos = RiderSeats.renderOrigin(display, delta);
         var pass = RenderPassInfo.create(renderer, state, pose, camera, false);
         renderer.scaleModelForRender(pass, 1, 1);
         renderer.adjustRenderPose(pass);
@@ -580,9 +576,7 @@ public final class DisplayRigs {
         private void sampleSeats(RenderPassInfo<GeoRenderState> pass, SeatFrame frame, boolean fixed) {
             var seats = definition.riderSeats();
             var positions = new RiderSeats.Anchor[seats.size()];
-            float yaw = frame.mount() instanceof LivingEntity living
-                    ? Mth.rotLerp(frame.delta(), living.yBodyRotO, living.yBodyRot)
-                    : frame.mount().getYRot(frame.delta());
+            float yaw = RiderSeats.bodyYaw(frame.mount(), frame.delta());
             for (int i = 0; i < seats.size(); i++) {
                 Seat seat = seats.get(i);
                 var bone = pass.model().getBone(seat.bone()).orElse(null);

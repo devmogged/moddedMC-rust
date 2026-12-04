@@ -110,9 +110,9 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1) | actual action/ticks; through normal client input |
 | `hotbar_select` | `slot` (0–8) | selected slot |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1) | resolved mapping; real input |
-| `open_screen` | `screen` (inventory/chat/pause) | class, title; other screens opened by real use/key input |
+| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
-| `read_screen` | optional `tooltip_slot` | class/title or null, container_id, slots [{index,item,count,tooltip}], cursor {item,count}; null where not applicable |
+| `read_screen` | optional `tooltip_slot` or `advancement` ID | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen |
 | `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
 | `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
@@ -124,7 +124,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
-| `assert_particle` | `id`, optional `since_tick` | observed count, tick; client particle creation, not packet alone |
+| `assert_particle` | `id`, optional `since_tick` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine |
 | `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
 | `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
 | `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |

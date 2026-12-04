@@ -314,7 +314,7 @@ impl CannonData {
     pub fn ignite(
         &mut self,
         capacity: u8,
-        right: bool,
+        slots: u16,
         now: i64,
         preferred: Ammo,
         available: u32,
@@ -323,7 +323,10 @@ impl CannonData {
         if !self.normalize(capacity) {
             return 0;
         }
-        let ready = |gun: &Gun| gun.ready(right, now);
+        let ready = |gun: &Gun| {
+            gun.slot
+                .is_some_and(|slot| slots & (1 << slot) != 0 && gun.ready(slot % 2 == 0, now))
+        };
         let plan = plan_rounds(
             preferred,
             &[],
@@ -407,15 +410,95 @@ impl CannonData {
 pub fn broadside(ship_yaw: f64, look_yaw: f64, pitch: f64) -> (bool, f64, f64) {
     let relative = (look_yaw - ship_yaw + 180.).rem_euclid(360.) - 180.;
     let right = relative > 0. && relative < 180.;
+    let (offset, pitch) = station_aim(ship_yaw, look_yaw, pitch, right);
+    (right, offset, pitch)
+}
+
+pub(crate) fn station_aim(ship_yaw: f64, look_yaw: f64, pitch: f64, right: bool) -> (f64, f64) {
+    let relative = (look_yaw - ship_yaw + 180.).rem_euclid(360.) - 180.;
     let side = if right { 90. } else { -90. };
     let offset = (relative - side + 180.).rem_euclid(360.) - 180.;
-    (right, offset.clamp(-10., 10.), pitch.clamp(-30., 10.))
+    (offset.clamp(-10., 10.), pitch.clamp(-30., 10.))
+}
+
+// Cannonable.java:66-93: a driver volley skips occupied gunner stations;
+// a gunner fires only their own mount, independently of the helm's aim.
+pub(crate) fn firing_slots(right: bool, manned: u16, station: Option<u8>, driver: bool) -> u16 {
+    if let Some(slot) = station {
+        return 1 << slot;
+    }
+    if driver {
+        (if right { 0x5555 } else { 0xaaaa }) & !manned
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn gunner_fires_own_mount_and_driver_skips_manned_guns() {
+        // Cannonable.java:66-93; ShipCannon.java:123-153.
+        let mut data = CannonData::default();
+        for _ in 0..4 {
+            assert!(data.install(4));
+        }
+        let charge = |ammo: Ammo| Charge {
+            ammo: ammo.code(),
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 0.,
+            pitch: 0.,
+        };
+        let manned = 1 << 2;
+        assert_eq!(
+            data.ignite(
+                4,
+                firing_slots(true, manned, None, true),
+                100,
+                Ammo::Ball,
+                4,
+                charge
+            ),
+            1
+        );
+        assert!(data.guns[0].charge.is_some());
+        assert!(data.guns[2].charge.is_none());
+        assert_eq!(
+            data.ignite(
+                4,
+                firing_slots(false, manned, Some(2), false),
+                100,
+                Ammo::Chain,
+                4,
+                charge
+            ),
+            1
+        );
+        assert_eq!(
+            data.guns[2].charge.as_ref().unwrap().ammo,
+            Ammo::Chain.code()
+        );
+        assert!(data.guns[1].charge.is_none());
+        assert!(data.guns[3].charge.is_none());
+        assert_eq!(
+            data.ignite(
+                4,
+                firing_slots(true, manned, Some(2), false),
+                100,
+                Ammo::Ball,
+                4,
+                charge
+            ),
+            0
+        );
+        assert_eq!(firing_slots(true, manned, None, false), 0);
+        assert_eq!(station_aim(0., 95., 0., true), (5., 0.));
+        assert_eq!(station_aim(0., -85., 0., false), (5., 0.));
+    }
 
     #[test]
     fn ammo_plan_exhausts_preference_across_both_sources_before_fallback() {
@@ -522,7 +605,7 @@ mod tests {
         let mut data = CannonData::default();
         assert!(data.install(2));
         assert_eq!(
-            data.ignite(2, true, 100, Ammo::Ball, 1, |_| Charge {
+            data.ignite(2, 0x5555, 100, Ammo::Ball, 1, |_| Charge {
                 due: 99,
                 ..charge.clone()
             }),
@@ -531,7 +614,7 @@ mod tests {
         assert!(data.guns[0].charge.is_none());
         data.guns[0].next_fire = -1;
         assert_eq!(
-            data.ignite(2, true, 100, Ammo::Ball, 1, |_| charge.clone()),
+            data.ignite(2, 0x5555, 100, Ammo::Ball, 1, |_| charge.clone()),
             0
         );
     }
@@ -604,9 +687,9 @@ mod tests {
             yaw_offset: 0.,
             pitch: 0.,
         };
-        assert_eq!(data.ignite(4, true, 100, Ammo::Ball, 2, charge), 2);
-        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 2, charge), 0);
-        assert_eq!(data.ignite(4, false, 100, Ammo::Grape, 1, charge), 1);
+        assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Ball, 2, charge), 2);
+        assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 2, charge), 0);
+        assert_eq!(data.ignite(4, 0xaaaa, 100, Ammo::Grape, 1, charge), 1);
         let bytes = fastnbt::to_bytes(&data).unwrap();
         let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(restored.installed, 4);
@@ -618,9 +701,9 @@ mod tests {
             restored.guns[1].charge.as_ref().unwrap().ammo,
             Ammo::Grape.code()
         );
-        assert_eq!(restored.ignite(4, true, 184, Ammo::Chain, 1, charge), 0);
+        assert_eq!(restored.ignite(4, 0x5555, 184, Ammo::Chain, 1, charge), 0);
         assert_eq!(
-            restored.ignite(4, true, 185, Ammo::Chain, 1, |ammo| Charge {
+            restored.ignite(4, 0x5555, 185, Ammo::Chain, 1, |ammo| Charge {
                 due: 195,
                 ..charge(ammo)
             }),
@@ -630,7 +713,7 @@ mod tests {
             restored.guns[0].charge.as_ref().unwrap().ammo,
             Ammo::Chain.code()
         );
-        assert_eq!(restored.ignite(1, false, 185, Ammo::Ball, 1, charge), 0);
+        assert_eq!(restored.ignite(1, 0xaaaa, 185, Ammo::Ball, 1, charge), 0);
     }
 
     #[test]
@@ -646,11 +729,11 @@ mod tests {
             yaw_offset: 0.,
             pitch: 0.,
         };
-        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 0, charge), 0);
-        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 1, charge), 1);
+        assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 0, charge), 0);
+        assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Chain, 1, charge), 1);
         assert!(data.guns[0].charge.is_some());
         assert!(data.guns[2].charge.is_none());
-        assert_eq!(data.ignite(4, true, 100, Ammo::Grape, 1, charge), 1);
+        assert_eq!(data.ignite(4, 0x5555, 100, Ammo::Grape, 1, charge), 1);
         assert_eq!(
             data.guns[2].charge.as_ref().unwrap().ammo,
             Ammo::Grape.code()
@@ -691,7 +774,7 @@ mod tests {
         };
         let bytes = fastnbt::to_bytes(&data).unwrap();
         let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.ignite(6, false, 100, Ammo::Ball, 3, charge), 1);
+        assert_eq!(restored.ignite(6, 0xaaaa, 100, Ammo::Ball, 3, charge), 1);
         assert_eq!(restored.guns[0].slot, Some(2));
         assert!(restored.guns[0].charge.is_none());
         assert_eq!(restored.guns[1].slot, Some(5));
@@ -715,6 +798,6 @@ mod tests {
         assert_eq!(legacy.guns[1].next_fire, 185);
         legacy.guns[1].slot = Some(0);
         assert!(!legacy.normalize(6));
-        assert_eq!(legacy.ignite(6, true, 200, Ammo::Ball, 1, charge), 0);
+        assert_eq!(legacy.ignite(6, 0x5555, 200, Ammo::Ball, 1, charge), 0);
     }
 }

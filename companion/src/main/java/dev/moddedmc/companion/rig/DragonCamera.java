@@ -60,7 +60,7 @@ public final class DragonCamera {
 
     private Entity active;
     private long lastFrame;
-    private float zoom, height, lateral, pitch;
+    private DetachedBlend detachedBlend;
     private float leanX, leanY, leanZ, tilt, beamForward, beamUp;
 
     public Frame update(Entity rider, float partial, boolean detached) {
@@ -83,9 +83,7 @@ public final class DragonCamera {
 
         if (active != mount) {
             active = mount;
-            zoom = profile.ground();
-            height = profile.groundHeight();
-            lateral = pitch = 0;
+            detachedBlend = new DetachedBlend(profile.ground(), profile.groundHeight());
             leanX = leanY = leanZ = tilt = beamForward = beamUp = 0;
             lastFrame = 0;
         }
@@ -93,6 +91,7 @@ public final class DragonCamera {
         double frames = lastFrame == 0 ? 1 : Math.clamp((now - lastFrame) / (1e9 / 60), 0, 4);
         lastFrame = now;
         if (beaming(rig)) {
+            if (detached) detachedBlend = new DetachedBlend(profile.ground(), profile.groundHeight());
             leanX = leanY = leanZ = tilt = 0;
             beamForward += (7.5f - beamForward) * .2f;
             beamUp += (2f - beamUp) * .2f;
@@ -104,10 +103,9 @@ public final class DragonCamera {
         double targetLateral = airOrWater
                 ? -(rig.bank() / 45) * profile.bank() * Math.min(mount.getDeltaMovement().horizontalDistance() * 2, 1.5)
                 : 0;
-        zoom = approach(zoom, targetZoom, profile.zoomRate(), frames);
-        height = approach(height, airOrWater ? profile.airHeight() : profile.groundHeight(), .12, frames);
-        lateral = approach(lateral, (float) targetLateral, .15, frames);
-        pitch = approach(pitch, airOrWater ? profile.airPitch() : 0, .15, frames);
+        var offsets = detachedBlend.sample(detached, now, targetZoom,
+                airOrWater ? profile.airHeight() : profile.groundHeight(), (float) targetLateral,
+                airOrWater ? profile.airPitch() : 0, profile.zoomRate());
 
         float yawWobble = 0, pitchWobble = 0, rollWobble = 0;
         if (flying) {
@@ -145,8 +143,35 @@ public final class DragonCamera {
             return new Frame(-1, leanY, leanX, leanZ, 0, yawWobble, pitchWobble, roll + tilt + rollWobble);
         }
         leanX = leanY = leanZ = tilt = 0;
-        return new Frame(detached ? zoom : -1, detached ? height : 0, detached ? lateral : 0, 0,
-                detached ? pitch : 0, yawWobble, pitchWobble, rollWobble);
+        return new Frame(detached ? offsets.zoom() : -1, detached ? offsets.height() : 0,
+                detached ? offsets.lateral() : 0, 0, detached ? offsets.pitch() : 0,
+                yawWobble, pitchWobble, rollWobble);
+    }
+
+    record DetachedOffsets(float zoom, float height, float lateral, float pitch) {}
+
+    // 0.9.88 FabricClientEventHandler.java:65-71,147-157 only updates the
+    // controller in detached view; DragonRideCameraController.java:129-138
+    // measures elapsed time between those updates, capped at four frames.
+    static final class DetachedBlend {
+        private DetachedOffsets offsets;
+        private long lastUpdate;
+
+        DetachedBlend(float groundZoom, float groundHeight) {
+            offsets = new DetachedOffsets(groundZoom, groundHeight, 0, 0);
+        }
+
+        DetachedOffsets sample(boolean detached, long now, float zoom, float height,
+                               float lateral, float pitch, float zoomRate) {
+            if (!detached) return offsets;
+            double frames = lastUpdate == 0 ? 1 : Math.clamp((now - lastUpdate) / (1e9 / 60), 0, 4);
+            lastUpdate = now;
+            offsets = new DetachedOffsets(approach(offsets.zoom(), zoom, zoomRate, frames),
+                    approach(offsets.height(), height, .12, frames),
+                    approach(offsets.lateral(), lateral, .15, frames),
+                    approach(offsets.pitch(), pitch, .15, frames));
+            return offsets;
+        }
     }
 
     private static float approach(float from, float to, double rate, double frames) {

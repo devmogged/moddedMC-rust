@@ -1685,7 +1685,7 @@ fn tick_attack(
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 25.0, 1.0, 0, 0.34);
+        crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.0, 0, 0.34);
     }
     let id = state.target;
     let dir = state.direction;
@@ -2002,7 +2002,10 @@ fn tick_attack(
                     turn(mob, state.direction, Some(back));
                 }
             }
-            let endpoint = flight::add(from, state.direction.map(|v| v * RANGE));
+            // Raevyx.java:1039-1061 samples the anchor again after aim refresh.
+            // Use the same updated origin for shot grace, damage, wires and VFX.
+            let (from, endpoint) = beam_path(view, mob.view(), state.direction);
+            let visible = clear_line(world, mob, from, to);
             let aligned = visible
                 && distance(from, to) <= RANGE
                 && entities
@@ -2183,7 +2186,8 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
 fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(
+        crate::config::screen_shake(
+            effects,
             world,
             mob.id(),
             25.0,
@@ -2918,6 +2922,37 @@ fn beam_fallback(view: EntityView) -> [f64; 3] {
             r * yaw.sin() + forward * yaw.cos(),
         ],
     )
+}
+
+fn beam_path(
+    previous: EntityView,
+    aligned: Option<EntityView>,
+    direction: [f64; 3],
+) -> ([f64; 3], [f64; 3]) {
+    let from = beam_fallback(aligned.unwrap_or(previous));
+    (from, flight::add(from, direction.map(|v| v * RANGE)))
+}
+
+#[test]
+fn beam_path_resamples_mouth_after_aim_refresh() {
+    // Raevyx.java:747-764, 1044-1059 (0.9.88): the refreshed head pose
+    // moves the origin itself, not just the direction of the beam.
+    let previous = EntityView::default();
+    let aligned = EntityView {
+        head_yaw: 90.0,
+        pitch: 30.0,
+        ..previous
+    };
+    let direction = aim_angles(90.0, 30.0);
+    let (from, end) = beam_path(previous, Some(aligned), direction);
+    let expected = [-6.822148976, -0.527441356, -0.03125];
+    assert!(distance(from, expected) < 1e-6);
+    assert!(distance(end, flight::add(expected, direction.map(|v| v * RANGE))) < 1e-6);
+    assert!(distance(from, beam_fallback(previous)) > 5.0);
+    assert_eq!(
+        beam_path(previous, None, direction).0,
+        beam_fallback(previous)
+    );
 }
 
 #[test]
@@ -3801,10 +3836,10 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     state.storm_age = Some(age);
     if let Some(effects) = EFFECTS.get() {
         if !state.storm_air && age == 38 {
-            effects.screen_shake(world, mob.id(), 25.0, 1.8, 0, 0.34);
+            crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.8, 0, 0.34);
         }
         if age >= if state.storm_air { 35 } else { 49 } && age < cast {
-            effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
+            crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.5, 0, 0.34);
         }
     }
     if age == charge

@@ -1,0 +1,32 @@
+# Power alone earns Voice of an Angel for the placer, even after the server restarts.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1028.5
+wait 4
+cmd fill 1024 104 1023 1032 109 1030 minecraft:air
+cmd fill 1024 104 1023 1032 104 1030 minecraft:stone
+cmd setblock 1027 104 1026 create:fluid_tank
+cmd item replace entity tester weapon.mainhand with create:steam_whistle
+bot look 0 0
+wait 0.6
+bot place 1027 104 1026 up
+await-cmd 12 ^Test passed && execute if block 1027 105 1026 create:steam_whistle[powered=false] if data block 1027 105 1026 Owner
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_whistle=false}]
+stop
+
+start
+botstart witness
+await 12 \[bot\] joined as witness
+cmd tp witness 1029.5 105 1028.5
+wait 4
+cmd setblock 1028 105 1026 minecraft:redstone_block
+await-cmd 12 ^Test passed && execute if block 1027 105 1026 create:steam_whistle[powered=true] if data block 1027 105 1026 Owner
+await-cmd 6 ^Test passed && execute if entity @a[name=witness,advancements={create:steam_whistle=false}]
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_whistle=true}]
+await-cmd 6 Found no elements matching Owner && data get block 1027 105 1026 Owner
+stop

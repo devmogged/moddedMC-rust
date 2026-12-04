@@ -9,6 +9,7 @@ use moddedmc_api::{
     Pos,
     content::World,
     entities::{ENTITY_ALIVE, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
     mobs::{self, MobStorage},
     stacks::{self, ItemStacks},
@@ -16,7 +17,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    CONTENT, ENTITIES, MOBS, ai,
+    CONTENT, ENTITIES, MOB_AI, MOBS, ai,
     model::{Aggression, Class, Order, Recruit},
 };
 
@@ -32,7 +33,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|return|wander|protect|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive>");
             return 0;
         };
         Some(color)
@@ -40,13 +41,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         None
     };
     let order = match requested {
+        "face" => None,
         "follow" => Some(Order::Follow),
-        "hold" => Some(Order::HoldHere),
+        "hold" => Some(Order::Hold),
+        "hold-here" => Some(Order::HoldHere),
         "return" => Some(Order::Return),
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
-        "status" | "neutral" | "aggressive" | "raid" | "passive" => None,
+        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
+        | "move" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -59,13 +63,40 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "passive" => Some(Aggression::Passive),
         _ => None,
     };
+    let advance = match requested {
+        "forward" => Some(10.0),
+        "backward" => Some(-10.0),
+        _ => None,
+    };
     let result = player
         .with_entity_context(|world, owner_entity| {
             let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
                 return None;
             };
             let owner = mobs.uuid(owner_entity)?;
-            let center = owner_entity.view()?.position;
+            let owner_view = owner_entity.view()?;
+            let center = owner_view.position;
+            // CommandEvents.java:134-145 selects a block within 100 blocks of the owner.
+            let move_target = if requested == "move" {
+                owner_entity.eye_height().and_then(|height| {
+                    let eye = [center[0], center[1] + height, center[2]];
+                    let yaw = f64::from(owner_view.yaw).to_radians();
+                    let pitch = f64::from(owner_view.pitch).to_radians();
+                    let end = [
+                        eye[0] - yaw.sin() * pitch.cos() * 100.0,
+                        eye[1] - pitch.sin() * 100.0,
+                        eye[2] + yaw.cos() * pitch.cos() * 100.0,
+                    ];
+                    let (block, _) = world.raycast(eye, end, Some(owner_entity.id()))?;
+                    let fluid = FLUID_GEOMETRY.get()?;
+                    move_pick(eye, end, block, |pos| {
+                        fluid.clip(world, pos, eye, end).is_some()
+                    })
+                    .map(|pos| [pos.x, pos.y, pos.z])
+                })
+            } else {
+                None
+            };
             let min = center.map(|value| value - 96.0);
             let max = center.map(|value| value + 96.0);
             let mut owned = 0usize;
@@ -82,17 +113,68 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
-                        if let Some(order) = order {
-                            recruit.order = order;
-                            if matches!(order, Order::HoldHere | Order::Hold) {
-                                recruit.anchor = mob.view()?.position;
+                        if requested == "face" {
+                            let Some(view) = mob.view() else {
+                                return Some((class, false));
+                            };
+                            if !owner_view.yaw.is_finite() {
+                                return Some((class, false));
                             }
+                            // The no-formation face order refreshes the current post.
+                            recruit.order = Order::Hold;
+                            recruit.anchor = view.position;
+                            let changed = write_state(mob, &recruit);
+                            if changed {
+                                ai::request_face(mob.id(), owner_view.yaw);
+                            }
+                            return Some((class, changed));
+                        }
+                        if let Some(distance) = advance {
+                            let Some(anchor) = advance_post(
+                                mob.view()?.position,
+                                owner_view.yaw,
+                                owner_view.pitch,
+                                distance,
+                                |pos| {
+                                    world
+                                        .collision_shape(pos)
+                                        .is_some_and(|shape| shape.is_empty())
+                                },
+                                |x, z| {
+                                    world.surface_height(
+                                        x,
+                                        z,
+                                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
+                                    )
+                                },
+                            ) else {
+                                return Some((class, false));
+                            };
+                            recruit.order = Order::Hold;
+                            recruit.anchor = anchor;
+                        }
+                        if let Some(order) = order {
+                            apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
                         if let Some(aggression) = aggression {
                             recruit.aggression = aggression;
                         }
-                        let changed =
-                            (order.is_some() || aggression.is_some()) && write_state(mob, &recruit);
+                        if order.is_some() || advance.is_some() {
+                            recruit.move_target = None;
+                        }
+                        if let Some(target) = move_target {
+                            recruit.move_to(target);
+                        }
+                        let changed = (order.is_some()
+                            || aggression.is_some()
+                            || advance.is_some()
+                            || move_target.is_some())
+                            && write_state(mob, &recruit);
+                        if changed
+                            && (order.is_some() || advance.is_some() || move_target.is_some())
+                        {
+                            clear_movement_target(world, mob);
+                        }
                         Some((class, changed))
                     })
                     .flatten();
@@ -133,6 +215,7 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
@@ -140,7 +223,68 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     stacks.require_damage()?;
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
+    let _ = FLUID_GEOMETRY.set(fluid_world::require_geometry()?);
     Ok(())
+}
+
+// CommandEvents.java:134-145 uses player.pick(100, 1F, true).
+// Traverse the ray's cells in order, clipping actual fluid shapes until the
+// host's first solid hit. Both shapes in the same cell select that cell.
+fn move_pick(
+    from: [f64; 3],
+    to: [f64; 3],
+    solid: Option<Pos>,
+    mut fluid_hit: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    let delta: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+    let mut cell = from.map(|v| v.floor() as i32);
+    let end = to.map(|v| v.floor() as i32);
+    let step = delta.map(|d| {
+        if d > 0.0 {
+            1
+        } else if d < 0.0 {
+            -1
+        } else {
+            0
+        }
+    });
+    let stride = delta.map(|d| {
+        if d == 0.0 {
+            f64::INFINITY
+        } else {
+            1.0 / d.abs()
+        }
+    });
+    let mut next: [f64; 3] = std::array::from_fn(|i| match step[i] {
+        1 => (f64::from(cell[i]) + 1.0 - from[i]) * stride[i],
+        -1 => (from[i] - f64::from(cell[i])) * stride[i],
+        _ => f64::INFINITY,
+    });
+    loop {
+        let pos = Pos {
+            x: cell[0],
+            y: cell[1],
+            z: cell[2],
+        };
+        if solid == Some(pos) || fluid_hit(pos) {
+            return Some(pos);
+        }
+        if cell == end {
+            return solid;
+        }
+        let axis = if next[0] < next[1] && next[0] < next[2] {
+            0
+        } else if next[1] < next[2] {
+            1
+        } else {
+            2
+        };
+        if next[axis] > 1.0 {
+            return solid;
+        }
+        cell[axis] += step[axis];
+        next[axis] += stride[axis];
+    }
 }
 
 // The host applies vanilla durability and Unbreaking to the complete stack.
@@ -448,21 +592,30 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    if state.original_villager.is_none() {
+        let mut dismissed = state.clone();
+        if !dismissed.dismiss() || !write_state(mob, &dismissed) {
+            return false;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        clear_movement_target(world, mob);
+        ai::clear(mob.id());
+        return true;
+    }
     let Some(storage) = STORAGE.get() else {
         return false;
     };
     let Some(position) = mob.view().map(|view| view.position) else {
         return false;
     };
-    let restored = if let Some(original) = state.original_villager.as_deref() {
-        let Some(id) = storage.restore(world, "minecraft:villager", original, position) else {
-            return false;
-        };
-        Some(id)
-    } else {
-        None
+    let Some(original) = state.original_villager.as_deref() else {
+        return false;
     };
-    // A fresh NPC without an originating villager can be dismissed freely.
+    let Some(restored) = storage.restore(world, "minecraft:villager", original, position) else {
+        return false;
+    };
     if mob.discard() {
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
@@ -483,8 +636,8 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
         return true;
     }
     // Roll back the restoration if the source soldier couldn't be discarded.
-    if let (Some(id), Some(entities)) = (restored, ENTITIES.get()) {
-        let _ = entities.with_entity(world, id, |entity| entity.discard());
+    if let Some(entities) = ENTITIES.get() {
+        let _ = entities.with_entity(world, restored, |entity| entity.discard());
     }
     moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
     false
@@ -629,6 +782,74 @@ fn banner_color(id: &str) -> Option<u8> {
         .map(|index| index as u8)
 }
 
+// CommandEvents.java:115-127 skips an already active state 2.
+// AbstractRecruitEntity.java:1021-1028 converts state 4 to 3, so hold-here can refresh.
+fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    if order == Order::Hold && recruit.order == Order::Hold {
+        return;
+    }
+    recruit.order = order;
+    match order {
+        Order::Hold => recruit.anchor = unit,
+        Order::HoldHere => recruit.anchor = owner,
+        _ => {}
+    }
+}
+
+// CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
+// Unmounted units advance relative to their own position and the owner's look.
+fn advance_post(
+    unit: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    distance: f64,
+    mut clear: impl FnMut(Pos) -> bool,
+    surface: impl FnOnce(i32, i32) -> Option<i32>,
+) -> Option<[f64; 3]> {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    let [x, y, z] = [
+        unit[0] - yaw.sin() * pitch.cos() * distance,
+        unit[1] - pitch.sin() * distance,
+        unit[2] + yaw.cos() * pitch.cos() * distance,
+    ];
+    if ![x, y, z]
+        .iter()
+        .all(|n| n.is_finite() && n.abs() < 30_000_000.0)
+    {
+        return None;
+    }
+    let pos = Pos {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        z: z.floor() as i32,
+    };
+    let clear_column = |clear: &mut dyn FnMut(Pos) -> bool, feet: Pos| {
+        (0..3).all(|dy| {
+            clear(Pos {
+                y: feet.y + dy,
+                ..feet
+            })
+        })
+    };
+    let height = if clear_column(&mut clear, pos) {
+        pos.y
+    } else {
+        let y = surface(pos.x, pos.z)?;
+        if !clear_column(&mut clear, Pos { y, ..pos }) {
+            return None;
+        }
+        y
+    };
+    Some([x, f64::from(height), z])
+}
+
+// CommandEvents.java:183-190: army movement orders clear the current target.
+fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
+    if let Some(ai) = MOB_AI.get() {
+        let _ = ai.set_target(world, mob, None);
+    }
+}
+
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
     let (Some(owner), Some(group), Some(entities)) = (state.owner, state.group, ENTITIES.get())
     else {
@@ -649,13 +870,16 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 if other.owner != Some(owner) || other.group != Some(group) {
                     return false;
                 }
-                other.order = command;
-                if matches!(command, Order::HoldHere | Order::Hold)
-                    && let Some(location) = entity.view().map(|view| view.position)
-                {
-                    other.anchor = location;
+                let Some(location) = entity.view().map(|view| view.position) else {
+                    return false;
+                };
+                apply_movement(&mut other, command, location, position);
+                other.move_target = None;
+                if !write_state(entity, &other) {
+                    return false;
                 }
-                write_state(entity, &other)
+                clear_movement_target(world, entity);
+                true
             })
             .unwrap_or(false);
         if updated {
@@ -781,7 +1005,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         if id == "minecraft:bell" && !ctx.sneaking {
-            let changed = order_group(ctx.world, mob, &state, Order::HoldHere);
+            let changed = order_group(ctx.world, mob, &state, Order::Hold);
             notify(
                 Some(player),
                 &format!("Ordered {changed} nearby formation members to hold"),
@@ -800,8 +1024,19 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             );
             return UseResult::Success;
         }
-        if id == "minecraft:bread" || id == "minecraft:cooked_beef" {
-            if state.hunger == 100
+        // AbstractRecruitEntity.java:2296–2303 and RecruitsServerConfig.java:97–98.
+        if !matches!(
+            id,
+            "minecraft:poisonous_potato" | "minecraft:spider_eye" | "minecraft:pufferfish"
+        ) && let Some(food) = ctx
+            .stack
+            .read()
+            .and_then(|bytes| stacks::require_inspection().ok()?.food(&bytes))
+            && food.nutrition >= 0
+            && food.saturation.is_finite()
+            && food.saturation >= 0.0
+        {
+            if state.hunger >= 90
                 && mobs
                     .health(mob)
                     .is_some_and(|(health, maximum)| health >= maximum)
@@ -809,15 +1044,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 notify(Some(player), "Soldier is already fed and healthy");
                 return UseResult::Success;
             }
-            state.hunger = state
-                .hunger
-                .saturating_add(if id == "minecraft:bread" { 20 } else { 35 })
-                .min(100);
-            state.morale = state.morale.saturating_add(5).min(100);
+            state.eat(food.nutrition, food.saturation);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
-            let _ = mobs.heal(mob, 4.0);
+            crate::ai::apply_morale_effects(mob, &state);
+            let _ = mobs.heal(mob, food.saturation);
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }
@@ -826,10 +1058,11 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
-            state.morale = state.morale.saturating_add(20).min(100);
+            state.adjust_morale(80);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
+            crate::ai::apply_morale_effects(mob, &state);
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }
@@ -838,7 +1071,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:bell" && ctx.sneaking {
             if disband(ctx.world, mob, &state) {
-                notify(Some(player), "Unit dismissed; original villager restored");
+                let message = if state.original_villager.is_some() {
+                    "Unit dismissed; original villager restored"
+                } else {
+                    "Unit dismissed; available for hire"
+                };
+                notify(Some(player), message);
                 return UseResult::Success;
             }
             notify(Some(player), "Cannot dismiss safely at this location");
@@ -846,6 +1084,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:compass" {
             state.order = Order::Return;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
@@ -857,6 +1096,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         {
             state.anchor = at;
             state.order = Order::HoldHere;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
@@ -951,6 +1191,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn move_pick_selects_fluid_before_collider_but_not_behind_it() {
+        let from = [0.5, 2.5, -0.5];
+        let to = [-5.5, 2.5, -0.5];
+        let cell = |x| Pos { x, y: 2, z: -1 };
+        let solid = Some(cell(-4));
+        // A fluid shape missed by the ray is skipped; the first intersected
+        // shape wins even if no collider is present.
+        assert_eq!(
+            move_pick(from, to, solid, |p| p == cell(-2)),
+            Some(cell(-2))
+        );
+        assert_eq!(move_pick(from, to, None, |p| p == cell(-2)), Some(cell(-2)));
+        assert_eq!(move_pick(from, to, solid, |p| p == cell(-5)), solid);
+        assert_eq!(move_pick(from, to, None, |_| false), None);
+    }
+
+    #[test]
     fn wear_preserves_stack_on_failure_and_removes_only_broken_items() {
         let original = vec![1, 2, 3];
         let mut slot = Some(original.clone());
@@ -976,6 +1233,59 @@ mod tests {
             ("count".into(), Value::Int(count)),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn army_hold_orders_distinguish_unit_and_owner_posts() {
+        // CommandEvents.java:61-67, 115-127: movement states 2 and 4.
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        let unit = [10.0, 64.0, 12.0];
+        let owner = [20.0, 65.0, 22.0];
+        apply_movement(&mut recruit, Order::Hold, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, unit));
+        apply_movement(&mut recruit, Order::HoldHere, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::HoldHere, owner));
+        apply_movement(&mut recruit, Order::Follow, unit, owner);
+        apply_movement(&mut recruit, Order::Return, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Return, owner));
+    }
+
+    #[test]
+    fn repeated_army_hold_orders_preserve_the_saved_post() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        let unit = [10.0, 64.0, 12.0];
+        let owner = [20.0, 65.0, 22.0];
+        let displaced = [30.0, 64.0, 32.0];
+        let moved_owner = [40.0, 65.0, 42.0];
+        apply_movement(&mut recruit, Order::Follow, unit, owner);
+        apply_movement(&mut recruit, Order::Hold, unit, owner);
+        apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, unit));
+        apply_movement(&mut recruit, Order::HoldHere, displaced, owner);
+        apply_movement(&mut recruit, Order::HoldHere, displaced, moved_owner);
+        assert_eq!(
+            (recruit.order, recruit.anchor),
+            (Order::HoldHere, moved_owner)
+        );
+        apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, displaced));
+    }
+
+    #[test]
+    fn army_advance_uses_individual_posts_and_falls_back_to_surface() {
+        // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
+        let unit = [4.5, 64.0, 8.5];
+        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_, _| None);
+        assert_eq!(forward, Some([4.5, 64.0, 18.5]));
+        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_, _| None);
+        assert_eq!(backward, Some([4.5, 64.0, -1.5]));
+        let raised =
+            advance_post(unit, 90.0, 0.0, 10.0, |pos| pos.y >= 70, |_, _| Some(70)).unwrap();
+        assert!((raised[0] + 5.5).abs() < 1e-9);
+        assert_eq!(raised[1], 70.0);
+        assert!((raised[2] - 8.5).abs() < 1e-9);
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| None).is_none());
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| Some(70)).is_none());
     }
 
     #[test]

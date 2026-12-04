@@ -574,11 +574,12 @@ fn local_touchdown(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Optio
     None
 }
 
-fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
+fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) -> bool {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = if let Some(motion) = local_touchdown(world, mob, view) {
+    let local = local_touchdown(world, mob, view);
+    let motion = if let Some(motion) = local {
         if !view.on_ground {
             crate::landing::note_descent(mob);
         }
@@ -593,6 +594,50 @@ fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
         motion,
         ..Default::default()
     });
+    local.is_none() && crate::landing::search_exhausted(mob.id())
+}
+
+// DragonAIMovementController.java:413-427: water contact completes an aquatic landing.
+fn water_landing(species: &str, contact: Option<(bool, bool, bool)>) -> bool {
+    species == "volitans" && contact.is_some_and(|(water, _, lava)| water && !lava)
+}
+
+// AutonomousFlightBehaviour.java:192-209: only established flight can roll to land.
+fn may_roll_landing(
+    grounded: bool,
+    taking_off: bool,
+    landing: bool,
+    roll: impl FnOnce() -> bool,
+) -> bool {
+    !grounded && !taking_off && !landing && roll()
+}
+
+// DragonFlightSpace.java:171-188: prefer level flight along momentum, then turn.
+fn recovery_target(
+    origin: [f64; 3],
+    motion: [f64; 3],
+    yaw: f32,
+    mut clear: impl FnMut([f64; 3]) -> bool,
+) -> Option<[f64; 3]> {
+    let heading = if motion[0] * motion[0] + motion[2] * motion[2] > 0.01 {
+        (-motion[0]).atan2(motion[2])
+    } else {
+        f64::from(yaw).to_radians()
+    };
+    for turn in [0.0_f64, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 180.0] {
+        let angle = heading + turn.to_radians();
+        for range in [48.0, 24.0, 12.0] {
+            let target = [
+                origin[0] - angle.sin() * range,
+                origin[1],
+                origin[2] + angle.cos() * range,
+            ];
+            if clear(target) {
+                return Some(target);
+            }
+        }
+    }
+    None
 }
 pub(super) fn goal(
     phase: u32,
@@ -632,9 +677,8 @@ pub(super) fn goal(
         && crate::cindervane_wild::assigned_follower(mob))
         || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob))
         || phase_two;
-    let wet = mob
-        .water_contact()
-        .is_some_and(|(water, _, lava)| water || lava)
+    let contact = mob.water_contact();
+    let wet = contact.is_some_and(|(water, _, lava)| water || lava)
         || world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
         goal_phase::CAN_START => {
@@ -703,17 +747,20 @@ pub(super) fn goal(
             let Some(flight) = state.active.as_mut() else {
                 return false;
             };
-            if !free || storm {
+            if !free || storm || water_landing(species, contact) {
                 return false;
             }
             let landing = protecting
                 || restricted
                 || wet
                 || taming::is_tamed(mob)
-                || (!view.on_ground && random(p.keep) == 0 && !danger(world, view.position));
+                || may_roll_landing(view.on_ground, flight.takeoff, flight.landing, || {
+                    random(p.keep) == 0 && !danger(world, view.position)
+                });
             if landing && !flight.landing {
                 flight.home = view.position;
                 flight.landing = true;
+                flight.cruise = None;
                 crate::flight_route::forget(mob.id());
             }
             !flight.landing || !view.on_ground
@@ -726,7 +773,7 @@ pub(super) fn goal(
             }
             state.active = None;
             state.pending = None;
-            if view.on_ground {
+            if view.on_ground || water_landing(species, contact) {
                 state.last_landing = now;
             }
             false
@@ -736,8 +783,60 @@ pub(super) fn goal(
                 return false;
             };
             if flight.landing {
-                if !view.on_ground {
-                    land(world, mob, view, flight.home);
+                if view.on_ground || water_landing(species, contact) {
+                    return false;
+                }
+                // A failed landing search may reposition before searching again.
+                // Keep the landing request latched while the recovery flight runs.
+                if let Some(recovery) = flight.cruise {
+                    if !wet
+                        && length_squared(offset(recovery.target, view.position)) > 9.0
+                        && now.saturating_sub(recovery.since) <= p.target_age
+                        && !crate::flight_route::exhausted(mob.id(), recovery.target)
+                    {
+                        crate::combat::air::steer_flight(
+                            world,
+                            mob,
+                            view,
+                            recovery.target,
+                            None,
+                            0.7,
+                            12.0,
+                            true,
+                            false,
+                            3.0,
+                            crate::combat::air::AirPurpose::Cruise,
+                        );
+                        return false;
+                    }
+                    flight.cruise = None;
+                    flight.home = view.position;
+                    crate::flight_route::forget(mob.id());
+                    crate::landing::reanchor_recovery(mob.id(), flight.home, now);
+                }
+                if land(world, mob, view, flight.home) && !wet {
+                    flight.cruise = mob
+                        .body()
+                        .and_then(|body| {
+                            recovery_target(view.position, view.motion, view.yaw, |target| {
+                                corridor(world, body, view.position, target)
+                                    && crate::flight_route::box_clear(
+                                        world,
+                                        mob,
+                                        body,
+                                        view.position,
+                                        offset(target, view.position),
+                                    )
+                            })
+                        })
+                        .map(|target| Cruise {
+                            target,
+                            since: now,
+                            dive: false,
+                        });
+                    if flight.cruise.is_some() {
+                        crate::flight_route::forget(mob.id());
+                    }
                 }
                 return false;
             }
@@ -753,6 +852,7 @@ pub(super) fn goal(
                             .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 1.5, 0.0]))
                     {
                         flight.landing = true;
+                        flight.cruise = None;
                         return false;
                     }
                     mob.change(&EntityChange {
@@ -770,6 +870,7 @@ pub(super) fn goal(
                     flight.takeoff = false;
                     if view.on_ground {
                         flight.landing = true;
+                        flight.cruise = None;
                         return false;
                     }
                 }
@@ -812,6 +913,12 @@ pub(super) fn goal(
                     12.0,
                     !cruise.dive,
                     cruise.dive,
+                    0.0,
+                    if cruise.dive {
+                        crate::combat::air::AirPurpose::Dive
+                    } else {
+                        crate::combat::air::AirPurpose::Cruise
+                    },
                 );
             } else {
                 flight.home = view.position;
@@ -838,6 +945,48 @@ fn volitans_takeoff_motion(age: u64, grounded: bool) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_landing_roll_requires_safe_established_flight() {
+        assert!(may_roll_landing(false, false, false, || true));
+        assert!(!may_roll_landing(true, false, false, || panic!(
+            "grounded roll"
+        )));
+        assert!(!may_roll_landing(false, true, false, || panic!(
+            "takeoff roll"
+        )));
+        assert!(!may_roll_landing(false, false, true, || panic!(
+            "landing roll"
+        )));
+        assert!(!may_roll_landing(false, false, false, || false));
+    }
+
+    #[test]
+    fn landing_recovery_checks_level_forward_ranges_before_turning() {
+        // DragonFlightSpace.java:171-188.
+        let origin = [0.0, 70.0, 0.0];
+        let mut attempts = Vec::new();
+        let target = recovery_target(origin, [0.0, 0.0, 1.0], 90.0, |point| {
+            attempts.push(point);
+            attempts.len() == 4
+        })
+        .unwrap();
+        assert_eq!(
+            &attempts[..3],
+            &[[0.0, 70.0, 48.0], [0.0, 70.0, 24.0], [0.0, 70.0, 12.0]]
+        );
+        assert!((target[0] + 24.0).abs() < 1e-8);
+        assert_eq!(target[1], 70.0);
+        assert_eq!(recovery_target(origin, [0.0; 3], 0.0, |_| false), None);
+    }
+
+    #[test]
+    fn only_volitans_water_contact_completes_aquatic_landing() {
+        assert!(water_landing("volitans", Some((true, false, false))));
+        assert!(!water_landing("volitans", Some((true, false, true))));
+        assert!(!water_landing("volitans", None));
+        assert!(!water_landing("raevyx", Some((true, false, false))));
+    }
 
     #[test]
     fn volitans_autonomous_takeoff_delay_and_handoff() {

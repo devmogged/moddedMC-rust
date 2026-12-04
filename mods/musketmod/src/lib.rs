@@ -76,6 +76,35 @@ fn reload_state(bytes: Option<&[u8]>) -> ReloadState {
     }
 }
 
+/// Reload sound cues from upstream GunItem.java:340-358 (1.5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReloadCue {
+    Insert,
+    Ram,
+    Cock,
+    Ready,
+}
+
+fn reload_cue(stage: u16, stages: u16, ticks_per_stage: u16, elapsed: u16) -> Option<ReloadCue> {
+    if ticks_per_stage == 0 || elapsed == 0 {
+        return None;
+    }
+    let current = stage.saturating_add(elapsed / ticks_per_stage);
+    if current < stages && elapsed == ticks_per_stage / 2 {
+        Some(ReloadCue::Insert)
+    } else if elapsed.is_multiple_of(ticks_per_stage) {
+        if current < stages {
+            Some(ReloadCue::Ram)
+        } else if current == stages {
+            Some(ReloadCue::Cock)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 struct MusketMod;
 
 impl Mod for MusketMod {
@@ -166,12 +195,30 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     let Some((_, _, _, _, two_handed)) = gun(ctx.item) else {
         return ItemUseResult::Pass;
     };
-    if ctx.phase == ItemUseStagePhase::Tick {
-        return ItemUseResult::Handled;
-    }
     let Some(player) = ctx.player else {
         return ItemUseResult::Handled;
     };
+    if ctx.phase == ItemUseStagePhase::Tick {
+        if let ReloadState::Loading(progress) = reload_state(ctx.stack.data().as_deref()) {
+            let quick_charge = ctx
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+                .map_or(0, |nbt| {
+                    reload::enchantment_level(&nbt, "minecraft:quick_charge")
+                });
+            let timing = reload::Timing::for_quick_charge(quick_charge);
+            if let Some(cue) = reload_cue(
+                u16::from(progress.stage.max(1)),
+                u16::from(timing.stages),
+                timing.stage_ticks,
+                elapsed,
+            ) {
+                projectiles::reload_sound(ctx.world, player, cue);
+            }
+        }
+        return ItemUseResult::Handled;
+    }
     if ctx.phase == ItemUseStagePhase::Start && !projectiles::can_use(player, ctx.creative) {
         return ItemUseResult::Handled;
     }
@@ -275,15 +322,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 ctx.action_bar("Place a paper cartridge in your offhand to reload.");
                 return ItemUseResult::Handled;
             };
-            // The source skips the final cocking stage when a reload resumes there.
-            if progress.ammo_committed && progress.stage >= timing.stages {
-                if ctx.stack.set_data(&[LOADED]) {
-                    projectiles::reload_sound(ctx.world, player, true);
-                    ctx.action_bar("Loaded");
-                }
-                return ItemUseResult::Handled;
-            }
-            projectiles::reload_sound(ctx.world, player, false);
             ItemUseResult::Start(progress.remaining_ticks(timing))
         }
         ItemUseStagePhase::Tick => ItemUseResult::Handled,
@@ -313,7 +351,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                     ctx.other_hand.shrink(1);
                 }
                 if next.ready {
-                    projectiles::reload_sound(ctx.world, player, true);
+                    projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
                     ctx.action_bar("Loaded");
                 }
             }
@@ -343,6 +381,37 @@ moddedmc_api::export_mod!(MusketMod);
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn reload_cues_follow_source_stage_boundaries() {
+        // GunItem.java:340-358: half of the first active stage, then completed
+        // stages before the final ready sound (which is emitted on commit).
+        let cues = |stage, stages, ticks, duration| {
+            (0..=duration)
+                .filter_map(|elapsed| {
+                    reload_cue(stage, stages, ticks, elapsed).map(|cue| (elapsed, cue))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            cues(1, 3, 10, 30),
+            [
+                (5, ReloadCue::Insert),
+                (10, ReloadCue::Ram),
+                (20, ReloadCue::Cock)
+            ]
+        );
+        assert_eq!(
+            cues(2, 3, 10, 20),
+            [(5, ReloadCue::Insert), (10, ReloadCue::Cock)]
+        );
+        assert!(cues(3, 3, 10, 10).is_empty());
+        assert_eq!(
+            cues(1, 2, 7, 14),
+            [(3, ReloadCue::Insert), (7, ReloadCue::Cock)]
+        );
+        assert!(cues(1, 3, 10, 4).is_empty());
+    }
 
     #[test]
     fn registered_enchantment_support_matches_source_tags() {

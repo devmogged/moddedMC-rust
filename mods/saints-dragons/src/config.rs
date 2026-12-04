@@ -77,13 +77,34 @@ pub fn spawning_enabled(kind: &str) -> bool {
 }
 
 pub fn gameplay(key: &str) -> bool {
-    boolean(
-        SETTINGS
-            .get()
-            .and_then(|s| s.server.as_ref()?.get("gameplay")),
-        key,
-        true,
-    )
+    boolean(gameplay_settings(), key, true)
+}
+
+fn gameplay_settings() -> Option<&'static Value> {
+    SETTINGS.get()?.server.as_ref()?.get("gameplay")
+}
+
+// DragonEntity.java:1242-1260 clears both instantaneous and held shakes
+// when the server switch is disabled.
+pub(crate) fn screen_shake(
+    effects: &moddedmc_api::effects::Effects,
+    world: moddedmc_api::content::World<'_>,
+    entity: i32,
+    radius: f32,
+    intensity: f32,
+    hold: u32,
+    decay: f32,
+) {
+    let (intensity, hold) = screen_shake_from(gameplay_settings(), intensity, hold);
+    effects.screen_shake(world, entity, radius, intensity, hold, decay);
+}
+
+fn screen_shake_from(root: Option<&Value>, intensity: f32, hold: u32) -> (f32, u32) {
+    if boolean(root, "screenShakeEnabled", true) {
+        (intensity, hold)
+    } else {
+        (0.0, 0)
+    }
 }
 
 /// Released Dragonlord ground fissure settings, sampled when the actor is created.
@@ -241,15 +262,36 @@ fn spawn_settings_from(
     if !boolean(root, &format!("{name}SpawningEnabled"), true) {
         return None;
     }
-    let weight = number(root, &format!("{name}SpawnWeight"), weight, 0, 5000);
-    let max = number(root, &format!("{name}MaxGroupSize"), max, 1, 10);
-    let min = number(root, &format!("{name}MinGroupSize"), min, 1, 10).min(max);
+    // FabricClothConfigHelper.java:392-400 clamps the configured integer to
+    // its declared bounds before the spawn registry or custom spawner uses it.
+    let bounded = |key: &str, default: i32, min: i32, max: i32| {
+        root.and_then(|root| root.get(key))
+            .and_then(Value::as_integer)
+            .map(|v| v.clamp(i64::from(min), i64::from(max)) as i32)
+            .unwrap_or(default)
+    };
+    let weight = bounded(&format!("{name}SpawnWeight"), weight, 0, 5000);
+    let max = bounded(&format!("{name}MaxGroupSize"), max, 1, 10);
+    let min = bounded(&format!("{name}MinGroupSize"), min, 1, 10).min(max);
     (weight > 0).then_some((weight, min, max))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_screen_shake_switch_clears_instant_and_held_shakes() {
+        // SaintsDragonsConfig.java:65,231; DragonEntity.java:1242-1260.
+        let disabled: Value = toml::from_str("screenShakeEnabled = false").unwrap();
+        let enabled: Value = toml::from_str("screenShakeEnabled = true").unwrap();
+        for hold in [0, 40] {
+            assert_eq!(screen_shake_from(None, 1.5, hold), (1.5, hold));
+            assert_eq!(screen_shake_from(Some(&enabled), 1.5, hold), (1.5, hold));
+            assert_eq!(screen_shake_from(Some(&disabled), 1.5, hold), (0.0, 0));
+        }
+        assert_eq!(screen_shake_from(Some(&enabled), 0.0, 0), (0.0, 0));
+    }
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
@@ -355,7 +397,31 @@ mod tests {
         );
         assert_eq!(
             spawn_settings_from(Some(root), "saintsdragons:atroxiia", 6, 1, 1),
+            Some((5000, 1, 1))
+        );
+    }
+
+    #[test]
+    fn spawn_config_clamps_bounds_before_normalizing_groups() {
+        // SaintsDragonsConfig.java:159-213; FabricClothConfigHelper.java:392-400;
+        // RaevyxStormSpawner.java:133-142.
+        let root: Value = toml::from_str(
+            "raevyxSpawnWeight = -1\nstegonautMinGroupSize = 0\nstegonautMaxGroupSize = 11\nvolitansMinGroupSize = 20\nvolitansMaxGroupSize = 0\nmoopSpawnWeight = 0",
+        )
+        .unwrap();
+        assert_eq!(spawn_settings_from(Some(&root), "raevyx", 6, 1, 2), None);
+        assert_eq!(
+            spawn_settings_from(Some(&root), "stegonaut", 7, 1, 4),
+            Some((7, 1, 10))
+        );
+        assert_eq!(
+            spawn_settings_from(Some(&root), "volitans", 6, 1, 1),
             Some((6, 1, 1))
+        );
+        assert_eq!(spawn_settings_from(Some(&root), "moop", 4, 1, 1), None);
+        assert_eq!(
+            spawn_settings_from(None, "raevyx", 6, 1, 2),
+            Some((6, 1, 2))
         );
     }
 }

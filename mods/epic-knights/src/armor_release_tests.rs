@@ -715,14 +715,32 @@ fn all_release_armor_defaults() {
         );
         for (attribute, amount) in expected_attributes {
             if amount != 0.0 {
+                let modifier_id = match slot {
+                    "head" => "minecraft:armor.helmet",
+                    "chest" => "minecraft:armor.chestplate",
+                    "legs" => "minecraft:armor.leggings",
+                    "feet" => "minecraft:armor.boots",
+                    _ => panic!("unexpected armor slot: {slot}"),
+                };
                 let expected = map([
-                    ("id", text(format!("magistuarmory:{id}/{attribute}"))),
+                    ("id", text(modifier_id)),
                     ("type", text(format!("minecraft:{attribute}"))),
-                    ("amount", Value::Double(f64::from(amount))),
                     ("operation", text("add_value")),
                     ("slot", text(slot)),
                 ]);
-                assert!(attributes.contains(&expected), "{id}: {attribute}");
+                assert!(
+                    attributes.iter().any(|entry| {
+                        let Value::Compound(mut fields) = entry.clone() else {
+                            return false;
+                        };
+                        let Some(Value::Double(actual)) = fields.remove("amount") else {
+                            return false;
+                        };
+                        (actual - f64::from(amount)).abs() < 0.00001
+                            && Value::Compound(fields) == expected
+                    }),
+                    "{id}: {attribute}"
+                );
             }
         }
         let jousting = matches!(

@@ -1,0 +1,47 @@
+seed 12345
+area -3 145 -5 3 155 5
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -3 148 -5 3 148 5 minecraft:smooth_stone
+cmd fill -3 149 -5 3 155 5 minecraft:air
+client join
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client screenshot {"name":"private-mesh-before","hide_hud":true}
+# Leases are refreshed by server ticks while client-side time continues independently.
+live 60000
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_show"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":5}
+expect private mesh command 1 passed=true
+client screenshot {"name":"private-mesh-visible","hide_hud":true,"wait_chunks":false}
+client key_press {"mapping":"key.togglePerspective"}
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-third-person","hide_hud":true,"wait_chunks":false}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-first-person-restored","hide_hud":true,"wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_expire"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":30}
+expect private mesh command 3 passed=true
+client screenshot {"name":"private-mesh-expired","hide_hud":true,"wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_show"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":5}
+expect private mesh command 1 passed=true
+client screenshot {"name":"private-mesh-reshown","hide_hud":true,"wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_clear"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":5}
+expect private mesh command 2 passed=true
+client screenshot {"name":"private-mesh-cleared","hide_hud":true,"wait_chunks":false}
+freeze
+client assert_no_render_errors
+stop
