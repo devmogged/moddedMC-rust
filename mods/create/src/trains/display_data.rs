@@ -90,7 +90,10 @@ mod tests {
         ];
         let chosen = select(rows.iter(), "Depot *", 3);
         assert_eq!(
-            chosen.iter().map(|row| row.train_name.as_str()).collect::<Vec<_>>(),
+            chosen
+                .iter()
+                .map(|row| row.train_name.as_str())
+                .collect::<Vec<_>>(),
             ["Alpha", "Zulu", "Later"]
         );
         assert_eq!(select(rows.iter(), "Depot *", 4)[3].ticks, -1);

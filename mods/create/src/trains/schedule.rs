@@ -163,7 +163,8 @@ impl Schedule {
         add(
             destination,
             ticks,
-            next.and_then(|stop| names.get(stop)).map_or("", String::as_str),
+            next.and_then(|stop| names.get(stop))
+                .map_or("", String::as_str),
         );
         // At most one cycle of arrivals; when already docked, the current row
         // accounts for the other stop. Future add-on wait durations are unknown.
@@ -541,16 +542,11 @@ pub(super) struct ScheduleRunner {
 }
 
 impl ScheduleRunner {
-    fn estimated_ticks(
-        &self,
-        train: &Train,
-        network: &RailwayData,
-        learned: i32,
-    ) -> Option<i32> {
-        let distance = self.route.as_ref()?.remaining(
-            train.graph(network)?,
-            train.end_wheel(true)?,
-        )?;
+    fn estimated_ticks(&self, train: &Train, network: &RailwayData, learned: i32) -> Option<i32> {
+        let distance = self
+            .route
+            .as_ref()?
+            .remaining(train.graph(network)?, train.end_wheel(true)?)?;
         let speed = (TOP_SPEED + TURN_SPEED) / 2.0;
         let geometric = (distance / speed) as i32;
         let geometric = geometric.saturating_mul(2);

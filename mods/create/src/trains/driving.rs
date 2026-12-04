@@ -132,10 +132,7 @@ impl TrainRuntime {
         self.station_names.get(selection).map(String::as_str)
     }
 
-    pub(crate) fn present_train(
-        &self,
-        position: Pos,
-    ) -> Option<super::display_data::PresentTrain> {
+    pub(crate) fn present_train(&self, position: Pos) -> Option<super::display_data::PresentTrain> {
         let selection = self
             .stations
             .iter()
@@ -148,10 +145,14 @@ impl TrainRuntime {
         Some(super::display_data::PresentTrain {
             id: train.id,
             name: super::train_names::display_name(&train.name),
-            waiting_status: train
-                .schedule
-                .as_ref()
-                .and_then(|schedule| schedule.waiting_status()),
+            waiting_status: if self.drivers.contains_key(&train.id) {
+                None
+            } else {
+                train
+                    .schedule
+                    .as_ref()
+                    .and_then(|schedule| schedule.waiting_status())
+            },
         })
     }
 
