@@ -1,4 +1,4 @@
-//! Default release dockyard recipe quotes. No inventory or world writes.
+//! Released dockyard recipe costs and inventory quotes.
 use crate::ship::{TYPES, WOODS};
 use moddedmc_api::entities::Entity;
 use std::collections::HashMap;
@@ -21,6 +21,21 @@ type Stock = HashMap<String, u32>;
 // player carries other plank types. The source uses main inventory only.
 fn plank(wood: usize) -> Option<String> {
     Some(format!("minecraft:{}_planks", WOODS.get(wood)?))
+}
+
+pub(crate) fn recipe(wood: usize, kind: usize) -> Option<(Vec<(String, u32)>, u32)> {
+    let [planks, wool, string, nuggets, ingots, ticks] = *RECIPES.get(kind)?;
+    let costs = [
+        (plank(wood)?, planks),
+        ("minecraft:white_wool".into(), wool),
+        ("minecraft:string".into(), string),
+        ("minecraft:iron_nugget".into(), nuggets),
+        ("minecraft:iron_ingot".into(), ingots),
+    ]
+    .into_iter()
+    .filter(|(_, n)| *n > 0)
+    .collect();
+    Some((costs, ticks))
 }
 
 fn count(stock: &Stock, item: &str) -> u32 {
@@ -112,7 +127,7 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<String> {
         ));
     }
     body.push_str(
-        "\nAdvisory only. Choose a hull water site to inspect terrain; construction unavailable.",
+        "\nChoose a hull to start construction; the yard checks the water site and inventory again.",
     );
     Some(body)
 }

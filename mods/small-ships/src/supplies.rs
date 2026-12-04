@@ -79,3 +79,43 @@ impl Debit {
         }
     }
 }
+
+/// Plan a complete debit across physical main-inventory slots, including
+/// split stacks, without mutating any of them. Requirements are disjoint.
+pub(crate) fn plan(player: Entity<'_>, costs: &[(String, u32)]) -> Option<Vec<Debit>> {
+    let mut remaining = costs.to_vec();
+    let mut edits = Vec::new();
+    for index in 0..36 {
+        if remaining.iter().all(|(_, count)| *count == 0) {
+            return Some(edits);
+        }
+        let Some(slot) = Slot::read(player, index) else {
+            if player.player_inventory_item(index).is_some() {
+                return None;
+            }
+            continue;
+        };
+        let Some(item) = id(&slot.stack) else {
+            return None;
+        };
+        let Some((_, needed)) = remaining
+            .iter_mut()
+            .find(|(name, n)| name == item && *n > 0)
+        else {
+            continue;
+        };
+        let Value::Int(count) = slot.stack.get("count")? else {
+            return None;
+        };
+        let available = u32::try_from(*count)
+            .ok()
+            .filter(|n| (1..=99).contains(n))?;
+        let take = available.min(*needed);
+        *needed -= take;
+        edits.push(slot.debit(take as i32)?);
+    }
+    remaining
+        .iter()
+        .all(|(_, count)| *count == 0)
+        .then_some(edits)
+}

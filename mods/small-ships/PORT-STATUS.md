@@ -32,6 +32,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [ ] Finish paid dockyard construction, mounting/removal, upgrades, rename,
   sail banners and full repair, including time, reload, refunds and ownership
   of debited materials. Add crash-durable hold/player transfers.
+  Construction now debits all required physical player slots together with
+  a saved block job, runs a loaded-tick timer, revalidates the water site, and
+  publishes the finished actor through the host's journaled block-to-actor
+  spawn. The host's bounded vessel query still cannot certify all occupancy.
+  Runtime and forced-crash scenarios for this path remain unverified.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.

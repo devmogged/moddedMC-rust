@@ -185,6 +185,7 @@ impl Mod for SmallShips {
         effects.require_pvp()?;
         let actors = native_entity::require()?;
         actors.require_seats()?;
+        actors.require_journaled_spawn()?;
         let _ = API.set(Interfaces {
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
@@ -1562,7 +1563,8 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
     }
 }
 
-fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
+fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    dockyard::tick(world, time, events);
     wind::tick(world);
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;

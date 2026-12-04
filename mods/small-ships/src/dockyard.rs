@@ -1,5 +1,4 @@
-//! Dockyard discovery and ship-side service reservation state. Job mutations
-//! stay disabled until a durable coordinator transaction can own the debits.
+//! Dockyard discovery, journaled construction, and service reservations.
 use crate::{
     API, LIVE,
     ammo::AmmoStock,
@@ -12,13 +11,243 @@ use moddedmc_api::{
     entities::Entity,
     interaction::{BlockUseResult, UseBlock},
 };
+use moddedmc_api::{
+    content::{ContentEvent, EntitySnapshot},
+    native_entity::{Spawn, SpawnSource},
+    player_transactions::{self, BlockEntityEdit},
+};
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex},
+};
 
 const ID: &str = "smallships:dockyard";
 const FACING: [&str; 4] = ["north", "east", "south", "west"];
 const CLAIM_KEY: &str = "smallships:service";
 const RANGE: f64 = 16.;
 const LEASE_TICKS: i64 = 40;
+const BUILD_ACTION: i32 = 100;
+const JOB_KEY: &str = "smallships:yard_job";
+static YARDS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Debug, Serialize, Deserialize)]
+struct BuildJob {
+    kind: usize,
+    wood: usize,
+    site: [i32; 3],
+    remaining: u32,
+    uuid: [u8; 16],
+}
+
+type Compound = HashMap<String, fastnbt::Value>;
+
+fn job(snapshot: &EntitySnapshot) -> Option<(Compound, Option<BuildJob>)> {
+    let fields: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let pending = match fields.get(JOB_KEY) {
+        None => None,
+        Some(fastnbt::Value::String(value)) => {
+            let build: BuildJob = serde_json::from_str(value).ok()?;
+            profile(build.kind)?;
+            WOODS.get(build.wood)?;
+            Some(build)
+        }
+        _ => return None,
+    };
+    Some((fields, pending))
+}
+
+fn job_image(mut fields: Compound, pending: Option<&BuildJob>) -> Option<Vec<u8>> {
+    if let Some(build) = pending {
+        fields.insert(
+            JOB_KEY.into(),
+            fastnbt::Value::String(serde_json::to_string(build).ok()?),
+        );
+    } else {
+        fields.remove(JOB_KEY);
+    }
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn yard_busy(world: World<'_>, yard: Pos) -> bool {
+    !matches!(
+        world
+            .entity_snapshot(yard)
+            .and_then(|snapshot| job(&snapshot)),
+        Some((_, None))
+    )
+}
+
+fn start_build(
+    world: World<'_>,
+    rider: Entity<'_>,
+    yard: Pos,
+    incarnation: u64,
+    wood: usize,
+    kind: usize,
+) -> Option<()> {
+    let api = API.get()?;
+    let snapshot = world.entity_snapshot(yard)?;
+    if snapshot.incarnation != incarnation || !is_yard(snapshot.state) || !rider.may_build() {
+        return None;
+    }
+    let (fields, pending) = job(&snapshot)?;
+    if pending.is_some() {
+        return None;
+    }
+    let mode = api.mobs.game_mode(rider)?;
+    if !matches!(mode, 0 | 1 | 2) {
+        return None;
+    }
+    let creative = mode == 1;
+    let (costs, ticks) = construction::recipe(wood, kind)?;
+    let stock = construction::snapshot(rider)?;
+    if !construction::selectable(wood, creative, &stock) {
+        return None;
+    }
+    let debits = if creative {
+        Vec::new()
+    } else {
+        crate::supplies::plan(rider, &costs)?
+    };
+    let site = crate::water_site::find(world, yard, kind, None)?;
+    let pending = BuildJob {
+        wood,
+        kind,
+        site: [site.x, site.y, site.z],
+        remaining: if creative { 0 } else { ticks },
+        uuid: rand::random::<u128>().to_be_bytes(),
+    };
+    let replacement = job_image(fields, Some(&pending))?;
+    let committed = if creative {
+        world.compare_entity(yard, &snapshot, &replacement)
+    } else {
+        let slots: Vec<_> = debits.iter().map(crate::supplies::Debit::edit).collect();
+        player_transactions::require().ok()?.compare(
+            world,
+            rider,
+            &slots,
+            Some(BlockEntityEdit {
+                position: yard,
+                expected: &snapshot,
+                replacement: &replacement,
+            }),
+        )
+    };
+    if committed {
+        if let Some(dimension) = world.dimension_id() {
+            YARDS
+                .lock()
+                .unwrap()
+                .entry(dimension.into())
+                .or_default()
+                .insert(yard);
+        }
+        Some(())
+    } else {
+        None
+    }
+}
+
+fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
+    let api = API.get()?;
+    let snapshot = world.entity_snapshot(yard)?;
+    if !is_yard(snapshot.state) {
+        return None;
+    }
+    let (fields, pending) = job(&snapshot)?;
+    let mut build = pending?;
+    if build.remaining > 1 {
+        build.remaining -= 1;
+        let replacement = job_image(fields, Some(&build))?;
+        if world.compare_entity(yard, &snapshot, &replacement) && time.is_multiple_of(30) {
+            api.effects.play_sound(
+                world,
+                center(yard),
+                "minecraft:block.wood.place",
+                crate::SOUND_BLOCKS,
+                1.,
+                1.,
+            );
+        }
+        return Some(());
+    }
+    let [x, y, z] = build.site;
+    let previous =
+        (x.abs_diff(yard.x) <= 24 && z.abs_diff(yard.z) <= 24 && y.abs_diff(yard.y) <= 4)
+            .then_some(Pos { x, y, z });
+    let site = crate::water_site::find(world, yard, build.kind, previous);
+    let Some(site) = site else {
+        // Keep the paid job; retry when the harbour is clear again.
+        build.remaining = 100;
+        let replacement = job_image(fields, Some(&build))?;
+        world.compare_entity(yard, &snapshot, &replacement);
+        return Some(());
+    };
+    let yaw = (-f64::from(site.x - yard.x))
+        .atan2(f64::from(site.z - yard.z))
+        .to_degrees() as f32;
+    let ship = crate::Ship::new(build.wood, build.kind, yaw)?;
+    let pr = profile(build.kind)?;
+    let data = serde_json::to_vec(&ship).ok()?;
+    let replacement = job_image(fields, None)?;
+    let position = [
+        f64::from(site.x) + 0.5,
+        f64::from(site.y) + 1.,
+        f64::from(site.z) + 0.5,
+    ];
+    // Journal the consumption of the paid block job with the actor publication.
+    // A successful journal may publish asynchronously; never spawn separately.
+    if api.actors.spawn_journaled(
+        &world,
+        *crate::KIND.get()?,
+        &Spawn {
+            uuid: build.uuid,
+            position,
+            width: pr.width,
+            height: 1.5,
+            physics: false,
+            data: &data,
+        },
+        SpawnSource::Block(BlockEntityEdit {
+            position: yard,
+            expected: &snapshot,
+            replacement: &replacement,
+        }),
+    ) {
+        api.effects.play_sound(
+            world,
+            position,
+            "minecraft:entity.player.splash.high_speed",
+            crate::SOUND_BLOCKS,
+            3.,
+            1.,
+        );
+    }
+    Some(())
+}
+
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let yards = {
+        let mut all = YARDS.lock().unwrap();
+        let sites = all.entry(dimension.into()).or_default();
+        for event in events {
+            if event.reason == moddedmc_api::content::UNLOADED || !is_yard(event.state) {
+                sites.remove(&event.position);
+            } else {
+                sites.insert(event.position);
+            }
+        }
+        sites.iter().copied().collect::<Vec<_>>()
+    };
+    for yard in yards {
+        tick_build(world, yard, time);
+    }
+}
 
 /// A single actor-side record, scoped to a dockyard and a job, never a player.
 /// Expiration permits another reservation; it does not authorize a refund or
@@ -374,7 +603,7 @@ fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
 
 fn summary(ship: &Candidate) -> String {
     format!(
-        "Dockyard: {} ({}/{} cannons). Work unavailable.",
+        "Dockyard: {} ({}/{} cannons).",
         TYPES[ship.kind],
         ship.mounts.count_ones(),
         ship.capacity
@@ -430,7 +659,7 @@ fn preview(ship: &Candidate) -> String {
             body.push_str(" No hull repair needed.");
         }
     }
-    body.push_str("\nSail damage, installed upgrades and paid jobs are not implemented.");
+    body.push_str("\nShip service jobs are currently advisory.");
     body
 }
 
@@ -504,6 +733,16 @@ fn construction_preview(
     }
     for (kind, name) in TYPES.iter().enumerate() {
         buttons.push(MenuButton {
+            label: format!("Build {name}"),
+            tooltip: "Pay the quoted materials and start a timed construction job.".into(),
+            action: quote_action(
+                yard,
+                incarnation,
+                dimension,
+                (BUILD_ACTION - 2) as usize + wood * TYPES.len() + kind,
+            ),
+        });
+        buttons.push(MenuButton {
             label: format!("{name} water site"),
             tooltip: "Inspect loaded water, overhead air and observed vessels.".into(),
             action: quote_action(yard, incarnation, dimension, WOODS.len() + kind),
@@ -558,9 +797,10 @@ fn show(
     } else if discovery.working {
         "Dockyard: service reservation active; ship preview unavailable.".into()
     } else {
-        "Dockyard: no serviceable ship in range. Work unavailable.".into()
+        "Dockyard: no serviceable ship in range.".into()
     };
     if !discovery.working
+        && !yard_busy(world, yard)
         && let Some(dimension) = world.dimension_id()
     {
         buttons.push(MenuButton {
@@ -591,6 +831,19 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if snapshot.state != ctx.state {
         return BlockUseResult::Fail;
+    }
+    if yard_busy(ctx.world, ctx.position) {
+        let progress = job(&snapshot).and_then(|(_, pending)| pending).map_or_else(
+            || "Dockyard job data unavailable.".into(),
+            |build| {
+                format!(
+                    "Building {} {}: {} ticks remaining.",
+                    WOODS[build.wood], TYPES[build.kind], build.remaining
+                )
+            },
+        );
+        ctx.action_bar(&progress);
+        return BlockUseResult::Consume;
     }
     let discovery = candidates(ctx.world, ctx.position, rider.id());
     let index = discovery.selection(None, 0);
@@ -652,7 +905,9 @@ pub fn click(player: Player<'_>, action: &str) {
     ) else {
         return;
     };
-    if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction) {
+    if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
+        && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
+    {
         return;
     }
     if direction >= 2 && uuid != 0 {
@@ -681,6 +936,27 @@ pub fn click(player: Player<'_>, action: &str) {
         let discovery = candidates(world, yard, rider.id());
         if discovery.working {
             player.action_bar("Dockyard service reservation active.");
+            return;
+        }
+        if yard_busy(world, yard) {
+            player.action_bar("Dockyard already has work in progress.");
+            return;
+        }
+        if direction >= BUILD_ACTION {
+            let index = (direction - BUILD_ACTION) as usize;
+            let result = start_build(
+                world,
+                rider,
+                yard,
+                incarnation,
+                index / TYPES.len(),
+                index % TYPES.len(),
+            );
+            player.action_bar(if result.is_some() {
+                "Construction started."
+            } else {
+                "Cannot start construction: check materials and water site."
+            });
             return;
         }
         if direction >= 2 {
@@ -756,6 +1032,33 @@ fn ammo_preview(world: World<'_>, rider: Entity<'_>, candidate: &Candidate) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn construction_job_persists_and_preserves_other_block_fields() {
+        let fields = Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]);
+        let build = BuildJob {
+            kind: 1,
+            wood: 4,
+            site: [2, 64, -3],
+            remaining: 123,
+            uuid: [7; 16],
+        };
+        let mut snapshot = EntitySnapshot {
+            state: 1,
+            incarnation: 2,
+            nbt: job_image(fields, Some(&build)).unwrap(),
+        };
+        let (fields, restored) = job(&snapshot).unwrap();
+        let restored = restored.unwrap();
+        assert_eq!(restored.site, build.site);
+        assert_eq!(restored.remaining, build.remaining);
+        assert_eq!(restored.uuid, build.uuid);
+        assert_eq!(restored.kind, build.kind);
+        snapshot.nbt = job_image(fields, None).unwrap();
+        let (fields, pending) = job(&snapshot).unwrap();
+        assert!(pending.is_none());
+        assert_eq!(fields.get("unrelated"), Some(&fastnbt::Value::Int(42)));
+    }
 
     #[test]
     fn reservation_expires_and_is_scoped_to_the_yard_and_job() {
