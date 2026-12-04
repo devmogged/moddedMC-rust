@@ -668,6 +668,7 @@ pub const CORRUPTED: Shield = Shield {
     base_weight: 2.0,
     base_block_damage: 4.0,
 };
+#[derive(Clone, Copy)]
 pub struct Armor {
     pub id: &'static str,
     pub slot: &'static str,

@@ -36,6 +36,53 @@ impl Chunks {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ChunkTickets {
+    table: &'static abi::ChunkTicketsV1,
+    owner: &'static str,
+}
+
+pub fn require_tickets(owner: &'static str) -> Result<ChunkTickets, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:chunk_tickets v1.
+    let table = unsafe { require_interface(abi::CHUNK_TICKETS, 1)? };
+    Ok(ChunkTickets { table, owner })
+}
+
+impl ChunkTickets {
+    /// Retain a square of chunks (radius 0 through 8). Loading is asynchronous.
+    pub fn acquire(
+        self,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        radius: u8,
+        ticking: bool,
+    ) -> Option<ChunkTicket> {
+        // SAFETY: both strings are borrowed for this call.
+        let id =
+            unsafe { (self.table.acquire)(s(self.owner), s(dimension), x, z, radius, ticking) };
+        (id != 0).then(|| ChunkTicket { tickets: self, id })
+    }
+
+    pub fn count(self) -> usize {
+        // SAFETY: the owner string is borrowed for this call.
+        unsafe { (self.table.count)(s(self.owner)) }
+    }
+}
+
+/// An owned lease, released automatically when dropped.
+pub struct ChunkTicket {
+    tickets: ChunkTickets,
+    id: u64,
+}
+
+impl Drop for ChunkTicket {
+    fn drop(&mut self) {
+        // SAFETY: the owner string is borrowed for this call.
+        unsafe { (self.tickets.table.release)(s(self.tickets.owner), self.id) };
+    }
+}
+
 fn submit<F: FnOnce(bool) + Send + 'static>(
     request: abi::ChunkRequest,
     dimension: &str,

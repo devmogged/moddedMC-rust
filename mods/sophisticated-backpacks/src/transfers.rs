@@ -412,6 +412,7 @@ pub(super) fn commit(
         selected_after,
         item,
         None,
+        false,
     )
 }
 
@@ -428,6 +429,7 @@ fn commit_using(
     selected_after: Option<u8>,
     item: Option<DroppedItemEdit<'_>>,
     transaction: Option<BlockPickTransaction<'_>>,
+    remote: bool,
 ) -> Option<bool> {
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
@@ -461,6 +463,7 @@ fn commit_using(
     };
     Some(match transaction {
         Some(transaction) => transaction.compare(edit),
+        None if remote => host.magnet_transfers.compare(world, player, edit, true),
         None => host.transfers.compare(world, player, edit),
     })
 }
@@ -605,7 +608,30 @@ fn pickup_responses(
 }
 
 pub(super) fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) -> bool {
-    pickup_inner(world, player, entity, raw).unwrap_or(false)
+    pickup_inner(world, player, entity, raw, None).unwrap_or(false)
+}
+
+fn magnet_range(bag: &Bag, slot: usize) -> Option<u8> {
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, advanced, _) = filters::kind(raw)?;
+    let filter = filters::Filter::read(raw)?;
+    (kind == filters::Kind::Magnet && filter.enabled && filter.magnet.items)
+        .then(|| magnet::range(advanced))
+}
+
+fn magnet_bounds(position: [f64; 3], range: u8) -> ([f64; 3], [f64; 3]) {
+    let r = f64::from(range);
+    (
+        position.map(|v| v.floor() - r),
+        position.map(|v| v.floor() + 1.0 + r),
+    )
+}
+
+fn remote_allowed(entity: Entity<'_>) -> bool {
+    !entity.has_scoreboard_tag("PreventRemoteMovement")
+        && entity
+            .data("sophisticatedcore:prevent_remote_movement")
+            .is_none()
 }
 
 fn pickup_inner(
@@ -613,12 +639,18 @@ fn pickup_inner(
     player: Entity<'_>,
     entity: Entity<'_>,
     raw: &[u8],
+    remote: Option<(u64, usize)>,
 ) -> Option<bool> {
     if !ordinary(raw) {
         return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let host = HOST.get()?;
+    if remote.is_some()
+        && (host.ground.pickup_delay(entity)? == i32::from(i16::MAX) || !remote_allowed(entity))
+    {
+        return Some(false);
+    }
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
@@ -631,33 +663,49 @@ fn pickup_inner(
         if !inception::upgrades_enabled() && store.nested(id) {
             continue;
         }
-        remaining = pickup_responses(
-            &mut store,
-            id,
-            raw,
-            remaining,
-            &host.stacks,
-            |store, mut remaining| {
-                for target in inception::ordered(store, id, &ids, inception::inventories_enabled())
-                {
-                    let bag = store.bags.get_mut(&target)?;
-                    if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
-                        continue;
-                    }
-                    let previous = remaining;
-                    let before_items = bag.items.clone();
-                    remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
-                    if remaining < previous {
-                        processing::schedule_insert_compaction(bag, &before_items);
-                        processing::automatic_compaction(world, bag);
-                    }
-                    if remaining == 0 {
-                        break;
-                    }
+        let mut insert_response = |store: &mut Store, mut remaining| {
+            for target in inception::ordered(store, id, &ids, inception::inventories_enabled()) {
+                let bag = store.bags.get_mut(&target)?;
+                if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
+                    continue;
                 }
-                Some(remaining)
-            },
-        )?;
+                let previous = remaining;
+                let before_items = bag.items.clone();
+                remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
+                if remaining < previous {
+                    processing::schedule_insert_compaction(bag, &before_items);
+                    processing::automatic_compaction(world, bag);
+                }
+                if remaining == 0 {
+                    break;
+                }
+            }
+            Some(remaining)
+        };
+        if let Some((target, slot)) = remote {
+            if target != id {
+                continue;
+            }
+            let bag = store.bags.get(&id)?;
+            let range = magnet_range(bag, slot)?;
+            let (min, max) = magnet_bounds(player.view()?.position, range);
+            let body = entity.body()?;
+            if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i])
+                || !pickup_response_allowed(bag, slot, raw, &host.stacks)
+            {
+                return Some(false);
+            }
+            remaining = insert_response(&mut store, remaining)?;
+        } else {
+            remaining = pickup_responses(
+                &mut store,
+                id,
+                raw,
+                remaining,
+                &host.stacks,
+                &mut insert_response,
+            )?;
+        }
         if remaining == 0 {
             break;
         }
@@ -666,7 +714,7 @@ fn pickup_inner(
         return Some(false);
     }
     let remainder = counted(raw, remaining)?;
-    commit(
+    commit_using(
         world,
         player,
         host,
@@ -684,6 +732,8 @@ fn pickup_inner(
                 replacement: &remainder,
             },
         }),
+        None,
+        remote.is_some(),
     )
 }
 
@@ -879,6 +929,7 @@ fn pick_inner(
             Some(selected as u8),
             None,
             Some(transaction),
+            false,
         );
     }
     Some(false)
@@ -1097,6 +1148,51 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
     for player in host.entities.players(world) {
         host.entities
             .with_entity(world, player, |entity| refill(world, entity));
+    }
+}
+
+fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<(u64, usize, u8)>> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let store = read(world)?;
+    let snapshot = host.transfers.snapshot(player)?;
+    let ids = candidates(world, player, &store, &snapshot)?;
+    let mut jobs = Vec::new();
+    for id in ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
+        for slot in 0..bag.upgrades.len() {
+            if let Some(range) = magnet_range(bag, slot) {
+                jobs.push((id, slot, range));
+            }
+        }
+    }
+    Some(jobs)
+}
+
+pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
+    for id in host.entities.players(world) {
+        host.entities.with_entity(world, id, |player| {
+            if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                || host.mobs.game_mode(player) == Some(3)
+            {
+                return None;
+            }
+            let jobs = magnet_jobs(world, host, player)?;
+            let position = player.view()?.position;
+            for (bag, slot, range) in jobs {
+                let (min, max) = magnet_bounds(position, range);
+                for id in host.ground.query(world, min, max, false) {
+                    host.entities.with_entity(world, id, |entity| {
+                        if let Some(raw) = host.stacks.entity_stack(entity) {
+                            pickup_inner(world, player, entity, &raw, Some((bag, slot)));
+                        }
+                    });
+                }
+            }
+            Some(())
+        });
     }
 }
 
