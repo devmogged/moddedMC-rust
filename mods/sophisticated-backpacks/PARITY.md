@@ -55,7 +55,10 @@ selected upgrade slot (Core XpPumpUpgradeWrapper.java:48–67,132–146,180–19
 Each successful automatic XP exchange is committed separately; later pumps
 use the updated player balance and tank contents in slot order, including
 eligible Inception upgrades (Core XpPumpUpgradeWrapper.java:48–67,132–146).
-Failed guarded commits stop the exchange pass. Independent per-pump Mending
+Failed guarded commits stop the exchange pass. Each enabled Mending pump
+also gets one repair attempt with refreshed equipment and tank state, including
+eligible Inception upgrades; failed guarded commits stop the repair pass
+(Core XpPumpUpgradeWrapper.java:48–67,70–98). Exchange/repair interleaving
 and live verification remain.
 
 Advanced pump filter slots are configurable at startup through
