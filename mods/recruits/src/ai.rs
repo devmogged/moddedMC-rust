@@ -861,6 +861,33 @@ fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
     ranged_attack || state.move_target.is_none()
 }
 
+// RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
+fn bowman_retreat(
+    state: &Recruit,
+    position: [f64; 3],
+    target: [f64; 3],
+    owner: Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    if state.class != Class::Bowman
+        || !state.is_ranged_weapon()
+        || !match state.order {
+            Order::Wander => true,
+            Order::Follow => owner.is_some_and(|owner| distance_squared(position, owner) <= 100.),
+            _ => false,
+        }
+    {
+        return None;
+    }
+    let squared = distance_squared(position, target);
+    if !(crate::ranged::STOP_RANGE.powi(2)..=150.).contains(&squared) {
+        return None;
+    }
+    let scale = 10. / squared.sqrt();
+    Some(std::array::from_fn(|axis| {
+        position[axis] + (position[axis] - target[axis]) * scale
+    }))
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -928,7 +955,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
             if ranged_attack {
-                if distance * distance >= crate::ranged::FAR_SQUARED
+                let owner = if state.class == Class::Bowman && state.order == Order::Follow {
+                    state.owner.and_then(|owner| owner_position(world, owner))
+                } else {
+                    None
+                };
+                if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                    let _ = ai.walk_to(mob, destination, 1.1);
+                } else if distance * distance >= crate::ranged::FAR_SQUARED
                     && state.order != Order::HoldHere
                 {
                     let _ = ai.walk_to(mob, enemy, 1.15);
@@ -1203,6 +1237,33 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bowmen_retreat_from_close_targets_only_when_free_to_move() {
+        let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        let position = [0., 64., 0.];
+        let target = [5., 64., 0.];
+        bowman.order = Order::Wander;
+        let destination = bowman_retreat(&bowman, position, target, None).unwrap();
+        assert!((destination[0] + 10.).abs() < 0.00001);
+        assert!((destination[1] - 64.).abs() < 0.00001);
+        assert!(bowman_retreat(&bowman, position, [10., 64., 7.], None).is_some());
+        assert!(bowman_retreat(&bowman, position, [10., 64., 8.], None).is_none());
+        assert!(bowman_retreat(&bowman, position, [4.9, 64., 0.], None).is_none());
+        bowman.order = Order::Follow;
+        assert!(bowman_retreat(&bowman, position, target, Some([10., 64., 0.])).is_some());
+        assert!(bowman_retreat(&bowman, position, target, Some([11., 64., 0.])).is_none());
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        bowman.order = Order::Hold;
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        bowman.order = Order::HoldHere;
+        assert!(bowman_retreat(&bowman, position, target, None).is_none());
+        for class in [Class::Crossbowman, Class::Nomad] {
+            let mut recruit = Recruit::new(class, position);
+            recruit.order = Order::Wander;
+            assert!(bowman_retreat(&recruit, position, target, None).is_none());
+        }
+    }
 
     #[test]
     fn bow_draw_waits_for_full_charge_and_distance_delay() {
