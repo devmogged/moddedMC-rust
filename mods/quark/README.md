@@ -1091,13 +1091,17 @@ use seed 20261120 and a placement-only datapack selecting start chunk
 structure ID to check the scope. See the corresponding
 `tests/scenarios/quark-gold-bars-fortress*.txt` files and
 `tests/client/quark-gold-bars-fortress.txt`.
-On the tested root tree `3f677f2d3` / engine `d2cbb4f50`, all five server
-scenarios passed, including the two exact generated display IDs before and
-after restart. The real 26.3 client passed all 39 steps with no render errors;
+On the refreshed root tree `731640cac` (built from `429a7f246`, with identical
+engine/API/Quark source) and engine `4b83fb337`, all five server scenarios
+passed, including the two exact generated display IDs before and after
+restart. The real 26.3 client passed all 39 steps with no render errors;
 all three framebuffer captures were inspected and showed natural golden bars
-in the fortress corridors. See [#835's acceptance report](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7415560228)
-for artifact hashes and report paths. Integration verification on the final
-rebased tree remains required before merging.
+in the fortress corridors. The merged engine `476bf69e3` has the identical
+source tree. See [#835's acceptance report](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7417146421)
+for artifact hashes and report paths, and the [matched worldgen benchmark](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7417522397)
+for nine successful 256-chunk probes against the pre-change engine and the
+candidate with the rule disabled/enabled. The probes found no clear
+regression at their polling resolution.
 
 ## Assets and license
 
