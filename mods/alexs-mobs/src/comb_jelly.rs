@@ -4,7 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{ItemUse, ItemUsePhase, UseMob, UseResult},
+    interaction::{ItemUse, ItemUseStagePhase, UseMob, UseResult},
     items::{self, Item},
     mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -187,9 +187,9 @@ pub(super) fn apply_jelly(click: &mut UseMob<'_>) -> UseResult {
 }
 
 // ItemRainbowJelly.java:45-47. Native food components own the consumption.
-pub(super) fn finish_jelly(ctx: &ItemUse<'_>) {
+pub(super) fn finish_jelly(ctx: &ItemUse<'_, ItemUseStagePhase>) {
     if ctx.item == JELLY
-        && ctx.phase == ItemUsePhase::Finish
+        && ctx.phase == ItemUseStagePhase::Finish
         && let Some(player) = ctx.player
         && let Some(kind) = ctx.stack.read().as_deref().and_then(jelly_type)
     {

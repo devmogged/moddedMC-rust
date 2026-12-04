@@ -4,7 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
     entities::{self, EntitiesExtension, Entity},
-    interaction::{ItemUse, ItemUsePhase},
+    interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
     mob_ai::{self, Goal, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -178,6 +178,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
+    items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::WeatherState)?;
@@ -258,6 +259,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &fastnbt::to_bytes(&fish_oil_defaults())
             .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )?;
+    items::require().map_err(missing)?.crafting_remainder(
+        reg,
+        FISH_OIL,
+        "minecraft:glass_bottle",
     )?;
     effects.register_custom_effect(
         reg,
@@ -441,9 +447,9 @@ fn fish_oil_defaults() -> super::MobNbt {
 
 // Leave native consumption and remainder handling in charge. The registered
 // custom effect is only resolved at runtime, after content registration.
-pub fn finish_fish_oil(ctx: &ItemUse<'_>) {
+pub fn finish_fish_oil(ctx: &ItemUse<'_, ItemUseStagePhase>) {
     if ctx.item == FISH_OIL
-        && ctx.phase == ItemUsePhase::Finish
+        && ctx.phase == ItemUseStagePhase::Finish
         && super::config::fish_oil_meme()
         && let Some(player) = ctx.player
     {
