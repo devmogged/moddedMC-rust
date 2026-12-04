@@ -1,6 +1,7 @@
 # Exposed Super Enchanting with no rod: a real strike replaces the machine
-# with a regular lit burner and ejects its original, unpaid input. The full
-# processing interval runs normally; no timer override or injected output.
+# with a regular lit burner. Vanilla lightning destroys ordinary item drops;
+# the publication-crash scenario separately verifies the exact unpaid input.
+# The full processing interval runs normally, without a timer override.
 seed 20261126
 area -8 295 -8 8 319 8
 gamerules deterministic
@@ -19,7 +20,7 @@ cmd data merge block 0 300 0 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{}}
 tick 15
 cmd execute if block 0 300 0 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
 expect Test passed
-client camera {"pos":[0.5,300,-2.5],"yaw":0,"pitch":18}
+client camera {"pos":[0.5,300,-1.5],"yaw":0,"pitch":17}
 client assert_result {"pointer":"/target/block_pos","equals":[0,300,0]}
 cmd gamemode survival TestClient
 cmd clear TestClient
@@ -40,12 +41,13 @@ client screenshot {"name":"cei-no-rod-pending","hide_hud":true}
 client-step 100 wait_ticks {"ticks":100,"timeout_ms":30000}
 client-step 110 wait_ticks {"ticks":110,"timeout_ms":30000}
 client assert_sound {"id":"minecraft:entity.lightning_bolt.thunder","since_tick":0,"timeout_ms":12000}
+client-step 40 wait_ticks {"ticks":40}
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
-cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
-expect ^Test passed\. Count: 1$
-cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
-expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
+expect Test passed
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
 expect Test passed
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
@@ -62,10 +64,10 @@ client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
 client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
-cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
-expect ^Test passed\. Count: 1$
-cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
-expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
+expect Test passed
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
 expect Test passed
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]

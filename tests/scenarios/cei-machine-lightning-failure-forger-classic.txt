@@ -1,6 +1,8 @@
 # Unredirected exposed Super Forging and Classic Super Enchanting.
 # Install the same classic.json and processing.json fixtures as cei-machine-lightning.txt.
-# Both machines must eject their original inventory, without proposed output or block loot.
+# The bolt destroys ordinary ground items; no unpaid output or machine loot
+# may survive the real strike. See the controlled Enchanter failure and
+# independent durable-publication regression for the distinction.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
 start
 cmd difficulty peaceful
@@ -30,6 +32,8 @@ wait 0.5
 bot use 3001 300 3001 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3001 ActiveForging.StrikeLightning
 await-cmd 5 block data: 72$ && data get block 3001 300 3001 ActiveForging.Cost
+await-cmd 5 minecraft:efficiency: 5 && data get block 3001 300 3001 Input1.components
+await-cmd 5 No items were found on player tester && clear tester create_enchantment_industry:super_enchanting_template 0
 cmd tp tester 2999.5 300 3008.5 -90 0
 cmd item replace entity tester hotbar.0 with create_enchantment_industry:super_enchanting_template[minecraft:stored_enchantments={"minecraft:efficiency":5}]
 wait 0.5
@@ -40,13 +44,15 @@ wait 0.5
 bot use 3001 300 3008 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3008 ActiveEnchanting.StrikeLightning
 await-cmd 5 block data: 1160$ && data get block 3001 300 3008 ActiveEnchanting.Cost
+await-cmd 5 Marker: 113 && data get block 3001 300 3008 HeldItem.components
+await-cmd 5 No items were found on player tester && clear tester minecraft:diamond_pickaxe 0
 cmd tp tester 3008.5 300 3005.5
 await-cmd 30 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular] if block 3001 300 3008 create:lit_blaze_burner[flame_type=regular]
-await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:repair_cost":3,"minecraft:custom_data":{Marker:112}}}}]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3,nbt={Item:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":5}}}}]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..3]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..3,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:custom_data":{Marker:113}}}}]
+wait 2
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:112}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:113}}}}]
 bot quit
 stop
 start
@@ -54,11 +60,10 @@ botstart tester
 await 15 \[bot\] joined as tester
 await-cmd 30 Test passed && execute if loaded 3001 300 3001 if loaded 3001 300 3008
 await-cmd 5 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular] if block 3001 300 3008 create:lit_blaze_burner[flame_type=regular]
-await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:repair_cost":3,"minecraft:custom_data":{Marker:112}}}}]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..3,nbt={Item:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":5}}}}]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..3]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..3,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:custom_data":{Marker:113}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3008,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:112}}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:113}}}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed|CEI committed special processing
 bot quit
 stop

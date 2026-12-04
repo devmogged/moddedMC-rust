@@ -17,14 +17,19 @@ cmd data merge block 0 149 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,c
 cmd data merge block 3 149 0 {HeldItem:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":6,"minecraft:mending":1},"minecraft:custom_data":{Marker:102}}}}
 client join
 client wait_resource_pack
-client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":18}
+# Aim down onto the machine top, away from the side settings plate.
+client camera {"pos":[-2.5,149,-1.5],"yaw":0,"pitch":17}
 client assert_result {"pointer":"/target/block_pos","equals":[-3,149,0]}
 client-step 40 wait_ticks {"ticks":40}
 cmd gamemode survival TestClient
 cmd clear TestClient
 client hotbar_select {"slot":0}
 # A single-enchantment transfer using the same ray must work first.
+cmd data get block -3 149 0 HeldItem.components
+expect Marker: 100
 client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
 cmd clear TestClient minecraft:diamond_pickaxe 0
 expect Found 1 matching item
 cmd data get block -3 149 0 HeldItem
@@ -32,7 +37,7 @@ expect Found no elements matching HeldItem
 cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect Marker: 100
 cmd clear TestClient minecraft:diamond_pickaxe
-client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":18}
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":17}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
 client-step 20 wait_ticks {"ticks":20}
 client screenshot {"name":"cei-multi-before"}
@@ -62,7 +67,7 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect minecraft:unbreaking: 4
 cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect Marker: 101
-client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":18}
+client camera {"pos":[3.5,149,-1.5],"yaw":0,"pitch":17}
 client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
 client-step 20 wait_ticks {"ticks":20}
 client hotbar_select {"slot":1}
