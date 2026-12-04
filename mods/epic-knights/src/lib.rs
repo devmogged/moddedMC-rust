@@ -314,6 +314,13 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
     HashMap::from([
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
+        // ModItemsProvider.java:185,194 does not register either weapon as fuel.
+        // shortcut: zero burn time prevents consumption but not slot insertion;
+        // remove the inherited fuel component when item defaults support removal.
+        (
+            "minecraft:cooking_fuel".into(),
+            map([("burn_time", Value::Int(0))]),
+        ),
         (
             "minecraft:enchantable".into(),
             map([("value", Value::Int(1))]),
