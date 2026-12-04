@@ -1600,6 +1600,7 @@ fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<
         return;
     };
     mobs.heal(mob, 5.);
+    super::pack3_capuchin::eat_sound(world, mob);
     if tags.contains("item", "alexsmobs:bananas", item)
         && super::random(4) == 0
         && let Some(view) = mob.view()
@@ -1862,6 +1863,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     if kind == CAPUCHIN
         && tamed
         && tags.contains("item", "alexsmobs:capuchin_monkey_tameables", &item)
+        && tags.contains("item", "alexsmobs:capuchin_monkey_foodstuffs", &item)
         && !tags.contains("item", "alexsmobs:capuchin_monkey_breedables", &item)
         && mobs.health(mob).is_some_and(|(health, max)| health < max)
     {
@@ -1872,6 +1874,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             click.stack.shrink(1);
         }
         mobs.heal(mob, 5.);
+        super::pack3_capuchin::eat_sound(click.world, mob);
         return UseResult::Success;
     }
     if kind == GORILLA
