@@ -436,18 +436,23 @@ fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
     let Value::List(entries) = container else {
         return None;
     };
-    entries
-        .iter()
-        .map(|entry| {
-            let Value::Compound(entry) = entry else {
-                return None;
-            };
-            let Value::Compound(item) = entry.get("item")? else {
-                return None;
-            };
-            Some(item.clone())
-        })
-        .collect()
+    let mut contents = Vec::new();
+    for entry in entries {
+        let Value::Compound(entry) = entry else {
+            return None;
+        };
+        let Value::Compound(item) = entry.get("item")? else {
+            return None;
+        };
+        // MedievalBagItem.java:35-38 (10.18) opens only nonempty stacks.
+        if matches!(id(item)?, "minecraft:air" | "air")
+            || matches!(item.get("count"), Some(Value::Int(count)) if *count <= 0)
+        {
+            continue;
+        }
+        contents.push(item.clone());
+    }
+    Some(contents)
 }
 
 pub fn open_bag(
@@ -779,6 +784,20 @@ mod tests {
         assert!(remove_decorations(&[&armor]).is_none());
         assert!(remove_decorations(&[&attached, &banner]).is_none());
         assert!(remove_decorations(&[&fastnbt::to_bytes(&contents[2]).unwrap()]).is_none());
+    }
+
+    #[test]
+    fn bag_opening_ignores_empty_container_stacks() {
+        let air = new_stack("minecraft:air", Tag::new());
+        let mut empty = new_stack("minecraft:stick", Tag::new());
+        empty.insert("count".into(), Value::Int(0));
+        let equipment = new_stack(
+            "minecraft:iron_chestplate",
+            Tag::from([("minecraft:damage".into(), Value::Int(17))]),
+        );
+        let bag: Tag =
+            fastnbt::from_bytes(&bag_stack(&[air, equipment.clone(), empty]).unwrap()).unwrap();
+        assert_eq!(bag_contents(&bag), Some(vec![equipment]));
     }
 
     #[test]
