@@ -146,6 +146,7 @@ impl Mod for SmallShips {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
+        interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -156,6 +157,7 @@ impl Mod for SmallShips {
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
             WorldExtension::CompareTransition,
+            WorldExtension::DescribeState,
         ] {
             content.require_extension(extension)?;
         }
@@ -259,6 +261,8 @@ impl Mod for SmallShips {
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
+        api.interaction
+            .on_vanilla_use_on_block(registry, leash::use_fence)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
     }

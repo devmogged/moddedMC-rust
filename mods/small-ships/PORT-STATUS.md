@@ -33,6 +33,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   the observed water surface or a solid floor with bounded vertical steps.
   This approximates vanilla boat immersion; exact friction and multipart
   sweeps still need work.
+  Ship leads use named NBT compounds and store fence coordinates. The vanilla
+  lead item hook can transfer ships to native fence knots or cast them off
+  after the ten-tick delay. Fence moorings survive unloaded posts and restore
+  when loaded; a missing post drops its saved lead. Empty-hand fence clicks
+  and atomic shared mob/ship knot interactions require a pre-block-use hook.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
