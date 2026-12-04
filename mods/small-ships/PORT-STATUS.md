@@ -865,7 +865,17 @@ live verification remain pending.
 `SmallShipsConfig.java:339-340` defines `shipUpgradeCostModifier` (1–1000,
 default 100 percent). `Ship.java:1752-1757` rounds each positive base cost
 after scaling and enforces a minimum of one material. The read-only
-dockyard quotes now apply that setting to all seven hulls. Upgrade timing,
-effects, affordability and paid job admission remain outstanding.
+dockyard quotes now apply that setting to all seven hulls. Upgrade effects,
+affordability and paid job admission remain outstanding.
 Regression coverage checks rounding, minimum cost, defaults and bounds;
+CI and live verification remain pending.
+
+### Configurable dockyard upgrade installation time quotes
+
+`SmallShipsConfig.java:343-344` defines `shipUpgradeTimeModifier` (0–1000,
+default 100 percent). `ShipUpgrade.java:23,35,47,106-118` scales the 900/600/600
+tick installation times, rounding to whole ticks and allowing zero.
+Read-only dockyard quotes display the configured installation times in ticks.
+Removal timing, upgrade effects and paid job admission remain outstanding.
+Regression coverage checks rounding, zero, defaults and bounds;
 CI and live verification remain pending.
