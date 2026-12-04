@@ -155,6 +155,8 @@ pub struct Ship {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff_banner: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sail_banner: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub banner_return: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
@@ -188,6 +190,7 @@ impl Ship {
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,
             staff_banner: None,
+            sail_banner: None,
             banner_return: None,
             custom_name: None,
             wreck: Wreck::Afloat,
@@ -228,6 +231,7 @@ impl Ship {
                 .staff_banner
                 .as_deref()
                 .is_none_or(crate::banner::valid_bytes)
+            && self.sail_banner.as_deref().is_none_or(crate::banner::valid_bytes)
             && self
                 .banner_return
                 .as_deref()

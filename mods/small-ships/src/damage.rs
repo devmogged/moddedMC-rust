@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 // Sailable.java:104-110: applying the current dye is a no-op.
-fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
+pub(crate) fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
     let color = item.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
     let index = SAIL_COLORS
         .iter()

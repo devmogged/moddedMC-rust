@@ -92,6 +92,9 @@ enum Service {
     Sail,
     Upgrade { index: usize, install: bool },
     Cannon { slot: u8, install: bool },
+    Shield { slot: u8, install: bool },
+    Banner { sail: bool, install: bool },
+    Dye,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -101,6 +104,10 @@ struct ServiceJob {
     remaining: u32,
     operation: Service,
     refund: Option<(String, u32)>,
+    #[serde(default)]
+    refund_stack: Option<Vec<u8>>,
+    #[serde(default)]
+    fitted: Option<Vec<u8>>,
     #[serde(default)]
     finished: bool,
 }
@@ -193,6 +200,8 @@ fn service_quote(
             200,
             (!install).then(|| ("smallships:cannon".into(), 1)),
         )),
+        Service::Shield { .. } => Some((Vec::new(), 100, None)),
+        Service::Banner { .. } | Service::Dye => Some((Vec::new(), 160, None)),
     }
 }
 
@@ -207,7 +216,8 @@ fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
             *ship.upgrades.get_mut(index)? = install;
             ship.refresh_hull(&crate::config::get());
         }
-        Service::Cannon { .. } => {}
+        Service::Cannon { .. } | Service::Shield { .. } | Service::Banner { .. } | Service::Dye => {
+        }
     }
     Some(())
 }
@@ -340,8 +350,74 @@ fn start_service(
         }
         let (costs, ticks, refund) =
             service_quote(&ship, operation, &construction::snapshot(rider)?, creative)?;
+        let mut fitted = None;
+        let mut refund_stack = None;
+        let held = match operation {
+            Service::Shield { slot, install } => {
+                if ship.kind != crate::shields::DRAKKAR {
+                    return None;
+                }
+                if install
+                    && (0..crate::shields::CAPACITY as u8).find(|anchor| {
+                        crate::shields::mask(actor).is_some_and(|mask| mask & (1 << anchor) == 0)
+                    }) != Some(slot)
+                {
+                    return None;
+                }
+                let held = if install {
+                    Some(crate::supplies::Slot::read(
+                        rider,
+                        rider.player_selected_slot()?,
+                    )?)
+                } else {
+                    None
+                };
+                let stack = if let Some(held) = &held {
+                    let stack = crate::shields::single_shield(held.stack.clone())?;
+                    fitted = Some(fastnbt::to_bytes(&stack).ok()?);
+                    Some(stack)
+                } else {
+                    None
+                };
+                refund_stack = crate::shields::change(actor, slot, stack)?.1;
+                held
+            }
+            Service::Banner { sail, install } => {
+                let current = if sail {
+                    &ship.sail_banner
+                } else {
+                    &ship.staff_banner
+                };
+                if current.is_some() == install {
+                    return None;
+                }
+                if install {
+                    let held = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
+                    fitted = Some(
+                        fastnbt::to_bytes(&crate::banner::single_banner(held.stack.clone())?)
+                            .ok()?,
+                    );
+                    Some(held)
+                } else {
+                    refund_stack = current.clone();
+                    None
+                }
+            }
+            Service::Dye => {
+                let held = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
+                let color = crate::damage::changed_sail_color(
+                    ship.sail_color,
+                    crate::supplies::id(&held.stack)?,
+                )?;
+                fitted = Some(vec![color]);
+                Some(held)
+            }
+            _ => None,
+        };
         let debits = if creative {
             Vec::new()
+        } else if let Some(held) = held {
+            vec![held.debit(1)?]
         } else {
             crate::supplies::plan(rider, &costs)?
         };
@@ -363,6 +439,8 @@ fn start_service(
             remaining: if creative { 0 } else { ticks },
             operation,
             refund,
+            refund_stack,
+            fitted,
             finished: false,
         };
         let replacement = service_image(fields, Some(&pending))?;
@@ -406,21 +484,33 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
     let (fields, _) = job(&snapshot)?;
     let mut pending = service_job(&fields)?;
     if pending.finished {
-        let (item, amount) = pending.refund.as_mut()?;
         // Return at most one legal stack per tick. If the live compare fails,
         // retract the just-spawned drop; crash atomicity requires a host journal.
-        let count = (*amount).min(64);
-        let stack = Compound::from([
-            ("id".into(), fastnbt::Value::String(item.clone())),
-            ("count".into(), fastnbt::Value::Int(count as i32)),
-        ]);
-        let bytes = fastnbt::to_bytes(&stack).ok()?;
+        let bytes = if let Some(stack) = pending.refund_stack.take() {
+            stack
+        } else {
+            let (item, amount) = pending.refund.as_mut()?;
+            let count = (*amount).min(64);
+            let stack = Compound::from([
+                ("id".into(), fastnbt::Value::String(item.clone())),
+                ("count".into(), fastnbt::Value::Int(count as i32)),
+            ]);
+            *amount -= count;
+            fastnbt::to_bytes(&stack).ok()?
+        };
         let [x, y, z] = center(yard);
         let id = api
             .stacks
             .spawn(world, [x, y + 0.5, z], [0., 0.1, 0.], &bytes)?;
-        *amount -= count;
-        let replacement = service_image(fields, (*amount > 0).then_some(&pending));
+        let replacement = service_image(
+            fields,
+            (pending.refund_stack.is_some()
+                || pending
+                    .refund
+                    .as_ref()
+                    .is_some_and(|(_, amount)| *amount > 0))
+            .then_some(&pending),
+        );
         if !replacement.is_some_and(|bytes| world.compare_entity(yard, &snapshot, &bytes)) {
             api.entities.with_entity(world, id, |item| item.discard());
         }
@@ -467,8 +557,71 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
                 replacement: Some(bytes),
             });
         }
+        let shields_before = actor.data(crate::shields::KEY);
+        let shields_after = if finishing {
+            if let Service::Shield { slot, install } = pending.operation {
+                let fitted = if install {
+                    Some(fastnbt::from_bytes(pending.fitted.as_deref()?).ok()?)
+                } else {
+                    None
+                };
+                let (after, returned) = crate::shields::change(actor, slot, fitted)?;
+                if returned
+                    .as_deref()
+                    .map(fastnbt::from_bytes::<Compound>)
+                    .transpose()
+                    .ok()?
+                    != pending
+                        .refund_stack
+                        .as_deref()
+                        .map(fastnbt::from_bytes::<Compound>)
+                        .transpose()
+                        .ok()?
+                {
+                    return None;
+                }
+                Some(after)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(bytes) = &shields_after {
+            data.push(DataEdit {
+                key: crate::shields::KEY,
+                expected: shields_before.as_deref(),
+                replacement: Some(bytes),
+            });
+        }
         let after = if finishing {
             apply_service(&mut ship, pending.operation)?;
+            match pending.operation {
+                Service::Banner { sail, install } => {
+                    let current = if sail {
+                        &mut ship.sail_banner
+                    } else {
+                        &mut ship.staff_banner
+                    };
+                    if current.is_some() == install
+                        || (!install && *current != pending.refund_stack)
+                    {
+                        return None;
+                    }
+                    *current = if install {
+                        Some(pending.fitted.clone()?)
+                    } else {
+                        None
+                    };
+                }
+                Service::Dye => {
+                    ship.sail_color = *pending.fitted.as_ref()?.first()?;
+                }
+                _ => {}
+            }
+            if !ship.valid() {
+                return None;
+            }
             pending.finished = true;
             Some(serde_json::to_vec(&ship).ok()?)
         } else {
@@ -476,7 +629,8 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         };
         let replacement = service_image(
             fields,
-            (!finishing || pending.refund.is_some()).then_some(&pending),
+            (!finishing || pending.refund.is_some() || pending.refund_stack.is_some())
+                .then_some(&pending),
         )?;
         if !api.transactions.compare_with_block(
             world,
@@ -887,6 +1041,9 @@ struct Candidate {
     upgrades: [bool; 3],
     mounts: u16,
     capacity: u8,
+    shields: u16,
+    staff_banner: bool,
+    sail_banner: bool,
     working: bool,
 }
 
@@ -972,6 +1129,9 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                         upgrades: saved.upgrades,
                         mounts,
                         capacity,
+                        shields: crate::shields::mask(ship)?,
+                        staff_banner: saved.staff_banner.is_some(),
+                        sail_banner: saved.sail_banner.is_some(),
                         working: claim.is_some(),
                     })
                 })
@@ -1256,6 +1416,31 @@ fn show(
                         ));
                     }
                 }
+                if ship.kind == crate::shields::DRAKKAR {
+                    if let Some(slot) =
+                        (0..crate::shields::CAPACITY).find(|slot| ship.shields & (1 << slot) == 0)
+                    {
+                        actions.push(("Mount held shield".into(), 230 + slot as i32 * 2 + 1));
+                    }
+                    for slot in 0..crate::shields::CAPACITY {
+                        if ship.shields & (1 << slot) != 0 {
+                            actions.push((
+                                format!("Remove shield {}", slot + 1),
+                                230 + slot as i32 * 2,
+                            ));
+                        }
+                    }
+                }
+                for (label, sail, occupied) in [
+                    ("staff banner", false, ship.staff_banner),
+                    ("sail banner", true, ship.sail_banner),
+                ] {
+                    actions.push((
+                        format!("{} {label}", if occupied { "Remove" } else { "Mount held" }),
+                        250 + i32::from(sail) * 2 + i32::from(!occupied),
+                    ));
+                }
+                actions.push(("Apply held sail dye".into(), 254));
                 for (label, direction) in actions {
                     buttons.push(MenuButton {
                         label,
@@ -1281,7 +1466,7 @@ fn show(
                         ),
                         tooltip: "One cannon; 200 ticks.".into(),
                         action: format!(
-                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{direction}",
+                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{direction}",
                             yard.x,
                             yard.y,
                             yard.z,
@@ -1298,7 +1483,7 @@ fn show(
                         label: label.into(),
                         tooltip: "Rename without consuming the tag.".into(),
                         action: format!(
-                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{direction}",
+                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{direction}",
                             yard.x,
                             yard.y,
                             yard.z,
@@ -1430,7 +1615,7 @@ pub fn click(player: Player<'_>, action: &str) {
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
-        && !(SERVICE_ACTION..SERVICE_ACTION + 30).contains(&direction)
+        && !(SERVICE_ACTION..=254).contains(&direction)
     {
         return;
     }
@@ -1467,7 +1652,7 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         if direction >= SERVICE_ACTION {
-            if direction >= 228 {
+            if matches!(direction, 228 | 229) {
                 let result = rename_at_yard(
                     world,
                     rider,
@@ -1490,10 +1675,20 @@ pub fn click(player: Player<'_>, action: &str) {
                     index: ((n - 2) / 2) as usize,
                     install: n % 2 == 1,
                 },
-                n => Service::Cannon {
+                n if n < 28 => Service::Cannon {
                     slot: ((n - 8) / 2) as u8,
                     install: n % 2 == 1,
                 },
+                n if (30..50).contains(&n) => Service::Shield {
+                    slot: ((n - 30) / 2) as u8,
+                    install: n % 2 == 1,
+                },
+                n if (50..54).contains(&n) => Service::Banner {
+                    sail: n >= 52,
+                    install: n % 2 == 1,
+                },
+                54 => Service::Dye,
+                _ => return,
             };
             let result = start_service(
                 world,
@@ -1672,6 +1867,9 @@ mod tests {
             upgrades: [false; 3],
             mounts: 0,
             capacity: 4,
+            shields: 0,
+            staff_banner: false,
+            sail_banner: false,
             working,
         };
         let mut ships = [ship(1, false), ship(2, false), ship(3, false)];
@@ -1764,6 +1962,8 @@ mod tests {
             remaining: 168,
             operation: Service::Hull,
             refund: None,
+            refund_stack: None,
+            fitted: None,
             finished: false,
         };
         let image = service_image(Compound::new(), Some(&pending)).unwrap();

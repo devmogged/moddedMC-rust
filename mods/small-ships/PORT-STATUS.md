@@ -47,6 +47,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   from the held name tag and reset to the hull name. Arbitrary text entry
   requires a companion menu text input; the old field mounting path remains
   temporarily for existing scenario compatibility.
+  Individual shield anchors, staff/sail banners and sail dye now support timed
+  dockyard work using the selected inventory slot. Removed shields and banners
+  retain their exact item components in the saved refund. Legacy shield lists
+  migrate to consecutive anchors. Sail banner rendering, arbitrary text input,
+  multi-action batching and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
@@ -62,6 +67,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   iron nugget), with their separate caps and 5–9 point rolls.
 - [ ] Complete struck-part damage and dockyard repair. Verify exact wreck
   interactions and shield returns.
+  Paid repairs and shield returns are implemented above. Ordinary native
+  attacks still lack a struck-region identifier: the damage-source position
+  is not a hit location. Controlled cannon sweeps retain their exact region.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.
