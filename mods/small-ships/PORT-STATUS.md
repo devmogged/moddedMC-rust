@@ -684,6 +684,17 @@ missing states still block movement. Exact multipart coverage remains
 outstanding; regression coverage checks hull eligibility and ice-state
 selection. CI and live verification remain pending.
 
+### Ship name tags
+
+`Ship.java:1225-1249` handles renamed main-hand name tags before sail dyeing
+and banners, consumes one outside creative, and assigns the ship's custom
+name. The port preserves the name component in the actor payload, uses the
+existing hand/actor transaction in survival, and publishes the native
+entity name after the save and on reload. Unnamed tags fall through.
+Off-hand-triggered main-hand naming and exact nameplate visibility remain
+outstanding. Regression coverage checks named-tag admission, styled text
+and save round trips; CI and live verification remain pending.
+
 ### Cannon impact particles
 
 `AbstractCannonBall.java:229-239,311-319` emits 300 poofs and 300

@@ -8,6 +8,7 @@ mod construction;
 mod damage;
 mod dockyard;
 mod leash;
+mod name_tag;
 mod rider_actions;
 mod seats;
 mod shields;
@@ -153,6 +154,7 @@ impl Mod for SmallShips {
             EntitiesExtension::MayBuild,
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
+            EntitiesExtension::EntityEvents,
         ] {
             entities.require_extension(extension)?;
         }
@@ -642,6 +644,9 @@ fn actor_event(event: Event<'_>) -> bool {
     }
     match event.phase {
         Phase::Loaded => {
+            if let Some(name) = &ship.custom_name {
+                let _ = actor.entity.set_custom_name(name);
+            }
             let mut offsets = Vec::with_capacity(pr.seats);
             let mut dismounts = Vec::with_capacity(pr.seats);
             for seat_id in 0..pr.seats {
