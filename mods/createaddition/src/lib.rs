@@ -12,6 +12,7 @@ mod content;
 mod display_sources;
 pub mod electricity;
 pub mod energy_storage;
+mod goggles;
 mod item_charge;
 mod liquid_burner;
 mod machines;

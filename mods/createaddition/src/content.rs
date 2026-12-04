@@ -167,6 +167,7 @@ impl Mod for CreateAddition {
         crate::capacitor::require()?;
         crate::display_sources::require(content)?;
         crate::threshold_observables::require()?;
+        crate::goggles::start()?;
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -478,6 +479,7 @@ impl Mod for CreateAddition {
             )?;
         crate::machines::register(registry)?;
         crate::display_sources::register(registry)?;
+        crate::goggles::register(registry)?;
         crate::threshold_observables::register(registry)
     }
 
