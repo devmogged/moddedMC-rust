@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -44,6 +45,16 @@ struct State {
     cooldown: u8,
 }
 impl State {
+    fn can_beg(&mut self, in_love: bool, continuing: bool, empty_hand: bool) -> bool {
+        if continuing && !empty_hand {
+            return false;
+        }
+        if self.cooldown > 0 {
+            self.cooldown -= 1;
+            return false;
+        }
+        !in_love
+    }
     fn load(mob: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -139,20 +150,23 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if key == BEG {
-        if phase == goal_phase::CAN_START && s.cooldown > 0 {
-            s.cooldown -= 1;
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            let ready = s.can_beg(
+                m.is_in_love(mob) == Some(true),
+                phase == goal_phase::CONTINUE,
+                equipment::require().is_ok_and(|eq| eq.living_held_item(mob, true).is_none()),
+            );
             s.save(mob);
-            return false;
-        }
-        if m.is_in_love(mob) == Some(true) {
-            return false;
+            if !ready {
+                return false;
+            }
         }
         let Some((_, at)) = tempting(world, mob) else {
             return false;
         };
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
-            goal_phase::START | goal_phase::TICK => {
+            goal_phase::TICK => {
                 ai.look_at(mob, at);
                 if super::pack2_items::distance(v.position, at).powi(2) < 12. {
                     ai.stop(mob);
@@ -517,6 +531,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_particle_options()?;
     effects::require()?.require_custom_effects()?;
     effects::require()?.require_game_events()?;
+    equipment::require()?.require_living_hands()?;
     mobs::require_attribute_modifiers()?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
@@ -648,6 +663,21 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn begging_continuation_requires_empty_hand_and_respects_delay() {
+        let mut s = State {
+            cooldown: 2,
+            ..Default::default()
+        };
+        assert!(!s.can_beg(false, true, false));
+        assert_eq!(s.cooldown, 2);
+        assert!(!s.can_beg(false, false, false));
+        assert!(!s.can_beg(false, true, true));
+        assert!(!s.can_beg(true, false, true));
+        assert!(s.can_beg(false, false, false));
+        assert!(!s.can_beg(false, true, false));
+        assert!(s.can_beg(false, true, true));
+    }
     #[test]
     fn fleet_footed_adds_five_tick_linger_after_sprint_jump() {
         assert_eq!(fleet_linger(0, 12000, true, false), 5);
