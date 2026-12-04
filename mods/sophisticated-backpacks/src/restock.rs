@@ -50,13 +50,7 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     let Some(store) = read(event.world) else {
         return UseResult::Pass;
     };
-    if store.root_lockout(id, tier).is_some()
-        || !store.bags.get(&store.canonical(id)).is_some_and(|bag| {
-            (0..bag.upgrades.len()).any(|slot| {
-                restock_filter(bag, slot).is_some() || deposit::filter(bag, slot).is_some()
-            })
-        })
-    {
+    if store.root_lockout(id, tier).is_some() || !has_interaction_upgrade(&store, id) {
         return UseResult::Pass;
     }
     // The use callback borrows the held stack. Validate the coherent player
@@ -76,6 +70,32 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         },
     );
     UseResult::Success
+}
+
+fn has_interaction_upgrade(store: &Store, root: u64) -> bool {
+    let canonical = store.canonical(root);
+    let members = if canonical == root {
+        inception::members(store, root)
+    } else {
+        vec![canonical]
+    };
+    !interaction_slots(store, canonical, &members).is_empty()
+}
+
+fn interaction_slots(store: &Store, canonical: u64, members: &[u64]) -> Vec<(u64, usize)> {
+    let mut slots = Vec::new();
+    for id in inception::upgrade_bags(members) {
+        if let Some(bag) = store.bags.get(&id) {
+            for slot in 0..bag.upgrades.len() {
+                if deposit::filter(bag, slot).is_some()
+                    || (id == canonical && restock_filter(bag, slot).is_some())
+                {
+                    slots.push((id, slot));
+                }
+            }
+        }
+    }
+    slots
 }
 
 fn refund(world: World<'_>, entity: Entity<'_>, request: Request, slot: u32, raw: &[u8]) {
@@ -239,6 +259,55 @@ fn processing_inventories(
     )
 }
 
+fn deposit_inventory_ids(
+    store: &Store,
+    canonical: u64,
+    members: &[u64],
+    upgrade_id: u64,
+) -> Option<Vec<u64>> {
+    if upgrade_id == canonical {
+        Some(inception::ordered(
+            store,
+            canonical,
+            members,
+            inception::inventories_enabled(),
+        ))
+    } else if inception::upgrade_bags(members).any(|id| id == upgrade_id) {
+        // A child wrapper processes its own raw inventory, not its parent's
+        // aggregate inventory or the other children.
+        Some(vec![upgrade_id])
+    } else {
+        None
+    }
+}
+
+fn deposit_sources(
+    store: &Store,
+    canonical: u64,
+    request: Request,
+    snapshot: &player_transactions::InventorySnapshot,
+    upgrade_id: u64,
+    upgrade_slot: usize,
+) -> Option<Vec<u64>> {
+    deposit::filter(store.bags.get(&upgrade_id)?, upgrade_slot)?;
+    let members = if canonical == request.id {
+        inception::held_members(store, canonical, snapshot)
+    } else {
+        vec![canonical]
+    };
+    let sources = deposit_inventory_ids(store, canonical, &members, upgrade_id)?;
+    let active = ACTIVE.lock().ok()?;
+    if active.contains_key(&upgrade_id) {
+        return None;
+    }
+    Some(
+        sources
+            .into_iter()
+            .filter(|id| !active.contains_key(id))
+            .collect(),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn deposit_slot(
     world: World<'_>,
@@ -246,19 +315,27 @@ fn deposit_slot(
     request: Request,
     destination: &containers::Container<'_>,
     target: &[Stack],
+    upgrade_id: u64,
     storage_id: u64,
     slot: usize,
     upgrade_slot: usize,
 ) -> Option<u32> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    let (snapshot, before, mut store, canonical) = load(world, entity, request, |bag| {
-        deposit::filter(bag, upgrade_slot).is_some()
-    })?;
-    if !processing_inventories(&store, canonical, request, &snapshot)?.contains(&storage_id) {
+    let (snapshot, before, mut store, canonical) = load(world, entity, request, |_| true)?;
+    if !deposit_sources(
+        &store,
+        canonical,
+        request,
+        &snapshot,
+        upgrade_id,
+        upgrade_slot,
+    )?
+    .contains(&storage_id)
+    {
         return None;
     }
-    let upgrade_bag = store.bags.get(&canonical)?;
+    let upgrade_bag = store.bags.get(&upgrade_id)?;
     let bag = store.bags.get(&storage_id)?;
     let Some(limit) = bag
         .items
@@ -270,7 +347,7 @@ fn deposit_slot(
     else {
         return Some(0);
     };
-    let offer = if storage_id == canonical {
+    let offer = if storage_id == upgrade_id {
         transfers::deposit_offer(bag, upgrade_slot, slot, target, limit, &host.stacks)
     } else {
         transfers::deposit_offer_from(
@@ -361,12 +438,18 @@ fn deposit(
     entity: Entity<'_>,
     request: Request,
     destination: &containers::Container<'_>,
+    upgrade_id: u64,
     upgrade_slot: usize,
 ) -> Option<()> {
-    let (snapshot, _, store, canonical) = load(world, entity, request, |bag| {
-        deposit::filter(bag, upgrade_slot).is_some()
-    })?;
-    let sources = processing_inventories(&store, canonical, request, &snapshot)?;
+    let (snapshot, _, store, canonical) = load(world, entity, request, |_| true)?;
+    let sources = deposit_sources(
+        &store,
+        canonical,
+        request,
+        &snapshot,
+        upgrade_id,
+        upgrade_slot,
+    )?;
     let target: Vec<_> = (0..destination.slots()?)
         .map(|slot| destination.stack(slot))
         .collect();
@@ -384,6 +467,7 @@ fn deposit(
                     request,
                     destination,
                     &target,
+                    upgrade_id,
                     storage_id,
                     slot,
                     upgrade_slot,
@@ -419,15 +503,23 @@ fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let api = containers::require().ok()?;
     let source = api.at(world, request.position, request.face)?;
-    // Both upgrades may coexist; use the same validated request and execute
-    // them in the order in which they occur in the backpack.
-    let store = read(world)?;
-    let bag = store.bags.get(&store.canonical(request.id))?;
-    for upgrade_slot in 0..bag.upgrades.len() {
-        if restock_filter(bag, upgrade_slot).is_some() {
+    // The accessor enumerates parent upgrades before child upgrades, in slot order.
+    let (snapshot, _, store, canonical) = load(world, entity, request, |_| true)?;
+    let mut members = if canonical == request.id {
+        inception::held_members(&store, canonical, &snapshot)
+    } else {
+        vec![canonical]
+    };
+    {
+        let active = ACTIVE.lock().ok()?;
+        members.retain(|id| !active.contains_key(id));
+    }
+    for (upgrade_id, upgrade_slot) in interaction_slots(&store, canonical, &members) {
+        let bag = store.bags.get(&upgrade_id)?;
+        if upgrade_id == canonical && restock_filter(bag, upgrade_slot).is_some() {
             restock(world, entity, request, &source, upgrade_slot)?;
         } else if deposit::filter(bag, upgrade_slot).is_some() {
-            deposit(world, entity, request, &source, upgrade_slot)?;
+            deposit(world, entity, request, &source, upgrade_id, upgrade_slot)?;
         }
     }
     Some(())
@@ -478,5 +570,39 @@ pub(super) fn tick(world: World<'_>) {
                     run(world, entity, request);
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn child_deposit_dispatches_and_only_processes_its_own_inventory() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[0] = Some(
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2).unwrap(),
+        );
+        root.items[1] = Some(
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 3).unwrap(),
+        );
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker("sophisticatedbackpacks:deposit_upgrade");
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        store.bags.insert(3, Bag::new(0));
+
+        assert!(has_interaction_upgrade(&store, 1));
+        let members = inception::members(&store, 1);
+        assert_eq!(interaction_slots(&store, 1, &members), vec![(2, 0)]);
+        assert_eq!(deposit_inventory_ids(&store, 1, &members, 2), Some(vec![2]));
+        // A duplicate reference invalidates the child before dispatch or debit.
+        let duplicate = store.bags[&1].items[0].clone();
+        store.bags.get_mut(&1).unwrap().items[2] = duplicate;
+        let members = inception::members(&store, 1);
+        assert!(!has_interaction_upgrade(&store, 1));
+        assert_eq!(deposit_inventory_ids(&store, 1, &members, 2), None);
     }
 }
