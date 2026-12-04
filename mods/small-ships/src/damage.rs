@@ -516,10 +516,10 @@ fn apply_hull_hit(
         if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
             live.discard_without_drops = true;
         }
-        if !actor.discard() {
-            if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
-                live.discard_without_drops = false;
-            }
+        if !actor.discard()
+            && let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id())
+        {
+            live.discard_without_drops = false;
         }
     }
     true
