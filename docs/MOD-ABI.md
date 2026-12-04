@@ -2771,6 +2771,57 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered
 1.25 blocks above the block origin; omitting the field hides the item.
 
+## Equipped block tooltips (`moddedmc:block_tooltips` v1)
+
+The size-prefixed table exposes `register(reg, block, read) -> i32` and
+`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
+64-bit hosts). Require it during mod startup with
+`moddedmc_api::block_tooltips::require()`. Register each provider after
+staging its block; an empty block ID registers the callback for all blocks
+staged by that mod. Registrations are owner-scoped and committed only with
+the mod's content. Duplicate or foreign registrations are rejected.
+
+The callback receives a borrowed `Context` (size 64 on 64-bit hosts):
+world, block position, live state ID, block entity incarnation, viewer
+sneaking state and canonical block entity NBT. Return false for no tooltip,
+or emit one JSON object at sink key zero using `block_tooltips::emit`.
+Do not mutate gameplay state, retain pointers or unwind across the callback.
+Use `services::with_borrowed_world` for synchronous read-only queries;
+copy data needed beyond the callback. The host rechecks the target's live
+state and incarnation before sending.
+
+The JSON schema is:
+
+```json
+{
+  "icon": "example:inspection_item",
+  "lines": [
+    {"parts": [{"key": "example.tooltip.title", "fallback": "Machine", "color": 16777215}]},
+    {"indent": 1, "parts": [{"number": 12.5, "color": 5636095}, {"text": " FE/t"}]}
+  ]
+}
+```
+
+The optional icon is an item model identifier (defaults to the equipped
+item). Each of up to 32 rows has an optional indentation of 0–4 and up to
+eight styled parts. A part selects exactly one of literal `text`,
+translation `key` (optional `fallback` and up to eight string or numeric
+`args`), or finite `number`. Optional RGB `color`, `bold`, and
+`italic` apply to that part. Empty rows separate sections. The entire
+provider JSON is limited to 8192 bytes. Client translations and number
+formatting are applied at presentation time.
+
+Create calls `update` once per world tick, outside machine locks, with
+`create:goggles` as the required head item. Add-ons register their own
+providers; they must not call the update themselves. Only the equipped,
+live viewer receives the result for their actual loaded block outline
+target, within interaction reach. The host samples every two ticks,
+coalesces identical updates and refreshes the 16-tick client lease every
+eight ticks. Invalid targets clear the previous frame. The client also
+checks its local target, equipment, dimension and loaded chunk, and drops
+leases on disconnect or expiry. This is ephemeral viewer-local
+presentation, not a saved block entity or a broadcast.
+
 ## Text localization (`moddedmc:text_localization` v1)
 
 The size-prefixed table exposes `resolve(component_json, sink) -> bool`

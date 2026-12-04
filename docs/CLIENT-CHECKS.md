@@ -628,7 +628,11 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 ## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
 - **[review]** Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
-- **[review]** Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+- **[review]** Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint and ambient particles remain missing. The equipped goggles text is covered by [the real-client goggles scenario](../tests/client/create-goggles.txt).
+
+## Create Engineer's Goggles ([issue #563](https://github.com/devmogged/moddedMC-rust/issues/563))
+
+- **[auto]** Equip and remove goggles, inspect a generator, basin, fluid tank, analog lever, boiler and an independent add-on block, change live values and sneaking state, and verify clearing on target removal, expiry and disconnect. [Real-client scenario](../tests/client/create-goggles.txt) passed 92/92, including reconnect and clean render diagnostics; inspected generator, basin, independent machine and unequipped captures. [Two-viewer server scenario](../tests/scenarios/create-goggles-privacy.txt) passed owner registration, isolated values and individual clearing. Add-ons own their individual providers through the shared ABI. Exact evidence is on [#563](https://github.com/devmogged/moddedMC-rust/issues/563).
 
 ## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
