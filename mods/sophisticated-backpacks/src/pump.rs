@@ -91,7 +91,6 @@ fn max_transfer(bag: &Bag, config: Config) -> u32 {
 // Both tank records are encoded before either is changed. The caller commits
 // the entire archive at once, including the carried player's inventory guard.
 fn transfer(source: &mut Bag, target: &mut Bag, max: u32, pump: &Pump) -> bool {
-    let cap = tank::capacity(target, &target.upgrades);
     let max = max
         .min(tank::max_in_out(source))
         .min(tank::max_in_out(target));
@@ -106,24 +105,20 @@ fn transfer(source: &mut Bag, target: &mut Bag, max: u32, pump: &Pump) -> bool {
         if !pump.matches(&fluid) {
             continue;
         }
-        for to in &mut target.upgrades {
-            let Some(target_raw) = to.as_deref() else {
-                continue;
-            };
-            let Some(mut demand) = tank::Tank::decode(target_raw) else {
-                continue;
-            };
-            let moved = demand.insert(&fluid, supply.amount.min(max), cap);
-            if moved == 0 || supply.extract(&fluid, moved) != moved {
-                continue;
-            }
-            let (Some(a), Some(b)) = (supply.encode(raw), demand.encode(target_raw)) else {
-                return false;
-            };
-            *from = Some(a);
-            *to = Some(b);
-            return true;
+        let mut demand = target.clone();
+        let Some(moved) = tank::transfer_bag(&mut demand, &fluid, supply.amount.min(max), true)
+        else {
+            return false;
+        };
+        if moved == 0 || supply.extract(&fluid, moved) != moved {
+            continue;
         }
+        let Some(a) = supply.encode(raw) else {
+            return false;
+        };
+        *from = Some(a);
+        *target = demand;
+        return true;
     }
     false
 }
@@ -702,32 +697,13 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
     if !pump.matches(&fluid) {
         return None;
     }
-    let cap = tank::capacity(bag, &bag.upgrades);
-    let mut upgrades = bag.upgrades.clone();
-    let mut remaining = tank::BUCKET;
     // The storage capability distributes the transfer across its tanks in
     // upgrade order. Commit the trial only when the bucket is fully exchanged.
-    for slot in &mut upgrades {
-        let Some(before) = slot.as_deref() else {
-            continue;
-        };
-        let Some(mut state) = tank::Tank::decode(before) else {
-            continue;
-        };
-        let moved = if pump.input {
-            state.insert(&fluid, remaining, cap)
-        } else {
-            state.extract(&fluid, remaining)
-        };
-        if moved > 0 {
-            *slot = Some(state.encode(before)?);
-            remaining -= moved;
-        }
-        if remaining == 0 {
-            let replacement = tank::bucket(result, 1)?;
-            bag.upgrades = upgrades;
-            return Some(replacement);
-        }
+    let mut trial = bag.clone();
+    if tank::transfer_bag(&mut trial, &fluid, tank::BUCKET, pump.input)? == tank::BUCKET {
+        let replacement = tank::bucket(result, 1)?;
+        *bag = trial;
+        return Some(replacement);
     }
     None
 }
@@ -764,23 +740,9 @@ fn bucket_trial(store: &Store, routes: &[u64], fluid: &str, input: bool) -> Opti
     let mut remaining = tank::BUCKET;
     for id in routes {
         let bag = trial.bags.get_mut(id)?;
-        let capacity = tank::capacity(bag, &bag.upgrades);
-        for raw in bag.upgrades.iter_mut().flatten() {
-            let Some(mut tank) = tank::Tank::decode(raw) else {
-                continue;
-            };
-            let moved = if input {
-                tank.insert(fluid, remaining, capacity)
-            } else {
-                tank.extract(fluid, remaining)
-            };
-            if moved > 0 {
-                *raw = tank.encode(raw)?;
-                remaining -= moved;
-                if remaining == 0 {
-                    return Some(trial);
-                }
-            }
+        remaining -= tank::transfer_bag(bag, fluid, remaining, input)?;
+        if remaining == 0 {
+            return Some(trial);
         }
     }
     None

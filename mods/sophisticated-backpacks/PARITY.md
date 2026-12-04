@@ -180,6 +180,17 @@ permission; occupied seeds never accept additions. A full destination
 rejects the entire recipe (Core InfinityInventoryPart.java:47–108).
 Native result-to-cursor routing and live verification remain.
 
+Pump transfers into installed tanks honor enabled fluid void upgrades for
+canonical water/lava bucket templates. Always discards the input; Slot
+Overflow tries the first matching tank (or first empty tank); Storage
+Overflow tries every compatible tank before discarding the remainder
+(Backpacks BackpackFluidHandler.java:60–119). Pump input routes share this
+policy for carried buckets, world sources, adjacent bags and sided block
+handlers. Custom item-fluid capability lookup, separate fluid ghost
+resources with components, and external crash-atomic fluid exchanges
+remain host-dependent. Opaque exclusion templates fail closed for fluid
+voiding.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
