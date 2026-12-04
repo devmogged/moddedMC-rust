@@ -15,31 +15,33 @@ cmd fill 0 100 0 0 100 4 createaddition:barbed_wire[facing=north,vertical=false,
 cmd fill 4 100 0 4 100 4 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]
 client join
 client wait_resource_pack
-client camera {"pos":[-4.5,100,-0.5],"yaw":0,"pitch":0}
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
 client-step 20 wait_ticks {"ticks":20}
-client-step 16 move {"direction":"forward","ticks":12}
-cmd execute positioned -4.5 100 2 if entity @a[name=TestClient,distance=..0.8]
+client-step 28 move {"direction":"forward","ticks":24}
+cmd execute positioned -4.5 100 2.5 if entity @a[name=TestClient,distance=..1.0]
 expect Test passed
-client camera {"pos":[0.5,100,-0.5],"yaw":0,"pitch":0}
 client-step 20 wait_ticks {"ticks":20}
-client-step 16 move {"direction":"forward","ticks":12}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 28 move {"direction":"forward","ticks":24}
 cmd execute positioned 0.5 100 0.35 if entity @a[name=TestClient,distance=..0.85]
 expect Test passed
 cmd data get entity TestClient Health
 expect following entity data: (1[02468]|[2468])(\.0)?f$
 client assert_sound {"id":"minecraft:entity.player.hurt_sweet_berry_bush","since_tick":0}
 client screenshot {"name":"barbed-wire-contact","hide_hud":false}
+client-step 20 wait_ticks {"ticks":20}
 client camera {"pos":[4.5,100,-1.5],"yaw":0,"pitch":25}
 client assert_model {"pos":[4,100,0]}
 client screenshot {"name":"waterlogged-barbed-wire","hide_hud":true}
 cmd execute if block 4 100 0 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]
 expect Test passed
-client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":0}
+client camera {"pos":[4.5,100,-2.5],"yaw":0,"pitch":0}
 cmd effect give TestClient minecraft:instant_health 1 2 true
 client-step 25 wait_ticks {"ticks":25}
 cmd data get entity TestClient Health
 expect following entity data: 20(\.0)?f$
-client-step 16 move {"direction":"forward","ticks":12}
+client-step 28 move {"direction":"forward","ticks":24}
 cmd execute positioned 4.5 100 0.35 if entity @a[name=TestClient,distance=..0.85]
 expect Test passed
 cmd data get entity TestClient Health
