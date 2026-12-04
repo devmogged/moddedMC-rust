@@ -10,9 +10,10 @@ use crate::{
 };
 
 pub use abi::{
-    BlockUpdate, CollisionBox, ContentEvent, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED,
-    STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
-    UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED, UPDATE_NEIGHBORS, WeatherState,
+    BlockUpdate, CollisionBox, ContentEvent, EXTERNAL_NBT_CHANGED, LOADED, MOVED_STATE_CHANGED,
+    NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED, UNLOADED_STATE,
+    UPDATE_ALL, UPDATE_CLIENTS, UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED,
+    UPDATE_NEIGHBORS, WeatherState,
 };
 
 #[derive(Clone, Copy)]
@@ -1112,6 +1113,44 @@ impl Content {
         // SAFETY: live registration and a callback defined for the life of the mod.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_tick).read())(reg.reg, tick)
+        })
+    }
+
+    /// Require the opt-in external block entity NBT notification extension.
+    pub fn require_external_nbt_events(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_tick_with_external_nbt
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_tick_with_external_nbt",
+                version: 1,
+            })
+    }
+
+    /// Register the normal content tick with external NBT invalidations for owned
+    /// blocks. On `EXTERNAL_NBT_CHANGED`, refresh the current entity snapshot;
+    /// earlier edits superseded before delivery are omitted. Normal SDK writes
+    /// and unchanged external edits do not emit this event.
+    pub fn on_tick_with_external_nbt(
+        self,
+        reg: &mut Registry<'_>,
+        callback: Tick,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_tick_with_external_nbt
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        TICK.set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and the registration is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_tick_with_external_nbt).read())(reg.reg, tick)
         })
     }
 
