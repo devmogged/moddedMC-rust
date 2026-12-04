@@ -346,6 +346,10 @@ Do not report any tests run until their actual output is inspected.
   ticking the move order while reloading or shooting, using freshly saved
   state after any shot. This approximates the source's LOOK-only combat goal
   and getOnPos block lookup (`RecruitRangedCrossbowAttackGoal.java:36,55,249–267`).
+  Bowmen use their own move-order limits: squared block distance to the
+  destination at most 150 and squared target distance strictly below 320
+  (`RecruitRangedBowAttackGoal.java:40,160–177`). They likewise continue the
+  active move while shooting; retreat navigation is deferred until arrival.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
