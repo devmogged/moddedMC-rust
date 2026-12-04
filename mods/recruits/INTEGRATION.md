@@ -203,8 +203,14 @@ Do not report any tests run until their actual output is inspected.
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
   saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
-  recalculation and native level-up sound remain unported.
+  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  standalone recruits now retains the entity, equipment and experience,
+  clears ownership, group and active movement, and recalculates the hire
+  price using the same saved-state formula. They can be hired again after
+  reload (AbstractRecruitEntity.java:860–889,1646–1661;
+  MessageDisband.java:37). Worksite conscripts still restore their original
+  villager as a stock-client compatibility rule. Faction membership and
+  native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most

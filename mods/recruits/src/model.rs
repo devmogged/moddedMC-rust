@@ -512,6 +512,19 @@ impl Recruit {
         true
     }
 
+    /// AbstractRecruitEntity.java:860–889: release ownership and reprice the
+    /// same recruit, retaining its experience and equipment.
+    pub fn dismiss(&mut self) -> bool {
+        if self.owner.is_none() || self.original_villager.is_some() {
+            return false;
+        }
+        self.recalculate_cost();
+        self.owner = None;
+        self.group = None;
+        self.move_target = None;
+        true
+    }
+
     pub fn cycle_order(&mut self, at: [f64; 3]) {
         self.move_target = None;
         self.order = self.order.cycle();
@@ -996,6 +1009,31 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn dismissed_standalone_recruit_can_be_rehired_after_reload() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(unit.hire([1; 16], [0.; 3]));
+        unit.group = Some([2; 16]);
+        unit.equipment[1] = stack("minecraft:shield");
+        unit.xp = 42;
+        unit.move_to([10, 64, 10]);
+        assert!(unit.dismiss());
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.owner, None);
+        assert_eq!(unit.group, None);
+        assert_eq!(unit.move_target, None);
+        assert_eq!(unit.cost, 20);
+        assert_eq!(unit.xp, 42);
+        assert_eq!(unit.equipment[1], stack("minecraft:shield"));
+        assert!(!unit.dismiss());
+        assert!(unit.hire([3; 16], [1., 64., 1.]));
+        assert_eq!(unit.owner, Some([3; 16]));
+        assert_eq!(unit.cost, 20);
+        unit.original_villager = Some(vec![1]);
+        assert!(!unit.dismiss());
+        assert_eq!(unit.owner, Some([3; 16]));
     }
 
     #[test]
