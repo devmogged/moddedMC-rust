@@ -40,6 +40,14 @@ impl Attack {
             Self::MagmaVolley => (29, 55, 29 + magma_cooldown()),
         }
     }
+
+    fn major_cooldown(self) -> u64 {
+        match self {
+            Self::SlashGrab => 90,
+            Self::MagmaVolley => 140,
+            Self::Bite | Self::DoubleBite => 0,
+        }
+    }
 }
 
 const ATTACKS: [Attack; 4] = [
@@ -129,6 +137,7 @@ pub struct Abilities {
     running: Option<Running>,
     cooldown: [u64; 4],
     cadence: u64,
+    major_until: u64,
     fire_until: u64,
     fire_cooldown: u64,
     ai_fire_started: Option<u64>,
@@ -372,6 +381,7 @@ impl Abilities {
             if now < self.cooldown[i]
                 || !configured_enabled(kind)
                 || (kind == Attack::SlashGrab && !grounded)
+                || (kind.major_cooldown() != 0 && now < self.major_until)
             {
                 return None;
             }
@@ -403,6 +413,7 @@ impl Abilities {
         });
         self.cadence = now + cadence;
         self.cooldown[i] = now + cooldown;
+        self.major_until = self.major_until.max(now + kind.major_cooldown());
         self.previous = self.last;
         self.last = Some(kind);
         true
@@ -413,6 +424,7 @@ impl Abilities {
             || now < self.fire_until
             || self.busy()
             || now < self.cadence
+            || now < self.major_until
             || now < self.fire_cooldown
             || !crate::dragon_config::enabled("cindervane", "fire_body")
         {
@@ -421,6 +433,7 @@ impl Abilities {
         self.ai_fire_started = Some(now);
         self.fire_until = now + 1001;
         self.fire_cooldown = now + 240;
+        self.major_until = now + 100;
         self.cadence = now + 10;
         true
     }
@@ -496,7 +509,11 @@ impl Abilities {
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
-                if score <= 0.0 || now < self.cooldown[index] || !configured_enabled(kind) {
+                if score <= 0.0
+                    || now < self.cooldown[index]
+                    || !configured_enabled(kind)
+                    || (kind.major_cooldown() != 0 && now < self.major_until)
+                {
                     return None;
                 }
                 let penalty = if self.last == Some(kind) {
@@ -529,6 +546,7 @@ impl Abilities {
         });
         self.cadence = now + cadence;
         self.cooldown[index] = now + cooldown;
+        self.major_until = self.major_until.max(now + kind.major_cooldown());
         self.previous = self.last;
         self.last = Some(kind);
         true
@@ -1695,6 +1713,19 @@ mod tests {
         assert_eq!(magma_cooldown_ticks(1.03), 21);
         assert_eq!(magma_cooldown_ticks(-1.0), 0);
         assert_eq!(magma_cooldown_ticks(f64::MAX), i32::MAX as u64);
+    }
+
+    #[test]
+    fn major_ai_attacks_share_cooldown_but_bites_do_not() {
+        let mut state = Abilities::default();
+        assert!(state.ground_fire(10, 3.0, 1));
+        assert!(!state.air_attack(109, 1, 12.0, true, false, true));
+        assert!(state.air_attack(110, 1, 12.0, true, false, true));
+        state.running = None;
+        assert!(!state.ground_fire(249, 3.0, 1));
+        state.end_ai_fire();
+        assert!(state.ground_fire(250, 3.0, 1));
+        assert!(state.air_attack(260, 1, 2.0, true, false, false));
     }
 
     #[test]
