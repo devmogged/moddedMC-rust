@@ -1565,6 +1565,10 @@ impl Machine {
         }
     }
 
+    fn iron_resident_requested(&self, sneaking: bool) -> bool {
+        self.kind == Kind::IronFarm && sneaking && self.villagers[0].is_some()
+    }
+
     fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
         if !sneaking {
             return self.output.iter_mut().find_map(Option::take);
@@ -1575,7 +1579,14 @@ impl Machine {
             self.crop_age = 0;
             return Some(seed);
         }
-        for villager in &mut self.villagers {
+        // BreederBlock.java:80-103 removes the second parent first.
+        let order = if self.kind == Kind::Breeder {
+            [1, 0]
+        } else {
+            [0, 1]
+        };
+        for index in order {
+            let villager = &mut self.villagers[index];
             if let Some(bytes) = villager.as_deref() {
                 let item = capsule::encode_item(bytes).ok()?;
                 *villager = None;
@@ -1585,15 +1596,17 @@ impl Machine {
                 return Some(item);
             }
         }
+        // TraderBlockBase.java:68-93 removes the villager, then the jobsite,
+        // independently of any remaining trade items.
+        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
+            self.workstation = None;
+            return Some(workstation);
+        }
         if let Some(input) = self.input.iter_mut().find_map(Option::take) {
             return Some(input);
         }
         if let Some(output) = self.output.iter_mut().find_map(Option::take) {
             return Some(output);
-        }
-        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
-            self.workstation = None;
-            return Some(workstation);
         }
         None
     }
@@ -2247,6 +2260,20 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE);
         return BlockUseResult::Success;
+    }
+    // IronFarmBlock.java:65-81 removes an installed resident on sneak-use,
+    // including when the player is holding another item.
+    if machine.iron_resident_requested(ctx.sneaking) {
+        let Some(item) = machine.extract(true) else {
+            return BlockUseResult::Fail;
+        };
+        return give_extracted(
+            ctx,
+            &snapshot,
+            &machine,
+            &item,
+            Some(crate::sound::CELEBRATE),
+        );
     }
     // Placements via structures or early player callbacks can encounter a
     // block entity before its owner field exists. The first actual player
@@ -3428,6 +3455,20 @@ mod tests {
     }
 
     #[test]
+    fn iron_farm_sneak_use_prioritizes_resident_over_held_item() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = 100;
+        iron.output[0] = make_stack("minecraft:iron_ingot", 4);
+        assert!(!iron.iron_resident_requested(false));
+        assert!(iron.iron_resident_requested(true));
+        let resident = iron.extract(true).unwrap();
+        assert_eq!(stack_id(&resident).as_deref(), Some(capsule::ITEM));
+        assert_eq!(iron.progress, 100);
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(4));
+        assert!(!iron.iron_resident_requested(true));
+    }
+
+    #[test]
     fn iron_farm_pauses_cycle_without_a_resident_and_resumes_after_reload() {
         let mut iron = saved(Kind::IronFarm);
         iron.progress = IRON_TIME - 20;
@@ -3588,6 +3629,78 @@ mod tests {
                 .iter()
                 .any(|item| stack_id(item).as_deref() == Some("minecraft:iron_ingot"))
         );
+    }
+
+    #[test]
+    fn traders_return_workstation_before_stored_trade_items() {
+        let mut manual = saved(Kind::Trader);
+        let mut automatic =
+            crate::station::Station::read(&fastnbt::to_bytes(&Compound::new()).unwrap()).unwrap();
+        automatic.machine.villager = capsule::tests::sample();
+        let cost = make_stack("minecraft:emerald", 4).unwrap();
+        let result = make_stack("minecraft:bread", 2).unwrap();
+        manual.workstation = Some("minecraft:lectern".into());
+        automatic.workstation = manual.workstation.clone();
+        manual.input[0] = Some(cost.clone());
+        automatic.machine.input[0] = Some(cost.clone());
+        manual.output[0] = Some(result.clone());
+        automatic.machine.output[0] = Some(result.clone());
+
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert!(capsule::decode_item(&item.unwrap()).is_ok());
+        }
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(
+                stack_id(&item.unwrap()).as_deref(),
+                Some("minecraft:lectern")
+            );
+        }
+        assert!(manual.workstation.is_none());
+        assert!(automatic.workstation.is_none());
+        assert_eq!(manual.input[0].as_ref(), Some(&cost));
+        assert_eq!(automatic.machine.input[0].as_ref(), Some(&cost));
+        assert_eq!(manual.output[0].as_ref(), Some(&result));
+        assert_eq!(automatic.machine.output[0].as_ref(), Some(&result));
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(item, Some(cost.clone()));
+        }
+        for item in [manual.extract(false), automatic.extract(false)] {
+            assert_eq!(item, Some(result.clone()));
+        }
+    }
+
+    #[test]
+    fn breeder_extracts_second_parent_before_first() {
+        let first = capsule::tests::sample();
+        let mut second: Compound = fastnbt::from_bytes(&first).unwrap();
+        second.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![9, 8, 7, 6])),
+        );
+        let second = fastnbt::to_bytes(&second).unwrap();
+        let mut machine = Machine::empty(Kind::Breeder);
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&first).unwrap(), 1),
+            1
+        );
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&second).unwrap(), 1),
+            1
+        );
+
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&second).unwrap()
+        );
+        assert!(machine.villagers[0].is_some());
+        assert!(machine.villagers[1].is_none());
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&first).unwrap()
+        );
+        assert!(machine.villagers.iter().all(Option::is_none));
     }
 
     #[test]

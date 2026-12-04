@@ -294,7 +294,7 @@ fn feed_ground_pet(click: &mut UseMob<'_>, item: &str, kind: &str) -> Option<Use
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    let hearty = kind == STEGONAUT && item == taming::HEARTY_MEAL;
+    let hearty = ground_pet_hearty(kind, item, click.stack.count());
     let heal = ground_pet_heal(kind, hearty);
     let hungry = crate::hunger::feed(mob, hearty);
     mobs.heal(mob, heal);
@@ -311,6 +311,11 @@ fn feed_ground_pet(click: &mut UseMob<'_>, item: &str, kind: &str) -> Option<Use
     };
     mobs.message(player, &message, true);
     Some(UseResult::Success)
+}
+
+// StegonautInteractionHandler.handleFeeding checks the held stack after shrinking it.
+fn ground_pet_hearty(kind: &str, item: &str, remaining: u32) -> bool {
+    kind == STEGONAUT && item == taming::HEARTY_MEAL && remaining > 0
 }
 
 fn ground_pet_heal(kind: &str, hearty: bool) -> f32 {
@@ -537,6 +542,17 @@ mod tests {
         assert_eq!(ground_pet_heal(NULLJAW, false), 6.0);
         assert_eq!(ground_pet_heal(STEGONAUT, false), 8.0);
         assert_eq!(ground_pet_heal(STEGONAUT, true), 18.0);
+    }
+
+    #[test]
+    fn stegonaut_last_hearty_meal_uses_normal_food_healing_and_hunger() {
+        for (remaining, expected_hearty, expected_heal) in [(0, false, 8.0), (1, true, 18.0)] {
+            let hearty = ground_pet_hearty(STEGONAUT, taming::HEARTY_MEAL, remaining);
+            assert_eq!(hearty, expected_hearty);
+            assert!((ground_pet_heal(STEGONAUT, hearty) - expected_heal).abs() < 1e-6);
+        }
+        assert!(!ground_pet_hearty(STEGONAUT, "minecraft:beef", 1));
+        assert!(!ground_pet_hearty(NULLJAW, taming::HEARTY_MEAL, 1));
     }
 
     #[test]

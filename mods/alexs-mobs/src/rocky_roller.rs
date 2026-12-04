@@ -63,6 +63,9 @@ impl State {
         self.limit = 0;
         self.counter = 0;
     }
+    fn idle_roll_ready(&self, on_ground: bool, target_alive: bool) -> bool {
+        on_ground && self.limit == 0 && self.cooldown == 0 && !target_alive
+    }
 }
 fn pos(p: [f64; 3]) -> Pos {
     let [x, y, z] = p.map(|x| x.floor() as i32);
@@ -355,10 +358,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if phase == goal_phase::CAN_START {
             let [x, z] = forward(v.yaw).map(|a| if a.abs() > 0.5 { a.signum() as i32 } else { 0 });
             let p = pos(v.position);
-            return v.on_ground
-                && s.limit == 0
-                && s.cooldown == 0
-                && target.is_none()
+            let target_alive =
+                target.is_some_and(|id| es.with_entity(world, id, living).unwrap_or(false));
+            return s.idle_roll_ready(v.on_ground, target_alive)
                 && air(
                     world,
                     Pos {
@@ -599,6 +601,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_roll_requires_ground_and_no_living_target() {
+        let mut s = State::default();
+        assert!(s.idle_roll_ready(true, false));
+        assert!(!s.idle_roll_ready(true, true));
+        assert!(!s.idle_roll_ready(false, false));
+        s.start(30, 0.);
+        assert!(!s.idle_roll_ready(true, false));
+        s.stop();
+        s.cooldown = 1;
+        assert!(!s.idle_roll_ready(true, false));
+        s.cooldown = 0;
+        assert!(s.idle_roll_ready(true, false));
+    }
     #[test]
     fn roll_lasts_through_limit_and_cools_down() {
         let mut s = State::default();

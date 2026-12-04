@@ -69,6 +69,8 @@ choose neutral villagers or players as targets. Melee swings use the
 equipped vanilla weapon's attack speed (axes recover more slowly than swords).
 New infantry, shieldmen and horsemen can spawn with either of their upstream
 default weapons; shieldmen and horsemen retain their starting shields.
+Ordinary piglins are recognized as monsters even in Neutral aggression,
+matching the source's `Enemy` classification (`AbstractRecruitEntity.java:1935–1950`).
 The upstream target blacklist
 also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
