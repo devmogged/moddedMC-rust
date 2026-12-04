@@ -57,6 +57,11 @@ matching; legacy four-slot state is resized on decode. Reducing the count
 disables excess filters, which are discarded on the next settings save
 (Core PumpUpgradeConfig.java:12, PumpUpgradeWrapper.java:54–57).
 
+Automatic item insertion fills existing partial stacks, then matching empty
+memory slots, then ordinary empty slots (Core InventoryHandler.java:338–400).
+This preserves remembered placement even when slot-overflow voiding consumes
+the remaining items after the first stack (Core VoidUpgradeWrapper.java:63–69).
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above

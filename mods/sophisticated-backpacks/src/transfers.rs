@@ -72,7 +72,8 @@ fn insert_with_void(
     if slot_void && has_full(bag) {
         return Some(0);
     }
-    for empty in [false, true] {
+    // Existing stacks first, then remembered empty slots, then ordinary slots.
+    for (empty, remembered) in [(false, false), (true, true), (true, false)] {
         let blocked: Vec<_> = (0..bag.items.len())
             .map(|i| mob_catcher::blocked(bag, i))
             .collect();
@@ -82,6 +83,7 @@ fn insert_with_void(
             }
             if blocked
                 || bag.items[index].is_none() != empty
+                || (empty && bag.settings.memory.contains_key(&index) != remembered)
                 || !bag.settings.accepts(index, raw, native)
             {
                 continue;
@@ -1206,6 +1208,30 @@ mod tests {
         assert_eq!(insert_pickup(&mut bag, &raw, 17, 64, &Exact), Some(0));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
         assert!(bag.items[1..].iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn slot_overflow_void_fills_remembered_slot_before_ordinary_slots() {
+        let raw = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        assert!(filter.set_template(0, Some(&raw)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.settings.memory.insert(4, raw.clone());
+        bag.settings
+            .memory
+            .insert(2, marker("minecraft:diamond").unwrap());
+
+        assert_eq!(insert_pickup(&mut bag, &raw, 65, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[4].as_deref().unwrap()), Some(64));
+        assert!(
+            bag.items
+                .iter()
+                .enumerate()
+                .all(|(i, slot)| i == 4 || slot.is_none())
+        );
     }
 
     #[test]
