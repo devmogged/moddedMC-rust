@@ -1892,6 +1892,15 @@ struct Plan {
 
 impl Plan {
     fn apply(self, items: &[Stack], max: impl Fn(&[u8]) -> Option<u32>) -> Option<Vec<Stack>> {
+        self.apply_matching(items, same_item, max)
+    }
+
+    fn apply_matching(
+        self,
+        items: &[Stack],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<Vec<Stack>> {
         let mut next = items.to_vec();
         for (slot, count) in self.debits {
             if !safe_stack(next.get(slot)?.as_deref()?) {
@@ -1900,7 +1909,7 @@ impl Plan {
             debit(next.get_mut(slot)?, count)?;
         }
         for output in self.outputs {
-            insert(&mut next, &output, &max)?;
+            insert_matching(&mut next, &output, &matches, &max)?;
         }
         Some(next)
     }
@@ -2067,7 +2076,11 @@ fn compact_for_slot(
         compact_plan(&bag.items, slot, count, recipe, &remainder, |a, b| {
             compacting_resource_matches(native, a, b)
         })?
-        .apply(&bag.items, &max)
+        .apply_matching(
+            &bag.items,
+            |a, b| compacting_resource_matches(native, a, b),
+            &max,
+        )
     })
 }
 
@@ -2207,7 +2220,14 @@ pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
                             |raw| craft.remainder(raw),
                             |a, b| compacting_resource_matches(&native, a, b),
                         )
-                        .is_some_and(|plan| plan.apply(before, max).is_none())
+                        .is_some_and(|plan| {
+                            plan.apply_matching(
+                                before,
+                                |a, b| compacting_resource_matches(&native, a, b),
+                                max,
+                            )
+                            .is_none()
+                        })
                 })
         });
         if retry {
@@ -4276,6 +4296,48 @@ mod tests {
             Some(&Value::Compound(Default::default()))
         );
         assert!(result[4].is_none());
+    }
+
+    #[test]
+    fn compaction_merges_effective_output_into_partial_stack_in_full_storage() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+                let components = |raw: &[u8]| {
+                    stack_fields(raw)
+                        .and_then(|mut fields| fields.remove("components"))
+                        .unwrap_or_else(|| Value::Compound(Default::default()))
+                };
+                Some(components(a) == components(b))
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let mut bag = Bag::new(0);
+        let named = icon("minecraft:gold_block", "Different components").unwrap();
+        let mut fields = stack_fields(&stack("minecraft:gold_block", 63)).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let partial = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&partial, &stack("minecraft:gold_block", 1)));
+        bag.items = vec![
+            Some(stack("minecraft:gold_ingot", 10)),
+            Some(named.clone()),
+            Some(partial),
+        ];
+        let upgrade = stack("sophisticatedbackpacks:advanced_compacting_upgrade", 1);
+        let policies = [(true, filters::Filter::read(&upgrade).unwrap())];
+        let lookup = |side, grid: &[Vec<u8>]| match (side, item_id(&grid[0]).as_deref()) {
+            (3, Some("minecraft:gold_ingot")) => vec![recipe("minecraft:gold_block", 1)],
+            (1, Some("minecraft:gold_block")) => vec![recipe("minecraft:gold_ingot", 9)],
+            _ => vec![],
+        };
+        let result =
+            compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None, |_| Some(64)).unwrap();
+        assert_eq!(amount(result[0].as_deref().unwrap()), Some(1));
+        assert!(same_stack(&result[1], &Some(named)));
+        fields.insert("count".into(), Value::Int(64));
+        assert_eq!(stack_fields(result[2].as_deref().unwrap()), Some(fields));
     }
 
     #[test]
