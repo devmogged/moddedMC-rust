@@ -466,6 +466,11 @@ texture and its animation metadata, using `block/moddedmc/fluid/<path>` as
 the atlas alias for paths outside `block/`. This requires no additional
 registry entries or ABI changes.
 
+Transient item displays for open vessels may set the boolean
+`moddedmc:display_light_above` in custom data to sample the actual world
+light one block above their anchor rather than inside an opaque wire carrier.
+This is not a full-bright override and remains responsive to world lighting.
+
 ## Scaffolding shapes
 
 The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each wire state ID maps to a bottom flag, the placed block item's model identifier, and an optional map of base texture identifiers to connected texture sheet sizes. The connected texture is the base identifier with `_connected` appended. Sheets with two tiles per side apply to horizontal faces and eight-tile sheets apply to vertical faces. The host uses dedicated trapdoor states for this content. The companion uses the flag to select the standing collision and outline shapes, and the model identifier to show the full placement outline when the player holds the matching block. The mapping belongs to the current connection and is released at disconnect.

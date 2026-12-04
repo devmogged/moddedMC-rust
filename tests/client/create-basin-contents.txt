@@ -34,14 +34,14 @@ cmd tp TestClient 0.5 151 0.5
 client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,149,2],"expected":"create:block/basin/block"}
-client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3}
-client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1}
-client assert_fluid_boxes {"pos":[0,149,2],"count":2,"sprites":["minecraft:block/water_still","minecraft:block/lava_still"],"height":0.5625,"widths":[0.5625,0.1875]}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
+client assert_fluid_boxes {"pos":[0,149,2],"count":2,"sprites":["minecraft:block/water_still","minecraft:block/lava_still"],"height":0.5625,"widths":[0.5625,0.1875],"min_sky_light":14}
 client screenshot {"name":"basin-mixed-contents","hide_hud":true}
 cmd tp TestClient 8.5 151 0.5
 client camera {"pos":[8.5,151,0.5],"yaw":0,"pitch":55}
 client-step 20 wait_ticks {"ticks":20}
-client assert_fluid_boxes {"pos":[8,149,2],"count":2,"sprites":["create:block/moddedmc/fluid/fluid/honey_still","create:block/moddedmc/fluid/fluid/chocolate_still"],"height":0.75,"widths":[0.375,0.375]}
+client assert_fluid_boxes {"pos":[8,149,2],"count":2,"sprites":["create:block/moddedmc/fluid/fluid/honey_still","create:block/moddedmc/fluid/fluid/chocolate_still"],"height":0.75,"widths":[0.375,0.375],"min_sky_light":14}
 client screenshot {"name":"basin-released-fluid-sprites","hide_hud":true}
 cmd tp TestClient 0.5 151 0.5
 client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
@@ -52,15 +52,16 @@ client-step 20 wait_ticks {"ticks":20}
 client assert_fluid_boxes {"pos":[0,149,2],"count":1,"sprites":["minecraft:block/water_still"],"height":0.5625,"widths":[0.75]}
 client disconnect
 restart
+cmd time set noon
 client reconnect
 client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 0.5 151 0.5
 client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3}
-client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1}
-client assert_fluid_boxes {"pos":[0,149,2],"count":1,"sprites":["minecraft:block/water_still"],"height":0.5625,"widths":[0.75]}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
+client assert_fluid_boxes {"pos":[0,149,2],"count":1,"sprites":["minecraft:block/water_still"],"height":0.5625,"widths":[0.75],"min_sky_light":14}
 client screenshot {"name":"basin-restored","hide_hud":true}
 
 # Collect actual contents with an empty hand, then drain the water with a bucket.

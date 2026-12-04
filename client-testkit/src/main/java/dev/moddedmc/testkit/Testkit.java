@@ -561,10 +561,14 @@ public final class Testkit implements FabricClientGameTest {
         int expected = Wire.integer(a, "count", 0, 512);
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            int count = RenderProbes.displayCount(mc, pos, model);
+            var lights = RenderProbes.displayLights(mc, pos, model);
+            int count = lights.size();
             if (count != expected) throw fail("ASSERTION", "Expected " + expected +
                 " displays of " + model + "; observed " + count);
-            return Wire.object("model", model, "count", count);
+            int minSky = a.has("min_sky_light") ? Wire.integer(a, "min_sky_light", 0, 15) : 0;
+            if (lights.stream().anyMatch(light -> light < minSky))
+                throw fail("ASSERTION", "Insufficient display skylight: " + lights);
+            return Wire.object("model", model, "count", count, "sky_lights", lights);
         });
     }
 
@@ -581,6 +585,12 @@ public final class Testkit implements FabricClientGameTest {
                 throw fail("ASSERTION", "Expected " + count + " fluid segments; observed " + observed);
             if (a.has("sprites") && !a.get("sprites").equals(observed.get("sprites")))
                 throw fail("ASSERTION", "Fluid sprite mismatch: " + observed);
+            if (a.has("min_sky_light")) {
+                int minSky = Wire.integer(a, "min_sky_light", 0, 15);
+                for (var light : observed.getAsJsonArray("sky_lights"))
+                    if (light.getAsInt() < minSky)
+                        throw fail("ASSERTION", "Insufficient fluid skylight: " + observed);
+            }
             if (a.has("height")) {
                 float expected = a.get("height").getAsFloat();
                 for (var height : observed.getAsJsonArray("heights"))

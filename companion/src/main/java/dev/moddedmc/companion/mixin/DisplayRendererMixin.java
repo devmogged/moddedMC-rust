@@ -11,6 +11,8 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.DisplayRenderer;
 import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,6 +35,15 @@ abstract class DisplayRendererMixin {
             at = @At("TAIL"))
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
         if (entity instanceof Display.ItemDisplay item) {
+            var itemState = item.itemRenderState();
+            if (itemState != null) {
+                var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
+                if (custom != null && custom.copyTag().getBooleanOr("moddedmc:display_light_above", false)) {
+                    // Open vessels represented by opaque wire carriers receive the
+                    // illumination of the air above, not the carrier interior.
+                    state.lightCoords = LightCoordsUtil.getLightCoords(item.level(), item.blockPosition().above());
+                }
+            }
             RigFrame frame = ArcFrames.extract(item, delta);
             if (frame == null) frame = FluidBoxes.extract(item, state.lightCoords);
             if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords, delta);

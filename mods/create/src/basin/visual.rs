@@ -152,7 +152,7 @@ impl BasinVisual {
         for (stack, pose) in poses(pos, &self.stacks, self.fluid_units, self.angle, time) {
             if let Some(shown) = self.items.get_mut(index) {
                 if shown.stack != *stack {
-                    let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) else {
+                    let Ok(bytes) = display_stack(stack) else {
                         continue;
                     };
                     if !displays.set_item(world, shown.id, &bytes) {
@@ -163,14 +163,14 @@ impl BasinVisual {
                 }
                 if (shown.id == 0
                     || (shown.pose != pose && !displays.update(world, shown.id, &pose)))
-                    && let Ok(bytes) = fastnbt::to_bytes(&stack.nbt())
+                    && let Ok(bytes) = display_stack(stack)
                 {
                     shown.id = displays
                         .spawn_item(world, &bytes, &pose)
                         .unwrap_or_default();
                 }
                 shown.pose = pose;
-            } else if let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) {
+            } else if let Ok(bytes) = display_stack(stack) {
                 self.items.push(Shown {
                     id: displays
                         .spawn_item(world, &bytes, &pose)
@@ -185,6 +185,24 @@ impl BasinVisual {
             displays.remove(world, shown.id);
         }
     }
+}
+
+/// A basin's interior is open, but its wire carrier may occlude the entire
+/// cell. Sample illumination above it, without changing the saved stack.
+fn display_stack(stack: &BasinStack) -> Result<Vec<u8>, fastnbt::error::Error> {
+    let mut stack = stack.clone();
+    let components = stack
+        .components
+        .get_or_insert_with(|| Value::Compound(HashMap::new()));
+    if let Value::Compound(components) = components {
+        let custom = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        if let Value::Compound(custom) = custom {
+            custom.insert("moddedmc:display_light_above".into(), Value::Byte(1));
+        }
+    }
+    fastnbt::to_bytes(&stack.nbt())
 }
 
 fn fluid_surface(units: u32) -> f32 {
@@ -228,6 +246,7 @@ fn fluid_stack(fluids: &[FluidStack]) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper", "count": 1i32,
         "components": {"minecraft:custom_data": {
+            "moddedmc:display_light_above": 1i8,
             "moddedmc:fluid_box": {"height": height, "depth": 0.375f32, "segments": segments}
         }}
     }))
@@ -406,7 +425,7 @@ mod tests {
         let decoded: Value = fastnbt::from_bytes(&bytes).unwrap();
         let expected = fastnbt::nbt!({
             "id": "minecraft:paper", "count": 1i32,
-            "components": {"minecraft:custom_data": {"moddedmc:fluid_box": {
+            "components": {"minecraft:custom_data": {"moddedmc:display_light_above": 1i8, "moddedmc:fluid_box": {
                 "height": 0.5625f32, "depth": 0.375f32,
                 "segments": [
                     {"sprite": "minecraft:block/water_still", "color": 0xffffffi32,
