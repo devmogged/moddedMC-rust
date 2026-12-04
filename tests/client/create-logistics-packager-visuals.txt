@@ -1,0 +1,97 @@
+# Actual output cycle, release hatch/tray/box projections and sound timing.
+seed 12345
+area -10 145 -10 10 155 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -10 10 149 10 minecraft:smooth_stone
+cmd fill -10 150 -10 10 155 10 minecraft:air
+cmd setblock 0 150 1 minecraft:chest
+cmd setblock 0 150 0 create:packager[facing=north,powered=false]
+cmd setblock 5 150 1 minecraft:chest
+cmd setblock 5 150 0 create:repackager[facing=north,powered=false]
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":18}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/hatch_closed"}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/tray"}
+client assert_model {"pos":[5,150,0],"expected":"create:moddedmc/parts/logistics/repackager/tray"}
+client screenshot {"name":"packager-parts-idle","hide_hud":true}
+cmd item replace block 0 150 1 container.0 with minecraft:diamond 17
+cmd setblock -1 150 0 minecraft:redstone_block
+client-step 12 wait_ticks {"ticks":12}
+cmd data get block 0 150 0 AnimationTicks
+expect following block data: [789]$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.99999,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/hatch_open"}}}]
+expect ^Test passed\. Count: 1$
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/hatch_open"}
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=1.3,distance=..0.25,limit=1] item.components."minecraft:item_model"
+expect following entity data: "create:moddedmc/parts/logistics/package/.*"
+client assert_sound {"id":"create:packager","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client screenshot {"name":"packager-output-in-motion","hide_hud":true}
+client-step 12 wait_ticks {"ticks":12}
+cmd setblock -1 150 0 minecraft:air
+cmd data get block 0 150 0 AnimationTicks
+expect following block data: 0$
+client assert_sound {"id":"minecraft:block.iron_trapdoor.close","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=0.5,distance=..0.025,limit=1] item.components."minecraft:item_model"
+expect following entity data: "create:moddedmc/parts/logistics/package/.*"
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/hatch_closed"}
+client screenshot {"name":"packager-output-settled","hide_hud":true}
+cmd item replace block 5 150 1 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+cmd setblock 6 150 0 minecraft:redstone_block
+client-step 24 wait_ticks {"ticks":24}
+cmd setblock 6 150 0 minecraft:air
+cmd data get block 5 150 0 HeldBox
+expect following block data:.*Depot.*count: 11.*minecraft:emerald
+client assert_sound {"id":"create:packager","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"minecraft:block.iron_trapdoor.close","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client screenshot {"name":"repackager-output-settled","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":18}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=0.5,distance=..0.025]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=150.625,z=0.5,distance=..0.025]
+expect ^Test passed\. Count: 1$
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/tray"}
+client assert_model {"pos":[5,150,0],"expected":"create:moddedmc/parts/logistics/repackager/tray"}
+client screenshot {"name":"packager-parts-restart","hide_hud":true}
+cmd setblock 0 149 0 minecraft:hopper[facing=down]
+cmd setblock 0 148 0 minecraft:chest
+cmd setblock 5 149 0 minecraft:hopper[facing=down]
+cmd setblock 5 148 0 minecraft:chest
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 148 0 Items
+expect following block data:.*count: 17.*minecraft:diamond
+cmd data get block 5 148 0 Items
+expect following block data:.*Depot.*count: 11.*minecraft:emerald
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=0.5,distance=..0.025]
+expect ^Test passed$
+cmd execute unless entity @e[type=minecraft:item_display,x=5.5,y=150.625,z=0.5,distance=..0.025]
+expect ^Test passed$
+client screenshot {"name":"packager-parts-extracted","hide_hud":true}
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 5 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..2]
+expect ^Test passed$
+cmd execute unless entity @e[type=minecraft:item_display,x=5.5,y=150.5,z=0.5,distance=..2]
+expect ^Test passed$
+client assert_no_render_errors
+stop
