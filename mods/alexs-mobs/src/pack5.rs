@@ -1207,6 +1207,10 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
+        Some(super::worm_parts::VOID | super::worm_parts::BONE) => {
+            super::worm_parts::tick(world, mob)
+        }
+        Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
@@ -1269,6 +1273,8 @@ pub(super) fn lifecycle_travel(
         super::farseer::KIND => super::farseer::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
+        super::worm_parts::VOID | super::worm_parts::BONE => Some([0.; 3]),
+        SERPENT => super::bone_serpent::travel(world, mob),
         ANACONDA
             if mobs
                 .state(mob)
@@ -1461,7 +1467,7 @@ fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn block_at(world: World<'_>, pos: Pos) -> Option<String> {
+pub(super) fn block_at(world: World<'_>, pos: Pos) -> Option<String> {
     let mut state = [0];
     if !world.read(&[pos], &mut state) {
         return None;
@@ -1647,10 +1653,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     effects.on_effect(reg, SERPENT, super::effect_veto)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KOMODO)?;
+    ai.replace_goals(reg, SERPENT)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
+    lifecycle.configure(
+        reg,
+        SERPENT,
+        0,
+        Some(lifecycle_tick),
+        Some(lifecycle_travel),
+    )?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
