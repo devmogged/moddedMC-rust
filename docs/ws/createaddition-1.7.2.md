@@ -1723,5 +1723,15 @@ link (41 PASS, nodes=0). V6 adds explicit hotbar synchronization and first
 selection NBT assertions; graphical slot occupied (112 NOT_RUN). Reports
 `cache/ca-render-final/report-relay-client-v1.json` through `v6.json`.
 V4 run `93342717c54f82d3dd768ba0e7dfc07f/run-000001a241f0ba7c-2dbbbea3234b47cebb7490bc2c46ea46`.
-Do not mark full relay acceptance or merge this fixture until the corrected
-finite-source, powered-model and restart checks pass.
+V7 on the same fresh packages and compatible retained server subsequently
+passed 112/112 steps, including exact 5000 FE before enabling the source,
+zero initial graph buffer and Tesla energy, both actual spool tip selections,
+wrong-side rejection, exact 5000 FE delivered and zero source energy after
+correct-side power, and powered state/link/energy persistence after restart.
+Both relay model IDs resolve; three screenshots inspected (unpowered,
+powered, restarted). They show both wires and the redstone block but dark
+relay bodies, floating endpoints and missing floor faces remain open.
+Report `cache/ca-render-final/report-relay-client-v7.json`, run
+`635aba68be5925d1b820ab7a741a5565/run-000001a241f6f7e2-e05aaf98d52d4a489e87c255f3eefb60`.
+This establishes horizontal functional client acceptance; wall-mounted and
+exact visual parity remain open.

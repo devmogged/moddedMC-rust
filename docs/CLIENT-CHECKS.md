@@ -986,10 +986,11 @@ rendering remain unverified.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
 The [relay real-client scenario](../tests/client/createaddition-relay.txt)
-is in validation: actual links and wrong-side redstone rejection succeeded,
-but the finite-source fixture initially allowed a 20 FE preload. The revised
-fixture disables the pull connector until both links exist and checks each
-spool selection before use. Full powered/restart acceptance is pending.
+passes 112/112 steps: both actual spool tip selections, no early energy
+buffering, wrong-side rejection, exact 5000 FE delivery on correct-side
+power, powered/unpowered model IDs and restart. Three inspected frames
+show both wires and retained power, but dark bodies, floating endpoints
+and floor gaps remain (#1472/#1370); wall-mounted graphical parity is open.
 
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
