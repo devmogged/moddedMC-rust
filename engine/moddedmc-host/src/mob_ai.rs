@@ -246,7 +246,7 @@ thread_local! {
     static SPAWN_MOB: Cell<*const pumpkin_core::entity::Entity> = const { Cell::new(ptr::null()) };
 }
 
-pub(crate) fn with_spawn_mob<T>(base: &dyn EntityBase, callback: impl FnOnce() -> T) -> T {
+pub fn with_spawn_mob<T>(base: &dyn EntityBase, callback: impl FnOnce() -> T) -> T {
     let previous = SPAWN_MOB.replace(ptr::from_ref(base.get_entity()));
     let result = callback();
     SPAWN_MOB.set(previous);
@@ -2285,14 +2285,16 @@ unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
     true
 }
 
-unsafe extern "C" fn prepare_horse(raw: EntityRef, owner: [u8; 16]) -> bool {
+unsafe extern "C" fn prepare_horse(raw: EntityRef, owner: *const [u8; 16]) -> bool {
+    if owner.is_null() {
+        return false;
+    }
+    // SAFETY: the caller passes a readable UUID for this call.
+    let owner = uuid::Uuid::from_bytes(unsafe { *owner });
     // SAFETY: the horse is live for the callback.
     unsafe { mob(raw) }
         .and_then(Mob::as_abstract_horse)
-        .is_some_and(|horse| {
-            let owner = uuid::Uuid::from_bytes(owner);
-            horse.tame_and_saddle_for((!owner.is_nil()).then_some(owner))
-        })
+        .is_some_and(|horse| horse.tame_and_saddle_for((!owner.is_nil()).then_some(owner)))
 }
 
 unsafe extern "C" fn strafe(raw: EntityRef, forward: f32, sideways: f32) -> bool {

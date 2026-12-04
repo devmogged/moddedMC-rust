@@ -153,8 +153,8 @@ fn villager_work(villager: &dyn EntityBase, restocked: bool) {
                 Arc::as_ptr(&world).cast(),
                 ptr::from_ref(&villager).cast(),
                 restocked,
-            )
-        };
+            );
+        }
     }
 }
 
@@ -179,15 +179,15 @@ unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
     if !mob.get_mob_entity().is_bed_sleeping() {
         return false;
     }
-    if let Some(villager) = base
-        .cast_any()
+    base.cast_any()
         .downcast_ref::<pumpkin_core::entity::passive::villager::VillagerEntity>()
-    {
-        villager.wake_up();
-        true
-    } else {
-        mob.get_mob_entity().stop_bed_sleep()
-    }
+        .map_or_else(
+            || mob.get_mob_entity().stop_bed_sleep(),
+            |villager| {
+                villager.wake_up();
+                true
+            },
+        )
 }
 
 unsafe extern "C" fn mob_sleeping(raw: EntityRef) -> i32 {

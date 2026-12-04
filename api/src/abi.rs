@@ -5319,7 +5319,7 @@ pub struct MobAiV1 {
     /// Add a callback goal to the individual mob during its vanilla spawn hook.
     pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
     /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
-    pub prepare_horse: unsafe extern "C" fn(EntityRef, [u8; 16]) -> bool,
+    pub prepare_horse: unsafe extern "C" fn(EntityRef, *const [u8; 16]) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);

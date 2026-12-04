@@ -843,6 +843,7 @@ mod registration_tests {
             on_stopping: None,
             on_player_join: None,
             on_first_strike: None,
+            villager_work: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),

@@ -729,7 +729,7 @@ impl MobAi {
         };
         // SAFETY: the horse is live for the callback and the extension is present.
         unsafe {
-            ((&raw const (*api).prepare_horse).read())(horse.raw(), owner.unwrap_or_default())
+            ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
         }
     }
 

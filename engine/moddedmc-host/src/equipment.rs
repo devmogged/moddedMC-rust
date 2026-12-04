@@ -204,7 +204,7 @@ unsafe extern "C" fn on_vanilla_spawn(reg: Reg, kind: Str, callback: abi::Vanill
     code::OK
 }
 
-fn spawn_reason(reason: EntitySpawnReason) -> u32 {
+const fn spawn_reason(reason: EntitySpawnReason) -> u32 {
     use abi::vanilla_spawn_reason as value;
     match reason {
         EntitySpawnReason::Natural => value::NATURAL,
