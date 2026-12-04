@@ -1713,6 +1713,13 @@ pub struct BlockWorldV1 {
     /// Compare the live sign identity and exact raw/filtered row, then write literal text.
     pub compare_native_sign_line:
         unsafe extern "C" fn(WorldRef, Pos, u32, u64, bool, u8, Str, Str, Str) -> bool,
+    /// Block support face shape, extruded along the face normal. -1 if unavailable.
+    pub support_face_shape:
+        unsafe extern "C" fn(WorldRef, Pos, u8, *mut CollisionBox, usize) -> i32,
+    /// Vanilla SupportType.CENTER; -1 when unavailable, otherwise 0 or 1.
+    pub center_support: unsafe extern "C" fn(WorldRef, Pos, u8) -> i32,
+    /// Vanilla Block.canSupportCenter, including unstable-bottom-center exclusion.
+    pub can_support_center: unsafe extern "C" fn(WorldRef, Pos, u8) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1850,7 +1857,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_native_sign_line) + size_of::<usize>()
+            offset_of!(BlockWorldV1, can_support_center) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1880,6 +1887,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
         assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
+        assert_eq!(offset_of!(BlockWorldV1, support_face_shape), 648);
+        assert_eq!(offset_of!(BlockWorldV1, center_support), 656);
+        assert_eq!(offset_of!(BlockWorldV1, can_support_center), 664);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

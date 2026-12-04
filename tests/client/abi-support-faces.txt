@@ -1,0 +1,46 @@
+# The visible gold marker changes only after independent native support queries pass.
+# Stage abi_support.mmc in the subject mods directory.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:stone
+cmd setblock 1 150 0 minecraft:farmland[moisture=0]
+cmd setblock 2 150 0 minecraft:snow[layers=1]
+cmd setblock 3 150 0 minecraft:stone_slab[type=bottom]
+cmd setblock 4 150 0 abi_support:farmland
+cmd setblock 5 150 0 minecraft:shulker_box[facing=up]
+cmd setblock 0 150 2 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,152,6.5],"yaw":180,"pitch":20}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/stone"}
+client screenshot {"name":"before-support-query","hide_hud":true}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_support_check"}
+client-step 20 screen_key {"key":"enter"}
+expect abi_support checks passed=true
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/gold_block"}
+client screenshot {"name":"after-support-query","hide_hud":true}
+cmd abi_support_closed
+expect abi_support shulker open=false passed=true
+client camera {"pos":[5.5,150,3.5],"yaw":180,"pitch":20}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client screenshot {"name":"shulker-open"}
+cmd abi_support_open
+expect abi_support shulker open=true passed=true
+client-step 8 close_screen
+client-step 20 wait_ticks {"ticks":20}
+cmd abi_support_closed
+expect abi_support shulker open=false passed=true
+client assert_no_render_errors
+stop

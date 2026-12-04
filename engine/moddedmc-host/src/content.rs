@@ -245,6 +245,9 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_block_metadata,
     native_sign_line_snapshot,
     compare_native_sign_line,
+    support_face_shape,
+    center_support,
+    can_support_center,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -7251,6 +7254,66 @@ unsafe extern "C" fn collision_shape(
         count += 1;
     }
     i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn support_face_shape(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    out: *mut abi::CollisionBox,
+    capacity: usize,
+) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(boxes) = world.support_face_shape_if_loaded(&pos, face) else {
+        return -1;
+    };
+    if !out.is_null() {
+        for (index, shape) in boxes.iter().take(capacity).enumerate() {
+            // SAFETY: the caller supplies capacity writable boxes.
+            unsafe {
+                out.add(index).write(abi::CollisionBox {
+                    min: [shape.min.x, shape.min.y, shape.min.z],
+                    max: [shape.max.x, shape.max.y, shape.max.z],
+                });
+            }
+        }
+    }
+    i32::try_from(boxes.len()).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn center_support(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, false)
+        .map_or(-1, i32::from)
+}
+
+unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, true)
+        .map_or(-1, i32::from)
 }
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
