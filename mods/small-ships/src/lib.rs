@@ -10,6 +10,7 @@ mod damage;
 mod dockyard;
 mod leash;
 mod name_tag;
+mod placement;
 mod rider_actions;
 mod seats;
 mod shields;
@@ -50,6 +51,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 struct Interfaces {
+    lifecycle: moddedmc_api::lifecycle::Lifecycle,
     content: Content,
     entities: Entities,
     mobs: Mobs,
@@ -60,10 +62,14 @@ struct Interfaces {
     actors: Actors,
     transactions: native_entity::Transactions,
     leashes: Leashes,
+    controls: native_entity::Controls,
     stacks: ItemStacks,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
     effects: Effects,
+    fluids: moddedmc_api::fluid_world::FluidGeometry,
+    volumes: moddedmc_api::loaded_volume::RotatedVolume,
+    contacts: moddedmc_api::loaded_volume::Contacts,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -75,11 +81,12 @@ struct Live {
     wreck: damage::Wreck,
     sunken_ticks: u32,
     ram_rearm_pos: Option<[f64; 3]>,
+    ram_impulse: [f64; 2],
     discard_without_drops: bool,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
-    cargo_fills: [f64; 4],
+    cargo_fills: Vec<f64>,
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
 }
@@ -133,12 +140,14 @@ impl Mod for SmallShips {
         rider_actions::start()?;
         wind::start()?;
         cargo::start()?;
+        construction::start()?;
         let content = content::require()?;
         content.require_block_material()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
+        interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -149,6 +158,7 @@ impl Mod for SmallShips {
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
             WorldExtension::CompareTransition,
+            WorldExtension::DescribeState,
         ] {
             content.require_extension(extension)?;
         }
@@ -184,7 +194,9 @@ impl Mod for SmallShips {
         effects.require_pvp()?;
         let actors = native_entity::require()?;
         actors.require_seats()?;
+        actors.require_journaled_spawn()?;
         let _ = API.set(Interfaces {
+            lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
             entities,
             mobs,
@@ -193,18 +205,23 @@ impl Mod for SmallShips {
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,
-            transactions: native_entity::require_transactions()?,
+            transactions: native_entity::require_block_transactions()?,
             leashes: native_entity::require_leashes()?,
+            controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
             effects,
+            fluids: moddedmc_api::fluid_world::require_geometry()?,
+            volumes: moddedmc_api::loaded_volume::require_rotated()?,
+            contacts: moddedmc_api::loaded_volume::require_contacts()?,
         });
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
+        api.lifecycle.on_config_reload(registry, config::reload)?;
         for wood in WOODS {
             for kind in TYPES {
                 let id = format!("smallships:{wood}_{kind}");
@@ -245,6 +262,8 @@ impl Mod for SmallShips {
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
+        api.interaction
+            .on_vanilla_use_on_block(registry, leash::use_fence)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
     }
@@ -296,37 +315,6 @@ fn cruising_swim(speed: f64, in_water: bool) -> bool {
     speed.abs() > f64::from(0.085_f32) && in_water
 }
 
-// The host's normal Item.use hit ignores fluids. Trace the current view
-// ourselves and stop at the first water cell, or the first solid obstacle.
-fn aimed_water(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
-    let view = player.view()?;
-    let eye = [
-        view.position[0],
-        view.position[1] + player.eye_height()?,
-        view.position[2],
-    ];
-    let yaw = f64::from(view.yaw).to_radians();
-    let pitch = f64::from(view.pitch).to_radians();
-    let dir = [
-        -yaw.sin() * pitch.cos(),
-        -pitch.sin(),
-        yaw.cos() * pitch.cos(),
-    ];
-    for step in 1..=100 {
-        let point = std::array::from_fn(|i| eye[i] + dir[i] * (f64::from(step) * 0.05));
-        if !world.collision_shape(block_pos(point))?.is_empty() {
-            return None;
-        }
-        if water(world, point) {
-            return world
-                .raycast(eye, point, Some(player.id()))
-                .and_then(|(block, entity)| {
-                    (block.is_none() && entity.is_none()).then_some(point)
-                });
-        }
-    }
-    None
-}
 fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
     let pr = profile(ship.kind)?;
     let yaw = f64::from(ship.yaw).to_radians();
@@ -445,43 +433,41 @@ fn clear_breakthrough(
 }
 
 fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    hull_samples(ship, p).is_some_and(|samples| {
-        samples.into_iter().all(|at| {
-            water(world, [at[0], at[1] - 0.25, at[2]])
-                && world
-                    .collision_shape(block_pos(at))
-                    .is_some_and(|b| b.is_empty())
-        })
-    })
+    placement::clear(world, ship, p) == Some(true)
 }
 
 // Ship.java:913-926 resolves the turn before calculating translation.
-// Keep the old heading if the proposed rotation fails the hull sampler.
+// Settle at the last unobstructed fraction of a proposed turn.
 fn resolve_turn(
     ship: &mut Ship,
     old_yaw: f32,
     motion: [f64; 3],
-    clear: impl FnOnce(&Ship) -> bool,
+    mut clear: impl FnMut(&Ship) -> bool,
 ) -> [f64; 3] {
     if ship.yaw == old_yaw || clear(ship) {
         return motion;
     }
-    ship.yaw = old_yaw;
+    let delta = (ship.yaw - old_yaw + 180.).rem_euclid(360.) - 180.;
+    let mut low = 0.;
+    let mut high = 1.;
+    for _ in 0..4 {
+        let middle = (low + high) * 0.5;
+        ship.yaw = old_yaw + delta * middle;
+        if clear(ship) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    ship.yaw = old_yaw + delta * low;
     ship.rudder = 0.;
-    let yaw = f64::from(old_yaw).to_radians();
+    let yaw = f64::from(ship.yaw).to_radians();
     [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
 }
 
-// Missing terrain data or lack of water prevents movement but is not evidence
-// of a solid impact.
+// Missing terrain data is not evidence of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    hull_samples(ship, p).is_some_and(|samples| {
-        samples.into_iter().any(|at| {
-            world
-                .collision_shape(block_pos(at))
-                .is_some_and(|b| !b.is_empty())
-        })
-    })
+    placement::clear(world, ship, p) == Some(false)
 }
 
 // ShipItem.java:99-104 emits ENTITY_PLACE with the player after spawning.
@@ -520,21 +506,8 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
     let Some(pr) = profile(kind) else {
         return false;
     };
-    let p = [point[0], point[1].floor() + 0.99, point[2]];
-    if !clear_hull(world, &ship, p) {
-        return false;
-    }
-    let radius = f64::from(pr.width.max(pr.length)) / 2.;
-    if !api
-        .entities
-        .entities_in(
-            world,
-            [p[0] - radius, p[1] - 0.5, p[2] - radius],
-            [p[0] + radius, p[1] + 1.5, p[2] + radius],
-            player.id(),
-        )
-        .is_empty()
-    {
+    let p = point;
+    if placement::placement_clear(world, &ship, p, player.id()) != Some(true) {
         return false;
     }
     let Ok(data) = serde_json::to_vec(&ship) else {
@@ -574,7 +547,8 @@ fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     }
     if ctx.stack.count() > 0
         && ctx.player.is_some_and(|player| {
-            aimed_water(ctx.world, player).is_some_and(|p| launch(ctx.world, player, ctx.item, p))
+            placement::aimed(ctx.world, player)
+                .is_some_and(|p| launch(ctx.world, player, ctx.item, p))
         })
     {
         if !ctx.creative {
@@ -599,7 +573,7 @@ fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     };
     let used = if kit {
         u32::from(
-            aimed_water(ctx.world, player)
+            placement::aimed(ctx.world, player)
                 .is_some_and(|point| launch(ctx.world, player, ctx.item, point)),
         )
     } else {
@@ -692,6 +666,15 @@ fn actor_event(event: Event<'_>) -> bool {
     let Some(pr) = profile(ship.kind) else {
         return false;
     };
+    if matches!(event.phase, Phase::Loaded | Phase::Tick) && ship.refresh_hull(&config::get()) {
+        if !serde_json::to_vec(&ship).is_ok_and(|bytes| actor.set_data(&bytes)) {
+            return false;
+        }
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+            live.health = ship.health.max(0.);
+            live.wreck = ship.wreck;
+        }
+    }
     let mut helm = None;
     if matches!(event.phase, Phase::Tick) {
         banner::return_previous(api, event.world, actor.entity, &mut ship);
@@ -725,6 +708,7 @@ fn actor_event(event: Event<'_>) -> bool {
             {
                 return false;
             }
+            let _ = cargo::ensure_layout(event.world, actor.entity, actor.uuid, ship.kind);
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
             LIVE.lock().unwrap().insert(
                 id,
@@ -736,6 +720,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     wreck: ship.wreck,
                     sunken_ticks: 0,
                     ram_rearm_pos: None,
+                    ram_impulse: [0.; 2],
                     discard_without_drops: false,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
@@ -763,6 +748,9 @@ fn actor_event(event: Event<'_>) -> bool {
             return player
                 .with_entity_context(|_, rider| {
                     let passengers = api.mobs.passengers(actor.entity);
+                    if !config::get().may_board(rider.type_id()) {
+                        return false;
+                    }
                     let Some(uuid) = api.mobs.uuid(rider).filter(|uuid| *uuid != [0; 16]) else {
                         return false;
                     };
@@ -843,9 +831,33 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Tick => {
+            if event.world.game_time().is_some_and(|tick| tick % 20 == 0)
+                && cargo::ensure_layout(event.world, actor.entity, actor.uuid, ship.kind)
+                    == Some(true)
+            {
+                let fills = cargo::page_fills(actor.entity, ship.kind);
+                if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+                    live.cargo_fills = fills;
+                }
+            }
             water_mobs::tick(api, event.world, actor.entity);
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
+            let passengers = api.mobs.passengers(actor.entity);
+            let config = config::get();
+            for &passenger in &passengers {
+                api.entities.with_entity(event.world, passenger, |rider| {
+                    if rider.vehicle() != Some(id) {
+                        return;
+                    }
+                    if !config.may_board(rider.type_id())
+                        || (actor.passenger_seat(passenger) == Some(0)
+                            && !config.can_drive(rider.as_player().is_some(), rider.type_id()))
+                    {
+                        rider.stop_riding();
+                    }
+                });
+            }
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
@@ -854,12 +866,12 @@ fn actor_event(event: Event<'_>) -> bool {
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
                     api.entities
-                        .with_entity(event.world, rider, |p| api.mobs.player_input(p))
+                        .with_entity(event.world, rider, |p| api.controls.input(actor.entity, p))
                         .flatten()
                 });
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get(&id) {
-                cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
+                cargo_fill = cargo::fill_fraction(&live.cargo_fills);
             }
             let installed = cannons(actor.entity)
                 .and_then(|mut data| data.normalize(pr.cannons).then_some(data))
@@ -900,33 +912,64 @@ fn actor_event(event: Event<'_>) -> bool {
                     cargo_fill,
                     wind::current(event.world),
                     water_color,
-                    config::get(),
+                    &config::get(),
                 );
                 (step.motion, step.intermediate_sail)
             };
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
-                let motion = if leashed {
+                let impulse = damage::take_ram_impulse(id);
+                let vessels = placement::nearby_vessels(event.world, view.position, motion, id);
+                let mut motion = if leashed {
                     motion
                 } else {
                     resolve_turn(&mut ship, view.yaw, motion, |candidate| {
                         clear_hull(event.world, candidate, view.position)
+                            && !vessels
+                                .iter()
+                                .any(|v| placement::touches(candidate, view.position, v))
                     })
                 };
+                motion[0] += impulse[0];
+                motion[2] += impulse[1];
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
-                let clear = clear_hull(event.world, &ship, next);
-                if clear || (!leashed && ship.yaw != view.yaw) {
+                if !leashed
+                    && let Some(target) = vessels
+                        .iter()
+                        .find(|v| v.uuid.is_some() && placement::touches(&ship, next, v))
+                {
+                    damage::ram_ship(
+                        api,
+                        event.world,
+                        actor.entity,
+                        &mut ship,
+                        view.position,
+                        impulse,
+                        target,
+                    );
+                }
+                let swept =
+                    placement::horizontal(event.world, &ship, view.position, motion, &vessels);
+                let mut allowed = swept.unwrap_or([0.; 3]);
+                let blocked =
+                    (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
+                let at = std::array::from_fn(|i| view.position[i] + allowed[i]);
+                motion[1] += placement::vertical(event.world, &ship, at).unwrap_or(0.);
+                let vertical_at = [at[0], at[1] + motion[1], at[2]];
+                if clear_hull(event.world, &ship, vertical_at) {
+                    allowed[1] = motion[1];
+                }
+                if swept.is_some() || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
                         mask: SET_YAW,
                         yaw: ship.yaw,
                         ..Default::default()
                     });
                 }
-                if clear {
-                    if motion != [0.; 3] {
-                        actor.entity.move_by(motion);
-                    }
-                } else {
+                if allowed != [0.; 3] {
+                    actor.entity.move_by(allowed);
+                }
+                if blocked {
                     if leashed {
                         ship.yaw = view.yaw;
                     }
@@ -934,6 +977,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
                         if ship.stop_against_obstacle()
+                            && swept.is_some()
                             && solid_hull_obstacle(event.world, &ship, next)
                         {
                             damage::grounding_hit(
@@ -964,7 +1008,9 @@ fn actor_event(event: Event<'_>) -> bool {
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
             }
+            seats::update_riders(api, event.world, actor, ship.kind, driver, old_yaw);
             if ship.wreck.afloat() {
+                damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
                 if let Some(view) = actor.entity.view() {
                     let [x, y, z] = view.position;
                     if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {
@@ -1014,7 +1060,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 },
                 &ship,
                 view.position,
-                live.cargo_fills,
+                &live.cargo_fills,
             ) {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);
@@ -1082,27 +1128,46 @@ fn current_seats(
     passengers: &[i32],
 ) -> Option<(Seats, Option<i32>)> {
     let mut seats = Seats::decode(entity.data(SEAT_DATA).as_deref())?;
-    let driver = if seats.vacant() {
-        None
-    } else {
-        let mut found = None;
-        for &id in passengers {
-            // An unresolved passenger is not proof that the saved driver left.
-            let present = api.entities.with_entity(world, id, |rider| {
-                api.mobs.uuid(rider).map(|uuid| {
-                    rider.vehicle() == Some(entity.id())
-                        && api.actors.passenger_seat(entity, id) == Some(0)
-                        && seats.is_driver(uuid)
-                })
-            })??;
-            if present {
-                found = Some(id);
-                break;
-            }
+    let config = config::get();
+    let mut driver = None;
+    let mut npc = None;
+    for &id in passengers {
+        // An unresolved passenger is not proof that the saved driver left.
+        let occupant = api.entities.with_entity(world, id, |rider| {
+            let uuid = api.mobs.uuid(rider)?;
+            let player = rider.as_player().is_some();
+            Some((
+                uuid,
+                player,
+                rider.vehicle() == Some(entity.id())
+                    && api.actors.passenger_seat(entity, id) == Some(0)
+                    && config.may_board(rider.type_id())
+                    && config.can_drive(player, rider.type_id()),
+            ))
+        })??;
+        let (uuid, player, eligible) = occupant;
+        if !eligible {
+            continue;
         }
-        found
-    };
-    if seats.clear_absent_driver(driver.is_some()) && !save_seats(entity, &seats) {
+        if seats.is_driver(uuid) {
+            driver = Some(id);
+            break;
+        }
+        if !player {
+            npc = Some((id, uuid));
+        }
+    }
+    let mut changed = seats.clear_absent_driver(driver.is_some());
+    // Only an explicitly mounted, allowed NPC in the actual helm seat may
+    // claim an unassigned helm. Never promote a passenger or guest player.
+    if driver.is_none()
+        && let Some((id, uuid)) = npc
+        && seats.assign_driver(uuid)
+    {
+        driver = Some(id);
+        changed = true;
+    }
+    if changed && !save_seats(entity, &seats) {
         return None;
     }
     Some((seats, driver))
@@ -1550,7 +1615,8 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
     }
 }
 
-fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
+fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    dockyard::tick(world, time, events);
     wind::tick(world);
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;
