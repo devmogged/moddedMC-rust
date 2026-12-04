@@ -1,0 +1,133 @@
+# Check released stack limits using real survival inventory slots and tooltips.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient
+cmd give TestClient createaddition:biomass 17
+cmd clear TestClient createaddition:biomass 0
+expect Found 17 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":16}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Biomass"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Biomass"}
+client screenshot {"name":"defaults-biomass","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:straw 17
+cmd clear TestClient createaddition:straw 0
+expect Found 17 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":16}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Straw"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Straw"}
+client screenshot {"name":"defaults-straw","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:capacitor 17
+cmd clear TestClient createaddition:capacitor 0
+expect Found 17 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":16}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Capacitor"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Capacitor"}
+client screenshot {"name":"defaults-capacitor","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:electrum_amulet 2
+cmd clear TestClient createaddition:electrum_amulet 0
+expect Found 2 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Electrum Amulet"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Electrum Amulet"}
+client screenshot {"name":"defaults-electrum_amulet","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:diamond_grit_sandpaper 2
+cmd clear TestClient createaddition:diamond_grit_sandpaper 0
+expect Found 2 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Diamond Grit Sandpaper"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Diamond Grit Sandpaper"}
+client screenshot {"name":"defaults-diamond_grit_sandpaper","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:electrum_ingot 65
+cmd clear TestClient createaddition:electrum_ingot 0
+expect Found 65 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":64}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Electrum Ingot"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Electrum Ingot"}
+client screenshot {"name":"defaults-electrum_ingot","hide_hud":false}
+client close_screen
+cmd clear TestClient
+cmd give TestClient createaddition:biomass_pellet 65
+cmd clear TestClient createaddition:biomass_pellet 0
+expect Found 65 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":64}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Biomass Pellet"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Biomass Pellet"}
+client screenshot {"name":"defaults-biomass_pellet","hide_hud":false}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd clear TestClient
+cmd give TestClient createaddition:biomass 17
+cmd clear TestClient createaddition:biomass 0
+expect Found 17 matching item
+client-step 5 wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":16}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Biomass"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Biomass"}
+client screenshot {"name":"defaults-biomass-restart","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop

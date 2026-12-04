@@ -1501,6 +1501,7 @@ Real-client `createaddition-cake-eating.txt` v1 passes 78/78 steps using the
 retained held-wire package set: Create `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
 Additions `A871639B771E7BE6ABAB6C9C8C9304992092815639F826F4EB02FD4ED0AFCFC6`,
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
 Report `cache/ca-render-final/report-cake-eating-v1.json`, run
 `b319fef1566587e62db9a36cdd766a7d/run-000001a23f4f7610-ddc6125a48804c228f1493f0ec0756c2`.
 Actual survival placement, full-hunger rejection, hunger 0 -> 3 -> 6, first
@@ -1605,3 +1606,18 @@ remain (#1472/#1370). No new states.
 Create SHA256 `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
 Additions `442F2504C3482B03E23E0E7326B16292033A1CBB25427F499295B6D8753DB7A6`,
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
+Item-defaults and recipe acquisition client checks: on the same retained
+cake-support artifacts, `createaddition-item-defaults.txt` v2 passes 128/128
+steps and `createaddition-recipe-advancements.txt` v1 passes 83/83 steps.
+The inventory checks prove 16+1 biomass/straw/capacitor, 1+1 amulet/sandpaper,
+64+1 ingot/pellet and a repeated biomass split after restart. All eight
+screenshots show the matching sprites and stacks. The recipe test starts
+with locked recipes, obtains actual item entities and verifies all 25
+unconditional recipe unlocks plus a pickup sound; its screenshot shows
+the acquired items. Reports are
+`cache/ca-render-final/report-item-defaults-v2.json` and
+`cache/ca-render-final/report-recipe-advancements-v1.json`. These runs use
+retained packages, not a fresh build of the latest main. Recipe persistence
+is covered by the existing native restart fixture; graphical persistence
+remains #1517. The fuel-menu fixture is still pending.

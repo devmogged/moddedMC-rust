@@ -911,6 +911,16 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+- **[auto]** [Item defaults](../tests/client/createaddition-item-defaults.txt):
+  128/128 steps on the retained cake-support packages, eight inspected
+  screenshots, release stack sizes and item names/textures, including a
+  repeat stack split after restart.
+- **[auto]** [Recipe acquisition](../tests/client/createaddition-recipe-advancements.txt):
+  83/83 steps on the same packages, all 25 unconditional recipe criteria
+  through actual item pickup, initially locked recipes, pickup sound and
+  inspected inventory. Graphical player-save persistence remains #1517;
+  the native restart fixture covers persistence.
+
 - **[auto]** [Fluid bucket scenario](../tests/client/createaddition-fluid-buckets.txt)
   verifies two of each released bucket, separate one-item stacks, both held
   and inventory textures and zero render diagnostics (25/25 steps, all three
