@@ -25,7 +25,9 @@ function Get-ChangedPackages {
     $files = @(@($committed) + @($staged) + @($unstaged) + @($untracked) | Where-Object { $_ } | Sort-Object -Unique)
     if ($files.Count -eq 0) { return }
 
-    $metadataJson = cargo metadata --format-version 1
+    # Workspace manifests already contain path dependencies. Omit registry
+    # packages, whose case-sensitive JSON keys PowerShell 5.1 cannot parse.
+    $metadataJson = cargo metadata --no-deps --format-version 1
     if ($LASTEXITCODE -ne 0) { throw 'Could not read Cargo metadata' }
     $metadata = $metadataJson | ConvertFrom-Json -ErrorAction Stop
     $members = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
