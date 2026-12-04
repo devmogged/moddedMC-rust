@@ -296,7 +296,9 @@ Do not report any tests run until their actual output is inspected.
   alternating goal-start checks.
   This approximates the source's per-goal last-check timestamp; a newly
   eligible recruit may wait up to nine ticks for its slot
-  (`RecruitFollowOwnerGoal.java:27–45`). Protect movement starts outside a
+  (`RecruitFollowOwnerGoal.java:27–45`). Follow navigation retries every ten
+  ticks relative to each goal start, with an immediate first path request
+  (`RecruitFollowOwnerGoal.java:59–61,71–76`). Protect movement starts outside a
   ten-block radius of the owner and retries navigation at speed 1.15 until
   within that radius (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
   the deterministic formation destination approximation. Mounted ranges and
