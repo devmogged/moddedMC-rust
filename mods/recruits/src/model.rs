@@ -293,7 +293,8 @@ impl Order {
         match self {
             Self::Wander => Self::Follow,
             Self::Follow => Self::HoldHere,
-            Self::HoldHere => Self::Wander,
+            // Java stores HoldHere as Return (state 3); both advance to Wander.
+            Self::Return | Self::HoldHere => Self::Wander,
             _ => Self::Follow,
         }
     }
@@ -1059,6 +1060,21 @@ mod tests {
         assert_eq!(unit.anchor, [7., 65., 8.]);
         unit.cycle_order([8., 64., 8.]);
         assert_eq!(unit.order, Order::Wander);
+    }
+
+    #[test]
+    fn returning_recruit_cycles_to_wander_without_changing_saved_post() {
+        let post = [12., 64., 12.];
+        let mut unit = Recruit::new(Class::Recruit, post);
+        unit.order = Order::Return;
+        unit.cycle_order([8., 64., 8.]);
+        assert_eq!(unit.order, Order::Wander);
+        assert!(
+            unit.anchor
+                .iter()
+                .zip(post)
+                .all(|(a, b)| (a - b).abs() < 1e-9)
+        );
     }
 
     #[test]
