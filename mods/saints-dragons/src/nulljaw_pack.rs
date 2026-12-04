@@ -55,7 +55,36 @@ struct Tempt {
 }
 static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Default)]
+struct OwnerFollow {
+    target: Option<Point>,
+    refresh: u64,
+    catch_up: bool,
+}
+
+impl OwnerFollow {
+    fn select(&mut self, target: Point, catch_up: bool, now: u64) -> (Point, bool) {
+        if self
+            .target
+            .is_none_or(|last| length_squared(offset(last, target)) > 9.0)
+            || now >= self.refresh
+        {
+            self.target = Some(target);
+            self.catch_up = catch_up;
+            self.refresh = now + if catch_up { 3 } else { 5 };
+        }
+        (self.target.unwrap_or(target), self.catch_up)
+    }
+}
+
+static OWNER_FOLLOWS: LazyLock<Mutex<HashMap<i32, OwnerFollow>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub fn forget(id: i32) {
+    OWNER_FOLLOWS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     TEMPTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -567,6 +596,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         return false;
     };
     if phase == goal_phase::STOP {
+        OWNER_FOLLOWS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
         mob.change(&EntityChange {
@@ -620,7 +653,16 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
     match phase {
         goal_phase::CAN_START => distance > start * start,
         goal_phase::CONTINUE => distance > 64.0,
-        goal_phase::START | goal_phase::TICK => {
+        goal_phase::START => {
+            OWNER_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), OwnerFollow::default());
+            ai.stop(mob);
+            mobs.set_no_gravity(mob, true);
+            false
+        }
+        goal_phase::TICK => {
             let Some(body) = mob.body() else { return false };
             let (sin, cos) = f64::from(av.yaw).to_radians().sin_cos();
             let pitch = f64::from(av.pitch).to_radians().cos();
@@ -634,31 +676,64 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
                     -cos * pitch * 3.0,
                 ],
             );
-            let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
-            let d = offset(waypoint, v.position);
-            let catchup: f64 = if baby { 10.0 } else { 18.0 };
-            let speed = flight_speed(mob)
-                * if length_squared(offset(target, v.position)) > catchup * catchup {
-                    1.35
-                } else {
-                    1.0
-                };
-            let motion = d.map(|x| x * speed / length_squared(d).sqrt().max(speed));
-            ai.stop(mob);
-            ai.look_at(mob, av.position);
-            if crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+            let gap = length_squared(offset(target, v.position));
+            if gap <= 1.0 {
+                ai.stop(mob);
+                crate::flight_route::forget(mob.id());
+                OWNER_FOLLOWS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
                 mob.change(&EntityChange {
                     mask: SET_MOTION,
-                    motion,
+                    motion: [0.0; 3],
                     ..Default::default()
                 });
-            } else {
-                crate::flight_route::blocked(mob.id());
+                return false;
             }
+            let catchup: f64 = if baby { 10.0 } else { 18.0 };
+            let (target, catch_up) = OWNER_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .select(target, gap > catchup * catchup, tick_count());
+            let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
+            let d = offset(waypoint, v.position);
+            let speed = flight_speed(mob) * if catch_up { 1.35 } else { 1.0 };
+            let mut motion = if speed > 0.0 {
+                d.map(|x| x * speed / length_squared(d).sqrt().max(speed))
+            } else {
+                [0.0; 3]
+            };
+            ai.look_at(mob, av.position);
+            if !crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+                crate::flight_route::blocked(mob.id());
+                motion = [0.0; 3];
+            }
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
             false
         }
         _ => false,
     }
+}
+
+#[test]
+fn owner_follow_refreshes_on_distance_or_catchup_interval() {
+    let mut follow = OwnerFollow::default();
+    let origin = [0.0; 3];
+    let small = [1.0, 0.0, 0.0];
+    let far = [5.0, 0.0, 0.0];
+    assert_eq!(follow.select(origin, false, 100), (origin, false));
+    assert_eq!(follow.select(small, true, 104), (origin, false));
+    assert_eq!(follow.select(small, true, 105), (small, true));
+    assert_eq!(follow.select(origin, false, 107), (small, true));
+    assert_eq!(follow.select(far, true, 107), (far, true));
+    assert_eq!(follow.select(far, false, 110), (far, false));
 }
 
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
