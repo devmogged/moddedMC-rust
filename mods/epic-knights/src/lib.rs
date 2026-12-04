@@ -100,6 +100,16 @@ fn banner_pattern_name(pattern: &str) -> String {
     };
     format!("{motif} Banner Pattern")
 }
+
+// ModItems.java:233-234 registers these as plain ingredients. The stick
+// carrier would otherwise supply its vanilla cooking-fuel component.
+fn material_carrier(model: &str) -> &str {
+    match model {
+        "stick" => "paper",
+        _ => model,
+    }
+}
+
 fn register_equipment(
     reg: &mut Registry<'_>,
     path: &str,
@@ -819,7 +829,7 @@ impl Mod for EpicKnights {
                 &Item {
                     id: &format!("magistuarmory:{path}"),
                     display_name: &label(path),
-                    carrier: &format!("minecraft:{carrier}"),
+                    carrier: &format!("minecraft:{}", material_carrier(carrier)),
                     model: &catalog::material_model(path, carrier),
                 },
             )?;
@@ -933,6 +943,19 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn plain_hilt_and_pole_do_not_inherit_stick_fuel() {
+        for (path, model) in catalog::MATERIALS {
+            match *path {
+                "hilt" | "pole" => {
+                    assert_eq!(*model, "stick");
+                    assert_eq!(material_carrier(model), "paper");
+                }
+                _ => assert_eq!(material_carrier(model), *model),
+            }
+        }
+    }
 
     #[test]
     fn banner_patterns_have_release_display_names() {
