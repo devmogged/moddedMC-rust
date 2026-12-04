@@ -364,3 +364,5 @@ Mosquito Repellent Stew: source shapeless recipe, single-item stack, four nutrit
 Sombrero: the seasonal sea-bear event searches the expanded wearer collision box and spawns at the water block base (ServerEvents.java:680-710). Non-player wearers still require a global living-entity tick; host spawn clearance and live verification remain approximate or pending.
 
 Rocky Chestplate: preserve the roll counter when the chestplate is unequipped and match the 20-tick cooldown and greater-than-100-tick clock reset rule (RockyChestplateUtil.java). Native forced pose and incremental fall-distance writes remain unavailable; live verification is pending.
+
+Stink Bottle multiface placement: extend a clicked incomplete spray block or try the adjacent block, preferring the clicked support and then available faces ordered by player look. Preserve existing age and waterlogging; consume only on successful placement. Updated the former duplicate-face rejection scenario to cover alternate attachment and eventual rejection. Exact vanilla direction tie ordering, additional replaceable blocks, dispenser use and live verification remain pending.
