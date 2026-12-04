@@ -58,6 +58,12 @@ const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
+fn placed_page_supported(page: u8) -> bool {
+    page <= UPGRADES
+        || (FILTER_PAGE..FILTER_PAGE + 7).contains(&page)
+        || alchemy::extra_filter_slot(page).is_some()
+        || processing::cooking_page_kind(page).is_some()
+}
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
 const FILTER_DIRECTION: u64 = 121;
@@ -701,7 +707,7 @@ impl Store {
         if let Some(cell) = ctx.placed {
             if ctx.parent.is_some()
                 || ctx.link.is_some()
-                || ctx.page >= UPGRADES
+                || !placed_page_supported(ctx.page)
                 || !self.placed.get(&ctx.bag).is_some_and(|p| {
                     p.position == cell.position && single_bag(&p.stack) == Some((ctx.bag, ctx.tier))
                 })
@@ -2208,9 +2214,9 @@ fn open(
                 return Err("Nested recipe backpack carrier is duplicated or unavailable.");
             }
             if placed.is_some()
-                && !matches!(destination, Destination::Page(page) if page < UPGRADES)
+                && !matches!(destination, Destination::Page(page) if placed_page_supported(page))
             {
-                return Err("Placed backpack supports storage pages only.");
+                return Err("Placed backpack supports storage, upgrades and filter pages.");
             }
             match destination {
                 Destination::Page(page) => Ok((
@@ -3208,6 +3214,18 @@ fn open(
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES && link.is_none() {
             for (slot, raw) in bag.upgrades.iter().enumerate() {
+                if placed.is_some() {
+                    if let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
+                        && raw
+                            .as_deref()
+                            .and_then(processing::Smelting::decode)
+                            .is_some()
+                    {
+                        let (page, _, icon) = processing::cooking_tab(kind);
+                        control(9 + slot as u8, u64::from(page), icon);
+                    }
+                    continue;
+                }
                 if parent.is_none()
                     && inception::inventories_enabled()
                     && raw.as_deref().is_some_and(is_inception)
@@ -3295,7 +3313,10 @@ fn open(
             }
         }
         for (index, raw) in bag.upgrades.iter().enumerate() {
-            if link.is_none() && raw.as_deref().and_then(jukebox::capacity).is_some() {
+            if placed.is_none()
+                && link.is_none()
+                && raw.as_deref().and_then(jukebox::capacity).is_some()
+            {
                 control(
                     36 + index as u8,
                     u64::from(JUKEBOX_PAGE) + index as u64,
@@ -3341,15 +3362,22 @@ fn open(
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
-        control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
-        control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
+        if placed.is_none() {
+            control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
+            control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
+        }
         if ctx.infinity == 0 {
             control(52, SORT_COUNT, "minecraft:comparator");
         }
-        if page == 0 && parent.is_none() && link.is_none() && processing::enabled(&bag) {
+        if placed.is_none()
+            && page == 0
+            && parent.is_none()
+            && link.is_none()
+            && processing::enabled(&bag)
+        {
             control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
         }
-        if ctx.inception && parent.is_none() {
+        if placed.is_none() && ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
@@ -3365,7 +3393,7 @@ fn open(
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
-    if parent.is_none() && page == 0 {
+    if placed.is_none() && parent.is_none() && page == 0 {
         control(45, linked::LINK, linked::LINKER);
         control(46, linked::CLEAR, "minecraft:grindstone");
         if link.is_some_and(|view| view.canonical != bag_id) {
@@ -3880,14 +3908,12 @@ fn open(
             || Some(stacks),
         )
     };
-    if result && let Some((_, settings, (filter_kind, _, _))) = &filter {
-        let ghost_mask = if *filter_kind == filters::Kind::Deposit && settings.storage {
-            0
-        } else {
-            (1u64 << settings.templates.len()) - 1
-        };
-        host.cursor
-            .accept(&player, kind, ctx.menu, ghost_mask | (1u64 << 32));
+    if result && filter.is_some() {
+        let ghost_mask = controls
+            .iter()
+            .filter(|c| (GHOST..FILTER_MODE).contains(&c.tag) || c.tag == FILTER_TAG_ADD)
+            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
+        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
     }
     if result && let Some((pump, _)) = &pump_state {
         host.cursor
@@ -3901,12 +3927,14 @@ fn open(
             .as_ref()
             .is_some_and(|(_, state)| state.automatic.is_some())
     {
-        host.cursor.accept(
-            &player,
-            kind,
-            ctx.menu,
-            (0xff << 9) | (0xf << 18) | (1 << 31),
-        );
+        let ghost_mask = controls
+            .iter()
+            .filter(|c| {
+                (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20).contains(&c.tag)
+                    || c.tag == 531
+            })
+            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
+        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
@@ -3955,6 +3983,7 @@ fn action(event: Action<'_>) {
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
         && ctx.link.is_none()
+        && ctx.placed.is_none()
         && event.tag == inception::ORDER
     {
         inception::toggle(&event, ctx);
@@ -4454,7 +4483,13 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     let Some(mut store) = read(event.world) else {
         return;
     };
-    if !active(ctx) || !store.valid_context(ctx) || ctx.link.is_some() {
+    if !active(ctx)
+        || !store.valid_context(ctx)
+        || ctx.link.is_some()
+        || ctx.placed.is_some_and(|cell| {
+            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+        })
+    {
         return;
     }
     let Some(bag) = store.bags.get_mut(&ctx.bag) else {
@@ -4561,7 +4596,11 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     let Some(mut store) = read(event.world) else {
         return;
     };
-    if !store.valid_context(ctx) {
+    if !store.valid_context(ctx)
+        || ctx.placed.is_some_and(|cell| {
+            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+        })
+    {
         return;
     }
     let canonical = store.canonical(ctx.bag);
@@ -6314,6 +6353,30 @@ mod tests {
             placed: None,
         };
         assert!(!restored.valid_change(ctx, &vec![None; 27]));
+        let placed_ctx = Context {
+            placed: Some(placed_transfer::Session {
+                position: placed.position,
+                state: 1,
+                incarnation: 1,
+            }),
+            ..ctx
+        };
+        for page in [
+            0,
+            UPGRADES,
+            FILTER_PAGE,
+            processing::cooking_tab(crafting::CookingKind::Smelting).0,
+        ] {
+            assert!(restored.valid_context(Context { page, ..placed_ctx }));
+        }
+        assert!(!restored.valid_context(Context {
+            page: SELECTOR,
+            ..placed_ctx
+        }));
+        assert!(!restored.valid_context(Context {
+            page: JUKEBOX_PAGE,
+            ..placed_ctx
+        }));
         let mut parent = Bag::new(0);
         parent.upgrades[0] = marker(INCEPTION);
         restored.bags.insert(8, parent);
@@ -6331,6 +6394,7 @@ mod tests {
         // host's atomic block-to-item transfer. The same storage then opens.
         restored.placed.remove(&7);
         assert!(restored.accessible(7, 0, None));
+        assert!(!restored.valid_context(placed_ctx));
     }
 
     #[test]

@@ -165,8 +165,15 @@ conditions, replacing the basic tier's automatic unfiltered selection.
 The stock menu pages eight filters at a time, retaining separate condition
 and health threshold controls and the advanced matching options. Capacity
 changes preserve the active prefix of potion templates and rules. Native
-finish-use effects, nonstandard consumables, splash potions and placed/linked
-menu routing remain dependent on host support.
+finish-use effects, nonstandard consumables and splash potions remain
+dependent on host support.
+
+Unlinked placed carriers now expose the upgrade inventory, filter menus
+and cooking tabs, with the placed cell incarnation rechecked under the
+store lock before filter edits. Cursor acceptance follows the actual
+rendered ghost controls, including later alchemy pages and configured
+cooking rows. Other placed upgrade tabs and linked processing still need
+carrier-specific routing and verification.
 
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
