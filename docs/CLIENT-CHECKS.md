@@ -314,7 +314,14 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) remains pending.
+  scenarios. The seated keeper now dispatches through #647: an actual
+  occupied Create Seat with exactly one neighboring ticker opens the cart.
+  The fresh/restart bot scenario verifies a normal feeding interaction when
+  two stations are adjacent, followed by an exact request and saved stock.
+  [The real-client scenario](../tests/client/create-logistics-seated-keeper.txt)
+  checks ambiguity, actual mob input, dialog rendering and reopening after
+  restart. First launch was BLOCKED by the occupied graphical client slot
+  (no steps ran).
 - **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
   Expect exactly one released logistics hat, facing with the burner, while an
   empty cage has none. Remove one ticker, then the last, and restart with a

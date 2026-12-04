@@ -432,7 +432,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   parent and textures. The head follows the stationary burner facing; released
   head bob, heat-render override, dynamic tracking and lighting are not yet
   matched. Actual client appearance remains unverified.
-  Remaining work: released GUI visuals, seated entity interaction (#647),
+  The pre-living-use hook (#647) now recognizes the target's actual Create
+  Seat root vehicle and requires exactly one horizontal adjacent ticker at
+  the rider's feet or one block higher. The fresh/restart
+  `create-logistics-seated-keeper.txt` scenario verified normal pig feeding
+  with two stations, opening the cart with one station, an exact one-diamond
+  request and the remaining eleven diamonds after restart. Debug archive
+  SHA-256 `53E29CC977EAF908AAE5B3110C5AD6A09ECC207FC4B52E043AB8C93071941F24`;
+  server SHA-256 `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`,
+  log `run/70-seated-keeper-v1/scenario.log`. The actual-client fixture
+  `tests/client/create-logistics-seated-keeper.txt` was blocked before launch
+  by the occupied graphical slot; no graphical acceptance is claimed.
+  Remaining work: released GUI visuals, seated keeper client verification,
   generic shared inventory
   identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).

@@ -1,0 +1,55 @@
+# Click the actual seated pig, then reopen its Stock Ticker after restart.
+seed 20261126
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock -3 149 -3 minecraft:chest
+cmd setblock -3 149 -2 create:packager[facing=south,powered=false]
+cmd setblock -3 150 -2 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block -3 149 -3 container.0 with minecraft:diamond 12
+cmd setblock 0 149 0 create:red_seat
+cmd setblock -1 149 0 create:stock_ticker[facing=south]
+tick 10
+cmd data merge block -3 150 -2 {Freq:[I;10,20,30,40]}
+cmd data merge block -1 149 0 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd summon minecraft:pig 0.5 151 0.5
+tick 40
+cmd execute as @e[type=minecraft:pig,x=0.5,y=149,z=0.5,distance=..2] on vehicle if entity @s[type=minecraft:item_display]
+expect Test passed
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,149.6,0.5]}
+cmd setblock 1 149 0 create:stock_ticker[facing=south]
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd setblock 1 149 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"seated-stock-keeper","hide_hud":true}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+client screenshot {"name":"seated-stock-keeper-menu"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,149.6,0.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+client screenshot {"name":"seated-stock-keeper-restarted"}
+client close_screen
+client assert_no_render_errors
+stop
