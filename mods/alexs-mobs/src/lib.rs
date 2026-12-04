@@ -119,6 +119,7 @@ mod tusklin;
 mod underminer;
 mod void_worm;
 mod warped_mosco;
+mod worm_parts;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -1030,6 +1031,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(flying_fish::KIND) => damage != "minecraft:fall",
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
+        Some(worm_parts::VOID | worm_parts::BONE) => worm_parts::hurt(world, mob, damage, amount),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(laviathan::KIND) => laviathan::hurt_allowed(damage),
@@ -1057,7 +1059,18 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
                 | "minecraft:lava"
                 | "minecraft:hot_floor"
         ),
-        Some(pack5::TOAD | pack5::SERPENT) => !matches!(
+        Some(pack5::SERPENT) => !matches!(
+            damage,
+            "minecraft:fall"
+                | "minecraft:drown"
+                | "minecraft:in_wall"
+                | "minecraft:in_fire"
+                | "minecraft:on_fire"
+                | "minecraft:lava"
+                | "minecraft:hot_floor"
+                | "minecraft:campfire"
+        ),
+        Some(pack5::TOAD) => !matches!(
             damage,
             "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
         ),
@@ -1320,6 +1333,7 @@ impl Mod for AlexsMobs {
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
         void_worm::register(reg)?;
+        worm_parts::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;

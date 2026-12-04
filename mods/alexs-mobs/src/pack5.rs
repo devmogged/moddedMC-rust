@@ -1207,6 +1207,10 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
+        Some(super::worm_parts::VOID | super::worm_parts::BONE) => {
+            super::worm_parts::tick(world, mob)
+        }
+        Some(SERPENT) => super::worm_parts::bone_tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
@@ -1269,6 +1273,7 @@ pub(super) fn lifecycle_travel(
         super::farseer::KIND => super::farseer::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
+        super::worm_parts::VOID | super::worm_parts::BONE => Some([0.; 3]),
         ANACONDA
             if mobs
                 .state(mob)
@@ -1650,6 +1655,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
+    lifecycle.configure(reg, SERPENT, 0, Some(lifecycle_tick), None)?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
