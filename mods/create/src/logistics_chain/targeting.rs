@@ -144,6 +144,10 @@ fn pick_loop(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<(Pos, 
         .min_by(|a, b| a.3.total_cmp(&b.3))
 }
 
+pub(super) fn has_chain_target(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> bool {
+    pick(kinetics, eye, end).is_some() || pick_loop(kinetics, eye, end).is_some()
+}
+
 pub(super) fn loop_angle(x: f64, z: f64) -> f32 {
     // Java Math.round rounds ties towards positive infinity.
     wrap(((x.atan2(z).to_degrees() / 45. + 0.5).floor() * 45.) as f32)

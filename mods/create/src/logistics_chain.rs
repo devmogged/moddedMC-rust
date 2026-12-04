@@ -1,8 +1,10 @@
 //! Native Create 6.0.10 chain conveyor. The kinetic entity is the sole owner
 //! of its relative links and packages; routes are rebuilt from live ports.
+mod pickup;
 mod riding;
 mod targeting;
 mod visual;
+pub(super) use pickup::pre_use_ray;
 pub(crate) use riding::Rider;
 use std::{
     collections::HashMap,
