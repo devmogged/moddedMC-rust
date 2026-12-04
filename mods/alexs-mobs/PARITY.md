@@ -378,3 +378,5 @@ Endolocator: successful stronghold lookup now preserves creative durability, req
 Echolocator: cached cave invalidation now compares integer block positions using the release 1000-block squared-distance boundary, retaining the release cave-air invalidation quirk. The item interaction event originates at the player. Projectile behavior is unchanged; live verification pending.
 
 Mungal Spores: conversion chance uses the release float threshold and failed feeding particles use rabbit-relative height and width. Native rabbit conversion metadata, original particle trajectory and transformation presentation remain approximate; live verification pending.
+
+Froststalker Helmet: disguise and leader eligibility now read the live head equipment slot and explicitly reject non-player wearers. Regression covers head versus chest and non-player eligibility; live verification pending.
