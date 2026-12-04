@@ -68,6 +68,8 @@ run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. The upstream target blacklist
 also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
+Idle soldiers search for enemies once every 20 server ticks, staggered by
+entity ID to spread the cost across large armies.
 Bowman, Crossbowman and Nomad
 launch **controlled ballistic arrow entities** with gravity, drag, swept
 collision and shooter-attributed damage. Terrain or a friendly entity stops
