@@ -309,3 +309,5 @@ Blobfish bottom swimming: the selected column's upward scan retains its endpoint
 Catfish lantern fascination: each horizontal search ring visits offsets in the release's alternating positive/negative order, choosing the first visible tagged block (EntityCatfish.java:677–701). Regression coverage checks ring order and competing destinations. Native raycast and carrier navigation remain approximate; live verification is pending.
 
 Devil's hole pupfish moss feeding: search rings now follow the release's alternating positive/negative offset order, preserving the bottom-to-top search and selecting the first visible tagged block (EntityDevilsHolePupfish.java:547–562). Regression coverage checks competing destinations and the first complete ring. Native raycast and carrier navigation remain approximate; live verification is pending.
+
+Anteater slash: animation tick seven uses the current attack attribute and the strict sum of both entity widths plus two blocks for impact reach (EntityAnteater.java:80–81,328–339). Regression coverage checks modified damage, resized attackers and the reach boundary. Full native attack effects and live verification remain pending.
