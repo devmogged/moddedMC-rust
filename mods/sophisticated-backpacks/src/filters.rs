@@ -41,11 +41,19 @@ impl FilterSlotConfig {
 static IO_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static PICKUP_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static FEEDING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static DEPOSIT_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static RESTOCK_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static COMPACTING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static VOID_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 
 pub(super) fn configure() {
     IO_CONFIG.get_or_init(|| load_slot_config("filter.json"));
     PICKUP_CONFIG.get_or_init(|| load_slot_config("pickup.json"));
     FEEDING_CONFIG.get_or_init(|| load_slot_config("feeding.json"));
+    DEPOSIT_CONFIG.get_or_init(|| load_slot_config("deposit.json"));
+    RESTOCK_CONFIG.get_or_init(|| load_slot_config("restock.json"));
+    COMPACTING_CONFIG.get_or_init(|| load_slot_config("compacting.json"));
+    VOID_CONFIG.get_or_init(|| load_slot_config("void.json"));
 }
 
 fn load_slot_config(file: &str) -> FilterSlotConfig {
@@ -182,11 +190,29 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
             .unwrap_or_default()
             .slots(advanced),
         (Kind::Magnet, _) => super::magnet::filter_slots(advanced),
+        (Kind::Deposit, _) => DEPOSIT_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots(advanced),
+        (Kind::Restock, _) => RESTOCK_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots(advanced),
+        (Kind::Compacting, _) => COMPACTING_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots(advanced),
+        (Kind::Void, _) => VOID_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots(advanced),
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
-        (Kind::ToolSwapper | Kind::Alchemy, true) => 8,
-        (_, false) => 9,
-        (_, true) => 16,
+        (Kind::ToolSwapper | Kind::Alchemy, _) => 8,
     };
     Some((kind, advanced, slots))
 }
@@ -267,8 +293,17 @@ impl Filter {
         };
         // Configurable filters may have been saved with a larger slot count.
         // Retain the active prefix; excess ghost templates are not physical items.
-        let saved_limit = if matches!(kind, Kind::Io | Kind::Pickup | Kind::Feeding | Kind::Magnet)
-        {
+        let saved_limit = if matches!(
+            kind,
+            Kind::Io
+                | Kind::Pickup
+                | Kind::Feeding
+                | Kind::Magnet
+                | Kind::Deposit
+                | Kind::Restock
+                | Kind::Compacting
+                | Kind::Void
+        ) {
             20
         } else {
             slots
@@ -569,6 +604,35 @@ mod tests {
     }
     fn stack(id: &str) -> Vec<u8> {
         super::super::marker(id).unwrap()
+    }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn configurable_transfer_and_processing_filters_preserve_active_prefix() {
+        for (name, kind) in [
+            ("deposit", Kind::Deposit),
+            ("restock", Kind::Restock),
+            ("compacting", Kind::Compacting),
+            ("void", Kind::Void),
+        ] {
+            for advanced in [false, true] {
+                let prefix = if advanced { "advanced_" } else { "" };
+                let raw = stack(&format!("sophisticatedbackpacks:{prefix}{name}_upgrade"));
+                let mut filter = Filter::read_with_slots(&raw, kind, advanced, 20).unwrap();
+                let stone = stack("minecraft:stone");
+                filter.templates[0] = Some(stone.clone());
+                filter.templates[19] = Some(stack("minecraft:diamond"));
+                filter.allow = true;
+                let saved = filter.write(&raw).unwrap();
+                let reduced = Filter::read_with_slots(&saved, kind, advanced, 2).unwrap();
+                assert_eq!(reduced.templates.len(), 2);
+                assert_eq!(reduced.templates[0], Some(stone));
+                assert!(reduced.templates[1].is_none());
+                assert!(reduced.allow);
+                let saved = reduced.write(&saved).unwrap();
+                let expanded = Filter::read_with_slots(&saved, kind, advanced, 20).unwrap();
+                assert!(expanded.templates[19].is_none());
+            }
+        }
     }
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]

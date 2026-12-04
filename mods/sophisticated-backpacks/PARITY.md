@@ -110,6 +110,15 @@ FeedingUpgradeWrapper.java:81–99, InfinityInventoryPart.java:94–108;
 Backpacks InceptionInventoryHandler.java:74–77,101–104). Native food effects,
 remainders and live verification remain.
 
+Deposit, restock, compacting and void upgrades (both tiers) accept startup
+filter capacity in their respective `deposit.json`, `restock.json`,
+`compacting.json` and `void.json` files in the mod config directory.
+`filterSlots` defaults to 9 and `advancedFilterSlots` to 16 (both 1–20;
+Backpacks Config.java:165–168,179–182; Core FilteredUpgradeConfigBase.java:11).
+Matching and menu controls share the configured capacity; reducing it
+deactivates excess ghost templates and discards them on the next settings save.
+Configurable row layout remains.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
