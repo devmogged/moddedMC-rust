@@ -115,6 +115,9 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut MudBall) -> bool {
         impact_particles(world, view.position);
         return false;
     }
+    if !super::hemolymph::mob_projectile_can_continue(world, view.position, SIZE, false) {
+        return false;
+    }
     // The Java projectile survives water and has no arbitrary age limit.
     actor.set_position(std::array::from_fn(|i| view.position[i] + motion[i]));
     shot.motion = after_move(motion);

@@ -93,7 +93,7 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Pollen) -> bool {
         }
         return false;
     }
-    if block || !super::hemolymph::can_continue_sized(world, at, 0.35) {
+    if block || !super::hemolymph::mob_projectile_can_continue(world, at, 0.35, true) {
         return false;
     }
     if super::random(2) == 0

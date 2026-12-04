@@ -118,6 +118,10 @@ fn cells(at: [f64; 3]) -> Vec<Pos> {
 
 fn sized_cells(at: [f64; 3], size: f32) -> Vec<Pos> {
     let (min, max) = sized_bounds(at, size);
+    box_cells(min, max)
+}
+
+fn box_cells(min: [f64; 3], max: [f64; 3]) -> Vec<Pos> {
     let min = min.map(|v| v.floor() as i32);
     let max = max.map(|v| (v - 1e-7).floor() as i32);
     let mut cells = Vec::new();
@@ -129,6 +133,42 @@ fn sized_cells(at: [f64; 3], size: f32) -> Vec<Pos> {
         }
     }
     cells
+}
+
+fn wall_cells(at: [f64; 3], size: f32) -> Vec<Pos> {
+    // The base Entity.isInWall uses an eye-height slice, not the entire body.
+    let half = f64::from(size) * 0.4;
+    let eye = at[1] + f64::from(size) * 0.85;
+    box_cells(
+        [at[0] - half, eye, at[2] - half],
+        [at[0] + half, eye + 1e-6, at[2] + half],
+    )
+}
+
+pub(super) fn mob_projectile_can_continue(
+    world: World<'_>,
+    at: [f64; 3],
+    size: f32,
+    remove_in_water: bool,
+) -> bool {
+    let wet = sized_cells(at, size).into_iter().any(|p| {
+        world
+            .fluid_id(p)
+            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+    });
+    if wet {
+        return !remove_in_water;
+    }
+    // Native actors disable physics, so their in_wall() always returns false.
+    // Approximate the host's suffocation predicate with solid full-cube shapes.
+    !wall_cells(at, size).into_iter().any(|p| {
+        world.block_solid(p) == Some(true)
+            && world.collision_shape(p).is_some_and(|shape| {
+                shape
+                    .iter()
+                    .any(|b| b.min.iter().all(|v| *v <= 0.) && b.max.iter().all(|v| *v >= 1.))
+            })
+    })
 }
 
 fn air(id: &str) -> bool {
@@ -467,5 +507,13 @@ mod tests {
         assert_eq!(cells([0.75, 0.5, 0.75]), [Pos { x: 0, y: 0, z: 0 }]);
         assert!(air("minecraft:cave_air"));
         assert!(!air("minecraft:water"));
+    }
+
+    #[test]
+    fn mob_projectile_wall_probe_uses_eye_slice_not_whole_body() {
+        let at = [0.95, 0.75, 0.5];
+        let cells = wall_cells(at, 0.35);
+        assert_eq!(cells, [Pos { x: 0, y: 1, z: 0 }, Pos { x: 1, y: 1, z: 0 }]);
+        assert_eq!(sized_cells(at, 0.35).len(), 4);
     }
 }
