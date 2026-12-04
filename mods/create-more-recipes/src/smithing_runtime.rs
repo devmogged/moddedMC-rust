@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{
         self, Block, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State, World,
     },
+    crafting::SmithingRole,
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, PlayerBlockAction, PlayerBlockPermission, UseBlock},
     item_input::{self, ItemInput},
@@ -479,29 +480,16 @@ fn extract(take: item_input::Take<'_>) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn valid_role(_world: World<'_>, which: Slot, item: &Tag) -> bool {
-    // The host currently exports smithing assembly, but not ingredient-role
-    // membership. Restrict manual input to known vanilla roles until that query exists.
-    let Some(id) = item_id(item) else {
-        return false;
+fn valid_role(world: World<'_>, which: Slot, stack: &[u8]) -> bool {
+    // Released hand swaps query the active recipe manager. The sided
+    // SmartInventory itself has no role predicate, so automation stays unrestricted.
+    let role = match which {
+        Slot::Template => SmithingRole::Template,
+        Slot::Addition => SmithingRole::Addition,
     };
-    match which {
-        Slot::Template => id.starts_with("minecraft:") && id.ends_with("_smithing_template"),
-        Slot::Addition => matches!(
-            id,
-            "minecraft:netherite_ingot"
-                | "minecraft:iron_ingot"
-                | "minecraft:copper_ingot"
-                | "minecraft:gold_ingot"
-                | "minecraft:lapis_lazuli"
-                | "minecraft:emerald"
-                | "minecraft:diamond"
-                | "minecraft:redstone"
-                | "minecraft:amethyst_shard"
-                | "minecraft:quartz"
-                | "minecraft:resin_brick"
-        ),
-    }
+    CRAFTING
+        .get()
+        .is_some_and(|crafting| crafting.smithing_ingredient(world, role, stack))
 }
 
 pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
@@ -535,7 +523,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if item_id(&item) == Some("create:wrench") {
             return BlockUseResult::Pass;
         }
-        if !valid_role(ctx.world, which, &item) {
+        if !valid_role(ctx.world, which, &before) {
             return BlockUseResult::Success;
         }
         Some(item)

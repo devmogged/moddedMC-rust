@@ -401,7 +401,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   support occlusion, currency orientation and size, and removal. The bot
   scenario verifies top/side switching, targeted currency replacement,
   rejection of off-tag currency clicks and restart cleanup; the value board
-  and actual appearance still need client checks.
+  still needs client checks. The [price-tag client scenario](../tests/client/create-logistics-price-tag.txt)
+  passed 60 steps including off-tag rejection, owner currency replacement,
+  unchanged held stack, and restart reconstruction of the side model and
+  diamond display. Inspected screenshots show the red cloth, diamond and gold
+  price item; the oversized carrier selection outline is still visible.
+  The [hotbar basket client fixture](../tests/client/create-logistics-shop-hotbar.txt)
+  reaches the shop but the host rejects the guarded transaction because the
+  isolated harness disables player-data saving (#1517). Retry with persisted
+  player data; verify creation, hotbar reuse, conservation and restart.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
@@ -1250,7 +1258,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Run a powered mixer with ice and 1000 mB water. Idle and cooling states must not run the frozen recipe. Supply special fuel and compare the freezing effect, basin animation and packed-ice output. Headless ingredient preservation, exact fluid consumption and output restart passed. [Scenario](../tests/scenarios/cmr-cold-basin.txt)
 - **[review]** Select a depot and snowman cooler with the Mechanical Arm item, then place and power the arm. The cooler point must be deposit-only. Offer three snow blocks; one is consumed and two remain, including after restart. Offer frozen cake to upgrade the cooler, then replace it and offer powder snow to recover an empty bucket from the claw. Creative blaze cake remains untouched. Headless behavior and exact inventory/restart assertions passed; compare point highlight, claw animation, sounds and models with the release. [Scenario](../tests/scenarios/cmr-arm-cooler.txt)
 - **[review]** Install the custom fan fixture, run a fan through a soul campfire and a real water block, and compare processing particles, airflow color and item animations for loose stacks, belts and depots. A waterlogged fence must not itself activate a custom liquid recipe. Headless exact output counts, priority over native haunting and loose-item restart passed; client particles and NeoForge oracle remain unchecked. [Scenario](../tests/scenarios/cmr-custom-fan.txt)
-- **[review]** Place and rotate the Smithing Press above a depot or belt; compare shaft, moving head, held item, particles and audio with the release. Swap template on top and addition on the side; verify upgrade and trim display, restart mid-stroke and after output. Headless depot upgrade/trim, exact debit and NBT persistence passed; belt delivery and sided hopper input/extraction also passed across restart. Visual/oracle comparisons remain open. [Transport scenario](../tests/scenarios/cmr-smithing-transport.txt) [Scenario](../tests/scenarios/cmr-smithing-press.txt)
+- **[review]** Place and rotate the Smithing Press above a depot or belt; compare shaft, moving head, held item, particles and audio with the release. Swap template on top and addition on the side; verify upgrade and trim display, restart mid-stroke and after output. Headless depot upgrade/trim, exact debit and NBT persistence passed; belt delivery and sided hopper input/extraction also passed across restart. [Live smithing role scenario](../tests/scenarios/cmr-smithing-roles.txt) passes effective datapack admission, exact debit, component preservation, restart and removal of a recipe. **[BLOCKED #1517]** [Actual client hand swaps](../tests/client/cmr-smithing-roles.txt) require player saves for durable player/block transactions; the current reserved-port harness disables these. Diagnostic confirms correct top-face and effective role admission but no committed transfer. Visual/oracle comparisons remain open. [Transport scenario](../tests/scenarios/cmr-smithing-transport.txt) [Scenario](../tests/scenarios/cmr-smithing-press.txt)
 
 ## CEI printer (issue #69; pending manual execution)
 

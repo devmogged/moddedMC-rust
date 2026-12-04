@@ -2563,6 +2563,15 @@ fn aim(view: EntityView) -> [f64; 3] {
     aim_angles(f64::from(view.yaw), f64::from(view.pitch))
 }
 
+// RaevyxDiveImpactAbility.java:108-113: near-zero movement uses the look angle.
+fn dive_ring_direction(view: EntityView, movement: [f64; 3]) -> [f64; 3] {
+    if flight::length_squared(movement) > 1.0e-4 {
+        unit(movement)
+    } else {
+        aim(view)
+    }
+}
+
 fn aim_angles(yaw: f64, pitch: f64) -> [f64; 3] {
     let yaw = yaw.to_radians();
     let pitch = pitch.to_radians();
@@ -4130,7 +4139,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         movement,
     ) && let Some(delta) = movement
     {
-        crate::particles::dive_sonic_ring(world, mob, view, unit(delta));
+        crate::particles::dive_sonic_ring(world, mob, view, dive_ring_direction(view, delta));
     }
     let clip = dodge_clip
         .or(storm_clip)
@@ -4370,6 +4379,25 @@ mod tests {
         assert!(!s.update_rider_dive(Some(2), false));
         assert!(!s.update_rider_dive(Some(2), true));
         assert!(!s.update_rider_dive(None, false));
+    }
+
+    #[test]
+    fn sonic_ring_uses_look_angle_for_near_zero_movement() {
+        let view = EntityView {
+            yaw: 90.0,
+            pitch: 30.0,
+            ..EntityView::default()
+        };
+        for delta in [[0.0, -0.001, 0.0], [0.0, -0.01, 0.0]] {
+            let direction = dive_ring_direction(view, delta);
+            assert!((direction[0] + 3.0_f64.sqrt() / 2.0).abs() < 1e-9);
+            assert!((direction[1] + 0.5).abs() < 1e-9);
+            assert!(direction[2].abs() < 1e-9);
+        }
+        let direction = dive_ring_direction(view, [0.0, -0.02, 0.0]);
+        assert!(direction[0].abs() < 1e-9);
+        assert!((direction[1] + 1.0).abs() < 1e-9);
+        assert!(direction[2].abs() < 1e-9);
     }
 
     #[test]

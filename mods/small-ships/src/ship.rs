@@ -150,6 +150,8 @@ pub struct Ship {
     pub staff_banner: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub banner_return: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
     #[serde(default)]
     pub wreck: Wreck,
 }
@@ -177,6 +179,7 @@ impl Ship {
             sail_color: 0,
             staff_banner: None,
             banner_return: None,
+            custom_name: None,
             wreck: Wreck::Afloat,
         })
     }

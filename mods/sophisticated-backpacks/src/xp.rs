@@ -511,13 +511,52 @@ fn mend_amount(bag: &mut Bag, damage: u32, max_points: u32) -> u32 {
     repaired
 }
 
-fn mend(
+// Each wrapper runs its own repair attempt (Core XpPumpUpgradeWrapper.java:48-67,70-98).
+fn plan_next_mend(
+    store: &mut Store,
+    members: &[u64],
+    damage: u32,
+    max_points: u32,
+    start: usize,
+) -> Option<(u32, usize)> {
+    let mut ordinal = 0;
+    for upgrade in inception::upgrade_bags(members) {
+        let slots = store.bags.get(&upgrade)?.upgrades.len();
+        for slot in 0..slots {
+            ordinal += 1;
+            if ordinal <= start
+                || !store.bags.get(&upgrade)?.upgrades[slot]
+                    .as_deref()
+                    .and_then(Pump::decode)
+                    .is_some_and(|pump| pump.mend_items)
+            {
+                continue;
+            }
+            let mut repaired = 0;
+            for source in inception::ordered(store, upgrade, members, inception::upgrades_enabled())
+            {
+                let remaining = damage.min(max_points * 2).saturating_sub(repaired);
+                if remaining == 0 {
+                    break;
+                }
+                repaired += mend_amount(store.bags.get_mut(&source)?, remaining, max_points);
+            }
+            if repaired > 0 {
+                return Some((repaired, ordinal));
+            }
+        }
+    }
+    None
+}
+
+fn mend_at(
     world: World<'_>,
     entity: Entity<'_>,
     id: u64,
     tier: u8,
     placed: Option<&PlacedCarrier>,
-) -> Option<bool> {
+    start: usize,
+) -> Option<usize> {
     use std::hash::BuildHasher;
     let config = CONFIG.get().copied().unwrap_or_default();
     if !config.mending_on {
@@ -561,39 +600,13 @@ fn mend(
     } else {
         inception::held_members(&store, id, &snapshot)
     };
-    let mut repaired = 0;
-    for upgrade in inception::upgrade_bags(&members) {
-        if !store
-            .bags
-            .get(&upgrade)?
-            .upgrades
-            .iter()
-            .flatten()
-            .filter_map(|raw| Pump::decode(raw))
-            .any(|p| p.mend_items)
-        {
-            continue;
-        }
-        for source in inception::ordered(&store, upgrade, &members, inception::upgrades_enabled()) {
-            let remaining = damage
-                .min(config.max_xp_points_per_mending * 2)
-                .saturating_sub(repaired);
-            if remaining == 0 {
-                break;
-            }
-            repaired += mend_amount(
-                store.bags.get_mut(&source)?,
-                remaining,
-                config.max_xp_points_per_mending,
-            );
-        }
-        if repaired > 0 {
-            break;
-        }
-    }
-    if repaired == 0 {
-        return None;
-    }
+    let (repaired, next) = plan_next_mend(
+        &mut store,
+        &members,
+        damage,
+        config.max_xp_points_per_mending,
+        start,
+    )?;
     let mut replacement = snapshot.slots.clone();
     let (actual, after) = repair.repair(&replacement[slot], repaired as i32)?;
     if actual != repaired
@@ -614,7 +627,15 @@ fn mend(
         &replacement,
         None,
         None,
-    )
+    )?
+    .then_some(next)
+}
+
+fn mend(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, placed: Option<&PlacedCarrier>) {
+    let mut start = 0;
+    while let Some(next) = mend_at(world, entity, id, tier, placed, start) {
+        start = next;
+    }
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) {
@@ -820,6 +841,29 @@ mod tests {
         };
         assert_eq!(amount(0), 1000);
         assert_eq!(amount(1), 9);
+    }
+
+    #[test]
+    fn each_enabled_mending_pump_repairs_once() {
+        let mut bag = Bag::new(4);
+        let raw = marker(ID).unwrap();
+        bag.upgrades[0] = Pump::default().encode(&raw);
+        bag.upgrades[1] = Pump {
+            mend_items: false,
+            ..Pump::default()
+        }
+        .encode(&raw);
+        bag.upgrades[2] = Pump::default().encode(&raw);
+        bag.upgrades[3] = marker(tank::ID);
+        assert_eq!(plan(&mut bag, -20, false), -20);
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+
+        assert_eq!(plan_next_mend(&mut store, &[1], 30, 5, 0), Some((10, 1)));
+        assert_eq!(plan_next_mend(&mut store, &[1], 20, 5, 1), Some((10, 3)));
+        assert_eq!(plan_next_mend(&mut store, &[1], 10, 5, 3), None);
+        let tank = tank::Tank::decode(store.bags[&1].upgrades[3].as_deref().unwrap()).unwrap();
+        assert_eq!(tank.amount, 10 * RATIO);
     }
 
     #[test]

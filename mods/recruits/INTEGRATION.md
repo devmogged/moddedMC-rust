@@ -52,6 +52,18 @@ The source module contains:
   the source's air check; mounted captain/siege distances and formation
   rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
   `FormationUtils.java:681–694`).
+  Native retaliation-memory clearing is not implemented by these commands.
+  Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
+  and `/recruits group <color> formation <layout>` hold owned loaded units in
+  the release's eight normal-spacing layouts around the commander's position
+  and yaw (CommandEvents.java:65–67,210–238; FormationUtils.java:37–554,681–694).
+  Line, square and column use the source's integer block coordinates;
+  the other layouts retain fractional horizontal offsets. The V layout
+  retains the source's overlapping apex slots; hollow square has no slots
+  below four members. UUID ordering substitutes for remembered slot indices;
+  blocked columns use the existing collision-free surface fallback. Tight
+  spacing, saved formation centers, persistent formation membership, mounted
+  spacing and integration with other movement/facing orders remain gaps.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
@@ -225,6 +237,9 @@ Do not report any tests run until their actual output is inspected.
   uses a single held emerald stack, so prices above its stack limit need
   the upstream multi-stack payment path.
 
+- Injured recruits regenerate 0.02 health per loaded guard tick when hunger
+  is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
+  Unowned recruits still skip the owned guard's morale and target acquisition.
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at
@@ -287,6 +302,9 @@ Do not report any tests run until their actual output is inspected.
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
   vanilla path-malus scoring, unsupported swimming destinations and captain
   sailing remain unimplemented.
+  Wander starts and continues only without a living loaded combat target or
+  with one strictly within squared distance 300 of the recruit
+  (`RecruitWanderGoal.java:31–55`).
   Hold orders reserve the
   movement goal at the post and correct displacement at the source's squared
   distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
@@ -296,8 +314,13 @@ Do not report any tests run until their actual output is inspected.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared
-  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
-  eligibility is unchanged.
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Crossbowmen
+  additionally defer combat during an active move unless the squared block
+  distance to the destination is at most 15 and the target is strictly
+  within 32 blocks. Near the destination, their combined fight goal continues
+  ticking the move order while reloading or shooting, using freshly saved
+  state after any shot. This approximates the source's LOOK-only combat goal
+  and getOnPos block lookup (`RecruitRangedCrossbowAttackGoal.java:36,55,249–267`).
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped

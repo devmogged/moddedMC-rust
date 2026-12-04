@@ -1,6 +1,7 @@
 # Moving a chest and furnace keeps their saved inventories through a server restart.
 mods target\mods\create.mmc
 start
+cmd gamerule minecraft:spawn_mobs false
 expect registered content block create:mechanical_bearing
 botstart tester
 wait 3

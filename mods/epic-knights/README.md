@@ -29,7 +29,8 @@ coordinator owns packaging and live scenario execution.
   Melee modifiers use the release's vanilla base attack damage and speed
   identifiers and shared reach identifier, including during two-handed
   penalties, so stock tooltips can recognize the base attack stats
-  (MedievalWeaponItem.java:36,62-76).
+  (MedievalWeaponItem.java:36,62-76). Weapons with no bonus reach still
+  carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
@@ -40,7 +41,9 @@ coordinator owns packaging and live scenario execution.
   vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
   attribute, matching the release's native armor construction
   (MedievalArmorItem.java:24-28). Equip sounds follow the
-  release's armor materials (including chain, leather and rusted variants);
+  release's armor materials (including chain, leather and rusted variants).
+  All four rusted chainmail pieces use the chain equip sound rather than the
+  iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100);
   stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
@@ -180,7 +183,9 @@ coordinator owns packaging and live scenario execution.
   the prefix on subsequent attachments. Crafting a decorated item alone
   returns a one-use medieval bag containing the original equipment, recovered
   banner and decorations; using the bag returns contents to the player or
-  drops overflow. All 18 release pattern items and their local recipes,
+  drops overflow. The bag displays the release's blue italic opening hint
+  (MedievalBagItem.java:43-48; en_us.json:414).
+  All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern
   registry/loom lookup still needs support for custom patterns. Pattern items
   display their release English names, including the distinct lion designs,
