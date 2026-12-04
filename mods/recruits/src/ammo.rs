@@ -45,7 +45,7 @@ pub(crate) fn accepts_special_arrow(class: Class, id: &str) -> bool {
 /// BowmanEntity.java:155-163, 216-224 passes getProjectile's actual stack to
 /// vanilla. NomadEntity.java:36 inherits this; CrossbowWeapon.java:58-60
 /// explicitly constructs a plain arrow, irrespective of held ammunition.
-fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
+pub(crate) fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
     if matches!(state.class, Class::Bowman | Class::Nomad)
         && let Some(stack) = state.equipment[1].as_deref()
         && let Some(kind) = item_id(stack).as_deref().and_then(ArrowKind::from_id)
@@ -53,6 +53,13 @@ fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
         return (kind, Some(stack));
     }
     (ArrowKind::Plain, None)
+}
+
+/// BowmanEntity.java:168-169,225-226 reads Flame from the selected arrow.
+pub(crate) fn flame(state: &Recruit) -> bool {
+    selected(state)
+        .1
+        .is_some_and(|stack| crate::ranged::enchantment_level(stack, "minecraft:flame") > 0)
 }
 
 /// The draw gate and debit use the same ammunition selection.
@@ -131,6 +138,39 @@ pub(crate) fn apply(enemy: Entity<'_>, effects: &[Effect]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flame_uses_selected_ammunition_before_consumption() {
+        use fastnbt::Value;
+        use std::collections::HashMap;
+
+        let enchanted = |id: &str| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("count", Value::Int(1)),
+                (
+                    "components",
+                    Value::Compound(HashMap::from([(
+                        "minecraft:enchantments".into(),
+                        Value::Compound(HashMap::from([("minecraft:flame".into(), Value::Int(1))])),
+                    )])),
+                ),
+            ]))
+            .ok()
+        };
+        for class in [Class::Bowman, Class::Nomad, Class::Crossbowman] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            recruit.equipment[0] = enchanted("minecraft:bow");
+            assert!(!flame(&recruit));
+            recruit.equipment[1] = enchanted("minecraft:tipped_arrow");
+            let burning = flame(&recruit);
+            assert_eq!(burning, class != Class::Crossbowman);
+            if burning {
+                assert_eq!(debit(&mut recruit, true, false), Some(true));
+                assert!(!flame(&recruit));
+            }
+        }
+    }
 
     #[test]
     fn bows_use_held_arrow_but_crossbows_always_fire_plain() {

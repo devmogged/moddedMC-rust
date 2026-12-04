@@ -203,6 +203,11 @@ fn target(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
         .flatten()
 }
 
+fn attack_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    [motion[0] - sin * 0.02, motion[1], motion[2] + cos * 0.02]
+}
+
 fn hit(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es), Some(v), Some((id, _))) = (
         mob_ai::require(),
@@ -224,6 +229,11 @@ fn hit(world: World<'_>, mob: Entity<'_>) {
         {
             return;
         }
+        mob.change(&EntityChange {
+            mask: moddedmc_api::abi::SET_MOTION,
+            motion: attack_lunge(v.motion, v.yaw),
+            ..Default::default()
+        });
         let dx = t.position[0] - v.position[0];
         let dz = t.position[2] - v.position[2];
         let norm = dx.hypot(dz);
@@ -648,6 +658,22 @@ mod tests {
         }
         assert_eq!(s.animation, None);
         assert_eq!(s.scare, 39);
+    }
+
+    #[test]
+    fn attack_lunge_adds_forward_motion_without_resetting_velocity() {
+        let initial = [0.1, -0.3, 0.4];
+        for (yaw, expected) in [
+            (0., [0.1, -0.3, 0.42]),
+            (90., [0.08, -0.3, 0.4]),
+            (180., [0.1, -0.3, 0.38]),
+            (-90., [0.12, -0.3, 0.4]),
+        ] {
+            let actual = attack_lunge(initial, yaw);
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-8);
+            }
+        }
     }
 
     #[test]

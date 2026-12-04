@@ -347,6 +347,44 @@ impl Effects {
         unsafe { ((&raw const (*api).absorb_experience_orb).read())(orb.raw(), expected) }
     }
 
+    pub fn require_orb_debit(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, debit_experience_orb))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.debit_experience_orb",
+                version: 1,
+            })
+    }
+
+    /// Read the value, count and exact total of a live orb, even during spawn grace.
+    pub fn experience_orb_snapshot(self, orb: Entity<'_>) -> Option<abi::ExperienceOrbSnapshot> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, experience_orb_snapshot))?;
+        let mut snapshot = abi::ExperienceOrbSnapshot::default();
+        // SAFETY: checked prefix; the entity and output are borrowed for this call.
+        unsafe { ((&raw const (*api).experience_orb_snapshot).read())(orb.raw(), &mut snapshot) }
+            .then_some(snapshot)
+    }
+
+    /// Consume exactly `amount` XP if the snapshot matches; discard on full debit.
+    pub fn debit_experience_orb(
+        self,
+        orb: Entity<'_>,
+        expected: abi::ExperienceOrbSnapshot,
+        amount: u64,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, debit_experience_orb))
+        else {
+            return false;
+        };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).debit_experience_orb).read())(orb.raw(), expected, amount) }
+    }
+
     pub fn require_custom_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, custom_explosion))
@@ -1263,6 +1301,25 @@ impl Effects {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orb_debit_requires_both_appended_fields() {
+        for size in offset_of!(abi::EffectsV1, experience_orb_snapshot)
+            ..std::mem::size_of::<abi::EffectsV1>()
+        {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_orb_absorption().is_ok());
+            assert!(effects.require_orb_debit().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EffectsV1>(),
+        });
+        assert!(effects.require_orb_debit().is_ok());
+    }
 
     #[test]
     fn older_effects_prefix_has_no_particle_options() {

@@ -1,0 +1,49 @@
+# Native orb rendering and player pickup following a guarded SDK debit.
+seed 548
+area -8 145 -8 8 156 8
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":17}
+cmd summon minecraft:experience_orb -2.5 150.25 0.5 {Value:7s,Count:1,UUID:[I;0,0,0,5481]}
+cmd summon minecraft:experience_orb 2.5 150.25 0.5 {Value:7s,Count:4,UUID:[I;0,0,0,5482]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000001569","expected":"net.minecraft.client.renderer.entity.ExperienceOrbRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000156a","expected":"net.minecraft.client.renderer.entity.ExperienceOrbRenderer"}
+client screenshot {"name":"orbs-before-debit","hide_hud":true}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/orb_probe_partial"}
+client-step 20 screen_key {"key":"enter"}
+expect orb debit tag=0 passed=true
+client screenshot {"name":"orbs-after-debit","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":17}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/orb_probe_finish"}
+client-step 20 screen_key {"key":"enter"}
+expect orb debit tag=1 passed=true
+client screenshot {"name":"orb-after-stack-removal","hide_hud":true}
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd gamemode survival TestClient
+client camera {"pos":[-2.5,150,0.5],"yaw":0,"pitch":20}
+client-step 40 wait_ticks {"ticks":40}
+cmd experience query TestClient points
+expect TestClient has 4 experience points
+client open_screen {"screen":"chat"}
+client type_text {"text":"/orb_probe_empty"}
+client-step 20 screen_key {"key":"enter"}
+expect orb debit tag=2 passed=true
+client screenshot {"name":"orb-pickup-xp","hide_hud":false}
+client assert_no_render_errors
+stop

@@ -163,9 +163,25 @@ pub(super) fn deposit_offer(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<Vec<u8>> {
-    let raw = bag.items.get(slot)?.as_deref()?;
-    let filter = deposit::filter(bag, upgrade_slot)?;
+    deposit_offer_from(bag, upgrade_slot, bag, false, slot, target, limit, native)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn deposit_offer_from(
+    upgrade_bag: &Bag,
+    upgrade_slot: usize,
+    source: &Bag,
+    nested: bool,
+    slot: usize,
+    target: &[Stack],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Vec<u8>> {
+    let raw = source.items.get(slot)?.as_deref()?;
+    let filter = deposit::filter(upgrade_bag, upgrade_slot)?;
     if !ordinary(raw)
+        || source.infinity() != 0
+        || !filters::processing_allowed(source, nested, raw, false, native)
         // Inventory mode matches the destination's initial contents, never
         // the backpack's memory slots.
         || filter.matches(raw, target, &settings::Settings::default(), native) != Some(true)
@@ -1501,6 +1517,37 @@ mod tests {
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
         assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn parent_deposit_applies_its_filter_and_the_child_output_filter() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let io = marker("sophisticatedbackpacks:advanced_filter_upgrade").unwrap();
+        let mut parent = Bag::new(2);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.set_template(0, Some(&diamond));
+        parent.upgrades[0] = filter.write(&upgrade);
+        parent.upgrades[1] = marker(INCEPTION);
+        let mut child = Bag::new(0);
+        child.items[0] = counted(&stone, 10);
+        child.items[1] = Some(diamond);
+        let mut output = filters::Filter::read(&io).unwrap();
+        output.direction = filters::Direction::Output;
+        output.set_template(0, Some(&stone));
+        child.upgrades[0] = output.write(&io);
+
+        assert!(deposit_offer_from(&parent, 0, &child, true, 0, &[], 64, &Exact).is_none());
+        assert!(deposit_offer_from(&parent, 0, &child, true, 1, &[], 64, &Exact).is_none());
+        output.direction = filters::Direction::Input;
+        child.upgrades[0] = output.write(&io);
+        let offer = deposit_offer_from(&parent, 0, &child, true, 0, &[], 64, &Exact).unwrap();
+        assert_eq!(amount(&offer), Some(10));
+        let debited = deposit_debit(&child, 0, 3).unwrap();
+        assert_eq!(amount(debited.items[0].as_deref().unwrap()), Some(7));
+        assert_eq!(debited.items[1], child.items[1]);
+        assert!(parent.items.iter().all(Option::is_none));
     }
 
     #[test]

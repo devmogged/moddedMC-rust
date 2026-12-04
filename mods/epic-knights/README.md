@@ -96,12 +96,18 @@ coordinator owns packaging and live scenario execution.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations
-  approximate source mitigation using armor, toughness and resistance;
-  enchantment protection, absorption consumption and custom damage sources
-  are not reproduced. Halberd dismount rolls use a uniform integer from 0
+  approximate source mitigation using armor, toughness, resistance and
+  the vanilla Protection enchantment on the target player's worn armor
+  (CombatHelper.java:88-134). Protection is summed and capped at 20 points;
+  nonplayer equipment, other enchantments, absorption consumption and custom
+  damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
-  modifier; the SDK has no access to the world's seeded random stream, so
-  the mod uses its own random generator. The player hit hooks do not expose
+  modifier. Special-effect attack scaling reads the held stack's saved base
+  attack damage when present, falling back to catalog defaults and the
+  two-handed penalty for stacks without an override
+  (MedievalWeaponItem.java:110-122,162-165). The SDK has no access to the
+  world's seeded random stream, so the mod uses its own random generator.
+  The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   are not reproduced. Exact piercing needs a source-aware native mitigation
@@ -156,6 +162,10 @@ coordinator owns packaging and live scenario execution.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Vanilla turtle helmets accept head-slot decorations, including wearable
+  decorations, through the native recipe and finisher
+  (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
+  ArmorDecorationItem.java:86-90; WearableArmorDecorationItem.java:46-51).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone

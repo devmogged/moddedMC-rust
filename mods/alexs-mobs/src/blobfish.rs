@@ -131,7 +131,7 @@ fn water_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
 fn bottom_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
     // AnimalAISwimBottom.java:20–39. Shortcut: the host exposes water and
     // solidity, not Java's DefaultRandomPos scoring or WATER path predicate.
-    let mut q = (0..=10).find_map(|_| {
+    let q = (0..=10).find_map(|_| {
         let q = Pos {
             x: p.x + super::random(21) as i32 - 10,
             y: p.y + super::random(15) as i32 - 7,
@@ -139,17 +139,26 @@ fn bottom_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
         };
         water(w, q).then_some(q)
     })?;
-    while q.y > 1 && water(w, q) && w.block_solid(q) == Some(false) {
+    let rise = 1 + super::random(3);
+    Some(center(bottom_destination(q, rise, |p| {
+        water(w, p) && w.block_solid(p) == Some(false)
+    })))
+}
+
+fn bottom_destination(mut q: Pos, rise: u64, mut swimmable: impl FnMut(Pos) -> bool) -> Pos {
+    while q.y > 1 && swimmable(q) {
         q.y -= 1;
     }
     q.y += 1;
-    for _ in 0..1 + super::random(3) {
-        if !water(w, q) || w.block_solid(q) != Some(false) {
+    for _ in 0..rise {
+        if !swimmable(q) {
             break;
         }
         q.y += 1;
     }
-    water(w, q).then(|| center(q))
+    // The release returns the first obstruction too; navigation decides
+    // whether the resulting position is reachable.
+    q
 }
 
 pub fn owns(key: u64) -> bool {
@@ -434,6 +443,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bottom_swim_keeps_the_column_endpoint_when_rise_leaves_water() {
+        let start = Pos { x: 3, y: 5, z: 7 };
+        let shallow = |p: Pos| (4..=5).contains(&p.y);
+        let end = bottom_destination(start, 3, shallow);
+        assert_eq!((end.x, end.y, end.z), (3, 6, 7));
+        let end = bottom_destination(start, 1, shallow);
+        assert_eq!(end.y, 5);
+        let end = bottom_destination(start, 2, |_| true);
+        assert_eq!(end.y, 4);
+    }
 
     #[test]
     fn pressure_requires_all_ten_cells_to_be_water_or_solid() {

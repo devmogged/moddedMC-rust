@@ -79,6 +79,7 @@ public final class Companion implements ClientModInitializer {
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
+        PrivateMeshes.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
         dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
