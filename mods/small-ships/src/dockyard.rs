@@ -91,6 +91,7 @@ enum Service {
     Hull,
     Sail,
     Upgrade { index: usize, install: bool },
+    Cannon { slot: u8, install: bool },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -183,6 +184,15 @@ fn service_quote(
                 ))
             }
         }
+        Service::Cannon { install, .. } => Some((
+            if install {
+                vec![("smallships:cannon".into(), 1)]
+            } else {
+                Vec::new()
+            },
+            200,
+            (!install).then(|| ("smallships:cannon".into(), 1)),
+        )),
     }
 }
 
@@ -197,8 +207,93 @@ fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
             *ship.upgrades.get_mut(index)? = install;
             ship.refresh_hull(&crate::config::get());
         }
+        Service::Cannon { .. } => {}
     }
     Some(())
+}
+
+fn change_carriage(actor: Entity<'_>, kind: usize, slot: u8, install: bool) -> Option<Vec<u8>> {
+    let capacity = profile(kind)?.cannons;
+    let mut guns = cannons(actor)?;
+    let changed = if install {
+        guns.install_at(capacity, slot)
+    } else {
+        guns.remove_at(capacity, slot)
+    };
+    changed.then(|| fastnbt::to_bytes(&guns).ok()).flatten()
+}
+
+fn rename_at_yard(
+    world: World<'_>,
+    rider: Entity<'_>,
+    yard: Pos,
+    incarnation: u64,
+    target: [u8; 16],
+    reset: bool,
+) -> Option<()> {
+    let api = API.get()?;
+    let _guard = crate::SHIP_ACTION_LOCK.lock().unwrap();
+    let snapshot = world.entity_snapshot(yard)?;
+    let (fields, build) = job(&snapshot)?;
+    if snapshot.incarnation != incarnation
+        || !is_yard(snapshot.state)
+        || build.is_some()
+        || fields.contains_key(SERVICE_KEY)
+        || !rider.may_build()
+    {
+        return None;
+    }
+    let name = if reset {
+        None
+    } else {
+        let slot = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
+        let component: serde_json::Value =
+            serde_json::from_str(&crate::name_tag::tag_name(&slot.stack)?).ok()?;
+        let text = component
+            .as_str()
+            .or_else(|| component.get("text").and_then(serde_json::Value::as_str))?
+            .trim();
+        if text.encode_utf16().count() > 21 {
+            return None;
+        }
+        (!text.is_empty()).then(|| serde_json::json!({"text": text}).to_string())
+    };
+    let id = api.mobs.by_uuid(world, &target)?;
+    api.entities.with_entity(world, id, |actor| {
+        if api.mobs.uuid(actor) != Some(target) || working(world, actor) {
+            return None;
+        }
+        let before = api.actors.data(actor)?;
+        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
+        if !ship.valid() || ship.wreck.sunken() {
+            return None;
+        }
+        let view = actor.view()?;
+        hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
+        ship.custom_name = name;
+        let after = serde_json::to_vec(&ship).ok()?;
+        if !api.transactions.compare_with_block(
+            world,
+            actor,
+            target,
+            None,
+            &[],
+            Some(PayloadEdit {
+                expected: &before,
+                replacement: &after,
+            }),
+            &[],
+            Some(BlockEntityEdit {
+                position: yard,
+                expected: &snapshot,
+                replacement: &snapshot.nbt,
+            }),
+        ) {
+            return None;
+        }
+        actor.set_custom_name(&crate::name_tag::published_name(&ship)?);
+        Some(())
+    })?
 }
 
 fn start_service(
@@ -240,6 +335,9 @@ fn start_service(
         let view = actor.view()?;
         hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
         ship.refresh_hull(&crate::config::get());
+        if let Service::Cannon { slot, install } = operation {
+            change_carriage(actor, ship.kind, slot, install)?;
+        }
         let (costs, ticks, refund) =
             service_quote(&ship, operation, &construction::snapshot(rider)?, creative)?;
         let debits = if creative {
@@ -347,6 +445,28 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
+        let mut data = vec![DataEdit {
+            key: CLAIM_KEY,
+            expected: Some(&previous),
+            replacement: (!finishing).then_some(claim_bytes.as_slice()),
+        }];
+        let guns_before = actor.data(crate::CANNON_DATA);
+        let guns_after = if finishing {
+            if let Service::Cannon { slot, install } = pending.operation {
+                Some(change_carriage(actor, ship.kind, slot, install)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(bytes) = &guns_after {
+            data.push(DataEdit {
+                key: crate::CANNON_DATA,
+                expected: guns_before.as_deref(),
+                replacement: Some(bytes),
+            });
+        }
         let after = if finishing {
             apply_service(&mut ship, pending.operation)?;
             pending.finished = true;
@@ -368,11 +488,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
                 expected: &before,
                 replacement,
             }),
-            &[DataEdit {
-                key: CLAIM_KEY,
-                expected: Some(&previous),
-                replacement: (!finishing).then_some(claim_bytes.as_slice()),
-            }],
+            &data,
             Some(BlockEntityEdit {
                 position: yard,
                 expected: &snapshot,
@@ -1154,6 +1270,43 @@ fn show(
                         ),
                     });
                 }
+                for slot in 0..ship.capacity {
+                    let install = ship.mounts & (1 << slot) == 0;
+                    let direction = SERVICE_ACTION + 8 + i32::from(slot) * 2 + i32::from(install);
+                    buttons.push(MenuButton {
+                        label: format!(
+                            "{} cannon {}",
+                            if install { "Mount" } else { "Remove" },
+                            slot + 1
+                        ),
+                        tooltip: "One cannon; 200 ticks.".into(),
+                        action: format!(
+                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{direction}",
+                            yard.x,
+                            yard.y,
+                            yard.z,
+                            hex(dimension.as_bytes()),
+                            hex(&ship.uuid)
+                        ),
+                    });
+                }
+                for (label, direction) in [
+                    ("Use held name tag as ship name", 228),
+                    ("Reset ship name", 229),
+                ] {
+                    buttons.push(MenuButton {
+                        label: label.into(),
+                        tooltip: "Rename without consuming the tag.".into(),
+                        action: format!(
+                            "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{direction}",
+                            yard.x,
+                            yard.y,
+                            yard.z,
+                            hex(dimension.as_bytes()),
+                            hex(&ship.uuid)
+                        ),
+                    });
+                }
             }
         }
         format!("{}\nShip {} of {}", preview(ship), i + 1, ships.len())
@@ -1277,7 +1430,7 @@ pub fn click(player: Player<'_>, action: &str) {
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
-        && !(SERVICE_ACTION..SERVICE_ACTION + 8).contains(&direction)
+        && !(SERVICE_ACTION..SERVICE_ACTION + 30).contains(&direction)
     {
         return;
     }
@@ -1314,11 +1467,31 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         if direction >= SERVICE_ACTION {
+            if direction >= 228 {
+                let result = rename_at_yard(
+                    world,
+                    rider,
+                    yard,
+                    incarnation,
+                    uuid.to_be_bytes(),
+                    direction == 229,
+                );
+                player.action_bar(if result.is_some() {
+                    "Ship name updated."
+                } else {
+                    "Cannot rename: check the held name tag and ship."
+                });
+                return;
+            }
             let operation = match direction - SERVICE_ACTION {
                 0 => Service::Hull,
                 1 => Service::Sail,
-                n => Service::Upgrade {
+                n if n < 8 => Service::Upgrade {
                     index: ((n - 2) / 2) as usize,
+                    install: n % 2 == 1,
+                },
+                n => Service::Cannon {
+                    slot: ((n - 8) / 2) as u8,
                     install: n % 2 == 1,
                 },
             };
@@ -1602,5 +1775,36 @@ mod tests {
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn paid_carriage_quotes_are_slot_specific() {
+        let ship = crate::Ship::new(0, 0, 0.).unwrap();
+        let stock = HashMap::new();
+        let (costs, ticks, refund) = service_quote(
+            &ship,
+            Service::Cannon {
+                slot: 3,
+                install: true,
+            },
+            &stock,
+            false,
+        )
+        .unwrap();
+        assert_eq!(costs, vec![("smallships:cannon".into(), 1)]);
+        assert_eq!(ticks, 200);
+        assert!(refund.is_none());
+        let (costs, _, refund) = service_quote(
+            &ship,
+            Service::Cannon {
+                slot: 3,
+                install: false,
+            },
+            &stock,
+            false,
+        )
+        .unwrap();
+        assert!(costs.is_empty());
+        assert_eq!(refund, Some(("smallships:cannon".into(), 1)));
     }
 }

@@ -42,6 +42,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   transaction. Wool may be supplied in any color. Removal refunds are
   retained in the block until spawned at the yard; crash atomicity of payment,
   claim, completion, and refund delivery still requires a host journal.
+  Individual cannon slots now support paid installation and timed removal,
+  returning one cannon at the yard. The dockyard supports a free rename
+  from the held name tag and reset to the hull name. Arbitrary text entry
+  requires a companion menu text input; the old field mounting path remains
+  temporarily for existing scenario compatibility.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.

@@ -53,7 +53,7 @@ fn component(value: &Value, depth: u8) -> Option<serde_json::Value> {
     })
 }
 
-fn tag_name(stack: &HashMap<String, Value>) -> Option<String> {
+pub(crate) fn tag_name(stack: &HashMap<String, Value>) -> Option<String> {
     if !matches!(stack.get("id"), Some(Value::String(id)) if id == "minecraft:name_tag") {
         return None;
     }
