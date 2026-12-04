@@ -33,20 +33,44 @@ class GlassRenderingTest {
         var clear = Blocks.NOTE_BLOCK.defaultBlockState();
         var red = clear.setValue(BlockStateProperties.NOTE, 1);
         var blue = clear.setValue(BlockStateProperties.NOTE, 2);
-        var pack = Files.createTempFile(temp, "glass-", ".zip");
+        var rotatedRed = clear.setValue(BlockStateProperties.NOTE, 3);
         String json = "{\"" + Block.getId(clear) + "\":0,\"" + Block.getId(red)
-                + "\":1,\"" + Block.getId(blue) + "\":1}";
+                + "\":1,\"" + Block.getId(blue) + "\":1,\"" + Block.getId(rotatedRed) + "\":1}";
+        String groups = "{\"" + Block.getId(rotatedRed) + "\":" + Block.getId(red) + "}";
+        var rendering = GlassRendering.load(pack(json, groups));
+        assertEquals(ChunkSectionLayer.CUTOUT, rendering.layer(clear));
+        assertEquals(ChunkSectionLayer.TRANSLUCENT, rendering.layer(red));
+        assertEquals(ChunkSectionLayer.TRANSLUCENT, rendering.layer(rotatedRed));
+        assertEquals(ChunkSectionLayer.TRANSLUCENT, rendering.layer(blue));
+        assertEquals(Boolean.TRUE, rendering.skipRendering(red, red));
+        assertEquals(Boolean.TRUE, rendering.skipRendering(red, rotatedRed));
+        assertEquals(Boolean.TRUE, rendering.skipRendering(rotatedRed, red));
+        assertEquals(Boolean.FALSE, rendering.skipRendering(red, blue));
+        assertEquals(Boolean.FALSE, rendering.skipRendering(clear, red));
+        assertNull(rendering.skipRendering(Blocks.GLASS.defaultBlockState(), clear));
+    }
+
+    @Test
+    void legacyPackCullsOnlyIdenticalStates() throws IOException {
+        var first = Blocks.NOTE_BLOCK.defaultBlockState();
+        var second = first.setValue(BlockStateProperties.NOTE, 1);
+        String layers = "{\"" + Block.getId(first) + "\":1,\"" + Block.getId(second) + "\":1}";
+        var rendering = GlassRendering.load(pack(layers, null));
+        assertEquals(ChunkSectionLayer.TRANSLUCENT, rendering.layer(first));
+        assertEquals(Boolean.TRUE, rendering.skipRendering(first, first));
+        assertEquals(Boolean.FALSE, rendering.skipRendering(first, second));
+    }
+
+    private Path pack(String layers, String groups) throws IOException {
+        var pack = Files.createTempFile(temp, "glass-", ".zip");
         try (var zip = new ZipOutputStream(Files.newOutputStream(pack))) {
             zip.putNextEntry(new ZipEntry("assets/moddedmc/moddedmc/glass_render.json"));
-            zip.write(json.getBytes(StandardCharsets.UTF_8));
+            zip.write(layers.getBytes(StandardCharsets.UTF_8));
+            if (groups != null) {
+                zip.putNextEntry(new ZipEntry("assets/moddedmc/moddedmc/glass_cull_groups.json"));
+                zip.write(groups.getBytes(StandardCharsets.UTF_8));
+            }
         }
-        var layers = GlassRendering.load(pack);
-        assertEquals(ChunkSectionLayer.CUTOUT, layers.get(clear));
-        assertEquals(ChunkSectionLayer.TRANSLUCENT, layers.get(red));
-        assertEquals(ChunkSectionLayer.TRANSLUCENT, layers.get(blue));
-        assertEquals(Boolean.TRUE, GlassRendering.skipRendering(layers, red, red));
-        assertEquals(Boolean.FALSE, GlassRendering.skipRendering(layers, red, blue));
-        assertEquals(Boolean.FALSE, GlassRendering.skipRendering(layers, clear, red));
-        assertNull(GlassRendering.skipRendering(layers, Blocks.GLASS.defaultBlockState(), clear));
+        return pack;
     }
 }

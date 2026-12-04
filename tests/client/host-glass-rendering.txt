@@ -1,0 +1,30 @@
+# Pack tests/fixtures/host-native-fluids and pass its output as --subject-mods.
+# Review the screenshots for the interior red/red and red/blue faces, clear and
+# tinted transparency, the lit floor beneath the glass, and the water overlay.
+seed 12345
+area -7 146 -8 8 156 8
+start
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -7 7 149 7 minecraft:smooth_stone
+cmd setblock -2 150 0 native_fluid_fixture:clear_glass
+cmd setblock -1 150 0 native_fluid_fixture:red_glass[rotated=false]
+cmd setblock 0 150 0 native_fluid_fixture:red_glass[rotated=true]
+cmd setblock 1 150 0 native_fluid_fixture:blue_glass
+cmd setblock 2 150 0 native_fluid_fixture:clear_glass
+client join
+client wait_resource_pack
+client assert_model {"pos":[-2,150,0],"expected":"minecraft:block/glass"}
+client assert_model {"pos":[-1,150,0],"expected":"minecraft:block/red_stained_glass"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/red_stained_glass"}
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/blue_stained_glass"}
+client camera {"pos":[-3.5,150,-3.5],"yaw":-46,"pitch":13}
+client screenshot {"name":"glass-layers-and-faces","hide_hud":true}
+cmd fill -3 150 1 -3 150 3 minecraft:smooth_stone
+cmd fill 3 150 1 3 150 3 minecraft:smooth_stone
+cmd fill -3 150 4 3 150 4 minecraft:smooth_stone
+cmd fill -2 150 1 2 150 3 minecraft:water
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":18}
+client screenshot {"name":"glass-water-overlay","hide_hud":true}
+client assert_no_render_errors
+stop

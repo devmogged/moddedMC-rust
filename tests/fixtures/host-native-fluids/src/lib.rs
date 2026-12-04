@@ -30,7 +30,7 @@ impl Mod for Fixture {
         fluid_world::require_registration()?;
         fluid_world::require_geometry()?;
         fluid_world::require()?;
-        content::require()?;
+        content::require()?.require_glass_render()?;
         content::loaded_worlds::require()?;
         fluid_handlers::require()?;
         Ok(())
@@ -62,6 +62,7 @@ impl Mod for Fixture {
                     properties: PROPERTIES,
                 },
             )?;
+        register_glass(reg)?;
         reg.add_command(
             "native_fluid_ids",
             "Check live fluid and bucket identities",
@@ -87,6 +88,50 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("native_fluid probe={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn register_glass(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let content = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (name, display_name, model, translucent) in [
+        ("clear_glass", "Clear Glass", "minecraft:block/glass", false),
+        (
+            "red_glass",
+            "Red Glass",
+            "minecraft:block/red_stained_glass",
+            true,
+        ),
+        (
+            "blue_glass",
+            "Blue Glass",
+            "minecraft:block/blue_stained_glass",
+            true,
+        ),
+    ] {
+        let id = format!("native_fluid_fixture:{name}");
+        let state = |properties, y| content::State {
+            properties,
+            physical: "minecraft:glass",
+            model,
+            rotating_model: "",
+            x: 0,
+            y,
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape: &[],
+        };
+        content.add_block(
+            reg,
+            &content::Block {
+                id: &id,
+                display_name,
+                entity: "",
+                item_model: model,
+                states: &[state("rotated=false", 0), state("rotated=true", 90)],
+            },
+            None,
+        )?;
+        content.set_glass_render(reg, &id, translucent)?;
+    }
+    Ok(())
 }
 
 fn identities() -> Option<bool> {
