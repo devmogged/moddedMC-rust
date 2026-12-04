@@ -6,18 +6,18 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 
 ## Progress
 
-![How much of each original mod its port has](docs/progress.svg)
+[![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
 
 Each bar is the share of the original mod's blocks, items and mobs that the Rust port registers. Add-ons that only add recipes are counted by recipe. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks. A full bar means all the content is there, not that every mechanic matches yet; a port is only marked done once it plays like the original.
 
-`python scripts/port-progress.py` re-measures every port against its original release and redraws the chart.
+The chart redraws itself on every push to `main` and every hour, from the code on `main` and `docs/BACKLOG.md`. Click it for the full [progress site](https://devmogged.github.io/moddedMC-rust/). To draw it locally, run `python scripts/port-progress.py`.
 
 ## How it works
 
 Each mod is a native library packaged as a `.mmc` file. Server owners drop it into `mods/` and restart. Mods talk to the server through a small, stable C ABI, so a mod built once keeps working across server updates. Large ports such as Create and Saints Dragons ask for named, versioned interfaces for the engine operations they need, and keep their own mechanics.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, host and mods fit together.
-- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors.
+- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors. Its [interface index](docs/MOD-ABI.md#interface-index) lists every engine interface a mod can use and the calls in each.
 - [docs/PORTS.md](docs/PORTS.md): how to port a mod.
 - [docs/ROADMAP.md](docs/ROADMAP.md): where the project is going.
 

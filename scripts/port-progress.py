@@ -6,16 +6,19 @@ crate in mods/ registers. Add-ons that only add recipes are counted by recipe fi
 (done / in progress / not started) comes from docs/BACKLOG.md.
 
 This measures content, not behaviour: a port can register every block and still lack mechanics.
-Run from the repo root: python scripts/port-progress.py
+Run from the repo root: python scripts/port-progress.py [out.svg]   (default target/progress.svg)
+CI (.github/workflows/progress.yml) redraws it on every push to main and publishes it to the
+progress-chart branch, which the README shows.
 """
 import json
 import re
+import sys
 import urllib.request
 import zipfile
 from html import escape
 from pathlib import Path
 
-# BACKLOG name, Modrinth slug ("local:<file in cache/>" or None when not on Modrinth),
+# BACKLOG name, Modrinth slug (None when not on Modrinth),
 # version from docs/BUJA.md (None: latest), mod id, crate in mods/ (None: no crate yet)
 PORTS = [
     ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", None),
@@ -51,14 +54,12 @@ PORTS = [
     ("Sophisticated Storage", "sophisticated-storage", "1.20.1-1.5.19.2243", "sophisticatedstorage", None),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", None),
     ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
-    ("Saints Dragons", "local:saintsdragons-0.9.88+fabric-1.20.1.jar", None, "saintsdragons", "saints-dragons"),
+    ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
 ]
 JARS = Path("cache/port-jars")
 
 
 def jar_for(slug, version):
-    if slug.startswith("local:"):
-        return Path("cache", slug[6:])
     get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "moddedmc-port-progress"}), timeout=60).read()
     versions = json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
     v = next((v for v in versions if v["version_number"] == version), versions[0])
@@ -181,6 +182,8 @@ def svg(ports):
 
 if __name__ == "__main__":
     ports = measure()
-    Path("docs/progress.svg").write_text(svg(ports), encoding="utf-8")
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "target/progress.svg")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(svg(ports), encoding="utf-8")
     for p in sorted(ports, key=lambda p: -pct(p)):
         print(f"{p[0]:30} {p[1]:6} {p[2]}/{p[3]}")
