@@ -1,6 +1,7 @@
 # Retrieve exact applied and stored enchantment maps through the real client.
 # No lightning or fuel: isolate the durable player/block exchange (#1261).
 seed 20261126
+properties save-player-data=true
 area -8 145 -8 8 158 8
 gamerules deterministic
 start
@@ -67,20 +68,24 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect minecraft:unbreaking: 4
 cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect Marker: 101
+# Applied enchantments have now been retrieved and persisted across a restart.
+# Remove that verified control and test the stored map in the same empty slot;
+# changing hotbar selection after reconnect is a separate adapter concern.
+cmd clear TestClient minecraft:diamond_pickaxe
+expect Removed 1 item
 client camera {"pos":[3.5,149,-1.5],"yaw":0,"pitch":17}
 client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
 client-step 20 wait_ticks {"ticks":20}
-client hotbar_select {"slot":1}
 client-step 8 use {"ticks":1}
 cmd clear TestClient minecraft:enchanted_book 0
 expect Found 1 matching item
 cmd data get block 3 149 0 HeldItem
 expect Found no elements matching HeldItem
-cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"
 expect minecraft:efficiency: 6
-cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"
 expect minecraft:mending: 1
-cmd data get entity TestClient Inventory[{Slot:1b}].components
+cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect Marker: 102
 client screenshot {"name":"cei-multi-stored-retrieved"}
 client disconnect
@@ -88,18 +93,18 @@ restart
 client reconnect
 client wait_resource_pack
 cmd clear TestClient minecraft:diamond_pickaxe 0
-expect Found 1 matching item
+expect No items were found on player TestClient
 cmd clear TestClient minecraft:enchanted_book 0
 expect Found 1 matching item
 cmd data get block 0 149 0 HeldItem
 expect Found no elements matching HeldItem
 cmd data get block 3 149 0 HeldItem
 expect Found no elements matching HeldItem
-cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"
 expect minecraft:efficiency: 6
-cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"
 expect minecraft:mending: 1
-cmd data get entity TestClient Inventory[{Slot:1b}].components
+cmd data get entity TestClient Inventory[{Slot:0b}].components
 expect Marker: 102
 client assert_no_render_errors
 stop

@@ -3,6 +3,7 @@
 # the publication-crash scenario separately verifies the exact unpaid input.
 # The full processing interval runs normally, without a timer override.
 seed 20261126
+properties save-player-data=true
 area -8 295 -8 8 319 8
 gamerules deterministic
 start
