@@ -9,12 +9,15 @@ struct Settings {
     starving: bool,
     hire_costs: [Option<u16>; 6],
     xp_threshold: Option<u32>,
+    max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
 }
 
 const DEFAULT_XP_THRESHOLD: u32 = 250;
 pub(crate) const MAX_XP_THRESHOLD: u32 = 14_530;
+const DEFAULT_MAX_XP_LEVEL: u16 = 20;
+pub(crate) const MAX_XP_LEVEL: u16 = 1453;
 
 // RecruitsServerConfig.java:93–94,172–178: preserve the release's literal IDs.
 const DEFAULT_TARGET_BLACKLIST: [&str; 6] = [
@@ -106,6 +109,14 @@ fn parse(text: &str) -> Option<Settings> {
                 .filter(|xp| (50..=u64::from(MAX_XP_THRESHOLD)).contains(xp))? as u32,
         );
     }
+    // RecruitsServerConfig.java:156-162.
+    if let Some(value) = object.get("RecruitsMaxXpLevel") {
+        settings.max_xp_level = Some(
+            value
+                .as_u64()
+                .filter(|level| (10..=u64::from(MAX_XP_LEVEL)).contains(level))? as u16,
+        );
+    }
     if let Some(value) = object.get("FoodBlackList") {
         settings.food_blacklist = Some(
             value
@@ -167,6 +178,13 @@ pub(crate) fn xp_threshold() -> u32 {
         .get()
         .and_then(|settings| settings.xp_threshold)
         .unwrap_or(DEFAULT_XP_THRESHOLD)
+}
+
+pub(crate) fn max_xp_level() -> u16 {
+    SETTINGS
+        .get()
+        .and_then(|settings| settings.max_xp_level)
+        .unwrap_or(DEFAULT_MAX_XP_LEVEL)
 }
 
 pub(crate) fn starving() -> bool {

@@ -74,6 +74,8 @@ starvation damage each loaded hunger interval at exactly zero hunger.
 Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
+Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
+maximum recruit XP level (default 20, allowed range 10–1453).
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
 their existing hunger and morale. Loaded unhired recruits also lose hunger
 and recover morale when healthy or saturated, without ownership-based morale

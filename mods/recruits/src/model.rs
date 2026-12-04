@@ -606,12 +606,16 @@ impl Recruit {
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
     fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
+        self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level())
+    }
+
+    fn gain_xp_with_cap(&mut self, amount: u32, threshold: u32, max_level: u16) -> bool {
         self.xp = self.xp.saturating_add(amount);
         if self.xp < threshold {
             return false;
         }
         self.xp = 0;
-        self.level = self.level.saturating_add(1).min(20);
+        self.level = self.level.saturating_add(1).min(max_level);
         self.recalculate_cost();
         self.adjust_morale(20);
         true
@@ -866,7 +870,7 @@ impl Recruit {
         // Accept progress earned under any supported threshold, even after a
         // restart with a lower threshold (AbstractRecruitEntity.java:1626-1640).
         if level == 0
-            || level > 20
+            || level > crate::config::MAX_XP_LEVEL
             || xp > crate::config::MAX_XP_THRESHOLD
             || hunger > 100
             || morale > 100
@@ -1095,6 +1099,23 @@ mod tests {
         assert!(unit.gain_xp(1, 250));
         assert_eq!((unit.xp, unit.level), (0, 4));
         unit.xp = 14_531;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+    }
+
+    #[test]
+    fn configurable_level_cap_allows_higher_levels_and_preserves_saved_progress() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.level = 20;
+        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert_eq!((unit.level, unit.xp), (21, 0));
+        unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert_eq!((unit.level, unit.xp), (21, 0));
+        assert!(unit.gain_xp_with_cap(250, 250, 10));
+        assert_eq!((unit.level, unit.xp), (10, 0));
+        unit.level = crate::config::MAX_XP_LEVEL;
+        assert!(Recruit::decode(&unit.encode()).is_some());
+        unit.level += 1;
         assert!(Recruit::decode(&unit.encode()).is_none());
     }
 
