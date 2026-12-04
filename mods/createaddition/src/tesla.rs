@@ -35,7 +35,8 @@ static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
-static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
+type WorldCoils = HashMap<Pos, Option<Live>>;
+static WORLDS: Mutex<Option<HashMap<usize, WorldCoils>>> = Mutex::new(None);
 type Tag = HashMap<String, Value>;
 
 #[derive(Clone, Copy)]
@@ -426,17 +427,10 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             ) {
                 continue;
             }
-            if let Some((s, _, _, _)) = snapshot(world, p) {
-                if live.get(&p).is_none_or(|l| l.incarnation != s.incarnation) {
-                    live.insert(
-                        p,
-                        Live {
-                            incarnation: s.incarnation,
-                            clock: DischargeClock::default(),
-                            zap: ZapClock::default(),
-                        },
-                    );
-                }
+            if handles_state(event.state) {
+                // A placement event can precede availability of its entity
+                // snapshot. Keep the position and initialize on a later tick.
+                live.entry(p).or_insert(None);
             } else {
                 live.remove(&p);
             }
@@ -455,8 +449,18 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             all.as_mut()
                 .and_then(|w| w.get_mut(&world.id()))
                 .and_then(|l| l.get_mut(&p))
-                .filter(|l| l.incarnation == s.incarnation)
-                .map(|l| {
+                .map(|entry| {
+                    if entry
+                        .as_ref()
+                        .is_none_or(|l| l.incarnation != s.incarnation)
+                    {
+                        *entry = Some(Live {
+                            incarnation: s.incarnation,
+                            clock: DischargeClock::default(),
+                            zap: ZapClock::default(),
+                        });
+                    }
+                    let l = entry.as_mut().expect("initialized live coil");
                     if charge_pulse {
                         l.clock.powered_timer = 10;
                     }

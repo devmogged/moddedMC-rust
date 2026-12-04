@@ -1,0 +1,85 @@
+# Tesla release 1.7.2: one finite-energy discharge, chainmail immunity,
+# actual client sound delivery, restart, then continuous powered state.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd fill -8 106 -8 9 106 8 minecraft:sea_lantern
+cmd setblock 0 100 1 createaddition:tesla_coil[facing=north,powered=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/0"}
+cmd summon minecraft:zombie -1.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_protected"]}
+cmd summon minecraft:zombie 2.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_exposed"]}
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.head with minecraft:chainmail_helmet
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.chest with minecraft:chainmail_chestplate
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.legs with minecraft:chainmail_leggings
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.feet with minecraft:chainmail_boots
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.feet with minecraft:air
+cmd data get entity @e[tag=tesla_protected,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[tag=tesla_exposed,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+client screenshot {"name":"tesla-before","hide_hud":true}
+cmd data merge block 0 100 1 {energy:1000}
+cmd data get block 0 100 1 energy
+expect block data: 1000$
+cmd setblock 1 100 1 minecraft:redstone_block
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 100 1 energy
+expect block data: 0$
+cmd data get entity @e[tag=tesla_protected,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[tag=tesla_exposed,limit=1] Health
+expect following entity data: 1[789](?:\.[0-9]+)?f$
+client assert_sound {"id":"createaddition:loud_zap","since_tick":0}
+cmd setblock 1 100 1 minecraft:air
+cmd data merge block 0 100 1 {energy:1000}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 100 1 energy
+expect block data: 1000$
+cmd data get entity @e[tag=tesla_exposed,limit=1] Health
+expect following entity data: 17\.06f$
+cmd data get entity @e[tag=tesla_protected,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd setblock 1 100 1 minecraft:redstone_block
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 0 100 1 energy
+expect block data: 0$
+cmd data get entity @e[tag=tesla_protected,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[tag=tesla_exposed,limit=1] Health
+expect following entity data: 1[456](?:\.[0-9]+)?f$
+client assert_sound {"id":"createaddition:loud_zap","since_tick":0}
+cmd setblock -1 100 1 createaddition:creative_energy
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 1 createaddition:tesla_coil[facing=north,powered=true]
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/1"}
+client screenshot {"name":"tesla-powered","hide_hud":true}
+client-step 240 wait_ticks {"ticks":240,"timeout_ms":30000}
+client assert_sound {"id":"createaddition:little_zap","since_tick":0}
+cmd setblock 1 100 1 minecraft:air
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 1 createaddition:tesla_coil[facing=north,powered=false]
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/tesla_coil/0"}
+client screenshot {"name":"tesla-off-after-restart","hide_hud":true}
+client assert_no_render_errors
+stop

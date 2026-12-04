@@ -571,6 +571,18 @@ fn float_speed(depth: f64, height: f64) -> f64 {
     }
 }
 
+fn chill_roll_bound(ridden: bool) -> u64 {
+    if ridden { 200 } else { 2000 }
+}
+
+fn liquid_motion(motion: [f64; 3], ridden: bool, chilling: bool) -> [f64; 3] {
+    let mut motion = motion.map(|d| d * if ridden { 0.5 } else { 0.9 });
+    if !ridden && !chilling {
+        motion[1] -= 0.01;
+    }
+    motion
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
@@ -607,21 +619,26 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let p = pos(v.position);
     let swimming = water || in_lava || liquid(world, p);
-    let ridden = mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty());
+    let passengers = mobs::require().map_or_else(|_| Vec::new(), |m| m.passengers(mob));
+    let ridden = !passengers.is_empty();
+    let controlled = s.steerable()
+        && entities::require().is_ok_and(|es| {
+            passengers.iter().any(|&id| {
+                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
+            })
+        });
     if s.body_gear && ridden {
         configure_seats(mob);
     }
-    s.chill_tick(swimming, random(2000), random(500));
+    s.chill_tick(swimming, random(chill_roll_bound(ridden)), random(500));
     if swimming {
         // shortcut: the ABI exposes fluid cells, not the actual fluid surface height.
         // Approximate depth using the contiguous column until a height query is available.
         let depth = fluid_depth(world, v.position);
         let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
-        let mut motion = v.motion.map(|d| d * 0.9);
-        if s.chill > 0 || (s.head_gear && !(s.steerable() && ridden)) {
+        let mut motion = liquid_motion(v.motion, ridden, s.chill > 0);
+        if !controlled && (s.chill > 0 || s.head_gear) {
             motion[1] = float_speed(depth, height);
-        } else {
-            motion[1] -= 0.01;
         }
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
@@ -735,6 +752,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn riding_changes_liquid_drag_and_chill_frequency() {
+        assert_eq!(chill_roll_bound(true), 200);
+        assert_eq!(chill_roll_bound(false), 2000);
+        assert_eq!(liquid_motion([1., 0., -1.], true, false), [0.5, 0., -0.5]);
+        assert_eq!(
+            liquid_motion([1., 0., -1.], false, false),
+            [0.9, -0.01, -0.9]
+        );
+        assert_eq!(liquid_motion([0.; 3], false, true), [0.; 3]);
+    }
     #[test]
     fn gear_requires_adults_and_both_pieces_to_steer() {
         let mut s = State::default();

@@ -1,33 +1,34 @@
 # moddedMC-rust
 
-**Exploring high-performance modded Minecraft in Rust.**
+Modded Minecraft Java 26.3 on a fast, light Rust server. Popular Forge and Fabric mods are ported to Rust and run entirely on the server, which aims to play exactly like the original mods while starting in under a second and using a fraction of the RAM.
 
-`moddedMC-rust` is an experimental project from [devmogged](https://github.com/devmogged) focused on bringing modded Minecraft gameplay to a Rust-based server environment. The idea is to explore native Rust implementations of features from Minecraft mods while taking advantage of the performance and efficiency of Rust.
+The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). Players join with a Fabric 26.3 client and the one [moddedMC companion](docs/COMPANION.md) mod, which gets every server mod's items, models, sounds, screens and keybinds from the server, so nobody installs the mods themselves.
 
-It builds on [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), an open-source Minecraft server written in Rust, through our fork [devmogged/mmc-engine](https://github.com/devmogged/mmc-engine). Mods run entirely on the server, so players join with an unmodified Minecraft Java 26.3 client. Installing one works like on any modded server: drop the file into `mods/` and restart.
+## Progress
 
-```
-myserver/
-  mods/
-    wayshrine.mmc     a Rust mod (native code, one file for every platform)
-    sethome.jar       an unchanged Fabric mod, converted to native code on first start
-```
+![Port progress: one tile per mod, sized by Rust lines, colored by status](docs/progress.svg)
 
-Rust mods talk to the server through a small, stable C ABI, so a mod built once keeps working when the server is updated, and it is about 100–200 KB. See [docs/MOD-ABI.md](docs/MOD-ABI.md) for server owners and mod authors. Big ports such as Create, bosses and dragons also ship as drop-in mods. They request named, versioned interfaces for the engine operations they need. See [docs/PORTS.md](docs/PORTS.md). The plan for the whole project is in [docs/ROADMAP.md](docs/ROADMAP.md), and the task list is in [docs/BACKLOG.md](docs/BACKLOG.md).
+33 ports: **4 done**, **24 in progress**, **5 not started**.
 
-## Why Rust?
+- Done: Chunky, Create: Copper and Zinc, Create Recycle Everything, Create: Ultimate Factory.
+- Not started: Alex's Caves, Create: Central Kitchen, L_Ender's Cataclysm, Sophisticated Storage, Steam 'n' Rails.
 
-Rust offers memory safety without a garbage collector, fine-grained control over resource use, and strong support for concurrent systems. We're interested in what those properties could mean for the performance of heavily modded Minecraft servers.
+Each port's status and what remains is in [docs/BACKLOG.md](docs/BACKLOG.md). After changing it, redraw the chart with `python scripts/progress-treemap.py`.
 
-## Current status
+## How it works
 
-**M1 done: one custom block, end to end.** A content mod (`mods/counter`) registers `demo:counter` through the mod API. Players place it, it ticks, they use it, and it keeps its identity and state across chunk reloads and restarts. 10,000 of them add about 1–1.5 ms to the median tick. Details and numbers: [docs/STATUS.md](docs/STATUS.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Each mod is a native library packaged as a `.mmc` file. Server owners drop it into `mods/` and restart. Mods talk to the server through a small, stable C ABI, so a mod built once keeps working across server updates. Large ports such as Create and Saints Dragons ask for named, versioned interfaces for the engine operations they need, and keep their own mechanics.
 
-**M2 done: a playable hand port.** `mods/wayshrine` adds discoverable fast-travel shrines with a Java dialog menu, persistence and break handling, tested end to end with a headless bot.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, host and mods fit together.
+- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors.
+- [docs/PORTS.md](docs/PORTS.md): how to port a mod.
+- [docs/ROADMAP.md](docs/ROADMAP.md): where the project is going.
 
-**M3 done: an unchanged Fabric JAR runs on Pumpkin.** Drop the `sethome` fixture JAR into `mods/`: on first start the server converts it (TeaVM to C to a native mod) and it passes the same scenario on Pumpkin as on a real Fabric 26.3 server. See [recompiler/README.md](recompiler/README.md). The frozen top-500 Modrinth corpus shows the limit: 83% of mods with code use Mixin, which the shim cannot run.
+## Play
 
-**M4: the host app.** `moddedmc run` starts a server folder, forwards its console, and opens a tunnel so friends can join:
+Install [Fabric](https://fabricmc.net/) for Minecraft 26.3 and put [moddedmc-companion.jar](https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar) in its `mods/` folder. Then join a moddedMC server like any other.
+
+## Host a server
 
 ```powershell
 cargo build -p moddedmc --release
@@ -35,22 +36,9 @@ target\release\moddedmc.exe run --dir myserver --server engine\target\pack\pack-
 # [moddedmc] players join <name>.tun.ply.gg (or <ip>:<port>)
 ```
 
-`--tunnel playit` uses a linked playit agent (run `playit` once to link it) and the account's Minecraft Java tunnel to `127.0.0.1:25565`. `--tunnel tailscale` prints this machine's tailnet address. Mods go in `<dir>\mods`. A new folder gets telemetry off.
+Mods go in `myserver\mods`. `--tunnel playit` uses a linked playit agent (run `playit` once to link it); `--tunnel tailscale` prints this machine's tailnet address. A new server folder has telemetry off.
 
-### Build and run (Windows, PowerShell)
-
-```powershell
-git submodule update --init
-# Pumpkin's build reads vanilla data from Mojang's 26.3 server jar.
-$env:PUMPKIN_MINECRAFT_SERVER_JAR = "<path to the 26.3 server.jar>"
-scripts\engine.ps1 build                                     # engine\target\pack\pack-dev.exe + test bot (first build ~12 min, then seconds)
-scripts\pack-mod.ps1 -Crate counter                          # build a mod -> target\mods\counter.mmc
-scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fresh
-```
-
-`scripts\engine.ps1 build` also builds the headless test client the scenarios use (`engine\target\pack\moddedmc-bot.exe`).
-
-The desktop app (devices, servers, console, Join list) lives in `app/`, and each hosting machine runs `agent/` ([docs/DEVICES.md](docs/DEVICES.md)):
+The desktop app in `app/` manages devices, servers, mods and backups, and each hosting machine runs `agent/` ([docs/DEVICES.md](docs/DEVICES.md)):
 
 ```powershell
 cargo build -p moddedmc-agent --release
@@ -58,14 +46,24 @@ target\release\moddedmc-agent.exe
 cd app; npm install; npm run tauri dev   # npm run dev previews the UI in a browser with sample data
 ```
 
-Existing Fabric, Forge, or NeoForge mods **do not automatically run** on a Rust Minecraft server. Bringing their functionality over may require substantial reimplementation, and some modded experiences may also need client-side changes. Comparisons against Fabric servers have not been benchmarked yet.
+## Build from source
 
-## Collaboration
+```powershell
+git submodule update --init
+# The engine build reads vanilla data from Mojang's 26.3 server jar.
+$env:PUMPKIN_MINECRAFT_SERVER_JAR = "<path to the 26.3 server.jar>"
+scripts\engine.ps1 build                    # engine\target\pack\pack-dev.exe + test bot (first build ~12 min, then seconds)
+scripts\pack-mod.ps1 -Crate counter         # build a mod -> target\mods\counter.mmc
+scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fresh
+```
 
-Bug reports, bug fixes and new mods are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: features and changes to the mod ABI or the engine patch start as an issue.
+## Contributing
+
+Bug reports, bug fixes and new ports are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: features and changes to the mod ABI or the engine start as an issue. Engine changes go to [devmogged/mmc-engine](https://github.com/devmogged/mmc-engine).
 
 ## Acknowledgements
 
-- [Pumpkin MC](https://pumpkinmc.org/) — the Rust Minecraft server project that inspired this idea.
+- [Pumpkin](https://pumpkinmc.org/), the Rust Minecraft server mmc-engine is built on.
+- The authors of every mod we port. Each port's crate description names the original release it follows.
 
 This is an independent community project, not affiliated with or endorsed by Mojang Studios, Microsoft, or the Pumpkin project. Minecraft is a trademark of Mojang Studios.

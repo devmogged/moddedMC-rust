@@ -1834,3 +1834,47 @@ open. V5 attempted the camera correction but the graphical slot was
 occupied; the committed scenario is the tested v4. Report
 `cache/ca-render-final/report-cake-spout-v4.json`; archived evidence
 `cache/ca-render-final/evidence/cake-spout-v4/`.
+
+Tesla discharge lifecycle: on the retained seed-oil-world packages the
+existing `ws4-createaddition-tesla-armor.txt` failed four checks (fresh
+discharge, FE debit and exposed mob health; the post-restart health was
+also wrong). The lifecycle fix retains a coil even before its entity
+snapshot is ready and initializes clocks when the snapshot arrives. Scoped
+rustfmt, strict Clippy and all 102 Additions unit tests passed. Fresh
+Additions from the lifecycle branch (`1612d4a7f`, rebased to `b13611888`)
+SHA256 `381F6E7B31B2A70D8B2DBF673BF01B08B3DA242966E14845CBCBE10B5A6B126C`;
+unchanged retained Create SHA256
+`92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`;
+compatible retained server `eba4423bfc1c`, SHA256
+`1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`.
+All 17 native assertions pass on those packages, including 1000 FE debited
+per discharge, 20 HP protected, 17.06 then 14.119999 HP exposed, both zap
+events and powered/off state. Log `run/ca-tesla-lifecycle-v1/scenario.log`.
+Actual-client `createaddition-tesla-discharge.txt` v7 passes 79/79 steps
+on the same packages: two exact pulses and mob health across restart,
+both loud zaps, sustained little zap, both resolved models and zero render
+diagnostics. V3 confirmed the fresh pulse but exposed a daylight-sensitive
+fixture after restart; v6's roofed fixture confirmed both pulses but its
+240-tick wait exceeded the default 10-second deadline. V7 uses the roof,
+exact pre-pulse health, side redstone placement and explicit 30-second
+deadline for that wait. Three inspected frames show both models and the
+powered head geometry, but dark bodies, dark head and oversized outlines
+remain #1472/#1370. Client event receipt does not prove exact sound volume.
+Report `cache/ca-render-final/report-tesla-discharge-v7.json`, run
+`5f69b50d993b620fb58a7134b9450a87/run-000001a2428851bf-ad9db96b45864f4093e8fff778789b50`;
+compact evidence `cache/ca-render-final/evidence/tesla-discharge-v7/`.
+
+Tesla capacitor depot: actual-client v3 passed all 74 steps using the same
+fresh Additions and retained compatible Create/server artifacts as the
+discharge scenario above. Survival insertion charges the capacitor to 1500
+FE with zero coil energy, preserves its marker through restart, then charges
+to 5000 FE from 4000 additional FE leaving 500 FE in the coil. Empty-hand
+pickup returns exactly one capacitor with full energy and the original marker.
+Both off/on model identities resolve. V2 passed 71/71 but the first screenshot
+missed the coil; v3 waits for the model and uses an oblique view. Both v3
+frames inspected: both coil models visible, dark body and head remain #1472.
+The harness used here predates opt-in player saves, so the retained item is
+on the depot during restart. Item energy tooltip and bar are not established.
+Report `cache/ca-render-final/report-tesla-capacitor-v3.json`, run
+`f1dd8f8debbb148dff071697458d1849/run-000001a2428f3e30-9b40ba40426a4c598769b5e6ee212959`;
+compact evidence `cache/ca-render-final/evidence/tesla-capacitor-v3/`.
