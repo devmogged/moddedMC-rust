@@ -25,6 +25,13 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let tooltips = TOOLTIPS.get().ok_or(RegistrationError::InvalidDefinition)?;
     tooltips.register(registry, "createaddition:modular_accumulator", accumulator)?;
+    for id in [
+        crate::machines::MOTOR,
+        crate::machines::ALTERNATOR,
+        crate::machines::PUMP,
+    ] {
+        tooltips.register(registry, id, power_machine)?;
+    }
     tooltips.register(registry, crate::liquid_burner::ID, burner)
 }
 
@@ -87,6 +94,91 @@ fn mb(color: u32) -> Value {
 
 fn row(parts: Vec<Value>) -> Value {
     json!({"indent": 1, "parts": parts})
+}
+
+fn current_speed() -> Value {
+    translated(
+        "create.gui.goggles.at_current_speed",
+        "at current speed",
+        DARK,
+    )
+}
+
+fn stress_row(value: f32) -> Value {
+    row(vec![
+        json!({"number": f64::from(value), "color": AQUA}),
+        text(" ", AQUA),
+        translated("create.generic.unit.stress", "su", AQUA),
+        text(" ", DARK),
+        current_speed(),
+    ])
+}
+
+fn power_rows(machine: crate::machines::PowerReadout) -> Value {
+    use crate::machines::PowerReadout;
+    let mut rows = Vec::new();
+    let (production, rate) = match machine {
+        PowerReadout::Motor { capacity, rate } => {
+            if crate::config::get().max_stress != 0 {
+                rows.push(label(
+                    "create.gui.goggles.generator_stats",
+                    "Generator Stats:",
+                    WHITE,
+                ));
+                rows.push(label(
+                    "create.tooltip.capacityProvided",
+                    "Kinetic Stress Capacity:",
+                    GRAY,
+                ));
+                rows.push(stress_row(capacity));
+            }
+            (false, rate)
+        }
+        PowerReadout::Alternator { impact, rate } => {
+            if crate::config::get().max_stress != 0 {
+                rows.push(label(
+                    "create.gui.goggles.kinetic_stats",
+                    "Kinetic Stats:",
+                    WHITE,
+                ));
+                rows.push(label(
+                    "create.tooltip.stressImpact",
+                    "Kinetic Stress Impact:",
+                    GRAY,
+                ));
+                rows.push(stress_row(impact));
+            }
+            (true, rate)
+        }
+        PowerReadout::Pump { rate } => (false, rate),
+    };
+    rows.push(if production {
+        label(
+            "createaddition.tooltip.energy.production",
+            "Energy Generated:",
+            GRAY,
+        )
+    } else {
+        label(
+            "createaddition.tooltip.energy.consumption",
+            "Energy Usage:",
+            GRAY,
+        )
+    });
+    rows.push(row(vec![
+        text(&format!("{}/t ", energy_text(rate)), AQUA),
+        current_speed(),
+    ]));
+    json!({"lines": rows})
+}
+
+unsafe extern "C" fn power_machine(context: *const Context, sink: abi::Sink) -> bool {
+    // SAFETY: forwarding the live synchronous provider context and sink.
+    unsafe {
+        read_rows(context, sink, |world, pos| {
+            crate::machines::power_readout(world, pos).map(power_rows)
+        })
+    }
 }
 
 // The released Util.formatTime uses strictly greater-than boundaries and
@@ -223,6 +315,34 @@ mod tests {
         assert_eq!(rows["lines"][2]["parts"][0]["text"], "7.5M⚡");
         assert_eq!(rows["lines"][2]["parts"][0]["color"], AQUA);
         assert_eq!(rows["lines"][4]["parts"][0]["text"], "8.0M⚡");
+    }
+
+    #[test]
+    fn machine_rows_preserve_inherited_stress_and_energy_rates() {
+        use crate::machines::PowerReadout;
+        let motor = power_rows(PowerReadout::Motor {
+            capacity: 2048.0,
+            rate: 60,
+        });
+        assert_eq!(motor["lines"][2]["parts"][0]["number"], 2048.0);
+        assert_eq!(
+            motor["lines"][3]["parts"][0]["key"],
+            "createaddition.tooltip.energy.consumption"
+        );
+        assert_eq!(motor["lines"][4]["parts"][0]["text"], "60⚡/t ");
+        let alternator = power_rows(PowerReadout::Alternator {
+            impact: 4096.0,
+            rate: 90,
+        });
+        assert_eq!(alternator["lines"][2]["parts"][0]["number"], 4096.0);
+        assert_eq!(
+            alternator["lines"][3]["parts"][0]["key"],
+            "createaddition.tooltip.energy.production"
+        );
+        assert_eq!(alternator["lines"][4]["parts"][0]["text"], "90⚡/t ");
+        let pump = power_rows(PowerReadout::Pump { rate: 0 });
+        assert_eq!(pump["lines"].as_array().unwrap().len(), 2);
+        assert_eq!(pump["lines"][1]["parts"][0]["text"], "0⚡/t ");
     }
 
     #[test]

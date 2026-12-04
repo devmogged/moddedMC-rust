@@ -1,0 +1,63 @@
+# Source-matched machine energy/stress rows: actual live goggles, settings and restart.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock -1 149 2 createaddition:creative_energy
+cmd setblock 0 149 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 4 149 2 createaddition:alternator[facing=west]
+cmd setblock 5 149 2 create:creative_motor[facing=west]
+cmd setblock 8 149 2 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
+cmd setblock 9 149 2 createaddition:creative_energy
+tick 20
+cmd kinetics 5 149 2 64
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 40 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","2048 su at current speed","Energy Usage:","60⚡/t at current speed"]}
+client screenshot {"name":"power-goggles-motor","hide_hud":false}
+cmd createaddition_energy 0 149 2 -64
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","4096 su at current speed","Energy Usage:","120⚡/t at current speed"]}
+cmd setblock 0 149 3 minecraft:redstone_block
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","0 su at current speed","Energy Usage:","120⚡/t at current speed"]}
+cmd setblock 0 149 3 minecraft:air
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","4096 su at current speed","Energy Usage:","120⚡/t at current speed"]}
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Kinetic Stats:","Kinetic Stress Impact:","4096 su at current speed","Energy Generated:","90⚡/t at current speed"]}
+client screenshot {"name":"power-goggles-alternator","hide_hud":false}
+cmd kinetics 5 149 2 -128
+client-step 30 assert_block_tooltip {"rows":["Kinetic Stats:","Kinetic Stress Impact:","8192 su at current speed","Energy Generated:","180⚡/t at current speed"]}
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Energy Usage:","15⚡/t at current speed"]}
+cmd createaddition_energy 8 149 2 128
+client-step 30 assert_block_tooltip {"rows":["Energy Usage:","60⚡/t at current speed"]}
+client screenshot {"name":"power-goggles-pump","hide_hud":false}
+cmd createaddition_energy 8 149 2 0
+client-step 30 assert_block_tooltip {"rows":["Energy Usage:","0⚡/t at current speed"]}
+cmd createaddition_energy 8 149 2 128
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Energy Usage:","60⚡/t at current speed"]}
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Kinetic Stats:","Kinetic Stress Impact:","8192 su at current speed","Energy Generated:","180⚡/t at current speed"]}
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","4096 su at current speed","Energy Usage:","120⚡/t at current speed"]}
+client screenshot {"name":"power-goggles-restart","hide_hud":false}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

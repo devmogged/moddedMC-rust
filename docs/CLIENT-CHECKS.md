@@ -1124,6 +1124,8 @@ sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
 **[passed]** Stationary accumulator goggles: [client scenario](../tests/client/createaddition-accumulator-goggles.txt) passed 63/63 steps on the released assets and shared goggles service. Controller and member show the same live stored FE and capacity, including a changed balance, reconnect and split. Each of the three split survivors holds exactly 2,000,000 FE with the matching capacity. Unequipped viewers see no tooltip. Three screenshots inspected; dark block carriers remain tracked separately (#1472). Configured and moving-contraption readouts remain to be checked.
 
+**[passed]** Electrical machine goggles: [client scenario](../tests/client/createaddition-power-goggles.txt) passed 59/59 steps, including signed motor settings, redstone inhibition, signed alternator speed, pump minimum and zero consumption, restart and unequipped absence. Four screenshots confirm the live HUD; the motor and alternator body rendering remains open (#1992), and exact outlines remain #1370. Servo, configured non-default rates and moving-contraption readouts remain unchecked.
+
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
 20-block small and 40-block large wire pairs, check the powered light, and

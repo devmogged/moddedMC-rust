@@ -24,10 +24,10 @@ use crate::{
     energy_storage::EnergyStore,
 };
 
-const MOTOR: &str = "createaddition:electric_motor";
-const ALTERNATOR: &str = "createaddition:alternator";
+pub(crate) const MOTOR: &str = "createaddition:electric_motor";
+pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
-const PUMP: &str = "createaddition:electric_pump";
+pub(crate) const PUMP: &str = "createaddition:electric_pump";
 const SERVO: &str = "createaddition:servo_motor";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
@@ -517,6 +517,66 @@ fn with_world<T>(world: World<'_>, f: impl FnOnce(&mut Machines) -> T) -> T {
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_default())
+}
+
+pub(crate) enum PowerReadout {
+    Motor { capacity: f32, rate: i32 },
+    Alternator { impact: f32, rate: i32 },
+    Pump { rate: i32 },
+}
+
+/// Read a live machine without creating cache entries or holding the cache
+/// lock across the cross-DLL kinetic query.
+pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> {
+    let machine = {
+        let worlds = WORLDS.try_lock().ok()?;
+        *worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?
+    };
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.incarnation != machine.incarnation
+        || !states()
+            .get(&snapshot.state)
+            .is_some_and(|kind| kind.same_block(machine.kind))
+    {
+        return None;
+    }
+    let cfg = crate::config::get();
+    match machine.kind {
+        Kind::Motor { .. } => {
+            let reading = KINETICS.get()?.read(world, pos)?;
+            // GeneratingKineticBlockEntity uses theoretical speed, adjusting
+            // the capacity to generated speed when a stronger source drives it.
+            let drive = machine.kind.drive(machine.active, machine.rpm)?;
+            let capacity = if reading.theoretical_rpm == 0.0 {
+                0.0
+            } else {
+                drive.capacity * drive.generated_rpm.abs()
+            };
+            Some(PowerReadout::Motor {
+                capacity,
+                rate: motor_consumption(
+                    machine.rpm as f32,
+                    cfg.fe_at_max_rpm,
+                    cfg.motor_min_consumption,
+                ),
+            })
+        }
+        Kind::Alternator { .. } => {
+            let reading = KINETICS.get()?.read(world, pos)?;
+            Some(PowerReadout::Alternator {
+                impact: stress_at_max_rpm(cfg.max_stress) * reading.theoretical_rpm.abs(),
+                rate: alternator_production(
+                    reading.rpm as i32,
+                    cfg.fe_at_max_rpm,
+                    cfg.generator_efficiency,
+                ),
+            })
+        }
+        Kind::Pump { .. } => Some(PowerReadout::Pump {
+            rate: crate::electricity::pump_consumption(machine.rpm, cfg.pump_fe_at_max_rpm),
+        }),
+        Kind::Creative | Kind::Servo { .. } => None,
+    }
 }
 
 fn looking(yaw: f32, pitch: f32) -> u8 {

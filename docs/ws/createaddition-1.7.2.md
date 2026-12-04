@@ -2079,3 +2079,29 @@ harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
 Report `cache/ca-render-final/report-cake-spout-lighting-v1.json`;
 run `c7fbc2c98afa7e4e58613c08a118de4e/run-000001a243557e69-656423bd10174c79bb04a06a09b17d02`,
 compact evidence `cache/ca-render-final/evidence/cake-spout-lighting-v1/`.
+
+Electrical machine goggles: the release's inherited generator/stress rows
+and machine energy usage/generated rows are read from the live machine
+and Create kinetic network without holding the machine cache lock across
+the cross-mod lookup. The motor uses configured RPM even when redstone
+inhibits it; alternator output uses effective RPM and stress uses theoretical
+RPM. The pump uses its release minimum and zero-speed exception. No ABI or
+block-state changes. Scoped rustfmt, Clippy with warnings denied, 108/108
+unit tests and DLL build passed. `tests/client/createaddition-power-goggles.txt`
+passes 59/59: motor 2048/60 and 4096/120 SU and FE/t, inhibited 0/120;
+alternator 4096/90 and 8192/180; pump 15, 60 and 0 FE/t. Restart preserves
+all three final readouts; unequipped viewers see no tooltip. Four frames
+inspected: HUD text is visible, the pump body is textured and floor continuous,
+but motor/alternator bodies appear missing with dark partials (#1992).
+This does not establish full model parity. Servo, non-default config and
+contraption readouts remain open.
+Build base `882d7853f`, retained compatible server engine tree `2914a49d452c`,
+server SHA256 `D0067E8C261982602DFF0D34A4ECE4A3F7E7E5BBF5DCE2AA95C28B9E4CFC5F12`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+fresh Additions `6DAD29A3AF283A16D30D780A469C8D1C3B77F4F906684FBD116EA75C192680A4`,
+matching packed DLL `8E6C054064C3A5EA4391CF13D6C612EF2A0EB7964B6DE3BFC11FAA0F46AE22D6`,
+companion `573A35ADBF0A5F6D62CBD04D9D1B7379752D26F46B9271005BAB7F5F31817432`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-power-goggles-v1.json`, run
+`fc017e6e468a69f2738b00c03c245e0e/run-000001a24375d182-7d465746aa0b456a96975de43264c0ca`;
+compact evidence `cache/ca-render-final/evidence/power-goggles-v1/`.
