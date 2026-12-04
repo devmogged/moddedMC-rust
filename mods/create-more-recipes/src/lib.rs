@@ -5,6 +5,7 @@
 mod arm_deposit;
 pub mod block_spout;
 pub mod cooler;
+mod cooler_visuals;
 mod custom_fan;
 pub mod smithing_press;
 mod smithing_runtime;
@@ -87,6 +88,7 @@ impl Mod for CreateMoreRecipes {
         let content = content::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         let _ = CONTENT.set(content);
+        cooler_visuals::require(content)?;
         let _ = ITEMS.set(items::require()?);
         let _ = RESOURCES.set(resources::require()?);
         let _ = STACKS.set(stacks::require()?);
@@ -304,6 +306,7 @@ impl BlockSpoutStates {
 struct WorldEntries {
     coolers: HashMap<Pos, CoolerEntry>,
     spouts: HashMap<Pos, BlockSpoutEntry>,
+    visuals: HashMap<Pos, cooler_visuals::Visual>,
 }
 
 #[derive(Default)]
@@ -529,6 +532,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
         entry.update_state(world, pos);
     }
+    cooler_visuals::tick(world, time, &entries.coolers, &mut entries.visuals);
     if entries.spouts.is_empty() {
         return;
     }

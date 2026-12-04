@@ -1,0 +1,28 @@
+# Released cooler head projection with normal, frozen and empty cages.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 1 cmr:empty_snowman_cooler
+cmd setblock 0 149 1 cmr:snowman_cooler[facing=north,snowman=idle]
+client join
+client wait_resource_pack
+client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
+client screenshot {"name":"cmr-head-idle","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
+client screenshot {"name":"cmr-head-restart","hide_hud":true}
+client assert_no_render_errors
+stop
