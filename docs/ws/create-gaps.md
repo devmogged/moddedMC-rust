@@ -447,8 +447,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   scenarios passed fresh and after restart on archive SHA-256
   `73D8D9F69DC615A604B0DB2593EA0299A91DBD0C6246B43F3861F1E115D1E210`
   with cached server `18db4d6bd2b4`. The root workspace gate also passed.
-  The real-client comparator scenario was blocked by the occupied graphical
-  client slot; the current-main engine cache is still pending.
+  Rebased comparator revision `035575ae9` passed the full workspace gate
+  and all four fresh/restart scenarios (packager, packager-output, ports,
+  stock) on engine cache `357c113fa37b`, archive SHA-256
+  `37095B893419DA91ECA497FC560ED821C0B9DB3CBBB81D73AC9B36E2114EAB06`.
+  Initial real-client lamp scenario passed 59/59; inspected screenshots
+  confirm both lamps off/on/on after restart/off after extraction.
+  Extended model-presence checks and requester lamp fixture were blocked
+  by the occupied graphical slot before execution. Packager moving parts
+  and inconsistent Frogport lighting remain visual gaps.
   Remaining work: released GUI visuals, seated entity interaction (#647),
   generic shared inventory identity and graphical comparator acceptance.
   Shop checkout is implemented below.
