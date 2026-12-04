@@ -118,6 +118,7 @@ struct HeldGun {
     bytes: Vec<u8>,
     saved: Value,
     profile: ballistics::Profile,
+    item: String,
     loaded: bool,
 }
 
@@ -144,6 +145,7 @@ impl HeldGun {
                 bytes,
                 saved,
                 profile: ballistics::profile(&id)?,
+                item: id,
                 loaded,
             });
         }
@@ -231,7 +233,8 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         host.ai.stop(mob);
         return false;
     }
-    let Some(gun) = HeldGun::read(host.equipment, mob).filter(|_| projectiles::can_use(mob, false))
+    let Some(gun) =
+        HeldGun::read(host.equipment, mob).filter(|_| projectiles::can_use(world, mob, false))
     else {
         return false;
     };
@@ -408,6 +411,7 @@ fn tick(
             };
             let shot = projectiles::Shot {
                 direction,
+                item: &gun.item,
                 profile: gun.profile,
                 power: reload::enchantment_level(&gun.saved, "minecraft:power"),
                 flame: reload::enchantment_level(&gun.saved, "minecraft:flame") > 0,

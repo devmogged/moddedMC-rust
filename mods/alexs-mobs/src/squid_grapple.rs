@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{self, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{self, ItemUse, ItemUseResult, ItemUseStagePhase},
     items::{self, Item},
     mobs,
     native_entity::{Event, Phase},
@@ -24,7 +24,6 @@ const USE_TICKS: u16 = u16::MAX;
 const RETURN_SPEED: f64 = 1.2;
 const MAX_RETURN_TICKS: u16 = 200;
 type Owner = (usize, [u8; 16]);
-type ChargeKey = (Owner, bool);
 
 #[derive(Clone, Default)]
 struct Slots {
@@ -58,8 +57,6 @@ impl Slots {
     }
 }
 
-static CHARGES: LazyLock<Mutex<HashMap<ChargeKey, i64>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 static HOOKS: LazyLock<Mutex<HashMap<Owner, Slots>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -352,31 +349,18 @@ fn spawn(world: World<'_>, owner: Owner, from: [f64; 3], motion: [f64; 3]) -> bo
     }
 }
 
-pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    let (Some(player), Ok(m), Some(now)) = (ctx.player, mobs::require(), ctx.world.game_time())
-    else {
+pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    let (Some(player), Ok(m)) = (ctx.player, mobs::require()) else {
         return ItemUseResult::Handled;
     };
     let Some(uuid) = m.uuid(player) else {
         return ItemUseResult::Handled;
     };
     let owner = (ctx.world.id(), uuid);
-    let key = (owner, ctx.main_hand);
-    if ctx.phase == ItemUsePhase::Start {
-        CHARGES
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(key, now);
+    if ctx.phase == ItemUseStagePhase::Start {
         return ItemUseResult::Start(USE_TICKS);
     }
-    let started = CHARGES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&key);
-    let Some(started) = started else {
-        return ItemUseResult::Handled;
-    };
-    if ctx.phase != ItemUsePhase::Release || player.player_fall_flying() == Some(true) {
+    if ctx.phase != ItemUseStagePhase::Release || player.player_fall_flying() == Some(true) {
         return ItemUseResult::Handled;
     }
     let (Some(v), Some(body), Some(eye), Some(before)) = (
@@ -406,7 +390,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             half * rot.cos(),
         ],
     );
-    let speed = f64::from(charge_power(now.saturating_sub(started))) * 3.;
+    let speed = f64::from(charge_power(i64::from(elapsed))) * 3.;
     let unit = || (super::random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.);
     let gaussian = || (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos();
     let motion = aim(v.yaw, v.pitch).map(|x| (x + gaussian() * f64::from(0.0075_f32)) * speed);

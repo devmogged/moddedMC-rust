@@ -377,9 +377,11 @@ fn can_attack_recruit(
     now: u64,
     retaliating: bool,
 ) -> bool {
-    other
-        .owner
-        .is_some_and(|owner| may_target_owner(state, owner, factions, now, retaliating))
+    !crate::special::delivering(state)
+        && !crate::special::delivering(other)
+        && other
+            .owner
+            .is_some_and(|owner| may_target_owner(state, owner, factions, now, retaliating))
         && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
@@ -389,7 +391,7 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
     target_allowed(state, world, id, true, &std::cell::OnceCell::new())
 }
 
-fn target_allowed(
+pub(crate) fn target_allowed(
     state: &Recruit,
     world: World<'_>,
     id: i32,
@@ -611,7 +613,7 @@ pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
-fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+pub(crate) fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
     let steps = (distance * 4.0).ceil() as usize;
@@ -850,7 +852,12 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 return false;
             }
             tick_face(*ai, mob);
-            if state.aggression == Aggression::Passive {
+            if state.aggression == Aggression::Passive
+                || matches!(
+                    state.mission,
+                    Some(crate::special::Mission::Messenger { .. })
+                )
+            {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1726,6 +1733,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         };
     }
+    if key != GUARD_TARGET
+        && phase != goal_phase::STOP
+        && matches!(
+            state.mission,
+            Some(crate::special::Mission::Messenger { .. })
+        )
+    {
+        return false;
+    }
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
         if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
@@ -1735,6 +1751,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         GUARD_TARGET => {
             let result = guard(phase, world, mob, &state);
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
+                && state.mission.is_some()
+                && let Some(current) = self::state(mob)
+            {
+                crate::special::tick(world, mob, current);
+            }
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
+                && state.class == Class::Noble
+                && state.owner.is_none()
+                && let Some(current) = self::state(mob)
+            {
+                crate::noble::tick(mob, current);
+            }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
                 && state.patrol.is_some()
@@ -2061,6 +2092,51 @@ mod tests {
         assert!(can_attack_recruit(&shooter, &other, &factions, 0, false));
         shooter.aggression = Aggression::Passive;
         assert!(!can_attack_recruit(&shooter, &other, &factions, 0, true));
+    }
+
+    #[test]
+    fn neutral_scout_filters_diplomacy_and_active_messengers() {
+        let mut scout = Recruit::new(Class::Scout, [0.; 3]);
+        assert!(scout.hire([1; 16], [0.; 3]));
+        scout.aggression = Aggression::Neutral;
+        let mut messenger = Recruit::new(Class::Messenger, [0.; 3]);
+        assert!(messenger.hire([2; 16], [0.; 3]));
+        let mut factions = Factions::default();
+        for (id, uuid) in [("red", [1; 16]), ("blue", [2; 16])] {
+            factions.teams.insert(
+                id.into(),
+                factions::Faction {
+                    id: id.into(),
+                    display_name: id.into(),
+                    leader: uuid,
+                    members: vec![factions::Member {
+                        uuid,
+                        name: id.into(),
+                    }],
+                    invitations: vec![],
+                    requests: vec![],
+                    unit_color: 0,
+                    team_color: 0,
+                    banner: vec![],
+                    max_npcs_per_player: None,
+                    friendly_fire: false,
+                },
+            );
+        }
+        assert!(!can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        factions
+            .relations
+            .entry("red".into())
+            .or_default()
+            .insert("blue".into(), Relation::Enemy);
+        assert!(can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        messenger.mission = Some(crate::special::Mission::Messenger {
+            recipient: [1; 16],
+            delivery: crate::special::Delivery::Message("Hello".into()),
+            seconds: 300,
+            phase: crate::special::MessengerPhase::Outbound,
+        });
+        assert!(!can_attack_recruit(&scout, &messenger, &factions, 0, false));
     }
 
     #[test]

@@ -274,7 +274,8 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         }
         shield.saved = saved.map(<[u8]>::to_vec);
     }
-    let wants = shield.saved.is_some()
+    let wants = !crate::special::delivering(state)
+        && shield.saved.is_some()
         && should_raise(
             false,
             threat(world, mob, state, equipment),
@@ -322,6 +323,9 @@ pub(crate) fn swing(mob: Entity<'_>) {
 
 /// The source wears its offhand shield once before native hit resolution.
 pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> bool {
+    if ai::state(mob).is_some_and(|state| crate::special::delivering(&state)) {
+        return false;
+    }
     if let (Some(entities), Some(mobs), Some(ai), Some(victim)) =
         (ENTITIES.get(), MOBS.get(), MOB_AI.get(), ai::state(mob))
         && let Some((causing, direct)) = ai.damage_source()

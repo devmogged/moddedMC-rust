@@ -20,7 +20,7 @@ use moddedmc_api::{
 
 use crate::{
     ballistics::{self, Flight, Profile, Segment, Vec3},
-    hit_logic::{self, BlockEffect},
+    hit_logic::{self, BlockEffect, Bounds},
 };
 
 struct Host {
@@ -101,7 +101,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
         EntitiesExtension::Attackable,
-        EntitiesExtension::WaterContact,
+        EntitiesExtension::PreviousPosition,
     ] {
         entities.require_extension(extension)?;
     }
@@ -137,11 +137,30 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_tick(reg, tick)
 }
 
-pub fn can_use(player: Entity<'_>, creative: bool) -> bool {
-    creative
-        || player
-            .water_contact()
-            .is_some_and(|(_, underwater, lava)| !underwater && !lava)
+pub fn can_use(world: World<'_>, player: Entity<'_>, creative: bool) -> bool {
+    if creative {
+        return true;
+    }
+    let (Some(host), Some(view), Some(eye_height)) =
+        (HOST.get(), player.view(), player.eye_height())
+    else {
+        return false;
+    };
+    let mut eye = view.position;
+    eye[1] += eye_height;
+    eye_is_dry(eye, |pos| {
+        let fluid = world.fluid_id(pos)?;
+        let height = host.fluid.heights(world, pos)?.height;
+        Some((is_water(&fluid) || is_lava(&fluid), f64::from(height)))
+    })
+}
+
+fn eye_is_dry(mut eye: [f64; 3], mut fluid: impl FnMut(Pos) -> Option<(bool, f64)>) -> bool {
+    // Vanilla's eye-fluid update samples just below eye height.
+    eye[1] -= 0.1111111119389534;
+    let [x, y, z] = eye.map(|v| v.floor() as i32);
+    fluid(Pos { x, y, z })
+        .is_some_and(|(blocking, height)| !blocking || eye[1] >= f64::from(y) + height)
 }
 
 fn aim(yaw: f32, pitch: f32) -> Vec3 {
@@ -160,7 +179,7 @@ pub fn fire(
     world: World<'_>,
     player: Entity<'_>,
     stack: &mut Stack<'_>,
-    profile: Profile,
+    item: &str,
     power: u8,
     flame: bool,
     creative: bool,
@@ -169,7 +188,8 @@ pub fn fire(
     let host = HOST.get()?;
     let shot = Shot {
         direction: aim(view.yaw, view.pitch),
-        profile,
+        item,
+        profile: ballistics::profile(item)?,
         power,
         flame,
     };
@@ -194,8 +214,9 @@ pub fn fire(
     })
 }
 
-pub(super) struct Shot {
+pub(super) struct Shot<'a> {
     pub direction: Vec3,
+    pub item: &'a str,
     pub profile: Profile,
     pub power: u8,
     pub flame: bool,
@@ -206,10 +227,11 @@ pub(super) fn fire_with(
     shooter: Entity<'_>,
     Shot {
         direction,
+        item,
         mut profile,
         power,
         flame,
-    }: Shot,
+    }: Shot<'_>,
     consume_loaded: impl FnOnce() -> bool,
 ) -> Option<()> {
     let host = HOST.get()?;
@@ -254,7 +276,7 @@ pub(super) fn fire_with(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    play_shot_sound(|sound, source, volume, pitch| {
+    play_shot_sound(item, flame, |sound, source, volume, pitch| {
         host.effects
             .play_sound(world, view.position, sound, source, volume, pitch);
     });
@@ -267,22 +289,30 @@ pub(super) fn fire_with(
     Some(())
 }
 
-fn play_shot_sound(play: impl FnOnce(&str, u8, f32, f32)) {
+fn play_shot_sound(item: &str, flame: bool, play: impl FnOnce(&str, u8, f32, f32)) {
     // GunItem.java:170: player sound at volume 3.5 and pitch 1.
-    play("minecraft:entity.generic.explode", 7, 3.5, 1.0);
+    let sound = match item.trim_start_matches("musketmod:") {
+        "blunderbuss" if flame => "musketmod:blunderbuss_fire_flame",
+        "blunderbuss" => "musketmod:blunderbuss_fire",
+        "pistol" => "musketmod:pistol_fire",
+        _ => "musketmod:musket_fire",
+    };
+    play(sound, 7, 3.5, 1.0);
+}
+
+fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
+    match cue {
+        crate::ReloadCue::Insert => "musketmod:musket_load0",
+        crate::ReloadCue::Ram => "musketmod:musket_load1",
+        crate::ReloadCue::Cock => "musketmod:musket_load2",
+        crate::ReloadCue::Ready => "musketmod:musket_ready",
+    }
 }
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        // shortcut: vanilla substitutes until source audio is available.
-        let sound = match cue {
-            crate::ReloadCue::Insert => "minecraft:item.crossbow.loading_start",
-            crate::ReloadCue::Ram => "minecraft:item.crossbow.loading_middle",
-            crate::ReloadCue::Cock => "minecraft:item.flintandsteel.use",
-            crate::ReloadCue::Ready => "minecraft:item.crossbow.loading_end",
-        };
         host.effects
-            .play_sound(world, view.position, sound, 7, 0.8, 1.0);
+            .play_sound(world, view.position, reload_sound_id(cue), 7, 0.8, 1.0);
     }
 }
 
@@ -324,8 +354,8 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 
 fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
     for hit in combined_pellets(hits).into_values() {
-        host.entities.with_entity(world, hit.owner, |owner| {
-            host.entities.with_entity(world, hit.carrier, |carrier| {
+        host.entities.with_entity(world, hit.carrier, |carrier| {
+            with_damage_owner(host, world, hit.owner, carrier, |owner, _| {
                 host.entities.with_entity(world, hit.target, |target| {
                     host.mobs.reset_hurt_cooldown(target);
                     damage_and_ignite(
@@ -386,7 +416,7 @@ fn step(
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((mut hit, target)) =
+    let Some((mut hit, mut target)) =
         host.mobs
             .step_controlled_projectile_hit(carrier, movement.0, |entity| {
                 entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
@@ -394,6 +424,14 @@ fn step(
     else {
         return false;
     };
+    let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
+        |(id, position, bounds)| {
+            carrier.set_position(position);
+            hit = ProjectileStep::Entity(position);
+            target = Some((id, 1.0));
+            bounds
+        },
+    );
     if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
         return false;
     }
@@ -411,9 +449,10 @@ fn step(
         }
         ProjectileStep::Entity(_) => {
             if let Some((target_id, multiplier)) = target {
-                host.entities.with_entity(world, b.owner, |owner| {
+                with_damage_owner(host, world, b.owner, carrier, |owner, has_owner| {
                     host.entities.with_entity(world, target_id, |target| {
-                        let Some(damage_multiplier) = damage_multiplier(host, world, owner, target)
+                        let Some(damage_multiplier) =
+                            damage_multiplier(host, world, has_owner.then_some(owner), target)
                         else {
                             return;
                         };
@@ -421,13 +460,14 @@ fn step(
                             "entity_type",
                             "musketmod:headshotable",
                             target.type_id(),
-                        ) && target.body().is_some_and(|body| {
-                            crate::hit_logic::Bounds {
-                                min: Vec3(body.min),
-                                max: Vec3(body.max),
-                            }
-                            .clips_head(segment)
-                        });
+                        ) && previous_bounds
+                            .or_else(|| {
+                                target.body().map(|body| Bounds {
+                                    min: Vec3(body.min),
+                                    max: Vec3(body.max),
+                                })
+                            })
+                            .is_some_and(|bounds| bounds.clips_head(segment));
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
@@ -468,6 +508,65 @@ fn step(
             false
         }
     }
+}
+
+/// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
+/// test the same box translated to the entity's previous position. Keep
+/// native multipart hits and terrain occlusion ahead of any fallback.
+fn previous_entity_hit(
+    host: &Host,
+    world: World<'_>,
+    carrier: Entity<'_>,
+    owner: i32,
+    segment: Segment,
+    hit: ProjectileStep,
+) -> Option<(i32, [f64; 3], Bounds)> {
+    let stop = match hit {
+        ProjectileStep::Miss(position)
+        | ProjectileStep::Block(position)
+        | ProjectileStep::Entity(position) => Vec3(position),
+    };
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let min = std::array::from_fn(|i| {
+        segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 0.5 } else { 0.75 }
+    });
+    let max = std::array::from_fn(|i| {
+        segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.0 } else { 0.75 }
+    });
+    let mut closest = stop.plus(segment.from.scale(-1.0)).length();
+    let mut result = None;
+    for id in host.entities.entities_in(world, min, max, carrier.id()) {
+        if id == owner {
+            continue;
+        }
+        let candidate = host
+            .entities
+            .with_entity(world, id, |entity| {
+                if !entity.is_attackable().unwrap_or(false) {
+                    return None;
+                }
+                let body = entity.body()?;
+                Bounds {
+                    min: Vec3(body.min),
+                    max: Vec3(body.max),
+                }
+                .previous_hit(
+                    segment,
+                    Vec3(entity.view()?.position),
+                    Vec3(entity.previous_position()?),
+                )
+            })
+            .flatten();
+        if let Some((fraction, bounds)) = candidate {
+            let position = segment.from.plus(movement.scale(fraction));
+            let distance = position.plus(segment.from.scale(-1.0)).length();
+            if distance < closest {
+                closest = distance;
+                result = Some((id, position.0, bounds));
+            }
+        }
+    }
+    result
 }
 
 fn apply_fluid_entry(
@@ -522,13 +621,40 @@ fn apply_fluid_entry(
     true
 }
 
+/// The source uses the bullet itself as the attacker when its owner is absent.
+fn with_damage_owner(
+    host: &Host,
+    world: World<'_>,
+    id: i32,
+    carrier: Entity<'_>,
+    mut visit: impl FnMut(Entity<'_>, bool),
+) {
+    if host
+        .entities
+        .with_entity(world, id, |owner| visit(owner, true))
+        .is_none()
+    {
+        visit(carrier, false);
+    }
+}
+
 fn damage_multiplier(
     host: &Host,
     world: World<'_>,
-    owner: Entity<'_>,
+    owner: Option<Entity<'_>>,
     target: Entity<'_>,
 ) -> Option<f32> {
-    let (shooter, victim) = (owner.view()?, target.view()?);
+    let victim = target.view()?;
+    let Some(owner) = owner else {
+        return admitted_damage(
+            None,
+            victim.kind & ENTITY_PLAYER != 0,
+            false,
+            crate::config::get().pvp_damage_multiplier as f32,
+            crate::config::get().mob_damage_multiplier as f32,
+        );
+    };
+    let shooter = owner.view()?;
     let shooter_is_player = shooter.kind & ENTITY_PLAYER != 0;
     let pvp = shooter_is_player && victim.kind & ENTITY_PLAYER != 0;
     let allowed = if pvp {
@@ -538,7 +664,7 @@ fn damage_multiplier(
             .teams_allow_damage(world, owner.id(), target.id())
     };
     admitted_damage(
-        shooter_is_player,
+        Some(shooter_is_player),
         victim.kind & ENTITY_PLAYER != 0,
         allowed,
         crate::config::get().pvp_damage_multiplier as f32,
@@ -547,13 +673,13 @@ fn damage_multiplier(
 }
 
 fn admitted_damage(
-    shooter_is_player: bool,
+    shooter_is_player: Option<bool>,
     target_is_player: bool,
     allowed: bool,
     pvp_multiplier: f32,
     mob_multiplier: f32,
 ) -> Option<f32> {
-    allowed.then_some(if !shooter_is_player {
+    (allowed || shooter_is_player.is_none()).then_some(if shooter_is_player != Some(true) {
         mob_multiplier
     } else if target_is_player {
         pvp_multiplier
@@ -694,13 +820,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shot_sound_uses_source_volume_and_pitch() {
-        play_shot_sound(|sound, source, volume, pitch| {
-            assert_eq!(sound, "minecraft:entity.generic.explode");
-            assert_eq!(source, 7);
-            assert!((volume - 3.5).abs() < f32::EPSILON);
-            assert!((pitch - 1.0).abs() < f32::EPSILON);
-        });
+    fn source_sound_ids_have_default_aliases_and_shots_preserve_volume() {
+        let aliases: serde_json::Value =
+            serde_json::from_str(include_str!("../resources/assets/musketmod/sounds.json"))
+                .unwrap();
+        for (item, flame, expected) in [
+            ("musket", false, "musket_fire"),
+            ("musket_with_bayonet", false, "musket_fire"),
+            ("musket_with_scope", false, "musket_fire"),
+            ("pistol", false, "pistol_fire"),
+            ("blunderbuss", false, "blunderbuss_fire"),
+            ("blunderbuss", true, "blunderbuss_fire_flame"),
+        ] {
+            play_shot_sound(item, flame, |sound, source, volume, pitch| {
+                assert_eq!(sound, format!("musketmod:{expected}"));
+                assert!(aliases[expected].is_object());
+                assert_eq!(source, 7);
+                assert!((volume - 3.5).abs() < f32::EPSILON);
+                assert!((pitch - 1.0).abs() < f32::EPSILON);
+            });
+        }
+        for (cue, expected) in [
+            (crate::ReloadCue::Insert, "musket_load0"),
+            (crate::ReloadCue::Ram, "musket_load1"),
+            (crate::ReloadCue::Cock, "musket_load2"),
+            (crate::ReloadCue::Ready, "musket_ready"),
+        ] {
+            assert_eq!(reload_sound_id(cue), format!("musketmod:{expected}"));
+            assert!(aliases[expected].is_object());
+        }
     }
 
     #[test]
@@ -731,9 +879,13 @@ mod tests {
             (false, true, 0.25),
             (false, false, 0.25),
         ] {
-            assert!(admitted_damage(shooter, target, false, 0.75, 0.25).is_none());
-            let actual = admitted_damage(shooter, target, true, 0.75, 0.25).unwrap();
+            assert!(admitted_damage(Some(shooter), target, false, 0.75, 0.25).is_none());
+            let actual = admitted_damage(Some(shooter), target, true, 0.75, 0.25).unwrap();
             assert!((actual - expected).abs() < 1e-6);
+        }
+        for target in [true, false] {
+            let actual = admitted_damage(None, target, false, 0.75, 0.25).unwrap();
+            assert!((actual - 0.25).abs() < 1e-6);
         }
     }
     #[test]
@@ -782,6 +934,16 @@ mod tests {
         assert!(!touches_water(Vec3([0.75, 0.5, 0.5]), water));
         let above = |pos: Pos| (pos.y == 1).then_some(1.0);
         assert!(touches_water(Vec3([-0.1, 0.8, -0.1]), above));
+    }
+    #[test]
+    fn firearm_fluid_gate_samples_eyes_not_feet() {
+        let lava = |pos: Pos| Some((pos.y == 0, 1.0));
+        assert!(eye_is_dry([0.5, 1.62, 0.5], lava));
+        assert!(!eye_is_dry([0.5, 1.05, 0.5], lava));
+        let shallow_water = |_: Pos| Some((true, 0.5));
+        assert!(eye_is_dry([0.5, 0.8, 0.5], shallow_water));
+        assert!(!eye_is_dry([0.5, 0.55, 0.5], shallow_water));
+        assert!(!eye_is_dry([0.5, 1.62, 0.5], |_| None));
     }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {

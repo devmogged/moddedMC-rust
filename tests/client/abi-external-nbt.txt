@@ -1,0 +1,54 @@
+# Real-client proof: an external edit drives an owner-cached visible indicator.
+# Stage both abi_nbt.mmc and abi_nbt_legacy.mmc.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 abi_nbt:cell
+cmd setblock 2 150 0 abi_nbt_legacy:cell
+cmd setblock 0 150 2 minecraft:stone
+cmd abi_nbt_seed
+tick 5
+cmd abi_nbt_check
+expect abi_nbt check count=0 energy=120 same=false
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":15}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/stone"}
+client screenshot {"name":"before-external-edit","hide_hud":true}
+cmd data merge block 0 150 0 {energy:121}
+tick 5
+expect abi_nbt notified count=1 energy=121
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/gold_block"}
+client screenshot {"name":"after-external-edit","hide_hud":true}
+cmd abi_nbt_cas
+cmd data merge block 2 150 0 {energy:123}
+tick 5
+cmd abi_nbt_check
+expect abi_nbt check count=1 energy=122 same=true
+cmd abi_nbt_legacy_check
+expect abi_nbt_legacy check count=0 energy=123 same=false
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/gold_block"}
+cmd data merge block 0 150 0 {energy:123}
+tick 5
+expect abi_nbt notified count=2 energy=123
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/diamond_block"}
+client screenshot {"name":"second-external-edit","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd abi_nbt_check
+expect abi_nbt check count=0 energy=123 same=false
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":15}
+client assert_model {"pos":[0,150,2],"expected":"minecraft:block/diamond_block"}
+client screenshot {"name":"after-restart","hide_hud":true}
+client assert_no_render_errors
+stop

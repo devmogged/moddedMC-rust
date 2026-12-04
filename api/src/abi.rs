@@ -610,7 +610,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
         assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
-        assert_eq!(size_of::<ContentV1>(), 160);
+        assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
+        assert_eq!(size_of::<ContentV1>(), 168);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -783,7 +784,12 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_ray), 328);
-        assert_eq!(size_of::<InteractionV1>(), 336);
+        assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
+        assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
+        assert_eq!(size_of::<InteractionV1>(), 352);
+        assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
+        assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
+        assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1185,6 +1191,9 @@ pub const LOADED: u8 = 2;
 pub const UNLOADED: u8 = 3;
 /// Replaced by an `UPDATE_MOVED` write, so a mod can detach the block without breaking it.
 pub const MOVED_STATE_CHANGED: u8 = 4;
+/// A committed external NBT edit of an owned live content block entity.
+/// Only callbacks registered through `on_tick_with_external_nbt` receive it.
+pub const EXTERNAL_NBT_CHANGED: u8 = 5;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -1327,6 +1336,8 @@ pub struct ContentV1 {
         index: u8,
         definition: *const ContentModelPositionNoiseTint,
     ) -> i32,
+    /// Register the normal content tick with opt-in external NBT invalidation events.
+    pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -2571,7 +2582,32 @@ pub struct InteractionV1 {
     pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
     /// Global opt-in right-click ray before native block or item use.
     pub on_pre_use_ray: unsafe extern "C" fn(Reg, PreUseRayFn) -> i32,
+    /// Global player placement and destruction admission, including vanilla blocks.
+    pub on_global_block_permission: unsafe extern "C" fn(Reg, GlobalBlockPermissionFn) -> i32,
+    /// Filter affected explosion positions before block effects and fire.
+    pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
 }
+
+/// Borrowed synchronous, read-only placement or destruction decision.
+#[repr(C)]
+pub struct GlobalBlockPermissionContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub placing: bool,
+    pub creative: bool,
+    pub sneaking: bool,
+    pub creative_operator: bool,
+}
+
+/// False denies the action.
+pub type GlobalBlockPermissionFn =
+    unsafe extern "C" fn(*const GlobalBlockPermissionContext) -> bool;
+/// Positions and admission bytes are borrowed arrays of equal length. Set bytes to zero
+/// to remove positions; false denies all positions. Source may be null.
+pub type ExplosionBlocksFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, bool, *const Pos, *mut u8, usize) -> bool;
 
 /// True handles the click; false continues native dispatch.
 pub type PreUseRayFn = unsafe extern "C" fn(*const PreUseRayContext) -> bool;

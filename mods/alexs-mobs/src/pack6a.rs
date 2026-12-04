@@ -4,7 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
     entities::{self, EntitiesExtension, Entity},
-    interaction::{ItemUse, ItemUsePhase},
+    interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
     mob_ai::{self, Goal, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -443,9 +443,9 @@ fn fish_oil_defaults() -> super::MobNbt {
 
 // Leave native consumption and remainder handling in charge. The registered
 // custom effect is only resolved at runtime, after content registration.
-pub fn finish_fish_oil(ctx: &ItemUse<'_>) {
+pub fn finish_fish_oil(ctx: &ItemUse<'_, ItemUseStagePhase>) {
     if ctx.item == FISH_OIL
-        && ctx.phase == ItemUsePhase::Finish
+        && ctx.phase == ItemUseStagePhase::Finish
         && super::config::fish_oil_meme()
         && let Some(player) = ctx.player
     {
