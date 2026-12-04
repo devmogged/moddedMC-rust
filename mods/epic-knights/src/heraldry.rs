@@ -216,7 +216,14 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
                     crate::text(crate::armor_name(path))
                 } else {
                     let key = item.replace(':', ".");
-                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                    // HeraldryRecipe.java:97-98 uses the original hover name.
+                    // Vanilla carpet items inherit their block translation key.
+                    let prefix = if item.ends_with("_carpet") {
+                        "block"
+                    } else {
+                        "item"
+                    };
+                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
                 }
             });
         let variant = if kind == Target::Surcoat {
@@ -743,6 +750,29 @@ mod tests {
                 (
                     "extra",
                     Value::List(vec![crate::map([("text", crate::text("Frog-Mouth Helm"))])]),
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn carpet_heraldry_uses_block_translation_key() {
+        let carpet = stack("minecraft:light_blue_carpet", Tag::new());
+        let banner = stack("minecraft:red_banner", Tag::new());
+        let result: Tag = fastnbt::from_bytes(&apply(&[&carpet, &banner]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("")),
+                (
+                    "extra",
+                    Value::List(vec![
+                        crate::map([(
+                            "translate",
+                            crate::text("block.minecraft.light_blue_carpet")
+                        )]),
+                        crate::map([("text", crate::text(" with Red Caparison"))]),
+                    ]),
                 ),
             ])
         );
