@@ -850,6 +850,22 @@ fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
         })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum HatchCause {
+    Lightning,
+    Timed,
+}
+
+fn hatch_cause(next_progress: f64, nearby_lightning: bool) -> Option<HatchCause> {
+    if nearby_lightning {
+        Some(HatchCause::Lightning)
+    } else if next_progress >= 1.0 {
+        Some(HatchCause::Timed)
+    } else {
+        None
+    }
+}
+
 fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let below = Pos {
         y: pos.y - 1,
@@ -899,10 +915,8 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         return true;
     }
     egg.paused_hatching_particles_shown = false;
-    if egg.hatch_progress <= 0.0 {
-        particles(world, pos, true);
-    }
     let raevyx = species.name == "raevyx";
+    let lightning = raevyx && nearby_lightning(world, pos);
     let ticks = if raevyx && world.is_thundering() {
         crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
     } else {
@@ -914,9 +928,16 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     }
     .round()
     .max(1.0);
-    egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
-    if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
-        let by_lightning = egg.hatch_progress < 1.0;
+    let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
+    let cause = hatch_cause(next_progress, lightning);
+    // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
+    if !lightning {
+        if egg.hatch_progress <= 0.0 {
+            particles(world, pos, true);
+        }
+        egg.hatch_progress = next_progress;
+    }
+    if let Some(cause) = cause {
         let hatched = hatch(
             world,
             pos,
@@ -925,7 +946,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
             if waterlogged { ids.water } else { ids.air },
             count,
         );
-        if hatched && by_lightning {
+        if hatched && cause == HatchCause::Lightning {
             award_hatch(
                 world,
                 pos,
@@ -1134,6 +1155,14 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lightning_takes_priority_over_completed_incubation() {
+        assert_eq!(hatch_cause(1.0, true), Some(HatchCause::Lightning));
+        assert_eq!(hatch_cause(0.0, true), Some(HatchCause::Lightning));
+        assert_eq!(hatch_cause(1.0, false), Some(HatchCause::Timed));
+        assert_eq!(hatch_cause(0.99, false), None);
+    }
 
     #[test]
     fn land_nest_requires_solid_render_and_air_within_eight_blocks() {
