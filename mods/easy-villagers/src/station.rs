@@ -285,7 +285,7 @@ impl Station {
     }
 
     fn take_workstation(&mut self) -> Option<Vec<u8>> {
-        if !self.machine.villager.is_empty() || self.machine.input.iter().any(Option::is_some) {
+        if !self.machine.villager.is_empty() {
             return None;
         }
         let workstation = self.workstation.as_deref()?;
@@ -293,6 +293,17 @@ impl Station {
         self.workstation = None;
         self.next_restock = 0;
         Some(stack)
+    }
+
+    pub(crate) fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
+        if sneaking {
+            self.machine
+                .take_villager()
+                .or_else(|| self.take_workstation())
+                .or_else(|| self.machine.pop_input())
+        } else {
+            self.machine.pop_output()
+        }
     }
 }
 
@@ -437,19 +448,12 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
 
     // Normal empty hand takes one ready output stack. Sneak-empty-hand
-    // retrieves the stored villager first, followed by unused input stacks,
-    // then the installed workstation. This permits lossless deconstruction
+    // retrieves the stored villager first, then the installed workstation
+    // (TraderBlockBase.java:68-93), followed by unused input stacks.
+    // This permits lossless deconstruction
     // without breaking the custom block.
     let had_villager = !station.machine.villager.is_empty();
-    let item = if ctx.sneaking {
-        station
-            .machine
-            .take_villager()
-            .or_else(|| station.machine.pop_input())
-            .or_else(|| station.take_workstation())
-    } else {
-        station.machine.pop_output()
-    };
+    let item = station.extract(ctx.sneaking);
     let Some(item) = item else {
         ctx.action_bar("Auto Trader: insert a villager and trade ingredients");
         return BlockUseResult::Success;
