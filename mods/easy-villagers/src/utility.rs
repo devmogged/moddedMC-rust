@@ -1569,6 +1569,12 @@ impl Machine {
         if !sneaking {
             return self.output.iter_mut().find_map(Option::take);
         }
+        // FarmerBlock.java:81-96 removes the crop before the resident.
+        if let Some(seed) = self.seed.as_deref().and_then(|s| make_stack(s, 1)) {
+            self.seed = None;
+            self.crop_age = 0;
+            return Some(seed);
+        }
         for villager in &mut self.villagers {
             if let Some(bytes) = villager.as_deref() {
                 let item = capsule::encode_item(bytes).ok()?;
@@ -1584,11 +1590,6 @@ impl Machine {
         }
         if let Some(output) = self.output.iter_mut().find_map(Option::take) {
             return Some(output);
-        }
-        if let Some(seed) = self.seed.as_deref().and_then(|s| make_stack(s, 1)) {
-            self.seed = None;
-            self.crop_age = 0;
-            return Some(seed);
         }
         if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
             self.workstation = None;
@@ -2359,6 +2360,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     let residents = machine.villagers.iter().flatten().count();
+    let had_seed = machine.seed.is_some();
     let Some(item) = machine.extract(ctx.sneaking) else {
         // A command-placed converter can be supplied entirely by hoppers.
         // Persist its first player's ownership even if this click has no item
@@ -2382,11 +2384,15 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         });
         return BlockUseResult::Success;
     };
-    let cue = (matches!(
-        kind,
-        Kind::Breeder | Kind::Farmer | Kind::IronFarm | Kind::Trader
-    ) && machine.villagers.iter().flatten().count() < residents)
-        .then_some(crate::sound::CELEBRATE);
+    let cue = if kind == Kind::Farmer && had_seed && machine.seed.is_none() && residents > 0 {
+        Some(crate::sound::NO)
+    } else {
+        (matches!(
+            kind,
+            Kind::Breeder | Kind::Farmer | Kind::IronFarm | Kind::Trader
+        ) && machine.villagers.iter().flatten().count() < residents)
+            .then_some(crate::sound::CELEBRATE)
+    };
     give_extracted(ctx, &snapshot, &machine, &item, cue)
 }
 
@@ -3335,6 +3341,32 @@ mod tests {
         farmer.last_tick = 0;
         assert!(!farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert!(farmer.output.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn farmer_removes_seed_before_resident_and_keeps_harvest() {
+        let mut farmer = saved(Kind::Farmer);
+        let resident = farmer.villagers[0].clone();
+        farmer.seed = Some("minecraft:wheat_seeds".into());
+        farmer.crop_age = 7;
+        farmer.output[0] = make_stack("minecraft:wheat", 3);
+        let output = farmer.output.clone();
+
+        let seed = farmer.extract(true).unwrap();
+        assert_eq!(stack_id(&seed).as_deref(), Some("minecraft:wheat_seeds"));
+        assert_eq!(stack_count(&seed), Some(1));
+        assert_eq!(farmer.villagers[0], resident);
+        assert!(farmer.seed.is_none());
+        assert_eq!(farmer.crop_age, 0);
+        assert_eq!(farmer.output, output);
+
+        let capsule_item = farmer.extract(true).unwrap();
+        assert_same_nbt(
+            &capsule::decode_item(&capsule_item).unwrap(),
+            resident.as_deref().unwrap(),
+        );
+        assert!(farmer.villagers[0].is_none());
+        assert_eq!(farmer.output, output);
     }
 
     #[test]
