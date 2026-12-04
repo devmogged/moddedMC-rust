@@ -417,6 +417,13 @@ Do not report any tests run until their actual output is inspected.
   (`RecruitRangedBowAttackGoal.java:70,109–113,128–137,180–202`;
   `BowmanEntity.java:249–258`, Recruits 1.15.2). Nomad, crossbowman and
   other movement orders retain their existing behavior.
+  When a following bowman's loaded owner is farther than ten blocks, the
+  combined fight goal instead requests follow navigation at speed 1.05 on
+  the existing ten-tick retry cadence while still shooting
+  (`RecruitRangedBowAttackGoal.java:180–188`;
+  `RecruitFollowOwnerGoal.java:27–45,71–76`). The shared MOVE/LOOK goal
+  approximates the independent Java goals; ordinary bow movement resumes
+  when the owner is within ten blocks.
 
 - Bowmen and nomads now wait a full 20 ticks before their first shot and
   after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,

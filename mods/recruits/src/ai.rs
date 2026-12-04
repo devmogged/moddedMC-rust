@@ -1031,6 +1031,20 @@ fn ranged_move_attack_allowed(state: &Recruit, position: [f64; 3], distance: f64
     }
 }
 
+// RecruitRangedBowAttackGoal.java:180–188 leaves navigation to the follow
+// goal when the owner is farther than ten blocks.
+fn bowman_follow_destination(
+    state: &Recruit,
+    position: [f64; 3],
+    owner: Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    owner.filter(|owner| {
+        state.class == Class::Bowman
+            && state.order == Order::Follow
+            && distance_squared(position, *owner) > 100.
+    })
+}
+
 // RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
 fn bowman_retreat(
     state: &Recruit,
@@ -1102,6 +1116,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     if phase == goal_phase::STOP {
         clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
+        clear_follow_retry(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -1171,7 +1186,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     } else {
                         None
                     };
-                    if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                    if let Some(destination) = bowman_follow_destination(state, pos, owner) {
+                        if follow_retry_due(mob.id(), tick_count(), false) {
+                            let _ = ai.walk_to(mob, destination, 1.05);
+                        }
+                    } else if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
                         let _ = ai.walk_to(mob, destination, 1.1);
                     } else if distance * distance >= crate::ranged::FAR_SQUARED
                         && state.order != Order::HoldHere
@@ -1646,6 +1665,23 @@ mod tests {
         assert!(!advance_periodic_needs(&mut noble, true, || true));
         assert_eq!(noble.hunger, 50);
         assert_eq!(noble.morale, 50);
+    }
+
+    #[test]
+    fn bowmen_keep_following_distant_owners_while_shooting() {
+        let position = [0., 64., 0.];
+        let mut bowman = Recruit::new(Class::Bowman, position);
+        bowman.order = Order::Follow;
+        let distant = [10.01, 64., 0.];
+        let destination = bowman_follow_destination(&bowman, position, Some(distant)).unwrap();
+        assert!(distance_squared(destination, distant) < 1e-10);
+        assert!(bowman_follow_destination(&bowman, position, Some([10., 64., 0.])).is_none());
+        assert!(bowman_follow_destination(&bowman, position, None).is_none());
+        bowman.order = Order::Wander;
+        assert!(bowman_follow_destination(&bowman, position, Some(distant)).is_none());
+        let mut crossbowman = Recruit::new(Class::Crossbowman, position);
+        crossbowman.order = Order::Follow;
+        assert!(bowman_follow_destination(&crossbowman, position, Some(distant)).is_none());
     }
 
     #[test]
