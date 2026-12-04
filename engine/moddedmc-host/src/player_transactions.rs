@@ -3408,14 +3408,19 @@ fn compare_block(
     {
         return None;
     }
-    server
+    let mut stage = "player save fence";
+    let result = server
         .player_data_storage
         .with_transfer_save(player, |save| {
+            stage = "world checkpoint gate";
             let gate = world.try_entity_checkpoint()?;
+            stage = "player world";
             if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
                 return None;
             }
+            stage = "inventory preimage";
             let prepared = prepare(player.inventory(), edits)?;
+            stage = "staged hand preimage";
             if edits
                 .iter()
                 .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
@@ -3423,8 +3428,10 @@ fn compare_block(
                 return None;
             }
             let path = saved_data::world_save_path(world);
+            stage = "player checkpoint image";
             let (checkpoint, metadata) =
                 direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+            stage = "persist player preimage";
             let persisted = server
                 .player_data_storage
                 .save_menu_preimage(
@@ -3433,14 +3440,18 @@ fn compare_block(
                     checkpoint.before_nbt,
                 )
                 .ok()?;
+            stage = "persisted player image";
             if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
                 return None;
             }
+            stage = "dimension key";
             let dimension = menu_checkpoint::dimension_key(world)?;
             let position = block.position;
             let pos = [position.0.x, position.0.y, position.0.z];
             let state = block.before.state;
+            stage = "block checkpoint";
             let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+                stage = "cell preimage";
                 let (mut storage, cell_edit) = LiveCellStorage::prepare(
                     &server,
                     cell,
@@ -3457,8 +3468,12 @@ fn compare_block(
                     checkpoint.after,
                     cell_edit,
                 );
+                stage = "durable transfer";
                 match saved_data::commit_transfer(&path, &transfer, &mut storage) {
-                    TransferOutcome::Rejected(_) => return None,
+                    TransferOutcome::Rejected(error) => {
+                        tracing::debug!(?error, "player block transfer rejected");
+                        return None;
+                    }
                     TransferOutcome::CommittedPending(_) => {
                         saved_data::fail_stop("player block compare requires recovery")
                     }
@@ -3475,7 +3490,11 @@ fn compare_block(
             })?;
             debug_assert!(change.is_none());
             Some(())
-        })
+        });
+    if result.is_none() {
+        tracing::debug!(stage, "player block compare rejected");
+    }
+    result
 }
 
 fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit> {
