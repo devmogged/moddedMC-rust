@@ -34,19 +34,23 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     water(world, p) && water(world, Pos { y: p.y + 1, ..p })
 }
 
+// EntityFrilledShark.java:142-155 descends through any nonempty fluid.
+fn initial_spawn_position(mut p: Pos, mut fluid_at: impl FnMut(Pos) -> Option<String>) -> [f64; 3] {
+    while p.y > 1 && fluid_at(p).is_some_and(|id| id != "minecraft:empty") {
+        p.y -= 1;
+    }
+    [
+        f64::from(p.x) + 0.5,
+        f64::from(p.y) + 1.,
+        f64::from(p.z) + 0.5,
+    ]
+}
+
 fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, _: u64, _: bool) -> bool {
     if reason == abi::natural_spawn_reason::NATURAL
         && let Some(v) = mob.view()
     {
-        let mut p = pos(v.position);
-        while p.y > 1 && water(world, p) {
-            p.y -= 1;
-        }
-        let at = [
-            f64::from(p.x) + 0.5,
-            f64::from(p.y) + 1.,
-            f64::from(p.z) + 0.5,
-        ];
+        let at = initial_spawn_position(pos(v.position), |p| world.fluid_id(p));
         if entities::require().is_ok_and(|es| es.mob_spawn_clear(world, KIND, at)) {
             mob.set_position(at);
         }
@@ -581,6 +585,24 @@ fn hurt_final(world: World<'_>, _: Entity<'_>, _: &str, amount: f32, _: bool, _:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn natural_spawn_descends_through_all_nonempty_fluids() {
+        let start = Pos { x: 2, y: 8, z: -3 };
+        let at = initial_spawn_position(start, |p| {
+            Some(
+                match p.y {
+                    7..=8 => "minecraft:water",
+                    5..=6 => "minecraft:lava",
+                    _ => "minecraft:empty",
+                }
+                .into(),
+            )
+        });
+        assert!((at[1] - 5.).abs() < f64::EPSILON);
+        let at = initial_spawn_position(start, |_| Some("minecraft:water".into()));
+        assert!((at[1] - 2.).abs() < f64::EPSILON);
+    }
+
     #[test]
     fn attack_has_one_strike_at_twelve_and_ends_at_seventeen() {
         let mut state = State {
