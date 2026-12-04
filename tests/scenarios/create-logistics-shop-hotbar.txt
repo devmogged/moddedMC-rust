@@ -1,0 +1,113 @@
+# Reuse and consolidate shopping lists from every hotbar slot.
+# -Seed 1795480397354161604
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3224.5 104 3224.5
+wait 3
+cmd fill 3216 97 3216 3235 110 3235 minecraft:air
+cmd fill 3216 99 3216 3235 99 3235 minecraft:stone
+cmd kill @e[type=minecraft:item]
+cmd setblock 3220 100 3220 minecraft:chest
+cmd setblock 3220 100 3221 create:packager[facing=south,powered=false]
+cmd setblock 3220 101 3221 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3224 100 3224 create:stock_ticker[facing=south]
+cmd setblock 3225 100 3224 create:blaze_burner
+cmd item replace block 3220 100 3220 container.0 with minecraft:diamond 8
+wait 1
+cmd data merge block 3220 101 3221 {Freq:[I;10,20,30,40]}
+cmd data merge block 3224 100 3224 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd gamemode survival tester
+cmd tp tester 3224.5 100 3226.5 180 0
+cmd item replace entity tester hotbar.0 with create:red_table_cloth
+bot hotbar 0
+wait 0.5
+bot use 3224 100 3224 south main 0.5 0.5 1
+wait 1
+bot click-label minecraft:diamond x 8 [request 0]
+wait 0.5
+bot click-label +1
+wait 0.5
+bot click-label +1
+wait 0.5
+bot click-label Back to stock
+wait 0.5
+bot click-label Program shop
+wait 0.5
+bot use 3224 100 3224 south main 0.5 0.5 1
+wait 1
+cmd data get entity tester Inventory
+cmd data get block 3220 100 3220 Items
+wait 0.5
+expect-all tester has the following entity data:.*RequestData.*Depot.*3224, 100, 3224 && 3220, 100, 3220 has the following block data:.*count: 8
+cmd tp tester 3228.5 100 3226.5 180 30
+wait 0.5
+bot use 3228 99 3224 up main 0.5 1 0.5
+wait 1
+cmd data get block 3228 100 3224 RequestData
+cmd data get block 3228 100 3224 OwnerUUID
+wait 0.5
+expect-all 3228, 100, 3224 has the following block data:.*target_offset: \[I; -4, 0, 0\] && 3228, 100, 3224 has the following block data: \[I;
+cmd item replace entity tester hotbar.0 with minecraft:emerald 2
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
+wait 0.5
+cmd data get block 3228 100 3224 FilterAmount
+wait 0.5
+expect 3228, 100, 3224 has the following block data: 1
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester hotbar.1 with minecraft:air
+bot hotbar 1
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Added to shopping list
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*Slot: 1b.*purchases:.*count: 1.*create:shopping_list
+bot hotbar 2
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Added to shopping list
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect-all tester has the following entity data:.*Slot: 2b.*purchases:.*count: 2.*create:shopping_list && Found 1 matching item
+# Clicking with a different item selected still updates the existing list.
+bot hotbar 0
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Added to shopping list
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect-all tester has the following entity data:.*count: 2, id: "minecraft:emerald".*purchases:.*count: 3.*create:shopping_list && Found 1 matching item
+# A rejected addition must preserve the existing list and its components.
+cmd item replace block 3220 100 3220 container.0 with minecraft:air
+wait 1
+bot hotbar 3
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Shop out of stock
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect-all tester has the following entity data:.*purchases:.*count: 3.*create:shopping_list && Found 1 matching item
+cmd item replace block 3220 100 3220 container.0 with minecraft:diamond 8
+wait 1
+# Restart leaves exactly one basket and does not withdraw stock.
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+cmd data get block 3220 100 3220 Items
+wait 0.5
+expect-all tester has the following entity data:.*purchases:.*count: 3.*create:shopping_list && Found 1 matching item && 3220, 100, 3220 has the following block data:.*count: 8
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
