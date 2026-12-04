@@ -932,3 +932,12 @@ old heading if that path is clear; an admitted turn survives a subsequent
 translation stop. Exact swept rotation and partial displacement remain
 outstanding. Regression coverage checks accepted and rejected turns in
 both drive directions; CI and live verification remain pending.
+
+### Cargo opening game event
+
+`ContainerShip.java:138-142` emits the container-open game event at the
+hull with the opening player as its source. Successful managed hold
+opens now emit that event; failed opens and the page chooser alone do
+not. The stock page interface can emit it again when another page opens.
+Explicit piglin anger remains outstanding. Regression coverage checks
+successful and rejected opens; CI and live verification remain pending.

@@ -214,19 +214,42 @@ fn open(
         };
         count
     ];
-    menus.open(
-        player,
-        *menu,
-        inventory(ship.id(), page),
-        &format!("{} hold ({}/{})", TYPES[kind], page + 1, pages),
-        ManagedSlots {
-            world,
-            access: &access,
-            controls: &[],
-            context: &ctx,
+    notify_open(
+        menus.open(
+            player,
+            *menu,
+            inventory(ship.id(), page),
+            &format!("{} hold ({}/{})", TYPES[kind], page + 1, pages),
+            ManagedSlots {
+                world,
+                access: &access,
+                controls: &[],
+                context: &ctx,
+            },
+            || Hold::load(ship, page, count)?.encode_slots(),
+        ),
+        || {
+            // ContainerShip.java:138-142 emits CONTAINER_OPEN at the hull,
+            // attributed to the player who opened its inventory.
+            if let (Some(api), Some(view)) = (API.get(), ship.view()) {
+                player.with_entity_context(|world, rider| {
+                    api.effects.emit_game_event(
+                        world,
+                        "minecraft:container_open",
+                        view.position,
+                        Some(rider.id()),
+                    );
+                });
+            }
         },
-        || Hold::load(ship, page, count)?.encode_slots(),
     )
+}
+
+fn notify_open(opened: bool, notify: impl FnOnce()) -> bool {
+    if opened {
+        notify();
+    }
+    opened
 }
 
 pub fn choose(
@@ -454,6 +477,15 @@ pub fn drop_cannons(world: World<'_>, position: [f64; 3], count: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cargo_open_event_requires_a_successful_inventory_open() {
+        let mut events = 0;
+        assert!(!notify_open(false, || events += 1));
+        assert_eq!(events, 0);
+        assert!(notify_open(true, || events += 1));
+        assert_eq!(events, 1);
+    }
+
     #[test]
     fn cargo_fill_truncates_once_across_the_whole_hold() {
         assert_eq!(fill_fraction(0, [0.019, 0.021, 0., 0.]), 0.02);
