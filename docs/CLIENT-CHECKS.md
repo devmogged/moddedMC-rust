@@ -5,7 +5,7 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 ### Harness triage (#1038)
 
 Tags classify the existing acceptance checks, not their execution status. A compound check marked review still needs its objective assertions automated; only the visual residual is reviewed. Historical headings saying pending manual execution are not exemptions.
-Current snapshot (2026-12-04): 120 top-level sections, six nested subsections and 459 tagged acceptance checks (75 auto, 383 review, one manual-primary), plus one evidence-only bullet. Five additional manual residual markers are embedded within review checks.
+Snapshot at the 2026-12-04 first-slice audit: 120 top-level sections and 462 leading acceptance markers (75 auto, 386 review, one manual-primary). Five additional manual residual markers are embedded within review checks. These are classification counts, not pass counts.
 - **[auto]**: exact state, input, inventory, text, timing, model identity, or other measurable assertion; may need additional testkit/backend capabilities.
 - **[review]**: run the measurable assertions, capture fixed-camera screenshots or short frame sequences, and have an agent inspect the appearance against the released reference. An observation unavailable to the harness stays BLOCKED; a screenshot alone never passes.
 - **[manual]**: only the explicitly named residual requires a person or coordinated additional graphical clients; other parts still get scenarios. One graphical client per machine; use headless bots for additional players whenever possible. No owner profile, worlds or launcher access.
@@ -34,16 +34,10 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 - **[review]** Name the exact roadrunner Meep and verify its alternate texture on both clients. Trigger the tagged rattlesnake's bite with a nearby target; compare the explicit keyframe timing with the release. Walk one viewer out of tracking range, then re-enter during a later pose and verify that its state agrees with the other viewer. **[manual]** same-pose comparison of two simultaneously rendered views requires another graphical client; run the texture and keyframe checks separately.
 - **[review]** Unload or kill the tagged mobs, reconnect, change dimension and reload the pack; verify that reused entity IDs do not inherit stale presentation. Repeat with the optional model assets absent and verify ordinary carrier rendering. Check zero-thickness model planes, lighting, hurt overlay, visibility, and fallback audio. Procedural locomotion and juvenile rendering are not yet equivalent to the release.
 
-The single-client renderer slice for all three desert species, exact texture IDs
-and their ordinary carrier controls is drafted in [client scenario](../tests/client/alexs-mobs/desert-renderers.txt).
-The staged package failed registration before pack reload; see #207 and the
-client scenario README. The simultaneous two-client comparison remains manual.
-
-The Meep alternate texture is asserted by `desert-renderers.txt`; rattlesnake
-sound and bite keyframe review use [the Meep/bite scenario](../tests/client/alexs-mobs/meep-bite.txt). The despawn,
-same-UUID replacement, restart and dimension transition use
-[the reconnect scenario](../tests/client/alexs-mobs/desert-reconnect.txt); missing
-optional model assets use [the fallback scenario](../tests/client/alexs-mobs/desert-fallback.txt).
+The three-species renderer, Meep/bite, reconnect and fallback drafts are
+preserved on [the pending client scenario branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-first-scenarios-pending-1038/tests/client/alexs-mobs).
+The staged package failed registration before pack reload (#207); these
+checks remain open. The simultaneous two-client comparison remains manual.
 
 ## Farmer's Delight Nether Salad (issue #18)
 
@@ -53,7 +47,7 @@ optional model assets use [the fallback scenario](../tests/client/alexs-mobs/des
 
 Crafting, eating, the bowl return and the Nausea display passed on Fabric with Farmer's Delight 1.21.1-1.3.4 behavior. The server recorded `minecraft:nausea` at 237 ticks remaining. The Survival scenario and a deterministic component test cover the food values, bowl return and exact effect configuration.
 
-The [client scenario draft](../tests/client/farmersdelight/nether-salad.txt) adds
+The [pending client scenario draft](https://github.com/devmogged/moddedMC-rust/blob/feat/client-first-scenarios-pending-1038/tests/client/farmersdelight/nether-salad.txt) adds
 crafting-table interaction, visible item evidence, full-hunger rejection, food
 values and bowl conservation. Execution, recipe unlock and client effect display
 observations remain pending.
@@ -655,7 +649,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 The first-five real-client inventory slice is intended to verify a deposit and withdrawal
 through the toolbox menu, compartment/hotbar/cursor counts, server item
-conservation and menu dismissal: [client scenario](../tests/client/create/toolbox-inventory.txt).
+conservation and menu dismissal: [pending client scenario](https://github.com/devmogged/moddedMC-rust/blob/feat/client-first-scenarios-pending-1038/tests/client/create/toolbox-inventory.txt).
 The initial client run failed the deposit assertion after both clicks left the
 inventory and cursor unchanged. Retest with the player persistence prerequisite
 in #1517; do not relax the assertion.

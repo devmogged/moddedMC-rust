@@ -8,38 +8,30 @@ Never use the owner's game directory, launcher, account or global input.
 ## First acceptance slice
 
 These scenarios target the merged part A protocol and part B runner.
-The model probe has integrated positive and negative client evidence below.
-The Quark join scenario also has pinned graphical acceptance evidence below.
-Current-main graphical acceptance is still required for the first-five slice;
-the probe alone does not mark any port checklist entry or visual parity as passed.
+This delivered subset covers pack delivery, Create machinery and restart,
+and the deliberate model regression. Inventory interaction and custom mob
+rendering remain open under #1038; their drafts are preserved separately.
+The probe alone does not establish port or reference visual parity.
 
 | Scenario | Subject mods | Required observation |
 | --- | --- | --- |
 | `pack/quark-join.txt` | Quark with 4.1-489 release assets | Pack reload and custom charcoal model, plus vanilla coal control |
 | `create/shaft-cogwheel.txt` | Create with 6.0.10 release assets | Effective shaft/cogwheel display models and changing render transforms |
-| `create/toolbox-inventory.txt` | Create 6.0.10 | Real toolbox menu input, deposit and withdraw five iron ingots; compartment, hotbar and cursor counts, server NBT and screen dismissal |
 | `create/shaft-restart.txt` | Create with 6.0.10 release assets | Same model and moving shaft after server restart/rejoin |
-| `alexs-mobs/desert-renderers.txt` | Alex's Mobs with permitted 1.22.9 client assets | Gazelle, Meep roadrunner and rattlesnake texture IDs with species-appropriate vanilla carrier controls and reconnect |
 | `pack/model-probe.txt` | Model probe, good and broken variants separately | Same model assertion succeeds with valid assets and fails with broken assets |
 
 Build subject mods from the tested checkout and stage their permitted assets
 per their port documentation. Do not stage the entire modpack: unrelated ports
 and resource-pack changes would confound these checks. Keep fixture mods, run
-reports, screenshots and reference goldens in ignored directories. The first
-five scenarios require the actual client and its observations; the older
+reports, screenshots and reference goldens in ignored directories. The real-client
+scenarios require the actual client and its observations; the older
 headless scenarios remain useful server-side checks only.
 
-The oldest follow-on Alex's Mobs checks are split into focused scenarios:
-
-| Scenario | Coverage |
-|---|---|
-| `alexs-mobs/meep-bite.txt` | Rattlesnake attack/hurt sounds and screenshots across the 20-tick bite window; Meep texture is asserted in `desert-renderers.txt` |
-| `alexs-mobs/desert-reconnect.txt` | Same-UUID carrier replacement, server restart, resource-pack reload, Nether transition and model restoration |
-| `alexs-mobs/desert-fallback.txt` | Optional model assets omitted; each custom identity must fall back to its species-appropriate vanilla carrier renderer |
-
-`refinedstorage/grid-transfer.txt` remains an additional diagnostic. Its valid
-disk-install assertion currently fails on the Refined Storage port and is tracked
-in #1433; it is not used as the inventory acceptance gate for this first slice.
+The unmerged Toolbox, Refined Storage, Alex's Mobs and Nether Salad drafts are
+preserved in [the pending scenario branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-first-scenarios-pending-1038/tests/client).
+They must be validated independently before delivery. #1517 tracks the durable
+player transfer prerequisite, #1433 the Refined Storage disk installation
+failure, and #207 the Alex's Mobs registration failure.
 
 The subject-only command confirmed by part B is:
 
@@ -134,6 +126,21 @@ terrain-ready screenshot shows both distinct textured cubes on continuous stone.
 Report: `cache/client-runs/w8-current-main-quark-join-20261204/` (run
 `run-000001a23eb94dde-2256530c2df54ce1b71849648ee251c0`). Its report does not
 record artifact hashes, so the earlier pinned run remains the provenance baseline.
+
+Rebased-head verification (2026-12-04, `453884659`): 18/18 steps PASS,
+with hashes recorded before launch. Server
+`BA231A31A6399502A214A9B8580D9B39FC574C549CC6AAF5D6356B55D43EC788`,
+runner `2DF76169E1965E97557D7E51927C2A117300228639F8E4B487E2D8EEB93FF2ED`,
+Quark package `0B798E0F5F8B0E9D5638CBEEC1162592C626093A5B43041BF0D39BE800422720`,
+release jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B`.
+The report SHA-256 is
+`92D88C77B8BD3DB6AB7C9066EED5CD40DC85ADC0585183F194C115A449E54690`.
+The inspected framebuffer shows two distinct dark textured cubes, continuous
+stone floor and no HUD. Report: `cache/client-runs/w8-current-main-quark-join-pinned-20261204-v4/`;
+its sibling `-inputs.json` records source, scenario and input identities.
+The retained binaries were used because the fresh pack build gate was busy;
+the relevant engine, API, testkit, companion and Quark source paths are
+unchanged from `d133d0353`, the previously built source base.
 
 ## Create rotation acceptance
 
