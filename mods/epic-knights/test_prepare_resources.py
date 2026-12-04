@@ -18,6 +18,23 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_profile_family_and_exact_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profiles = Path(directory) / "profiles.txt"
+            profiles.write_text("pike.enabled=false\niron_pike.enabled=true\nchainmail.enabled=false\nheavy_crossbow.enabled=false\n")
+            known = prepare.registered_ids(profiles)
+            self.assertIn("magistuarmory:iron_pike", known)
+            self.assertNotIn("magistuarmory:wood_pike", known)
+            self.assertNotIn("magistuarmory:chainmail_helmet", known)
+            self.assertNotIn("magistuarmory:heavy_crossbow", known)
+            self.assertIn("magistuarmory:medieval_bag", known)
+            resources = {}
+            prepare.add_heraldry(resources, known)
+            for path, data in resources.items():
+                if "/tags/item/" in path:
+                    self.assertTrue(all(not item.startswith("magistuarmory:") or item in known
+                                        for item in data["values"]))
+
     def test_iron_nugget_recipe_survives_without_forge_tags(self):
         # Synthetic recipe exercising the dependency in 10.18's
         # data/magistuarmory/recipe/messer_sword.json:8.

@@ -207,7 +207,8 @@ coordinator owns packaging and live scenario execution.
   must be stripped first. General configuration can restrict surcoats to
   the mod's own armor, and
   surcoat/caparison names use English suffixes on stock clients.
-  The stock recipe-book entry uses a representative shield; live crafting
+  The stock recipe-book entry uses the always-registered medieval bag as a
+  placeholder; the finisher replaces it with the actual decorated item. Live crafting
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
@@ -284,8 +285,11 @@ coordinator owns packaging and live scenario execution.
   registration after a restart: `pike.enabled=false` disables every material
   variant, and `iron_pike.enabled=true` overrides that family for one item.
   Armor type keys (such as `chainmail`) apply to the matching pieces, with
-  exact item overrides taking precedence. Resource filtering is still required
-  before using these switches with the prepared datapack.
+  exact item overrides taking precedence. Prepare the local resources with
+  `prepare-resources.py <jar> --profiles <server config>/profiles.txt` before
+  packaging; this filters recipes and tags using the same enabled catalog.
+  Rebuild the pack after changing enable flags. Automatic filtering of already
+  packaged resources at server startup requires a host resource hook.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and
