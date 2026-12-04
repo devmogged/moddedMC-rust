@@ -900,3 +900,14 @@ The read-only dockyard quotes now show those times using the same
 Installed upgrade state, removal refunds and paid jobs remain outstanding.
 Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
+
+### Separate steering and translation collision
+
+`Ship.java:913-926` resolves the turn before calculating forward or reverse
+motion. The port now checks the proposed heading at the current position
+before checking translation, retaining the old heading and clearing the
+rudder when the sampled turn is obstructed. Drive can continue along the
+old heading if that path is clear; an admitted turn survives a subsequent
+translation stop. Exact swept rotation and partial displacement remain
+outstanding. Regression coverage checks accepted and rejected turns in
+both drive directions; CI and live verification remain pending.
