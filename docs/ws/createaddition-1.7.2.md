@@ -2021,3 +2021,28 @@ run passed all checks (`run/ca-accumulator-goggles-settled-v2/scenario.log`).
 The diagnostic v1 polling run matched the values at all three positions in
 the raw log but failed its regex because it omitted coordinate commas;
 the committed checks correct that test error.
+
+Liquid burner goggles: read-only tank/clock provider implements the exact
+1.7.2 liquid burner tooltip and Create 6.0.10 contained-fluid rows. Duration
+uses the release's strict 20/1200 tick boundaries; creative clocks are read
+only from the matching live incarnation. Scoped 107/107 tests, strict
+Clippy and fresh Additions build passed. The actual-client scenario
+`tests/client/createaddition-burner-goggles.txt` passed 43/43 steps (v2):
+empty capacity, controlled NBT water/ordinary fuel fixtures, 750/1000 and
+500/1000 mB readouts, 4m and 49s clock changes, restored readout after
+restart, omitted clock at expiry, unequipped absence and no render errors.
+All three screenshots inspected: filled, restart (500 mB and 4m), empty.
+V1 passed 41/41 but its immediate restart screenshot missed the HUD;
+v2 adds a live capture window without weakening assertions. The water
+fixture isolates display logic; it is not evidence of water burning.
+Create SHA256 `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `32DB4E1E2911AED95A434FF1F7481304483AF123848F567D113395670F53AE2D`,
+server `9FD4E46A07C37DCCF5351FD39D2327E2A09801D009CD98289C725E6F623AF21D`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-burner-goggles-v2.json`, run
+`6ea854c8f6b34a5cc3cb82a3ca3f1eb1/run-000001a2433ca5d8-2542bcd0449e4251b54fdc6f511e9771`;
+compact evidence `cache/ca-render-final/evidence/burner-goggles-v2/`.
+Rebased on `5bf84d831` with unchanged Create, Additions and SDK sources.
+This run precedes the merged #1947 server/companion lighting fix and
+still shows dark cages/floor holes. Integrated rendering, configured
+capacity and live creative refueling readouts remain to be accepted.
