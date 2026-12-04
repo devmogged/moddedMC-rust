@@ -57,6 +57,11 @@ matching; legacy four-slot state is resized on decode. Reducing the count
 disables excess filters, which are discarded on the next settings save
 (Core PumpUpgradeConfig.java:12, PumpUpgradeWrapper.java:54–57).
 
+Tool swapper mining retains the previous target when a suitable held tool
+clicks a zero-hardness block, so returning to the previous block does not
+trigger another tool search (Backpacks ToolSwapperUpgradeWrapper.java:100–110).
+An unsuitable held tool still updates the remembered target before searching.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
