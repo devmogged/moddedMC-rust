@@ -137,6 +137,7 @@ mod rider_flight;
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        moddedmc_api::lifecycle::require()?.require_config_reload()?;
         let containers = moddedmc_api::containers::require()?;
         containers.require_furnace_heat()?;
         let _ = CONTAINERS.set(containers);
@@ -299,6 +300,9 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        moddedmc_api::lifecycle::require()
+            .map_err(|_| missing)?
+            .on_config_reload(registry, config::reload)?;
         moddedmc_api::container_loot::require()
             .map_err(|_| missing)?
             .register_pools(registry, dragon_loot::pools)?;
