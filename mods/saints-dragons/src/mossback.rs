@@ -5,7 +5,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
-    effects::SOUND_NEUTRAL,
+    effects::{SOUND_NEUTRAL, SOUND_PLAYERS},
     entities::{
         ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION, SET_YAW,
     },
@@ -148,20 +148,30 @@ fn random_unit() -> f64 {
     ai::random(1 << 24) as f64 / (1 << 24) as f64
 }
 
-fn sound(world: World<'_>, at: [f64; 3], original: &str, fallback: &str, volume: f32, pitch: f32) {
+#[derive(Clone, Copy)]
+enum SoundCue {
+    Toxin,
+    Landed,
+    Throw,
+}
+
+impl SoundCue {
+    fn sound(self, original_assets: bool) -> (&'static str, u8) {
+        match (self, original_assets) {
+            (Self::Toxin, true) => ("saintsdragons:mossback_toxin", SOUND_NEUTRAL),
+            (Self::Toxin, false) => ("minecraft:entity.puffer_fish.blow_up", SOUND_NEUTRAL),
+            (Self::Landed, true) => ("saintsdragons:mossback_landed", SOUND_NEUTRAL),
+            (Self::Landed, false) => ("minecraft:entity.generic.small_fall", SOUND_NEUTRAL),
+            // MossbackItem.use plays this sound through the throwing player.
+            (Self::Throw, _) => ("minecraft:entity.snowball.throw", SOUND_PLAYERS),
+        }
+    }
+}
+
+fn sound(world: World<'_>, at: [f64; 3], cue: SoundCue, volume: f32, pitch: f32) {
     if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(
-            world,
-            at,
-            if cfg!(feature = "original-assets") {
-                original
-            } else {
-                fallback
-            },
-            SOUND_NEUTRAL,
-            volume,
-            pitch,
-        );
+        let (id, source) = cue.sound(cfg!(feature = "original-assets"));
+        effects.play_sound(world, at, id, source, volume, pitch);
     }
 }
 
@@ -209,8 +219,7 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
     sound(
         world,
         view.position,
-        "saintsdragons:mossback_toxin",
-        "minecraft:entity.puffer_fish.blow_up",
+        SoundCue::Toxin,
         0.9,
         0.9 + random_unit() as f32 * 0.18,
     );
@@ -256,8 +265,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) {
         sound(
             world,
             view.position,
-            "saintsdragons:mossback_landed",
-            "minecraft:entity.generic.small_fall",
+            SoundCue::Landed,
             0.7,
             0.95 + random_unit() as f32 * 0.12,
         );
@@ -412,8 +420,7 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     sound(
         click.world,
         view.position,
-        "minecraft:entity.snowball.throw",
-        "minecraft:entity.snowball.throw",
+        SoundCue::Throw,
         0.6,
         0.85 + random_unit() as f32 * 0.25,
     );
@@ -450,6 +457,18 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mossback_throw_uses_player_sound_channel() {
+        for original_assets in [false, true] {
+            assert_eq!(
+                SoundCue::Throw.sound(original_assets),
+                ("minecraft:entity.snowball.throw", SOUND_PLAYERS)
+            );
+            assert_eq!(SoundCue::Toxin.sound(original_assets).1, SOUND_NEUTRAL);
+            assert_eq!(SoundCue::Landed.sound(original_assets).1, SOUND_NEUTRAL);
+        }
+    }
 
     #[test]
     fn mossback_navigation_matches_released_goal_priorities_and_speeds() {
