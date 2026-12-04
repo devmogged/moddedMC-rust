@@ -8,10 +8,10 @@ start
 client join
 client wait_resource_pack
 cmd difficulty peaceful
-cmd tp TestClient 3002.5 300 3004.5
-client wait_chunks
 cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
 cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd tp TestClient 3002.5 300 3004.5
+client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:11}] 3
 client hotbar_select {"slot":0}
