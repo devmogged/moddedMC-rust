@@ -11,6 +11,7 @@
 pub mod ai;
 mod ammo;
 mod config;
+pub mod factions;
 pub mod model;
 mod ranged;
 pub mod shield;
@@ -120,6 +121,7 @@ impl Mod for Recruits {
         units::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
+        factions::initialize()?;
 
         let _ = MOBS.set(mobs);
         let _ = ENTITIES.set(entities);
@@ -211,6 +213,7 @@ impl Mod for Recruits {
         interaction.on_use_block(reg, units::used_worksite)?;
         content.on_tick(reg, ranged::tick)?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        factions::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
             if matches!(*name, "ungroup" | "assign" | "disband") {
@@ -306,6 +309,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if factions::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| factions::command(tag, command, *commands));
+        }
         if tag == TRANSFER_TAG {
             return COMMANDS
                 .get()

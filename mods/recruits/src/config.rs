@@ -4,6 +4,7 @@ use crate::model::Class;
 
 #[derive(Default)]
 struct Settings {
+    factions: FactionRules,
     require_arrows: bool,
     pause_needs_updates: bool,
     starving: bool,
@@ -13,6 +14,29 @@ struct Settings {
     max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FactionRules {
+    pub creation_cost: u32,
+    pub max_players: u32,
+    pub manage: bool,
+}
+
+impl Default for FactionRules {
+    fn default() -> Self {
+        Self {
+            creation_cost: 10,
+            max_players: 5,
+            manage: true,
+        }
+    }
+}
+
+pub(crate) fn faction_rules() -> FactionRules {
+    SETTINGS
+        .get()
+        .map_or_else(FactionRules::default, |settings| settings.factions)
 }
 
 const DEFAULT_XP_THRESHOLD: u32 = 250;
@@ -105,6 +129,17 @@ fn parse(text: &str) -> Option<Settings> {
         },
         ..Settings::default()
     };
+    for (key, target) in [
+        ("FactionCreationCost", &mut settings.factions.creation_cost),
+        ("MaxPlayersInFaction", &mut settings.factions.max_players),
+    ] {
+        if let Some(value) = object.get(key) {
+            *target = value.as_u64().filter(|n| *n <= 1453)? as u32;
+        }
+    }
+    if let Some(value) = object.get("ShouldFactionManagingBeAllowed") {
+        settings.factions.manage = value.as_bool()?;
+    }
     if let Some(value) = object.get("RecruitCurrency") {
         let id = value.as_str()?;
         settings.hire_currency = Some(if id.contains(':') {
