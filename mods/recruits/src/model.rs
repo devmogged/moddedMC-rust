@@ -380,7 +380,8 @@ impl Recruit {
             level: 1,
             kills: 0,
             hunger: 100,
-            morale: 100,
+            // AbstractRecruitEntity.java:388 initializes morale to 50.
+            morale: 50,
             hunger_sixtieths: 0,
             morale_quarters: 0,
             cost: crate::config::hire_cost(class),
@@ -506,8 +507,7 @@ impl Recruit {
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
-        self.morale = 100;
-        self.morale_quarters = 0;
+        // AbstractRecruitEntity.java:1305-1344 preserves morale on hiring.
         self.upkeep_ticks = 0;
         true
     }
@@ -626,7 +626,7 @@ impl Recruit {
     /// Advance a loaded 20-tick hunger interval (RecruitEatGoal.java:28–36,
     /// AbstractRecruitEntity.java:1563–1586). No chunk
     /// catch-up on restart: an unloaded soldier cannot draw resources or die.
-    /// Starvation death is intentionally disabled, matching the pinned default.
+    /// Starvation damage is evaluated separately after this interval.
     pub fn needs_interval(&mut self) -> bool {
         if self.class == Class::Noble {
             return false;
@@ -635,6 +635,13 @@ impl Recruit {
         self.adjust_hunger(if self.order == Order::Hold { -1 } else { -2 });
         self.upkeep_ticks = self.upkeep_ticks.saturating_add(20);
         previous != (self.hunger, self.hunger_sixtieths, self.upkeep_ticks)
+    }
+
+    // AbstractRecruitEntity.java:1559–1581: nobles are exempt and the
+    // configured starvation hit occurs only after hunger reaches exact zero.
+    pub(crate) fn starvation_damage(&self, enabled: bool) -> Option<f32> {
+        (enabled && self.class != Class::Noble && self.hunger == 0 && self.hunger_sixtieths == 0)
+            .then_some(0.25)
     }
 
     /// AbstractRecruitEntity.java:1509–1532,1622–1628.
@@ -983,6 +990,19 @@ mod tests {
         assert_eq!(unit.anchor, [7., 65., 8.]);
         unit.cycle_order([8., 64., 8.]);
         assert_eq!(unit.order, Order::Wander);
+    }
+
+    #[test]
+    fn hiring_preserves_morale_across_dismissal_and_reload() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
+        unit.adjust_morale(-79);
+        assert!(unit.dismiss());
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(unit.hire([2; 16], [0.; 3]));
+        assert_eq!((unit.morale, unit.morale_quarters), (30, 1));
     }
 
     #[test]

@@ -7305,6 +7305,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     discard_journaled: crate::entities::discard_journaled,
     is_arthropod: entity_is_arthropod,
     display_name: crate::entities::display_name,
+    on_ground_spawn_position: crate::mobs::on_ground_spawn_position,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

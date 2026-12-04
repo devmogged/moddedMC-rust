@@ -2162,6 +2162,17 @@ at startup when the corresponding group is mandatory.
   `eye_height(EntityRef) -> f64` (byte 480) reads the native pose/scale-dependent
   eye height for any entity (NaN for an invalid reference).
   Both SDK methods return `None` on an older host.
+- `EntitiesExtension::OnGroundSpawnPosition` requires
+  `on_ground_spawn_position(WorldRef, Str, Pos) -> bool` (appended at byte 688).
+  SDK `Entities::on_ground_spawn_position(world, kind, pos)` evaluates vanilla
+  ON_GROUND placement for a vanilla entity registry ID, independently of the
+  type's default spawn location. It checks the entity-specific floor, feet and
+  head states (including fluids, signal sources, dangerous blocks and the
+  prevent-mob-spawning-inside tag) and the world border. No entity is created,
+  no chunks are loaded or generated, and missing positions or unknown IDs
+  return false. It does not check light, difficulty, entity AABB clearance or
+  the entity's natural-spawn rules. Older hosts return false; require the
+  extension at startup when this behavior is necessary.
 - `EntitiesExtension::WaterContact` requires `water_contact(EntityRef) -> i32`
   (byte 600). Bits 0, 1 and 2 report native body water contact, underwater
   including fluid-surface-aware eye immersion, and body lava contact respectively.

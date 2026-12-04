@@ -805,3 +805,14 @@ offset about the same hull origin, keeping the fallback assembled as it
 sinks and after it becomes a wreck. Regression coverage checks heading,
 the initial sinking pose and the final bow-first offset; CI and live
 visual verification remain pending.
+
+### Native hull hit audio classification
+
+`Ship.java:2345-2349` suppresses the heavy hull hit cue for projectile-tagged
+damage. The native damage callback now classifies the target's eight vanilla
+projectile damage keys independently of shooter identity, including ownerless
+projectiles, and retains the heavy cue for indirect vanilla explosions.
+Controlled cannon impact audio is unchanged. Custom damage types retain the
+previous indirect-source heuristic; datapack tag overrides require host tag
+access. Regression coverage checks the vanilla projectile keys, indirect
+explosions and fallback; CI and live verification remain pending.

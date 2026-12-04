@@ -1,0 +1,149 @@
+name: PR Build
+
+# Label a PR preview or perf to build Windows binaries and rebuild on pushes.
+# PR code uses a read-only token and no repository secrets.
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Unrelated label events must not cancel a real build.
+  group: pr-build-${{ (github.event.action == 'synchronize' || github.event.label.name == 'preview' || github.event.label.name == 'perf') && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: >-
+      (contains(github.event.pull_request.labels.*.name, 'preview') ||
+      contains(github.event.pull_request.labels.*.name, 'perf')) &&
+      (github.event.action == 'synchronize' ||
+      github.event.label.name == 'preview' || github.event.label.name == 'perf')
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: |
+            . -> target
+            engine -> target
+          save-if: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: cache/mc-${{ env.MC_VERSION }}/server.jar
+          key: mojang-server-${{ env.MC_VERSION }}
+      - name: Fetch Minecraft server jar
+        run: |
+          $jar = Join-Path $env:GITHUB_WORKSPACE "cache/mc-$env:MC_VERSION/server.jar"
+          if (!(Test-Path $jar)) {
+            New-Item -ItemType Directory -Force (Split-Path $jar) | Out-Null
+            $manifest = Invoke-RestMethod https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
+            $version = @($manifest.versions | Where-Object id -eq $env:MC_VERSION)
+            if ($version.Count -ne 1) { throw "Minecraft version $env:MC_VERSION not found" }
+            $server = (Invoke-RestMethod $version[0].url).downloads.server
+            Invoke-WebRequest $server.url -OutFile $jar
+            if ((Get-FileHash $jar -Algorithm SHA1).Hash -ne $server.sha1) {
+              throw 'Minecraft server jar checksum mismatch'
+            }
+          }
+          "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> $env:GITHUB_ENV
+      - name: Build server
+        working-directory: engine
+        run: |
+          cargo build --profile pack -p pack-dev
+          if ($LASTEXITCODE) { throw 'Server build failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'pr-preview'
+          New-Item -ItemType Directory -Force "$out/mods" | Out-Null
+          Copy-Item target/pack/pack-dev.exe "$out/moddedmc-server.exe"
+          # Keep the binary, not the engine's intermediate objects, on the hosted runner.
+          cargo clean
+          if ($LASTEXITCODE) { throw 'Engine target cleanup failed' }
+      - name: Pack native mods
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pr-preview'
+          $metadata = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$metadata) { throw 'Cannot resolve workspace mods' }
+          $mods = @($metadata.packages | Where-Object {
+            (Split-Path (Split-Path $_.manifest_path -Parent) -Parent) -eq (Join-Path $env:GITHUB_WORKSPACE 'mods') -and
+            ($_.targets | Where-Object { $_.crate_types -contains 'cdylib' })
+          })
+          if (!$mods.Count) { throw 'No native mods found' }
+          foreach ($mod in $mods) {
+            & ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir "$out/mods"
+          }
+      - name: Name preview artifact
+        id: preview
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          "name=moddedmc-pr-$env:PR_NUMBER-$($env:HEAD_SHA.Substring(0, 7))" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.preview.outputs.name }}
+          path: ${{ runner.temp }}/pr-preview
+          retention-days: 5
+          if-no-files-found: error
+      # Compare a fresh stock server on the same runner and with the same pack profile.
+      # The preview includes independent/example mods that need not all coexist.
+      - name: Measure PR boot
+        if: contains(github.event.pull_request.labels.*.name, 'perf')
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'pr-preview/moddedmc-server.exe'
+          $result = & ./scripts/boot-measure.ps1 -RunDir target/pr-boot -Exe $exe -IdleSeconds 1
+          if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing PR boot measurement' }
+          "PR_BOOT_MS=$([int]($result.startup_s * 1000))" >> $env:GITHUB_ENV
+          # Preview is uploaded; free build outputs before compiling main on the same runner.
+          cargo clean
+          if ($LASTEXITCODE) { throw 'Root target cleanup failed' }
+      - name: Checkout main baseline
+        if: contains(github.event.pull_request.labels.*.name, 'perf')
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: ${{ github.repository }}
+          ref: refs/heads/main
+          path: main-baseline
+          submodules: recursive
+          persist-credentials: false
+      - name: Build and measure main baseline
+        if: contains(github.event.pull_request.labels.*.name, 'perf')
+        working-directory: main-baseline
+        run: |
+          Push-Location engine
+          try {
+            cargo build --profile pack -p pack-dev
+            if ($LASTEXITCODE) { throw 'Main server build failed' }
+          } finally { Pop-Location }
+          $result = & ./scripts/boot-measure.ps1 -RunDir target/main-boot -IdleSeconds 1
+          if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing main boot measurement' }
+          $main = [int]($result.startup_s * 1000)
+          $pr = [int]$env:PR_BOOT_MS
+          $delta = (100.0 * ($pr - $main) / $main).ToString('F2', [Globalization.CultureInfo]::InvariantCulture)
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot resolve main commit' }
+          @(
+            "| Main boot (ms) | PR boot (ms) | Delta (%) |"
+            "| ---: | ---: | ---: |"
+            "| $main | $pr | $delta |"
+            "Main commit: $sha"
+          ) | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/perf-report.md"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: contains(github.event.pull_request.labels.*.name, 'perf')
+        with:
+          name: perf-report
+          path: ${{ runner.temp }}/perf-report.md
+          retention-days: 5
+          if-no-files-found: error

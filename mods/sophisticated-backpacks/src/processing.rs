@@ -1992,15 +1992,19 @@ fn compact_for_slot(
     native: &impl filters::Native,
     matches: impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
     remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
-) -> Option<Plan> {
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<Vec<Stack>> {
     let input = bag.items.get(slot)?.as_deref()?;
+    // Core InventoryHandler.java:110 calls every insert response; a failed
+    // transaction in CompactingUpgradeWrapper.java:93–134 must not block
+    // the next installed upgrade.
     policies.iter().find_map(|(advanced, filter)| {
         if filter.matches(input, &bag.items, &bag.settings, native) != Some(true) {
             return None;
         }
         let (count, recipe) =
             compacting_definition(input, *advanced, filter.compact_non_reversible, &matches)?;
-        compact_plan(&bag.items, slot, count, recipe, &remainder)
+        compact_plan(&bag.items, slot, count, recipe, &remainder)?.apply(&bag.items, &max)
     })
 }
 
@@ -2171,8 +2175,7 @@ pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
             continue;
         }
         let policies = compacting_filters(bag, gui);
-        let Some(next) = compact_for_slot(bag, slot, &policies, &stacks, lookup, remainder)
-            .and_then(|plan| plan.apply(&bag.items, max))
+        let Some(next) = compact_for_slot(bag, slot, &policies, &stacks, lookup, remainder, max)
         else {
             continue;
         };
@@ -3717,9 +3720,13 @@ mod tests {
                 .into_iter()
                 .collect()
         };
-        assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_some());
+        assert!(
+            compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None, |_| Some(64)).is_some()
+        );
         bag.items[0] = Some(stack("minecraft:stone", 4));
-        assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_none());
+        assert!(
+            compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None, |_| Some(64)).is_none()
+        );
     }
 
     #[test]
@@ -3790,6 +3797,45 @@ mod tests {
             item_id(&result.result).as_deref(),
             Some("minecraft:iron_block")
         );
+    }
+
+    #[test]
+    fn blocked_compaction_allows_later_upgrade_to_use_the_same_input() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, _: &[u8], _: &[u8], _: bool, _: bool) -> Option<bool> {
+                Some(false)
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let mut bag = Bag::new(0);
+        bag.items = vec![Some(stack("minecraft:clay_ball", 9))];
+        let raw = stack("sophisticatedbackpacks:compacting_upgrade", 1);
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        filter.compact_non_reversible = true;
+        let policies = [(false, filter.clone()), (true, filter)];
+        let lookup = |side, grid: &[Vec<u8>]| {
+            if item_id(&grid[0]).as_deref() != Some("minecraft:clay_ball") {
+                return vec![];
+            }
+            match side {
+                2 => vec![recipe("minecraft:clay", 1)],
+                3 => vec![recipe("minecraft:brick", 1)],
+                _ => vec![],
+            }
+        };
+        let attempt = |policies: &[(bool, filters::Filter)]| {
+            compact_for_slot(&bag, 0, policies, &Native, lookup, |_| None, |_| Some(64))
+        };
+        assert!(attempt(&policies[..1]).is_none());
+        let next = attempt(&policies).unwrap();
+        assert!(same_stack(&next[0], &Some(stack("minecraft:brick", 1))));
+        assert!(same_stack(
+            &bag.items[0],
+            &Some(stack("minecraft:clay_ball", 9))
+        ));
     }
 
     #[test]

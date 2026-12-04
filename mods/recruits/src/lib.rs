@@ -88,6 +88,7 @@ impl Mod for Recruits {
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::MobGeometry,
+            EntitiesExtension::Damage,
             EntitiesExtension::DamageAccepted,
         ] {
             entities.require_extension(extension)?;

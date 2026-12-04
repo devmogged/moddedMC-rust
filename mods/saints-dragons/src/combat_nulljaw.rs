@@ -166,6 +166,19 @@ enum Phase {
     Egress,
 }
 
+/// NulljawTacticalCombatBehaviour.java:157-160,309-315 passes these
+/// multipliers to AsyncFlightMovementExecutor.java:52,137, which reads
+/// the live flying speed (Nulljaw.java:1281-1283).
+fn pack_combat_speed(phase: Phase, flight_speed: f64) -> f64 {
+    flight_speed
+        * match phase {
+            Phase::Orbit => 0.9,
+            Phase::Stage => 1.1,
+            Phase::Dive => 1.4,
+            Phase::Egress => 1.3,
+        }
+}
+
 struct Run {
     phase: Phase,
     start: u64,
@@ -1268,13 +1281,16 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 });
             }
-            let speed = match mode {
-                Phase::Orbit => 0.9,
-                Phase::Stage => 1.1,
-                Phase::Dive => 1.4,
-                Phase::Egress => 1.3,
-            };
-            fly(world, mob, view.position, waypoint, FLIGHT * speed);
+            let flight_speed = mob
+                .attribute_value("minecraft:flying_speed")
+                .unwrap_or(FLIGHT);
+            fly(
+                world,
+                mob,
+                view.position,
+                waypoint,
+                pack_combat_speed(mode, flight_speed),
+            );
             ai.look_at(mob, center);
             false
         }
@@ -1470,6 +1486,17 @@ mod tests {
             track.sample(2, [100.0; 3], [0.0, 1.0, 0.0]),
             [0.0, 1.0, 0.0]
         );
+    }
+    #[test]
+    fn pack_combat_respects_configured_flight_speed_in_each_phase() {
+        for (phase, expected) in [
+            (Phase::Orbit, 0.72),
+            (Phase::Stage, 0.88),
+            (Phase::Dive, 1.12),
+            (Phase::Egress, 1.04),
+        ] {
+            assert!((pack_combat_speed(phase, 0.8) - expected).abs() < 1e-8);
+        }
     }
     #[test]
     fn pincer_is_staggered_and_committed_bite_exits() {

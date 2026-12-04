@@ -172,6 +172,17 @@ fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
     )]))
 }
 
+// MedievalWeaponItem.java:46-48 and ItemsSupply.java:29 (10.18) create
+// ordinary sword-like items; the release does not register them as fuel.
+// Use a non-fuel sword carrier for wooden weapons while retaining their model.
+fn weapon_carrier(tier: catalog::Tier) -> &'static str {
+    if tier.id == "wood" {
+        "stone_sword"
+    } else {
+        tier.sword
+    }
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -180,10 +191,11 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    register_equipment(
+    register_equipment_with_model(
         reg,
         path,
         name,
+        weapon_carrier(tier),
         tier.sword,
         weapon_components(&id, profile, tier),
     )?;
@@ -715,16 +727,23 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
             "minecraft:lore".into(),
             Value::List(vec![penalty_lore_line("Slow movement speed")]),
         );
-    } else if dye_color.is_some() && !armor.id.ends_with("_decoration") {
+    } else if dye_color.is_some() {
         // DyeableMedievalArmorItem.java:38-41; en_us.json:424 (10.18).
-        components.insert(
-            "minecraft:lore".into(),
-            Value::List(vec![map([
-                ("text", text("Can be dyed in any color")),
+        let mut lore = vec![map([
+            ("text", text("Can be dyed in any color")),
+            ("color", text("blue")),
+            ("italic", Value::Byte(1)),
+        ])];
+        // DyeableWearableArmorDecorationItem.java:61-65 appends the slot hint
+        // after the inherited dyeability hint; ModItems.java:260-261 selects helmets.
+        if matches!(armor.id, "crown_decoration" | "flowercrown_decoration") {
+            lore.push(map([
+                ("text", text("Used for attaching to a helmet")),
                 ("color", text("blue")),
                 ("italic", Value::Byte(1)),
-            ])]),
-        );
+            ]));
+        }
+        components.insert("minecraft:lore".into(), Value::List(lore));
     }
     components
 }
@@ -1003,6 +1022,18 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn wooden_weapons_do_not_inherit_vanilla_sword_fuel() {
+        for &tier in catalog::TIERS {
+            if tier.id == "wood" {
+                assert_eq!(weapon_carrier(tier), "stone_sword");
+                assert_eq!(tier.sword, "wooden_sword");
+            } else {
+                assert_eq!(weapon_carrier(tier), tier.sword, "{}", tier.id);
+            }
+        }
+    }
 
     #[test]
     fn standalone_decorations_display_release_attachment_hint() {

@@ -1,5 +1,6 @@
 name: Close stale "needs more info" issues
 
+# Close unanswered issues after seven days so the triage queue stays current.
 on:
   schedule:
     - cron: "17 6 * * *"
@@ -12,6 +13,7 @@ permissions:
 jobs:
   stale:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639 # v9.1.0
         with:

@@ -24,7 +24,7 @@ impl Default for FilterSlotConfig {
 }
 
 impl FilterSlotConfig {
-    // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:171–176.
+    // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:169–176.
     fn valid(&self) -> bool {
         (1..=20).contains(&self.filter_slots) && (1..=20).contains(&self.advanced_filter_slots)
     }
@@ -40,10 +40,12 @@ impl FilterSlotConfig {
 
 static IO_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static PICKUP_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static FEEDING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 
 pub(super) fn configure() {
     IO_CONFIG.get_or_init(|| load_slot_config("filter.json"));
     PICKUP_CONFIG.get_or_init(|| load_slot_config("pickup.json"));
+    FEEDING_CONFIG.get_or_init(|| load_slot_config("feeding.json"));
 }
 
 fn load_slot_config(file: &str) -> FilterSlotConfig {
@@ -174,6 +176,11 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
             .copied()
             .unwrap_or_default()
             .slots(advanced),
+        (Kind::Feeding, _) => FEEDING_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots(advanced),
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
         (Kind::ToolSwapper | Kind::Alchemy, true) => 8,
@@ -259,7 +266,7 @@ impl Filter {
         };
         // Configurable filters may have been saved with a larger slot count.
         // Retain the active prefix; excess ghost templates are not physical items.
-        let saved_limit = if matches!(kind, Kind::Io | Kind::Pickup) {
+        let saved_limit = if matches!(kind, Kind::Io | Kind::Pickup | Kind::Feeding) {
             20
         } else {
             slots
@@ -608,6 +615,43 @@ mod tests {
         let expanded =
             Filter::read_with_slots(&saved, Kind::Pickup, true, config.slots(true)).unwrap();
         assert!(expanded.templates[19].is_none());
+    }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn configured_feeding_slots_resize_and_preserve_policy() {
+        let config: FilterSlotConfig =
+            serde_json::from_str(r#"{"filterSlots":2,"advancedFilterSlots":20}"#).unwrap();
+        assert!(config.valid());
+        for (id, advanced) in [
+            ("sophisticatedbackpacks:feeding_upgrade", false),
+            ("sophisticatedbackpacks:advanced_feeding_upgrade", true),
+        ] {
+            let raw = stack(id);
+            let slots = config.slots(advanced);
+            let mut filter = Filter::read_with_slots(&raw, Kind::Feeding, advanced, slots).unwrap();
+            assert_eq!(filter.templates.len(), slots);
+            let apple = stack("minecraft:apple");
+            filter.templates[0] = Some(apple.clone());
+            filter.templates[slots - 1] = Some(stack("minecraft:bread"));
+            filter.allow = true;
+            filter.feeding.level = super::super::player_upgrades::HungerLevel::Full;
+            filter.feeding.immediate_when_hurt = false;
+            let saved = filter.write(&raw).unwrap();
+            let reduced = Filter::read_with_slots(&saved, Kind::Feeding, advanced, 1).unwrap();
+            assert_eq!(reduced.templates.len(), 1);
+            assert_eq!(
+                stack_fields(reduced.templates[0].as_deref().unwrap()),
+                stack_fields(&apple)
+            );
+            assert!(reduced.allow);
+            assert_eq!(reduced.feeding, filter.feeding);
+            let resized = reduced.write(&saved).unwrap();
+            let expanded =
+                Filter::read_with_slots(&resized, Kind::Feeding, advanced, slots).unwrap();
+            assert!(expanded.templates[slots - 1].is_none());
+            assert!(expanded.allow);
+            assert_eq!(expanded.feeding, filter.feeding);
+        }
     }
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
