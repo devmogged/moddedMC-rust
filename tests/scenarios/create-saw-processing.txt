@@ -3,6 +3,7 @@ mods target\mods\create.mmc
 start
 expect registered content block create:mechanical_saw \(24 states\)
 cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 botstart tester
 wait 3
 expect \[bot\] joined as tester
@@ -10,6 +11,8 @@ cmd tp tester 2582.5 105 2582.5
 wait 3
 cmd fill 2577 99 2577 2588 108 2588 minecraft:air
 cmd fill 2577 99 2577 2588 99 2588 minecraft:stone
+# Keep falling terrain and mob loot out of the depot above the test lane.
+cmd fill 2577 108 2577 2588 108 2588 minecraft:stone
 cmd tp tester 2581.5 100 2582.5
 cmd gamemode survival tester
 cmd setblock 2580 100 2580 create:creative_motor[facing=east]
