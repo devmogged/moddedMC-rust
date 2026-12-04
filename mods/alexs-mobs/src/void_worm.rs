@@ -892,17 +892,38 @@ pub fn hurt_allowed(damage: &str) -> bool {
             | "minecraft:campfire"
     )
 }
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    let splitter = State::load(mob).splitter;
     if let Ok(loot) = mobs::require_loot() {
-        if State::load(mob).splitter {
+        if splitter {
             loot.suppress(mob);
         } else {
             loot.select_default(mob, "alexsmobs:entities/void_worm");
         }
     }
+    if !splitter
+        && let Ok(m) = mobs::require()
+        && let Some(causing) = m.death_source(mob).and_then(|source| source.causing)
+    {
+        credit(world, causing, "alexsmobs:void_worm_kill");
+    }
 }
 
-pub(super) fn split(world: World<'_>, head_uuid: [u8; 16], dead: [u8; 16], at: [f64; 3]) {
+fn credit(world: World<'_>, causing: i32, trigger: &str) {
+    if let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) {
+        es.with_entity(world, causing, |player| {
+            m.fire_criterion_trigger(player, trigger, "{}");
+        });
+    }
+}
+
+pub(super) fn split(
+    world: World<'_>,
+    head_uuid: [u8; 16],
+    dead: [u8; 16],
+    at: [f64; 3],
+    causing: Option<i32>,
+) {
     let (Ok(m), Ok(es), Ok(health)) =
         (mobs::require(), entities::require(), mobs::require_health())
     else {
@@ -939,6 +960,9 @@ pub(super) fn split(world: World<'_>, head_uuid: [u8; 16], dead: [u8; 16], at: [
             health.set_death_animation_ticks(new_head, 20);
             splitter.chain.relink(world, uuid);
             splitter.save(new_head);
+            if let Some(causing) = causing {
+                credit(world, causing, "alexsmobs:void_worm_split");
+            }
         });
     });
 }
@@ -949,6 +973,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_encounter_display()?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
+    mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
+    mobs::require()?.require_extension(MobsExtension::DeathSource)?;
     mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectileHit)?;
@@ -962,6 +988,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    for id in [
+        "alexsmobs:void_worm_kill",
+        "alexsmobs:void_worm_split",
+        "alexsmobs:void_worm_summon",
+    ] {
+        m.register_criterion_trigger(reg, id)?;
+    }
     m.add_mob(
         reg,
         &Mob {

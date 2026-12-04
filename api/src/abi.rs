@@ -4784,6 +4784,13 @@ pub struct MobsV1 {
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
     /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
     pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
+    /// Register a custom criterion trigger during mod registration.
+    pub register_criterion_trigger: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Fire a registered custom trigger with a JSON object payload.
+    pub fire_criterion_trigger: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+    /// Read the lethal source during this mob's death callback. IDs of absent
+    /// entities are -1; the damage type is written into the sink.
+    pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -5182,8 +5189,20 @@ mod mobs_layout {
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, register_criterion_trigger),
             offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, fire_criterion_trigger),
+            offset_of!(MobsV1, register_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, death_source),
+            offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, death_source) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
