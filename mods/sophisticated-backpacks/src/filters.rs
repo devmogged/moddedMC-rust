@@ -181,6 +181,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
             .copied()
             .unwrap_or_default()
             .slots(advanced),
+        (Kind::Magnet, _) => super::magnet::filter_slots(advanced),
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
         (Kind::ToolSwapper | Kind::Alchemy, true) => 8,
@@ -266,7 +267,8 @@ impl Filter {
         };
         // Configurable filters may have been saved with a larger slot count.
         // Retain the active prefix; excess ghost templates are not physical items.
-        let saved_limit = if matches!(kind, Kind::Io | Kind::Pickup | Kind::Feeding) {
+        let saved_limit = if matches!(kind, Kind::Io | Kind::Pickup | Kind::Feeding | Kind::Magnet)
+        {
             20
         } else {
             slots
@@ -614,6 +616,28 @@ mod tests {
         let saved = reduced.write(&saved).unwrap();
         let expanded =
             Filter::read_with_slots(&saved, Kind::Pickup, true, config.slots(true)).unwrap();
+        assert!(expanded.templates[19].is_none());
+    }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn configured_magnet_slots_preserve_active_templates_and_pickup_toggles() {
+        let raw = stack("sophisticatedbackpacks:advanced_magnet_upgrade");
+        let mut filter = Filter::read_with_slots(&raw, Kind::Magnet, true, 20).unwrap();
+        let stone = stack("minecraft:stone");
+        filter.templates[0] = Some(stone.clone());
+        filter.templates[19] = Some(stack("minecraft:diamond"));
+        filter.magnet.items = false;
+        filter.magnet.xp = false;
+        let saved = filter.write(&raw).unwrap();
+        let reduced = Filter::read_with_slots(&saved, Kind::Magnet, true, 2).unwrap();
+        assert_eq!(reduced.templates.len(), 2);
+        assert_eq!(
+            stack_fields(reduced.templates[0].as_deref().unwrap()),
+            stack_fields(&stone)
+        );
+        assert_eq!(reduced.magnet, filter.magnet);
+        let saved = reduced.write(&saved).unwrap();
+        let expanded = Filter::read_with_slots(&saved, Kind::Magnet, true, 20).unwrap();
         assert!(expanded.templates[19].is_none());
     }
     #[test]
