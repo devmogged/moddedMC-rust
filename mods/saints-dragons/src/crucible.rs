@@ -351,8 +351,12 @@ impl Job {
 
 impl Crucible {
     fn can_accept_result(&self, result: &Stack, max_count: impl Fn(&Stack) -> i32) -> bool {
-        (self.output.is_empty() || same_item(&self.output, result))
-            && count(result) + count(&self.output) <= max_count(result)
+        if item_id(result).is_none_or(|id| id == "minecraft:air") || count(result) <= 0 {
+            return false;
+        }
+        self.output.is_empty()
+            || (same_item(&self.output, result)
+                && count(result).saturating_add(count(&self.output)) <= max_count(&self.output))
     }
 
     /// The released container is unsided: output, fuel, then the nine input slots.
@@ -1469,6 +1473,20 @@ mod tests {
         assert!(job.advance_charge(&mut charge, Thermal::DEFAULT));
         assert_eq!(charge, 9);
         assert_eq!(job.elapsed, 2);
+    }
+
+    #[test]
+    fn output_acceptance_matches_java_empty_and_merge_rules() {
+        let mut machine = Crucible::default();
+        let result = stack("minecraft:iron_ingot", 65);
+        assert!(!machine.can_accept_result(&Stack::new(), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:iron_ingot", 0), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:air", 1), |_| 64));
+        assert!(machine.can_accept_result(&result, |_| 64));
+        machine.output = stack("minecraft:iron_ingot", 63);
+        assert!(machine.can_accept_result(&stack("minecraft:iron_ingot", 1), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:iron_ingot", 2), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:gold_ingot", 1), |_| 64));
     }
 
     #[test]
