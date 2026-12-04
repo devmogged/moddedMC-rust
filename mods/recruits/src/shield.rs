@@ -242,9 +242,7 @@ fn threat(
                 || (weapon.as_deref() == Some("minecraft:bow")
                     && equipment
                         .living_use_details(enemy)
-                        .is_some_and(|use_state| {
-                            use_state.state & 3 == 1 && use_state.elapsed > 0
-                        }))
+                        .is_some_and(|use_state| use_state.elapsed > 0))
                 || (weapon.as_deref() == Some("minecraft:crossbow")
                     && equipment
                         .living_held_stack(enemy, true)
