@@ -244,7 +244,8 @@ impl Station {
         let settings = crate::config::get();
         let mut changed =
             crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
-        if self.can_restock() && now >= self.next_restock {
+        // TraderTileentityBase.java:152 requires the deadline to have passed.
+        if self.can_restock() && now > self.next_restock {
             let _ = self.machine.restock();
             self.next_restock = next_restock(now, pos);
             changed = true;
@@ -782,6 +783,23 @@ mod tests {
             .unwrap(),
         );
         assert!(station.write(Pos { x: 8, y: 64, z: -3 }).is_none());
+    }
+
+    #[test]
+    fn automatic_trader_restocks_only_after_saved_deadline() {
+        let pos = Pos { x: 8, y: 64, z: -3 };
+        let mut station = Station::read(&empty()).unwrap();
+        let mut adult: Compound = fastnbt::from_bytes(&crate::capsule::tests::sample()).unwrap();
+        adult.insert("Age".into(), Value::Int(0));
+        station.machine.villager = fastnbt::to_bytes(&adult).unwrap();
+        assert!(station.add_workstation("minecraft:lectern"));
+        station.next_restock = 1200;
+        let mut station = Station::read(&station.write(pos).unwrap()).unwrap();
+        assert!(station.can_restock());
+        assert!(!station.tick(1200, pos, |_| Some(64)));
+        assert_eq!(station.next_restock, 1200);
+        assert!(station.tick(1220, pos, |_| Some(64)));
+        assert!(station.next_restock > 1220);
     }
 
     #[test]
