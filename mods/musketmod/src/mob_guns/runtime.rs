@@ -34,8 +34,23 @@ struct Host {
 struct Reloading {
     start: u64,
     hand: bool,
-    stack: Vec<u8>,
+    item: String,
+    stack: Value,
     timing: reload::Timing,
+}
+
+impl Reloading {
+    fn matches(&self, hand: Option<bool>, gun: &HeldGun) -> bool {
+        hand == Some(self.hand) && gun.hand == self.hand && gun.saved == self.stack
+    }
+
+    fn owns_use(&self, equipment: Equipment, mob: Entity<'_>) -> bool {
+        equipment
+            .living_use_state(mob)
+            .and_then(|state| state.main_hand)
+            == Some(self.hand)
+            && equipment.living_held_item(mob, self.hand).as_deref() == Some(self.item.as_str())
+    }
 }
 
 struct Active {
@@ -128,7 +143,6 @@ fn equip_spawn(world: World<'_>, entity: Entity<'_>, reason: u32, mut random: Sp
 struct HeldGun {
     hand: bool,
     slot: Slot,
-    bytes: Vec<u8>,
     saved: Value,
     profile: ballistics::Profile,
     item: String,
@@ -155,7 +169,6 @@ impl HeldGun {
             return Some(Self {
                 hand,
                 slot,
-                bytes,
                 saved,
                 profile: ballistics::profile(&id)?,
                 item: id,
@@ -238,7 +251,10 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
-        if active.is_some_and(|active| active.reload.is_some()) {
+        if active
+            .and_then(|active| active.reload)
+            .is_some_and(|reload| reload.owns_use(host.equipment, mob))
+        {
             let _ = host.equipment.stop_living_use(mob);
         }
         let _ = host.ai.set_aggressive(mob, false);
@@ -331,11 +347,11 @@ fn tick(
         .living_use_state(mob)
         .and_then(|state| state.main_hand);
     if let Some(reload) = active.reload.as_ref() {
-        if hand != Some(reload.hand) || gun.hand != reload.hand || gun.bytes != reload.stack {
-            active.reload = None;
-            if hand.is_some() {
+        if !reload.matches(hand, &gun) {
+            if reload.owns_use(host.equipment, mob) {
                 let _ = host.equipment.stop_living_use(mob);
             }
+            active.reload = None;
         } else {
             let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
             let timing = reload.timing;
@@ -363,7 +379,7 @@ fn tick(
         ready: gun.loaded && !using_item,
         using_item,
         hard: world.difficulty() == Some(content::Difficulty::Hard),
-        path_delay: 20 + (20.0 * ballistics::random_unit(&mut active.seed)) as u16,
+        path_delay: 20 + (21.0 * ballistics::random_unit(&mut active.seed)) as u16,
         ready_delay_roll: (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
         turn_roll: ballistics::random_unit(&mut active.seed) as f32,
         reverse_roll: ballistics::random_unit(&mut active.seed) as f32,
@@ -401,7 +417,8 @@ fn tick(
                 active.reload = Some(Reloading {
                     start: now,
                     hand: gun.hand,
-                    stack: gun.bytes,
+                    item: gun.item,
+                    stack: gun.saved,
                     timing,
                 });
             }
@@ -429,14 +446,13 @@ fn tick(
                 power: reload::enchantment_level(&gun.saved, "minecraft:power"),
                 flame: reload::enchantment_level(&gun.saved, "minecraft:flame") > 0,
             };
-            if let Some(unloaded) = with_loaded(gun.saved, false)
-                && projectiles::fire_with(world, mob, shot, || {
+            if let Some(unloaded) = with_loaded(gun.saved, false) {
+                // GunItem.mobUse clears the loaded flag but does not damage
+                // the gun or swing the mob's arm.
+                let _ = projectiles::fire_with(world, mob, shot, || {
                     host.equipment
                         .set_living_equipment(mob, gun.slot, Some(&unloaded), false)
-                })
-                .is_some()
-            {
-                let _ = host.equipment.swing_living_arm(mob, gun.hand);
+                });
             }
         }
     }
@@ -489,5 +505,33 @@ mod tests {
             .and_then(|stack| with_loaded(stack, false))
             .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
         assert_eq!(unloaded, Some(original));
+    }
+
+    #[test]
+    fn reload_rejects_a_changed_stack_or_active_hand() {
+        let saved = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("musketmod:pistol".into())),
+            ("count".into(), Value::Int(1)),
+        ]));
+        let reload = Reloading {
+            start: 0,
+            hand: true,
+            item: "musketmod:pistol".into(),
+            stack: saved.clone(),
+            timing: reload::Timing::for_quick_charge(0),
+        };
+        let mut gun = HeldGun {
+            hand: true,
+            slot: Slot::MainHand,
+            saved,
+            profile: ballistics::profile("pistol").unwrap(),
+            item: "musketmod:pistol".into(),
+            loaded: false,
+        };
+        assert!(reload.matches(Some(true), &gun));
+        assert!(!reload.matches(Some(false), &gun));
+        assert!(!reload.matches(None, &gun));
+        gun.saved = Value::Compound(HashMap::new());
+        assert!(!reload.matches(Some(true), &gun));
     }
 }
