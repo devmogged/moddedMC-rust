@@ -230,7 +230,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on extraction/break, on archive SHA-256
   `050477DFCAAC0642101B8D2F53998B619EC03C60A0608F73326016101B65FBD6`,
   cached server `357c113fa37b`. Actual client visual and audio acceptance
-  remains pending; the fixture is in `tests/client/`.
+  remains pending: the first graphical fixture reached 13/93 checks before
+  its camera fell one block to the floor; corrected camera coordinates,
+  then the retry was blocked by the occupied graphical slot. Separate
+  `tests/client/create-logistics-packager-inward.txt` exercises survival
+  insertion and the inward half-cycle; not yet executed.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
