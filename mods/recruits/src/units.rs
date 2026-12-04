@@ -247,6 +247,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 return Some((class, false));
                             };
                             recruit.order = Order::Hold;
+                            recruit.route = None;
                             recruit.anchor = anchor;
                         }
                         if let Some(order) = order {
@@ -1043,6 +1044,7 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // A move uses state 0 (137-141), so repeating Wander preserves its destination.
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    recruit.route = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
     }
@@ -1059,6 +1061,7 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // AbstractRecruitEntity.java:999-1003:
 // assigning a new hold post also cancels the previous move destination.
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+    recruit.route = None;
     recruit.order = Order::Hold;
     recruit.anchor = anchor;
     recruit.move_target = None;
@@ -1372,6 +1375,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
         if id == "minecraft:compass" {
+            state.route = None;
             state.order = Order::Return;
             state.move_target = None;
             if !write_state(mob, &state) {
@@ -1383,6 +1387,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:map"
             && let Some(at) = player.view().map(|view| view.position)
         {
+            state.route = None;
             state.anchor = at;
             state.order = Order::HoldHere;
             state.move_target = None;

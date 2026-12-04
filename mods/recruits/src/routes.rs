@@ -3,12 +3,19 @@ use std::sync::{Mutex, OnceLock};
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, RegistrationError, Registry,
+    abi::{goal_phase, heightmap},
     commands::{Argument, Commands, Node},
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
     saved_data::{self, Key, SavedData},
+    tick_count,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::MOBS;
+use crate::{
+    ENTITIES, MOB_AI, MOBS, ai,
+    model::{Class, Order, Recruit},
+};
 
 const FIRST: u64 = 1200;
 const MAX_POINTS: usize = 512;
@@ -21,6 +28,138 @@ static EDIT: Mutex<()> = Mutex::new(());
 pub(crate) struct Waypoint {
     pub(crate) position: [i32; 3],
     pub(crate) wait: u16,
+}
+
+/// The leader receives a snapshot of the route, just as the Java server does.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ActiveRoute {
+    points: Vec<Waypoint>,
+    index: usize,
+    remaining: u16,
+}
+
+impl ActiveRoute {
+    fn new(points: Vec<Waypoint>, at: [f64; 3]) -> Option<Self> {
+        if points.len() > MAX_POINTS || !points.iter().all(valid_point) {
+            return None;
+        }
+        let distance = |p: &Waypoint| {
+            (at[0] - f64::from(p.position[0])).powi(2) + (at[2] - f64::from(p.position[2])).powi(2)
+        };
+        let index = points
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?
+            .0;
+        Some(Self {
+            points,
+            index,
+            remaining: 0,
+        })
+    }
+
+    fn advance(&mut self) {
+        self.index = (self.index + 1) % self.points.len();
+        self.remaining = 0;
+    }
+
+    fn arrive(&mut self) {
+        if self.remaining == 0 {
+            self.remaining = self.points[self.index].wait;
+        } else {
+            self.remaining -= 1;
+        }
+        if self.remaining == 0 {
+            self.advance();
+        }
+    }
+
+    pub(crate) fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&(self.index as u16).to_le_bytes());
+        out.extend_from_slice(&self.remaining.to_le_bytes());
+        for point in &self.points {
+            for coordinate in point.position {
+                out.extend_from_slice(&coordinate.to_le_bytes());
+            }
+            out.extend_from_slice(&point.wait.to_le_bytes());
+        }
+    }
+
+    pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
+        let index = usize::from(u16::from_le_bytes(raw.get(..2)?.try_into().ok()?));
+        let remaining = u16::from_le_bytes(raw.get(2..4)?.try_into().ok()?);
+        let (chunks, remainder) = raw.get(4..)?.as_chunks::<14>();
+        if !remainder.is_empty() || chunks.len() > MAX_POINTS || index >= chunks.len() {
+            return None;
+        }
+        let mut points = Vec::with_capacity(chunks.len());
+        for chunk in chunks {
+            let point = Waypoint {
+                position: [
+                    i32::from_le_bytes(chunk[..4].try_into().ok()?),
+                    i32::from_le_bytes(chunk[4..8].try_into().ok()?),
+                    i32::from_le_bytes(chunk[8..12].try_into().ok()?),
+                ],
+                wait: u16::from_le_bytes(chunk[12..].try_into().ok()?),
+            };
+            if !valid_point(&point) {
+                return None;
+            }
+            points.push(point);
+        }
+        if remaining > points[index].wait {
+            return None;
+        }
+        Some(Self {
+            points,
+            index,
+            remaining,
+        })
+    }
+}
+
+pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let (Some(route), Some(ai), Some(mobs)) = (&state.route, MOB_AI.get(), MOBS.get()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+        return true;
+    }
+    if phase != goal_phase::START && (phase != goal_phase::TICK || !tick_count().is_multiple_of(20))
+    {
+        return false;
+    }
+    let [x, _, z] = route.points[route.index].position;
+    let Some(y) = world.surface_height(x, z, heightmap::WORLD_SURFACE) else {
+        ai.stop(mob);
+        return false;
+    };
+    let target = [f64::from(x) + 0.5, f64::from(y), f64::from(z) + 0.5];
+    let Some(position) = mob.view().map(|v| v.position) else {
+        return false;
+    };
+    let squared: f64 = position
+        .into_iter()
+        .zip(target)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum();
+    if squared > 5.0 {
+        let _ = ai.walk_to(mob, target, 1.0);
+    } else {
+        ai.stop(mob);
+        if phase == goal_phase::TICK {
+            let mut updated = state.clone();
+            if let Some(route) = updated.route.as_mut() {
+                route.arrive();
+            }
+            let _ = mobs.set_state(mob, &updated.encode());
+        }
+    }
+    false
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +284,8 @@ pub(crate) fn register(
         ("add", &["name", "x", "y", "z", "wait"][..]),
         ("edit", &["name", "index", "x", "y", "z", "wait"][..]),
         ("remove", &["name", "index"][..]),
+        ("assign", &["name", "recruit"][..]),
+        ("clear", &["recruit"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -172,6 +313,7 @@ pub(crate) fn register(
                     min: 1,
                     max: MAX_POINTS as i32,
                 },
+                "recruit" => Argument::Entity,
                 _ => Argument::String,
             };
             nodes.push(Node {
@@ -187,7 +329,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 8).contains(&tag)
+    (FIRST..FIRST + 10).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -197,6 +339,14 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         return 0;
     };
     let name = commands.string(&command, "name").unwrap_or_default();
+    let mut selected = None;
+    if tag >= FIRST + 8
+        && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
+            selected = mobs.uuid(entity);
+        })
+    {
+        return 0;
+    }
     let index = commands
         .integer(&command, "index")
         .and_then(|i| usize::try_from(i).ok())
@@ -217,6 +367,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     let result = player
         .with_entity_context(|world, sender| {
             let owner = mobs.uuid(sender)?;
+            if tag == FIRST + 9 {
+                return Some(assign(world, sender, owner, selected?, None));
+            }
             let mut routes = match saved.read(&world, *key) {
                 Some(bytes) => match serde_json::from_slice::<Routes>(&bytes) {
                     Ok(routes) => routes,
@@ -260,6 +413,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 7 => routes
                     .get_mut(owner, &name)
                     .is_some_and(|r| index.is_some_and(|i| r.remove(i))),
+                8 => {
+                    let Some(route) = routes.get(owner, &name) else {
+                        return Some(Err("Unknown owned route"));
+                    };
+                    return Some(assign(world, sender, owner, selected?, Some(route)));
+                }
                 _ => false,
             };
             if !changed {
@@ -275,8 +434,11 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         .flatten();
     match result {
         Some(Ok(())) => {
-            if !matches!(tag - FIRST, 0 | 4) {
-                command.reply("Route saved");
+            match tag - FIRST {
+                0 | 4 => {}
+                8 => command.reply("Patrol route assigned and started"),
+                9 => command.reply("Patrol route cleared"),
+                _ => command.reply("Route saved"),
             }
             1
         }
@@ -286,6 +448,63 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         }
         None => 0,
     }
+}
+
+fn assign(
+    world: World<'_>,
+    sender: Entity<'_>,
+    owner: [u8; 16],
+    selected: [u8; 16],
+    route: Option<&Route>,
+) -> Result<(), &'static str> {
+    let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
+        return Err("Recruits unavailable");
+    };
+    let id = mobs
+        .by_uuid(world, &selected)
+        .ok_or("Select a loaded patrol leader")?;
+    let body = sender.body().ok_or("Player position unavailable")?;
+    let min = body.min.map(|v| v - 64.0);
+    let max = body.max.map(|v| v + 64.0);
+    if !entities
+        .entities_matching(world, min, max, -1, 0)
+        .contains(&id)
+    {
+        return Err("Patrol leader must be within 64 blocks");
+    }
+    entities
+        .with_entity(world, id, |mob| {
+            let mut state = ai::state(mob).ok_or("Select a patrol leader")?;
+            if state.class != Class::PatrolLeader
+                || state.owner != Some(owner)
+                || mob.flags() & ENTITY_ALIVE == 0
+                || state.original_villager.is_some()
+            {
+                return Err("Select your own living patrol leader");
+            }
+            let at = mob.view().ok_or("Leader position unavailable")?.position;
+            state.route = match route {
+                Some(route) => Some(
+                    ActiveRoute::new(route.points.clone(), at)
+                        .ok_or("Route must have valid waypoints")?,
+                ),
+                None => None,
+            };
+            state.move_target = None;
+            state.order = if state.route.is_some() {
+                Order::Wander
+            } else {
+                Order::Hold
+            };
+            state.anchor = at;
+            if !mobs.set_state(mob, &state.encode()) {
+                return Err("Could not update leader");
+            }
+            let _ = ai.set_target(world, mob, None);
+            ai.stop(mob);
+            Ok(())
+        })
+        .unwrap_or(Err("Patrol leader is unavailable"))
 }
 
 #[cfg(test)]
@@ -327,5 +546,37 @@ mod tests {
         assert!(restored.get(other, "north").unwrap().points.is_empty());
         assert!(routes.delete(owner, "east"));
         assert!(routes.get(other, "north").is_some());
+    }
+
+    #[test]
+    fn active_route_starts_nearest_waits_and_cycles_across_reload() {
+        let points = vec![
+            Waypoint {
+                position: [0, 64, 0],
+                wait: 0,
+            },
+            Waypoint {
+                position: [20, 64, 0],
+                wait: 2,
+            },
+        ];
+        let mut leader = Recruit::new(Class::PatrolLeader, [19., 64., 0.]);
+        assert!(leader.hire([1; 16], [19., 64., 0.]));
+        leader.order = Order::Wander;
+        leader.route = ActiveRoute::new(points, leader.anchor);
+        let route = leader.route.as_mut().unwrap();
+        assert_eq!(route.index, 1);
+        route.arrive();
+        assert_eq!(route.remaining, 2);
+        let mut leader = Recruit::decode(&leader.encode()).unwrap();
+        let route = leader.route.as_mut().unwrap();
+        route.arrive();
+        assert_eq!(route.remaining, 1);
+        route.arrive();
+        assert_eq!(route.index, 0);
+        route.arrive();
+        assert_eq!(route.index, 1);
+        leader.cycle_order([19., 64., 0.]);
+        assert!(leader.route.is_none());
     }
 }

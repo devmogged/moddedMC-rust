@@ -1766,6 +1766,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, mob, &state),
+        PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
     }

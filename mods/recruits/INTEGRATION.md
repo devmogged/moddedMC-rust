@@ -619,6 +619,15 @@ error outputs to prime rather than assuming absent gates are code failures.
 - The source map editor, route import/export and client packets are not
   exposed by the stock command interface. The route archive rejects malformed
   JSON instead of overwriting it. CI must exercise the route edit roundtrip.
+- `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
+  assigning a snapshot to a nearby owned land patrol leader selects the
+  nearest horizontal point, resolves loaded surface heights, cycles points
+  and retains the current index and wait in version 11 recruit state.
+  The existing MOVE patrol goal handles pathing and lets combat interrupt it.
+  Waits advance on loaded one-second ticks while within squared distance five.
+  Ordinary movement orders, transfers and dismissal cancel the route.
+  Unloaded surfaces pause navigation; captain sailing, companion army control
+  and the original map rendering are separate gaps.
 
 ## Territory claims (Recruits 1.15.2)
 

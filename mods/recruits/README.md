@@ -195,6 +195,12 @@ Create and edit personal routes with `/recruits route create <name>`,
 Use `list` or `show <name>` under the same command to inspect saved routes.
 Waypoint indices start at one. Routes are saved server-side per world and owner;
 each route supports up to 512 ordered points.
+Use `/recruits route assign <name> <recruit>` to start an owned patrol leader
+within 64 blocks on a snapshot of that route. It starts at the nearest
+waypoint, waits at each point for the configured time and loops. The
+current point and wait survive reload. `/recruits route clear <recruit>`
+stops the patrol and holds its current position. Other movement orders
+cancel the assignment; edits to a saved route require assigning it again.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
 Use `/recruits group red disband` to dismiss the nearby owned members of that

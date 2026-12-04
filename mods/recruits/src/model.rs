@@ -357,6 +357,7 @@ pub struct Recruit {
     pub(crate) patrol: Option<crate::patrols::Patrol>,
     pub(crate) mission: Option<crate::special::Mission>,
     pub(crate) noble: Option<crate::noble::Trader>,
+    pub(crate) route: Option<crate::routes::ActiveRoute>,
 }
 
 impl Recruit {
@@ -430,6 +431,7 @@ impl Recruit {
             patrol: None,
             mission: None,
             noble: None,
+            route: None,
         }
     }
 
@@ -540,6 +542,7 @@ impl Recruit {
         self.patrol = None;
         self.mission = None;
         self.noble = None;
+        self.route = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -557,6 +560,7 @@ impl Recruit {
         self.owner = Some(recipient);
         self.mission = None;
         self.group = None;
+        self.route = None;
         self.color = 0;
         self.order = Order::Follow;
         self.aggression = Aggression::Neutral;
@@ -575,11 +579,13 @@ impl Recruit {
         self.owner = None;
         self.mission = None;
         self.group = None;
+        self.route = None;
         self.move_target = None;
         true
     }
 
     pub fn cycle_order(&mut self, at: [f64; 3]) {
+        self.route = None;
         self.move_target = None;
         self.order = self.order.cycle();
         if matches!(self.order, Order::HoldHere | Order::Hold) && at.iter().all(|x| x.is_finite()) {
@@ -596,6 +602,7 @@ impl Recruit {
             return false;
         }
         if aggression == Aggression::Raid {
+            self.route = None;
             self.order = Order::Wander;
             self.move_target = None;
         }
@@ -605,6 +612,7 @@ impl Recruit {
     }
 
     pub fn move_to(&mut self, target: [i32; 3]) {
+        self.route = None;
         self.order = Order::Wander;
         self.move_target = Some(target);
     }
@@ -800,7 +808,9 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(if self.noble.is_some() {
+        bytes.push(if self.route.is_some() {
+            11
+        } else if self.noble.is_some() {
             10
         } else if self.mission.is_some() {
             9
@@ -867,11 +877,14 @@ impl Recruit {
         if let Some(mission) = &self.mission {
             mission.encode(&mut bytes);
         }
+        if let Some(route) = &self.route {
+            route.encode(&mut bytes);
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=10) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=11) {
             return None;
         }
         let version = raw[2];
@@ -919,6 +932,7 @@ impl Recruit {
         let mut patrol = None;
         let mut mission = None;
         let mut noble = None;
+        let mut route = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -1013,6 +1027,17 @@ impl Recruit {
                     cursor = raw.len();
                 }
             }
+            if version == 11 {
+                if class != Class::PatrolLeader
+                    || owner.is_none()
+                    || order != Order::Wander
+                    || original_villager.is_some()
+                {
+                    return None;
+                }
+                route = Some(crate::routes::ActiveRoute::decode(raw.get(cursor..)?)?);
+                cursor = raw.len();
+            }
             if cursor != raw.len() {
                 return None;
             }
@@ -1051,6 +1076,7 @@ impl Recruit {
             patrol,
             mission,
             noble,
+            route,
         })
     }
 }
