@@ -32,7 +32,7 @@ const SLOTS: [Slot; 6] = [
 ];
 type Pools = [&'static [&'static str]; 6];
 
-fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
+fn pools(kind: &str, dimension: &str, default_chance: f64) -> Option<(Pools, f64)> {
     let (pools, chance): (Pools, f64) = match kind.strip_prefix("minecraft:").unwrap_or(kind) {
         "zombie" | "skeleton" if dimension == "minecraft:overworld" => (
             [
@@ -51,7 +51,7 @@ fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
                 },
                 RUSTED_SHIELDS,
             ],
-            0.5,
+            default_chance,
         ),
         "piglin_brute" | "zombified_piglin" => (
             [
@@ -67,7 +67,7 @@ fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
                 ],
                 &["gold_buckler", "gold_target"],
             ],
-            0.5,
+            default_chance,
         ),
         "wither_skeleton" => (
             [
@@ -93,7 +93,7 @@ fn roll_bound(count: usize, chance: f64) -> usize {
     if count == 0 || chance <= 0.0 {
         return 0;
     }
-    (count as f64 / chance) as usize
+    (count as f64 / chance).min(f64::from(i32::MAX)) as usize
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
@@ -118,11 +118,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn equip_spawn(world: World<'_>, mob: Entity<'_>, _: f32) {
-    if world.difficulty() != Some(Difficulty::Hard) {
+    let config = crate::config::general();
+    if !config.equip_monsters || (config.hard_only && world.difficulty() != Some(Difficulty::Hard))
+    {
         return;
     }
-    let Some((pools, chance)) = pools(mob.type_id(), world.dimension_id().unwrap_or_default())
-    else {
+    let Some((pools, chance)) = pools(
+        mob.type_id(),
+        world.dimension_id().unwrap_or_default(),
+        config.equip_chance,
+    ) else {
         return;
     };
     let Ok(equipment) = equipment::require() else {
@@ -135,11 +140,14 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, _: f32) {
             chance
         };
         let bound = roll_bound(pool.len(), chance);
-        if bound == 0 {
-            continue;
-        }
         // The host supplies one world RNG draw, not a stream for all six slots.
-        let Some(item) = pool.get(rand::random_range(0..bound)) else {
+        let Some(item) = (bound > 0)
+            .then(|| rand::random_range(0..bound))
+            .and_then(|index| pool.get(index))
+        else {
+            if config.override_equipment {
+                equipment.set_living_equipment(mob, slot, None, false);
+            }
             continue;
         };
         let id = if item.contains(':') {
@@ -159,8 +167,8 @@ mod tests {
 
     #[test]
     fn release_pools_keep_duplicates_dimension_and_integer_roll_bounds() {
-        assert!(pools("minecraft:zombie", "minecraft:the_nether").is_none());
-        let (zombie, chance) = pools("minecraft:zombie", "minecraft:overworld").unwrap();
+        assert!(pools("minecraft:zombie", "minecraft:the_nether", 0.5).is_none());
+        let (zombie, chance) = pools("minecraft:zombie", "minecraft:overworld", 0.5).unwrap();
         assert_eq!(
             zombie[4],
             [
@@ -171,7 +179,8 @@ mod tests {
         );
         assert_eq!(roll_bound(zombie[4].len(), chance), 6);
         assert_eq!(roll_bound(zombie[5].len(), chance * 0.5), 4);
-        let (wither, chance) = pools("minecraft:wither_skeleton", "minecraft:the_nether").unwrap();
+        let (wither, chance) =
+            pools("minecraft:wither_skeleton", "minecraft:the_nether", 0.8).unwrap();
         assert_eq!(
             wither[0]
                 .iter()
@@ -181,6 +190,13 @@ mod tests {
         );
         assert_eq!(roll_bound(wither[3].len(), chance), 3);
         assert_eq!(roll_bound(wither[5].len(), chance * 0.5), 0);
-        assert!(pools("minecraft:piglin", "minecraft:the_nether").is_none());
+        assert!(pools("minecraft:piglin", "minecraft:the_nether", 0.5).is_none());
+        assert_eq!(
+            pools("minecraft:zombie", "minecraft:overworld", 0.8)
+                .unwrap()
+                .1,
+            0.8
+        );
+        assert_eq!(roll_bound(3, 0.0), 0);
     }
 }

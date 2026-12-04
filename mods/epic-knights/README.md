@@ -204,7 +204,8 @@ coordinator owns packaging and live scenario execution.
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
   other saved components. Plain banners can be replaced; patterned equipment
-  must be stripped first. The default release configuration is used, and
+  must be stripped first. General configuration can restrict surcoats to
+  the mod's own armor, and
   surcoat/caparison names use English suffixes on stock clients.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
@@ -235,8 +236,8 @@ coordinator owns packaging and live scenario execution.
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Custom armor,
-  shield and decoration rendering, pavise block heraldry, configuration
-  overrides, and live verification remain pending; no custom blocks are added.
+  shield and decoration rendering, pavise block heraldry, per-item
+  configuration overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
@@ -253,7 +254,13 @@ coordinator owns packaging and live scenario execution.
   shields; duplicate entries retain their weighting and missed rolls preserve
   native gear. This uses the native spawn-equipment callback instead of
   rerolling equipment when an existing entity loads. The six independent rolls
-  use the mod RNG; configuration overrides and live verification remain pending.
+  use the mod RNG; custom equipment pools and live verification remain pending.
+- The native mod data directory's `general.txt` is created with the release
+  defaults on first startup. It accepts the original general option names as
+  key=value lines: monster equipment enablement, hard-only restriction, default
+  chance, replacement of native equipment, surcoat eligibility, and switches
+  disabling attack reach, lance collision, armor piercing, laceration,
+  two-handed penalties, and weapon blocking. Changes require a restart.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

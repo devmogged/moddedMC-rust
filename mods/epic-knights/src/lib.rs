@@ -1,6 +1,7 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
 mod catalog;
 mod combat;
+mod config;
 mod heraldry;
 mod loot;
 mod mob_equipment;
@@ -213,6 +214,7 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
+    let profile = config::general().weapon(profile);
     register_equipment_with_model(
         reg,
         path,
@@ -242,7 +244,7 @@ fn weapon_components(
             map([("types", text("#minecraft:is_fire"))]),
         );
     }
-    if profile.id == "chivalrylance" {
+    if profile.id == "chivalrylance" && !config::general().disable_lance {
         // LanceItem.java:153-174 (10.18) handles impact wear separately.
         components.insert(
             "minecraft:weapon".into(),
@@ -475,6 +477,7 @@ fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
             let weapon = catalog::WEAPONS.iter().find(|weapon| weapon.id == kind)?;
             Some((*weapon, *tier))
         })
+        .map(|(weapon, tier)| (config::general().weapon(weapon), tier))
 }
 
 fn weapon_stats(weapon: catalog::Weapon, tier: catalog::Tier, level: u8) -> (f32, f32) {
@@ -956,6 +959,7 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        config::load();
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
         equipment.require_living_hands()?;
