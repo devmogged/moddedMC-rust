@@ -571,6 +571,49 @@ fn gorilla_sitting(mob: Entity<'_>) -> bool {
     read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
 }
 
+fn gorilla_idle_sit_ends(now: i64, until: i64, has_target: bool, eating: bool) -> bool {
+    now >= until || (has_target && !eating)
+}
+
+fn gorilla_idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Some(now), Ok(ai)) = (world.game_time(), mob_ai::require()) else {
+        return;
+    };
+    let eating = has_meal(mob);
+    let target = ai.target(mob).is_some();
+    if let Some(state) = read_state(mob, GORILLA_SIT)
+        && state.get("Sitting") == Some(&Value::Byte(1))
+    {
+        if let Some(Value::Long(until)) = state.get("Until") {
+            if gorilla_idle_sit_ends(now, *until, target, eating) {
+                clear_gorilla_sit(mob);
+            } else {
+                ai.stop(mob);
+            }
+        }
+        return;
+    }
+    if !target
+        && !eating
+        && !gorilla_attacking(mob, now)
+        && !super::pack3_looker::pose(world, mob)
+        && super::random(1500) == 0
+        && write_state(
+            mob,
+            GORILLA_SIT,
+            &HashMap::from([
+                ("Sitting".into(), Value::Byte(1)),
+                (
+                    "Until".into(),
+                    Value::Long(now.saturating_add(301 + super::random(250) as i64)),
+                ),
+            ]),
+        )
+    {
+        ai.stop(mob);
+    }
+}
+
 pub(super) fn clear_gorilla_sit(mob: Entity<'_>) {
     if gorilla_sitting(mob) {
         mob.set_data(GORILLA_SIT, &[]);
@@ -1057,6 +1100,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         super::pack3_capuchin::idle_sit_tick(world, mob);
     }
     if kind == GORILLA {
+        gorilla_idle_sit_tick(world, mob);
         super::pack3_looker::tick(world, mob);
     }
     if matches!(kind, GORILLA | ELEPHANT | KANGAROO | CAPUCHIN)
@@ -2527,6 +2571,13 @@ mod tests {
         assert_eq!(elephant_attack_window(false), (17, 20));
     }
 
+    #[test]
+    fn gorilla_idle_sit_expires_or_yields_to_combat_unless_eating() {
+        assert!(!gorilla_idle_sit_ends(300, 301, false, false));
+        assert!(gorilla_idle_sit_ends(301, 301, false, false));
+        assert!(gorilla_idle_sit_ends(100, 301, true, false));
+        assert!(!gorilla_idle_sit_ends(100, 301, true, true));
+    }
     #[test]
     fn gorilla_strike_occurs_only_on_animation_tick_ten() {
         assert_eq!(
