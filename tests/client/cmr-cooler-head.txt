@@ -16,13 +16,41 @@ client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
 client screenshot {"name":"cmr-head-idle","hide_hud":true}
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:goggles
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,149.5,1.5]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles_small"}
+client screenshot {"name":"cmr-head-goggles","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:creative_blaze_cake
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/idle"}
+client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles"}
+cmd setblock 0 150 1 create:basin
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/active"}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super_active"}
+client screenshot {"name":"cmr-head-super-active","hide_hud":true}
+cmd setblock 0 150 1 minecraft:air
+cmd setblock 1 149 1 create:stock_ticker
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super"}
+client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}
+client screenshot {"name":"cmr-head-hat","hide_hud":true}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
-client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super"}
+client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}
 client screenshot {"name":"cmr-head-restart","hide_hud":true}
 client assert_no_render_errors
 stop
