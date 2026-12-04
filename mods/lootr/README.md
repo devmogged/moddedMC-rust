@@ -8,8 +8,9 @@ The separate 26.2 build is not the engine target.
 
 ## Implemented slice
 
-- All seven source chest/barrel block identities, with 60 exact single-chest
-  or barrel states. Copper uses the corresponding waxed physical template.
+- All eight source chest, barrel and shulker block identities, with 66
+  single-chest, barrel or shulker states. Copper uses the corresponding
+  waxed physical template.
 - Explicit `LootTable` and `LootTableSeed` block-entity fields.
 - Independent saved inventories per persistent container identity and player UUID,
   with a stock 27-slot menu and staged take/insert transactions.
@@ -68,8 +69,9 @@ the corresponding host-side eligible-container support and live verification.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
-Full lock predicates, richer text components, actual opener
-signals, visuals, structure/table filtering and break rules remain pending.
+Full lock predicates, richer text components, actual opener redstone signals
+and client-specific visuals remain pending. Structure/table restrictions and
+player-break rules are implemented within the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
 
@@ -140,7 +142,7 @@ refresh_start_while_ticking=false
 ```
 
 The released `break_mode` values are `default`, `always`, and `never`.
-For the seven supported container blocks, a loot table or data-reference
+For the eight supported container blocks, a loot table or data-reference
 inventory triggers protection: default requires sneaking in survival and
 creative; always permits destruction; never permits only sneaking creative
 players. Unconfigured containers are unaffected. The native pre-destruction
@@ -150,11 +152,12 @@ Datapack `prevent_break`/`enable_break` tag overrides use the released nested
 block tags and the host's current merged datapack memberships. Removing a
 container from the prevention tag or adding it to the enable tag permits
 destruction even if it contains private loot. Missing prevention-tag data fails
-closed. Fake-player overrides, source mining-progress cancellation, styled/localized
+closed. Fake-player overrides, source mining-progress cancellation, localized
 messages, and minecart protection are not covered by this slice. Denials use
-the released English message text and leave the block and its loot intact.
+the released English message text and aqua style unless styling is disabled,
+and leave the block and its loot intact.
 
-The seven supported blocks now ship the release's block loot tables, using
+The eight supported blocks now ship the release's block loot tables, using
 the host datapack loot-table format: permitted survival destruction drops the
 corresponding vanilla container (waxed for copper variants), subject to the
 native explosion survival condition. The tables request only the custom name
@@ -694,3 +697,43 @@ change. Table existence is resolved at first open, as with explicit NBT;
 the host does not expose the table registry or suggestions for random
 selection. The no-argument form asks for an explicit table. Console creation
 and relative command-source position are not supported by the command ABI.
+
+### Remaining host boundaries (release 1.25.42.124)
+
+- Native deferred conversion is restricted to untouched single vanilla
+  chests. The engine's container conversion candidate provider and
+  replacement fence do not accept barrel, trapped/copper chest, shulker,
+  decorated pot or brushable sources. The public conversion interface
+  registers a proposal callback; it cannot schedule forced chunk, radius
+  or global conversion. Custom-area conversion additionally requires a
+  guarded snapshot and replacement of populated native inventories.
+- Decorated pots use a private single-slot claim, player-attributed
+  attack/use/projectile triggers, loot and decoration drops, and
+  viewer-dependent collision and break effects. The current ground archive
+  spawn interface publishes one stack per archive transaction; the
+  multi-drop block-output transaction does not accept an archive edit.
+  Native projectile-hit and viewer-dependent collision/rendering hooks are
+  also missing. No shared vanilla pot fallback is registered.
+- Suspicious sand and gravel require private brush progress and loot,
+  support/falling behavior and per-viewer dust/brush effects. The native
+  brush path downcasts the block entity to its own brushable type, and
+  cannot drive a Lootr custom entity. These blocks are not registered.
+- Lootr minecarts and item frames require native moving-entity conversion,
+  private cart menus or private frame contents, and owner-sensitive
+  tracking/interaction. The saved-root entity discard transaction does not
+  replace a native cart or frame while preserving its state, and the
+  native frame item is shared tracked data. Entity conversion, protection,
+  creation commands and associated advancement triggers remain blocked.
+- Native opener-count redstone, fake-player break overrides, source
+  client-local settings/visual markers, configurable world-border bypass,
+  and offline profile-name resolution remain host gaps. The port uses
+  fixed saved-data shards rather than the release's configurable save mode.
+- The host has generic criterion registration/firing, but not native
+  custom statistic registration, advancement-completion callbacks, or
+  advancement loot rewards. The private looted count covers score
+  milestones; it does not automatically grant the trophy.
+
+These limitations are intentionally not emulated by exposing shared vanilla
+loot or performing independent archive writes and item spawns. The new
+shulker, command, progression and lifecycle regression scenarios are
+pending CI/runtime validation.
