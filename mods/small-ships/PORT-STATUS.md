@@ -911,3 +911,12 @@ The read-only dockyard quotes now show those times using the same
 Installed upgrade state, removal refunds and paid jobs remain outstanding.
 Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
+
+### Sail adjustment cooldown on reload
+
+`Ship.java:342` initializes the sail adjustment timer to zero, and
+`Sailable.java:46-68` does not persist it with the sail state.
+The port now clears the timer on actor load, preserving it between ordinary
+payload reads and ticks. The current sail stage and legacy canvas migration
+remain intact. Regression coverage checks the saved timer, actor-load reset
+and simultaneous canvas migration; CI and live verification remain pending.
