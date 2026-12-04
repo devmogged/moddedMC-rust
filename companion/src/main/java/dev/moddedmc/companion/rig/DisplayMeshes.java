@@ -10,10 +10,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -21,6 +23,9 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import org.joml.Vector3f;
 import org.slf4j.LoggerFactory;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 
 /** Resource-pack meshes rendered in the existing item display's local transform. */
 public final class DisplayMeshes {
@@ -160,14 +165,31 @@ public final class DisplayMeshes {
         if (id == null) return null;
         var layers = definitions.get(id);
         if (layers == null) return null;
-        double age = display.tickCount + (double) delta;
-        return (pose, collector, camera) -> {
+        return new Frame(id, display.blockPosition(), display.getUUID(), layers, light,
+                display.tickCount + (double) delta);
+    }
+
+    /** The immutable data used by the actual custom-geometry submission. */
+    public record Frame(Identifier model, BlockPos pos, UUID entity, List<Layer> layers,
+                        int light, double age) implements RigFrame {
+        private int packedLight(Layer layer) { return layer.fullBright() ? 0xF000F0 : light; }
+        private float offsetU(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetU(age); }
+        private float offsetV(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetV(age); }
+
+        /** Read-only diagnostic of the inputs to submit; called only by the test adapter. */
+        public List<Map<String, Object>> submittedLayers() {
+            return layers.stream().map(layer -> Map.<String, Object>of(
+                    "texture", layer.texture().toString(), "quads", layer.quads().size(),
+                    "full_bright", layer.fullBright(), "packed_light", packedLight(layer),
+                    "uv", List.of(offsetU(layer), offsetV(layer)))).toList();
+        }
+
+        @Override public void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
             for (var layer : layers) {
-                int packedLight = layer.fullBright() ? 0xF000F0 : light;
+                int packedLight = packedLight(layer);
                 var rotation = layer.rotation();
-                var scroll = layer.scroll();
-                float u = scroll == null ? 0 : scroll.offsetU(age);
-                float v = scroll == null ? 0 : scroll.offsetV(age);
+                float u = offsetU(layer);
+                float v = offsetV(layer);
                 if (rotation != null) {
                     pose.pushPose();
                     pose.translate(rotation.x(), rotation.y(), rotation.z());
@@ -187,6 +209,6 @@ public final class DisplayMeshes {
                         });
                 if (rotation != null) pose.popPose();
             }
-        };
+        }
     }
 }
