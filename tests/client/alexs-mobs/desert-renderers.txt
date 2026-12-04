@@ -1,0 +1,63 @@
+# CLIENT-CHECKS: Alex's Mobs desert presentation, single graphical view.
+# Use alexs-mobs.mmc with the staged permitted 1.22.9 client geometry and textures.
+# Saved mob identity fixtures give stable UUIDs; gameplay spawning has its own tests.
+# Visual keyframe comparison, tracking-range transitions and simultaneous
+# second graphical view still need additional evidence; this is the renderer subset.
+seed 12345
+area -10 145 -10 10 158 10
+properties gamemode=creative
+start
+cmd fill -8 150 -7 8 155 8 minecraft:air
+cmd fill -8 149 -7 8 149 8 minecraft:stone
+cmd fill -7 150 0 7 151 0 minecraft:glass
+cmd fill -7 150 4 7 151 4 minecraft:glass
+cmd fill -7 150 0 -7 151 4 minecraft:glass
+cmd fill -2 150 0 -2 151 4 minecraft:glass
+cmd fill 2 150 0 2 151 4 minecraft:glass
+cmd fill 7 150 0 7 151 4 minecraft:glass
+cmd summon minecraft:sheep -5.5 150 1.5 {UUID:[I;0,0,0,11],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd summon minecraft:sheep -3.5 150 2.5 {UUID:[I;0,0,0,12],PersistenceRequired:1b}
+cmd summon minecraft:chicken -0.5 150 1.5 {UUID:[I;0,0,0,13],PersistenceRequired:1b,CustomName:"Meep",data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:chicken 0.5 150 2.5 {UUID:[I;0,0,0,14],PersistenceRequired:1b}
+cmd summon minecraft:rabbit 3.5 150 1.5 {UUID:[I;0,0,0,15],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}}
+cmd summon minecraft:rabbit 5.5 150 2.5 {UUID:[I;0,0,0,16],PersistenceRequired:1b}
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":9.3}
+client-step 40 wait_ticks {"ticks":40}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000b","expected":"alexsmobs:gazelle"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/gazelle.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000c","expected":"net.minecraft.client.renderer.entity.SheepRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000d","expected":"alexsmobs:roadrunner"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/roadrunner_meep.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000e","expected":"net.minecraft.client.renderer.entity.ChickenRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000f","expected":"alexsmobs:rattlesnake"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/rattlesnake.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000000010","expected":"net.minecraft.client.renderer.entity.RabbitRenderer"}
+client camera {"pos":[-4.5,150,-3.5],"yaw":0,"pitch":9.3}
+client screenshot {"name":"gazelle-control","hide_hud":true}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":9.3}
+client screenshot {"name":"meep-control","hide_hud":true}
+client camera {"pos":[4.5,150,-3.5],"yaw":0,"pitch":9.3}
+client screenshot {"name":"rattlesnake-control","hide_hud":true}
+client disconnect
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":9.3}
+client-step 40 wait_ticks {"ticks":40}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000b","expected":"alexsmobs:gazelle"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/gazelle.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000c","expected":"net.minecraft.client.renderer.entity.SheepRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000d","expected":"alexsmobs:roadrunner"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/roadrunner_meep.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000e","expected":"net.minecraft.client.renderer.entity.ChickenRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000f","expected":"alexsmobs:rattlesnake"}
+client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/rattlesnake.png"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000000010","expected":"net.minecraft.client.renderer.entity.RabbitRenderer"}
+client screenshot {"name":"desert-reconnect","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop

@@ -1,10 +1,11 @@
 # Java 26.3 client checks
 
-Run these checks with the official client and the server resource pack.
+Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
 ### Harness triage (#1038)
 
 Tags classify the existing acceptance checks, not their execution status. A compound check marked review still needs its objective assertions automated; only the visual residual is reviewed. Historical headings saying pending manual execution are not exemptions.
+Current snapshot (2026-12-04): 120 top-level sections, six nested subsections and 459 tagged acceptance checks (75 auto, 383 review, one manual-primary), plus one evidence-only bullet. Five additional manual residual markers are embedded within review checks.
 - **[auto]**: exact state, input, inventory, text, timing, model identity, or other measurable assertion; may need additional testkit/backend capabilities.
 - **[review]**: run the measurable assertions, capture fixed-camera screenshots or short frame sequences, and have an agent inspect the appearance against the released reference. An observation unavailable to the harness stays BLOCKED; a screenshot alone never passes.
 - **[manual]**: only the explicitly named residual requires a person or coordinated additional graphical clients; other parts still get scenarios. One graphical client per machine; use headless bots for additional players whenever possible. No owner profile, worlds or launcher access.
@@ -17,11 +18,11 @@ The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chu
 
 | Priority / check families | Missing capability or stronger assertion |
 | --- | --- |
-| First five: Create machinery, entity presentation | `assert_model` and `assert_renderer` expose effective model/renderer identity; `assert_render_state_changes` can sample the currently exposed `rotation` property, and screenshots support visual review. Still needed for broader coverage: exact sprite/texture identity and quad counts, missing-sprite diagnostics, expected signed direction/rate/angle, display counts/absence, and entity selection by tag/type/position when a fixture UUID is unavailable. |
-| All placement, Quark palettes, doors, pipes, scaffolds, wireless controls | `camera`, `look_at`, `move`, `jump`, `sneak`, `use`, `attack` and `key_press` provide basic camera, targeting and input. Still needed: client-observed block state/properties and light, collision/outline boxes, exact ray-hit face/local point, first/third-person selection, simultaneous key chords, offhand use/attack, sustained use/release and movement/input combinations. `look_at` returning a target is not proof of collision or outline parity. |
+| First five: Create machinery, entity presentation | `assert_model` exposes baked model IDs, particle/quad sprite IDs, quad counts and missing-texture detection; `assert_renderer` exposes renderer identity, carrier renderer and custom texture resource. Still needed for broader coverage: expected signed direction/rate/angle, display counts/absence, and entity selection by tag/type/position when a fixture UUID is unavailable. |
+| All placement, Quark palettes, doors, pipes, scaffolds, wireless controls | `camera`/`look_at` return the hit type, position and block position or entity UUID; `move`, `jump`, `sneak`, `use`, `attack` and `key_press` provide basic input. Still needed: client-observed block state/properties and light, entity AABB/eye height and collision/outline boxes, exact ray-hit face/distance, first/third-person selection, simultaneous key chords, offhand use/attack, sustained use/release and movement/input combinations. A reported target alone is not proof of collision or outline parity. Client AABB and pick-ray observations are tracked in [#1512](https://github.com/devmogged/moddedMC-rust/issues/1512). |
 | Recipe books, Quark crafting/stonecutting, companion Creative tab, RS, CEI, Create logistics | `read_screen`, `slot_click`, `slot_drag`, `scroll`, `screen_key`, `type_text` and `assert_result` cover basic menus, slots, cursor and text entry. Still needed: recipe IDs and selected recipe/tab state, stable widget/control IDs and coordinates, hover observations, tooltip style/glint/full components, slot coordinates/menu revision, outside-window clicks, key chords and cursor corrections/flicker sampled across client ticks. |
 | Food, XP, compass, armor, radiation, Chunky | `ping` reports the current dimension and `read_screen` reads menu contents. Still needed: local health/food/saturation/XP/effects/equipment/cooldowns, compass target/needle angle and durability bar, HUD/chat/action-bar/subtitle text, statistics, and an explicit dimension-transition wait/assertion. |
-| Animated machines, overlays, custom mobs, trains, logistics | `assert_renderer` identifies a renderer and `assert_render_state_changes` checks a supported property (currently item-display `rotation`). Still needed: general render-state snapshots for pose/keyframe, texture variant, layer/visibility, text/item display, animation progress, expected direction/rate, tracked-entity positions/counts and cleanup over bounded frame sequences. |
+| Animated machines, overlays, custom mobs, trains, logistics | `assert_renderer` identifies the renderer, carrier class and custom texture; `assert_render_state_changes` checks a supported property (currently item-display `rotation`). Still needed: structured mob pose/keyframe, layer visibility, hurt overlay and animation progress; text/item display content, expected direction/rate, tracked-entity positions/counts and cleanup over bounded frame sequences. Mob render-state snapshots are tracked in [#1511](https://github.com/devmogged/moddedMC-rust/issues/1511). |
 | Audio, particles, visual effects | `assert_sound` and `assert_particle` report observed IDs/counts and client ticks. Still needed: source/origin, position, sound category, volume, pitch, audience and loop start/stop; particle position and parameters; and timing windows that distinguish playback/creation from packet receipt. |
 | Restart, configurations, fixture variants and multi-player | The harness supports isolated `world-file` staging, graceful `restart`, reconnect, `client-step`, headless bots and frame/JVM/process resource reports. Still needed: generic pre-start config/datapack/saved-world/asset staging and forced-process-crash recovery. Use bots for additional players; a second simultaneous graphical view is manual only where the comparison truly requires it. Keep assets and goldens in ignored cache; never use production saves or global input. |
 
@@ -33,6 +34,17 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 - **[review]** Name the exact roadrunner Meep and verify its alternate texture on both clients. Trigger the tagged rattlesnake's bite with a nearby target; compare the explicit keyframe timing with the release. Walk one viewer out of tracking range, then re-enter during a later pose and verify that its state agrees with the other viewer. **[manual]** same-pose comparison of two simultaneously rendered views requires another graphical client; run the texture and keyframe checks separately.
 - **[review]** Unload or kill the tagged mobs, reconnect, change dimension and reload the pack; verify that reused entity IDs do not inherit stale presentation. Repeat with the optional model assets absent and verify ordinary carrier rendering. Check zero-thickness model planes, lighting, hurt overlay, visibility, and fallback audio. Procedural locomotion and juvenile rendering are not yet equivalent to the release.
 
+The single-client renderer slice for all three desert species, exact texture IDs
+and their ordinary carrier controls is drafted in [client scenario](../tests/client/alexs-mobs/desert-renderers.txt).
+The staged package failed registration before pack reload; see #207 and the
+client scenario README. The simultaneous two-client comparison remains manual.
+
+The Meep alternate texture is asserted by `desert-renderers.txt`; rattlesnake
+sound and bite keyframe review use [the Meep/bite scenario](../tests/client/alexs-mobs/meep-bite.txt). The despawn,
+same-UUID replacement, restart and dimension transition use
+[the reconnect scenario](../tests/client/alexs-mobs/desert-reconnect.txt); missing
+optional model assets use [the fallback scenario](../tests/client/alexs-mobs/desert-fallback.txt).
+
 ## Farmer's Delight Nether Salad (issue #18)
 
 - **[review]** In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.
@@ -40,6 +52,11 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 - **[auto]** Open the inventory after a serving applies Nausea. The effect should last 12 seconds, with a 30% chance per serving.
 
 Crafting, eating, the bowl return and the Nausea display passed on Fabric with Farmer's Delight 1.21.1-1.3.4 behavior. The server recorded `minecraft:nausea` at 237 ticks remaining. The Survival scenario and a deterministic component test cover the food values, bowl return and exact effect configuration.
+
+The [client scenario draft](../tests/client/farmersdelight/nether-salad.txt) adds
+crafting-table interaction, visible item evidence, full-hunger rejection, food
+values and bowl conservation. Execution, recipe unlock and client effect display
+observations remain pending.
 
 ## Saints Dragons carrier hitboxes
 
@@ -635,6 +652,16 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - **[auto]** Open a toolbox containing five marked iron ingots, then replace its backing inventory through a server command with nine differently marked ingots. Shift-click the stale slot: the view must close without transferring any iron. Restart and reopen; withdraw exactly the nine replacement ingots with their components intact. Server assertions pass; verify the visible screen dismissal in the real client. [Scenario](../tests/scenarios/create-toolbox-menu-preimage.txt)
 
 - **[review]** Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. Dye a loaded toolbox red in survival: the dye count, facing, contents and compartment filters must survive recoloring and restart. The bot verifies these data paths and the basic menu and hopper restart paths. With an empty selected hotbar slot, sneak-use the toolbox and select a filtered compartment in the stock-client equip menu: the slot should replenish to half a stack, return surplus, pause beyond 10 blocks, resume after restart, and disconnect on incompatible replacement. [Scenario](../tests/scenarios/create-toolbox-restock.txt) Choose another hotbar slot with an incompatible stack; expect relocation into existing filtered compartments and then the non-hotbar inventory, and explicit disconnect to return the tracked stack to the toolbox. [Scenario](../tests/scenarios/create-toolbox-unequip.txt) Mine a loaded named toolbox with a nearby equipped player; the bound items return and exactly one portable toolbox retains the inventory, filters, UUID and name, including replacement after restart. [Scenario](../tests/scenarios/create-toolbox-portable.txt) Store two differently worn tools of the same type and two differently tagged belt connectors in shared compartments, retaining all stack components. Check tool wear while equipped and return, nested toolbox/shulker rejection, and restart. [Scenario](../tests/scenarios/create-toolbox-compat.txt) Clear an empty compartment using the equip dialog, then refill it with the former item: disconnected hotbar slots must not reclaim the new contents, including after restart. [Scenario](../tests/scenarios/create-toolbox-filter-reset.txt) Mount a named, filtered toolbox on a piston harvester and verify the harvested drops fill its compatible compartment. Rotate a waterlogged toolbox on a bearing, restart while mounted, disassemble and check facing, water left at the original position, exact items, filters, UUID and name. Both server scenarios pass; real-client moving appearance, mounted extraction interfaces, binding edge cases, immediate attack pickup, non-player loot payloads, radial keybind UI, open-menu behavior (host #362) and animations remain incomplete. [Harvester scenario](../tests/scenarios/create-mounted-toolbox.txt) [Bearing scenario](../tests/scenarios/create-bearing-mounted-toolbox.txt)
+
+The first-five real-client inventory slice is intended to verify a deposit and withdrawal
+through the toolbox menu, compartment/hotbar/cursor counts, server item
+conservation and menu dismissal: [client scenario](../tests/client/create/toolbox-inventory.txt).
+The initial client run failed the deposit assertion after both clicks left the
+inventory and cursor unchanged. Retest with the player persistence prerequisite
+in #1517; do not relax the assertion.
+The release equip radial and filtered-slot selection remain outside this slice;
+the current port still uses the documented server-menu fallback in
+`mods/create/src/toolbox.rs`.
 
 ## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
