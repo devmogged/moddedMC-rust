@@ -195,6 +195,16 @@ fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
     })
 }
 
+fn placement_facing(yaw: f32) -> HorizontalFacing {
+    // Vanilla Direction.fromYRot rounds ties toward positive infinity.
+    match ((f64::from(yaw) / 90.0 + 0.5).floor() as i32).rem_euclid(4) {
+        0 => HorizontalFacing::North,
+        1 => HorizontalFacing::East,
+        2 => HorizontalFacing::South,
+        _ => HorizontalFacing::West,
+    }
+}
+
 pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
     if tier(event.item).is_none() || !event.sneaking {
         return UseResult::Pass;
@@ -248,12 +258,7 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     if empty_state(content, waterlogged) != Some(state[0]) {
         return UseResult::Fail;
     }
-    let facing = match ((view.yaw / 90.0).round() as i32).rem_euclid(4) {
-        0 => HorizontalFacing::North,
-        1 => HorizontalFacing::East,
-        2 => HorizontalFacing::South,
-        _ => HorizontalFacing::West,
-    };
+    let facing = placement_facing(view.yaw);
     queue(
         event.world,
         owner,
@@ -741,6 +746,21 @@ pub(super) fn take(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placement_faces_opposite_player_at_wrapped_yaw_boundaries() {
+        for (yaw, expected) in [
+            (-135.01, HorizontalFacing::South),
+            (-135.0, HorizontalFacing::West),
+            (-45.01, HorizontalFacing::West),
+            (-45.0, HorizontalFacing::North),
+            (315.0, HorizontalFacing::North),
+            (45.0, HorizontalFacing::East),
+            (135.0, HorizontalFacing::South),
+        ] {
+            assert_eq!(placement_facing(yaw), expected, "yaw {yaw}");
+        }
+    }
 
     #[test]
     fn protected_break_prepares_exact_drop_and_archive_for_every_tier() {
