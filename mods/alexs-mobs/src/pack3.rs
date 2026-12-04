@@ -29,6 +29,10 @@ pub const KANGAROO_MELEE: u64 = 3003;
 pub const RIDE_PARENT: u64 = 3009;
 pub const KANGAROO_FOLLOW: u64 = 3010;
 const KANGAROO_COMMAND: &str = "alexsmobs:kangaroo_command";
+const KANGAROO_IDLE_SIT: &str = "alexsmobs:kangaroo_idle_sit";
+const KANGAROO_EAT_COOLDOWN: &str = "alexsmobs:kangaroo_eat_cooldown";
+const KANGAROO_GRASS: &str = "alexsmobs:kangaroo_grass";
+const KANGAROO_STAND: &str = "alexsmobs:kangaroo_stand";
 const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
@@ -585,11 +589,209 @@ fn next_kangaroo_command(command: u8) -> u8 {
     (command + 1) % 3
 }
 
+fn kangaroo_idle_remaining(mob: Entity<'_>) -> u16 {
+    mob.data(KANGAROO_IDLE_SIT)
+        .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+        .map(u16::from_le_bytes)
+        .unwrap_or(0)
+}
+
+fn next_kangaroo_idle(
+    remaining: u16,
+    command: u8,
+    busy: bool,
+    targeted: bool,
+    roll: u64,
+    duration: u64,
+) -> u16 {
+    if command != 0 || targeted {
+        0
+    } else if remaining > 1 {
+        remaining - 1
+    } else if !busy && roll == 0 {
+        501 + duration as u16
+    } else {
+        0
+    }
+}
+
+fn kangaroo_sitting(mob: Entity<'_>) -> bool {
+    kangaroo_mode(mob) == 2
+        || (kangaroo_idle_remaining(mob) != 0
+            && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none()))
+}
+
+fn kangaroo_timer(mob: Entity<'_>, key: &str) -> u8 {
+    mob.data(key).and_then(|b| b.first().copied()).unwrap_or(0)
+}
+
+fn kangaroo_grass_tick(world: World<'_>, mob: Entity<'_>, busy: bool, hurt: bool) {
+    let frame = kangaroo_timer(mob, KANGAROO_GRASS);
+    let (Some(view), Ok(content), Ok(mobs)) = (mob.view(), content::require(), mobs::require())
+    else {
+        return;
+    };
+    let below = Pos {
+        x: view.position[0].floor() as i32,
+        y: view.position[1].floor() as i32 - 1,
+        z: view.position[2].floor() as i32,
+    };
+    let grass = || {
+        let mut state = [0];
+        world.read(&[below], &mut state)
+            && content
+                .describe_state(state[0])
+                .is_some_and(|s| s.split('[').next() == Some("minecraft:grass_block"))
+    };
+    if frame == 0 {
+        if !busy
+            && view.motion.iter().map(|v| v * v).sum::<f64>() <= 0.03
+            && (super::random(180) == 0 || hurt && super::random(40) == 0)
+            && grass()
+        {
+            mob.set_data(KANGAROO_GRASS, &[1]);
+        }
+    } else {
+        if frame == 20
+            && hurt
+            && grass()
+            && let Some(dirt) = content.state("minecraft:dirt")
+            && world.write(&[moddedmc_api::abi::BlockUpdate {
+                position: below,
+                state: dirt,
+                flags: moddedmc_api::abi::UPDATE_CLIENTS,
+            }]) == 1
+        {
+            mobs.heal(mob, 6.);
+        }
+        mob.set_data(KANGAROO_GRASS, &[if frame >= 30 { 0 } else { frame + 1 }]);
+    }
+}
+
+fn kangaroo_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(ai), Ok(mobs), Some(now)) = (mob_ai::require(), mobs::require(), world.game_time())
+    else {
+        return;
+    };
+    let old = kangaroo_idle_remaining(mob);
+    let remaining = if old != 0 && mob.age() == Some(1) {
+        76
+    } else {
+        old
+    };
+    let attacking = read_state(mob, KANGAROO_ATTACK).is_some_and(|s| {
+        matches!(s.get("Start"), Some(Value::Long(start)) if (0..15).contains(&now.saturating_sub(*start)))
+    });
+    let stand = kangaroo_timer(mob, KANGAROO_STAND);
+    let grazing = kangaroo_timer(mob, KANGAROO_GRASS) != 0;
+    let next = next_kangaroo_idle(
+        remaining,
+        kangaroo_mode(mob),
+        attacking || grazing || stand > 1,
+        ai.target(mob).is_some(),
+        super::random(1500),
+        super::random(350),
+    );
+    if next != old {
+        mob.set_data(KANGAROO_IDLE_SIT, &next.to_le_bytes());
+    }
+    if next != 0 {
+        ai.stop(mob);
+    }
+    let standing = if stand > 1 {
+        stand - 1
+    } else if !attacking && !grazing && !kangaroo_sitting(mob) && super::random(1500) == 0 {
+        76 + super::random(50) as u8
+    } else {
+        0
+    };
+    if standing != stand {
+        mob.set_data(KANGAROO_STAND, &[standing]);
+    }
+    let hurt = mobs.health(mob).is_some_and(|(hp, max)| hp < max);
+    kangaroo_grass_tick(
+        world,
+        mob,
+        attacking || kangaroo_sitting(mob) || standing != 0,
+        hurt,
+    );
+    if kangaroo_timer(mob, KANGAROO_GRASS) != 0 {
+        ai.stop(mob);
+    }
+    let cooldown = mob
+        .data(KANGAROO_EAT_COOLDOWN)
+        .and_then(|b| b.first().copied())
+        .unwrap_or(0);
+    if cooldown > 1 {
+        mob.set_data(KANGAROO_EAT_COOLDOWN, &[cooldown - 1]);
+    } else if owner(mob).is_some() && hurt {
+        mob.set_data(KANGAROO_EAT_COOLDOWN, &[20 + super::random(40) as u8]);
+        if let Some(nutrition) = super::pack3_pouch::eat_food(mob) {
+            mobs.heal(mob, nutrition as f32 * 2.);
+            kangaroo_eat_sound(world, mob, "minecraft:entity.generic.eat");
+        }
+    } else if cooldown == 1 {
+        mob.set_data(KANGAROO_EAT_COOLDOWN, &[]);
+    }
+}
+
+pub(super) fn kangaroo_food(bytes: &[u8]) -> Option<i32> {
+    let id = stack_id(bytes)?;
+    let name = id.strip_prefix("minecraft:").unwrap_or("");
+    // shortcut: modern food components no longer expose Java 1.20's isMeat flag.
+    // Use the released vanilla meat IDs and conventional meat/fish tags for modded foods.
+    if matches!(
+        name,
+        "beef"
+            | "cooked_beef"
+            | "porkchop"
+            | "cooked_porkchop"
+            | "chicken"
+            | "cooked_chicken"
+            | "mutton"
+            | "cooked_mutton"
+            | "rabbit"
+            | "cooked_rabbit"
+            | "rotten_flesh"
+    ) || matches!(
+        id.as_str(),
+        "alexsmobs:kangaroo_meat"
+            | "alexsmobs:cooked_kangaroo_meat"
+            | "alexsmobs:kangaroo_burger"
+            | "alexsmobs:moose_ribs"
+            | "alexsmobs:cooked_moose_ribs"
+    ) || tags::require().is_ok_and(|tags| tags.contains("item", "c:foods/meat", &id))
+    {
+        return None;
+    }
+    Some(stacks::require_inspection().ok()?.food(bytes)?.nutrition)
+}
+
+fn kangaroo_eat_sound(world: World<'_>, mob: Entity<'_>, sound: &str) {
+    if let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view()) {
+        let baby = mobs::require_lifecycle()
+            .ok()
+            .and_then(|l| l.age(mob))
+            .is_some_and(|age| age < 0);
+        let pitch = if baby { 1.5 } else { 1.0 }
+            + (super::random(1000) as f32 - super::random(1000) as f32) * 0.0002;
+        fx.emit_game_event(world, "minecraft:eat", view.position, Some(mob.id()));
+        fx.play_sound(
+            world,
+            view.position,
+            sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.,
+            pitch,
+        );
+    }
+}
+
 pub(super) fn ordered_sit(mob: Entity<'_>) -> bool {
     match mobs::require().ok().and_then(|m| m.kind(mob)) {
         Some(GORILLA) => gorilla_sitting(mob),
         Some(CAPUCHIN) => super::pack3_capuchin::sitting(mob),
-        Some(KANGAROO) => kangaroo_mode(mob) == 2,
+        Some(KANGAROO) => kangaroo_sitting(mob),
         _ => false,
     }
 }
@@ -598,7 +800,9 @@ pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     match mobs::require().ok()?.kind(mob)? {
         GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
         CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
-        KANGAROO if kangaroo_mode(mob) == 2 => Some([0.; 3]),
+        KANGAROO if kangaroo_sitting(mob) || kangaroo_timer(mob, KANGAROO_GRASS) != 0 => {
+            Some([0.; 3])
+        }
         _ => None,
     }
 }
@@ -1041,6 +1245,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
     }
+    if kind == KANGAROO {
+        kangaroo_tick(world, mob);
+    }
     if kind == CAPUCHIN {
         super::pack3_capuchin::ride_tick(world, mob);
         super::pack3_capuchin::idle_sit_tick(world, mob);
@@ -1115,6 +1322,10 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
         } else if ordered_sit(mob) {
             "sit"
+        } else if kind == KANGAROO && kangaroo_timer(mob, KANGAROO_GRASS) != 0 {
+            "eat"
+        } else if kind == KANGAROO && kangaroo_timer(mob, KANGAROO_STAND) != 0 {
+            "stand"
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
         }) {
@@ -1586,6 +1797,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
+    stacks::require_inspection()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
@@ -1626,6 +1838,21 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == KANGAROO
+        && tamed
+        && mobs.health(mob).is_some_and(|(hp, max)| hp < max)
+        && let Some(nutrition) = click.stack.read().and_then(|bytes| kangaroo_food(&bytes))
+    {
+        if click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, nutrition as f32);
+        kangaroo_eat_sound(click.world, mob, "minecraft:entity.horse.eat");
+        return UseResult::Success;
+    }
     if kind == ELEPHANT && click.sneaking {
         let result = super::pack3_pouch::elephant_use(click, &item);
         if !matches!(result, UseResult::Pass) {
@@ -1691,6 +1918,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
                 if !mob.set_data(KANGAROO_COMMAND, &[command]) {
                     return UseResult::Fail;
                 }
+                mob.set_data(KANGAROO_IDLE_SIT, &[]);
                 if command == 2
                     && let Ok(ai) = mob_ai::require()
                 {
@@ -2410,6 +2638,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kangaroo_idle_sitting_uses_source_duration_and_combat_interrupt() {
+        assert_eq!(next_kangaroo_idle(0, 0, false, false, 0, 0), 501);
+        assert_eq!(next_kangaroo_idle(0, 0, false, false, 0, 349), 850);
+        assert_eq!(next_kangaroo_idle(501, 0, false, false, 1, 0), 500);
+        assert_eq!(next_kangaroo_idle(501, 0, false, true, 1, 0), 0);
+        assert_eq!(next_kangaroo_idle(0, 1, false, false, 0, 0), 0);
+        assert_eq!(next_kangaroo_idle(0, 0, true, false, 0, 0), 0);
+    }
 
     #[test]
     fn juvenile_parent_goal_uses_source_distances_and_seat_height() {
