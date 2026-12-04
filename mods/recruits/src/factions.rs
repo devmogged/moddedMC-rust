@@ -610,15 +610,15 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
     let value = commands.string(&cmd, "value");
     let number = commands.integer(&cmd, "number");
     let mut target = None;
-    if matches!(tag - BASE, 2 | 17 | 18) {
-        if !commands.select(&cmd, "player", Argument::Player, |_, entity, name| {
+    if matches!(tag - BASE, 2 | 17 | 18)
+        && !commands.select(&cmd, "player", Argument::Player, |_, entity, name| {
             target = mobs.uuid(entity).map(|uuid| Member {
                 uuid,
                 name: name.to_owned(),
             });
-        }) {
-            return 0;
-        }
+        })
+    {
+        return 0;
     }
     let result = player
         .with_entity_context(|world, entity| -> Result<String, &'static str> {
