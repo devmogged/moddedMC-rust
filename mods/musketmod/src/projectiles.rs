@@ -8,7 +8,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::ENTITY_NO_PHYSICS,
+    abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
@@ -44,6 +44,7 @@ struct Bullet {
     dimension: &'static str,
     id: i32,
     owner: i32,
+    left_owner: bool,
     flight: Flight,
     flame: bool,
     impact_roll: f64,
@@ -102,7 +103,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Movement,
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
-        EntitiesExtension::Attackable,
         EntitiesExtension::PreviousPosition,
     ] {
         entities.require_extension(extension)?;
@@ -185,6 +185,7 @@ fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
             dimension,
             id,
             owner: -1,
+            left_owner: true,
             flight,
             flame: false,
             impact_roll: ballistics::random_unit(&mut seed),
@@ -324,6 +325,7 @@ pub(super) fn fire_with(
             dimension,
             id,
             owner: shooter.id(),
+            left_owner: false,
             flight,
             flame,
             impact_roll: ballistics::random_unit(&mut seed),
@@ -493,10 +495,19 @@ fn step(
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
+    if !b.left_owner {
+        let min = std::array::from_fn(|i| {
+            segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 1.0 } else { 1.25 }
+        });
+        let max = std::array::from_fn(|i| {
+            segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.5 } else { 1.25 }
+        });
+        b.left_owner = host.effects.projectile_left_owner(world, b.owner, min, max);
+    }
     let Some(contact) =
         host.mobs
             .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
-                bullet_target(host, world, b.owner, entity)
+                bullet_target(host, world, b.owner, b.left_owner, entity)
             })
     else {
         return false;
@@ -517,14 +528,13 @@ fn step(
             None,
         ),
     };
-    let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
-        |(id, position, bounds)| {
+    let previous_bounds =
+        previous_entity_hit(host, world, carrier, b, segment, hit).map(|(id, position, bounds)| {
             carrier.set_position(position);
             hit = ProjectileStep::Entity(position);
             target = Some((id, 1.0));
             bounds
-        },
-    );
+        });
     if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
         return false;
     }
@@ -620,14 +630,18 @@ fn step(
 // Native physical actors (siege machines, vehicles, etc.) opt into
 // projectile damage through their host callback. Invisible effect carriers
 // and ordinary interaction markers must not intercept bullets.
-fn bullet_target(host: &Host, world: World<'_>, owner: i32, entity: Entity<'_>) -> bool {
-    entity.id() != owner
-        && (entity.is_attackable().unwrap_or(false)
-            || (entity.type_id() == "minecraft:interaction"
-                && entity.flags() & (ENTITY_ALIVE | ENTITY_NO_PHYSICS) == ENTITY_ALIVE
-                && host
-                    .effects
-                    .projectile_can_hit(world, owner, entity.id(), true)))
+fn bullet_target(
+    host: &Host,
+    world: World<'_>,
+    owner: i32,
+    left_owner: bool,
+    entity: Entity<'_>,
+) -> bool {
+    (left_owner || entity.id() != owner)
+        && entity.flags() & (ENTITY_ALIVE | ENTITY_NO_PHYSICS) == ENTITY_ALIVE
+        && host
+            .effects
+            .projectile_can_hit(world, owner, entity.id(), left_owner)
 }
 
 /// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
@@ -637,7 +651,7 @@ fn previous_entity_hit(
     host: &Host,
     world: World<'_>,
     carrier: Entity<'_>,
-    owner: i32,
+    bullet: &Bullet,
     segment: Segment,
     hit: ProjectileStep,
 ) -> Option<(i32, [f64; 3], Bounds)> {
@@ -656,23 +670,30 @@ fn previous_entity_hit(
     let mut closest = stop.plus(segment.from.scale(-1.0)).length();
     let mut result = None;
     for id in host.entities.entities_in(world, min, max, carrier.id()) {
-        if id == owner {
-            continue;
-        }
         let candidate = host
             .entities
             .with_entity(world, id, |entity| {
-                if !bullet_target(host, world, owner, entity) {
+                if !bullet_target(host, world, bullet.owner, bullet.left_owner, entity) {
                     return None;
                 }
                 let body = entity.body()?;
-                Bounds {
+                let bounds = Bounds {
                     min: Vec3(body.min),
                     max: Vec3(body.max),
+                };
+                let view = entity.view()?;
+                // The controlled contact ABI covers living entities and native
+                // actor hit regions, but not ordinary vehicles and other pickable
+                // nonliving entities. Test their current uninflated box as well.
+                if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
+                    && entity.type_id() != "minecraft:interaction"
+                    && let Some(fraction) = bounds.clip(segment)
+                {
+                    return Some((fraction, bounds));
                 }
-                .previous_hit(
+                bounds.previous_hit(
                     segment,
-                    Vec3(entity.view()?.position),
+                    Vec3(view.position),
                     Vec3(entity.previous_position()?),
                 )
             })
