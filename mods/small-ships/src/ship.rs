@@ -200,9 +200,9 @@ impl Ship {
                     && (self.health >= 0.) == self.wreck.afloat()
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
-                    // Maximum biome and cargo factors are each six; the
-                    // cannon bonus can add five times the mount count.
-                    && self.speed.abs() <= p.speed * 36. * max_cannon_factor + 0.1
+                    // The configured maximum is 100 km/h. Maximum biome and cargo
+                    // factors are each six; the cannon bonus can add five times the mount count.
+                    && self.speed.abs() <= (100. / 69.) * 36. * max_cannon_factor + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
@@ -279,11 +279,13 @@ impl Ship {
         if input.is_none() {
             self.sail = 0;
         }
+        // Ship.java:356-358,843-848 converts the configured attribute before penalties.
+        let base_speed = config.max_speed_kmh(self.kind) / 69.;
         // Each mounted gun costs the configured percentage; galleons are exempt.
         let max_speed = if self.kind == 6 {
-            p.speed
+            base_speed
         } else {
-            p.speed
+            base_speed
                 * (1.
                     - f64::from(installed_cannons.min(p.cannons))
                         * config.ship_general_cannon_modifier
@@ -599,11 +601,34 @@ mod tests {
                     ship.advance_with_cargo(Some(0), 2, 0., crate::wind::Wind::CALM, None, &config);
                 }
                 assert_cruising(ship.speed, base * if kind == 6 { 1. } else { factor });
-                ship.speed = base * if kind == 6 { 36. } else { 36. * 21. };
+                ship.speed = (100. / 69.) * if kind == 6 { 36. } else { 36. * 21. };
                 assert!(ship.valid());
                 ship.speed += base;
                 assert!(!ship.valid());
             }
+        }
+    }
+
+    #[test]
+    fn configured_max_speed_is_independent_for_each_hull() {
+        use crate::{config::Config, wind::Wind};
+        let config: Config = serde_json::from_str(
+            r#"{"shipAttributeCogMaxSpeed":100,"shipAttributeGalleyMaxSpeed":0}"#,
+        )
+        .unwrap();
+        for kind in 0..7 {
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            ship.sail = 4;
+            for _ in 0..300 {
+                ship.advance_with_cargo(Some(0), 0, 0., Wind::CALM, None, &config);
+            }
+            let expected = match kind {
+                0 => 100. / 69.,
+                2 => 0.,
+                _ => profile(kind).unwrap().speed,
+            };
+            assert_cruising(ship.speed, expected);
+            assert!(ship.valid());
         }
     }
 
