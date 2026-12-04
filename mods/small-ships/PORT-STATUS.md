@@ -48,7 +48,8 @@ require the durable transfer journal and block-entity coordination.
   capacities use equal pages of at most 54 slots; multi-page holds use the
   stock menu chooser. Managed inventory commits preserve stack components
   and reject stale UUIDs, out-of-range players, and failed actor NBT writes.
-  Destructive removal drops cargo; ordinary unload does not. Hold fullness
+  Destructive removal drops cargo only with entity drops enabled; ordinary
+  unload does not. Hold fullness
   reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
@@ -694,3 +695,12 @@ The host's batched spread approximates the release's individual
 projectile-local particle positions and velocities. Regression coverage
 checks block and entity contacts and misses; CI and real-client
 verification remain pending.
+
+### Cargo destruction gamerule
+
+`Ship.java:2508-2510` gates both cargo and mounted cannon drops on the
+entity-drops gamerule. The removal callback now applies the same gate to
+cargo as the existing wreck cannon path. Disabled or unavailable gamerules
+produce no cargo drops; ordinary unload never queries the rule or drops
+items. Regression coverage checks the removal and unload decisions;
+CI and live verification remain pending.

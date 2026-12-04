@@ -562,6 +562,11 @@ fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     ItemUseResult::Handled
 }
 
+// Ship.java:2508-2510: destructive removal drops cargo only with entity drops enabled.
+fn should_drop_cargo(phase: Phase, entity_drops: impl FnOnce() -> Option<bool>) -> bool {
+    matches!(phase, Phase::Removed) && entity_drops() == Some(true)
+}
+
 fn actor_event(event: Event<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let actor = event.actor;
@@ -569,7 +574,10 @@ fn actor_event(event: Event<'_>) -> bool {
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
-            if matches!(event.phase, Phase::Removed) {
+            if should_drop_cargo(event.phase, || {
+                api.mobs
+                    .boolean_gamerule(event.world, "minecraft:entity_drops")
+            }) {
                 cargo::drop_contents(event.world, actor.entity, live.kind);
             }
             for display in live.displays.into_iter().flatten() {
@@ -1514,6 +1522,16 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn cargo_drops_require_destruction_and_enabled_entity_drops() {
+        assert!(should_drop_cargo(Phase::Removed, || Some(true)));
+        assert!(!should_drop_cargo(Phase::Removed, || Some(false)));
+        assert!(!should_drop_cargo(Phase::Removed, || None));
+        assert!(!should_drop_cargo(Phase::Unloaded, || panic!(
+            "unload queried the gamerule"
+        )));
+    }
 
     #[test]
     fn lily_pad_reach_follows_rotated_hull_and_waterline() {
