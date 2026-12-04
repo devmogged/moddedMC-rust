@@ -16,6 +16,43 @@ const ATTACK: &str = "alexsmobs:capuchin_attack";
 const DECISION: &str = "alexsmobs:capuchin_ranged";
 const STRAFE: &str = "alexsmobs:capuchin_strafe";
 
+fn alexs_monster_class(kind: &str) -> bool {
+    // The released Java entities extending Monster, not merely hostile animals.
+    matches!(
+        kind,
+        "alexsmobs:bone_serpent"
+            | "alexsmobs:centipede_head"
+            | "alexsmobs:crimson_mosquito"
+            | "alexsmobs:dropbear"
+            | "alexsmobs:farseer"
+            | "alexsmobs:guster"
+            | "alexsmobs:mimicube"
+            | "alexsmobs:murmur"
+            | "alexsmobs:murmur_head"
+            | "alexsmobs:rocky_roller"
+            | "alexsmobs:skelewag"
+            | "alexsmobs:skreecher"
+            | "alexsmobs:soul_vulture"
+            | "alexsmobs:straddler"
+            | "alexsmobs:void_worm"
+            | "alexsmobs:warped_mosco"
+    )
+}
+
+fn monster_class(m: mobs::Mobs, enemy: Entity<'_>) -> bool {
+    if let Some(kind) = m.kind(enemy).filter(|k| k.starts_with("alexsmobs:")) {
+        return alexs_monster_class(kind);
+    }
+    mobs::require_lifecycle()
+        .ok()
+        .and_then(|lifecycle| lifecycle.monster_class(enemy))
+        .unwrap_or(false)
+}
+
+fn next_ranged_decision(previous: bool, dart: bool, monster: bool) -> bool {
+    dart || monster || !previous
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Strafe {
     seen: i32,
@@ -348,12 +385,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(target) = ai.target(mob) else {
         return false;
     };
-    let Some((uuid, position)) = entities
+    let Some((uuid, position, monster)) = entities
         .with_entity(world, target, |enemy| {
             if !allowed(world, mob, enemy) {
                 return None;
             }
-            Some((mobs.uuid(enemy)?, enemy.view()?.position))
+            Some((
+                mobs.uuid(enemy)?,
+                enemy.view()?.position,
+                monster_class(mobs, enemy),
+            ))
         })
         .flatten()
     else {
@@ -420,8 +461,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .unwrap_or(2.) as f32;
                     ai.attack(world, mob, target, damage);
                 }
-                // shortcut: hostile classification is not yet exposed; alternate on unarmed attacks.
-                mob.set_data(DECISION, &[u8::from(!attack.ranged)]);
+                let previous = mob.data(DECISION).is_some_and(|bytes| bytes == [1]);
+                mob.set_data(
+                    DECISION,
+                    &[u8::from(next_ranged_decision(previous, dart, monster))],
+                );
             }
         }
     } else if visible
@@ -455,6 +499,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monsters_and_darts_keep_the_ranged_decision() {
+        assert!(next_ranged_decision(true, false, true));
+        assert!(next_ranged_decision(true, true, false));
+        assert!(!next_ranged_decision(true, false, false));
+        assert!(next_ranged_decision(false, false, false));
+        assert!(alexs_monster_class("alexsmobs:warped_mosco"));
+        assert!(!alexs_monster_class("alexsmobs:enderiophage"));
+    }
     #[test]
     fn strafing_uses_source_squared_distance_thresholds() {
         assert!(strafe_direction(false, 56., 225.));

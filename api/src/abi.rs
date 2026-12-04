@@ -5155,6 +5155,8 @@ pub struct MobLifecycleV1 {
         unsafe extern "C" fn(entity: EntityRef, attribute: Str, out: *mut f64) -> bool,
     /// Read the native mob's NoAI flag; false return for non-mobs.
     pub no_ai: unsafe extern "C" fn(entity: EntityRef, out: *mut bool) -> bool,
+    /// Native carrier's Monster-class classification; false return for non-mobs.
+    pub monster_class: unsafe extern "C" fn(entity: EntityRef, out: *mut bool) -> bool,
 }
 
 /// Vanilla `Input` bits, as the client sends them.
@@ -5178,7 +5180,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLifecycleV1, name), 24);
         assert_eq!(offset_of!(MobLifecycleV1, attribute_base), 32);
         assert_eq!(offset_of!(MobLifecycleV1, no_ai), 40);
-        assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 48);
+        assert_eq!(offset_of!(MobLifecycleV1, monster_class), 48);
+        assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 56);
     }
 
     #[test]

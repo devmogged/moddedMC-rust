@@ -153,6 +153,17 @@ impl MobLifecycle {
         // SAFETY: the appended field is size-checked and arguments are borrowed.
         unsafe { ((&raw const (*api).no_ai).read())(entity.raw(), &mut value) }.then_some(value)
     }
+
+    /// Native Monster classification; registered logical species may differ from their carrier.
+    pub fn monster_class(self, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLifecycleV1, monster_class))?;
+        let mut value = false;
+        // SAFETY: the appended field is size-checked and arguments are borrowed.
+        unsafe { ((&raw const (*api).monster_class).read())(entity.raw(), &mut value) }
+            .then_some(value)
+    }
 }
 
 #[derive(Clone, Copy)]
