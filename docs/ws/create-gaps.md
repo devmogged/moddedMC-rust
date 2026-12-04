@@ -437,8 +437,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   zero on strict shortage, 15 on success, persistence and normal comparator
   replacement after restart, and zero on the falling edge, on archive SHA-256
   `09E84A60997F6E731E46E7C56099CD553804F559B58A6588CD98F716BD7A1559`.
+  Packager and Re-Packager comparator queries now follow the released
+  `PackagerBlock` and `PackagerItemHandler`: strength 15 during either animation
+  or while holding a package, otherwise zero. Frogports and all dyed Postboxes
+  read their 18 non-stackable package slots using the released inventory-fill
+  formula; a package in a catch/deposit animation is counted only if it is
+  actually in a slot. Both families invalidate comparators on committed changes
+  through the shared callback. Expanded packager, packager-output and ports
+  scenarios passed fresh and after restart on archive SHA-256
+  `73D8D9F69DC615A604B0DB2593EA0299A91DBD0C6246B43F3861F1E115D1E210`
+  with cached server `18db4d6bd2b4`. The root workspace gate also passed.
+  The real-client comparator scenario was blocked by the occupied graphical
+  client slot; the current-main engine cache is still pending.
   Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory identity and Packager/Port comparator output.
+  generic shared inventory identity and graphical comparator acceptance.
   Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network

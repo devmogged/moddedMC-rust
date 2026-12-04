@@ -318,6 +318,14 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   then zero when the requester's input power is removed. The extended
   [stock scenario](../tests/scenarios/create-logistics-stock.txt) verifies these
   outputs and exact package quantities; inspect the corresponding lamps in the client.
+- **[review]** Connect comparators to a Packager, Re-Packager, Frogport and dyed
+  Postbox. Expect strength 15 while the machines animate or hold a box, zero
+  when empty and idle. The 18-slot ports should give 0, 1, 8 and 15 for empty,
+  one, half and completely filled inventories respectively. Verify pickup,
+  inward animation, hopper/chute extraction and restart. Expanded bot fixtures
+  passed fresh and after restart on cached server `18db4d6bd2b4`; the
+  [real-client lamp scenario](../tests/client/create-logistics-comparators.txt)
+  is blocked by the occupied graphical client slot and has no screenshots yet.
 - **[review]** Verify a populated adjacent Blaze Burner opens the ticker cart, while an
   empty cage does not count as a keeper. Click the populated burner holding a
   shopping list; verify exact payment and stock dispatch. Clicking the burner

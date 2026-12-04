@@ -567,8 +567,33 @@ fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
     }
     Some((before, port))
 }
-fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
+
+// Packages are non-stackable; only the 18 physical inventory slots count.
+fn signal(occupied: usize) -> u8 {
+    let occupied = occupied.min(SLOTS);
+    (14 * occupied / SLOTS + usize::from(occupied != 0)) as u8
+}
+
+pub(crate) fn comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+    raw_snapshot(world, pos)
+        .filter(|(before, _)| before.state == state_id)
+        .map_or(0, |(_, port)| signal(port.inventory.items.len()))
+}
+
+fn replacement(before: &EntitySnapshot, port: &Port) -> Option<(Vec<u8>, bool)> {
     let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&before.nbt).ok()?;
+    // Reuse the existing NBT decode rather than decoding the inventory again
+    // for every animated package tick or menu update.
+    let previous_count = fields
+        .get("Inventory")
+        .and_then(crate::filtering::compound)
+        .and_then(|inventory| inventory.get("Items"))
+        .and_then(|items| match items {
+            Value::List(items) => Some(items.len()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let signal_changed = signal(previous_count) != signal(port.inventory.items.len());
     let update: HashMap<String, Value> =
         fastnbt::from_bytes(&fastnbt::to_bytes(port).ok()?).ok()?;
     // The optional animation payload is owned by exactly one location.
@@ -576,7 +601,7 @@ fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
     fields.remove("AnimatedPackage");
     fields.extend(update);
     let bytes = fastnbt::to_bytes(&fields).ok()?;
-    (bytes.len() <= 60_000).then_some(bytes)
+    (bytes.len() <= 60_000).then_some((bytes, signal_changed))
 }
 fn mutate(world: World<'_>, pos: Pos, before: &EntitySnapshot, port: &Port) -> bool {
     mutate_with(world, pos, before, port, false)
@@ -589,7 +614,7 @@ fn mutate_with(
     port: &Port,
     reconcile: bool,
 ) -> bool {
-    let (Some(menus), Some(kind), Some(slots), Some(bytes)) = (
+    let (Some(menus), Some(kind), Some(slots), Some((bytes, signal_changed))) = (
         MENUS.get(),
         KIND.get(),
         port.bytes(),
@@ -598,11 +623,15 @@ fn mutate_with(
         return false;
     };
     menus.mutate(world, *kind, before.incarnation, &ACCESS, &slots, || {
-        if reconcile {
+        let committed = if reconcile {
             world.compare_entity(pos, before, &bytes)
         } else {
             compare_port(world, pos, before, port, &bytes)
+        };
+        if committed && signal_changed {
+            let _ = world.update_comparator_output(pos);
         }
+        committed
     })
 }
 pub(crate) fn receive_item(offer: &Offer<'_>) -> Option<u32> {
@@ -1133,10 +1162,16 @@ fn changed(mut event: ManagedChange<'_>) {
     if !port.update(slots) {
         return;
     }
-    let Some(bytes) = replacement(&before, &port) else {
+    let Some((bytes, signal_changed)) = replacement(&before, &port) else {
         return;
     };
-    event.commit_external(|| compare_port(world, pos, &before, &port, &bytes));
+    event.commit_external(|| {
+        let committed = compare_port(world, pos, &before, &port, &bytes);
+        if committed && signal_changed {
+            let _ = world.update_comparator_output(pos);
+        }
+        committed
+    });
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let s = state(ctx.state)?;
@@ -2086,6 +2121,32 @@ mod tests {
         let item = box_item("A1");
         assert!(!port.insert(item.clone(), true));
         assert!(port.insert(item, false));
+    }
+
+    #[test]
+    fn comparator_reports_inventory_fill_and_ignores_animation_payload() {
+        let mut port = Port::default();
+        let snapshot = |port: &Port| EntitySnapshot {
+            state: 1,
+            incarnation: 1,
+            nbt: fastnbt::to_bytes(port).unwrap(),
+        };
+        let empty = snapshot(&port);
+        port.animated_package = Some(box_item("Depot"));
+        port.animation_ticks = 10;
+        assert!(!replacement(&empty, &port).unwrap().1);
+        assert_eq!(signal(port.inventory.items.len()), 0);
+        for expected in [1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11, 12, 13, 14, 15] {
+            let before = snapshot(&port);
+            let old_signal = signal(port.inventory.items.len());
+            assert!(port.insert(box_item("Depot"), false));
+            assert_eq!(signal(port.inventory.items.len()), expected);
+            assert_eq!(
+                replacement(&before, &port).unwrap().1,
+                old_signal != expected
+            );
+        }
+        assert!(!port.insert(box_item("Depot"), false));
     }
 
     #[test]
