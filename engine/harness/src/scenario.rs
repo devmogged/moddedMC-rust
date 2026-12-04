@@ -554,7 +554,7 @@ fn valid_property(key: &str, value: &str) -> bool {
     match key {
         "difficulty" => matches!(value, "peaceful" | "easy" | "normal" | "hard"),
         "gamemode" => matches!(value, "survival" | "creative" | "adventure" | "spectator"),
-        "hardcore" => matches!(value, "true" | "false"),
+        "hardcore" | "save-player-data" => matches!(value, "true" | "false"),
         "view-distance" | "simulation-distance" => {
             value.parse::<u8>().is_ok_and(|v| (3..=32).contains(&v))
         }
