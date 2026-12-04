@@ -695,6 +695,22 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     components
 }
 
+fn bag_components() -> HashMap<String, Value> {
+    // MedievalBagItem.java:23-26,43-48; en_us.json:414 (10.18).
+    HashMap::from([
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+        ("minecraft:container".into(), Value::List(Vec::new())),
+        (
+            "minecraft:lore".into(),
+            Value::List(vec![map([
+                ("text", text("Right-click to get contents")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])]),
+        ),
+    ])
+}
+
 fn armor_color(path: &str) -> Option<i32> {
     Some(match path {
         "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate" => 0xf5f5f5,
@@ -901,10 +917,7 @@ impl Mod for EpicKnights {
             "medieval_bag",
             "Medieval Bag",
             "rabbit_hide",
-            HashMap::from([
-                ("minecraft:max_stack_size".into(), Value::Int(1)),
-                ("minecraft:container".into(), Value::List(Vec::new())),
-            ]),
+            bag_components(),
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
@@ -933,6 +946,21 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn medieval_bag_has_release_opening_hint() {
+        let components = bag_components();
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert_eq!(components["minecraft:container"], Value::List(Vec::new()));
+        assert_eq!(
+            components["minecraft:lore"],
+            Value::List(vec![map([
+                ("text", text("Right-click to get contents")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])])
+        );
+    }
 
     #[test]
     fn banner_patterns_have_release_display_names() {
