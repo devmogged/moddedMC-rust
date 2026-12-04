@@ -425,11 +425,17 @@ fn food_value(stack: &[u8]) -> i32 {
     let Some((fields, id, _)) = stack_info(stack) else {
         return 0;
     };
-    if let Some(Value::Compound(components)) = fields.get("components")
-        && let Some(Value::Compound(food)) = components.get("minecraft:villager_food")
-        && let Some(Value::Int(value)) = food.get("nutrition")
-    {
-        return (*value).clamp(0, 24);
+    if let Some(Value::Compound(components)) = fields.get("components") {
+        // BreederTileentity.canBreed and removeBreedingItems read the
+        // effective VILLAGER_FOOD component, including explicit removal.
+        if components.contains_key("!minecraft:villager_food") {
+            return 0;
+        }
+        if let Some(Value::Compound(food)) = components.get("minecraft:villager_food")
+            && let Some(Value::Int(value)) = food.get("nutrition")
+        {
+            return (*value).clamp(0, 24);
+        }
     }
     nutrition(&id)
 }
@@ -2916,6 +2922,30 @@ mod tests {
             capsule::decode_item(recovered.output[0].as_deref().unwrap()).unwrap(),
             third
         );
+    }
+
+    #[test]
+    fn breeder_rejects_food_with_removed_villager_food_component() {
+        let bread = make_stack("minecraft:bread", 6).unwrap();
+        let (mut fields, _, _) = stack_info(&bread).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "!minecraft:villager_food".into(),
+                Value::Compound(Compound::new()),
+            )])),
+        );
+        let removed = fastnbt::to_bytes(&fields).unwrap();
+        let mut machine = Machine::empty(Kind::Breeder);
+        assert_eq!(machine.receive(&removed, 64), 0);
+        assert_eq!(machine.receive_automation(&removed, 64), 0);
+        // A previously saved stack with the removal must not fund a birth.
+        machine.input[0] = Some(removed);
+        assert!(!take_breeding_food(&mut machine.input));
+        assert_eq!(machine.receive(&bread, 64), 6);
+        assert!(take_breeding_food(&mut machine.input));
+        assert_eq!(machine.input[0].as_deref().and_then(stack_count), Some(6));
+        assert!(machine.input[1].is_none());
     }
 
     #[test]
