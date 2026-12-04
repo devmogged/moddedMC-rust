@@ -254,6 +254,8 @@ Ancient Hogshoes: enchantability 1 and explicit non-curse foot enchantment admis
 
 Tusklin herd retaliation: a fresh hit on an adult or juvenile alerts idle nearby adult Tusklins within the struck mob's bounding box inflated by follow range horizontally and 10 blocks vertically; juveniles do not select the attacker themselves (EntityTusklin.java:124-125; AnimalAIHurtByTargetNotBaby.java:17-29). Recipients retain the attacker ID and UUID with retaliation memory; occupied, allied and ridden recipients are skipped. Native target selector timing and live verification remain pending.
 
+Tusklin bucking: riding control selects the first player passenger only when saddled; bucking ejects all passengers but launches only that controlling rider, and does not eject when there is no controlling player (EntityTusklin.java:150–159,358–383). The Rust tick-six release approximates Java's queued launch on the next tick; exact native impulse and live verification remain pending.
+
 Crocodile Chestplate: the chest-slot +1 swim speed bonus (ItemModArmor.java:77–86,120–125) uses native water movement efficiency as a 26.3 approximation. It improves water travel while equipped, but the native attribute is bounded to 1 and changes water friction as well as acceleration; exact Forge swim speed and stacking behavior, original wearable assets and live verification remain pending.
 
 Flying Fish Boots: the foot-slot +0.5 swim speed bonus (ItemModArmor.java:89–95,133–138) uses native water movement efficiency alongside the existing launch behavior. The same bounded attribute and friction differences as the Crocodile Chestplate apply; exact Forge swim speed and stacking, original wearable assets and live verification remain pending.
