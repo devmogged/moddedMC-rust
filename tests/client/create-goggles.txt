@@ -24,17 +24,26 @@ client assert_block_tooltip {"rows":[]}
 cmd item replace entity TestClient armor.head with create:goggles
 client-step 20 wait_ticks {"ticks":20}
 client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","262144 su at current speed"]}
+live 60000
 client screenshot {"name":"goggles-generator","hide_hud":false}
+freeze
+client wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","262144 su at current speed"]}
 cmd kinetics 0 149 2 32
 client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
 cmd tp TestClient 4.5 149 0.5
 client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":42}
 client-step 10 assert_block_tooltip {"rows":["Basin Contents:","Iron Ingot x3","Water 750 mB"]}
+live 60000
 client screenshot {"name":"goggles-basin","hide_hud":false}
+freeze
 cmd tp TestClient 8.5 149 0.5
 client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
 client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Standing"]}
+live 60000
 client screenshot {"name":"goggles-addon","hide_hud":false}
+freeze
 client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Sneaking"],"sneaking":true}
 client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Standing"]}
 cmd data merge block 8 149 2 {Value:73}
