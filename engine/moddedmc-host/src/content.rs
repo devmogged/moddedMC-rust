@@ -4099,7 +4099,7 @@ pub(crate) fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockS
     let targets = Block::TARGET
         .states
         .iter()
-        .filter_map(|state| (state.id != target).then_some((state.id, target)));
+        .filter_map(move |state| (state.id != target).then_some((state.id, target)));
     let hives = [&Block::BEEHIVE, &Block::BEE_NEST]
         .into_iter()
         .flat_map(|block| reserve_variants(block, "honey_level", &["1", "2", "3", "4"], "0"));
