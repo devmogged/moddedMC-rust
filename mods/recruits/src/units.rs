@@ -123,7 +123,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" | "assign" | "disband" => None,
+        | "move" | "ungroup" | "assign" | "disband" | "shields-up" | "shields-down" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -211,6 +211,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
+                            return Some((class, write_state(mob, &recruit)));
+                        }
+                        if matches!(requested, "shields-up" | "shields-down") {
+                            recruit.force_shield = requested == "shields-up";
                             return Some((class, write_state(mob, &recruit)));
                         }
                         if requested == "face" {

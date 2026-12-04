@@ -314,8 +314,10 @@ claim-specific faction diplomacy and villager takeover are not active.
 Recruits with an offhand shield can raise it against a threatening mob
 targeting them. Pumpkin handles facing, block delay, damage reduction and
 shield disable. Recruits applies the source's extra pre-hit wear and keeps
-the worn shield in its persistent inventory. Forced shield orders and
-switching shields from an inventory screen remain unavailable.
+the worn shield in its persistent inventory. Use `/recruits shields-up` or
+`shields-down` (also under `/recruits group <name>`) to force blocking or
+restore automatic blocking. The order survives reload. Switching shields
+from an inventory screen remains unavailable.
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army

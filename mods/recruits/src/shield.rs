@@ -277,7 +277,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
     let wants = !crate::special::delivering(state)
         && shield.saved.is_some()
         && should_raise(
-            false,
+            state.force_shield,
             threat(world, mob, state, equipment),
             state.order == Order::Follow,
             state.move_target.is_some(),

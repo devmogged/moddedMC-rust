@@ -362,6 +362,7 @@ pub struct Recruit {
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
     pub(crate) had_horse: bool,
+    pub(crate) force_shield: bool,
 }
 
 impl Recruit {
@@ -439,6 +440,7 @@ impl Recruit {
             formation: None,
             target_order: None,
             had_horse: false,
+            force_shield: false,
         }
     }
 
@@ -546,6 +548,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.force_shield = false;
         self.patrol = None;
         self.mission = None;
         self.noble = None;
@@ -567,6 +570,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(recipient);
+        self.force_shield = false;
         self.mission = None;
         self.group = None;
         self.route = None;
@@ -588,6 +592,7 @@ impl Recruit {
         }
         self.recalculate_cost();
         self.owner = None;
+        self.force_shield = false;
         self.mission = None;
         self.group = None;
         self.route = None;
@@ -920,14 +925,28 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 14;
         }
+        if self.force_shield {
+            bytes.push(bytes[2]);
+            bytes[2] = 15;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=14) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=15) {
             return None;
         }
-        let had_horse = raw[2] == 14;
+        let force_shield = raw[2] == 15;
+        let (raw, outer_version) = if force_shield {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 6..=14) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let had_horse = outer_version == 14;
         let (raw, wire_version) = if had_horse {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 6..=13) {
@@ -935,7 +954,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, outer_version)
         };
         let (raw, target_version, target_order) = if wire_version == 13 {
             let end = raw
@@ -1175,6 +1194,7 @@ impl Recruit {
             formation,
             target_order,
             had_horse,
+            force_shield,
         })
     }
 }
@@ -1210,6 +1230,20 @@ fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forced_shield_order_survives_reload_and_ownership_changes_clear_it() {
+        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.had_horse = true;
+        recruit.force_shield = true;
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(restored.force_shield);
+        assert!(restored.had_horse);
+        assert!(restored.transfer([1; 16], [2; 16]));
+        assert!(!restored.force_shield);
+        assert!(!Recruit::decode(&restored.encode()).unwrap().force_shield);
+    }
 
     #[test]
     fn formation_slot_survives_reload_and_clears_on_move() {
