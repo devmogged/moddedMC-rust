@@ -46,6 +46,9 @@ function Get-ChangedPackages {
         $prefix = $prefixes | Where-Object { $file.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
         if ($null -ne $prefix) {
             $reasons[$directories[$prefix].name] = "changed file: $file"
+        } elseif ($file -match '^tests/(client|scenarios)/[^/]+\.txt$') {
+            # Top-level runtime scenarios are interpreted by the harness, not compiled by Cargo.
+            continue
         } elseif ($file -notmatch '^(docs/|\.github/|\.agents/)' -and $file -notmatch '^[^/]+\.md$' -and $file -ne 'LICENSE') {
             # Shared build inputs and unknown paths might affect every crate.
             throw "Shared or unclassified file: $file"
