@@ -14,6 +14,7 @@ pub const KIND: &str = "alexsmobs:void_worm";
 pub const ATTACK: u64 = 63101;
 pub const IDLE: u64 = 63102;
 pub const TARGET: u64 = 63103;
+pub const PORTAL: u64 = 63104;
 const WIDTH: f64 = 3.4_f32 as f64;
 const HEIGHT: f64 = 3.;
 const RANGE: f64 = 256.;
@@ -38,6 +39,19 @@ struct State {
     splitter: bool,
     split_from: Option<[u8; 16]>,
     speed: Option<f64>,
+    portal: Option<PortalPlan>,
+    portal_cooldown: u16,
+    idle_portal: Option<u16>,
+    still_ticks: u16,
+    previous: Option<[f64; 3]>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct PortalPlan {
+    entry: [f64; 3],
+    exit: [f64; 3],
+    age: u16,
+    transit: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -507,6 +521,156 @@ fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn random_portal_destination(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
+    let mut result = None;
+    let p = pos(at);
+    for _ in 0..15 {
+        let x = p.x + random(60) as i32 - 30;
+        let z = p.z + random(60) as i32 - 30;
+        let Some(y) = world.surface_height(x, z, abi::heightmap::MOTION_BLOCKING) else {
+            continue;
+        };
+        let q = Pos {
+            x,
+            y: y + if y < 10 {
+                50 + random(50) as i32
+            } else {
+                random(30) as i32
+            },
+            z,
+        };
+        if super::pack5::block_at(world, q).is_some_and(|id| {
+            matches!(
+                id.as_str(),
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            )
+        }) {
+            result = Some(center(q));
+        }
+    }
+    result
+}
+
+fn create_portal(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    exit: [f64; 3],
+    slam: bool,
+) -> bool {
+    if s.portal.is_some() || s.portal_cooldown != 0 {
+        return false;
+    }
+    let Some(v) = mob.view() else { return false };
+    let (sin, cos) = f64::from(v.yaw).to_radians().sin_cos();
+    let (pitch_sin, pitch_cos) = f64::from(v.pitch).to_radians().sin_cos();
+    let direction = [-sin * pitch_cos, -pitch_sin, cos * pitch_cos];
+    let desired = std::array::from_fn(|i| v.position[i] + direction[i] * 20.);
+    let mut eye = v.position;
+    eye[1] += mob.eye_height().unwrap_or(2.55);
+    let entry = match world.raycast(eye, desired, Some(mob.id())) {
+        Some((Some(block), _)) => {
+            // Use the near face of the collider; the ray ABI exposes the hit block, not its face.
+            let point = center(block);
+            std::array::from_fn(|i| point[i] - direction[i])
+        }
+        Some((None, _)) => desired,
+        None => return false,
+    };
+    let exit = center(pos(exit));
+    if world.block_solid(pos(exit)).is_none()
+        || !super::void_portal::spawn_pair(world, entry, exit, direction, slam)
+    {
+        s.portal_cooldown = 50;
+        return false;
+    }
+    s.portal = Some(PortalPlan {
+        entry,
+        exit,
+        age: 0,
+        transit: 0,
+    });
+    s.portal_cooldown = if slam { 50 } else { 300 };
+    true
+}
+
+fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
+    s.portal_cooldown = s.portal_cooldown.saturating_sub(1);
+    s.still_ticks = if s
+        .previous
+        .is_some_and(|p| p.into_iter().zip(at).all(|(a, b)| (a - b).abs() < 0.01))
+    {
+        s.still_ticks.saturating_add(1)
+    } else {
+        0
+    };
+    s.previous = Some(at);
+    let idle = s
+        .idle_portal
+        .get_or_insert_with(|| 200 + random(800) as u16);
+    *idle = idle.saturating_sub(1);
+    let idle_due = *idle == 0 && random(100) == 0;
+    if idle_due {
+        *idle = 200 + random(1000) as u16;
+    }
+    if let Some(mut plan) = s.portal {
+        plan.age = plan.age.saturating_add(1);
+        if plan.transit > 0 {
+            plan.transit -= 1;
+            if plan.transit == 2 {
+                mob.set_position(plan.exit);
+            }
+            if plan.transit == 0 {
+                s.portal = None;
+                s.still_ticks = 0;
+                return;
+            }
+        } else if plan.age > 20 && dist2(at, plan.entry) < 9. {
+            plan.transit = 10;
+            s.chain.begin_portal(world, at, plan.exit);
+        } else if plan.age >= super::void_portal::LIFESPAN - 20 {
+            s.portal = None;
+            return;
+        }
+        s.portal = Some(plan);
+        return;
+    }
+    if s.portal_cooldown != 0 {
+        return;
+    }
+    let target = mob_ai::require()
+        .ok()
+        .and_then(|ai| ai.target(mob))
+        .and_then(|id| {
+            entities::require()
+                .ok()?
+                .with_entity(world, id, |e| e.view().map(|v| v.position))
+                .flatten()
+        });
+    let exit = if s.still_ticks > 40 {
+        target
+            .map(|p| {
+                [
+                    p[0] + random(8) as f64 - 4.,
+                    p[1] + 2. + random(3) as f64,
+                    p[2] + random(8) as f64 - 4.,
+                ]
+            })
+            .or_else(|| {
+                world
+                    .surface_height(pos(at).x, pos(at).z, abi::heightmap::MOTION_BLOCKING)
+                    .map(|y| [at[0], f64::from(y), at[2]])
+            })
+    } else if idle_due {
+        random_portal_destination(world, at)
+    } else {
+        None
+    };
+    if let Some(exit) = exit {
+        create_portal(world, mob, s, exit, false);
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
@@ -518,6 +682,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.jaw = s.jaw.saturating_sub(1);
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
         s.chain.ensure(world, mob, super::worm_parts::VOID);
+        portal_tick(world, mob, &mut s, v.position);
         if let Ok(health) = mobs::require_health() {
             health.set_death_animation_ticks(mob, if s.splitter { 20 } else { 80 });
         }
@@ -535,13 +700,37 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, ATTACK | IDLE | TARGET)
+    matches!(key, ATTACK | IDLE | TARGET | PORTAL)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
         return false;
     };
     let mut s = State::load(mob);
+    if key == PORTAL {
+        if phase == goal_phase::STOP {
+            return false;
+        }
+        let Some(plan) = s.portal else { return false };
+        if phase == goal_phase::TICK && plan.transit == 0 {
+            let mut delta: [f64; 3] = std::array::from_fn(|i| plan.entry[i] - v.position[i]);
+            let length = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+            if length > 1. {
+                delta = delta.map(|d| d / length);
+            }
+            let motion = std::array::from_fn(|i| v.motion[i] + delta[i] * 0.4);
+            mob.change(&EntityChange {
+                mask: entities::SET_MOTION,
+                motion,
+                ..Default::default()
+            });
+            // Java disables collisions while entering a portal. The host has no noPhysics hook.
+            if mobs::require().is_ok_and(|m| m.movement_collided(mob) == Some(true)) {
+                mob.set_position(std::array::from_fn(|i| v.position[i] + delta[i] * 0.4));
+            }
+        }
+        return true;
+    }
     if key == TARGET {
         if phase == goal_phase::TICK {
             choose_target(world, mob, &mut s);
@@ -552,14 +741,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let target = ai.target(mob);
     if key == ATTACK {
         if phase == goal_phase::STOP {
-            s.reset_circle(0);
+            if s.portal.is_none() {
+                s.reset_circle(0);
+            }
             s.save(mob);
             ai.stop(mob);
             return false;
         }
         let Some(id) = target else { return false };
         if phase == goal_phase::START {
-            s.reset_circle(random(200));
+            if s.mode != Mode::Fall {
+                s.reset_circle(random(200));
+            }
             s.save(mob);
         }
         if phase == goal_phase::TICK {
@@ -617,6 +810,24 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 if let Some(p) = s.destination {
                     steer(mob, p, speed * s.speed.unwrap_or(1.));
+                }
+                if s.portal_cooldown == 0
+                    && random(100) == 0
+                    && !clear(world, mob, t.position)
+                    && create_portal(
+                        world,
+                        mob,
+                        &mut s,
+                        [
+                            t.position[0],
+                            e.body().map_or(t.position[1] + 1., |b| b.max[1]) + 0.1,
+                            t.position[2],
+                        ],
+                        true,
+                    )
+                {
+                    s.mode = Mode::Fall;
+                    s.destination = None;
                 }
             });
             s.save(mob);
@@ -718,6 +929,8 @@ pub(super) fn split(world: World<'_>, head_uuid: [u8; 16], dead: [u8; 16], at: [
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::content::require()?
+        .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
     effects::require()?.require_encounter_display()?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
@@ -759,6 +972,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
+        (PORTAL, 1, goal_control::MOVE | goal_control::LOOK),
         (ATTACK, 2, goal_control::MOVE | goal_control::LOOK),
         (IDLE, 3, goal_control::MOVE),
         (TARGET, 1, goal_control::TARGET),

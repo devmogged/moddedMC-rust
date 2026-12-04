@@ -118,6 +118,7 @@ mod toucan;
 mod triops;
 mod tusklin;
 mod underminer;
+mod void_portal;
 mod void_worm;
 mod warped_mosco;
 mod worm_parts;
@@ -1733,6 +1734,7 @@ mod tests {
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
+            void_worm::PORTAL,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,

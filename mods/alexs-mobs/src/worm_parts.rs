@@ -31,6 +31,27 @@ struct Part {
     scale: f64,
     offset_y: f64,
     missing_ticks: u8,
+    #[serde(default)]
+    portal: Option<PartPortal>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct PartPortal {
+    entry: [f64; 3],
+    exit: [f64; 3],
+    ticks: u16,
+}
+
+fn portal_ticks(index: usize) -> u16 {
+    10_u16.saturating_add((index as u16).saturating_mul(5))
+}
+
+#[cfg(test)]
+#[test]
+fn portal_propagates_to_each_successive_segment_after_five_ticks() {
+    assert_eq!(portal_ticks(0), 10);
+    assert_eq!(portal_ticks(1), 15);
+    assert_eq!(portal_ticks(38), 200);
 }
 
 fn layout(index: usize, count: usize, tail_count: usize, void: bool) -> (bool, f64, f64) {
@@ -140,6 +161,7 @@ impl Chain {
                 scale,
                 offset_y,
                 missing_ticks: 0,
+                portal: None,
             };
             position = behind(position, view.yaw, radius(&part, void), offset_y);
             let Some(id) = m.spawn(world, kind, position) else {
@@ -209,12 +231,33 @@ impl Chain {
                             scale,
                             offset_y,
                             missing_ticks: 0,
+                            portal: None,
                         },
                         true,
                     );
                 });
             }
             parent = uuid;
+        }
+    }
+
+    pub(super) fn begin_portal(&self, world: World<'_>, entry: [f64; 3], exit: [f64; 3]) {
+        let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
+            return;
+        };
+        for (index, uuid) in self.parts.iter().enumerate() {
+            if let Some(id) = m.by_uuid(world, uuid) {
+                es.with_entity(world, id, |entity| {
+                    if let Some(mut part) = read_part(entity) {
+                        part.portal = Some(PartPortal {
+                            entry,
+                            exit,
+                            ticks: portal_ticks(index),
+                        });
+                        write_part(entity, &part);
+                    }
+                });
+            }
         }
     }
 }
@@ -234,6 +277,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let void = m.kind(mob) == Some(VOID);
     m.set_no_gravity(mob, true);
+    if let Some(mut portal) = part.portal {
+        portal.ticks = portal.ticks.saturating_sub(1);
+        part.portal = (portal.ticks > 0).then_some(portal);
+        write_part(mob, &part);
+        if portal.ticks <= 10 {
+            if portal.ticks > 5 {
+                mob.set_position(portal.entry);
+            } else if portal.ticks == 5 {
+                mob.set_position(portal.exit);
+            }
+            if portal.ticks > 0 {
+                return;
+            }
+        }
+    }
     let parent = m.by_uuid(world, &part.parent).and_then(|id| {
         es.with_entity(world, id, |parent| {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
