@@ -62,6 +62,19 @@ direct hiring as a compatibility fallback. Nobles are not hireable.
 Assassin and Assassin Leader are commented out in the pinned release's
 entity registry; the native port does not activate these unfinished classes.
 
+Owned Scouts can start or stop one-minute scouting reports with
+`/recruits scout <recruit> start` and `/recruits scout <recruit> stop`.
+Set Aggressive or Raid first; reports include visible loaded foreign players
+and troops within a 200-block search box, direction and distance.
+
+Use `/recruits messenger <recruit> send <player> "message"` to deliver a
+private chat message to another player in the current dimension and return.
+`/recruits messenger <recruit> cancel` recalls the messenger. Both commands
+require the owning player within 64 blocks. Missions persist on reload.
+Messenger travel uses safe loaded landing positions and ordinary navigation;
+unloaded chunks, cross-dimension travel, treaty and item-delivery screens
+are not supported.
+
 Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.
 Unknown items fall back to emeralds.

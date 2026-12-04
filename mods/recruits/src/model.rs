@@ -355,6 +355,7 @@ pub struct Recruit {
     /// Entire original villager snapshot preserved for lossless dismissal.
     pub original_villager: Option<Vec<u8>>,
     pub(crate) patrol: Option<crate::patrols::Patrol>,
+    pub(crate) mission: Option<crate::special::Mission>,
 }
 
 impl Recruit {
@@ -426,6 +427,7 @@ impl Recruit {
             },
             original_villager: None,
             patrol: None,
+            mission: None,
         }
     }
 
@@ -534,6 +536,7 @@ impl Recruit {
         }
         self.owner = Some(owner);
         self.patrol = None;
+        self.mission = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -549,6 +552,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(recipient);
+        self.mission = None;
         self.group = None;
         self.color = 0;
         self.order = Order::Follow;
@@ -566,6 +570,7 @@ impl Recruit {
         }
         self.recalculate_cost();
         self.owner = None;
+        self.mission = None;
         self.group = None;
         self.move_target = None;
         true
@@ -789,7 +794,9 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(if self.patrol.is_some() {
+        bytes.push(if self.mission.is_some() {
+            9
+        } else if self.patrol.is_some() {
             8
         } else if self.move_target.is_some() {
             7
@@ -828,6 +835,9 @@ impl Recruit {
         bytes.push(self.arrows);
         bytes.push(self.hunger_sixtieths);
         bytes.push(self.morale_quarters);
+        if self.mission.is_some() {
+            bytes.push(u8::from(self.move_target.is_some()));
+        }
         if let Some(target) = self.move_target {
             for coordinate in target {
                 bytes.extend_from_slice(&coordinate.to_le_bytes());
@@ -836,11 +846,14 @@ impl Recruit {
         if let Some(patrol) = &self.patrol {
             patrol.encode(&mut bytes);
         }
+        if let Some(mission) = &self.mission {
+            mission.encode(&mut bytes);
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=8) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=9) {
             return None;
         }
         let version = raw[2];
@@ -886,6 +899,7 @@ impl Recruit {
         let mut morale_quarters = 0;
         let mut move_target = None;
         let mut patrol = None;
+        let mut mission = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -925,7 +939,18 @@ impl Recruit {
                 }
                 hunger_sixtieths = if version == 5 { fraction * 6 } else { fraction };
             }
-            if version == 7 {
+            let has_move = if version == 9 {
+                let flag = *raw.get(cursor)?;
+                cursor += 1;
+                match flag {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                }
+            } else {
+                version == 7
+            };
+            if has_move {
                 let mut target = [0i32; 3];
                 for coordinate in &mut target {
                     *coordinate = i32::from_le_bytes(raw.get(cursor..cursor + 4)?.try_into().ok()?);
@@ -941,6 +966,14 @@ impl Recruit {
                     return None;
                 }
                 patrol = Some(crate::patrols::Patrol::decode(raw.get(cursor..)?)?);
+                cursor = raw.len();
+            }
+            if version == 9 {
+                mission = Some(crate::special::Mission::decode(
+                    class,
+                    owner?,
+                    raw.get(cursor..)?,
+                )?);
                 cursor = raw.len();
             }
             if cursor != raw.len() {
@@ -979,6 +1012,7 @@ impl Recruit {
             arrows,
             original_villager,
             patrol,
+            mission,
         })
     }
 }

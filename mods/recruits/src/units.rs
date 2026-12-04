@@ -199,6 +199,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if requested != "status" && crate::special::delivering(&recruit) {
+                            return Some((class, false));
+                        }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
                         if requested == "disband" {
@@ -1051,7 +1054,10 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 let Some(mut other) = read_state(entity) else {
                     return false;
                 };
-                if other.owner != Some(owner) || other.group != Some(group) {
+                if other.owner != Some(owner)
+                    || other.group != Some(group)
+                    || crate::special::delivering(&other)
+                {
                     return false;
                 }
                 let Some(location) = entity.view().map(|view| view.position) else {
@@ -1138,6 +1144,14 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         notify(
             Some(player),
             "This soldier belongs to a different commander",
+        );
+        return UseResult::Success;
+    }
+
+    if crate::special::delivering(&state) {
+        notify(
+            Some(player),
+            "Messenger is on a mission; use /recruits messenger <recruit> cancel",
         );
         return UseResult::Success;
     }
@@ -1573,6 +1587,7 @@ pub fn formation_command(
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
                         if state.owner != Some(owner)
+                            || crate::special::delivering(&state)
                             || group
                                 .is_some_and(|color| state.group != Some(set_group(owner, color)))
                         {
@@ -1654,6 +1669,7 @@ pub fn formation_command(
                             return false;
                         };
                         if state.owner != Some(owner)
+                            || crate::special::delivering(&state)
                             || group
                                 .is_some_and(|color| state.group != Some(set_group(owner, color)))
                         {

@@ -102,6 +102,9 @@ fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<V
 /// The source pre-hurt wear invocation, only when the host confirms real
 /// blocking. The carrier currently cannot start native shield use.
 pub(crate) fn hurt(_: World<'_>, mob: Entity<'_>, _: &str, _: f32) -> bool {
+    if ai::state(mob).is_some_and(|state| crate::special::delivering(&state)) {
+        return false;
+    }
     if mob.flags() & ENTITY_BLOCKING != 0
         && let (Some(mobs), Some(stacks), Some(mut state)) =
             (MOBS.get(), STACKS.get(), ai::state(mob))

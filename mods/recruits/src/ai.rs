@@ -344,6 +344,8 @@ fn can_attack_recruit(state: &Recruit, other: &Recruit) -> bool {
     // explicit group. Keep the conservative foreign-unit raid-only policy
     // until faction diplomacy is available.
     state.aggression == Aggression::Raid
+        && !crate::special::delivering(state)
+        && !crate::special::delivering(other)
         && state.owner.is_some()
         && other.owner.is_some()
         && other.owner != state.owner
@@ -531,7 +533,7 @@ pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
-fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+pub(crate) fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
     let steps = (distance * 4.0).ceil() as usize;
@@ -769,7 +771,12 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 return false;
             }
             tick_face(*ai, mob);
-            if state.aggression == Aggression::Passive {
+            if state.aggression == Aggression::Passive
+                || matches!(
+                    state.mission,
+                    Some(crate::special::Mission::Messenger { .. })
+                )
+            {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1634,6 +1641,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
     };
+    if key != GUARD_TARGET
+        && phase != goal_phase::STOP
+        && matches!(
+            state.mission,
+            Some(crate::special::Mission::Messenger { .. })
+        )
+    {
+        return false;
+    }
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
         if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
@@ -1643,6 +1659,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         GUARD_TARGET => {
             let result = guard(phase, world, mob, &state);
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
+                && state.mission.is_some()
+                && let Some(current) = self::state(mob)
+            {
+                crate::special::tick(world, mob, current);
+            }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
                 && state.patrol.is_some()

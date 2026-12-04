@@ -16,6 +16,19 @@ unchanged. Companion direct-hire prices use the noble trade registry
 (messenger/scout 32, siege engineer 48); the noble's non-hireable stored
 cost is 64 and its initial equipment follows the shieldman table.
 
+- `src/special.rs`: stock-client scout and messenger commands; RC version 9
+  persists bounded mission payloads, the optional move target and countdown.
+  Scouts scan a loaded 200-block box every 1,200 ticks, report visible players
+  and aggregate troops by owner/team, and exclude friendly owners/groups/teams.
+  Neutral faction hostility is not yet available on this branch; reports use
+  Aggressive/Raid only. Messenger missions wait ten seconds, use loaded safe
+  landing columns and then path to the recipient, deliver chat once and return
+  to owner or saved origin. Arrival uses seven blocks (source squared-distance
+  threshold 60); timeout and cancellation return without delivery. Active
+  messengers cannot fight or take damage and ordinary movement orders skip them.
+  The original acceptance/reply GUI, item transfers, treaty messages and
+  forced chunk loading are not included.
+
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
