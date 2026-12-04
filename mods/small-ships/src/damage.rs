@@ -129,12 +129,7 @@ impl Wreck {
     fn sinking_particle_spread(self, kind: usize) -> Option<f64> {
         match self {
             Self::Sinking { ticks, .. } if !ticks.is_multiple_of(2) => {
-                let width = match kind {
-                    0 | 3 => 1.,
-                    1 | 2 | 4 | 5 | 6 => 3.5,
-                    _ => return None,
-                };
-                Some(width * 0.6)
+                Some(base_entity_width(kind)? * 0.6)
             }
             _ => None,
         }
@@ -163,6 +158,50 @@ impl Wreck {
 
 fn duration(animation: u8) -> u16 {
     [260, 260, 240, 300][usize::from(animation)]
+}
+
+fn base_entity_width(kind: usize) -> Option<f64> {
+    match kind {
+        0 | 3 => Some(1.),
+        1 | 2 | 4 | 5 | 6 => Some(3.5),
+        _ => None,
+    }
+}
+
+// Ship.java:422-426: the active service claim emits five crit particles.
+fn dockyard_particle_spread(kind: usize, tick: i64, working: bool) -> Option<f64> {
+    if working && tick.rem_euclid(10) == 0 {
+        Some(base_entity_width(kind)? * 0.5)
+    } else {
+        None
+    }
+}
+
+pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, kind: usize) {
+    let Some(tick) = world.game_time() else {
+        return;
+    };
+    if tick.rem_euclid(10) != 0 {
+        return;
+    }
+    let Some(spread) = dockyard_particle_spread(
+        kind,
+        tick,
+        crate::dockyard::has_active_service(world, actor),
+    ) else {
+        return;
+    };
+    if let Some(view) = actor.view() {
+        let [x, y, z] = view.position;
+        api.effects.particles(
+            world,
+            "minecraft:crit",
+            [x, y + 1.5, z],
+            [spread, 0.6, spread],
+            0.01,
+            5,
+        );
+    }
 }
 
 fn expired(ticks: u32, minutes: f64) -> bool {
@@ -668,6 +707,17 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dockyard_particles_use_base_width_and_ten_tick_work_cadence() {
+        for kind in 0..7 {
+            let expected = if matches!(kind, 0 | 3) { 0.5 } else { 1.75 };
+            assert!((dockyard_particle_spread(kind, 20, true).unwrap() - expected).abs() < 1e-5);
+            assert!(dockyard_particle_spread(kind, 21, true).is_none());
+            assert!(dockyard_particle_spread(kind, 20, false).is_none());
+        }
+        assert!(dockyard_particle_spread(7, 20, true).is_none());
+    }
 
     #[test]
     fn terrain_collision_audio_scales_and_is_independent_of_damage_rearm() {
