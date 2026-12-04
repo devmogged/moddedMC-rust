@@ -60,6 +60,9 @@ cmd data get block 0 100 1 HeldItem.Item.id
 expect block data: "createaddition:cake_base_baked"
 cmd data get block 4 100 1 HeldItem.Item.id
 expect block data: "createaddition:cake_base_baked"
+client-step 40 wait_ticks {"ticks":40}
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
 cmd data merge block 0 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:501}}}]}
 cmd data merge block 4 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:501}}}]}
 client-step 8 wait_ticks {"ticks":8}
