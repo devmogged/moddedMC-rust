@@ -1221,16 +1221,20 @@ impl Formation {
         })
     }
 
-    fn slots(self, center: [f64; 3], yaw: f32, count: usize) -> Vec<[f64; 3]> {
+    fn slots(self, center: [f64; 3], yaw: f32, count: usize, tight: bool) -> Vec<[f64; 3]> {
         if count == 0 {
             return Vec::new();
         }
         let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        // CommandEvents.java:207-234 passes half spacing to every layout.
+        let spacing_multiplier = if tight { 0.5 } else { 1.0 };
         let point = |forward: f64, left: f64| {
+            let forward_offset = forward * spacing_multiplier;
+            let left_offset = left * spacing_multiplier;
             [
-                center[0] - sin * forward - cos * left,
+                center[0] - sin * forward_offset - cos * left_offset,
                 center[1],
-                center[2] + cos * forward - sin * left,
+                center[2] + cos * forward_offset - sin * left_offset,
             ]
         };
         let mut slots = Vec::with_capacity(count);
@@ -1285,7 +1289,7 @@ impl Formation {
                     _ => [inner, middle, count - inner - middle],
                 };
                 for size in rings {
-                    let radius = 2.5 * size as f64 / std::f64::consts::TAU;
+                    let radius = 2.5 * spacing_multiplier * size as f64 / std::f64::consts::TAU;
                     for i in 0..size {
                         let angle = std::f64::consts::TAU * i as f64 / size as f64;
                         slots.push([
@@ -1335,6 +1339,7 @@ pub fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
     color: Option<&str>,
+    tight: bool,
 ) -> i32 {
     let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
         command.reply("Formation orders require an online player and a named layout");
@@ -1386,7 +1391,7 @@ pub fn formation_command(
             let mut updated = 0;
             for ((_, id), slot) in members
                 .into_iter()
-                .zip(formation.slots(center, view.yaw, count))
+                .zip(formation.slots(center, view.yaw, count, tight))
             {
                 if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
                     continue;
@@ -1477,30 +1482,56 @@ mod tests {
                 assert!((a - e).abs() < 1e-9, "{actual:?} != {expected:?}");
             }
         };
-        let line = Formation::Line.slots(center, 0.0, 3);
+        let line = Formation::Line.slots(center, 0.0, 3, false);
         check(line[0], [11.75, 64.0, 20.0]);
         check(line[2], [8.25, 64.0, 20.0]);
-        let column = Formation::Movement.slots(center, 90.0, 4);
+        let column = Formation::Movement.slots(center, 90.0, 4, false);
         check(column[3], [13.5, 64.0, 20.0]);
-        let square = Formation::Square.slots(center, 0.0, 4);
+        let square = Formation::Square.slots(center, 0.0, 4, false);
         check(square[0], [12.5, 64.0, 20.0]);
         check(square[3], [10.0, 64.0, 17.5]);
-        let wedge = Formation::Triangle.slots(center, 0.0, 4);
+        let wedge = Formation::Triangle.slots(center, 0.0, 4, false);
         check(wedge[0], center);
         check(wedge[1], [11.25, 64.0, 16.25]);
         check(wedge[3], [12.5, 64.0, 12.5]);
-        let circle = Formation::HollowCircle.slots(center, 0.0, 4);
+        let circle = Formation::HollowCircle.slots(center, 0.0, 4, false);
         check(circle[0], [10.0 + 10.0 / std::f64::consts::TAU, 64.0, 20.0]);
-        let rings = Formation::Circle.slots(center, 0.0, 16);
+        let rings = Formation::Circle.slots(center, 0.0, 16, false);
         assert_eq!(rings.len(), 16);
         check(rings[5], [10.0 + 25.0 / std::f64::consts::TAU, 64.0, 20.0]);
-        let hollow = Formation::HollowSquare.slots(center, 0.0, 8);
+        let hollow = Formation::HollowSquare.slots(center, 0.0, 8, false);
         check(hollow[0], [12.5, 64.0, 17.5]);
         assert_eq!(hollow.len(), 8);
-        let v = Formation::V.slots(center, 0.0, 5);
+        let v = Formation::V.slots(center, 0.0, 5, false);
         check(v[2], [7.5, 64.0, 22.5]);
         check(v[4], center);
-        assert!(Formation::Line.slots(center, 0.0, 0).is_empty());
+        assert!(Formation::Line.slots(center, 0.0, 0, false).is_empty());
+    }
+
+    #[test]
+    fn tight_formations_halve_offsets_from_the_command_center() {
+        let center = [10.0, 64.0, -20.0];
+        for layout in [
+            Formation::Line,
+            Formation::Square,
+            Formation::Triangle,
+            Formation::HollowCircle,
+            Formation::HollowSquare,
+            Formation::V,
+            Formation::Circle,
+            Formation::Movement,
+        ] {
+            let normal = layout.slots(center, 37.0, 24, false);
+            let tight = layout.slots(center, 37.0, 24, true);
+            assert_eq!(normal.len(), tight.len());
+            assert!(!tight.is_empty());
+            for (normal_slot, tight_slot) in normal.into_iter().zip(tight) {
+                for axis in 0..3 {
+                    let expected = center[axis] + (normal_slot[axis] - center[axis]) * 0.5;
+                    assert!((tight_slot[axis] - expected).abs() < 1e-9);
+                }
+            }
+        }
     }
 
     #[test]

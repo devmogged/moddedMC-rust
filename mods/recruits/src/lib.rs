@@ -61,6 +61,7 @@ const ORDERS: [&str; 16] = [
 const GROUP_TAG: u64 = 100;
 const FORMATION_TAG: u64 = 1000;
 const GROUP_FORMATION_TAG: u64 = 1100;
+const TIGHT_FORMATION_OFFSET: u64 = 10;
 const FORMATIONS: [&str; 9] = [
     "line",
     "square",
@@ -229,14 +230,24 @@ impl Mod for Recruits {
                 tag: Some(GROUP_TAG + index as u64 + 1),
             });
         }
-        for (parent, base) in [
-            (None, FORMATION_TAG),
-            (Some(group + 1), GROUP_FORMATION_TAG),
+        for (parent, base, literal) in [
+            (None, FORMATION_TAG, "formation"),
+            (Some(group + 1), GROUP_FORMATION_TAG, "formation"),
+            (
+                None,
+                FORMATION_TAG + TIGHT_FORMATION_OFFSET,
+                "formation-tight",
+            ),
+            (
+                Some(group + 1),
+                GROUP_FORMATION_TAG + TIGHT_FORMATION_OFFSET,
+                "formation-tight",
+            ),
         ] {
             let formation = nodes.len() as u32;
             nodes.push(Node {
                 parent,
-                name: "formation",
+                name: literal,
                 argument: Argument::Literal,
                 tag: None,
             });
@@ -272,8 +283,14 @@ impl Mod for Recruits {
             } else {
                 (tag - FORMATION_TAG, None)
             };
-            return FORMATIONS.get(index as usize).map_or(0, |name| {
-                units::formation_command(command, name, color.as_deref())
+            let tight = index >= TIGHT_FORMATION_OFFSET;
+            let layout_index = if tight {
+                index - TIGHT_FORMATION_OFFSET
+            } else {
+                index
+            };
+            return FORMATIONS.get(layout_index as usize).map_or(0, |name| {
+                units::formation_command(command, name, color.as_deref(), tight)
             });
         }
         let (index, color) = if tag >= GROUP_TAG {
