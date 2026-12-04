@@ -1610,7 +1610,9 @@ fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> 
     Some(result)
 }
 
-fn same(a: &ItemStack, b: &ItemStack) -> bool {
+/// Compare saved item preimages, including order-independent enchantment maps.
+/// Shared with the durable inventory journal.
+pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
         return true;
     }
