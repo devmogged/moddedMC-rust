@@ -5173,6 +5173,15 @@ pub struct MobLifecycleV1Physics {
     pub set_no_physics: unsafe extern "C" fn(EntityRef, bool) -> bool,
     pub move_relative: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
     pub block_slipperiness: unsafe extern "C" fn(WorldRef, Pos) -> f32,
+    pub travel_state: unsafe extern "C" fn(EntityRef, *mut MobTravelState) -> bool,
+}
+
+/// Live movement-controller state at the native travel stage.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MobTravelState {
+    pub speed: f32,
+    pub jumping: bool,
 }
 
 /// Vanilla `Input` bits, as the client sends them.
@@ -5202,7 +5211,10 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLifecycleV1Physics, set_no_physics), 56);
         assert_eq!(offset_of!(MobLifecycleV1Physics, move_relative), 64);
         assert_eq!(offset_of!(MobLifecycleV1Physics, block_slipperiness), 72);
-        assert_eq!(std::mem::size_of::<MobLifecycleV1Physics>(), 80);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, travel_state), 80);
+        assert_eq!(std::mem::size_of::<MobLifecycleV1Physics>(), 88);
+        assert_eq!(offset_of!(MobTravelState, jumping), 4);
+        assert_eq!(std::mem::size_of::<MobTravelState>(), 8);
     }
 
     #[test]

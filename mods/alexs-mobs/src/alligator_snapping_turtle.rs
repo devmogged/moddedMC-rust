@@ -265,24 +265,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.waiting {
         ai.stop(mob);
     }
-    // shortcut: native aquatic travel is retained; approximate the source's
-    // bottom-feeding drag and upward motion when blocked in water.
-    if wet {
-        let motion = if m.movement_collided(mob) == Some(true) {
-            [v.motion[0], v.motion[1] + 0.72, v.motion[2]]
-        } else {
-            [
-                v.motion[0] * 0.4,
-                v.motion[1] * 0.4 - 0.08,
-                v.motion[2] * 0.4,
-            ]
-        };
-        mob.change(&abi::EntityChange {
-            mask: abi::SET_MOTION,
-            motion,
-            ..Default::default()
-        });
-    }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
             world,
@@ -497,6 +479,45 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
             )
         })
 }
+// EntityAlligatorSnappingTurtle.java:368–382.
+fn water_motion(motion: [f64; 3], jumping: bool) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * if jumping { 1. } else { 0.4 });
+    motion[1] += if jumping { 0.72 } else { -0.08 };
+    motion
+}
+
+pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let Ok(physics) = mobs::require_physics() else {
+        return false;
+    };
+    if !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
+        return false;
+    }
+    let Some(state) = physics.travel_state(mob) else {
+        return false;
+    };
+    if !physics.move_relative(mob, input, f64::from(state.speed)) {
+        return false;
+    }
+    if let Some(view) = mob.view() {
+        mob.move_by(view.motion);
+    }
+    if let Some(view) = mob.view() {
+        mob.change(&abi::EntityChange {
+            mask: abi::SET_MOTION,
+            motion: water_motion(view.motion, state.jumping),
+            ..Default::default()
+        });
+    }
+    true
+}
+
+#[test]
+fn water_travel_uses_jump_state_instead_of_collision() {
+    assert_eq!(water_motion([1., 0., -1.], false), [0.4, -0.08, -0.4]);
+    assert_eq!(water_motion([1., 0., -1.], true), [1., 0.72, -1.]);
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;

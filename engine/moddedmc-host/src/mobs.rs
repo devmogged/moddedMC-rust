@@ -1251,6 +1251,7 @@ pub static MOB_LIFECYCLE: abi::MobLifecycleV1Physics = abi::MobLifecycleV1Physic
     set_no_physics: set_mob_no_physics,
     move_relative: move_mob_relative,
     block_slipperiness,
+    travel_state: mob_travel_state,
 };
 
 #[derive(Clone, Copy, Default)]
@@ -1360,6 +1361,24 @@ unsafe extern "C" fn block_slipperiness(raw: WorldRef, pos: abi::Pos) -> f32 {
         .map_or(f32::NAN, |id| {
             pumpkin_data::Block::from_state_id(id).slipperiness
         })
+}
+
+unsafe extern "C" fn mob_travel_state(raw: EntityRef, out: *mut abi::MobTravelState) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(living) = base
+        .get_living_entity()
+        .filter(|_| registered_kind(base).is_some())
+    else {
+        return false;
+    };
+    *out = abi::MobTravelState {
+        speed: living.get_speed(),
+        jumping: living.jumping.load(Ordering::Relaxed),
+    };
+    true
 }
 
 pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {

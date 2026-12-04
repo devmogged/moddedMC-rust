@@ -143,6 +143,13 @@ impl MobPhysics {
         let value = unsafe { (self.0.block_slipperiness)(world.raw(), pos) };
         value.is_finite().then_some(value)
     }
+
+    /// Read the current movement-control speed and native jump flag.
+    pub fn travel_state(self, mob: Entity<'_>) -> Option<abi::MobTravelState> {
+        let mut state = abi::MobTravelState::default();
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.travel_state)(mob.raw(), &raw mut state) }.then_some(state)
+    }
 }
 
 impl MobLifecycle {

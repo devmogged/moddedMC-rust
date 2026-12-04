@@ -49,9 +49,6 @@ impl State {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    moddedmc_api::mobs::require_physics()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .configure(reg, SUNBIRD, travel)?;
     ai.replace_goals(reg, SUNBIRD)?;
     ai.add_goal(
         reg,
@@ -64,7 +61,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )
 }
 
-fn travel(world: World<'_>, bird: Entity<'_>, input: [f64; 3]) -> bool {
+pub(super) fn travel(world: World<'_>, bird: Entity<'_>, input: [f64; 3]) -> bool {
     let (Ok(physics), Some(view), Some((water, _, lava))) = (
         moddedmc_api::mobs::require_physics(),
         bird.view(),

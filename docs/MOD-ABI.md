@@ -2917,7 +2917,9 @@ travel stage. Returning true completes that stage with mod-owned movement.
 Native block contacts, pushing and subsequent lifecycle work still run.
 Returning false allows the existing input substitution and carrier travel.
 Native pose, movement collision, yaw-relative acceleration and loaded block
-slipperiness are available independently of the travel callback.
+slipperiness are available independently of the travel callback. The appended
+`travel_state` query returns the native movement-control speed and jump flag
+for registered mod mobs.
 
 `Actors::require_seat_policies()` checks the appended
 `moddedmc:native_entities` v1 extension. After configuring stable seats, pass
