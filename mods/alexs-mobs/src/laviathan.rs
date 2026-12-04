@@ -38,6 +38,8 @@ struct State {
     attacker: Option<(i32, [u8; 16])>,
     destinations: [Option<[f64; 3]>; 3],
     tempt_cooldown: u8,
+    previous_passengers: Vec<i32>,
+    dismount_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -106,6 +108,34 @@ impl State {
             self.chill = 100 + duration as u16;
         }
         self.revenge = self.revenge.saturating_sub(1);
+    }
+
+    fn reset_transient(&mut self) {
+        self.conversion = 0;
+        self.revenge = 0;
+        self.last_hit = None;
+        self.attacker = None;
+        self.destinations = [None; 3];
+        self.tempt_cooldown = 0;
+        self.previous_passengers.clear();
+        self.dismount_cooldown = 0;
+    }
+
+    fn detect_dismount(&mut self, passengers: &[i32], roll: u8) {
+        if self
+            .previous_passengers
+            .iter()
+            .any(|id| !passengers.contains(id))
+        {
+            self.dismount_cooldown = 40 + roll;
+        }
+        if self.previous_passengers.as_slice() != passengers {
+            self.previous_passengers = passengers.to_vec();
+        }
+    }
+
+    fn should_float(&self, controlled: bool) -> bool {
+        !controlled && (self.chill > 0 || self.head_gear || self.dismount_cooldown > 0)
     }
 }
 
@@ -487,7 +517,14 @@ fn configure_seats(mob: Entity<'_>) {
     }
 }
 
-fn ridden_input(input: [f64; 3], pitch: f32, swimming: bool, depth: f64, height: f64) -> [f64; 3] {
+fn ridden_input(
+    input: [f64; 3],
+    pitch: f32,
+    swimming: bool,
+    depth: f64,
+    height: f64,
+    horizontal_collision: bool,
+) -> [f64; 3] {
     if input[2] == 0. {
         return [0.; 3];
     }
@@ -500,7 +537,7 @@ fn ridden_input(input: [f64; 3], pitch: f32, swimming: bool, depth: f64, height:
     let reverse = if input[2] < 0. { 0.5 } else { 1. };
     [
         input[0] * 0.25,
-        y,
+        y + if horizontal_collision { 0.4 } else { 0. },
         input[2] * if swimming { 0.75 } else { 0.25 } * reverse,
     ]
 }
@@ -551,6 +588,7 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
                     swimming,
                     fluid_depth(world, v.position),
                     height,
+                    mob.horizontal_collision() == Some(true),
                 ))
             })
             .flatten()
@@ -588,11 +626,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = State::load(mob);
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(mob, native::LOOK_AROUND, 6, 1., "");
-        g.add(mob, native::LOOK_AT_ENTITY, 7, 6., "minecraft:player");
+    if mob.age() == Some(1) {
+        s.reset_transient();
+        if let Ok(g) = mob_ai::require_goal_control() {
+            g.add(mob, native::LOOK_AROUND, 6, 1., "");
+            g.add(mob, native::LOOK_AT_ENTITY, 7, 6., "minecraft:player");
+        }
     }
     mob.set_step_height(1.3);
     if let Some((id, stamp)) = ai.last_hurt_by(mob)
@@ -620,6 +659,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let swimming = water || in_lava || liquid(world, p);
     let passengers = mobs::require().map_or_else(|_| Vec::new(), |m| m.passengers(mob));
+    // shortcut: there is no native passenger-removal callback. Detect a
+    // disappeared rider on the next lifecycle tick.
+    s.detect_dismount(&passengers, random(40) as u8);
     let ridden = !passengers.is_empty();
     let controlled = s.steerable()
         && entities::require().is_ok_and(|es| {
@@ -636,8 +678,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         // Approximate depth using the contiguous column until a height query is available.
         let depth = fluid_depth(world, v.position);
         let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
-        let mut motion = liquid_motion(v.motion, ridden, s.chill > 0);
-        if !controlled && (s.chill > 0 || s.head_gear) {
+        let mut motion = liquid_motion(v.motion, ridden, s.chill > 0 && depth <= height * 0.5);
+        if s.should_float(controlled) {
             motion[1] = float_speed(depth, height);
         }
         mob.change(&EntityChange {
@@ -654,6 +696,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.obsidian { "obsidian" } else { "" },
         );
     }
+    s.dismount_cooldown = s.dismount_cooldown.saturating_sub(1);
     s.save(mob);
 }
 
@@ -776,15 +819,17 @@ mod tests {
         assert_eq!(restored.gear().collect::<Vec<_>>(), vec![TACK, SADDLE]);
         assert!(restored.steerable());
         assert!(!serde_json::from_str::<State>("{}").unwrap().steerable());
-        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2.), [0.; 3]);
+        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2., true), [0.; 3]);
         assert_eq!(
-            ridden_input([1., 0., -1.], 0., true, 2., 2.),
+            ridden_input([1., 0., -1.], 0., true, 2., 2., false),
             [0.25, 0.15, -0.375]
         );
         assert_eq!(
-            ridden_input([0., 0., 1.], 0., false, 0., 2.),
+            ridden_input([0., 0., 1.], 0., false, 0., 2., false),
             [0., -0.15, 0.25]
         );
+        let collision = ridden_input([0., 0., 1.], 0., true, 0., 2., true);
+        assert!((collision[1] - 0.25).abs() < 1e-9);
     }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {
@@ -815,5 +860,24 @@ mod tests {
         assert_eq!(float_speed(0.9, 2.4), 0.);
         assert_eq!(float_speed(1.2, 2.4), 0.08);
         assert_eq!(float_speed(2.4, 2.4), 0.12);
+    }
+
+    #[test]
+    fn dismount_float_cooldown_and_unsaved_fields_reset() {
+        let mut s = State::default();
+        s.detect_dismount(&[10, 11], 0);
+        assert!(!s.should_float(false));
+        s.detect_dismount(&[11, 12], 39);
+        assert_eq!(s.dismount_cooldown, 79);
+        assert!(s.should_float(false));
+        assert!(!s.should_float(true));
+        s.chill = 100;
+        s.conversion = 299;
+        s.head_gear = true;
+        s.reset_transient();
+        assert_eq!(s.conversion, 0);
+        assert_eq!(s.dismount_cooldown, 0);
+        assert_eq!(s.chill, 100);
+        assert!(s.head_gear);
     }
 }
