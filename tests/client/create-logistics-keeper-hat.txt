@@ -1,0 +1,64 @@
+# Real client: the logistics keeper hat appears once for a living adjacent burner.
+# The headless keeper-hat scenario covers the same lifecycle and persistence.
+seed 12345
+area -5 145 -5 10 155 5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 10 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 10 155 5 minecraft:air
+cmd setblock 0 150 0 create:blaze_burner[blaze=smouldering,facing=south]
+cmd setblock 4 150 0 create:blaze_burner[blaze=none,facing=south]
+cmd setblock 4 150 1 create:stock_ticker[facing=south]
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":12}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,x=2.5,y=151,z=0.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed$
+client screenshot {"name":"keeper-hat-no-keeper","hide_hud":true}
+cmd setblock 1 150 0 create:stock_ticker[facing=south]
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"keeper-hat-south","hide_hud":true}
+cmd setblock -1 150 0 create:stock_ticker[facing=north]
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed\. Count: 1$
+cmd setblock 1 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed\. Count: 1$
+cmd setblock 4 150 0 create:blaze_burner[blaze=smouldering,facing=east]
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=4.5,y=151,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[7.5,150,3.5],"yaw":135,"pitch":15}
+client wait_chunks
+client screenshot {"name":"keeper-hat-east","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":12}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=2.5,y=151,z=0.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed\. Count: 2$
+client screenshot {"name":"keeper-hat-restart","hide_hud":true}
+cmd setblock -1 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=151,z=0.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed$
+cmd setblock 4 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,x=2.5,y=151,z=0.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+expect ^Test passed$
+client screenshot {"name":"keeper-hat-removed","hide_hud":true}
+client assert_no_render_errors
+stop
