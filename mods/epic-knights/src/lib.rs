@@ -441,13 +441,14 @@ fn weapon_attributes(
     level: u8,
 ) -> Vec<Value> {
     let (damage, speed) = weapon_stats(weapon, tier, level);
+    // MedievalWeaponItem.java:70-76 (10.18) registers all three modifiers,
+    // including an explicit zero bonus reach for short weapons.
     [
         ("attack_damage", damage),
         ("attack_speed", speed),
         ("entity_interaction_range", weapon.reach),
     ]
     .into_iter()
-    .filter(|(_, amount)| *amount != 0.0)
     .map(|(attribute, amount)| modifier(id, attribute, amount, "mainhand"))
     .collect()
 }
@@ -1118,6 +1119,24 @@ mod tests {
                     text("magistuarmory:base_entity_interaction_range_id"),
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn zero_reach_modifier_survives_two_handed_penalty() {
+        let id = "magistuarmory:iron_bastardsword";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        let expected = map([
+            ("id", text("magistuarmory:base_entity_interaction_range_id")),
+            ("type", text("minecraft:entity_interaction_range")),
+            ("amount", Value::Double(0.0)),
+            ("operation", text("add_value")),
+            ("slot", text("mainhand")),
+        ]);
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            assert_eq!(attributes.len(), 3);
+            assert!(attributes.contains(&expected));
         }
     }
 
