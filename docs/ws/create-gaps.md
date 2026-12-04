@@ -581,6 +581,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   exposed and occluded tags accept the correct hit, and checkout retains
   exact payment and stock conservation across restart. The released hold
   gesture, quantity overlay and real-client appearance remain pending.
+  The first real-client price-tag fixture reached a terrain-ready frame
+  with the red cloth, displayed diamond, emerald and tag visible. The
+  off-tag click preserved the emerald, but the targeted click failed to
+  update the currency (actual client hit 0.5, 150.11279, 1); the selection
+  outline remained full-block. Report:
+  `cache/70-price-client-v1/48d9f04dc67f9a7de4d768ebcfd18a42/run-000001a23e6d42e0-9f7493d98b834f5b8205115522d68a2f/report.json`.
+  The revised fixture checks the offline player UUID, owner, selected
+  currency and exact edge hit; its rerun on freshly packed main was
+  blocked by the machine-wide graphical slot. No client acceptance yet.
   Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register

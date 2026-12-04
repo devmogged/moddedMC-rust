@@ -1,0 +1,62 @@
+# Real client: targeted currency selection, off-tag rejection, and the
+# occluded price tag's visible model and restart persistence.
+# TestClient's offline UUID is SHA-256("TestClient")[0..16].
+seed 12345
+area -5 145 -5 5 155 5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:red_table_cloth[entity=true]
+cmd data merge block 0 150 0 {Facing:0,OwnerUUID:[I;1867632462,-1117479234,-1968132521,-1613049340],Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,RequestData:{encoded_request:{ordered_crafts:[],ordered_stacks:{entries:[{count:2,item_stack:{components:{},count:1,id:"minecraft:diamond"}}]}},encoded_target_address:"Depot",is_valid:1b,target_dim:"minecraft:overworld",target_offset:[I;-4,0,0]}}
+tick 4
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot 9
+tick 4
+cmd data get entity TestClient UUID
+expect following entity data: \[I; 1867632462, -1117479234, -1968132521, -1613049340\]
+cmd data get block 0 150 0 OwnerUUID
+expect following block data: \[I; 1867632462, -1117479234, -1968132521, -1613049340\]
+cmd data get entity TestClient Inventory
+expect following entity data:.*count: 9.*minecraft:gold_ingot
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":40}
+client wait_chunks
+client screenshot {"name":"shop-price-top-before","hide_hud":true}
+client look_at {"pos":[0.5,150.0625,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 150 0 Filter
+expect following block data:.*minecraft:emerald
+client look_at {"pos":[0.5,150.0625,1.0]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client screenshot {"name":"shop-price-targeted-click"}
+cmd data get block 0 150 0 Filter
+expect following block data:.*minecraft:gold_ingot
+cmd data get block 0 150 0 FilterAmount
+expect following block data: 2
+cmd data get entity TestClient Inventory
+expect following entity data:.*count: 9.*minecraft:gold_ingot
+client screenshot {"name":"shop-price-top-gold","hide_hud":true}
+cmd setblock 0 149 1 minecraft:air
+tick 12
+client screenshot {"name":"shop-price-side-gold","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":40}
+client wait_chunks
+cmd data get block 0 150 0 Filter
+expect following block data:.*minecraft:gold_ingot
+cmd data get block 0 150 0 FilterAmount
+expect following block data: 2
+client screenshot {"name":"shop-price-side-restart","hide_hud":true}
+client assert_no_render_errors
+stop
