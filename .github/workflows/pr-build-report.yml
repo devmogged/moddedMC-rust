@@ -1,0 +1,147 @@
+name: PR Build Report
+
+# Publish one comment with the latest PR Build download and optional boot comparison.
+# This trusted workflow never checks out PR code or executes artifact content.
+on:
+  workflow_run:
+    workflows: [PR Build]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: pr-build-report-${{ github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'skipped' && (github.event.workflow_run.pull_requests[0].number || format('{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_branch)) || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Resolve current PR and artifacts
+        id: resolve
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const repo = context.repo;
+            const headRepo = run.head_repository;
+            if (!headRepo) return;
+            // Fork runs may have an empty pull_requests list. Resolve through GitHub,
+            // never from a PR number or repository supplied inside an artifact.
+            const candidates = run.pull_requests.length
+              ? await Promise.all(run.pull_requests.map(async ({ number }) =>
+                  (await github.rest.pulls.get({ ...repo, pull_number: number })).data))
+              : await github.paginate(github.rest.pulls.list, {
+                  ...repo, state: 'open', head: headRepo.owner.login + ':' + run.head_branch, per_page: 100
+                });
+            const matches = candidates.filter(pr =>
+              pr.state === 'open' && pr.head.sha === run.head_sha &&
+              pr.head.repo?.id === headRepo.id && pr.head.ref === run.head_branch &&
+              pr.labels.some(label => ['preview', 'perf'].includes(label.name)));
+            if (matches.length !== 1) return;
+            const pr = matches[0];
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              ...repo, run_id: run.id, per_page: 100
+            });
+            const preview = artifacts.find(a =>
+              !a.expired && a.name === 'moddedmc-pr-' + pr.number + '-' + pr.head.sha.slice(0, 7));
+            if (!preview) return;
+            const perf = artifacts.find(a => !a.expired && a.name === 'perf-report' && a.size_in_bytes <= 16384);
+            core.setOutput('pr', pr.number);
+            core.setOutput('preview_id', preview.id);
+            if (perf && pr.labels.some(label => label.name === 'perf')) core.setOutput('perf_id', perf.id);
+
+      - name: Download performance data
+        if: steps.resolve.outputs.perf_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERF_ID: ${{ steps.resolve.outputs.perf_id }}
+        run: |
+          # Never extract an untrusted archive in the write-capable workflow.
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PERF_ID/zip" > "$RUNNER_TEMP/perf.zip"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          with ZipFile(root / "perf.zip") as archive:
+              entries = archive.infolist()
+              if len(entries) != 1 or entries[0].filename != "perf-report.md" or entries[0].file_size > 512:
+                  raise ValueError("Unexpected performance archive contents")
+              with archive.open(entries[0]) as report:
+                  data = report.read(513)
+                  if len(data) > 512:
+                      raise ValueError("Oversized performance report")
+              (root / "perf-report.md").write_bytes(data)
+          PY
+
+      - name: Update PR comment
+        if: ${{ !cancelled() && steps.resolve.outputs.pr != '' }}
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr }}
+          PREVIEW_ID: ${{ steps.resolve.outputs.preview_id }}
+          PERF_ID: ${{ steps.resolve.outputs.perf_id }}
+          PERF_DIR: ${{ runner.temp }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const run = context.payload.workflow_run;
+            const repo = context.repo;
+            const issue_number = Number(process.env.PR_NUMBER);
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: issue_number });
+            if (pr.state !== 'open' || pr.head.sha !== run.head_sha ||
+                !pr.labels.some(label => ['preview', 'perf'].includes(label.name))) return;
+            const marker = '<!-- pr-build -->';
+            const stamp = '<!-- pr-build-run: ' + run.run_number + '.' + run.run_attempt + ' -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...repo, issue_number, per_page: 100
+            });
+            const existing = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+            const previous = existing?.body.match(/<!-- pr-build-run: (\d+)\.(\d+) -->/);
+            if (previous && (Number(previous[1]) > run.run_number ||
+                (Number(previous[1]) === run.run_number && Number(previous[2]) > run.run_attempt))) return;
+
+            const base = context.serverUrl + '/' + repo.owner + '/' + repo.repo + '/actions/runs/' + run.id;
+            const lines = [
+              marker, stamp, '### Windows PR build', '',
+              '[' + run.head_sha.slice(0, 7) + ': download server and native mods](' + base + '/artifacts/' + process.env.PREVIEW_ID + ') (expires after 5 days).',
+              '[Workflow run](' + base + ') · ' + run.conclusion,
+              'Built from PR code; run only if you trust the PR.'
+            ];
+            if (process.env.PERF_ID && pr.labels.some(label => label.name === 'perf')) {
+              // Accept only the exact report format. Reconstruct Markdown from bounded
+              // numbers and a hex SHA; never paste arbitrary PR-controlled text.
+              try {
+                const file = path.join(process.env.PERF_DIR, 'perf-report.md');
+                const stat = fs.lstatSync(file);
+                if (!stat.isFile() || stat.size > 512) throw new Error('Invalid report file');
+                const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim();
+                const match = raw.match(/^\| Main boot \(ms\) \| PR boot \(ms\) \| Delta \(%\) \|\n\| ---: \| ---: \| ---: \|\n\| (\d{1,6}) \| (\d{1,6}) \| -?\d{1,9}\.\d{2} \|\nMain commit: ([a-f0-9]{40})$/);
+                if (!match || Number(match[1]) <= 0 || Number(match[2]) <= 0) throw new Error('Invalid boot report');
+                const main = Number(match[1]), head = Number(match[2]);
+                const delta = (100 * (head - main) / main).toFixed(2);
+                lines.push('', 'Stock server boot (main ' + match[3].slice(0, 7) + '):', '',
+                  '| Main boot (ms) | PR boot (ms) | Delta (%) |',
+                  '| ---: | ---: | ---: |',
+                  '| ' + main + ' | ' + head + ' | ' + delta + ' |',
+                  '', '[Performance report](' + base + '/artifacts/' + process.env.PERF_ID + ') (PR-generated measurements).');
+              } catch {
+                lines.push('', 'Performance report unavailable or invalid.');
+              }
+            } else if (pr.labels.some(label => label.name === 'perf')) {
+              lines.push('', 'Performance report unavailable; see the workflow run.');
+            }
+            const body = lines.join('\n');
+            if (existing) {
+              await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...repo, issue_number, body });
+            }
