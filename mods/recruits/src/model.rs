@@ -567,23 +567,23 @@ impl Recruit {
         if matches!(victim, "minecraft:iron_golem" | "iron_golem") {
             self.adjust_morale(-4);
         }
-        self.gain_xp(xp)
+        self.gain_xp(xp, crate::config::xp_threshold())
     }
 
     /// AbstractRecruitEntity.java:1421-1430 grants XP, costs 0.1 hunger and
     /// adds 0.25 morale even on a failed swing.
     pub fn reward_melee_attempt(&mut self) -> bool {
         self.adjust_hunger(-6);
-        let leveled = self.gain_xp(1);
+        let leveled = self.gain_xp(1, crate::config::xp_threshold());
         self.adjust_morale(1);
         leveled
     }
 
-    /// AbstractRecruitEntity.java:891-903,1630-1642: reset XP (including
+    /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
-    fn gain_xp(&mut self, amount: u32) -> bool {
+    fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
         self.xp = self.xp.saturating_add(amount);
-        if self.xp < 250 {
+        if self.xp < threshold {
             return false;
         }
         self.xp = 0;
@@ -839,7 +839,15 @@ impl Recruit {
                 return None;
             }
         }
-        if level == 0 || level > 20 || xp > 250 || hunger > 100 || morale > 100 || cost > 1453 {
+        // Accept progress earned under any supported threshold, even after a
+        // restart with a lower threshold (AbstractRecruitEntity.java:1626-1640).
+        if level == 0
+            || level > 20
+            || xp > crate::config::MAX_XP_THRESHOLD
+            || hunger > 100
+            || morale > 100
+            || cost > 1453
+        {
             return None;
         }
         Some(Self {
@@ -994,6 +1002,26 @@ mod tests {
         assert_eq!(unit.xp, 0);
         assert_eq!(unit.kills, 80_000);
         assert!(Recruit::decode(&unit.encode()).is_some());
+    }
+
+    #[test]
+    fn custom_xp_threshold_preserves_progress_across_reload_and_resets_on_level_up() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(!unit.gain_xp(499, 500));
+        unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!((unit.xp, unit.level), (499, 1));
+        assert!(unit.gain_xp(5, 500));
+        assert_eq!((unit.xp, unit.level), (0, 2));
+
+        assert!(!unit.gain_xp(49, 50));
+        assert!(unit.gain_xp(1, 50));
+        assert_eq!((unit.xp, unit.level), (0, 3));
+        assert!(!unit.gain_xp(14_529, 14_530));
+        unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(unit.gain_xp(1, 250));
+        assert_eq!((unit.xp, unit.level), (0, 4));
+        unit.xp = 14_531;
+        assert!(Recruit::decode(&unit.encode()).is_none());
     }
 
     #[test]

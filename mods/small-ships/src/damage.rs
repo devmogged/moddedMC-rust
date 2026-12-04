@@ -116,6 +116,36 @@ impl Wreck {
         matches!(self, Self::Sunken { .. })
     }
 
+    // SinkingAnimation.java:34-113,152-173,190-197; Ship.java:1664-1669.
+    // Pitch, roll and yaw in degrees; a wreck retains its final pose.
+    pub fn sinking_angles(self) -> [f32; 3] {
+        let (animation, progress) = match self {
+            Self::Afloat => return [0.; 3],
+            Self::Sinking { animation, ticks } => {
+                (animation, f32::from(ticks) / f32::from(duration(animation)))
+            }
+            Self::Sunken { animation } => (animation, 1.),
+        };
+        let p = progress.clamp(0., 1.);
+        let wave = (p * std::f32::consts::PI).sin();
+        match animation {
+            0 => [-36. * p * p, 6. * wave, 0.],
+            1 => [36. * p * p, -5. * wave, 0.],
+            2 => {
+                let t = (p / 0.9).min(1.);
+                [7. * wave, 52. * t * t * (3. - 2. * t), 0.]
+            }
+            _ => {
+                let wave = (p * std::f32::consts::TAU).sin();
+                [
+                    3.5 * wave,
+                    4. * wave,
+                    20. * (p * std::f32::consts::FRAC_PI_2).sin(),
+                ]
+            }
+        }
+    }
+
     pub fn valid(self) -> bool {
         match self {
             Self::Afloat => true,

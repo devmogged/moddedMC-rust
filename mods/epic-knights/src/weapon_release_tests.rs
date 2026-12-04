@@ -513,16 +513,39 @@ fn weapon_lore_preserves_release_traits_through_two_handed_transition() {
     let (weapon, tier) = weapon_profile(id).unwrap();
     let mut components = weapon_components(id, weapon, tier);
     let expected = Value::List(vec![
-        map([("text", text("Release undead bonus: 5.88"))]),
-        map([("text", text("Release armor piercing: 4%"))]),
-        map([("text", text("Release laceration"))]),
-        map([("text", text("Bonus attack reach: 0.5"))]),
-        map([("text", text("Two-handed level 2"))]),
-        map([("text", text("Release block limit: 6"))]),
-        map([("text", text("Weight: 4 kg"))]),
+        map([
+            ("text", text("Release undead bonus: 5.88")),
+            ("color", text("green")),
+        ]),
+        map([
+            ("text", text("Release laceration")),
+            ("color", text("blue")),
+        ]),
+        map([
+            ("text", text("Release armor piercing: 4%")),
+            ("color", text("blue")),
+        ]),
+        map([
+            ("text", text("Bonus attack reach: 0.5")),
+            ("color", text("blue")),
+        ]),
+        map([
+            ("text", text("Two-handed level 2")),
+            ("color", text("blue")),
+        ]),
+        map([
+            ("text", text("Release block limit: 6")),
+            ("color", text("blue")),
+        ]),
+        map([("text", text("Weight: 4 kg")), ("color", text("blue"))]),
     ]);
     assert_eq!(components["minecraft:lore"], expected);
     sync_penalty_lore(&mut components, true);
+    let Value::List(mut active) = expected.clone() else {
+        panic!("expected weapon lore list");
+    };
+    active.extend(PENALTY_LORE.map(penalty_lore_line));
+    assert_eq!(components["minecraft:lore"], Value::List(active));
     sync_penalty_lore(&mut components, false);
     assert_eq!(components["minecraft:lore"], expected);
 }

@@ -26,16 +26,23 @@ tick 1
 cmd data merge block 3120 101 3121 {Freq:[I;1,2,3,4]}
 cmd data merge block 3125 101 3121 {Freq:[I;5,6,7,8]}
 cmd data merge block 3130 101 3121 {Freq:[I;9,10,11,12]}
-cmd data merge block 3120 100 3125 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:0}}
-cmd data merge block 3122 100 3125 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:gold_ingot",count:1},UpTo:1b,FilterAmount:0}}
+cmd data merge block 3120 100 3125 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;3124,100,3125],slot:"bottom_left"}]}}
+cmd data merge block 3122 100 3125 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:gold_ingot",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;3124,100,3125],slot:"bottom_left"}]}}
 cmd data merge block 3124 100 3125 {bottom_left:{Freq:[I;9,10,11,12],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:1,RecipeOutput:1,RecipeAddress:"Factory",Timer:100,TargetedBy:[{position:{pos:[I;3120,100,3125],slot:"bottom_left"},amount:2,arrow_bending:-1},{position:{pos:[I;3122,100,3125],slot:"bottom_left"},amount:3,arrow_bending:-1}]}}
-tick 4
+tick 45
+cmd data get block 3124 100 3125 bottom_left.TargetedBy
+expect following block data:.*3120, 100, 3125.*3122, 100, 3125
 client join
 client wait_resource_pack
 client camera {"pos":[3122.5,100,3132.5],"yaw":180,"pitch":9}
+client wait_chunks
 client screenshot {"name":"factory-paths-idle","hide_hud":true}
 cmd data merge block 3124 100 3125 {bottom_left:{Timer:0}}
 tick 1
+cmd execute if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15397612]}}}}] if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15033675]}}}}]
+expect ^Test passed\. Count: [1-9][0-9]*$
 client screenshot {"name":"factory-paths-pulse","hide_hud":true}
+tick 60
+client screenshot {"name":"factory-paths-decayed","hide_hud":true}
 client assert_no_render_errors
 stop
