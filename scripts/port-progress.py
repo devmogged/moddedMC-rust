@@ -1,0 +1,186 @@
+"""Draws docs/progress.svg: how much of each original mod the Rust port has.
+
+For each port it downloads the original release from Modrinth (cached in cache/port-jars/), lists the
+blocks, items and mobs the original adds (from its en_us lang file), and counts how many of them the
+crate in mods/ registers. Add-ons that only add recipes are counted by recipe files instead. Status
+(done / in progress / not started) comes from docs/BACKLOG.md.
+
+This measures content, not behaviour: a port can register every block and still lack mechanics.
+Run from the repo root: python scripts/port-progress.py
+"""
+import json
+import re
+import urllib.request
+import zipfile
+from html import escape
+from pathlib import Path
+
+# BACKLOG name, Modrinth slug ("local:<file in cache/>" or None when not on Modrinth),
+# version from docs/BUJA.md (None: latest), mod id, crate in mods/ (None: no crate yet)
+PORTS = [
+    ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", None),
+    ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
+    ("Chunky", "chunky", "1.5.66", "chunky", "chunky"),
+    ("Corpse", "corpse", "neoforge-1.1.22+26.3", "corpse", "corpse"),
+    ("Create", "create", "6.0.10+mc1.21.1", "create", "create"),
+    ("Create More Recipes", None, None, "cmr", "create-more-recipes"),
+    ("Create: New Age", "create-new-age", "1.2.0+mc1.21.1", "create_new_age", "create-new-age"),
+    ("Create: Central Kitchen", "create-central-kitchen", "2.6.2b", "create_central_kitchen", "create-central-kitchen"),
+    ("Create: Copper and Zinc", "create-copper-zinc", "2.0.0", "create_copper_and_zinc", "create-copper-zinc"),
+    ("Create: Enchantment Industry", "create-enchantment-industry", "1.4.1", "create_enchantment_industry", "create-enchantment-industry"),
+    ("Create Recycle Everything", None, None, "create_crush_everything", "create-recycle"),
+    ("Create: Ultimate Factory", "create-ultimate-factory", "2.2.4", "create_ultimate_factory", "create-ultimate-factory"),
+    ("Create Crafts & Additions", "createaddition", "neoforge-1.21.1-1.7.2", "createaddition", "createaddition"),
+    ("Easy Villagers", "easy-villagers", "neoforge-1.1.49+26.3", "easy_villagers", "easy-villagers"),
+    ("Epic Knights", "epic-knights-shields-armor-and-weapons", "10.18", "magistuarmory", "epic-knights"),
+    ("Explorer's Compass", "explorers-compass", "26.3-3.3.2-neoforge", "explorerscompass", "compasses"),
+    ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),
+    ("L_Ender's Cataclysm", "l_enders-cataclysm", "3.33", "cataclysm", None),
+    ("Legendary Monsters", "legendary-monsters", "2.2.4", "legendary_monsters", "legendary-monsters"),
+    ("Lootr", "lootr", "1.24.41.124", "lootr", "lootr"),
+    ("Musket Mod", "musket-mod", "1.5.4", "musketmod", "musketmod"),
+    ("Nature's Compass", "natures-compass", "26.3-3.3.1-neoforge", "naturescompass", "compasses"),
+    ("Polymorph", "polymorph", "1.1.0+1.21.1", "polymorph", "polymorph"),
+    ("Quark", "quark", "4.1-489", "quark", "quark"),
+    ("Recruits", "villager-recruits", "1.15.2", "recruits", "recruits"),
+    ("Refined Storage", "refined-storage", "2.0.9", "refinedstorage", "refinedstorage"),
+    ("Siege Weapons", "siegeweapons", "0.2.5", "siegeweapons", "siege-weapons"),
+    ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", None),
+    ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
+    ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
+    ("Sophisticated Storage", "sophisticated-storage", "1.20.1-1.5.19.2243", "sophisticatedstorage", None),
+    ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", None),
+    ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
+    ("Saints Dragons", "local:saintsdragons-0.9.88+fabric-1.20.1.jar", None, "saintsdragons", "saints-dragons"),
+]
+JARS = Path("cache/port-jars")
+
+
+def jar_for(slug, version):
+    if slug.startswith("local:"):
+        return Path("cache", slug[6:])
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "moddedmc-port-progress"}), timeout=60).read()
+    versions = json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
+    v = next((v for v in versions if v["version_number"] == version), versions[0])
+    f = next((f for f in v["files"] if f["primary"]), v["files"][0])
+    path = JARS / f["filename"]
+    if not path.exists():
+        JARS.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(get(f["url"]))
+    return path
+
+
+def original(jar, ns):
+    """The original's content as {(kind, name)}: blocks, items and mobs, else its recipe files."""
+    z = zipfile.ZipFile(jar)
+    keys = set()
+    for n in z.namelist():
+        if n == f"assets/{ns}/lang/en_us.json":
+            for k in json.loads(z.read(n).decode("utf-8-sig")):
+                if m := re.fullmatch(rf"(block|item|entity)\.{ns}\.([a-z0-9_/]+)", k):
+                    keys.add((m[1], m[2]))
+    if not keys:
+        keys = {("recipe", m[1]) for n in z.namelist() if (m := re.fullmatch(rf"data/{ns}/recipes?/(.+)\.json", n))}
+    return keys
+
+
+def port_has(crate):
+    """Whether the crate's Rust source names an id, directly or through an id format string."""
+    root = Path("mods", crate)
+    src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs"))
+    recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
+    tokens = set(re.findall(r"[a-z0-9_]+", src))
+    ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
+    # "smallships:{wood}_{kind}": fixed parts must match and every placeholder must be a word the port
+    # uses. A format with no letters of its own ("{}_{}") only combines catalog entries.
+    pats = set()
+    for lit in re.findall(r'"([a-z0-9_:]*\{[^"]*)"', src):
+        parts = tuple(p for p in re.split(r"(\{[^}]*\})", lit.split(":")[-1]) if p)
+        if all(p.startswith("{") or re.fullmatch(r"[a-z0-9_/]+", p) for p in parts) and any(not p.startswith("{") for p in parts):
+            pats.add((parts, bool(re.search("[a-z]", re.sub(r"\{[^}]*\}", "", lit)))))
+
+    def fits(name, parts, words):
+        if not parts:
+            return not name
+        head, rest = parts[0], parts[1:]
+        if not head.startswith("{"):
+            return name.startswith(head) and fits(name[len(head):], rest, words)
+        return any(name[:i] in words and fits(name[i:], rest, words) for i in range(1, len(name) + 1))
+
+    def has(kind, name):
+        if kind == "recipe":
+            return name in recipes
+        return name in tokens or any(fits(name, p, tokens if own else ids) for p, own in pats)
+
+    return has
+
+
+def statuses():
+    text = Path("docs/BACKLOG.md").read_text(encoding="utf-8")
+    rows = {m[1].strip(): m[2].strip().split()[0] for m in re.finditer(r"^\|([^|]+)\|[^|]+\|([^|]+)\|", text, re.M)}
+    rows["Saints Dragons"] = re.search(r"^Saints Dragons \(.*?\): [^,]+, (\w+)", text, re.M)[1]
+    return rows
+
+
+def measure():
+    status = statuses()
+    out = []
+    for name, slug, version, ns, crate in PORTS:
+        st = status[name]
+        assert st in ("done", "doing", "todo"), (name, st)
+        if not slug:
+            out.append((name, st, None, None, ""))
+            continue
+        keys = original(jar_for(slug, version), ns)
+        has = port_has(crate) if crate else (lambda *_: False)
+        done = sum(1 for k in keys if has(*k))
+        unit = " recipes" if keys and all(k[0] == "recipe" for k in keys) else ""
+        out.append((name, st, done, len(keys), unit))
+    missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine"}
+    assert not missing, f"add these crates to PORTS: {missing}"
+    return out
+
+
+COLORS = {"done": "#2f9e44", "doing": "#e8890c", "todo": "#868e96"}
+ROW, NAME_W, BAR_W, W = 26, 230, 440, 980
+
+
+def pct(p):
+    return p[2] / p[3] if p[3] else float(p[1] == "done")  # nothing to count: full bar only when done
+
+
+def svg(ports):
+    ports = sorted(ports, key=lambda p: (-pct(p), p[0]))
+    h = 40 + ROW * len(ports) + 40
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
+           "<style>text{fill:#1f2328}.dim{fill:#59636e}.track{fill:#eaeef2}"
+           "@media (prefers-color-scheme: dark){text{fill:#e6edf3}.dim{fill:#9198a1}.track{fill:#262c36}}</style>",
+           f'<text x="0" y="20" font-size="15" font-weight="600">Blocks, items and mobs of the original mod that the port has</text>']
+    for i, p in enumerate(ports):
+        name, st, done, total, unit = p
+        y = 40 + i * ROW
+        f = pct(p)
+        label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
+        if done is None:
+            note = f"not measured (not on Modrinth) · {label}"
+        elif total == 0:
+            note = f"nothing to count · {label}"
+        else:
+            note = f"{f:.0%} · {done:,} of {total:,}{unit} · {label}"
+        out.append(f'<text x="{NAME_W - 10}" y="{y + 15}" font-size="13" text-anchor="end">{escape(name)}</text>'
+                   f'<rect class="track" x="{NAME_W}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
+                   + (f'<rect x="{NAME_W}" y="{y + 4}" width="{BAR_W * f:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if f else "")
+                   + f'<text class="dim" x="{NAME_W + BAR_W + 10}" y="{y + 15}" font-size="12">{escape(note)}</text>')
+    y = h - 18
+    for i, (st, label) in enumerate([("done", "Done"), ("doing", "In progress"), ("todo", "Not started")]):
+        out.append(f'<rect x="{NAME_W + i * 120}" y="{y - 11}" width="12" height="12" rx="2" fill="{COLORS[st]}"/>'
+                   f'<text class="dim" x="{NAME_W + i * 120 + 18}" y="{y}" font-size="12">{label}</text>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+if __name__ == "__main__":
+    ports = measure()
+    Path("docs/progress.svg").write_text(svg(ports), encoding="utf-8")
+    for p in sorted(ports, key=lambda p: -pct(p)):
+        print(f"{p[0]:30} {p[1]:6} {p[2]}/{p[3]}")
