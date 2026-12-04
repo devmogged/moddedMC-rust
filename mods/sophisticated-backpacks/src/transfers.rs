@@ -241,7 +241,6 @@ pub(super) fn deposit_offer_from(
     let raw = source.items.get(slot)?.as_deref()?;
     let filter = deposit::filter(upgrade_bag, upgrade_slot)?;
     if !ordinary(raw)
-        || source.infinity() != 0
         || !filters::processing_allowed(source, nested, raw, false, native)
         // Inventory mode matches the destination's initial contents, never
         // the backpack's memory slots.
@@ -249,12 +248,21 @@ pub(super) fn deposit_offer_from(
     {
         return None;
     }
-    let count = amount(raw)?.min(limit);
+    let count = if source.infinity() != 0 {
+        limit.min(i32::MAX as u32)
+    } else {
+        amount(raw)?.min(limit)
+    };
     (count > 0).then(|| counted(raw, count)).flatten()
 }
 
 pub(super) fn deposit_debit(bag: &Bag, slot: usize, moved: u32) -> Option<Bag> {
     let raw = bag.items.get(slot)?.as_deref()?;
+    // InfinityInventoryPart.extract returns the requested amount without
+    // changing the seed; the archive comparison still guards the source.
+    if bag.infinity() != 0 {
+        return (ordinary(raw) && moved <= i32::MAX as u32).then(|| bag.clone());
+    }
     let remaining = amount(raw)?.checked_sub(moved)?;
     let mut trial = bag.clone();
     trial.items[slot] = if remaining == 0 {
@@ -1713,6 +1721,30 @@ mod tests {
         assert_eq!(amount(debited.items[0].as_deref().unwrap()), Some(7));
         assert_eq!(debited.items[1], child.items[1]);
         assert!(parent.items.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn parent_deposit_extracts_nested_infinity_without_consuming_seed() {
+        let stone = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = Some(upgrade);
+        parent.upgrades[1] = marker(INCEPTION);
+        for infinity in ["infinity_upgrade", "survival_infinity_upgrade"] {
+            let mut child = Bag::new(0);
+            child.upgrades[0] = marker(&format!("{NS}{infinity}"));
+            child.items[0] = counted(&stone, 3);
+            let target = vec![Some(stone.clone())];
+            let offer =
+                deposit_offer_from(&parent, 0, &child, true, 0, &target, 64, &Exact).unwrap();
+            assert_eq!(amount(&offer), Some(64));
+            let debited = deposit_debit(&child, 0, 64).unwrap();
+            assert_eq!(
+                stack_fields(debited.items[0].as_deref().unwrap()),
+                stack_fields(child.items[0].as_deref().unwrap())
+            );
+            assert!(deposit_offer_from(&parent, 0, &child, true, 1, &target, 64, &Exact).is_none());
+        }
     }
 
     #[test]
