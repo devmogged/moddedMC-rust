@@ -474,6 +474,20 @@ fn reward(world: World<'_>, at: Pos) -> Vec<Vec<u8>> {
         .collect()
 }
 
+// SealAIDiveForItems.java:99-108: carry the first stack and drop the rest at the dig site.
+fn collect_dig_reward(
+    mut rolled: Vec<Vec<u8>>,
+    mut drop_extra: impl FnMut(&[u8]) -> bool,
+) -> Vec<Vec<u8>> {
+    if rolled.len() > 1 {
+        let mut extras = rolled.split_off(1);
+        // Keep failed spawns for delivery rather than silently losing loot.
+        extras.retain(|stack| !drop_extra(stack));
+        rolled.extend(extras);
+    }
+    rolled
+}
+
 fn release_reward(world: World<'_>, at: [f64; 3], to: Option<[f64; 3]>, s: &mut State) {
     let Ok(stacks) = stacks::require() else {
         return;
@@ -551,7 +565,11 @@ fn dive(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
                     );
                 }
                 if s.dig_time >= 100 {
-                    s.reward = reward(world, floor);
+                    s.reward = collect_dig_reward(reward(world, floor), |stack| {
+                        stacks::require().is_ok_and(|stacks| {
+                            stacks.spawn(world, v.position, [0.; 3], stack).is_some()
+                        })
+                    });
                     s.dig_time = 0;
                 }
             } else {
@@ -900,6 +918,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seal_carries_first_dig_reward_and_drops_additional_stacks() {
+        let mut dropped = Vec::new();
+        let carried = collect_dig_reward(vec![vec![1], vec![2], vec![3]], |stack| {
+            dropped.push(stack.to_vec());
+            true
+        });
+        assert_eq!(carried, vec![vec![1]]);
+        assert_eq!(dropped, vec![vec![2], vec![3]]);
+
+        let carried = collect_dig_reward(vec![vec![1], vec![2]], |_| false);
+        assert_eq!(carried, vec![vec![1], vec![2]]);
+        assert!(collect_dig_reward(Vec::new(), |_| panic!("no loot to drop")).is_empty());
+    }
 
     #[test]
     fn land_dig_search_samples_seafloor_around_discovered_water() {
