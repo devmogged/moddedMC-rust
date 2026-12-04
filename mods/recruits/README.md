@@ -67,6 +67,8 @@ Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Melee swings use the
 equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+New infantry, shieldmen and horsemen can spawn with either of their upstream
+default weapons; shieldmen and horsemen retain their starting shields.
 The upstream target blacklist
 also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
