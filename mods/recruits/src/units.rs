@@ -165,7 +165,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         if let Some(aggression) = aggression {
                             recruit.set_aggression(aggression);
                         }
-                        if order.is_some() || advance.is_some() {
+                        if advance.is_some() {
                             recruit.move_target = None;
                         }
                         if let Some(target) = move_target {
@@ -806,12 +806,14 @@ fn banner_color(id: &str) -> Option<u8> {
         .map(|index| index as u8)
 }
 
-// CommandEvents.java:115-127 skips an already active state 2.
-// AbstractRecruitEntity.java:1021-1028 converts state 4 to 3, so hold-here can refresh.
+// CommandEvents.java:103-129 skips an already active movement state.
+// A move uses state 0 (137-141), so repeating Wander preserves its destination.
+// AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
-    if order == Order::Hold && recruit.order == Order::Hold {
+    if order == recruit.order && order != Order::HoldHere {
         return;
     }
+    recruit.move_target = None;
     recruit.order = order;
     match order {
         Order::Hold => recruit.anchor = unit,
@@ -1638,6 +1640,21 @@ mod tests {
         );
         apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
         assert_eq!((recruit.order, recruit.anchor), (Order::Hold, displaced));
+    }
+
+    #[test]
+    fn repeated_wander_preserves_active_move_but_follow_cancels_it() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        let destination = [20, 64, 30];
+        recruit.move_to(destination);
+
+        apply_movement(&mut recruit, Order::Wander, [0.0; 3], [0.0; 3]);
+        assert_eq!(recruit.order, Order::Wander);
+        assert_eq!(recruit.move_target, Some(destination));
+
+        apply_movement(&mut recruit, Order::Follow, [0.0; 3], [0.0; 3]);
+        assert_eq!(recruit.order, Order::Follow);
+        assert_eq!(recruit.move_target, None);
     }
 
     #[test]
