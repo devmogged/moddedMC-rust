@@ -60,6 +60,27 @@ fn load(mob: Entity<'_>, chest: bool) -> Option<Vec<MobNbt>> {
     }
 }
 
+pub(super) fn eat_food(mob: Entity<'_>) -> Option<i32> {
+    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut slots = load(mob, false)?;
+    let (slot, nutrition) = slots.iter_mut().rev().find_map(|slot| {
+        if !matches!(slot.get("count"), Some(Value::Int(count)) if *count > 0) {
+            return None;
+        }
+        let nutrition = pack3::kangaroo_food(&fastnbt::to_bytes(slot).ok()?)?;
+        Some((slot, nutrition))
+    })?;
+    let Value::Int(count) = slot.get_mut("count")? else {
+        return None;
+    };
+    *count -= 1;
+    if *count == 0 {
+        slot.clear();
+    }
+    mob.set_data(KEY, &encode(&slots, SLOTS)?)
+        .then_some(nutrition)
+}
+
 fn menu_slots(slots: &[MobNbt]) -> Option<Vec<Option<Vec<u8>>>> {
     slots
         .iter()

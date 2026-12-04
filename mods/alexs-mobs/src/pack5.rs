@@ -1207,6 +1207,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::pack6a::LOBSTER) => super::pack6a::lobster_tick(world, mob),
+        Some(super::pack6a::ORCA) => super::pack6a_combat::orca_tick(world, mob),
         Some(super::pack6a::SUNBIRD) => super::pack6a::sunbird_tick(world, mob),
         Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),

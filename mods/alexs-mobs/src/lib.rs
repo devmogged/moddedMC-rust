@@ -1045,6 +1045,9 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             pack3::gorilla_hurt(world, mob, amount);
             true
         }
+        Some("alexsmobs:capuchin_monkey") => {
+            pack3_capuchin::hurt_allowed(world, mob, damage, amount)
+        }
         Some(jerboa::JERBOA | pack6a::ENDERGRADE | shoebill::KIND) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
         Some(pack6a::SUNBIRD) => !matches!(

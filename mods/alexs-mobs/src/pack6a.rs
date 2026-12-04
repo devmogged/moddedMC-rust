@@ -216,6 +216,9 @@ const SPECIES: &[Species] = &[
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::DescribeState)?;
+    content::require()?.require_extension(WorldExtension::Destroy)?;
+    content::require()?.require_extension(WorldExtension::CollisionShape)?;
+    content::require()?.require_extension(WorldExtension::CompareState)?;
     mobs::require_fish_buckets()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
@@ -281,6 +284,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
         "alexsmobs:lobster_hurt",
         "alexsmobs:lobster_hurt",
+        "",
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        ORCA,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
+    )?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        ORCA,
+        "alexsmobs:orca_idle",
+        "alexsmobs:orca_hurt",
+        "alexsmobs:orca_die",
         "",
     )?;
     mob_ai::require()
