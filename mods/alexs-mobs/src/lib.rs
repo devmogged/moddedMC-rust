@@ -1179,6 +1179,7 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
+        mobs::require_physics()?;
         mob_ai::require_goal_control()?;
         moddedmc_api::world_points::require()?;
         moddedmc_api::interaction::require()?
@@ -1189,6 +1190,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
+        ai.require_extension(MobAiExtension::NavigationQueries)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;

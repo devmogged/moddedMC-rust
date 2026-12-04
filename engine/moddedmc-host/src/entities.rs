@@ -86,11 +86,8 @@ pub unsafe extern "C" fn navigation_state(
     ) else {
         return false;
     };
-    let nav = mob
-        .get_mob_entity()
-        .navigator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let steered = mob.get_mob_entity().steered();
+    let nav = steered.navigator();
     let path = nav.get_path();
     *out = abi::NavigationState {
         done: nav.is_done(),

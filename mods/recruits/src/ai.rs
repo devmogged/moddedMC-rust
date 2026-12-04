@@ -146,8 +146,8 @@ fn wander_destination(
     current: [f64; 3],
     seed: u64,
     in_water: bool,
-    mut accept: impl FnMut(Pos) -> bool,
-    mut fallback: impl FnMut(Pos) -> bool,
+    mut accept: impl FnMut(Pos) -> Option<f32>,
+    mut fallback: impl FnMut(Pos) -> Option<f32>,
 ) -> Option<[f64; 3]> {
     let block = |point: [f64; 3]| Pos {
         x: point[0].floor() as i32,
@@ -169,6 +169,7 @@ fn wander_destination(
     };
     if near(current, home, leash) {
         let mut candidates = Vec::new();
+        let mut best: Option<([f64; 3], f32)> = None;
         for attempt in 0..10u64 {
             let sample = seed.wrapping_add(attempt.wrapping_mul(0x9E3779B97F4A7C15));
             let span = (radius * 2 + 1) as u64;
@@ -188,26 +189,32 @@ fn wander_destination(
                 };
                 let target = center(pos);
                 if near(target, home, leash) {
-                    if accept(pos) {
-                        return Some(target);
-                    }
-                    if in_water {
+                    if let Some(score) = accept(pos) {
+                        if best.is_none_or(|(_, current)| score > current) {
+                            best = Some((target, score));
+                        }
+                    } else if in_water {
                         candidates.push(pos);
                     }
                 }
             }
         }
         // Only consider non-land positions after exhausting dry candidates.
-        if in_water {
+        if best.is_none() {
             for pos in candidates {
-                if fallback(pos) {
-                    return Some(center(pos));
+                if let Some(score) = fallback(pos)
+                    && best.is_none_or(|(_, current)| score > current)
+                {
+                    best = Some((center(pos), score));
                 }
             }
         }
+        if let Some((target, _)) = best {
+            return Some(target);
+        }
     }
     let pos = block(home);
-    accept(pos).then(|| center(pos))
+    accept(pos).map(|_| center(pos))
 }
 
 fn standable(
@@ -1728,7 +1735,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 if moving_ranged && let Some(next) = self::state(mob) {
                     // A shot may have persisted ammo and weapon wear.
-                    move_to(phase, mob, &next);
+                    move_to(phase, world, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
@@ -1939,19 +1946,8 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 };
                 if let Some((home, seed)) = search {
                     let in_water = mob.water_contact().is_some_and(|(water, _, _)| water);
-                    let walk = |pos: Pos| {
-                        ai.walk_to(
-                            mob,
-                            [
-                                f64::from(pos.x) + 0.5,
-                                f64::from(pos.y),
-                                f64::from(pos.z) + 0.5,
-                            ],
-                            0.85,
-                        )
-                    };
                     let destination = |pos, allow_water| {
-                        standable(
+                        if !standable(
                             pos,
                             |below| world.face_sturdy(below, 1),
                             |cell| {
@@ -1966,16 +1962,24 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                                         _ => false,
                                     }
                             },
-                        ) && walk(pos)
+                        ) {
+                            return None;
+                        }
+                        let score = ai.navigation_score(mob, pos)?;
+                        (score.malus == 0.).then_some(score.preference)
                     };
-                    let _ = wander_destination(
+                    if let Some(target) = wander_destination(
                         home,
                         current,
                         seed,
                         in_water,
                         |pos| destination(pos, false),
                         |pos| destination(pos, true),
-                    );
+                    )
+                    .filter(|&target| ai.navigation_reaches(mob, target, 0.) == Some(true))
+                    {
+                        let _ = ai.walk_to(mob, target, 0.85);
+                    }
                 }
                 false
             }
@@ -2042,7 +2046,7 @@ fn move_retry_due(next: &mut u64, now: u64, starting: bool) -> bool {
 
 // RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
 // switch to holding the actual arrival position within squared XZ distance 10.
-fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
@@ -2073,7 +2077,7 @@ fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                 phase == goal_phase::START,
             );
             if due {
-                let Some(current) = mob.view().map(|view| view.position) else {
+                let Some(current) = navigation_position(world, mob) else {
                     return false;
                 };
                 let mut next = state.clone();
@@ -2159,7 +2163,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
-        MOVE_TO => move_to(phase, mob, &state),
+        MOVE_TO => move_to(phase, world, mob, &state),
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
@@ -2764,7 +2768,7 @@ mod tests {
         let home = [100.5, 64.0, 100.5];
         let mut memory = WanderMemory::new(home, 20);
         let seed = memory.next_seed(123, 20).unwrap();
-        let first = wander_destination(home, home, seed, false, |_| true, |_| false).unwrap();
+        let first = wander_destination(home, home, seed, false, |_| Some(0.), |_| None).unwrap();
         assert!(near(first, home, PATROL_DISTANCE));
         assert!((220..270).contains(&memory.next_move));
         assert!(memory.next_seed(123, 219).is_none());
@@ -2773,14 +2777,14 @@ mod tests {
         let due = memory.next_move;
         let seed = memory.next_seed(123, due).unwrap();
         assert_eq!(
-            wander_destination(home, outside, seed, false, |_| true, |_| false),
+            wander_destination(home, outside, seed, false, |_| Some(0.), |_| None),
             Some(home)
         );
         let edge = [119.5, 64.0, 100.5];
         for _ in 0..50 {
             let due = memory.next_move;
             let seed = memory.next_seed(123, due).unwrap();
-            let next = wander_destination(home, edge, seed, false, |_| true, |_| false).unwrap();
+            let next = wander_destination(home, edge, seed, false, |_| Some(0.), |_| None).unwrap();
             assert!(near(next, home, PATROL_DISTANCE));
         }
     }
@@ -2789,12 +2793,19 @@ mod tests {
     fn wandering_rejects_unsafe_destinations_and_tries_a_step() {
         // RecruitWanderGoal.java:101–110 chooses land positions and may return null.
         let home = [0.5, 64., 0.5];
-        let next =
-            wander_destination(home, home, 123, false, |pos| pos.y == 65, |_| false).unwrap();
+        let next = wander_destination(
+            home,
+            home,
+            123,
+            false,
+            |pos| (pos.y == 65).then_some(0.),
+            |_| None,
+        )
+        .unwrap();
         assert_eq!(next[1], 65.);
         assert!(near(next, home, PATROL_DISTANCE));
         assert_eq!(
-            wander_destination(home, home, 123, false, |_| false, |_| true),
+            wander_destination(home, home, 123, false, |_| None, |_| Some(0.)),
             None
         );
 
@@ -2811,10 +2822,11 @@ mod tests {
         // block restriction and DefaultRandomPos only if LandRandomPos fails.
         let home = [0.5, 64., 0.5];
         let current = [60.5, 64., 0.5];
-        let distant_land =
-            |pos: Pos| (pos.x - 60).abs().max(pos.z.abs()) > 10 && (pos.y - 64).abs() > 1;
+        let distant_land = |pos: Pos| {
+            ((pos.x - 60).abs().max(pos.z.abs()) > 10 && (pos.y - 64).abs() > 1).then_some(0.)
+        };
         let target = (0..100)
-            .find_map(|seed| wander_destination(home, current, seed, true, distant_land, |_| false))
+            .find_map(|seed| wander_destination(home, current, seed, true, distant_land, |_| None))
             .unwrap();
         assert!(near(target, home, WATER_PATROL_DISTANCE));
         assert!((target[0] - current[0]).abs() <= 32.);
@@ -2822,7 +2834,7 @@ mod tests {
         assert!((target[1] - current[1]).abs() <= 16.);
         assert!(!near(target, home, PATROL_DISTANCE));
         assert_eq!(
-            wander_destination(home, current, 123, false, distant_land, |_| true),
+            wander_destination(home, current, 123, false, distant_land, |_| Some(0.)),
             None
         );
         assert!(
@@ -2831,16 +2843,23 @@ mod tests {
                 current,
                 123,
                 true,
-                |_| true,
+                |_| Some(0.),
                 |_| { panic!("fallback must not run when dry land is accepted") }
             )
             .is_some()
         );
-        assert!(wander_destination(home, current, 123, true, |_| false, |_| true).is_some());
+        assert!(wander_destination(home, current, 123, true, |_| None, |_| Some(0.)).is_some());
         assert_eq!(
-            wander_destination(home, [151.5, 64., 0.5], 123, true, |_| false, |_| true),
+            wander_destination(home, [151.5, 64., 0.5], 123, true, |_| None, |_| Some(0.)),
             None
         );
+    }
+
+    #[test]
+    fn wandering_selects_the_highest_native_preference() {
+        let home = [0.5, 64., 0.5];
+        let target = wander_destination(home, home, 123, false, |p| Some(p.y as f32), |_| None);
+        assert_eq!(target.map(|p| p[1]), Some(65.));
     }
 
     #[test]

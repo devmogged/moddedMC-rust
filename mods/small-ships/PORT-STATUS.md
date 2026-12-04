@@ -24,8 +24,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   toggle/stages, wind and biome modifiers, rowing and signed propulsion are
   implemented. Stable seats and the saved helm gate control.
 - [ ] Finish vanilla-placement and immersion parity, exact multipart movement
-  and vessel-to-vessel ramming, non-player boarding/helm policy, per-rider
-  yaw and floor-search dismounts. Finish fence mooring and leash recovery.
+  and vessel-to-vessel ramming. Finish NPC steering inputs, fence mooring and
+  leash recovery.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -133,7 +133,7 @@ require the durable transfer journal and block-entity coordination.
 ## Remaining parity
 
 This is a starter slice, not a full port. Live scenarios must be run by the
-coordinator. Fixed seat layouts, clicked-seat selection and explicit seat changes now use native stable actor seats; exact automatic mob boarding/admission, per-rider yaw policy and upstream floor-search dismounts still require host hooks.
+coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs around with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs board when the helm is vacant. Mount blacklist and driver-entity settings use the release defaults. NPC steering input and live parity verification remain pending.
 Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions

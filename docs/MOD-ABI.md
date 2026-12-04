@@ -2899,3 +2899,31 @@ index because vanilla does not give beacons a POI type.
 color and height in blocks. An inactive or obstructed beacon returns an empty
 list. An unavailable cell or a different block returns no result. Both queries
 borrow the world and their result sinks only for the call.
+
+## Movement and riding extensions
+
+`MobAiExtension::NavigationQueries` appends `navigation_score` and
+`navigation_reaches` to `moddedmc:mob_ai` v1. The score contains the native
+mob's walk-target preference and the navigator's path malus for a loaded cell.
+Use a reachability probe before committing a destination with `walk_to`.
+The probe uses the same navigator and living body as `walk_to`, including
+a controlled native mount. It leaves the current destination and path intact.
+An unavailable mob or cell returns no result; a failed search returns false.
+`Entity::navigation_state` reports the active navigator, including that mount.
+
+`mobs::require_physics()` checks the appended `moddedmc:mob_lifecycle` v1
+extension. A registered travel override receives native input at the ordinary
+travel stage. Returning true completes that stage with mod-owned movement.
+Native block contacts, pushing and subsequent lifecycle work still run.
+Returning false allows the existing input substitution and carrier travel.
+Native pose, movement collision, yaw-relative acceleration and loaded block
+slipperiness are available independently of the travel callback.
+
+`Actors::require_seat_policies()` checks the appended
+`moddedmc:native_entities` v1 extension. After configuring stable seats, pass
+one `SeatPolicy` per seat or an empty slice to clear the rules. A policy can
+limit rider classes even on forced mounts, rotate selected riders with the
+vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
+the seat's horizontal position. If the floor search finds no position, the
+host tries the configured exact seat dismount and then native dismount rules.
+Policy is restored by the mod's load callback, alongside the seat geometry.

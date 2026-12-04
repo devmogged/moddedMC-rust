@@ -49,6 +49,9 @@ impl State {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    moddedmc_api::mobs::require_physics()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .configure(reg, SUNBIRD, travel)?;
     ai.replace_goals(reg, SUNBIRD)?;
     ai.add_goal(
         reg,
@@ -61,7 +64,61 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )
 }
 
+fn travel(world: World<'_>, bird: Entity<'_>, input: [f64; 3]) -> bool {
+    let (Ok(physics), Some(view), Some((water, _, lava))) = (
+        moddedmc_api::mobs::require_physics(),
+        bird.view(),
+        bird.water_contact(),
+    ) else {
+        return false;
+    };
+    let (speed, drag) = if water {
+        (0.02_f32, 0.8_f32)
+    } else if lava {
+        (0.02, 0.5)
+    } else {
+        let ground = pos([
+            view.position[0] as i32,
+            (view.position[1] - 1.) as i32,
+            view.position[2] as i32,
+        ]);
+        let friction = if view.on_ground {
+            physics.block_slipperiness(world, ground).unwrap_or(0.6)
+        } else {
+            1.
+        };
+        (0.2, 0.91 * friction)
+    };
+    if !physics.move_relative(bird, input, f64::from(speed)) {
+        return false;
+    }
+    if let Some(moving) = bird.view() {
+        bird.move_by(moving.motion);
+        if let Some(moved) = bird.view() {
+            bird.change(&EntityChange {
+                mask: entities::SET_MOTION,
+                motion: moved.motion.map(|v| v * f64::from(drag)),
+                ..Default::default()
+            });
+        }
+    }
+    true
+}
+
 pub fn search(world: World<'_>, bird: Entity<'_>, age: i32) {
+    if age <= 1
+        && let Ok(goals) = mob_ai::require_goal_control()
+    {
+        use moddedmc_api::abi::native_goal_kind;
+        goals.add(
+            bird,
+            native_goal_kind::LOOK_AT_ENTITY,
+            4,
+            32.,
+            "minecraft:player",
+        );
+        goals.add(bird, native_goal_kind::LOOK_AROUND, 5, 1., "");
+    }
     let mut state = State::load(bird, age);
     if age < state.search_after {
         if state.last_age == 0 || state.last_age > age {

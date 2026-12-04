@@ -1238,19 +1238,28 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1 = abi::MobLifecycleV1 {
-    size: size_of::<abi::MobLifecycleV1>(),
-    configure: configure_lifecycle,
-    age: native_age,
-    name: native_name,
-    attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Physics = abi::MobLifecycleV1Physics {
+    base: abi::MobLifecycleV1 {
+        size: size_of::<abi::MobLifecycleV1Physics>(),
+        configure: configure_lifecycle,
+        age: native_age,
+        name: native_name,
+        attribute_base: native_attribute_base,
+    },
+    configure_physics,
+    set_pose: set_mob_pose,
+    set_no_physics: set_mob_no_physics,
+    move_relative: move_mob_relative,
+    block_slipperiness,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Lifecycle {
+    configured: bool,
     suppress: u8,
     tick: Option<abi::MobTickFn>,
     travel: Option<abi::MobTravelFn>,
+    physics: Option<abi::MobTravelOverrideFn>,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -1268,15 +1277,89 @@ unsafe extern "C" fn configure_lifecycle(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if mob.lifecycle.is_some() {
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.configured {
         return code::DUPLICATE_ID;
     }
-    mob.lifecycle = Some(Lifecycle {
-        suppress,
-        tick,
-        travel,
-    });
+    lifecycle.configured = true;
+    lifecycle.suppress = suppress;
+    lifecycle.tick = tick;
+    lifecycle.travel = travel;
     code::OK
+}
+
+unsafe extern "C" fn configure_physics(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MobTravelOverrideFn,
+) -> i32 {
+    // SAFETY: staging and kind belong to the registration call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.physics.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.physics = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn set_mob_pose(raw: EntityRef, pose: u8) -> bool {
+    use pumpkin_data::entity::EntityPose;
+    // SAFETY: the mob is borrowed by the caller.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let pose = match pose {
+        0 => EntityPose::Standing,
+        1 => EntityPose::Crouching,
+        2 => EntityPose::Swimming,
+        3 => EntityPose::FallFlying,
+        4 => EntityPose::Sitting,
+        _ => return false,
+    };
+    base.get_entity().set_pose(pose);
+    base.get_entity().pose.load() == pose
+}
+
+unsafe extern "C" fn set_mob_no_physics(raw: EntityRef, enabled: bool) -> bool {
+    // SAFETY: the mob is borrowed by the caller.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    base.get_entity()
+        .no_physics
+        .store(enabled, Ordering::Relaxed);
+    true
+}
+
+unsafe extern "C" fn move_mob_relative(raw: EntityRef, input: Vec3, speed: f64) -> bool {
+    // SAFETY: the mob is borrowed by the caller.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let [x, y, z] = input.0;
+    if !(-64.0..=64.0).contains(&speed) || input.0.into_iter().any(|v| !(-64.0..=64.0).contains(&v))
+    {
+        return false;
+    }
+    base.get_entity()
+        .update_velocity_from_input(Vector3::new(x, y, z), speed);
+    true
+}
+
+unsafe extern "C" fn block_slipperiness(raw: WorldRef, pos: abi::Pos) -> f32 {
+    // SAFETY: the world is borrowed by the caller.
+    (unsafe { world(raw) })
+        .and_then(|world| world.get_block_state_id_if_loaded(&crate::content::block_pos(pos)))
+        .map_or(f32::NAN, |id| {
+            pumpkin_data::Block::from_state_id(id).slipperiness
+        })
 }
 
 pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
@@ -1299,6 +1382,9 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
         }
         if config.travel.is_some() {
             flags |= native_flags::TRAVEL;
+        }
+        if config.physics.is_some() {
+            flags |= native_flags::REPLACE_TRAVEL;
         }
     }
     mob.get_mob_entity().set_carrier_overrides(flags);
@@ -1337,6 +1423,21 @@ pub fn lifecycle_travel(base: &dyn EntityBase, input: Vector3<f64>) -> Option<Ve
     };
     let [x, y, z] = input.0;
     (handled && input.0.into_iter().all(f64::is_finite)).then(|| Vector3::new(x, y, z))
+}
+
+pub fn lifecycle_travel_override(base: &dyn EntityBase, input: Vector3<f64>) -> bool {
+    let Some(callback) = lifecycle(base).and_then(|config| config.physics) else {
+        return false;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: the world and entity are live for the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            Vec3([input.x, input.y, input.z]),
+        )
+    }
 }
 
 unsafe extern "C" fn native_age(raw: EntityRef, out: *mut i32) -> bool {

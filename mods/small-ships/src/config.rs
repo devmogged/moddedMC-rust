@@ -23,6 +23,8 @@ pub struct Config {
     pub ship_general_cannon_damage: f32,
     pub ship_general_cannon_destruction: f32,
     pub ship_general_despawn_time_sunken: f64,
+    pub mount_black_list: Vec<String>,
+    pub driver_entities: Vec<String>,
     pub water_animal_flee_radius: f64,
     pub water_animal_flee_speed: f64,
     pub water_animal_flee_distance: f64,
@@ -90,6 +92,18 @@ impl Default for Config {
             ship_general_cannon_damage: 25.,
             ship_general_cannon_destruction: 1.,
             ship_general_despawn_time_sunken: 15.,
+            // SmallShipsConfig.java:239-242.
+            mount_black_list: [
+                "minecraft:ender_dragon",
+                "minecraft:wither",
+                "minecraft:ghast",
+                "minecraft:warden",
+                "minecraft:ravager",
+                "alexsmobs:cachalot_whale",
+            ]
+            .map(str::to_owned)
+            .into(),
+            driver_entities: vec!["recruits:captain".into()],
             // SmallShipsConfig.java:322-327.
             water_animal_flee_radius: 15.,
             water_animal_flee_speed: 1.5,

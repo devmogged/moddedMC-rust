@@ -1,4 +1,14 @@
+use moddedmc_api::native_entity::{SeatPolicy, seat_rider};
 use serde::{Deserialize, Serialize};
+
+pub(crate) const fn policy(seat: usize) -> SeatPolicy {
+    SeatPolicy {
+        allowed: seat_rider::PLAYER | seat_rider::LIVING,
+        rotate: seat_rider::LIVING | if seat == 0 { seat_rider::PLAYER } else { 0 },
+        floor_search: true,
+        yaw_limit: 105.,
+    }
+}
 
 // ShipSeat.java:78-94; use yaw-zero XYZ (x = -h, z = v).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

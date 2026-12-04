@@ -183,7 +183,7 @@ impl Mod for SmallShips {
         effects.require_mob_explosion()?;
         effects.require_pvp()?;
         let actors = native_entity::require()?;
-        actors.require_seats()?;
+        actors.require_seat_policies()?;
         let _ = API.set(Interfaces {
             content,
             entities,
@@ -704,19 +704,23 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             let mut offsets = Vec::with_capacity(pr.seats);
             let mut dismounts = Vec::with_capacity(pr.seats);
+            let mut policies = Vec::with_capacity(pr.seats);
             for seat_id in 0..pr.seats {
                 let Some(seat) = seats::by_id(ship.kind, seat_id) else {
                     return false;
                 };
                 offsets.push(seat.attachment());
                 dismounts.push(seat.dismount());
+                policies.push(seats::policy(seat_id));
             }
             actor.entity.change(&EntityChange {
                 mask: SET_YAW,
                 yaw: ship.yaw,
                 ..Default::default()
             });
-            if !actor.configure_seats(&offsets, &dismounts) || !actor.set_seat_dismounts(&dismounts)
+            if !actor.configure_seats(&offsets, &dismounts)
+                || !actor.set_seat_dismounts(&dismounts)
+                || !actor.set_seat_policies(&policies)
             {
                 return false;
             }
@@ -846,7 +850,10 @@ fn actor_event(event: Event<'_>) -> bool {
             water_mobs::tick(api, event.world, actor.entity);
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
-            let passengers = api.mobs.passengers(actor.entity);
+            let mut passengers = api.mobs.passengers(actor.entity);
+            if passengers.len() < pr.seats && !dockyard::working(event.world, actor.entity) {
+                auto_board(api, event.world, actor, &ship, &mut passengers);
+            }
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
@@ -1106,6 +1113,88 @@ fn current_seats(
         return None;
     }
     Some((seats, driver))
+}
+
+fn auto_board(
+    api: &Interfaces,
+    world: World<'_>,
+    ship: native_entity::Actor<'_>,
+    state: &Ship,
+    passengers: &mut Vec<i32>,
+) {
+    let (Some(body), Some(view), Some((mut seats, driver))) = (
+        ship.entity.body(),
+        ship.entity.view(),
+        current_seats(api, world, ship.entity, passengers),
+    ) else {
+        return;
+    };
+    if driver.is_some() {
+        return;
+    }
+    let mut occupied = passengers
+        .iter()
+        .filter_map(|&id| ship.passenger_seat(id))
+        .fold(0u64, |mask, index| mask | (1 << index));
+    let guns = cannons(ship.entity)
+        .and_then(|mut data| data.normalize(profile(state.kind)?.cannons).then_some(data))
+        .map_or(0, |data| seats::gun_mask(&data));
+    let min = [body.min[0] - 0.2, body.min[1] + 0.01, body.min[2] - 0.2];
+    let max = [body.max[0] + 0.2, body.max[1] - 0.01, body.max[2] + 0.2];
+    let config = config::get();
+    let width = body.max[0] - body.min[0];
+    for id in api
+        .entities
+        .entities_matching(world, min, max, ship.entity.id(), 0)
+    {
+        let _ = api.entities.with_entity(world, id, |rider| {
+            let (Some(rider_body), Some(rider_view)) = (rider.body(), rider.view()) else {
+                return;
+            };
+            let kind = api.mobs.kind(rider).unwrap_or_else(|| rider.type_id());
+            if rider_view.kind & moddedmc_api::abi::ENTITY_PLAYER != 0
+                || rider_view.kind & moddedmc_api::abi::ENTITY_LIVING == 0
+                || rider.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+                || rider.vehicle().is_some()
+                || !admit_mob(kind, rider_body.max[0] - rider_body.min[0], width, config)
+            {
+                return;
+            }
+            let can_drive = config.driver_entities.iter().any(|id| id == kind);
+            let relative = std::array::from_fn(|i| rider_view.position[i] - view.position[i]);
+            let Some(index) = seats::choose(
+                state.kind, occupied, guns, relative, state.yaw, can_drive, false,
+            ) else {
+                return;
+            };
+            if !ship.mount_seat(rider, index, false) {
+                return;
+            }
+            if index == 0 {
+                let assigned = api
+                    .mobs
+                    .uuid(rider)
+                    .is_some_and(|uuid| seats.assign_driver(uuid))
+                    && save_seats(ship.entity, &seats);
+                if !assigned {
+                    rider.stop_riding();
+                    seats.clear_absent_driver(false);
+                    return;
+                }
+            }
+            occupied |= 1 << index;
+            passengers.push(id);
+        });
+    }
+}
+
+fn admit_mob(kind: &str, width: f64, hull_width: f64, config: &config::Config) -> bool {
+    width < hull_width
+        && !config
+            .mount_black_list
+            .iter()
+            .any(|blacklisted| kind == blacklisted)
+        && !water_mobs::water_animal(kind)
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.
@@ -2317,3 +2406,17 @@ mod content_tests {
 }
 
 moddedmc_api::export_mod!(SmallShips);
+
+#[test]
+fn automatic_boarding_respects_release_width_and_rider_exclusions() {
+    let cfg = config::Config::default();
+    assert!(admit_mob("minecraft:villager", 0.6, 2., &cfg));
+    assert!(!admit_mob("minecraft:villager", 2., 2., &cfg));
+    assert!(!admit_mob("minecraft:ravager", 1., 2., &cfg));
+    assert!(!admit_mob("minecraft:salmon", 0.7, 2., &cfg));
+    assert!(
+        cfg.driver_entities
+            .iter()
+            .any(|kind| kind == "recruits:captain")
+    );
+}

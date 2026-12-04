@@ -154,7 +154,7 @@ impl Mod for SiegeWeapons {
         }
         let actors = native_entity::require()?;
         actors.require_damage_details()?;
-        actors.require_seats()?;
+        actors.require_seat_policies()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
         let effects = effects::require()?;

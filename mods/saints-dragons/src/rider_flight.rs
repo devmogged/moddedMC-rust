@@ -680,6 +680,28 @@ pub(crate) fn landed_this_tick(id: i32, now: u64) -> bool {
         .is_some_and(|s| s.last_landing == Some(now) && now < s.landing_lock_until)
 }
 
+/// DragonRiderFlightController owns both displacement and velocity during mounted flight.
+pub(crate) fn travel(
+    _: moddedmc_api::content::World<'_>,
+    mob: moddedmc_api::entities::Entity<'_>,
+    _: [f64; 3],
+) -> bool {
+    let Some(mobs) = crate::MOBS.get() else {
+        return false;
+    };
+    if !airborne(mob.id(), moddedmc_api::tick_count()) || mobs.passengers(mob).is_empty() {
+        return false;
+    }
+    let Some(view) = mob.view() else { return false };
+    mob.move_by(view.motion);
+    mob.change(&moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_MOTION,
+        motion: view.motion,
+        ..Default::default()
+    });
+    true
+}
+
 pub(crate) fn airborne(id: i32, now: u64) -> bool {
     SESSIONS
         .lock()
