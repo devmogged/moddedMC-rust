@@ -115,6 +115,10 @@ public final class Companion implements ClientModInitializer {
         return negotiated;
     }
 
+    public static boolean canUsePreUseRay() {
+        return negotiated && (capabilities & Protocol.PRE_USE_RAY) != 0;
+    }
+
     static boolean canUseBlockDisplays() {
         var current = session;
         return current != null && (!current.trapdoors.states().isEmpty() || !current.slidingDoors.states().isEmpty())

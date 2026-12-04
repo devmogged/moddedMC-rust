@@ -1,0 +1,94 @@
+# Stage both fixture packs under target/fixtures/pre-use-ray/.
+mods target/fixtures/pre-use-ray/abi_pre_use_ray.mmc target/fixtures/pre-use-ray/abi_ray_foreign.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3100.5 150 3101.5 0 0
+wait 4
+cmd fill 3098 149 3095 3109 149 3106 minecraft:stone
+cmd fill 3098 150 3095 3109 154 3106 minecraft:air
+cmd gamemode survival tester
+cmd clear tester
+wait 1
+bot look 0 0
+bot use-item main
+await 5 pre_use_ray lane=0 hand=main held=empty block=miss may_build=true handled=true
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+bot use-item main
+await 5 pre_use_ray lane=0 hand=main held=.* handled=false
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+# Vanilla and foreign item owners do not gate ray dispatch.
+cmd tp tester 3101.5 150 3101.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:snowball 3
+wait 1
+bot use-item main
+await 5 pre_use_ray lane=1 hand=main held=minecraft:snowball block=miss may_build=true handled=true
+await-cmd 5 Found 3 matching item && clear tester minecraft:snowball 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+cmd tp tester 3102.5 150 3101.5 0 0
+cmd item replace entity tester hotbar.0 with abi_ray_foreign:token 1
+wait 1
+bot use-item main
+await 5 pre_use_ray lane=2 hand=main held=abi_ray_foreign:token block=miss may_build=true handled=true
+await-cmd 5 Found 1 matching item && clear tester abi_ray_foreign:token 0
+cmd clear tester
+# A closer blocking outline truncates the segment, and removing it restores eligibility.
+cmd tp tester 3103.5 150 3101.5 0 0
+cmd setblock 3103 151 3102 minecraft:stone
+wait 1
+bot use-item main
+await 5 pre_use_ray lane=3 hand=main held=empty block=3103,151,3102:2 may_build=true handled=false
+cmd setblock 3103 151 3102 minecraft:air
+wait 1
+bot use-item main
+await 5 pre_use_ray lane=3 hand=main held=empty block=miss may_build=true handled=true
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+# Outside survival reach, then facing away, then the actual reachable target.
+cmd tp tester 3104.5 150 3097.5 0 0
+wait 1
+bot use-item main
+await 5 pre_use_ray lane=4 hand=main held=empty block=miss may_build=true handled=false
+cmd tp tester 3104.5 150 3101.5 180 0
+wait 1
+bot look 180 0
+bot use-item main
+await 5 pre_use_ray lane=4 hand=main held=empty block=miss may_build=true handled=false
+bot look 0 0
+bot use-item main
+await 5 pre_use_ray lane=4 hand=main held=empty block=miss may_build=true handled=true
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+# The physical offhand is snapshotted, even with another main-hand item.
+cmd tp tester 3105.5 150 3101.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:stick 1
+cmd item replace entity tester weapon.offhand with minecraft:snowball 2
+wait 1
+bot use-item off
+await 5 pre_use_ray lane=5 hand=off held=minecraft:snowball block=miss may_build=true handled=true
+await-cmd 5 Found 2 matching item && clear tester minecraft:snowball 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:stick 0
+cmd clear tester
+# Empty-hand support-face click reports the server's actual first hit.
+cmd tp tester 3106.5 150 3101.5 0 0
+cmd setblock 3106 151 3104 minecraft:stone
+wait 1
+bot use 3106 151 3104 north main 0.5 0.62 0.0
+await 5 pre_use_ray lane=6 hand=main held=empty block=3106,151,3104:2 may_build=true handled=true
+await-cmd 5 Found 2 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+# Pass leaves native block placement intact.
+cmd tp tester 3107.5 150 3101.5 0 0
+cmd setblock 3107 151 3104 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:dirt 3
+wait 1
+bot use 3107 151 3104 north main 0.5 0.62 0.0
+await 5 pre_use_ray lane=7 hand=main held=minecraft:dirt block=3107,151,3104:2 may_build=true handled=false
+await-cmd 5 ^Test passed$ && execute if block 3107 151 3103 minecraft:dirt
+await-cmd 5 Found 2 matching item && clear tester minecraft:dirt 0
+reject \[bot\] error
+stop

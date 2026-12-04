@@ -1,0 +1,76 @@
+# Run with both packaged fixtures as subject mods.
+seed 20261126
+area 3098 147 3095 3109 155 3106
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 3098 149 3095 3109 149 3106 minecraft:stone
+cmd fill 3098 150 3095 3109 154 3106 minecraft:air
+cmd setblock 3101 151 3104 minecraft:stone
+cmd setblock 3106 151 3104 minecraft:stone
+cmd setblock 3107 151 3104 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[3100.5,150,3101.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+cmd clear TestClient
+client-step 20 wait_ticks {"ticks":20}
+# A real empty-hand air click normally emits no use packet.
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=0 hand=main held=empty block=miss may_build=true handled=true
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client screenshot {"name":"empty-hand-pickup"}
+client close_screen
+cmd clear TestClient
+# Native block use can fall through to air use with a snowball.
+client camera {"pos":[3101.5,150,3101.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:snowball 3
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=1 hand=main held=minecraft:snowball block=3101,151,3104:2 may_build=true handled=true
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:snowball"}
+client assert_result {"pointer":"/slots/36/count","equals":3}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client screenshot {"name":"handled-block-fallback"}
+client close_screen
+cmd clear TestClient
+client camera {"pos":[3102.5,150,3101.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with abi_ray_foreign:token 1
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=2 hand=main held=abi_ray_foreign:token block=miss may_build=true handled=true
+cmd clear TestClient
+client camera {"pos":[3105.5,150,3101.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient weapon.offhand with minecraft:snowball 2
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=5 hand=off held=minecraft:snowball block=miss may_build=true handled=true
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/45/count","equals":2}
+client close_screen
+cmd clear TestClient
+client camera {"pos":[3106.5,150,3101.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=6 hand=main held=empty block=3106,151,3104:2 may_build=true handled=true
+cmd clear TestClient
+client camera {"pos":[3107.5,150,3101.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:dirt 3
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=7 hand=main held=minecraft:dirt block=3107,151,3104:2 may_build=true handled=false
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client close_screen
+client screenshot {"name":"native-placement"}
+stop

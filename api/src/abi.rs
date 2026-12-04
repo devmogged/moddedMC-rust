@@ -741,7 +741,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
         assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
-        assert_eq!(size_of::<InteractionV1>(), 328);
+        assert_eq!(offset_of!(InteractionV1, on_pre_use_ray), 328);
+        assert_eq!(size_of::<InteractionV1>(), 336);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2501,6 +2502,27 @@ pub struct InteractionV1 {
     pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
     /// Global right-click on a living target, before item and target ownership dispatch.
     pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Global opt-in right-click ray before native block or item use.
+    pub on_pre_use_ray: unsafe extern "C" fn(Reg, PreUseRayFn) -> i32,
+}
+
+/// True handles the click; false continues native dispatch.
+pub type PreUseRayFn = unsafe extern "C" fn(*const PreUseRayContext) -> bool;
+
+#[repr(C)]
+pub struct PreUseRayContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub stack: Str,
+    pub eye: [f64; 3],
+    pub end: [f64; 3],
+    pub reach: f64,
+    pub block: Pos,
+    pub face: u8,
+    pub block_hit: bool,
+    pub main_hand: bool,
+    pub sneaking: bool,
+    pub may_build: bool,
 }
 
 /// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).
