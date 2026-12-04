@@ -629,7 +629,9 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `on_armor_wear(reg, kind, callback)` | Appended at offset 120. Requires `MobAiExtension::ArmorWear`. Observes accepted non-armor-bypassing damage after cooldown adjustment, before armor and toughness are read. |
 | | `add_vanilla_tempt(reg, kind, item, priority, speed, can_scare)` | Appended at offset 128. Require `MobAiExtension::VanillaTempt`. During registration, add a separate native temptation goal to a vanilla mob type (spawned or loaded), with an exact registered item ID, positive finite speed multiplier and vanilla scare behavior. Both hands are checked by the native goal. Does not change breeding food or apply to registered mod mobs using that vanilla carrier. |
 | | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
-| | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144; table size 152 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
+| | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
+| | `add_vanilla_goal(reg, definition)` | Offset 152. Stage a managed goal on a vanilla mob type, including loaded mobs. It can replace a native goal of equal priority when the native goal can stop. Other managed goals keep their usual priority ordering. |
+| | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; table size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -1000,7 +1002,7 @@ and the handler receives the item id. Require the table with
   prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
   for invalid or empty stacks. Require `Equipment::require_armor_change`.
 - `living_held_item(entity, main_hand, out)` (offset 64 on 64-bit) and
-  `living_held_stack(entity, main_hand, out)` (offset 72, table size 80):
+  `living_held_stack(entity, main_hand, out)` (offset 72):
   read a living entity's native main hand (true) or offhand (false), including
   the player's selected hotbar slot. Emit the namespaced item ID or canonical
   Java named-root stack NBT at sink key zero, respectively. Return false
@@ -1008,6 +1010,35 @@ and the handler receives the item id. Require the table with
   Obtain the borrowed entity by ID with `Entities::with_entity`. These
   operations do not mutate inventory or equipment. Require
   `Equipment::require_living_hands()` at startup.
+- `set_living_equipment(entity, slot, stack, suppress_drop)` (offset 80):
+  replace a living non-player's native slot, using the indices from
+  `stack_slot`. Zero bytes clear the slot. A nonempty input must decode
+  to a valid saved stack with its count within the stack limit. The host
+  updates equipment attributes and tracking clients. `suppress_drop` sets
+  the native drop chance to zero for mod-owned inventories. False preserves
+  the current chance, including any earlier suppression. Clearing or switching
+  item types in an active hand stops its use. Updates to the same item type,
+  such as shield wear, retain elapsed use.
+- `start_living_use(entity, main_hand, ticks)`, `stop_living_use(entity)`,
+  and `swing_living_arm(entity, main_hand)` (offsets 88, 96 and 104):
+  act on living non-players. True selects main hand, false offhand.
+  Zero ticks selects vanilla duration, including for bows and crossbows.
+  Blocking items always use the native duration and shield delay. Repeating
+  a start on the active hand preserves elapsed use. Starting another hand
+  while busy fails. Stop cancels without a release action. Swing broadcasts
+  the animation and leaves the combat decision to the caller.
+- `living_use_state(entity)` (offset 112): `-1` for invalid or nonliving,
+  `0` for idle, `1` for main hand or `2` for offhand. Bit `4` reports
+  native blocking after the blocking delay. The query also accepts players.
+  Require `Equipment::require_living_actions()` for the five operations.
+- `on_spawn_equipment(reg, kind, callback)` and
+  `roll_spawn_equipment(world, entity, table, out)` (offsets 120 and 128,
+  table size 136 on 64-bit hosts): observe native mob equipment population
+  after default slots have been filled. The callback borrows the new mob and
+  world, and receives a random sample in `[0, 1)`. Saved mobs skip the hook
+  when loaded. The loot call uses the actual mob and position as selector
+  context and emits the first nonempty saved stack at key zero. Require
+  `Equipment::require_spawn_equipment()` at startup.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

@@ -218,6 +218,12 @@ arbitrary container interactions and explosion cancellation are unavailable.
 Do not rely on claims as a complete anti-grief system. Siege, conquest,
 claim-specific faction diplomacy and villager takeover are not active.
 
+Recruits with an offhand shield can raise it against a threatening mob
+targeting them. Pumpkin handles facing, block delay, damage reduction and
+shield disable. Recruits applies the source's extra pre-hit wear and keeps
+the worn shield in its persistent inventory. Forced shield orders and
+switching shields from an inventory screen remain unavailable.
+
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army
 affiliations, raids, payroll, recruitment camps and NPC social behavior.

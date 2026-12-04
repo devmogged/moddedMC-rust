@@ -29,6 +29,7 @@ const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 const MOVE_TO: u64 = 5;
 const PATROL: u64 = 6;
+const SHIELD: u64 = 7;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -218,6 +219,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (SHIELD, 2, 0),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
@@ -276,7 +278,7 @@ fn near(a: [f64; 3], b: [f64; 3], radius: f64) -> bool {
     distance_squared(a, b) <= radius * radius
 }
 
-fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter()
         .zip(b)
         .map(|(left, right)| (left - right).powi(2))
@@ -474,7 +476,7 @@ fn target_allowed(
         .unwrap_or(false)
 }
 
-fn hostile(id: &str) -> bool {
+pub(crate) fn hostile(id: &str) -> bool {
     // AbstractRecruitEntity.java:1935-1950 (Recruits 1.15.2):
     // neutral recruits recognize vanilla Enemy implementations as monsters.
     matches!(
@@ -1407,6 +1409,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         now.saturating_add(melee_attack_interval(weapon.as_deref())),
                     );
                     drop(deadlines);
+                    crate::shield::swing(mob);
                     let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
                     let victim = if hit {
@@ -1713,6 +1716,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
     };
+    if key == SHIELD {
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => true,
+            goal_phase::TICK => {
+                crate::shield::tick(world, mob, &state);
+                false
+            }
+            _ => false,
+        };
+    }
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
         if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {

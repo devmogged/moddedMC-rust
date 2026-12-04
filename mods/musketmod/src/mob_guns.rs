@@ -1,5 +1,5 @@
 //! Source rules for vanilla mob gun goals (Musket Mod 1.5.4).
-//! The host cannot yet attach these goals or equipment to vanilla mobs.
+pub(crate) mod runtime;
 
 use crate::ballistics::{GRAVITY, Profile, Vec3};
 
