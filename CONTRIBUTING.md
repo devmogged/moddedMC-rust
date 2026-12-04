@@ -68,7 +68,7 @@ scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fr
 
 Before you push:
 
-- `scripts\check.ps1`, the root CI gate (rustfmt, Clippy with warnings denied and tests). Use `scripts\check.ps1 -Changed` for fast local checks.
+- `scripts\check.ps1`, the root CI gate (rustfmt, Clippy with warnings denied and tests); locally use `-Changed`.
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/` if you touched the host or the engine.
 - The scenarios your change can affect.
 - For each port, convert client checks into scenarios and run the affected ones with `moddedmc-harness client <scenario> --subject <pack-exe> --subject-mods <directory> --port <reserved-port> --json`. Only checks that genuinely require human judgment remain in [docs/CLIENT-CHECKS.md](docs/CLIENT-CHECKS.md), explicitly marked manual with a reason. Missing automation is BLOCKED; record the limitation and follow up instead of treating it as PASS.

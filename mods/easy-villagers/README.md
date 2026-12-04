@@ -24,6 +24,8 @@ original captured custom name until they are re-encoded.
 Right-click a station while holding an accepted item to insert it. Right-click
 empty-handed to collect **one output stack**. Sneak-right-click empty-handed
 to retrieve its contained villager(s), unused inputs, seed and workstation.
+Breeders return the second installed parent before the first
+(`BreederBlock.java:80-103`).
 For both trader variants, the resident is retrieved first and then the
 workstation, even when trade items remain stored (`TraderBlockBase.java:68-93`).
 Breaking a station releases its stored contents. Four input and four output
@@ -48,6 +50,7 @@ capsules are always consumed.
 | Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. Babies age from the first active conversion tick and continue aging while finalization is blocked. |
 | Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; any non-nitwit with nonpositive villager XP adopts the farmer profession on insertion (`FarmerTileentity.java:53-59`). Sneak-click with an empty hand removes the seed before the resident, preserving harvested output (`FarmerBlock.java:81-106`). |
 | Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. The resident's stored age advances through adulthood on occupied ticks (`IronFarmTileentity.java:58-65`, `VillagerTileentity.java:89-101`). Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
+| Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. Sneak-right-click with any held item retrieves the resident before other interactions (`IronFarmBlock.java:65-81`), provided the capsule fits in the player's inventory. Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
 | Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
 
 Seven craftable station items have matching source recipes in
