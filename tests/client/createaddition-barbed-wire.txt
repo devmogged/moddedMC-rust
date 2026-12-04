@@ -1,0 +1,63 @@
+# Compare actual survival movement across a clear lane and released barbed wire.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd fill 0 100 0 0 100 4 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false]
+cmd fill 4 100 0 4 100 4 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]
+cmd scoreboard objectives add wire_distance dummy
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-0.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 16 move {"direction":"forward","ticks":12}
+cmd execute store result score clear wire_distance run data get entity TestClient Pos[2] 1000
+cmd execute if score clear wire_distance matches 500..
+expect Test passed
+client camera {"pos":[0.5,100,-0.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 16 move {"direction":"forward","ticks":12}
+cmd execute store result score dry wire_distance run data get entity TestClient Pos[2] 1000
+cmd execute if score dry wire_distance < clear wire_distance
+expect Test passed
+cmd execute store result score health wire_distance run data get entity TestClient Health 100
+cmd execute if score health wire_distance matches 1..1999
+expect Test passed
+client assert_sound {"id":"minecraft:entity.player.hurt_sweet_berry_bush","since_tick":0}
+client screenshot {"name":"barbed-wire-contact","hide_hud":false}
+client camera {"pos":[4.5,100,-1.5],"yaw":0,"pitch":25}
+client assert_model {"pos":[4,100,0]}
+client screenshot {"name":"waterlogged-barbed-wire","hide_hud":true}
+cmd execute if block 4 100 0 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]
+expect Test passed
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":0}
+client-step 25 wait_ticks {"ticks":25}
+client-step 16 move {"direction":"forward","ticks":12}
+cmd execute store result score wet wire_distance run data get entity TestClient Pos[2] 1000
+cmd execute if score wet wire_distance < clear wire_distance
+expect Test passed
+cmd execute store result score wet_health wire_distance run data get entity TestClient Health 100
+cmd execute if score wet_health wire_distance < health wire_distance
+expect Test passed
+client screenshot {"name":"waterlogged-contact","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":25}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 100 0 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false] if block 4 100 0 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]
+expect Test passed
+client assert_model {"pos":[0,100,0]}
+client assert_model {"pos":[4,100,0]}
+client screenshot {"name":"barbed-wire-restart","hide_hud":true}
+client assert_no_render_errors
+stop
