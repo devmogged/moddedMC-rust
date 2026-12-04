@@ -301,6 +301,7 @@ impl Mod for Create {
         toolbox::require()?;
         logistics_package::require()?;
         logistics_package_entity::require()?;
+        moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -319,6 +320,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -593,6 +595,7 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
+        interaction.on_pre_use_ray(registry, logistics_chain::pre_use_ray)?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;

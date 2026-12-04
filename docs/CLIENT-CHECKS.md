@@ -285,6 +285,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Frogport selection and delivery also pass before/after restart. Verify branch
   selection, skyhook rendering and sound, and third-party rideable items in the
   real client; these remain pending.
+  Direct right-click retrieval of looping and travelling packages, obstruction
+  rejection, exact contents, full-inventory overflow and restart are covered
+  by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.
+  `tests/client/create-logistics-chain-pickup.txt` covers the actual input,
+  inventory and before/after/restart screenshots; client acceptance pending.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
