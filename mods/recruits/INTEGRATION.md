@@ -47,8 +47,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   no-villager setting spawns at the buyer, and optional banner color selects
   an owner-scoped group. Both hire paths follow the owner and grant companions
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
-  offer selection and purchase check the noble's team embargo. Sleep restock
-  requires a native sleeping-state/bed goal for non-player mobs. Starting stock and
+  offer selection and purchase check the noble's team embargo. Nobles without
+  a combat target sleep in nearby free beds at night using native bed occupancy.
+  A successful sleep restores 1–3 uses (deterministic within the source range),
+  capped by capacity, after a 60-second cooldown. The existing saved restock
+  countdown also drives that cooldown; sleep restarts the ten-minute timer.
+  Long-range bed navigation is not implemented. Starting stock and
   capacity growth use deterministic values within the source's 2–4 range.
 
 - Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
