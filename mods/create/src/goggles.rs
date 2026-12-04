@@ -244,6 +244,22 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
         )];
         if let Some(fluid) = tank.fluid() {
             rows.push(row(1, vec![fluid_name(&fluid.id)]));
+        } else {
+            // The released single-tank provider reports capacity alone when empty.
+            rows.push(row(
+                1,
+                vec![
+                    translated(
+                        "create.gui.goggles.fluid_container.capacity",
+                        "Capacity: ",
+                        GRAY,
+                    ),
+                    number(f64::from(tank.capacity()), GOLD),
+                    text(" ", GOLD),
+                    mb(GOLD),
+                ],
+            ));
+            return Some(rows);
         }
         rows.push(row(
             1,

@@ -10,6 +10,9 @@ cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
 cmd setblock 0 149 2 create:creative_motor[facing=north]
 cmd setblock 4 149 2 create:basin
 cmd setblock 8 149 2 abi_tooltip:machine
+cmd setblock -4 149 2 create:fluid_tank
+cmd setblock -7 149 2 create:analog_lever[face=floor,facing=north]
+cmd data merge block -7 149 2 {State:7}
 cmd data merge block 8 149 2 {Value:42}
 cmd data merge block 4 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:iron_ingot",count:3}]},InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}},{TankContent:{}}]}
 tick 20
@@ -48,6 +51,14 @@ client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","S
 client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Standing"]}
 cmd data merge block 8 149 2 {Value:73}
 client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 73","Standing"]}
+cmd tp TestClient -3.5 149 0.5
+client camera {"pos":[-3.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Capacity: 8000 mB"]}
+cmd data merge block -4 149 2 {TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Water","1000 mB / 8000 mB"]}
+cmd tp TestClient -6.5 149 0.5
+client camera {"pos":[-6.5,149,0.5],"yaw":0,"pitch":38}
+client-step 20 assert_block_tooltip {"rows":["Analog Strength: 7/15"]}
 cmd tp TestClient 4.5 149 0.5
 client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":42}
 client-step 20 assert_block_tooltip {"rows":["Basin Contents:","Iron Ingot x3","Water 750 mB"]}
