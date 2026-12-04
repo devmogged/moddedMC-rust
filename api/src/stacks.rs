@@ -14,6 +14,66 @@ pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
+pub struct GroundEntities(&'static abi::GroundEntitiesV1);
+
+pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
+    // SAFETY: this is the complete published version 1 table.
+    unsafe { require_interface(abi::GROUND_ENTITIES, 1) }.map(GroundEntities)
+}
+
+impl GroundEntities {
+    /// IDs of live item entities (or XP orbs when `orbs` is true) intersecting the box.
+    pub fn query(self, world: World<'_>, min: [f64; 3], max: [f64; 3], orbs: bool) -> Vec<i32> {
+        let mut ids = vec![0; 64];
+        loop {
+            // SAFETY: the world and writable array are borrowed for the call.
+            let count = unsafe {
+                (self.0.query)(
+                    world.raw(),
+                    abi::Vec3(min),
+                    abi::Vec3(max),
+                    orbs,
+                    ids.as_mut_ptr(),
+                    ids.len(),
+                )
+            };
+            if count <= ids.len() {
+                ids.truncate(count);
+                return ids;
+            }
+            ids.resize(count, 0);
+        }
+    }
+
+    /// Remaining pickup delay in ticks, including the never-pickup sentinel (32767).
+    pub fn pickup_delay(self, entity: Entity<'_>) -> Option<i32> {
+        let mut delay = 0;
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.pickup_delay)(entity.raw(), &raw mut delay) }.then_some(delay)
+    }
+
+    /// Debit an exact count from an unchanged item stack. This is a live operation,
+    /// not a durable cross-file transfer; use archive transfers for persistent storage.
+    pub fn take_items(
+        self,
+        entity: Entity<'_>,
+        expected: &[u8],
+        count: u32,
+        allow_finite_delay: bool,
+    ) -> bool {
+        // SAFETY: the entity and bytes are borrowed for the call.
+        unsafe {
+            (self.0.take_items)(
+                entity.raw(),
+                abi::Str::new(expected),
+                count,
+                allow_finite_delay,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
 
 pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {

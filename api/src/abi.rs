@@ -689,6 +689,16 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, pickup_delay),
+            2 * size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, take_items),
+            3 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 4 * size_of::<usize>());
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3250,6 +3260,20 @@ fn effects_v1_layout() {
 pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+pub const GROUND_ENTITIES: &str = "moddedmc:ground_entities";
+
+/// Ground item and experience-orb access. IDs are resolved with Entities::with_entity.
+#[repr(C)]
+pub struct GroundEntitiesV1 {
+    pub size: usize,
+    /// Live intersecting item or XP orb IDs; returns the total before truncation.
+    pub query: unsafe extern "C" fn(WorldRef, Vec3, Vec3, bool, *mut i32, usize) -> usize,
+    /// Exact vanilla pickup delay, including 32767 (never pickup).
+    pub pickup_delay: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Debit count from the exact saved item stack, never from a never-pickup item.
+    pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
+}
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
