@@ -1,0 +1,60 @@
+mods target\fixtures\host-1025\mods\abi_consume_effects.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+cmd item replace entity tester hotbar.0 with abi_consume_effects:fruit 2
+bot hotbar 0
+bot cmd abi_consume_before
+await abi consume tag=0 passed=true
+bot use-item main
+wait 0.35
+bot release-item
+wait 2
+bot cmd abi_consume_absent
+await abi consume tag=1 passed=true
+await-cmd 5 Found 2 matching item && clear tester abi_consume_effects:fruit 0
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester abi_consume_effects:fruit 0
+bot cmd abi_consume_short
+await abi consume tag=2 passed=true
+await-cmd 5 tester has the following entity data: 5$ && data get entity tester foodLevel
+cmd effect clear tester
+bot cmd abi_consume_before
+await abi consume tag=0 passed=true
+cmd gamemode creative tester
+bot use-item main
+wait 2
+bot cmd abi_consume_short
+await abi consume tag=2 passed=true
+await-cmd 5 Found 1 matching item && clear tester abi_consume_effects:fruit 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with abi_consume_effects:persistent_fruit 2
+bot cmd abi_consume_before
+await abi consume tag=0 passed=true
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester abi_consume_effects:persistent_fruit 0
+bot cmd abi_consume_long
+await abi consume tag=3 passed=true
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot cmd abi_consume_long
+await abi consume tag=3 passed=true
+await-cmd 5 Found 1 matching item && clear tester abi_consume_effects:persistent_fruit 0
+cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
+bot hotbar 0
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
+bot cmd abi_consume_cured
+await abi consume tag=4 passed=true
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

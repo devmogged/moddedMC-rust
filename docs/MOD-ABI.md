@@ -887,6 +887,18 @@ apply, and the Java wire stack includes the default overrides so the client
 receives the same tool and durability values. Use `items::require_defaults()`
 at startup to require the interface.
 
+Registered custom status effects can be declared in the native
+`minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
+compound contains `probability` (float) and an `effects` list of compounds with
+`id` (registered namespaced string), `duration` (int ticks), `amplifier` (int),
+`ambient`, `show_particles`, and `show_icon` (byte booleans). The server retains
+the full list in persistent item data, applies it on successful native
+consumption, and uses native effect stacking, expiry and removal. A canceled
+use or a mismatched held stack does not apply the effects. Stock Java clients
+receive only vanilla effects and their matching component checksum; groups
+containing exclusively server-only effects are omitted. The full server-side
+stack remains authoritative, including in inventory moves and save/reload.
+
 The appended `set_block(Reg, Str, Str) -> i32` operates on an already
 staged block owned by the caller. Pass a one-count `minecraft:paper`
 named-root stack with explicit persistent components, since native block items
