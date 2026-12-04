@@ -516,29 +516,28 @@ fn take_breeding_food(bank: &mut Bank) -> bool {
 }
 
 fn take_conversion_items(bank: &mut Bank) -> bool {
-    let apple = bank.iter().position(|slot| {
-        slot.as_deref().and_then(stack_id).as_deref() == Some("minecraft:golden_apple")
-    });
-    // Prefer a separate weakness stack so a single apple with an added
-    // potion component cannot satisfy both ingredient costs.
-    let potion = bank
+    // ConverterTileentity.java:122-143 selects the last resource of each
+    // kind, then extracts one of each by resource identity.
+    let apple = bank
         .iter()
-        .enumerate()
-        .find_map(|(index, slot)| {
-            let stack = slot.as_deref()?;
-            (Some(index) != apple && is_weakness(stack)).then_some(index)
-        })
-        .or_else(|| {
-            let index = apple?;
-            let stack = bank[index].as_deref()?;
-            (is_weakness(stack) && stack_count(stack)? >= 2).then_some(index)
-        });
+        .rev()
+        .flatten()
+        .find(|stack| stack_id(stack).as_deref() == Some("minecraft:golden_apple"));
+    let potion = bank.iter().rev().flatten().find(|stack| is_weakness(stack));
     let (Some(apple), Some(potion)) = (apple, potion) else {
         return false;
     };
     let mut next = bank.clone();
-    if !take_one(&mut next, apple) || !take_one(&mut next, potion) {
-        return false;
+    for resource in [apple, potion] {
+        let Some(index) = next.iter().position(|slot| {
+            slot.as_deref()
+                .is_some_and(|stack| same_item(stack, resource))
+        }) else {
+            return false;
+        };
+        if !take_one(&mut next, index) {
+            return false;
+        }
     }
     *bank = next;
     true
@@ -3243,6 +3242,38 @@ mod tests {
         input[0] = Some(weakness("minecraft:golden_apple", 2));
         assert!(take_conversion_items(&mut input));
         assert!(input.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn converter_selects_last_matching_ingredient_resources() {
+        let weakness = |id: &str| {
+            let mut fields = stack_info(&make_stack(id, 1).unwrap()).unwrap().0;
+            fields.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String("minecraft:weakness".into()),
+                    )])),
+                )])),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let apple = make_stack("minecraft:golden_apple", 1).unwrap();
+        let arrow = weakness("minecraft:tipped_arrow");
+        let potion = weakness("minecraft:potion");
+        let mut input = [Some(apple.clone()), Some(arrow.clone()), Some(potion), None];
+        assert!(take_conversion_items(&mut input));
+        assert_eq!(input, [None, Some(arrow.clone()), None, None]);
+
+        // The last apple can also be the last weakness resource. Both
+        // extractions must succeed before any ingredient is consumed.
+        let dual = weakness("minecraft:golden_apple");
+        let mut input = [Some(apple), Some(arrow), Some(dual), None];
+        let before = input.clone();
+        assert!(!take_conversion_items(&mut input));
+        assert_eq!(input, before);
     }
 
     #[test]
