@@ -952,6 +952,15 @@ same-color rejection and survival dye consumption remain in effect.
 Regression coverage checks afloat, sinking and sunken states and unchanged
 colors; CI and live verification remain pending.
 
+### Cargo opening game event
+
+`ContainerShip.java:138-142` emits the container-open game event at the
+hull with the opening player as its source. Successful managed hold
+opens now emit that event; failed opens and the page chooser alone do
+not. The stock page interface can emit it again when another page opens.
+Explicit piglin anger remains outstanding. Regression coverage checks
+successful and rejected opens; CI and live verification remain pending.
+
 ### Cannon lifetime outside water
 
 `AbstractCannonBall.java:185-195` applies the 200-counter limit only
