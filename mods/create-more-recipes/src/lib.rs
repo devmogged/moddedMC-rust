@@ -5,6 +5,7 @@
 mod arm_deposit;
 pub mod block_spout;
 pub mod cooler;
+mod cooler_effects;
 mod cooler_visuals;
 mod custom_fan;
 pub mod smithing_press;
@@ -95,6 +96,7 @@ impl Mod for CreateMoreRecipes {
         let effects = effects::require()?;
         effects.require_particle_options()?;
         let _ = EFFECTS.set(effects);
+        cooler_effects::require(content)?;
         let _ = CRAFTING.set(crafting::require()?);
         entities::require()?.require_extension(EntitiesExtension::Carriers)?;
         let mobs = mobs::require()?;
@@ -533,6 +535,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         entry.update_state(world, pos);
     }
     cooler_visuals::tick(world, time, &entries.coolers, &mut entries.visuals);
+    cooler_effects::tick(world, time, &entries.coolers);
     if entries.spouts.is_empty() {
         return;
     }
@@ -936,8 +939,17 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Pass;
             }
         }
+        let previous_heat = entry.state_heat;
         *entry = next;
         entry.update_state(context.world, context.position);
+        cooler_effects::refuel(
+            context.world,
+            context.position,
+            context.player.map(|player| player.id()),
+            fuel.is_none(),
+            previous_heat,
+            next.cooler.heat(),
+        );
         return BlockUseResult::Success;
     }
     if !next.save(context.world, context.position) {
