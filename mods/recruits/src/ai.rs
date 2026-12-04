@@ -1063,6 +1063,11 @@ fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -
     melee_path_due(next, now, id, distance_squared).then_some(1.05)
 }
 
+// AttackUtil.java:62–75; recruits have zero interaction range by default.
+fn within_melee_reach(squared: f64) -> bool {
+    squared <= 5.0
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1103,19 +1108,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         }
         return false;
     }
-    let distance = pos
-        .iter()
-        .zip(enemy)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f64>()
-        .sqrt();
+    let squared = distance_squared(pos, enemy);
+    let distance = squared.sqrt();
     let ranged_attack = state.is_ranged_weapon()
         && distance >= crate::ranged::STOP_RANGE
         && distance * distance < crate::ranged::ABANDON_SQUARED;
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }
-    let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
@@ -1185,7 +1185,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // A shot may have persisted ammo and weapon wear.
                     move_to(phase, mob, &next);
                 }
-            } else if distance > attack_distance {
+            } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
                 let speed = {
                     let mut paths = MELEE_PATHING
@@ -1196,7 +1196,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         paths.entry(mob.id()).or_default(),
                         tick_count(),
                         mob.id(),
-                        distance_squared(pos, enemy),
+                        squared,
                     )
                 };
                 if let Some(speed) = speed {
@@ -1638,6 +1638,14 @@ mod tests {
             recruit.order = Order::Wander;
             assert!(bowman_retreat(&recruit, position, target, None).is_none());
         }
+    }
+
+    #[test]
+    fn melee_reach_matches_upstream_squared_distance_boundary() {
+        assert!(within_melee_reach(4.99));
+        assert!(within_melee_reach(5.0));
+        assert!(!within_melee_reach(5.01));
+        assert!(!within_melee_reach(6.25));
     }
 
     #[test]
