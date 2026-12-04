@@ -5,6 +5,7 @@ mod progression;
 mod scheduler;
 mod shards;
 pub mod state;
+mod structures;
 mod variants;
 
 use moddedmc_api::{
@@ -88,6 +89,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::ChestObstruction)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
         content.require_comparator_output()?;
         let interaction = interaction::require()?;
@@ -571,6 +573,7 @@ fn next_probe(
     id: &str,
     config: &lifecycle::Config,
     now: i64,
+    tagged: lifecycle::StructureMatches,
 ) -> Option<i64> {
     if let Some(deadline) = next_refresh(archive, id, config) {
         return Some(deadline);
@@ -578,10 +581,10 @@ fn next_probe(
     // A block-entity table may be changed without a block state event.
     // Only the opt-in start-while-ticking policy needs occasional probes
     // of already-opened, currently unscheduled containers.
-    if ((config.refresh.start_while_ticking && config.refresh.enabled())
+    if ((config.refresh.start_while_ticking && (config.refresh.enabled() || tagged.refresh))
         || (config.replace_when_decayed
             && config.decay.start_while_ticking
-            && config.decay.enabled()))
+            && (config.decay.enabled() || tagged.decay)))
         && archive.has_claims(id)
         && archive
             .schedule(id)
@@ -590,6 +593,38 @@ fn next_probe(
         return now.checked_add(200);
     }
     None
+}
+
+fn tagged_policies(tags: Tags) -> lifecycle::StructureMatches {
+    lifecycle::StructureMatches {
+        refresh: structures::enabled(tags, structures::REFRESH),
+        decay: structures::enabled(tags, structures::DECAY),
+    }
+}
+
+fn structure_policies(
+    tags: Tags,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    config: &lifecycle::Config,
+) -> lifecycle::StructureMatches {
+    lifecycle::StructureMatches {
+        refresh: structures::matches(
+            tags,
+            world,
+            pos,
+            structures::REFRESH,
+            config.perform_piecewise_check,
+        ),
+        decay: config.replace_when_decayed
+            && structures::matches(
+                tags,
+                world,
+                pos,
+                structures::DECAY,
+                config.perform_piecewise_check,
+            ),
+    }
 }
 
 /// Source /lootr refresh resets the deadline even if a timer already exists.
@@ -761,25 +796,33 @@ fn probe_loaded(
         return None;
     }
     let previous = shard.archive.schedule(&chest.id).cloned();
+    let structure_matches = structure_policies(runtime.api.tags, world, pos, config);
+    let tagged = tagged_policies(runtime.api.tags);
     // Nothing to do for an ordinary container with no running deadline
     // and no enabled start-on-tick filter.
     if previous.is_none()
         && !(config.refresh.start_while_ticking
-            && config.refresh.matches(chest.table.as_deref(), dimension))
+            && (config.refresh.matches(chest.table.as_deref(), dimension)
+                || structure_matches.refresh))
         && !(config.replace_when_decayed
             && config.decay.start_while_ticking
-            && config.decay.matches(chest.table.as_deref(), dimension))
+            && (config.decay.matches(chest.table.as_deref(), dimension) || structure_matches.decay))
     {
         let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
-        return next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline);
+        return next_probe(&shard.archive, &chest.id, config, now, tagged)
+            .map(LoadedProbe::Deadline);
     }
     if !shard.archive.bind_site(&chest.id, &site) {
         return None;
     }
-    let action =
-        shard
-            .archive
-            .advance_lifecycle(&chest.id, config, now, chest.table.as_deref(), true)?;
+    let action = shard.archive.advance_lifecycle(
+        &chest.id,
+        config,
+        now,
+        chest.table.as_deref(),
+        true,
+        structure_matches,
+    )?;
     if action == lifecycle::Action::Decay {
         if !config.replace_when_decayed {
             return None;
@@ -807,7 +850,7 @@ fn probe_loaded(
         .schedule(&chest.id)
         .and_then(|s| s.active_menu_deadline(config));
     let _ = with_queue(dimension, |q| q.set_menu_expiry(position, expiry));
-    next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline)
+    next_probe(&shard.archive, &chest.id, config, now, tagged).map(LoadedProbe::Deadline)
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -1018,6 +1061,16 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     if policy.restrictions.dimension_blocked(dimension) || policy.restrictions.table_blocked(table)
     {
         return Decision::Pass;
+    }
+    match structures::conversion_allowed(
+        api.tags,
+        candidate.world,
+        candidate.position,
+        policy.perform_piecewise_check,
+    ) {
+        Some(true) => {}
+        Some(false) => return Decision::Pass,
+        None => return Decision::Defer,
     }
     let Some(nbt) = assign_chest_id(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
     else {
@@ -1331,9 +1384,14 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !data.bind_site(&chest.id, &site) {
             return failed("site binding failed");
         }
-        let Some(action) =
-            data.advance_lifecycle(&chest.id, policy, now, chest.table.as_deref(), false)
-        else {
+        let Some(action) = data.advance_lifecycle(
+            &chest.id,
+            policy,
+            now,
+            chest.table.as_deref(),
+            false,
+            structure_policies(runtime.api.tags, world, pos, policy),
+        ) else {
             return failed("lifecycle site missing");
         };
         if action == lifecycle::Action::Decay {
@@ -1439,7 +1497,13 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let expires_at = data
             .schedule(&chest.id)
             .and_then(|schedule| schedule.active_menu_deadline(policy));
-        let deadline = next_probe(data, &chest.id, policy, now);
+        let deadline = next_probe(
+            data,
+            &chest.id,
+            policy,
+            now,
+            tagged_policies(runtime.api.tags),
+        );
         let Some(Some(epoch)) = with_queue(dimension, |q| q.epoch(site.position)) else {
             return failed("view epoch unavailable");
         };
@@ -1896,6 +1960,15 @@ mod tests {
         config.refresh.all = true;
         config.refresh.start_while_ticking = true;
         assert!(archive.set_schedule(id, lifecycle::Schedule::default()));
-        assert_eq!(next_probe(&archive, id, &config, 100), Some(300));
+        assert_eq!(
+            next_probe(
+                &archive,
+                id,
+                &config,
+                100,
+                lifecycle::StructureMatches::default()
+            ),
+            Some(300)
+        );
     }
 }

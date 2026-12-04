@@ -195,8 +195,18 @@ release warning. All three checks pass again after restart.
 feet or one below, and resets its persisted deadline to the configured
 delay. Tick expiry requires a prior private claim; opening an already-due
 container also refreshes even when tick expiry is disabled. The configured
-duration does not extend an existing timer on ordinary re-open. Structure
-tag filters and source status notifications are not supported yet.
+duration does not extend an existing timer on ordinary re-open.
+
+The release's `lootr:blacklist`, `lootr:whitelist`, `lootr:refresh` and
+`lootr:decay` structure tags are loaded from the current datapack registry.
+Conversion respects the first nonempty restriction tag, including the
+release's inverted whitelist check. Matching uses loaded structure start
+bounds expanded by eight blocks, the desert-pyramid basement bounds, and
+optionally expanded piece bounds (`perform_piecewise_check=true` by
+default). An unavailable structure query defers restricted conversion and
+does not start a tag-based timer. Tag decay requires guarded replacement
+(`replace_when_decayed=true`); drop-producing decay remains unsupported.
+Source status notifications are not supported yet.
 
 The new source path supports opt-in no-drop decay with
 `replace_when_decayed=true` and requires the host's

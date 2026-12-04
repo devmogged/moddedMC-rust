@@ -67,6 +67,7 @@ pub(crate) struct Config {
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
     pub report_unresolved_tables: bool,
+    pub perform_piecewise_check: bool,
     pub restrictions: Restrictions,
 }
 
@@ -82,6 +83,7 @@ impl Default for Config {
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
             report_unresolved_tables: true,
+            perform_piecewise_check: true,
             restrictions: Restrictions::default(),
         }
     }
@@ -217,6 +219,10 @@ impl Config {
                 config.report_unresolved_tables = parse_bool(value)?;
                 continue;
             }
+            if key == "perform_piecewise_check" {
+                config.perform_piecewise_check = parse_bool(value)?;
+                continue;
+            }
             let restrictions = &mut config.restrictions;
             let restriction = match key {
                 "dimension_whitelist" => Some((&mut restrictions.dimensions_allowed, true)),
@@ -313,6 +319,12 @@ pub(crate) enum Action {
     Decay,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct StructureMatches {
+    pub refresh: bool,
+    pub decay: bool,
+}
+
 impl Schedule {
     pub fn valid(&self) -> bool {
         self.refresh_at.is_none_or(|at| at >= 0) && self.decay_at.is_none_or(|at| at >= 0)
@@ -342,15 +354,16 @@ impl Schedule {
         table: Option<&str>,
         dimension: &str,
         ticking: bool,
+        structures: StructureMatches,
     ) -> bool {
         let previous = self.clone();
-        for (deadline, policy) in [
-            (&mut self.decay_at, &config.decay),
-            (&mut self.refresh_at, &config.refresh),
+        for (deadline, policy, structure) in [
+            (&mut self.decay_at, &config.decay, structures.decay),
+            (&mut self.refresh_at, &config.refresh, structures.refresh),
         ] {
             if deadline.is_none()
                 && (!ticking || policy.start_while_ticking)
-                && policy.matches(table, dimension)
+                && (policy.matches(table, dimension) || structure)
             {
                 *deadline = now.checked_add(policy.ticks).filter(|at| *at >= 0);
             }
@@ -508,20 +521,41 @@ mod tests {
             100,
             Some("minecraft:chests/test"),
             "minecraft:overworld",
-            false
+            false,
+            StructureMatches::default()
         ));
         assert!(!schedule.begin(
             &config,
             110,
             Some("minecraft:chests/test"),
             "minecraft:overworld",
-            false
+            false,
+            StructureMatches::default()
         ));
         let restored: Schedule =
             fastnbt::from_bytes(&fastnbt::to_bytes(&schedule).unwrap()).unwrap();
         assert_eq!(restored.due(&config, 119, true), Action::None);
         assert_eq!(restored.due(&config, 120, true), Action::Refresh);
         assert_eq!(restored.due(&config, 140, false), Action::Decay);
+    }
+
+    #[test]
+    fn structure_matches_start_only_the_selected_timer() {
+        let config = Config::default();
+        let mut schedule = Schedule::default();
+        assert!(schedule.begin(
+            &config,
+            100,
+            None,
+            "minecraft:overworld",
+            false,
+            StructureMatches {
+                refresh: true,
+                decay: false
+            },
+        ));
+        assert_eq!(schedule.refresh_at, Some(6100));
+        assert_eq!(schedule.decay_at, None);
     }
 
     #[test]
@@ -551,7 +585,14 @@ mod tests {
     fn zero_duration_deadlines_are_immediately_due_after_reload() {
         let config = Config::parse("refresh_all=true\nrefresh_value=0").unwrap();
         let mut schedule = Schedule::default();
-        assert!(schedule.begin(&config, 100, None, "minecraft:overworld", false));
+        assert!(schedule.begin(
+            &config,
+            100,
+            None,
+            "minecraft:overworld",
+            false,
+            StructureMatches::default()
+        ));
         let restored: Schedule =
             fastnbt::from_bytes(&fastnbt::to_bytes(&schedule).unwrap()).unwrap();
         assert_eq!(restored.active_menu_deadline(&config), Some(100));
@@ -559,7 +600,14 @@ mod tests {
 
         let config = Config::parse("decay_all=true\ndecay_value=0").unwrap();
         let mut schedule = Schedule::default();
-        assert!(schedule.begin(&config, 100, None, "minecraft:overworld", false));
+        assert!(schedule.begin(
+            &config,
+            100,
+            None,
+            "minecraft:overworld",
+            false,
+            StructureMatches::default()
+        ));
         assert_eq!(schedule.due(&config, 100, false), Action::Decay);
         assert!(Config::parse("decay_value=-1").is_none());
     }
@@ -570,10 +618,24 @@ mod tests {
         assert!(!default.enabled());
         let config = Config::parse("refresh_dimensions=minecraft:the_nether\nrefresh_start_while_ticking=true\ndecay_all=true\ndecay_perform_while_ticking=false").unwrap();
         let mut schedule = Schedule::default();
-        assert!(schedule.begin(&config, 3, None, "minecraft:the_nether", true));
+        assert!(schedule.begin(
+            &config,
+            3,
+            None,
+            "minecraft:the_nether",
+            true,
+            StructureMatches::default()
+        ));
         assert_eq!(schedule.refresh_at, Some(6003));
         assert_eq!(schedule.decay_at, None);
-        assert!(schedule.begin(&config, 5, None, "minecraft:the_nether", false));
+        assert!(schedule.begin(
+            &config,
+            5,
+            None,
+            "minecraft:the_nether",
+            false,
+            StructureMatches::default()
+        ));
         assert_eq!(schedule.due(&config, 6005, true), Action::Refresh);
         assert_eq!(schedule.due(&config, 6005, false), Action::Decay);
         assert!(Config::parse("refresh_value=-1").is_none());
