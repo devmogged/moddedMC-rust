@@ -87,8 +87,10 @@ The source module contains:
   recruits navigate toward it at speed 1.05, retry every ten ticks relative
   to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
-  Other movement orders, including face and formation orders, cancel the
-  destination when the new post is saved (CommandEvents.java:246–250;
+  Switching movement states or assigning a new face or formation post cancels the
+  destination. Repeating Wander while moving preserves the destination because
+  Move already sets movement state 0 (CommandEvents.java:103–107,137–141).
+  Face and formation post changes cancel it (CommandEvents.java:246–250;
   FormationUtils.java:114–116; AbstractRecruitEntity.java:999–1003). See
   `CommandEvents.java:134–145,183–190`,
   `RecruitMoveToPosGoal.java:23–48` and
@@ -266,7 +268,9 @@ Do not report any tests run until their actual output is inspected.
 
 - Injured recruits regenerate 0.02 health per loaded guard tick when hunger
   is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
-  Unowned recruits still skip the owned guard's morale and target acquisition.
+  Unowned recruits also advance periodic hunger and recover morale when healthy
+  or saturated (RecruitEatGoal.java:23–35; AbstractRecruitEntity.java:1513–1523).
+  Ownership remains required for target acquisition and morale penalties.
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at

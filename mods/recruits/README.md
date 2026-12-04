@@ -75,7 +75,9 @@ Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
-their existing hunger and morale.
+their existing hunger and morale. Loaded unhired recruits also lose hunger
+and recover morale when healthy or saturated, without ownership-based morale
+penalties.
 
 The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use

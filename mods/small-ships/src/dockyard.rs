@@ -355,6 +355,13 @@ fn upgrade_removal_times(modifier: f64) -> [u32; 3] {
     [300, 200, 200].map(|ticks| ((f64::from(ticks) * (modifier / 100.)).round() as u32).max(20))
 }
 
+// ShipUpgrade.java:110-113,130-145: floor the configured material cost
+// multiplied by the single-precision refund fraction; zero is valid.
+fn upgrade_refunds(costs: [u32; 3], modifier: f64) -> [u32; 3] {
+    let fraction = (modifier / 100.) as f32;
+    costs.map(|cost| (cost as f32 * fraction).floor() as u32)
+}
+
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
     if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
         return None;
@@ -406,7 +413,11 @@ fn preview(ship: &Candidate) -> String {
         let modifier = crate::config::get().ship_upgrade_time_modifier;
         let [iron_ticks, cotton_ticks, copper_ticks] = upgrade_times(modifier);
         let [iron_remove, cotton_remove, copper_remove] = upgrade_removal_times(modifier);
-        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks."));
+        let [iron_refund, cotton_refund, copper_refund] = upgrade_refunds(
+            [iron, cotton, copper],
+            crate::config::get().ship_upgrade_refund_modifier,
+        );
+        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks. Material refunds if removed: iron x{iron_refund}, cotton x{cotton_refund}, copper x{copper_refund}."));
     }
     if let Some(pr) = profile(ship.kind) {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
@@ -838,6 +849,24 @@ mod tests {
         assert_eq!(upgrade_removal_times(7.5), [23, 20, 20]);
         assert_eq!(upgrade_removal_times(12.5), [38, 25, 25]);
         assert_eq!(upgrade_removal_times(1000.), [3000, 2000, 2000]);
+    }
+
+    #[test]
+    fn upgrade_refunds_floor_scaled_cost_and_allow_zero() {
+        let config: crate::config::Config = serde_json::from_str(
+            r#"{"shipUpgradeCostModifier":150,"shipUpgradeRefundModifier":50}"#,
+        )
+        .unwrap();
+        let costs = upgrade_costs(3, config.ship_upgrade_cost_modifier).unwrap();
+        assert_eq!(costs, [5, 3, 5]);
+        assert_eq!(
+            upgrade_refunds(costs, config.ship_upgrade_refund_modifier),
+            [2, 1, 2]
+        );
+        assert_eq!(upgrade_refunds([16, 8, 12], 30.), [4, 2, 3]);
+        assert_eq!(upgrade_refunds([1, 1, 1], 30.), [0, 0, 0]);
+        assert_eq!(upgrade_refunds(costs, 0.), [0, 0, 0]);
+        assert_eq!(upgrade_refunds(costs, 100.), costs);
     }
 
     #[test]
