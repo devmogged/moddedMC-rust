@@ -40,6 +40,7 @@ struct State {
     tempt_cooldown: u8,
     previous_passengers: Vec<i32>,
     dismount_cooldown: u8,
+    break_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -119,6 +120,7 @@ impl State {
         self.tempt_cooldown = 0;
         self.previous_passengers.clear();
         self.dismount_cooldown = 0;
+        self.break_cooldown = 0;
     }
 
     fn detect_dismount(&mut self, passengers: &[i32], roll: u8) {
@@ -621,6 +623,80 @@ fn liquid_motion(motion: [f64; 3], ridden: bool, chilling: bool) -> [f64; 3] {
     motion
 }
 
+fn break_bounds(min: [f64; 3], max: [f64; 3]) -> (Pos, Pos) {
+    let mut min = pos(min.map(|v| v + 0.5));
+    let mut max = pos(max.map(|v| v + 0.5));
+    min.y -= 1;
+    max.y = (max.y + 1).min(127);
+    (min, max)
+}
+
+fn break_blocks(world: World<'_>, mob: Entity<'_>, s: &mut State, ridden: bool) {
+    if s.break_cooldown > 0 {
+        s.break_cooldown -= 1;
+        return;
+    }
+    let (Ok(m), Ok(c), Ok(tags), Some(body), Some(v)) = (
+        mobs::require(),
+        content::require(),
+        tags::require(),
+        mob.body(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    if !ridden
+        || m.boolean_gamerule(world, "minecraft:mob_griefing") != Some(true)
+        || super::mob_nbt(mob)
+            .is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(fastnbt::Value::Byte(1))))
+    {
+        return;
+    }
+    let (min, max) = break_bounds(body.min, body.max);
+    let mut motion = v.motion;
+    let mut broke = false;
+    for x in min.x..=max.x {
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                let p = Pos { x, y, z };
+                let mut state = [0];
+                if !world.read(&[p], &mut state) {
+                    continue;
+                }
+                let Some(id) = c.describe_state(state[0]) else {
+                    continue;
+                };
+                let id = id.split('[').next().unwrap_or(&id);
+                // The release tag contains lily pads. The host exposes collision
+                // rather than selection shapes; lily pads have a nonempty outline.
+                if !matches!(
+                    id,
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                ) && tags.contains("block", "alexsmobs:laviathan_breakables", id)
+                    && world.fluid_id(p).as_deref() == Some("minecraft:empty")
+                    && (id == "minecraft:lily_pad"
+                        || world
+                            .collision_shape(p)
+                            .is_some_and(|shape| !shape.is_empty()))
+                    && world.destroy(p, true)
+                {
+                    motion[0] *= 0.6_f32 as f64;
+                    motion[2] *= 0.6_f32 as f64;
+                    broke = true;
+                }
+            }
+        }
+    }
+    if broke {
+        s.break_cooldown = 10;
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
@@ -696,11 +772,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.obsidian { "obsidian" } else { "" },
         );
     }
+    break_blocks(world, mob, &mut s, ridden);
     s.dismount_cooldown = s.dismount_cooldown.saturating_sub(1);
     s.save(mob);
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::Destroy)?;
+    content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::DescribeState)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
@@ -795,6 +874,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ridden_block_scan_rounds_and_caps_height() {
+        let (min, max) = break_bounds([-1.5, 125.6, -0.6], [1.5, 129., 0.5]);
+        assert_eq!((min.x, min.y, min.z), (-1, 125, -1));
+        assert_eq!((max.x, max.y, max.z), (2, 127, 1));
+    }
     #[test]
     fn riding_changes_liquid_drag_and_chill_frequency() {
         assert_eq!(chill_roll_bound(true), 200);
