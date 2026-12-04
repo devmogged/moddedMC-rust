@@ -644,7 +644,20 @@ every other tick, extending its footprint one block horizontally. The port
 scans the waterline of its existing rotated hull approximation before
 movement and breaks only the exact lily-pad state through the protected
 entity block-break operation. Missing cells and vetoed breaks are left
-intact. Exact multipart coverage, icebreaking and ship-to-ship swept
+intact. Exact multipart coverage and ship-to-ship swept
 collision with sustained ram impulses remain outstanding. Regression
 coverage checks the rotated reach and waterline; CI and live verification
 remain pending.
+
+### Drakkar icebreaking
+
+`DrakkarEntity.java:20`, `abilities/IceBreakable.java:15-21` and
+`Ship.java:1842-1845,1855-1883` restrict icebreaking to the Drakkar:
+plain ice and all four frosted ice ages become source water without drops,
+while packed and blue ice remain solid. The port uses the existing
+every-other-tick hull scan before movement, conditionally replaces the
+exact loaded ice state with neighbor and client updates, and plays one
+glass-break sound when at least one replacement succeeds. Rejected or
+missing states still block movement. Exact multipart coverage remains
+outstanding; regression coverage checks hull eligibility and ice-state
+selection. CI and live verification remain pending.
