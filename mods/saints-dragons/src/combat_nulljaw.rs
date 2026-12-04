@@ -984,18 +984,16 @@ fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
     crate::audio::moving(world, mob, sound, 1.0, 1.0);
 }
 
-/// Direct air steering, with a collision check. shortcut: strict-air A* needs a host
-/// flying navigation interface; use an upward detour when the direct route is blocked.
+/// Follow the shared asynchronous flight route for strict-air combat intents.
 fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64) {
     let Some(body) = mob.body() else { return };
+    let waypoint = crate::flight_route::waypoint(world, mob, at, waypoint, false);
     let delta = flight::offset(waypoint, at);
     let length = flight::length_squared(delta).sqrt();
     let mut motion = scale(delta, speed / length.max(speed));
-    if !flight::clear_body(world, body, motion) {
-        motion = [0.0, speed, 0.0];
-        if !flight::clear_body(world, body, motion) {
-            motion = [0.0; 3];
-        }
+    if !crate::flight_route::motion_clear(world, mob, body, at, motion) {
+        crate::flight_route::blocked(mob.id());
+        motion = [0.0; 3];
     }
     let yaw = if delta[0].hypot(delta[2]) > 0.01 {
         delta[2].atan2(delta[0]).to_degrees() as f32 - 90.0
@@ -1175,11 +1173,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::START => {
             ai.stop(mob);
+            crate::flight_route::forget(mob.id());
             mobs.set_no_gravity(mob, true);
             false
         }
         goal_phase::STOP => {
             state(|s| leave(s, mob.id()));
+            crate::flight_route::forget(mob.id());
             brain(mob.id(), |b| {
                 b.projectile_track = ProjectileTrack::default()
             });
@@ -1198,6 +1198,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         && projectile_in_eat_reach(own.min, own.max, body.min, body.max)
                     {
                         ai.stop(mob);
+                        crate::flight_route::forget(mob.id());
                         entities.with_entity(world, id, |e| e.discard());
                         brain(mob.id(), |b| {
                             b.projectile = None;
