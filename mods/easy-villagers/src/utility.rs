@@ -1943,6 +1943,7 @@ impl Machine {
     fn trade_once(
         &mut self,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         self.trade_once_with_limits(
             |saved| {
@@ -1953,6 +1954,7 @@ impl Machine {
                     .map(|info| info.max_count)
             },
             player,
+            hero_amplifier,
         )
     }
 
@@ -1960,6 +1962,7 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         let Some(villager) = self.villagers[0].as_ref() else {
             return Err(crate::trading::TradeError::InvalidVillager);
@@ -1984,7 +1987,7 @@ impl Machine {
             selected: self.selected,
         };
         let result = if let Some(player) = player {
-            machine.trade_once_manual_for_player_with_limits(max_count, player)?
+            machine.trade_once_manual_for_player_with_limits(max_count, player, hero_amplifier)?
         } else {
             machine.trade_once_manual_with_limits(max_count)?
         };
@@ -2378,7 +2381,13 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let player_uuid = ctx
             .player
             .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
-        if let Ok(result) = machine.trade_once(player_uuid) {
+        let hero_amplifier = ctx.player.and_then(|player| {
+            runtime
+                .effects
+                .effect_instance(player, "minecraft:hero_of_the_village")
+                .map(|effect| effect.amplifier)
+        });
+        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier) {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -3672,7 +3681,7 @@ mod tests {
         assert_eq!(trader.receive(&payment, 64), 8);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None)
+                .trade_once_with_limits(|_| Some(64), None, None)
                 .unwrap()
                 .uses,
             1
@@ -3685,7 +3694,7 @@ mod tests {
         assert!(trader.progress > 1220);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None)
+                .trade_once_with_limits(|_| Some(64), None, None)
                 .unwrap()
                 .uses,
             1
@@ -3709,7 +3718,9 @@ mod tests {
         );
         let original = trader.write(POS).unwrap();
         let mut reloaded = Machine::read(Kind::Trader, &original).unwrap();
-        let trade = reloaded.trade_once_with_limits(|_| Some(64), None).unwrap();
+        let trade = reloaded
+            .trade_once_with_limits(|_| Some(64), None, None)
+            .unwrap();
         assert_eq!(trade.index, 1);
         assert_eq!(trade.xp, 7);
         assert!(reloaded.input.iter().all(Option::is_none));

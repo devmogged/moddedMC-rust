@@ -133,9 +133,10 @@ client/host work.
 
 ## Remaining parity and safety boundaries
 
-The host currently cannot expose the original interactive merchant GUI,
-generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects.
+The host currently cannot expose the original interactive merchant GUI or
+generate fresh villager merchant offers after level-up. Manual Trader prices
+include the acting player's active Hero of the Village discount when the host
+exposes the effect instance; automatic trades do not use player effects.
 Farmer seed admission uses the active `minecraft:villager_plantable_seeds`
 item tag, block-item mapping and configured blacklist. Growth reads the crop's
 integer age property and harvests the mature block's active loot table with

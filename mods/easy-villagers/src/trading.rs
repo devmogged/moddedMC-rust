@@ -343,10 +343,15 @@ fn add_trade_gossip(villager: &mut Compound, player: [u8; 16]) -> bool {
 }
 
 fn get_offer(value: &Value) -> Option<Offer> {
-    get_offer_for(value, false, 0)
+    get_offer_for(value, false, 0, None)
 }
 
-fn get_offer_for(value: &Value, manual: bool, reputation: i32) -> Option<Offer> {
+fn get_offer_for(
+    value: &Value,
+    manual: bool,
+    reputation: i32,
+    hero_amplifier: Option<u8>,
+) -> Option<Offer> {
     let Value::Compound(fields) = value else {
         return None;
     };
@@ -389,6 +394,15 @@ fn get_offer_for(value: &Value, manual: bool, reputation: i32) -> Option<Offer> 
     // EasyVillagersEntity.recalculateOffers resets any stale per-player price
     // and applies the positive universal gossip discount for every offer.
     let special = ((reputation as f32 * multiplier).floor() as i32).saturating_neg();
+    // Vanilla merchant pricing subtracts at least one item for an active
+    // Hero of the Village effect, in addition to reputation.
+    let hero_discount = if manual {
+        hero_amplifier.map_or(0, |amplifier| {
+            ((f64::from(a.count) * (0.3 + 0.0625 * f64::from(amplifier))).floor() as i32).max(1)
+        })
+    } else {
+        0
+    };
     let demand_price = (a.count as f32 * demand as f32 * multiplier)
         .floor()
         .max(0.0) as i32;
@@ -396,6 +410,7 @@ fn get_offer_for(value: &Value, manual: bool, reputation: i32) -> Option<Offer> 
         .count
         .saturating_add(demand_price)
         .saturating_add(special)
+        .saturating_sub(hero_discount)
         .clamp(1, a.stack_limit());
     // AutoTraderTileentity#getAutoTradeInputA deliberately caps automatic
     // price A at the undiscounted base cost, even if demand raises the
@@ -630,7 +645,7 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
     ) -> Result<TradeResult, TradeError> {
-        self.trade_with_limits(max_count, false, None)
+        self.trade_with_limits(max_count, false, None, None)
     }
 
     /// A stock-client player actively selecting a regular Trader offer pays
@@ -640,7 +655,7 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
     ) -> Result<TradeResult, TradeError> {
-        self.trade_with_limits(max_count, true, None)
+        self.trade_with_limits(max_count, true, None, None)
     }
 
     /// Manual Trader variant that records vanilla trading gossip for the
@@ -649,8 +664,9 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
         player: [u8; 16],
+        hero_amplifier: Option<u8>,
     ) -> Result<TradeResult, TradeError> {
-        self.trade_with_limits(max_count, true, Some(player))
+        self.trade_with_limits(max_count, true, Some(player), hero_amplifier)
     }
 
     fn trade_with_limits(
@@ -658,6 +674,7 @@ impl Machine {
         max_count: impl Fn(&[u8]) -> Option<u32>,
         manual: bool,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
     ) -> Result<TradeResult, TradeError> {
         let mut villager: Compound =
             fastnbt::from_bytes(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
@@ -671,8 +688,8 @@ impl Machine {
         } else {
             0
         };
-        let mut offer =
-            get_offer_for(selected, manual, reputation).ok_or(TradeError::InvalidOffer)?;
+        let mut offer = get_offer_for(selected, manual, reputation, hero_amplifier)
+            .ok_or(TradeError::InvalidOffer)?;
         let cost_limit =
             actual_stack_limit(&offer.a, &max_count).ok_or(TradeError::InvalidOffer)?;
         if cost_limit == 0 || cost_limit > MAX_STACK as u32 {
@@ -1066,20 +1083,44 @@ mod tests {
         let reputation = universal_reputation(&villager);
         assert_eq!(reputation, 125);
         assert_eq!(
-            get_offer_for(&recipes[0], true, reputation)
+            get_offer_for(&recipes[0], true, reputation, None)
                 .unwrap()
                 .a
                 .count,
             2
         );
         assert_eq!(
-            get_offer_for(&recipes[0], false, reputation)
+            get_offer_for(&recipes[0], false, reputation, None)
                 .unwrap()
                 .a
                 .count,
             2
         );
-        assert_eq!(get_offer_for(&recipes[0], true, 0).unwrap().a.count, 4);
+        assert_eq!(
+            get_offer_for(&recipes[0], true, 0, None).unwrap().a.count,
+            4
+        );
+        assert_eq!(
+            get_offer_for(&recipes[0], true, 0, Some(0))
+                .unwrap()
+                .a
+                .count,
+            3
+        );
+        assert_eq!(
+            get_offer_for(&recipes[0], true, 0, Some(4))
+                .unwrap()
+                .a
+                .count,
+            2
+        );
+        assert_eq!(
+            get_offer_for(&recipes[0], false, 0, Some(4))
+                .unwrap()
+                .a
+                .count,
+            4
+        );
         machine.villager = fastnbt::to_bytes(&villager).unwrap();
     }
 
@@ -1089,7 +1130,7 @@ mod tests {
         machine.input[0] = Some(stack("minecraft:emerald", 4));
         let player = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
         machine
-            .trade_once_manual_for_player_with_limits(|_| Some(64), player)
+            .trade_once_manual_for_player_with_limits(|_| Some(64), player, None)
             .unwrap();
         let villager: Compound = fastnbt::from_bytes(&machine.villager).unwrap();
         assert_eq!(universal_reputation(&villager), 2);

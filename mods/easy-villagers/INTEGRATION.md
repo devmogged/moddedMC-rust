@@ -171,8 +171,9 @@ persisted contents and their one-shot withdrawal after restart.
   timed restock of existing offers are now handled by the mod.
   Current Trader provides a stock-client clock/empty-hand trading workflow;
   its output and merchant XP persist transactionally. The Auto Trader is
-  already functional with source-specific price behavior. Hero-of-the-Village
-  player-effect discounts remain unavailable through the current player API.
+  already functional with source-specific price behavior. Manual trades query
+  the acting player's Hero of the Village effect through the effects interface
+  and combine its amplifier-based discount with the reputation price.
   The optional server JSON now exposes the source universal reputation switch
   and machine timers; client controls and audio still need separate work.
 - **Inventory Viewer durability:** Live edits use managed menu transactions
