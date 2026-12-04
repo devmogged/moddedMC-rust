@@ -1,0 +1,66 @@
+# Real-client decoration, retained goggles, head-slot equip and port restart.
+# Player equipment persistence is independently covered by the bot scenario.
+seed 12345
+area -5 145 -5 5 155 5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:package_frogport
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:goggles
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"frogport-undecorated","hide_hud":true}
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client assert_sound {"id":"minecraft:item.armor.equip_gold","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get block 0 150 0 Goggles
+expect block data: 1b
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+expect ^Test passed\. Count: 1$
+cmd clear TestClient create:goggles 0
+expect Found 1 matching item
+client screenshot {"name":"frogport-decorated","hide_hud":true}
+# Aim away from the port so the normal item-use path equips the retained item.
+client look_at {"yaw":0,"pitch":-45}
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get entity TestClient equipment.head
+expect following entity data:.*create:goggles
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"frogport-goggles-worn"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+tick 20
+cmd data get block 0 150 0 Goggles
+expect block data: 1b
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"frogport-decorated-restart","hide_hud":true}
+cmd setblock 0 150 0 minecraft:air
+tick 20
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+expect ^Test passed$
+client screenshot {"name":"frogport-decorated-removed","hide_hud":true}
+client assert_no_render_errors
+stop

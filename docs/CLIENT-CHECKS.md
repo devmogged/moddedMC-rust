@@ -275,7 +275,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   client check is pending. Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
-  decoration, retained item, head-slot equip and display cleanup. Open the
+  decoration, retained item, head-slot equip and display cleanup. The
+  dedicated `tests/client/create-logistics-frogport-goggles.txt` scenario for
+  actual decoration/equip input, gold sound, worn inventory preview and port
+  restart/cleanup; execution and screenshot inspection remain pending. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
