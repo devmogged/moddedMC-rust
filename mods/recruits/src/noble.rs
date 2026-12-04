@@ -20,6 +20,7 @@ use crate::{
 
 pub(crate) const OFFERS: u64 = 905;
 pub(crate) const SELECT: u64 = 906;
+pub(crate) const SELECT_GROUP: u64 = 907;
 const TYPES: [&str; 4] = ["infantry", "infantry2", "ranged", "ranged2"];
 const TRADE_CLASSES: usize = CLASSES.len();
 
@@ -93,10 +94,15 @@ impl Trader {
             return false;
         }
         self.stock[i] -= 1;
+        self.add_progress(15);
+        true
+    }
+
+    pub(crate) fn add_progress(&mut self, amount: u8) {
         if self.level == 5 {
             self.progress = 100;
         } else {
-            self.progress += 15;
+            self.progress += amount;
             if self.progress >= 100 {
                 self.progress -= 100;
                 self.level += 1;
@@ -108,7 +114,6 @@ impl Trader {
                 self.unlock();
             }
         }
-        true
     }
 
     fn advance(&mut self) {
@@ -218,6 +223,7 @@ pub(crate) fn tick(mob: Entity<'_>, mut state: Recruit) {
 struct Selection {
     merchant: [u8; 16],
     class: Class,
+    group: units::NobleGroup,
     expires: u64,
 }
 type Selections = Mutex<HashMap<[u8; 16], Selection>>;
@@ -237,7 +243,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     let Some(merchant) = merchant else {
         return 0;
     };
-    let selected = if tag == SELECT {
+    let selected = if matches!(tag, SELECT | SELECT_GROUP) {
         let Some(name) = commands.string(&command, "class") else {
             return 0;
         };
@@ -254,6 +260,18 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     } else {
         None
     };
+    let group = units::NobleGroup(if tag == SELECT_GROUP {
+        let Some(color) = commands
+            .string(&command, "color")
+            .and_then(|color| units::banner_color(&format!("minecraft:{color}_banner")))
+        else {
+            command.reply("Choose a valid banner color");
+            return 0;
+        };
+        Some(color)
+    } else {
+        None
+    });
     let result = player.with_entity_context(|world, sender| {
         let owner = mobs.uuid(sender)?;
         let id = mobs.by_uuid(world, &merchant)?;
@@ -264,6 +282,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             if state.class != Class::Noble || state.owner.is_some() || mob.flags() & ENTITY_ALIVE == 0
                 || position.into_iter().zip(center).map(|(a,b)| (a-b).powi(2)).sum::<f64>() > 32.0_f64.powi(2)
                 || !initialize(mob, &mut state) { return None; }
+            if trade_embargoed(world, mob, owner) {
+                return Some("Faction embargo prevents trading with this noble".to_owned());
+            }
             let trader = state.noble.as_ref()?;
             if let Some(class) = selected {
                 if trader.stock[index(class)] == 0 { return Some("Offer unavailable or out of stock".to_owned()); }
@@ -271,7 +292,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 let now = tick_count();
                 map.retain(|_, value| value.expires > now);
                 if map.len() >= 1024 && !map.contains_key(&owner) { return None; }
-                map.insert(owner, Selection { merchant, class, expires: now.saturating_add(1200) });
+                map.insert(owner, Selection { merchant, class, group, expires: now.saturating_add(1200) });
                 Some(format!("Selected {} for {} {}. Right-click this noble while holding payment within 60 seconds.", class.profile().id, price(class), units::hire_currency()))
             } else { Some(trader.offers()) }
         }).flatten()
@@ -283,6 +304,18 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         command.reply("Select a living noble within 32 blocks");
         0
     }
+}
+
+fn trade_embargoed(
+    world: moddedmc_api::content::World<'_>,
+    mob: Entity<'_>,
+    owner: [u8; 16],
+) -> bool {
+    MOBS.get()
+        .and_then(|mobs| mobs.team(mob))
+        .is_some_and(|team| {
+            crate::factions::load(world).is_none_or(|factions| factions.embargoed(&team, owner))
+        })
 }
 
 pub(crate) fn interact(
@@ -301,6 +334,14 @@ pub(crate) fn interact(
     };
     if !initialize(mob, &mut state) {
         return UseResult::Fail;
+    }
+    if trade_embargoed(ctx.world, mob, owner) {
+        let _ = mobs.message(
+            player,
+            "Faction embargo prevents trading with this noble",
+            true,
+        );
+        return UseResult::Success;
     }
     let Some(trader) = state.noble.as_ref() else {
         return UseResult::Fail;
@@ -327,15 +368,19 @@ pub(crate) fn interact(
         let _ = mobs.message(player, &format!("Need {cost} {currency}"), true);
         return UseResult::Success;
     }
-    let Some((source_id, source)) =
-        units::eligible_villager(ctx.world, view.position, mob.id(), 32., 3)
-    else {
-        let _ = mobs.message(
-            player,
-            "Need at least three loaded adult unmounted villagers within 32 blocks",
-            true,
-        );
-        return UseResult::Success;
+    let source = if crate::config::noble_needs_villagers() {
+        let Some(source) = units::eligible_villager(ctx.world, view.position, mob.id(), 32., 3)
+        else {
+            let _ = mobs.message(
+                player,
+                "Need at least three loaded adult unmounted villagers within 32 blocks",
+                true,
+            );
+            return UseResult::Success;
+        };
+        Some(source)
+    } else {
+        None
     };
     let previous = state.clone();
     if !state.noble.as_mut().is_some_and(|trader| trader.buy(class))
@@ -344,7 +389,21 @@ pub(crate) fn interact(
         let _ = mobs.message(player, "Offer sold out", true);
         return UseResult::Success;
     }
-    if !units::convert_villager(ctx.world, class, owner, source_id, source) {
+    let hired = if let Some((source_id, source)) = source {
+        units::convert_villager(
+            ctx.world,
+            class,
+            owner,
+            source_id,
+            source,
+            Some(selection.group),
+        )
+    } else {
+        player.view().is_some_and(|v| {
+            units::spawn_noble_hire(ctx.world, class, owner, v.position, selection.group)
+        })
+    };
+    if !hired {
         let _ = mobs.set_state(mob, &previous.encode());
         return UseResult::Fail;
     }
@@ -383,5 +442,17 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
         noble.noble = Some(trader);
         assert_eq!(Recruit::decode(&noble.encode()), Some(noble));
+    }
+
+    #[test]
+    fn noble_recruit_xp_level_advances_trade_progress() {
+        let mut noble = Recruit::new(Class::Noble, [0.; 3]);
+        noble.noble = Some(Trader::new(0));
+        for _ in 0..5 {
+            assert!(noble.gain_xp(250, 250));
+        }
+        let trader = noble.noble.as_ref().unwrap();
+        assert_eq!(trader.level, 2);
+        assert_eq!(trader.progress, 0);
     }
 }

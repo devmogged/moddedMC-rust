@@ -390,6 +390,12 @@ impl Mod for Recruits {
                 argument: Argument::String,
                 tag: Some(noble::SELECT),
             },
+            Node {
+                parent: Some(root + 3),
+                name: "color",
+                argument: Argument::String,
+                tag: Some(noble::SELECT_GROUP),
+            },
         ]);
         commands.add(
             reg,
@@ -423,7 +429,7 @@ impl Mod for Recruits {
                 .get()
                 .map_or(0, |commands| special::command(tag, command, *commands));
         }
-        if matches!(tag, noble::OFFERS | noble::SELECT) {
+        if matches!(tag, noble::OFFERS | noble::SELECT | noble::SELECT_GROUP) {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| noble::command(tag, command, *commands));

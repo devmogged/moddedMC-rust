@@ -38,8 +38,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   rechecks stock and uses the existing villager conversion and rollback path.
   The default `NobleVillagerNeedsVillagers=true` policy retains two adult
   villagers by requiring at least three within 32 blocks. The alternate
-  no-villager setting, GUI group selection, sleep restock, noble XP-level
-  bonuses and faction embargo hooks are not implemented. Starting stock and
+  no-villager setting spawns at the buyer, and optional banner color selects
+  an owner-scoped group. Both hire paths follow the owner and grant companions
+  four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
+  offer selection and purchase check the noble's team embargo. Sleep restock
+  requires a native sleeping-state/bed goal for non-player mobs. Starting stock and
   capacity growth use deterministic values within the source's 2–4 range.
 
 - Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`

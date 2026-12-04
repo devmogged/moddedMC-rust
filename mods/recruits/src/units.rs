@@ -852,7 +852,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
-    if !convert_villager(ctx.world, class, owner, source_id, source) {
+    if !convert_villager(ctx.world, class, owner, source_id, source, None) {
         notify(
             Some(player),
             "Recruit conversion failed; villager unchanged",
@@ -878,8 +878,9 @@ pub(crate) fn convert_villager(
     owner: [u8; 16],
     source_id: i32,
     source: Vec<u8>,
+    noble_group: Option<NobleGroup>,
 ) -> bool {
-    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+    let Some(entities) = ENTITIES.get() else {
         return false;
     };
     let (location, custom_name) = entities
@@ -893,30 +894,18 @@ pub(crate) fn convert_villager(
     let Some(location) = location else {
         return false;
     };
-    let Some(new_id) = mobs.spawn(world, class.profile().id, location) else {
-        return false;
-    };
     let mut state = Recruit::new(class, location);
     state.original_villager = Some(source);
     if !state.hire(owner, location) {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
         return false;
     }
     state.group = Some(owner);
-    let initialized = entities
-        .with_entity(world, new_id, |mob| {
-            write_state(mob, &state)
-                && sync_equipment_attributes(mob, &state)
-                && mobs.make_persistent(mob)
-                && custom_name
-                    .as_deref()
-                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
-        })
-        .unwrap_or(false);
-    if !initialized {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
-        return false;
+    if let Some(group) = noble_group {
+        prepare_noble_hire(&mut state, owner, group);
     }
+    let Some(new_id) = spawn_hired(world, &state, custom_name.as_deref()) else {
+        return false;
+    };
     let removed = entities
         .with_entity(world, source_id, |villager| {
             is_villager_type(villager.type_id()) && villager.discard()
@@ -927,6 +916,62 @@ pub(crate) fn convert_villager(
         return false;
     }
     true
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct NobleGroup(pub Option<u8>);
+
+fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
+    state.order = Order::Follow;
+    state.group = Some(owner);
+    if let Some(color) = group.0 {
+        assign_banner_group(state, owner, color);
+    }
+    if matches!(
+        state.class,
+        Class::Captain
+            | Class::PatrolLeader
+            | Class::Scout
+            | Class::Messenger
+            | Class::SiegeEngineer
+    ) {
+        for _ in 0..4 {
+            state.gain_xp(crate::config::xp_threshold(), crate::config::xp_threshold());
+        }
+    }
+}
+
+fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> Option<i32> {
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    let id = mobs.spawn(world, state.class.profile().id, state.anchor)?;
+    let initialized = entities
+        .with_entity(world, id, |mob| {
+            write_state(mob, state)
+                && sync_equipment_attributes(mob, state)
+                && mobs.make_persistent(mob)
+                && custom_name.is_none_or(|name| mob.set_custom_name(name) == Some(true))
+        })
+        .unwrap_or(false);
+    if !initialized {
+        let _ = entities.with_entity(world, id, |mob| mob.discard());
+        return None;
+    }
+    Some(id)
+}
+
+pub(crate) fn spawn_noble_hire(
+    world: World<'_>,
+    class: Class,
+    owner: [u8; 16],
+    location: [f64; 3],
+    group: NobleGroup,
+) -> bool {
+    let mut state = Recruit::new(class, location);
+    if !state.hire(owner, location) {
+        return false;
+    }
+    prepare_noble_hire(&mut state, owner, group);
+    spawn_hired(world, &state, None).is_some()
 }
 
 pub(crate) fn hire_currency() -> &'static str {
@@ -969,7 +1014,7 @@ fn assign_banner_group(recruit: &mut Recruit, owner: [u8; 16], color: u8) -> boo
     true
 }
 
-fn banner_color(id: &str) -> Option<u8> {
+pub(crate) fn banner_color(id: &str) -> Option<u8> {
     const COLORS: [&str; 16] = [
         "white",
         "orange",
@@ -1969,6 +2014,19 @@ mod tests {
         assert_eq!(banner_color("minecraft:red_banner"), Some(14));
         assert_eq!(banner_color("minecraft:cyan_banner"), Some(9));
         assert_eq!(banner_color("minecraft:written_book"), None);
+    }
+
+    #[test]
+    fn noble_hire_joins_selected_group_and_trains_companions() {
+        let owner = [7; 16];
+        let mut scout = Recruit::new(Class::Scout, [0.; 3]);
+        assert!(scout.hire(owner, [0.; 3]));
+        let level = scout.level;
+        prepare_noble_hire(&mut scout, owner, NobleGroup(Some(14)));
+        assert_eq!(scout.group, Some(set_group(owner, 14)));
+        assert_eq!(scout.color, 14);
+        assert_eq!(scout.order, Order::Follow);
+        assert_eq!(scout.level, level + 4);
     }
 
     #[test]

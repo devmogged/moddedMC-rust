@@ -85,9 +85,14 @@ the noble or run `/recruits noble <noble>` to list the unlocked offers,
 prices, and remaining stock. Run
 `/recruits noble <noble> select <class>` (for example `scout`), then
 right-click that same noble with the quoted currency payment within 60 seconds.
-At least three eligible adult villagers must be loaded within 32 blocks;
-the nearest is converted using the same preserved-villager transaction as
-worksite hiring. Trades add 15 progress, unlock new classes at levels 2–3,
+Append a banner color to select an owner-scoped group (for example
+`select scout red`). By default at least three eligible adult villagers must
+be loaded within 32 blocks; the nearest is converted using the same
+preserved-villager transaction as worksite hiring. Set
+`NobleVillagerNeedsVillagers` to false in server.json to spawn the recruit
+at the buyer instead. Nobles enforce their faction's trade embargo.
+Trades add 15 progress, recruit XP levels add 20, and companions hired here
+gain four XP levels. Trades unlock new classes at levels 2–3
 and restock one use every ten loaded minutes. The noble's trade specialization,
 stock, level and restock countdown persist on restart.
 

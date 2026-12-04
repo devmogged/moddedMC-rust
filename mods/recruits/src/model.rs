@@ -663,7 +663,7 @@ impl Recruit {
 
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
-    fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
+    pub(crate) fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
         self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level())
     }
 
@@ -676,6 +676,9 @@ impl Recruit {
         self.level = self.level.saturating_add(1).min(max_level);
         self.recalculate_cost();
         self.adjust_morale(20);
+        if let Some(trader) = self.noble.as_mut() {
+            trader.add_progress(20);
+        }
         true
     }
 
