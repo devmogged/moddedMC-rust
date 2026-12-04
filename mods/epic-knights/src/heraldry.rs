@@ -470,6 +470,9 @@ fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
         let Value::Compound(entry) = entry else {
             return None;
         };
+        let Value::Int(slot) = entry.get("slot")? else {
+            return None;
+        };
         let Value::Compound(item) = entry.get("item")? else {
             return None;
         };
@@ -479,9 +482,12 @@ fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
         {
             continue;
         }
-        contents.push(item.clone());
+        contents.push((*slot, item.clone()));
     }
-    Some(contents)
+    // The release iterates ItemContainerContents in slot order, regardless of
+    // the order of entries in the saved container component.
+    contents.sort_by_key(|(slot, _)| *slot);
+    Some(contents.into_iter().map(|(_, item)| item).collect())
 }
 
 pub fn open_bag(
@@ -913,6 +919,29 @@ mod tests {
         let bag: Tag =
             fastnbt::from_bytes(&bag_stack(&[air, equipment.clone(), empty]).unwrap()).unwrap();
         assert_eq!(bag_contents(&bag), Some(vec![equipment]));
+    }
+
+    #[test]
+    fn bag_opening_follows_saved_container_slot_order() {
+        let first = new_stack("minecraft:iron_chestplate", Tag::new());
+        let last = new_stack("minecraft:stick", Tag::new());
+        let bag = new_stack(
+            BAG,
+            Tag::from([(
+                CONTAINER.into(),
+                Value::List(vec![
+                    crate::map([
+                        ("slot", Value::Int(7)),
+                        ("item", Value::Compound(last.clone())),
+                    ]),
+                    crate::map([
+                        ("slot", Value::Int(2)),
+                        ("item", Value::Compound(first.clone())),
+                    ]),
+                ]),
+            )]),
+        );
+        assert_eq!(bag_contents(&bag), Some(vec![first, last]));
     }
 
     #[test]
