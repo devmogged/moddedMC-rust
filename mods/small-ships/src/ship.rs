@@ -246,10 +246,13 @@ impl Ship {
 
     // Ship.java:342 initializes the cooldown to zero; Sailable.java:46-68
     // saves canvas state, color and health, but not this transient timer.
-    pub fn restore_sail_on_load(&mut self) -> bool {
+    pub fn restore_on_load(&mut self) -> bool {
         let had_cooldown = self.sail_cooldown != 0;
         self.sail_cooldown = 0;
-        self.migrate_sail_pool() || had_cooldown
+        // Ship.java:324-327,639-679: the directional impact hold is transient too.
+        let had_obstacle_hold = self.obstacle_hold != 0;
+        self.obstacle_hold = 0;
+        self.migrate_sail_pool() || had_cooldown || had_obstacle_hold
     }
 
     pub fn tick_obstacle_hold(&mut self) {
@@ -830,15 +833,34 @@ mod tests {
         ship.sail_health = Some(100.);
         let mut loaded: Ship = serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
         assert_eq!(loaded.sail_cooldown, 1000);
-        assert!(loaded.restore_sail_on_load());
+        assert!(loaded.restore_on_load());
         assert_eq!(loaded.sail_cooldown, 0);
         assert_eq!(loaded.sail, 2);
         assert!((loaded.sail_hp() - sail_max_health(loaded.kind)).abs() < 1e-5);
-        assert!(!loaded.restore_sail_on_load());
+        assert!(!loaded.restore_on_load());
 
         loaded.sail_cooldown = 1000;
-        assert!(loaded.restore_sail_on_load());
+        assert!(loaded.restore_on_load());
         assert_eq!(loaded.sail_cooldown, 0);
+    }
+
+    #[test]
+    fn obstacle_hold_resets_only_on_actor_load() {
+        for (speed, input) in [(0.2, PLAYER_INPUT_FORWARD), (-0.03, PLAYER_INPUT_BACKWARD)] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.speed = speed;
+            ship.stop_against_obstacle();
+            let mut loaded: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert_ne!(loaded.obstacle_hold, 0);
+            loaded.advance(Some(input), 0);
+            assert!(loaded.speed.abs() < 1e-9);
+            assert!(loaded.restore_on_load());
+            assert_eq!(loaded.obstacle_hold, 0);
+            assert!(!loaded.restore_on_load());
+            loaded.advance(Some(input), 0);
+            assert!(loaded.speed * speed > 0.);
+        }
     }
 
     #[test]

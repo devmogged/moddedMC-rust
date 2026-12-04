@@ -962,3 +962,11 @@ water at that age. The controlled carrier still expires if its collision
 cell is unavailable past the old lifetime limit. Regression coverage
 checks both ammunition limits in dry and wet conditions, including the
 saturated age; CI and live verification remain pending.
+
+### Directional obstacle hold on reload
+
+`Ship.java:324-327,639-679` keeps the post-impact drive lockout in transient
+fields, outside the saved ship data. Actor load now clears the port's signed
+obstacle hold while ordinary payload reads preserve it. Regression coverage
+checks ahead and astern lockouts before and after load; CI and live
+verification remain pending.
