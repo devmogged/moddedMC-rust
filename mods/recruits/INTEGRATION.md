@@ -227,6 +227,9 @@ Do not report any tests run until their actual output is inspected.
   MessageDisband.java:37). Worksite conscripts still restore their original
   villager as a stock-client compatibility rule. Faction membership and
   native level-up sound remain unported.
+  New recruits start at 50 morale and hiring preserves existing morale,
+  including fractional progress after dismissal and reload
+  (AbstractRecruitEntity.java:388,1305–1344).
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,

@@ -380,7 +380,8 @@ impl Recruit {
             level: 1,
             kills: 0,
             hunger: 100,
-            morale: 100,
+            // AbstractRecruitEntity.java:388 initializes morale to 50.
+            morale: 50,
             hunger_sixtieths: 0,
             morale_quarters: 0,
             cost: crate::config::hire_cost(class),
@@ -506,8 +507,7 @@ impl Recruit {
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
-        self.morale = 100;
-        self.morale_quarters = 0;
+        // AbstractRecruitEntity.java:1305-1344 preserves morale on hiring.
         self.upkeep_ticks = 0;
         true
     }
@@ -983,6 +983,19 @@ mod tests {
         assert_eq!(unit.anchor, [7., 65., 8.]);
         unit.cycle_order([8., 64., 8.]);
         assert_eq!(unit.order, Order::Wander);
+    }
+
+    #[test]
+    fn hiring_preserves_morale_across_dismissal_and_reload() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
+        unit.adjust_morale(-79);
+        assert!(unit.dismiss());
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(unit.hire([2; 16], [0.; 3]));
+        assert_eq!((unit.morale, unit.morale_quarters), (30, 1));
     }
 
     #[test]
