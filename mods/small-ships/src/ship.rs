@@ -1003,8 +1003,10 @@ mod tests {
         let mut ship = Ship::new(0, 0, 0.).unwrap();
         ship.health -= 80.;
         ship.hull_damage = Some(80.);
-        let mut config = crate::config::Config::default();
-        config.ship_attribute_cog_max_health = 600.;
+        let mut config = crate::config::Config {
+            ship_attribute_cog_max_health: 600.,
+            ..Default::default()
+        };
         ship.upgrades = [true; 3];
         assert!(ship.refresh_hull(&config));
         assert!((ship.health - 1120.).abs() < 1e-5);

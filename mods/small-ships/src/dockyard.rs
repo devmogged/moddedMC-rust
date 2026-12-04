@@ -327,7 +327,7 @@ fn start_service(
         return None;
     }
     let mode = api.mobs.game_mode(rider)?;
-    if !matches!(mode, 0 | 1 | 2) {
+    if !matches!(mode, 0..=2) {
         return None;
     }
     let creative = mode == 1;
@@ -687,12 +687,12 @@ fn start_build(
         return None;
     }
     let mode = api.mobs.game_mode(rider)?;
-    if !matches!(mode, 0 | 1 | 2) {
+    if !matches!(mode, 0..=2) {
         return None;
     }
     let creative = mode == 1;
-    let (costs, ticks) = construction::recipe(wood, kind)?;
     let stock = construction::snapshot(rider)?;
+    let (costs, ticks) = construction::recipe(wood, kind, &stock, creative)?;
     if !construction::selectable(wood, creative, &stock) {
         return None;
     }

@@ -134,6 +134,7 @@ impl Mod for SmallShips {
         rider_actions::start()?;
         wind::start()?;
         cargo::start()?;
+        construction::start()?;
         let content = content::require()?;
         content.require_block_material()?;
         let interaction = interaction::require()?;

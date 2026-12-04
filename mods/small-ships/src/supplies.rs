@@ -95,9 +95,7 @@ pub(crate) fn plan(player: Entity<'_>, costs: &[(String, u32)]) -> Option<Vec<De
             }
             continue;
         };
-        let Some(item) = id(&slot.stack) else {
-            return None;
-        };
+        let item = id(&slot.stack)?;
         let Some((_, needed)) = remaining
             .iter_mut()
             .find(|(name, n)| name == item && *n > 0)
