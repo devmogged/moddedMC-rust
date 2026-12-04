@@ -27,6 +27,9 @@ fn food(stack: &[u8]) -> bool {
 fn wash_done(ticks: i32, dissolves: bool) -> bool {
     ticks > if dissolves { 20 } else { 100 }
 }
+fn wash_in_range(distance: f64) -> bool {
+    distance <= 1.
+}
 fn pos(v: [f64; 3]) -> Pos {
     Pos {
         x: v[0].floor() as i32,
@@ -163,7 +166,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if s.animation != 1
             && s.timer > 0
             && s.perch.is_none()
-            && (s.timer == 10 || s.timer % 20 == 0)
+            && (s.timer == 10 || s.timer.unsigned_abs().is_multiple_of(20))
         {
             s.perch = find_water(world, at);
             if s.perch.is_some() {
@@ -172,18 +175,25 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         if let Some(p) = s.perch {
             if let Some(land) = shore(world, p) {
-                if items::distance(view.position, center(p)) <= 1.5 {
+                if wash_in_range(items::distance(view.position, center(p))) {
                     s.animation = 1;
                     ai.stop(mob);
                     ai.look_at(mob, center(p));
-                    s.ticks += 1;
-                    if s.ticks % 10 == 0 {
+                    s.timer = 0;
+                    if s.ticks.unsigned_abs().is_multiple_of(10) {
                         super::desert::mob_sound(world, mob, "minecraft:entity.generic.swim", 0.7);
                     }
+                    s.ticks += 1;
                     let dissolves = items::tagged("alexsmobs:raccoon_dissolves", &id);
                     if wash_done(s.ticks, dissolves) {
                         if !dissolves {
                             mobs.heal(mob, 10.);
+                            super::desert::mob_sound(
+                                world,
+                                mob,
+                                "minecraft:entity.generic.eat",
+                                1.,
+                            );
                         }
                         if items::tagged("alexsmobs:raccoon_tameables", &id) {
                             items::tame(world, mob, &mut s, random(10) < 3);
@@ -196,11 +206,15 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else {
                     s.animation = 0;
                     s.ticks = 0;
+                    if s.timer == 0 {
+                        s.timer = 1800;
+                    }
                     ai.walk_to(mob, center(land), 1.2);
                 }
             } else {
                 s.perch = None;
                 s.animation = 0;
+                s.ticks = 0;
                 s.timer = 100;
             }
         }
@@ -323,6 +337,12 @@ mod tests {
         assert!(wash_done(21, true));
         assert!(!wash_done(100, false));
         assert!(wash_done(101, false));
+    }
+    #[test]
+    fn washing_starts_within_one_block_of_water_center() {
+        assert!(wash_in_range(1.));
+        assert!(!wash_in_range(1.01));
+        assert!(!wash_in_range(1.5));
     }
     #[test]
     fn native_food_and_tagged_non_food_are_eligible() {
