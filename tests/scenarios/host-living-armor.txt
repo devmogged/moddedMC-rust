@@ -11,11 +11,15 @@ cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
 cmd fill 3000 305 3000 3010 305 3010 minecraft:stone
 cmd item replace entity tester armor.head with minecraft:iron_helmet
 cmd item replace entity tester armor.feet with minecraft:leather_boots
+cmd item replace entity tester weapon.mainhand with minecraft:stick 4
+cmd item replace entity tester weapon.offhand with minecraft:air
 cmd summon minecraft:zombie 3005.5 300 3005.5 {NoAI:1b,PersistenceRequired:1b,Tags:["armor_probe"]}
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.head with minecraft:golden_helmet
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.chest with minecraft:iron_chestplate
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.legs with minecraft:air
 cmd item replace entity @e[tag=armor_probe,limit=1] armor.feet with minecraft:air
+cmd item replace entity @e[tag=armor_probe,limit=1] weapon.mainhand with minecraft:apple 3
+cmd item replace entity @e[tag=armor_probe,limit=1] weapon.offhand with minecraft:torch 2
 cmd summon minecraft:oak_boat 3008.5 300 3008.5
 wait 3
 bot cmd abi_living_armor
