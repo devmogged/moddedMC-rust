@@ -465,13 +465,22 @@ fn roll_dismount(scale: f32, roll: u8) -> bool {
     f32::from(roll) * scale >= 14.0
 }
 
+// The release attempts the dismount before applying the hit's damage.
+fn halberd_dismount(
+    weapon: Weapon,
+    passenger: bool,
+    scale: f32,
+    roll: impl FnOnce() -> u8,
+) -> bool {
+    weapon.halberd && passenger && roll_dismount(scale, roll())
+}
+
 #[derive(Clone, Copy)]
 struct Pending {
     attacker: i32,
     target: i32,
     weapon: &'static str,
     tier: &'static str,
-    scale: f32,
     laceration: f32,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
@@ -586,6 +595,13 @@ fn before_hit(
     }
     let damage = damage + bonus;
     let scale = damage / base.max(f32::EPSILON);
+    // MedievalWeaponItem.java:105-122 (10.18): the dismount precedes damage
+    // resolution and does not require a successful health-damaging hit.
+    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
+        rand::random_range(0..20)
+    }) {
+        target.stop_riding();
+    }
     let lance_wear = if impulse.is_some() {
         lance_wear(
             defenses.armor,
@@ -603,7 +619,6 @@ fn before_hit(
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
-        scale,
         laceration: defenses.remaining(damage * scale),
         impulse,
         lance_wear,
@@ -635,12 +650,6 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         || dealt <= 0.0
     {
         return;
-    }
-    if weapon.halberd && target.vehicle().is_some() {
-        let roll = rand::random_range(0..20);
-        if roll_dismount(pending.scale, roll) {
-            target.stop_riding();
-        }
     }
     if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
         let existing = effects::require()
@@ -1015,6 +1024,20 @@ mod tests {
         assert!(!roll_dismount(1.0, 13));
         assert!(roll_dismount(1.0, 14));
         assert!(!roll_dismount(0.5, 19));
+    }
+
+    #[test]
+    fn incoming_halberd_hit_can_dismount_before_health_damage() {
+        let (halberd, _) = weapon_profile("magistuarmory:iron_concavehalberd").unwrap();
+        let (sword, _) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        assert!(halberd_dismount(halberd, true, 1.0, || 14));
+        assert!(!halberd_dismount(halberd, false, 1.0, || panic!(
+            "not mounted"
+        )));
+        assert!(!halberd_dismount(sword, true, 1.0, || panic!(
+            "not a halberd"
+        )));
+        assert!(!halberd_dismount(halberd, true, 1.0, || 13));
     }
 
     #[test]
