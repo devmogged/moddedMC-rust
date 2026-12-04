@@ -20,7 +20,7 @@ cmd setblock 6 150 0 minecraft:oak_fence_gate[facing=north,in_wall=false,open=fa
 cmd setblock 0 150 2 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[2.5,152,6.5],"yaw":180,"pitch":20}
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":15}
 client assert_model {"pos":[0,150,2],"expected":"minecraft:block/stone"}
 client screenshot {"name":"before-support-query","hide_hud":true}
 client open_screen {"screen":"chat"}
