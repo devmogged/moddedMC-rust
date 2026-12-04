@@ -566,6 +566,12 @@ fn eligible(mob: Entity<'_>) -> bool {
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
 }
 
+// Nulljaw.java:804-823,872-883: retaliation admission is independent of
+// autonomous movement (including the stay order and mounted state).
+fn retaliation_allowed(juvenile: bool, valid_attacker: bool) -> bool {
+    !juvenile && valid_attacker
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & ENTITY_ALIVE != 0 && !brain(mob.id(), |b| b.binder_blocked(tick_count()))
 }
@@ -637,11 +643,12 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
         return;
     };
-    if !eligible(mob)
-        || !entities
+    if !retaliation_allowed(
+        crate::eggs::is_juvenile(mob),
+        entities
             .with_entity(world, attacker, |e| enemy(world, mob, e))
-            .unwrap_or(false)
-    {
+            .unwrap_or(false),
+    ) {
         return;
     }
     let mut responders = vec![(mobs.uuid(mob).unwrap_or_default(), mob.id())];
@@ -1358,6 +1365,14 @@ mod tests {
         assert!(brain.begin_bite(130));
         assert!(brain.advance_bite(136));
         assert!(!brain.advance_bite(136));
+    }
+
+    #[test]
+    fn retaliation_alert_requires_adult_and_valid_attacker() {
+        assert!(retaliation_allowed(false, true));
+        assert!(!retaliation_allowed(true, true));
+        assert!(!retaliation_allowed(false, false));
+        assert!(!retaliation_allowed(true, false));
     }
 
     #[test]

@@ -88,6 +88,10 @@ cross-dimensional ownership ledger and cannot be addressed this way yet.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 
+Use `/recruits formation-tight line` or `/recruits group red formation-tight line`
+to assemble a formation at half the normal spacing; all named layouts support
+this variant.
+
 ## Implementation boundaries
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted

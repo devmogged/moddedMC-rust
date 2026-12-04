@@ -151,6 +151,8 @@ def main(jar):
         "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",
         "ingots/copper": "copper_ingot", "gems/diamond": "diamond",
         "ingots/netherite": "netherite_ingot",
+        # 10.18 data/magistuarmory/recipe/messer_sword.json:8 requires this tag.
+        "nuggets/iron": "iron_nugget",
     }.items():
         resources.setdefault(f"data/c/tags/item/{tag}.json", {"replace": False, "values": ["minecraft:" + item]})
     # Epic Knights 10.18: recipe/stone_ahlspiess.json:9 and the other stone recipes

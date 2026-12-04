@@ -732,6 +732,18 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
     }
 }
 
+// RaevyxLightningBeamLoopSound.java:59-60 scales the loop with body width.
+fn beam_loop_volume(width: f64) -> f32 {
+    1.2 + width.max(1.0) as f32 * 0.15
+}
+
+#[test]
+fn beam_loop_volume_scales_with_body_width() {
+    assert!((beam_loop_volume(0.5) - 1.35).abs() < 1e-6);
+    assert!((beam_loop_volume(1.0) - 1.35).abs() < 1e-6);
+    assert!((beam_loop_volume(3.0) - 1.65).abs() < 1e-6);
+}
+
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
     if let Some(effects) = EFFECTS.get() {
         let (volume, pitch) =
@@ -750,7 +762,8 @@ fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
                         mob.id(),
                         &original,
                         SOUND_NEUTRAL,
-                        1.4,
+                        mob.body()
+                            .map_or(1.4, |body| beam_loop_volume(body.max[0] - body.min[0])),
                         1.0,
                         800,
                         true,

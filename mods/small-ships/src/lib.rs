@@ -670,6 +670,11 @@ fn actor_event(event: Event<'_>) -> bool {
             {
                 return false;
             }
+            if ship.migrate_sail_pool()
+                && !serde_json::to_vec(&ship).is_ok_and(|bytes| actor.set_data(&bytes))
+            {
+                return false;
+            }
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
             LIVE.lock().unwrap().insert(
                 id,

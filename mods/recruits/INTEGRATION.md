@@ -64,9 +64,13 @@ The source module contains:
   the other layouts retain fractional horizontal offsets. The V layout
   retains the source's overlapping apex slots; hollow square has no slots
   below four members. UUID ordering substitutes for remembered slot indices;
-  blocked columns use the existing collision-free surface fallback. Tight
-  spacing, saved formation centers, persistent formation membership, mounted
-  spacing and integration with other movement/facing orders remain gaps.
+  blocked columns use the existing collision-free surface fallback.
+  The parallel `formation-tight <layout>` command (including group selection)
+  halves the layout's spacing before block alignment and surface resolution
+  (CommandEvents.java:207–234; FormationUtils.java:41–55,129–132,204–209,
+  274–285,337–355,425–431,504–509). Saved formation centers, persistent
+  formation membership, mounted spacing and integration with other
+  movement/facing orders remain gaps.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
@@ -312,7 +316,8 @@ Do not report any tests run until their actual output is inspected.
   ticks relative to each goal start, with an immediate first path request
   (`RecruitFollowOwnerGoal.java:59–61,71–76`). Protect movement starts outside a
   ten-block radius of the owner and retries navigation at speed 1.15 until
-  within that radius (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
+  within that radius, with an immediate first path request and ten-tick
+  retries relative to goal start (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
   the deterministic formation destination approximation. Mounted ranges and
   arbitrary protected entities remain unsupported. `RecruitWanderGoal` records its current
   origin on start, uses a 20-block land restriction and chooses new destinations every 200–249

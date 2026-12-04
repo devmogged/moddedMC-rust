@@ -233,6 +233,17 @@ impl Ship {
             .unwrap_or_else(|| sail_max_health(self.kind))
     }
 
+    // Sailable.java:50-58 restores the old single-sail pool on load.
+    pub fn migrate_sail_pool(&mut self) -> bool {
+        let max = sail_max_health(self.kind);
+        if self.sail_health == Some(100.) && max > 100. {
+            self.sail_health = Some(max);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn tick_obstacle_hold(&mut self) {
         self.obstacle_hold -= self.obstacle_hold.signum();
     }
@@ -781,6 +792,25 @@ mod tests {
             );
             assert_eq!(ship.sail, expected);
             assert_eq!(step.intermediate_sail, intermediate);
+        }
+    }
+
+    #[test]
+    fn legacy_single_sail_pool_is_restored_only_for_multi_mast_hulls() {
+        for kind in 0..TYPES.len() {
+            let max = sail_max_health(kind);
+            for saved in [None, Some(0.), Some(99.), Some(100.)] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                ship.sail_health = saved;
+                let mut loaded: Ship =
+                    serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+                let migrate = saved == Some(100.) && max > 100.;
+                assert_eq!(loaded.migrate_sail_pool(), migrate);
+                let expected = if migrate { max } else { saved.unwrap_or(max) };
+                assert!((loaded.sail_hp() - expected).abs() < 1e-5);
+                assert!(loaded.valid());
+                assert!(!loaded.migrate_sail_pool());
+            }
         }
     }
 
