@@ -20,6 +20,9 @@ cmd clear TestClient
 client-step 20 wait_ticks {"ticks":20}
 # A real empty-hand air click normally emits no use packet.
 client-step 8 use {"ticks":1}
+# Finish the network round trip before reading the server console. The input
+# action only acknowledges the local key, not the server's packet handler.
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=0 hand=main held=empty block=miss may_build=true handled=true
 client open_screen {"screen":"inventory"}
 client read_screen
@@ -28,6 +31,7 @@ client assert_result {"pointer":"/slots/36/count","equals":2}
 client screenshot {"name":"empty-hand-pickup"}
 client close_screen
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=0 hand=main held=minecraft:emerald block=miss may_build=true handled=false
 client open_screen {"screen":"inventory"}
 client read_screen
@@ -39,6 +43,7 @@ client camera {"pos":[1.5,150,1.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.0 with minecraft:snowball 3
 client-step 20 wait_ticks {"ticks":20}
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=1 hand=main held=minecraft:snowball block=1,151,4:2 may_build=true handled=true
 client open_screen {"screen":"inventory"}
 client read_screen
@@ -53,12 +58,14 @@ client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.0 with abi_ray_foreign:token 1
 client-step 20 wait_ticks {"ticks":20}
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=2 hand=main held=abi_ray_foreign:token block=miss may_build=true handled=true
 cmd clear TestClient
 client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient weapon.offhand with minecraft:snowball 2
 client-step 20 wait_ticks {"ticks":20}
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=5 hand=off held=minecraft:snowball block=miss may_build=true handled=true
 client open_screen {"screen":"inventory"}
 client read_screen
@@ -70,12 +77,14 @@ cmd clear TestClient
 client camera {"pos":[6.5,150,1.5],"yaw":0,"pitch":0}
 client-step 20 wait_ticks {"ticks":20}
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=6 hand=main held=empty block=6,151,4:2 may_build=true handled=true
 cmd clear TestClient
 client camera {"pos":[7.5,150,1.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.0 with minecraft:dirt 3
 client-step 20 wait_ticks {"ticks":20}
 client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
 expect pre_use_ray lane=7 hand=main held=minecraft:dirt block=7,151,4:2 may_build=true handled=false
 client open_screen {"screen":"inventory"}
 client read_screen
