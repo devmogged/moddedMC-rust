@@ -344,7 +344,7 @@ Do not report any tests run until their actual output is inspected.
   loaded commander, and native combat interrupts movement. Hiring clears
   the patrol state. The patrol guards use existing vanilla carrier equipment
   state. Naval captain control, mounted cavalry, civilian caravan logistics,
-  village reputation, group tactics and supplies remain incomplete.
+  group tactics and supplies remain incomplete.
 
 - `villages.rs` ports the automatic conversion paths in VillagerEvents.java
   and VillagerBecomeNobleGoal.java. It scans loaded entities near players
@@ -354,12 +354,15 @@ Do not report any tests run until their actual output is inspected.
   villagers and no noble in a 100-block box. Timers restart on unload/restart.
   Natural golems are replaced by one weighted defender (or removed when
   more than one nearby recruit exists). The v20 record persists village-guard
-  status and hiring clears it; guards defend against hostile mobs only.
+  status and hiring clears it; guards defend against hostile mobs and
+  survival/adventure players with native gossip reputation at most -100
+  with a nearby villager (30 horizontal, 8 vertical scan around the guard).
+  Existing hold-post limits and target retention rules still apply.
   Spawn-first removal uses UUID/passenger checks and synchronous rollback;
   the host still lacks a durable replacement transaction. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
-  Native custom professions, POI/home/meeting memories, village reputation
-  player attacks and exact entity-tick coverage need host hooks. The pinned
+  Native custom professions, POI/home/meeting memories, and exact entity-tick
+  coverage need host hooks. The pinned
   upstream tree contains no recruitment camp structures, loot or generation
   implementation to port; do not invent camp assets. The existing manual
   worksite and noble-trade paths remain available.

@@ -1,11 +1,17 @@
 //! Loaded village conversions from VillagerEvents and VillagerBecomeNobleGoal.
 use std::{
     collections::{BTreeSet, HashMap},
-    sync::Mutex,
+    sync::{Mutex, OnceLock},
 };
 
 use fastnbt::Value;
-use moddedmc_api::{content::World, entities::ENTITY_ALIVE, tick_count};
+use moddedmc_api::{
+    InterfaceUnavailable,
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
+    mobs::{self, VillagerReputation},
+    tick_count,
+};
 
 use crate::{
     ENTITIES, MOBS, config,
@@ -17,6 +23,53 @@ type Nbt = HashMap<String, Value>;
 type NobleTimers = HashMap<(usize, [u8; 16]), (u64, u64)>;
 static NOBLE_TIMERS: Mutex<Option<NobleTimers>> = Mutex::new(None);
 const SCAN_INTERVAL: u64 = 20;
+static REPUTATION: OnceLock<VillagerReputation> = OnceLock::new();
+
+pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
+    let _ = REPUTATION.set(mobs::require_villager_reputation()?);
+    Ok(())
+}
+
+fn defense_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        [at[0] - 30., at[1] - 8., at[2] - 30.],
+        [at[0] + 30., at[1] + 8., at[2] + 30.],
+    )
+}
+
+pub(crate) fn hostile_player(world: World<'_>, at: [f64; 3], player: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(reputation), Some(view)) =
+        (ENTITIES.get(), MOBS.get(), REPUTATION.get(), player.view())
+    else {
+        return false;
+    };
+    let (min, max) = defense_bounds(at);
+    if !matches!(mobs.game_mode(player), Some(0 | 2))
+        || player.is_attackable() == Some(false)
+        || !view
+            .position
+            .iter()
+            .enumerate()
+            .all(|(i, value)| *value >= min[i] && *value <= max[i])
+    {
+        return false;
+    }
+    entities
+        .entities_matching(world, min, max, player.id(), 0)
+        .into_iter()
+        .any(|id| {
+            entities
+                .with_entity(world, id, |villager| {
+                    units::is_villager_type(villager.type_id())
+                        && mobs.kind(villager).is_none()
+                        && villager.flags() & ENTITY_ALIVE != 0
+                        && reputation
+                            .reputation(villager, player)
+                            .is_some_and(|value| value <= -100)
+                })
+                .unwrap_or(false)
+        })
+}
 
 fn noble_candidate(snapshot: &[u8]) -> bool {
     units::is_adult_villager(snapshot)
@@ -186,6 +239,14 @@ pub(crate) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn village_defense_scan_has_source_horizontal_and_vertical_ranges() {
+        assert_eq!(
+            defense_bounds([10., 64., -10.]),
+            ([-20., 56., -40.], [40., 72., 20.])
+        );
+    }
 
     #[test]
     fn village_conversion_eligibility_timer_and_guard_state() {

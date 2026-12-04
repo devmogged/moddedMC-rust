@@ -513,15 +513,16 @@ fn can_attack_recruit(
         && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
-pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
+pub(crate) fn can_attack(state: &Recruit, world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
     // Existing targets and projectile impacts must still pass diplomacy even
     // if they were acquired while defending the owner.
-    target_allowed(state, world, id, true, &std::cell::OnceCell::new())
+    target_allowed(state, world, mob, id, true, &std::cell::OnceCell::new())
 }
 
 pub(crate) fn target_allowed(
     state: &Recruit,
     world: World<'_>,
+    mob: Entity<'_>,
     id: i32,
     retaliating: bool,
     snapshot: &std::cell::OnceCell<Option<Factions>>,
@@ -577,6 +578,12 @@ pub(crate) fn target_allowed(
                 return false;
             }
             if matches!(enemy.type_id(), "minecraft:player" | "player") {
+                if state.village_guard && state.owner.is_none() {
+                    return enemy.view().is_some_and(|view| within_melee_post(state, view.position))
+                        && mob.view().is_some_and(|view| {
+                            crate::villages::hostile_player(world, view.position, enemy)
+                        });
+                }
                 if !matches!(mobs.game_mode(enemy), Some(0 | 2))
                     || enemy.is_attackable() == Some(false)
                     || !state
@@ -829,7 +836,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     }
     let factions = std::cell::OnceCell::new();
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && target_allowed(state, world, attacker, true, &factions)
+        && target_allowed(state, world, mob, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
@@ -844,10 +851,19 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         && let Some(attacker) = entities
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
-        && target_allowed(state, world, attacker, true, &factions)
+        && target_allowed(state, world, mob, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
+    }
+    if state.village_guard
+        && state.owner.is_none()
+        && let Some(player) = entities
+            .players(world)
+            .into_iter()
+            .find(|id| target_allowed(state, world, mob, *id, false, &factions))
+    {
+        return Some(player);
     }
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
@@ -868,7 +884,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
-        .filter(|id| target_allowed(state, world, *id, false, &factions))
+        .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
@@ -1020,7 +1036,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             let existing = validate_retained_target(
                 ai.target(mob),
-                |id| can_attack(state, world, id),
+                |id| can_attack(state, world, mob, id),
                 || {
                     let _ = ai.set_target(world, mob, None);
                 },
@@ -1627,7 +1643,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let Some(target) = ai.target(mob) else {
         return false;
     };
-    if !can_attack(state, world, target) {
+    if !can_attack(state, world, mob, target) {
         return false;
     }
     let Some(pos) = mob.view().map(|v| v.position) else {

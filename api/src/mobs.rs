@@ -19,6 +19,23 @@ pub use abi::{
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 
+#[derive(Clone, Copy)]
+pub struct VillagerReputation(&'static abi::VillagerReputationV1);
+
+pub fn require_villager_reputation() -> Result<VillagerReputation, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::VILLAGER_REPUTATION, 1) }.map(VillagerReputation)
+}
+
+impl VillagerReputation {
+    /// Weighted native gossip reputation; None for unsupported entities.
+    pub fn reputation(self, villager: Entity<'_>, player: Entity<'_>) -> Option<i32> {
+        let mut value = 0;
+        // SAFETY: both entity references and the output are borrowed for the call.
+        unsafe { (self.0.reputation)(villager.raw(), player.raw(), &mut value) }.then_some(value)
+    }
+}
+
 pub use abi::carrier_behavior;
 
 #[derive(Clone, Copy)]

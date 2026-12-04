@@ -537,6 +537,38 @@ unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) ->
     villager.cycle_merchant_offers(&player)
 }
 
+pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputationV1 {
+    size: size_of::<abi::VillagerReputationV1>(),
+    reputation: villager_reputation,
+};
+
+unsafe extern "C" fn villager_reputation(raw: EntityRef, player: EntityRef, out: *mut i32) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: both entity references are borrowed for the call.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    if out.is_null()
+        || !villager.get_entity().is_alive()
+        || !player.get_entity().is_alive()
+        || !std::sync::Arc::ptr_eq(
+            &villager.get_entity().world.load_full(),
+            &player.get_entity().world.load_full(),
+        )
+    {
+        return false;
+    }
+    // SAFETY: the caller provides writable storage for the duration of the call.
+    unsafe { out.write(villager.get_player_reputation(player)) };
+    true
+}
+
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     let Some(mob) = (unsafe { entity(raw) }) else {

@@ -3893,6 +3893,20 @@ const _: () = {
     assert!(size_of::<EntityContainerMobExtractV1>() == 4 * size_of::<usize>());
 };
 
+/// Native villager gossip reputation for a loaded player.
+pub const VILLAGER_REPUTATION: &str = "moddedmc:villager_reputation";
+
+#[repr(C)]
+pub struct VillagerReputationV1 {
+    pub size: usize,
+    pub reputation: unsafe extern "C" fn(EntityRef, EntityRef, *mut i32) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerReputationV1, reputation) == size_of::<usize>());
+    assert!(size_of::<VillagerReputationV1>() == 2 * size_of::<usize>());
+};
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;

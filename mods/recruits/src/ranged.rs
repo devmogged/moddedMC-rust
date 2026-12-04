@@ -497,7 +497,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         };
                         if mobs.uuid(shooter) != Some(shot.shooter_uuid)
                             || state.owner != shot.owner
-                            || !ai::can_attack(&state, world, target)
+                            || !ai::can_attack(&state, world, shooter, target)
                         {
                             return;
                         }

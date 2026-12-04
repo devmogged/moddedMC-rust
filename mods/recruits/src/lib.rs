@@ -154,6 +154,7 @@ impl Mod for Recruits {
         groups::initialize()?;
         routes::initialize()?;
         upkeep::initialize()?;
+        villages::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
