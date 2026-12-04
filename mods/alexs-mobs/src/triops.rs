@@ -260,6 +260,7 @@ fn food(id: &str) -> bool {
 fn feed(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &mut State, breed: bool) {
     m.heal(e, 5.);
     if let (Ok(fx), Some(v)) = (effects::require(), e.view()) {
+        fx.emit_game_event(w, "minecraft:eat", v.position, Some(e.id()));
         fx.play_sound(w, v.position, "minecraft:entity.cat.eat", 5, 1., 1.);
         if breed && s.cooldown == 0 {
             fx.particles(w, "minecraft:happy_villager", v.position, [0.3; 3], 0., 5);
@@ -592,6 +593,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?.require_pickup()?;
     stacks::require_inspection()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_game_events()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::GameTime)?;

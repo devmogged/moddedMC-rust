@@ -165,11 +165,44 @@ pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) ->
 }
 
 pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
-    with_profile(species, |root| {
-        finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get("damage")))
-            .filter(|v| *v >= 0.0 && *v <= f64::from(f32::MAX))
-            .map_or(fallback, |v| v as f32)
-    })
+    with_profile(species, |root| damage_from(root, ability, fallback))
+}
+
+fn damage_from(root: Option<&Value>, ability: &str, fallback: f32) -> f32 {
+    finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get("damage")))
+        .filter(|v| *v >= 0.0 && *v <= f64::from(f32::MAX))
+        .map_or(fallback, |v| v as f32)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct VolitansBreathStats {
+    pub damage: f32,
+    pub poison_ticks: i32,
+    pub poison_amplifier: i32,
+}
+
+pub(crate) fn volitans_breath_stats(poison: bool) -> VolitansBreathStats {
+    with_profile("volitans", |root| volitans_breath_stats_from(root, poison))
+}
+
+fn volitans_breath_stats_from(root: Option<&Value>, poison: bool) -> VolitansBreathStats {
+    let extra = |key: &str, fallback: f64| {
+        finite(root.and_then(|r| r.get("extra")?.get(key))).unwrap_or(fallback)
+    };
+    VolitansBreathStats {
+        damage: if poison {
+            damage_from(root, "poison_breath", 1.4)
+        } else {
+            damage_from(root, "water_breath", 1.8)
+        },
+        poison_ticks: extra("poison_breath_poison_duration_ticks", 80.0)
+            .round()
+            .max(0.0) as i32,
+        poison_amplifier: extra("poison_breath_poison_level", 1.0)
+            .floor()
+            .clamp(0.0, 4.0) as i32
+            - 1,
+    }
 }
 
 pub fn enabled(species: &str, ability: &str) -> bool {
@@ -328,6 +361,26 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn volitans_breath_uses_mode_specific_damage_and_poison_overrides() {
+        let defaults = volitans_breath_stats_from(None, true);
+        assert!((defaults.damage - 1.4).abs() < 1e-6);
+        assert_eq!((defaults.poison_ticks, defaults.poison_amplifier), (80, 0));
+        assert!((volitans_breath_stats_from(None, false).damage - 1.8).abs() < 1e-6);
+        let profile = serde_json::json!({
+            "abilities": {"poison_breath": {"damage": 0}, "water_breath": {"damage": 5.5}},
+            "extra": {"poison_breath_poison_duration_ticks": 42.6, "poison_breath_poison_level": 3}
+        });
+        let poison = volitans_breath_stats_from(Some(&profile), true);
+        assert!(poison.damage.abs() < 1e-6);
+        assert_eq!((poison.poison_ticks, poison.poison_amplifier), (43, 2));
+        assert!((volitans_breath_stats_from(Some(&profile), false).damage - 5.5).abs() < 1e-6);
+        let disabled = serde_json::json!({"extra": {
+            "poison_breath_poison_duration_ticks": -5, "poison_breath_poison_level": 0
+        }});
+        let disabled = volitans_breath_stats_from(Some(&disabled), true);
+        assert_eq!((disabled.poison_ticks, disabled.poison_amplifier), (0, -1));
+    }
     #[test]
     fn cindervane_chicken_chance_uses_profile_or_released_fallback() {
         // CindervaneInteractionHandler.java:312-330; dragon_attributes/cindervane.json:26-28.

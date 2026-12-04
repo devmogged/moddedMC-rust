@@ -40,7 +40,9 @@ coordinator owns packaging and live scenario execution.
   vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
   attribute, matching the release's native armor construction
   (MedievalArmorItem.java:24-28). Equip sounds follow the
-  release's armor materials (including chain, leather and rusted variants);
+  release's armor materials (including chain, leather and rusted variants).
+  All four rusted chainmail pieces use the chain equip sound rather than the
+  iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100);
   stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
@@ -48,6 +50,9 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Hilts and poles retain their stick models but use a neutral paper carrier
+  so they do not inherit vanilla stick cooking fuel; both are plain
+  ingredients in the release (ModItems.java:233-234).
   Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
   an inert paper carrier to avoid exposing string's tripwire placement to
   stock clients, retaining the string item model.

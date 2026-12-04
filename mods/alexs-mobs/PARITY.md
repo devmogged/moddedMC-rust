@@ -288,6 +288,8 @@ Seal: the dive goal now samples up to 15 seafloor columns around each water posi
 
 Lobster: the delayed pinch and lobster attack sound occur on the fourth tick after initiating an attack, corresponding to attackProgress 3 and ATTACK_TICK 2. The sound plays even if the target has left range or disappeared; the second hit still requires a valid target within 1.3 blocks (EntityLobster.java:185–216; AMSoundRegistry.java:76). Regression coverage checks the single strike window and cooldown expiry. Goal callback cadence, randomized voice pitch, original audio and live verification remain pending.
 
+Triops feeding: successful hand feeding and consumption of edible dropped food emit the mob-sourced EAT game event (EntityTriops.java:283–315), alongside existing healing and sound feedback. Live verification remains pending.
+
 Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.
 
 Cave centipede light avoidance: shelter search selects the first of up to ten samples with raw brightness below five, at the block's bottom center, without additional solid-block or floor-support checks (EntityCentipedeHead.java:76; AnimalAIFleeLight.java:39–46,65–81). Unavailable brightness is skipped; native navigation handles the selected destination. Regression coverage checks the threshold, sample order, position and attempt limit; live verification remains pending.
