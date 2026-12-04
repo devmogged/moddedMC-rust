@@ -246,6 +246,37 @@ pub mod native_target_predicate {
 
 pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, i32);
 
+pub const MOB_TARGET_VETO: &str = "moddedmc:mob_target_veto";
+
+/// Stable reasons for a proposed attack target. Direct setters use UNKNOWN.
+pub mod target_reason {
+    pub const UNKNOWN: u32 = 0;
+    pub const CLOSEST_PLAYER: u32 = 1;
+    pub const CLOSEST_ENTITY: u32 = 2;
+    pub const RANDOM_TARGET: u32 = 3;
+    pub const RETALIATION: u32 = 4;
+    pub const ALLY_RETALIATION: u32 = 5;
+    pub const OWNER_DEFENSE: u32 = 6;
+    pub const OWNER_ATTACK: u32 = 7;
+    pub const PIGLIN_ALERT: u32 = 8;
+    pub const ANGRY: u32 = 9;
+}
+
+pub type TargetVetoCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, u32) -> bool;
+
+#[repr(C)]
+pub struct MobTargetVetoV1 {
+    pub size: usize,
+    /// One synchronous read-only filter per mod; false retains the prior target.
+    pub register: unsafe extern "C" fn(Reg, TargetVetoCallback) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(std::mem::offset_of!(MobTargetVetoV1, register) == 8);
+    assert!(size_of::<MobTargetVetoV1>() == 16);
+};
+
 #[repr(C)]
 pub struct MobGoalControlV1 {
     pub size: usize,
