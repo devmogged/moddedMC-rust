@@ -516,28 +516,33 @@ fn bottom(world: World<'_>, mut p: Pos) -> [f64; 3] {
     }
     center(p)
 }
+fn lantern_offsets(radius: i32) -> impl Iterator<Item = (i32, i32)> {
+    let signed = |i: i32| if i % 2 == 0 { -i / 2 } else { (i + 1) / 2 };
+    (0..=2 * radius).map(signed).flat_map(move |dx| {
+        (0..=2 * radius)
+            .map(signed)
+            .filter(move |dz| dx.abs().max(dz.abs()) == radius)
+            .map(move |dz| (dx, dz))
+    })
+}
+
 fn find_lantern(world: World<'_>, e: Entity<'_>, p: Pos) -> Option<[i32; 3]> {
     let mut eye = e.view()?.position;
     eye[1] += e.eye_height().unwrap_or(0.5);
     for dy in -9..=1 {
         for radius in 0_i32..16 {
-            for dx in -radius..=radius {
-                for dz in -radius..=radius {
-                    if dx.abs().max(dz.abs()) != radius {
-                        continue;
-                    }
-                    let q = Pos {
-                        x: p.x + dx,
-                        y: p.y + dy,
-                        z: p.z + dz,
-                    };
-                    if block(world, q).is_some_and(|id| tagged("block", BLOCK_TAG, &id))
-                        && world
-                            .raycast(eye, center(q), Some(e.id()))
-                            .is_some_and(|(b, _)| b == Some(q))
-                    {
-                        return Some([q.x, q.y, q.z]);
-                    }
+            for (dx, dz) in lantern_offsets(radius) {
+                let q = Pos {
+                    x: p.x + dx,
+                    y: p.y + dy,
+                    z: p.z + dz,
+                };
+                if block(world, q).is_some_and(|id| tagged("block", BLOCK_TAG, &id))
+                    && world
+                        .raycast(eye, center(q), Some(e.id()))
+                        .is_some_and(|(b, _)| b == Some(q))
+                {
+                    return Some([q.x, q.y, q.z]);
                 }
             }
         }
@@ -1047,6 +1052,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lantern_search_visits_positive_offsets_before_negative_ones() {
+        assert_eq!(lantern_offsets(0).collect::<Vec<_>>(), vec![(0, 0)]);
+        assert_eq!(
+            lantern_offsets(1).collect::<Vec<_>>(),
+            vec![
+                (0, 1),
+                (0, -1),
+                (1, 0),
+                (1, 1),
+                (1, -1),
+                (-1, 0),
+                (-1, 1),
+                (-1, -1)
+            ]
+        );
+        assert_eq!(
+            lantern_offsets(2).find(|&offset| matches!(offset, (1, -2) | (-1, 2))),
+            Some((1, -2))
+        );
+        assert_eq!(lantern_offsets(2).count(), 16);
+    }
     #[test]
     fn sizes_and_health_follow_spawn_rolls() {
         assert_eq!(choose_size(34, 10, true), 1);
