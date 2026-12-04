@@ -224,6 +224,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Listen for the assemble/disassemble sounds and check that loaded train mail
   exchanges emit green particles. Server-side flag positions and cleanup pass
   the restart scenario; the graphical client and audio checks are outstanding.
+  `tests/client/create-logistics-postbox-flag.txt` isolates flag positions,
+  client raise/lower playback, saved inventory and display cleanup from the
+  separate menu pickup failure (#1455), with five screenshot checkpoints.
+  Execution and screenshot inspection remain pending (#1456); mail particles
+  are not exercised by this fixture.
 - **[review]** Hold a Postbox and select a registered Train Station, then place the box
   within five blocks. Repeat for a second station. Give each an address and
   dock a train with a mounted chest. Check that only outbound packages load,
