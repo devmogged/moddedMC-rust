@@ -62,6 +62,7 @@ struct Interfaces {
     actors: Actors,
     transactions: native_entity::Transactions,
     leashes: Leashes,
+    controls: native_entity::Controls,
     stacks: ItemStacks,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
@@ -203,6 +204,7 @@ impl Mod for SmallShips {
             actors,
             transactions: native_entity::require_block_transactions()?,
             leashes: native_entity::require_leashes()?,
+            controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
@@ -728,6 +730,9 @@ fn actor_event(event: Event<'_>) -> bool {
             return player
                 .with_entity_context(|_, rider| {
                     let passengers = api.mobs.passengers(actor.entity);
+                    if !config::get().may_board(rider.type_id()) {
+                        return false;
+                    }
                     let Some(uuid) = api.mobs.uuid(rider).filter(|uuid| *uuid != [0; 16]) else {
                         return false;
                     };
@@ -821,6 +826,21 @@ fn actor_event(event: Event<'_>) -> bool {
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
             let passengers = api.mobs.passengers(actor.entity);
+            let config = config::get();
+            for &passenger in &passengers {
+                api.entities.with_entity(event.world, passenger, |rider| {
+                    if rider.vehicle() != Some(id) {
+                        return;
+                    }
+                    if !config.may_board(rider.type_id())
+                        || (actor.passenger_seat(passenger) == Some(0)
+                            && !config.can_drive(rider.as_player().is_some(), rider.type_id()))
+                    {
+                        rider.stop_riding();
+                    }
+                });
+            }
+            let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
@@ -828,7 +848,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
                     api.entities
-                        .with_entity(event.world, rider, |p| api.mobs.player_input(p))
+                        .with_entity(event.world, rider, |p| api.controls.input(actor.entity, p))
                         .flatten()
                 });
             let mut cargo_fill = 0.;
@@ -1060,27 +1080,46 @@ fn current_seats(
     passengers: &[i32],
 ) -> Option<(Seats, Option<i32>)> {
     let mut seats = Seats::decode(entity.data(SEAT_DATA).as_deref())?;
-    let driver = if seats.vacant() {
-        None
-    } else {
-        let mut found = None;
-        for &id in passengers {
-            // An unresolved passenger is not proof that the saved driver left.
-            let present = api.entities.with_entity(world, id, |rider| {
-                api.mobs.uuid(rider).map(|uuid| {
-                    rider.vehicle() == Some(entity.id())
-                        && api.actors.passenger_seat(entity, id) == Some(0)
-                        && seats.is_driver(uuid)
-                })
-            })??;
-            if present {
-                found = Some(id);
-                break;
-            }
+    let config = config::get();
+    let mut driver = None;
+    let mut npc = None;
+    for &id in passengers {
+        // An unresolved passenger is not proof that the saved driver left.
+        let occupant = api.entities.with_entity(world, id, |rider| {
+            let uuid = api.mobs.uuid(rider)?;
+            let player = rider.as_player().is_some();
+            Some((
+                uuid,
+                player,
+                rider.vehicle() == Some(entity.id())
+                    && api.actors.passenger_seat(entity, id) == Some(0)
+                    && config.may_board(rider.type_id())
+                    && config.can_drive(player, rider.type_id()),
+            ))
+        })??;
+        let (uuid, player, eligible) = occupant;
+        if !eligible {
+            continue;
         }
-        found
-    };
-    if seats.clear_absent_driver(driver.is_some()) && !save_seats(entity, &seats) {
+        if seats.is_driver(uuid) {
+            driver = Some(id);
+            break;
+        }
+        if !player {
+            npc = Some((id, uuid));
+        }
+    }
+    let mut changed = seats.clear_absent_driver(driver.is_some());
+    // Only an explicitly mounted, allowed NPC in the actual helm seat may
+    // claim an unassigned helm. Never promote a passenger or guest player.
+    if driver.is_none()
+        && let Some((id, uuid)) = npc
+        && seats.assign_driver(uuid)
+    {
+        driver = Some(id);
+        changed = true;
+    }
+    if changed && !save_seats(entity, &seats) {
         return None;
     }
     Some((seats, driver))

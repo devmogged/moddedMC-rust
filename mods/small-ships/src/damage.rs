@@ -7,7 +7,10 @@ use crate::{
     supplies,
 };
 use moddedmc_api::{
-    abi::{ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange, MultipartRegion, SET_MOTION, SOUND_BLOCKS, SOUND_NEUTRAL},
+    abi::{
+        ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange, MultipartRegion, SET_MOTION,
+        SOUND_BLOCKS, SOUND_NEUTRAL,
+    },
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
     interaction::{UseMob, UseResult},
@@ -632,7 +635,7 @@ fn is_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, owner: Entity<
 
 fn collision_motion(speed: f64, yaw: f32, offset: [f64; 2]) -> [f64; 3] {
     let [x, z] = offset;
-    let distance_squared = (x*x + z*z).max(0.1);
+    let distance_squared = (x * x + z * z).max(0.1);
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let push = (1. + speed * 1.1) / distance_squared;
     [-sin * speed + x * push, 0., cos * speed + z * push]
@@ -659,19 +662,30 @@ pub(crate) fn cruising_collision(
     if !config.ship_general_collision_knock_back || ship.speed.abs() <= f64::from(0.085_f32) {
         return;
     }
-    let (Some(body), Some(view)) = (actor.body(), actor.view()) else { return };
+    let (Some(body), Some(view)) = (actor.body(), actor.view()) else {
+        return;
+    };
     let min = [body.min[0] - 2.25, body.min[1] - 3.25, body.min[2] - 2.25];
     let max = [body.max[0] + 2.25, body.max[1] - 0.75, body.max[2] + 2.25];
-    for target in api.entities.entities_matching(world, min, max, actor.id(), ENTITY_PUSH_IGNORED) {
+    for target in api
+        .entities
+        .entities_matching(world, min, max, actor.id(), ENTITY_PUSH_IGNORED)
+    {
         api.entities.with_entity(world, target, |entity| {
-            let Some(target_view) = entity.view() else { return };
+            let Some(target_view) = entity.view() else {
+                return;
+            };
             if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
                 return;
             }
-            let motion = collision_motion(ship.speed, view.yaw, [
-                target_view.position[0] - view.position[0],
-                target_view.position[2] - view.position[2],
-            ]);
+            let motion = collision_motion(
+                ship.speed,
+                view.yaw,
+                [
+                    target_view.position[0] - view.position[0],
+                    target_view.position[2] - view.position[2],
+                ],
+            );
             entity.change(&EntityChange {
                 mask: SET_MOTION,
                 motion,

@@ -232,6 +232,11 @@ impl Default for Config {
     }
 }
 
+fn entity_id_matches(configured: &str, actual: &str) -> bool {
+    configured == actual
+        || (!actual.contains(':') && configured.strip_prefix("minecraft:") == Some(actual))
+}
+
 impl Config {
     fn valid(&self) -> bool {
         self.wind_change_interval_min > 0
@@ -289,6 +294,21 @@ impl Config {
                     .dockyard_buildable_ships
                     .contains(&format!("smallships:{name}"))
         })
+    }
+
+    pub fn can_drive(&self, player: bool, id: &str) -> bool {
+        player
+            || self
+                .driver_entities
+                .iter()
+                .any(|entry| entity_id_matches(entry, id))
+    }
+
+    pub fn may_board(&self, id: &str) -> bool {
+        !self
+            .mount_black_list
+            .iter()
+            .any(|entry| entity_id_matches(entry, id))
     }
 
     // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.
@@ -461,6 +481,17 @@ pub fn reload() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boarding_policy_uses_exact_namespaced_ids() {
+        let config = Config::default();
+        assert!(!config.may_board("warden"));
+        assert!(!config.may_board("minecraft:warden"));
+        assert!(config.may_board("othermod:warden"));
+        assert!(config.can_drive(false, "recruits:captain"));
+        assert!(!config.can_drive(false, "minecraft:captain"));
+        assert!(config.can_drive(true, "minecraft:player"));
+    }
 
     #[test]
     fn partial_configuration_and_validation() {
