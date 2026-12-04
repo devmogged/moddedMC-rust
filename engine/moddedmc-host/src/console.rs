@@ -48,7 +48,9 @@ struct Reload;
 impl CommandExecutor for Reload {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         lock(&HOST.console).push(Request::Reload);
-        context.source.send_feedback(TextComponent::text("Mod configuration reload queued"), true);
+        context
+            .source
+            .send_feedback(TextComponent::text("Mod configuration reload queued"), true);
         Ok(1)
     }
 }

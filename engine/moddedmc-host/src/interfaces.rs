@@ -384,7 +384,8 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     code::OK
 }
 
-static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> = Mutex::new(Vec::new());
+static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> =
+    Mutex::new(Vec::new());
 
 unsafe extern "C" fn on_config_reload(reg: Reg, callback: abi::ConfigReloadCallback) -> i32 {
     // SAFETY: live staging for this registration.

@@ -27,7 +27,9 @@ static STOP: OnceLock<fn()> = OnceLock::new();
 static CONFIG_RELOAD: OnceLock<fn() -> bool> = OnceLock::new();
 
 unsafe extern "C" fn reloading_config() -> bool {
-    CONFIG_RELOAD.get().is_some_and(|callback| guard("config reload", false, callback))
+    CONFIG_RELOAD
+        .get()
+        .is_some_and(|callback| guard("config reload", false, callback))
 }
 type Join = fn(World<'_>, Player<'_>, [u8; 16]);
 static JOIN: OnceLock<Join> = OnceLock::new();
@@ -57,16 +59,27 @@ impl Lifecycle {
     pub fn require_config_reload(self) -> Result<Self, InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::LifecycleV1, on_config_reload))
-            .ok_or(InterfaceUnavailable { name: abi::LIFECYCLE, version: 1 })?;
+            .ok_or(InterfaceUnavailable {
+                name: abi::LIFECYCLE,
+                version: 1,
+            })?;
         Ok(self)
     }
 
     /// Register one callback per mod. Validate a complete candidate before publishing it;
     /// return false to report a rejected reload. Other mod callbacks may run concurrently.
-    pub fn on_config_reload(self, registry: &mut Registry<'_>, callback: fn() -> bool) -> Result<(), RegistrationError> {
-        let table = self.0.upto(std::mem::offset_of!(abi::LifecycleV1, on_config_reload))
+    pub fn on_config_reload(
+        self,
+        registry: &mut Registry<'_>,
+        callback: fn() -> bool,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::LifecycleV1, on_config_reload))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        CONFIG_RELOAD.set(callback).map_err(|_| RegistrationError::DuplicateId)?;
+        CONFIG_RELOAD
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the field is present, registration is live and the mod stays loaded.
         RegistrationError::from_code(unsafe {
             ((&raw const (*table).on_config_reload).read())(registry.reg, reloading_config)
