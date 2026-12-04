@@ -530,7 +530,7 @@ impl Stonecutter {
         items: &[Stack],
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
-        self.take_with_match(choices, items, same_item, max)
+        self.take_with_match(choices, items, same_item, max, 64)
     }
 
     fn take_with_match(
@@ -539,6 +539,7 @@ impl Stonecutter {
         items: &[Stack],
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
     ) -> Option<(Self, Vec<Stack>)> {
         let result = self.preview(choices)?;
         let mut next = self.clone();
@@ -560,7 +561,9 @@ impl Stonecutter {
                 next.input = self.input.clone();
             }
         }
-        insert(&mut items, &result.result, max)?;
+        insert(&mut items, &result.result, |raw| {
+            Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
+        })?;
         Some((next, items))
     }
 }
@@ -600,6 +603,7 @@ pub fn execute_stone(
                 &bag.items,
                 |a, b| stacks.matches_components(a, b, true, true) == Some(true),
                 |raw| stacks.info(raw).map(|i| i.max_count),
+                stack_effects::base_limit(&bag.upgrades),
             )
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
@@ -3056,6 +3060,7 @@ mod tests {
                             == Some(&Value::Compound(Default::default()))
                 },
                 |_| Some(64),
+                64,
             )
             .unwrap();
         assert!(same_stack(&next.input, &state.input));
@@ -3072,6 +3077,35 @@ mod tests {
             stack_fields(items[3].as_deref().unwrap()),
             stack_fields(&choices[0].result)
         );
+    }
+
+    #[test]
+    fn stonecutter_output_respects_upgraded_and_downgraded_storage_limits() {
+        let mut state = Stonecutter {
+            input: Some(stack("minecraft:stone", 1)),
+            ..Default::default()
+        };
+        let choices = [Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        }];
+        state.select(&choices[0], &choices).unwrap();
+        let storage = [Some(stack("minecraft:stone_slab", 64))];
+        let (next, items) = state
+            .take_with_match(&choices, &storage, same_item, |_| Some(64), 128)
+            .unwrap();
+        assert!(next.input.is_none());
+        assert_eq!(amount(items[0].as_deref().unwrap()), Some(66));
+
+        let storage = [Some(stack("minecraft:stone_slab", 7))];
+        assert!(
+            state
+                .take_with_match(&choices, &storage, same_item, |_| Some(64), 8)
+                .is_none()
+        );
+        assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));
+        assert_eq!(amount(storage[0].as_deref().unwrap()), Some(7));
     }
 
     #[test]
