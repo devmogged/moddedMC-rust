@@ -52,6 +52,18 @@ The source module contains:
   the source's air check; mounted captain/siege distances and formation
   rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
   `FormationUtils.java:681–694`).
+  Native retaliation-memory clearing is not implemented by these commands.
+  Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
+  and `/recruits group <color> formation <layout>` hold owned loaded units in
+  the release's eight normal-spacing layouts around the commander's position
+  and yaw (CommandEvents.java:65–67,210–238; FormationUtils.java:37–554,681–694).
+  Line, square and column use the source's integer block coordinates;
+  the other layouts retain fractional horizontal offsets. The V layout
+  retains the source's overlapping apex slots; hollow square has no slots
+  below four members. UUID ordering substitutes for remembered slot indices;
+  blocked columns use the existing collision-free surface fallback. Tight
+  spacing, saved formation centers, persistent formation membership, mounted
+  spacing and integration with other movement/facing orders remain gaps.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
