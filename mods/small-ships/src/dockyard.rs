@@ -349,6 +349,12 @@ fn upgrade_times(modifier: f64) -> [u32; 3] {
     [900, 600, 600].map(|ticks| (f64::from(ticks) * (modifier / 100.)).round() as u32)
 }
 
+// ShipUpgrade.java:115-118,148-151: removal scales one third of the
+// base installation time, with a minimum of 20 ticks.
+fn upgrade_removal_times(modifier: f64) -> [u32; 3] {
+    [300, 200, 200].map(|ticks| ((f64::from(ticks) * (modifier / 100.)).round() as u32).max(20))
+}
+
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
     if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
         return None;
@@ -397,9 +403,10 @@ fn preview(ship: &Candidate) -> String {
     if let Some([iron, cotton, copper]) =
         upgrade_costs(ship.kind, crate::config::get().ship_upgrade_cost_modifier)
     {
-        let [iron_ticks, cotton_ticks, copper_ticks] =
-            upgrade_times(crate::config::get().ship_upgrade_time_modifier);
-        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning)."));
+        let modifier = crate::config::get().ship_upgrade_time_modifier;
+        let [iron_ticks, cotton_ticks, copper_ticks] = upgrade_times(modifier);
+        let [iron_remove, cotton_remove, copper_remove] = upgrade_removal_times(modifier);
+        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning). Removal times if installed: iron {iron_remove}, cotton {cotton_remove}, copper {copper_remove} ticks."));
     }
     if let Some(pr) = profile(ship.kind) {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
@@ -822,6 +829,15 @@ mod tests {
         assert_eq!(upgrade_times(0.), [0, 0, 0]);
         assert_eq!(upgrade_times(100.), [900, 600, 600]);
         assert_eq!(upgrade_times(1000.), [9000, 6000, 6000]);
+    }
+
+    #[test]
+    fn upgrade_removal_times_scale_base_and_enforce_one_second_minimum() {
+        assert_eq!(upgrade_removal_times(100.), [300, 200, 200]);
+        assert_eq!(upgrade_removal_times(0.), [20, 20, 20]);
+        assert_eq!(upgrade_removal_times(7.5), [23, 20, 20]);
+        assert_eq!(upgrade_removal_times(12.5), [38, 25, 25]);
+        assert_eq!(upgrade_removal_times(1000.), [3000, 2000, 2000]);
     }
 
     #[test]
