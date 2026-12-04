@@ -1,5 +1,7 @@
 //! Server-side general options, loaded before item defaults are registered.
-use crate::catalog::Weapon;
+use crate::catalog::{Armor, Shield, Weapon};
+use std::collections::HashMap;
+use std::str::FromStr;
 use std::sync::OnceLock;
 
 const DEFAULT_FILE: &str = concat!(
@@ -45,6 +47,147 @@ const DEFAULT: General = General {
     disable_blocking: false,
 };
 static GENERAL: OnceLock<General> = OnceLock::new();
+static PROFILES: OnceLock<Profiles> = OnceLock::new();
+
+const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n";
+
+#[derive(Default)]
+struct Profiles(HashMap<String, HashMap<String, String>>);
+
+impl Profiles {
+    fn parse(text: &str) -> Self {
+        let mut profiles = Self::default();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let Some((id, field)) = key.trim().split_once('.') else {
+                continue;
+            };
+            if !id.starts_with('#') {
+                profiles
+                    .0
+                    .entry(id.into())
+                    .or_default()
+                    .insert(field.into(), value.trim().into());
+            }
+        }
+        profiles
+    }
+
+    fn value<T: FromStr + Copy>(
+        &self,
+        id: &str,
+        field: &str,
+        default: T,
+        valid: impl FnOnce(T) -> bool,
+    ) -> T {
+        self.0
+            .get(id)
+            .and_then(|fields| fields.get(field))
+            .and_then(|value| value.parse::<T>().ok())
+            .filter(|value| valid(*value))
+            .unwrap_or(default)
+    }
+
+    fn weapon(&self, mut profile: Weapon) -> Weapon {
+        let id = profile.id;
+        let finite = |value: f32| value.is_finite() && value >= 0.0;
+        profile.base = self.value(id, "baseAttackDamage", profile.base, finite);
+        profile.rate = self.value(id, "baseAttackSpeed", profile.rate, |value| {
+            value.is_finite() && value > 0.0
+        });
+        profile.reach = self.value(id, "bonusAttackReach", profile.reach, finite);
+        profile.size = self.value(id, "sizeFactor", profile.size, finite);
+        profile.weight = self.value(id, "weight", profile.weight, finite);
+        profile.armor_piercing = self.value(id, "armorPiercing", profile.armor_piercing, |value| {
+            value <= 100
+        });
+        profile.two_handed = self.value(id, "twoHanded", profile.two_handed, |value| value <= 2);
+        let can_block = self.value(id, "canBlock", profile.block_limit > 0.0, |_| true);
+        profile.block_limit = if can_block {
+            self.value(id, "maxBlockDamage", profile.block_limit, finite)
+        } else {
+            0.0
+        };
+        profile.flamebladed = self.value(id, "isFlamebladed", profile.flamebladed, |_| true);
+        profile.halberd = self.value(id, "isHalberd", profile.halberd, |_| true);
+        profile
+    }
+
+    fn shield(&self, mut profile: Shield) -> Shield {
+        let id = profile.id;
+        let finite = |value: f32| value.is_finite() && value >= 0.0;
+        profile.base = self.value(id, "baseDurability", profile.base, |value| value > 0);
+        profile.factor = self.value(id, "materialFactor", profile.factor, finite);
+        profile.base_weight = self.value(id, "weight", profile.base_weight, finite);
+        profile.base_block_damage =
+            self.value(id, "maxBlockDamage", profile.base_block_damage, finite);
+        profile
+    }
+
+    fn armor(&self, mut armor: Armor) -> Armor {
+        let id = armor.id;
+        let finite = |value: f32| value.is_finite() && value >= 0.0;
+        let slot = match armor.slot {
+            "head" => "helmet",
+            "chest" => "chestplate",
+            "legs" => "leggings",
+            "feet" => "boots",
+            _ => return armor,
+        };
+        armor.durability = self.value(
+            id,
+            &format!("{slot}Durability"),
+            armor.durability,
+            |value| value > 0,
+        );
+        armor.defense = self.value(id, &format!("{slot}Defense"), armor.defense, finite);
+        armor.toughness = self.value(id, "toughness", armor.toughness, finite);
+        armor.knockback = self.value(id, "knockbackResistance", armor.knockback, finite);
+        armor.enchant = self.value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
+        armor
+    }
+}
+
+pub fn weapon(profile: Weapon) -> Weapon {
+    general().weapon(
+        PROFILES
+            .get()
+            .map_or(profile, |config| config.weapon(profile)),
+    )
+}
+
+pub fn shield(profile: Shield) -> Shield {
+    PROFILES
+        .get()
+        .map_or(profile, |config| config.shield(profile))
+}
+
+pub fn shield_repairable(id: &str) -> bool {
+    PROFILES
+        .get()
+        .is_none_or(|config| config.value(id, "repairable", true, |_| true))
+}
+
+pub fn armor(profile: Armor) -> Armor {
+    PROFILES
+        .get()
+        .map_or(profile, |config| config.armor(profile))
+}
+
+pub fn ranged(id: &str, durability: i32, pull_ticks: i32, speed: f32) -> (i32, i32, f32) {
+    let Some(config) = PROFILES.get() else {
+        return (durability, pull_ticks, speed);
+    };
+    (
+        config.value(id, "durability", durability, |value| value > 0),
+        config.value(id, "pullTime", pull_ticks, |value| value > 0),
+        config.value(id, "projectileSpeed", speed, |value| {
+            value.is_finite() && value > 0.0
+        }),
+    )
+}
 
 pub fn general() -> General {
     GENERAL.get().copied().unwrap_or(DEFAULT)
@@ -127,11 +270,60 @@ pub fn load() {
         }
     };
     let _ = GENERAL.set(config);
+    let path = moddedmc_api::data_dir().join("profiles.txt");
+    let profiles = match std::fs::read_to_string(&path) {
+        Ok(text) => Profiles::parse(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if let Err(error) = std::fs::write(path, PROFILE_FILE) {
+                moddedmc_api::warn(&format!(
+                    "Epic Knights: cannot create profiles config: {error}"
+                ));
+            }
+            Profiles::default()
+        }
+        Err(error) => {
+            moddedmc_api::warn(&format!(
+                "Epic Knights: cannot read profiles config: {error}"
+            ));
+            Profiles::default()
+        }
+    };
+    let _ = PROFILES.set(profiles);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_overrides_preserve_unspecified_fields_and_reject_invalid_numbers() {
+        let config = Profiles::parse(
+            "pike.baseAttackDamage=9\npike.baseAttackSpeed=0\npike.twoHanded=1\npavese.weight=2\nknight_chestplate.chestplateDefense=12",
+        );
+        let pike = crate::catalog::WEAPONS
+            .iter()
+            .find(|weapon| weapon.id == "pike")
+            .copied()
+            .unwrap();
+        let modified = config.weapon(pike);
+        assert_eq!(modified.base, 9.0);
+        assert_eq!(modified.rate, pike.rate);
+        assert_eq!(modified.two_handed, 1);
+        assert_eq!(modified.reach, pike.reach);
+        let pavese = crate::catalog::SHIELDS
+            .iter()
+            .find(|shield| shield.id == "pavese")
+            .copied()
+            .unwrap();
+        assert_eq!(config.shield(pavese).base_weight, 2.0);
+        let armor = crate::catalog::ARMOR
+            .iter()
+            .find(|armor| armor.id == "knight_chestplate")
+            .copied()
+            .unwrap();
+        assert_eq!(config.armor(armor).defense, 12.0);
+        assert_eq!(config.armor(armor).durability, armor.durability);
+    }
 
     #[test]
     fn general_switches_remove_only_disabled_weapon_traits() {

@@ -236,8 +236,8 @@ coordinator owns packaging and live scenario execution.
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Custom armor,
-  shield and decoration rendering, pavise block heraldry, per-item
-  configuration overrides, and live verification remain pending; no custom blocks are added.
+  shield and decoration rendering, pavise block heraldry, and live
+  verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
@@ -261,6 +261,21 @@ coordinator owns packaging and live scenario execution.
   chance, replacement of native equipment, surcoat eligibility, and switches
   disabling attack reach, lance collision, armor piercing, laceration,
   two-handed penalties, and weapon blocking. Changes require a restart.
+- The same directory contains `profiles.txt`, with optional
+  `catalog_id.field=value` overrides. Melee and shield IDs are shared
+  across materials (for example `pike` or `pavese`); armor IDs name
+  individual pieces (for example `knight_chestplate`).
+  Melee fields: `baseAttackDamage`, `baseAttackSpeed`, `bonusAttackReach`,
+  `sizeFactor`, `weight`, `armorPiercing`, `twoHanded`, `maxBlockDamage`,
+  `canBlock`, `isFlamebladed`, `isHalberd`.
+  Shield fields: `baseDurability`, `materialFactor`, `weight`,
+  `maxBlockDamage`, `repairable`.
+  Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
+  and slot-specific durability/defense (e.g. `chestplateDefense`).
+  Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
+  two currently affect lore only). Unspecified or invalid values preserve
+  defaults. Disabling item registration requires filtering dependent
+  recipes, tags and loot and is not supported yet.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

@@ -214,7 +214,7 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let profile = config::general().weapon(profile);
+    let profile = config::weapon(profile);
     register_equipment_with_model(
         reg,
         path,
@@ -347,13 +347,25 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
-    register_equipment(reg, path, name, "shield", shield_components(profile, tier))
+    register_equipment(
+        reg,
+        path,
+        name,
+        "shield",
+        shield_components(config::shield(profile), tier),
+    )
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
     // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
     components.remove("minecraft:enchantable");
+    if !config::shield_repairable(profile.id) {
+        components.insert(
+            "minecraft:repairable".into(),
+            map([("items", text("#magistuarmory:unrepairable"))]),
+        );
+    }
     components.insert(
         "minecraft:blocks_attacks".into(),
         blocking_component(profile.max_block_damage(tier), false),
@@ -449,12 +461,12 @@ fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
 fn shield_profile(item: &str) -> Option<(catalog::Shield, catalog::Tier)> {
     let path = item.strip_prefix("magistuarmory:")?;
     if path == catalog::CORRUPTED.id {
-        return Some((catalog::CORRUPTED, catalog::TIERS[0]));
+        return Some((config::shield(catalog::CORRUPTED), catalog::TIERS[0]));
     }
     let (material, kind) = path.split_once('_')?;
     let tier = catalog::TIERS.iter().find(|tier| tier.id == material)?;
     let shield = catalog::SHIELDS.iter().find(|shield| shield.id == kind)?;
-    Some((*shield, *tier))
+    Some((config::shield(*shield), *tier))
 }
 
 fn heavy_shield(item: &str) -> bool {
@@ -477,7 +489,7 @@ fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
             let weapon = catalog::WEAPONS.iter().find(|weapon| weapon.id == kind)?;
             Some((*weapon, *tier))
         })
-        .map(|(weapon, tier)| (config::general().weapon(weapon), tier))
+        .map(|(weapon, tier)| (config::weapon(weapon), tier))
 }
 
 fn weapon_stats(weapon: catalog::Weapon, tier: catalog::Tier, level: u8) -> (f32, f32) {
@@ -1072,7 +1084,7 @@ impl Mod for EpicKnights {
                 &armor_name(armor.id),
                 armor_carrier(armor),
                 armor.carrier,
-                armor_components(armor),
+                armor_components(&config::armor(*armor)),
             )?;
         }
         for path in catalog::DECORATIONS {
@@ -1112,6 +1124,8 @@ impl Mod for EpicKnights {
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
+            let (durability, pull_ticks, speed) =
+                config::ranged(path, durability, pull_ticks, speed);
             register_equipment(
                 reg,
                 path,
