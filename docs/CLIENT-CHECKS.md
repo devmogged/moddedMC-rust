@@ -1055,6 +1055,12 @@ then hold an amulet opposite a partly charged battery. Compare the charging
 sound, particles and Shocking effect to the release; creative batteries must
 remain unchanged. Headless fresh/restart checks verify exact energy and stack
 component preservation, not the graphical or audible presentation.
+The [capacitor depot client scenario](../tests/client/createaddition-tesla-capacitor.txt)
+passes 74/74 steps: survival placement, 1500 FE partial charge and restart,
+5000 FE full charge with exactly 500 FE remaining in the coil, actual pickup,
+preserved marker and both coil model identities. Both screenshots inspected;
+the active head and body are dark (#1472). Charge bar, tooltip, belt-side
+presentation and foreign-item charging still need client acceptance.
 
 **[review]** Tesla sequenced assembly: load the test-only charging assembly datapack and
 compare the intermediate item progress tooltip, coil powered animation,

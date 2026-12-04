@@ -1,0 +1,80 @@
+# Released Tesla depot charging: actual survival placement, exact FE debit,
+# restart with a partial capacitor, full charge and actual empty-hand recovery.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 0 102 1 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 0 100 -1 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client-step 20 wait_ticks {"ticks":20}
+cmd data merge block 0 102 1 {energy:1500}
+cmd data get block 0 102 1 energy
+expect block data: 1500$
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor[minecraft:custom_data={energy:0,Marker:7},minecraft:max_stack_size=1]
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient createaddition:capacitor 0
+expect No items were found
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "createaddition:capacitor"$
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".energy
+expect block data: 1500$
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".Marker
+expect block data: 7$
+cmd data get block 0 102 1 energy
+expect block data: 0$
+client camera {"pos":[2.5,100,-3.5],"yaw":21.8,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos" : [0,102,1],"expected":"createaddition:moddedmc/display/tesla_coil/4"}
+client screenshot {"name":"tesla-depot-partial","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,100,-3.5],"yaw":21.8,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".energy
+expect block data: 1500$
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".Marker
+expect block data: 7$
+cmd data merge block 0 102 1 {energy:4000}
+client-step 8 wait_ticks {"ticks":8}
+client assert_model {"pos": [0,102,1],"expected":"createaddition:moddedmc/display/tesla_coil/5"}
+client screenshot {"name":"tesla-depot-charging","hide_hud":true}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 100 1 HeldItem.Item.components."minecraft:custom_data".energy
+expect block data: 5000$
+cmd data get block 0 102 1 energy
+expect block data: 500$
+cmd data get block 0 100 1 HeldItem.Item.count
+expect block data: 1$
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect entity data: "createaddition:capacitor"$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+expect entity data: 5000$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect entity data: 7$
+client assert_no_render_errors
+stop

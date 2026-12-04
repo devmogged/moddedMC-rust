@@ -1863,3 +1863,18 @@ remain #1472/#1370. Client event receipt does not prove exact sound volume.
 Report `cache/ca-render-final/report-tesla-discharge-v7.json`, run
 `5f69b50d993b620fb58a7134b9450a87/run-000001a2428851bf-ad9db96b45864f4093e8fff778789b50`;
 compact evidence `cache/ca-render-final/evidence/tesla-discharge-v7/`.
+
+Tesla capacitor depot: actual-client v3 passed all 74 steps using the same
+fresh Additions and retained compatible Create/server artifacts as the
+discharge scenario above. Survival insertion charges the capacitor to 1500
+FE with zero coil energy, preserves its marker through restart, then charges
+to 5000 FE from 4000 additional FE leaving 500 FE in the coil. Empty-hand
+pickup returns exactly one capacitor with full energy and the original marker.
+Both off/on model identities resolve. V2 passed 71/71 but the first screenshot
+missed the coil; v3 waits for the model and uses an oblique view. Both v3
+frames inspected: both coil models visible, dark body and head remain #1472.
+The harness used here predates opt-in player saves, so the retained item is
+on the depot during restart. Item energy tooltip and bar are not established.
+Report `cache/ca-render-final/report-tesla-capacitor-v3.json`, run
+`f1dd8f8debbb148dff071697458d1849/run-000001a2428f3e30-9b40ba40426a4c598769b5e6ee212959`;
+compact evidence `cache/ca-render-final/evidence/tesla-capacitor-v3/`.
