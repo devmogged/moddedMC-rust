@@ -154,11 +154,40 @@ unsafe extern "C" fn take_items(
     taken
 }
 
+static ITEM_VOID: Mutex<Vec<abi::GroundVoidFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_void.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_void = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_void(callback: Option<abi::GroundVoidFn>) {
+    if let Some(callback) = callback {
+        ITEM_VOID.lock().unwrap_or_else(PoisonError::into_inner).push(callback);
+        let _ = pumpkin_core::entity::item::install_item_void_hook(item_void);
+    }
+}
+
+fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
+    let callbacks = ITEM_VOID.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let entity: &dyn EntityBase = item;
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: the world and entity are borrowed for this synchronous callback.
+        unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
+    })
+}
+
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
     size: size_of::<abi::GroundEntitiesV1>(),
     query: query_ground,
     pickup_delay,
     take_items,
+    on_void: on_item_void,
 };
 
 pub unsafe extern "C" fn entity_stack(raw: EntityRef, out: Sink) -> bool {

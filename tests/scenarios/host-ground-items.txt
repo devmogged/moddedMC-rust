@@ -14,5 +14,7 @@ cmd summon minecraft:item 2.5 150.25 0.5 {Item:{id:"minecraft:gold_ingot",count:
 cmd summon minecraft:item 8.5 150.25 0.5 {Item:{id:"minecraft:iron_ingot",count:2},PickupDelay:32767s}
 bot cmd ground_probe_items
 await orb debit tag=3 passed=true
+cmd summon minecraft:item 0.5 -130 0.5 {Item:{id:"minecraft:coal",count:1},Tags:["ground_void_probe"]}
+await ground void callback reached live tagged item
 bot quit
 stop

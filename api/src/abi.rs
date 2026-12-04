@@ -698,7 +698,11 @@ mod layout {
             offset_of!(GroundEntitiesV1, take_items),
             3 * size_of::<usize>()
         );
-        assert_eq!(size_of::<GroundEntitiesV1>(), 4 * size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, on_void),
+            4 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3273,7 +3277,11 @@ pub struct GroundEntitiesV1 {
     pub pickup_delay: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
     /// Debit count from the exact saved item stack, never from a never-pickup item.
     pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
+    /// Called before native void removal. True vetoes removal for this tick.
+    pub on_void: unsafe extern "C" fn(Reg, GroundVoidFn) -> i32,
 }
+
+pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 

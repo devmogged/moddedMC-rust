@@ -1510,6 +1510,10 @@ is live-only; persistent destinations should use journaled transfers.
 For XP, use the existing `Effects::experience_orb_snapshot` and
 `Effects::debit_experience_orb` guarded value/count operations. Mods remain
 responsible for their own remote-movement policies.
+Register `GroundEntities::on_void` to receive a borrowed live item at the
+native void-removal threshold, before the stack-only loss veto. Returning
+true skips removal for that tick. No engine hook is installed without a
+successful registration; the callback may inspect the item or move it.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved

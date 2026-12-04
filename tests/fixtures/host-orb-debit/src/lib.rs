@@ -22,6 +22,9 @@ impl Mod for Fixture {
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        stacks::require_ground_entities()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_void(reg, void_probe)?;
         reg.add_command("orb_probe_partial", "Debit bounded XP from live orbs", 0)?;
         reg.add_command(
             "orb_probe_finish",
@@ -42,6 +45,16 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("orb debit tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn void_probe(_world: World<'_>, item: moddedmc_api::entities::Entity<'_>) -> bool {
+    if let Some(view) = item.view()
+        && view.position[1] < -128.0
+        && item.has_scoreboard_tag("ground_void_probe")
+    {
+        moddedmc_api::info("ground void callback reached live tagged item");
+    }
+    false
 }
 
 const fn state(value: u32, count: u32) -> ExperienceOrbSnapshot {
