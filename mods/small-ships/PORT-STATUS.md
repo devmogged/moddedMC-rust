@@ -35,10 +35,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
-- [ ] Wire live hold-then-shooter ammunition and powder debit. Add persisted
-  port/starboard and per-mount aim, preferred ammo input and Space firing.
-  The exact upstream packets and aim camera require a companion input path.
-  Ground cannons, complete impact callbacks, and NPC cannon bridge remain.
+- [x] Wire companion Space firing to live hold-then-shooter ammunition and powder
+  debit. Persist port/starboard and per-mount aim, with an independent gunner
+  shot and occupied-mount exclusion for the helm.
+- [ ] Add the upstream mouse-delta aim and scroll packets, fixed camera and
+  trajectory preview. Ground cannons, complete impact callbacks and the NPC
+  cannon bridge remain.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
 - [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
@@ -67,6 +69,17 @@ actor transaction, after the held-stack callback returns. The commit rejects
 changed payment stacks, a changed player identity or mode, a distant player
 and dockyard work. Creative requires the same materials but spends neither.
 The repair regression passed with 117 existing crate tests and strict Clippy.
+
+Companion firing commits the exact ship cargo pages, changed player slots
+and pending gun charges together. Preferred ammunition is searched across
+both inventories before fallback. One powder per new charge raises projectile
+speed by 50%. Space triggers the current broadside for a helm and the assigned
+carriage for a gunner. Press or hold C to update the release's saved bounded
+angle and traverse from companion look, and select a cannon round in the
+hotbar to prefer that type. These are stock-look and hotbar substitutes for
+captured mouse motion and scroll selection. Discharge uses the latest saved
+mount or broadside aim. The prior held-item firing path remains available to
+stock clients. Strict Clippy and all 120 unit tests passed.
 
 ## Initial vertical slice
 

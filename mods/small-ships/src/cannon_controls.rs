@@ -1,0 +1,337 @@
+//! Companion cannon controls and transactional broadside ignition.
+use crate::{
+    CANNON_DATA, Interfaces, LIVE, SHIP_ACTION_LOCK,
+    ammo::{self, Aim, Ammo, AmmoSource, AmmoStock, CannonData, Charge},
+    cargo, current_seats, dockyard, seats, ship, supplies,
+};
+use moddedmc_api::{abi::SOUND_NEUTRAL, content::World, entities::Entity, native_entity::DataEdit};
+use std::collections::BTreeMap;
+
+pub const AIM: &str = "smallships:aim_cannon";
+pub const FIRE: &str = "smallships:fire_cannon";
+const POWDER: &str = "smallships:fine_grain_powder";
+
+#[derive(Clone, Copy)]
+struct Control {
+    station: Option<u8>,
+    manned: u16,
+    driver: bool,
+}
+
+fn control(
+    api: &Interfaces,
+    world: World<'_>,
+    hull: Entity<'_>,
+    player: Entity<'_>,
+    kind: usize,
+    data: &CannonData,
+) -> Option<Control> {
+    let passengers = api.mobs.passengers(hull);
+    let (_, driver) = current_seats(api, world, hull, &passengers)?;
+    if !passengers.contains(&player.id()) || player.vehicle() != Some(hull.id()) {
+        return None;
+    }
+    let guns = seats::gun_mask(data);
+    let station = api
+        .actors
+        .passenger_seat(hull, player.id())
+        .and_then(|seat| seats::by_id(kind, seat))?
+        .gunner_slot(guns);
+    let driver = driver == Some(player.id());
+    if !driver && station.is_none() {
+        return None;
+    }
+    let manned = passengers.iter().try_fold(0, |mask, &id| {
+        let seat = api
+            .actors
+            .passenger_seat(hull, id)
+            .and_then(|seat| seats::by_id(kind, seat))?;
+        Some(
+            seat.gunner_slot(guns)
+                .map_or(mask, |slot| mask | (1 << slot)),
+        )
+    })?;
+    Some(Control {
+        station,
+        manned,
+        driver,
+    })
+}
+
+pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, held: bool) {
+    let Some(vehicle) = player.vehicle() else {
+        return;
+    };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some((kind, uuid)) = LIVE
+        .lock()
+        .unwrap()
+        .get(&vehicle)
+        .filter(|live| live.wreck.afloat())
+        .map(|live| (live.kind, live.uuid))
+    else {
+        return;
+    };
+    let Some(profile) = ship::profile(kind).filter(|profile| profile.cannons > 0) else {
+        return;
+    };
+    api.entities.with_entity(world, vehicle, |actor| {
+        if api.mobs.uuid(actor) != Some(uuid) || dockyard::working(world, actor) {
+            return None;
+        }
+        let before = actor.data(CANNON_DATA)?;
+        let mut data: CannonData = fastnbt::from_bytes(&before).ok()?;
+        if !data.normalize(profile.cannons) || data.guns.is_empty() {
+            return None;
+        }
+        let control = control(api, world, actor, player, kind, &data)?;
+        let (view, hull) = (player.view()?, actor.view()?);
+        if !view.yaw.is_finite() || !view.pitch.is_finite() || !hull.yaw.is_finite() {
+            return None;
+        }
+        let (right, _, _) = ammo::broadside(hull.yaw.into(), view.yaw.into(), view.pitch.into());
+        if aim {
+            let right = control.station.map_or(right, |slot| slot.is_multiple_of(2));
+            let angles =
+                Aim::from_look(hull.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
+            if data.set_aim(right, control.station, angles)? {
+                actor.set_data(CANNON_DATA, &fastnbt::to_bytes(&data).ok()?);
+            }
+        } else if !held || control.driver {
+            let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
+            ignite(
+                api,
+                world,
+                actor,
+                player,
+                uuid,
+                kind,
+                data,
+                &before,
+                slots,
+                control.manned,
+            )?;
+        }
+        Some(())
+    });
+}
+
+fn powder_count(stack: &supplies::Stack) -> Option<usize> {
+    match stack.get("count")? {
+        fastnbt::Value::Int(count) if (1..=99).contains(count) => Some(*count as usize),
+        _ => None,
+    }
+}
+
+fn plan_powder<'a>(
+    hold: impl Iterator<Item = &'a supplies::Stack>,
+    shooter: impl Iterator<Item = Option<&'a supplies::Stack>>,
+    limit: usize,
+) -> Vec<AmmoSource> {
+    hold.map(Some)
+        .enumerate()
+        .map(|(index, stack)| (AmmoSource::Hold(index), stack))
+        .chain(
+            shooter
+                .enumerate()
+                .map(|(index, stack)| (AmmoSource::Shooter(index), stack)),
+        )
+        .filter_map(|(source, stack)| {
+            let stack = stack?;
+            (supplies::id(stack) == Some(POWDER)).then_some((source, powder_count(stack)?))
+        })
+        .flat_map(|(source, count)| std::iter::repeat_n(source, count))
+        .take(limit)
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ignite(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    player: Entity<'_>,
+    uuid: [u8; 16],
+    kind: usize,
+    mut data: CannonData,
+    before: &[u8],
+    slots: u16,
+    manned: u16,
+) -> Option<()> {
+    let now = world
+        .game_time()
+        .filter(|&now| now >= 0 && now.checked_add(19).is_some())?;
+    let mounts = data.ready_mounts(slots, now).collect::<Vec<_>>();
+    if mounts.is_empty() {
+        return None;
+    }
+    let owner_uuid = api.mobs.uuid(player).filter(|uuid| *uuid != [0; 16])?;
+    let owner = std::array::from_fn(|i| {
+        i32::from_be_bytes(owner_uuid[i * 4..i * 4 + 4].try_into().unwrap())
+    });
+    let hull = actor.view()?;
+    let mut pages = cargo::pages(actor, kind)?;
+    let page_size = pages.first()?.slots().len();
+    let mut inventory: Vec<_> = (0..36)
+        .map(|slot| supplies::Slot::read(player, slot))
+        .collect();
+    let preferred = player
+        .player_selected_slot()
+        .and_then(|slot| inventory.get(slot as usize)?.as_ref())
+        .and_then(|slot| Ammo::from_item(supplies::id(&slot.stack)?))
+        .unwrap_or(Ammo::Ball);
+    let hold_slots = pages.iter().flat_map(cargo::CargoPage::slots);
+    let shooter_slots = inventory
+        .iter()
+        .map(|slot| slot.as_ref().map(|slot| &slot.stack));
+    let hold = hold_slots
+        .clone()
+        .map(AmmoStock::from_stack)
+        .collect::<Option<Vec<_>>>()?;
+    let shooter = shooter_slots
+        .clone()
+        .map(|stack| stack.map_or(Some(None), AmmoStock::from_stack))
+        .collect::<Option<Vec<_>>>()?;
+    let rounds = ammo::plan_rounds(preferred, &hold, &shooter, mounts.len());
+    if rounds.is_empty() {
+        return None;
+    }
+    let powder = plan_powder(hold_slots, shooter_slots, rounds.len());
+    let mut debits = BTreeMap::new();
+    for (number, (slot, round)) in mounts.into_iter().zip(&rounds).enumerate() {
+        *debits.entry(round.source).or_insert(0) += 1;
+        let fine_grain = if let Some(&source) = powder.get(number) {
+            *debits.entry(source).or_insert(0) += 1;
+            true
+        } else {
+            false
+        };
+        let (yaw_offset, pitch) = data.aim(slot, manned & (1 << slot) != 0);
+        let gun = data.guns.iter_mut().find(|gun| gun.slot == Some(slot))?;
+        gun.charge = Some(Charge {
+            ammo: round.ammo.code(),
+            owner,
+            due: now + rand::random_range(10..20),
+            yaw_offset,
+            pitch,
+            fine_grain,
+            use_mount_aim: true,
+        });
+    }
+    let mut player_debits = Vec::new();
+    for (source, count) in debits {
+        match source {
+            AmmoSource::Hold(index) => pages
+                .get_mut(index / page_size)?
+                .debit(index % page_size, count)?,
+            AmmoSource::Shooter(index) => {
+                player_debits.push(inventory.get_mut(index)?.take()?.debit(count)?)
+            }
+        }
+    }
+    let edited_slots = player_debits
+        .iter()
+        .map(supplies::Debit::edit)
+        .collect::<Vec<_>>();
+    let after = fastnbt::to_bytes(&data).ok()?;
+    let replacements = pages
+        .iter()
+        .map(cargo::CargoPage::replacement)
+        .collect::<Option<Vec<_>>>()?;
+    let mut edits = vec![DataEdit {
+        key: CANNON_DATA,
+        expected: Some(before),
+        replacement: Some(&after),
+    }];
+    edits.extend(
+        pages
+            .iter()
+            .zip(&replacements)
+            .map(|(page, replacement)| DataEdit {
+                key: &page.key,
+                expected: page.before.as_deref(),
+                replacement: replacement.as_deref().or(page.before.as_deref()),
+            }),
+    );
+    if !api.transactions.compare(
+        world,
+        actor,
+        uuid,
+        (!edited_slots.is_empty()).then_some(player),
+        &edited_slots,
+        None,
+        &edits,
+    ) {
+        return None;
+    }
+    if replacements.iter().any(Option::is_some) {
+        let fills = cargo::page_fills(actor, kind);
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+            live.cargo_fills = fills;
+        }
+    }
+    for _ in &rounds {
+        api.effects.play_sound(
+            world,
+            hull.position,
+            "minecraft:entity.tnt.primed",
+            SOUND_NEUTRAL,
+            1.,
+            1.5,
+        );
+    }
+    Some(())
+}
+
+pub fn mount_manned(
+    api: &Interfaces,
+    actor: Entity<'_>,
+    kind: usize,
+    data: &CannonData,
+    slot: u8,
+) -> bool {
+    let guns = seats::gun_mask(data);
+    api.mobs.passengers(actor).iter().any(|&id| {
+        api.actors
+            .passenger_seat(actor, id)
+            .and_then(|seat| seats::by_id(kind, seat))
+            .and_then(|seat| seat.gunner_slot(guns))
+            == Some(slot)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+    use rand::SeedableRng;
+
+    #[test]
+    fn powder_loads_once_per_round_in_hold_then_shooter_order() {
+        let powder = |count| {
+            supplies::Stack::from([
+                ("id".into(), Value::String(POWDER.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let hold = [supplies::Stack::new(), powder(2)];
+        let shooter = [powder(3)];
+        assert_eq!(
+            plan_powder(hold.iter(), shooter.iter().map(Some), 3),
+            [
+                AmmoSource::Hold(1),
+                AmmoSource::Hold(1),
+                AmmoSource::Shooter(0)
+            ]
+        );
+        let mut normal_rng = rand::rngs::StdRng::seed_from_u64(3);
+        let mut powder_rng = normal_rng.clone();
+        let normal = Ammo::Grape.velocities([0., 0., 1.], false, &mut normal_rng);
+        let boosted = Ammo::Grape.velocities([0., 0., 1.], true, &mut powder_rng);
+        for (normal, boosted) in normal.into_iter().zip(boosted) {
+            for (normal, boosted) in normal.into_iter().zip(boosted) {
+                assert!((normal * 1.5 - boosted).abs() < 1e-12);
+            }
+        }
+    }
+}

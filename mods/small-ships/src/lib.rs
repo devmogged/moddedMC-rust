@@ -2,6 +2,7 @@
 mod ammo;
 mod audio;
 mod banner;
+mod cannon_controls;
 mod cargo;
 mod config;
 mod construction;
@@ -1366,6 +1367,8 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 due: now.saturating_add(rand::random_range(10..20)),
                 yaw_offset,
                 pitch,
+                fine_grain: false,
+                use_mount_aim: false,
             });
             if used > 0
                 && fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
@@ -1469,7 +1472,14 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                 Some((f64::from(look.yaw), f64::from(look.pitch)))
             })
             .flatten();
-        let (yaw_offset, pitch) = charge.discharge_aim(f64::from(view.yaw), mount, live_look);
+        let (yaw_offset, pitch) = if charge.use_mount_aim {
+            data.aim(
+                mount,
+                cannon_controls::mount_manned(api, entity, ship.kind, &data, mount),
+            )
+        } else {
+            charge.discharge_aim(f64::from(view.yaw), mount, live_look)
+        };
         let Some((pos, direction)) = ship::muzzle(
             ship.kind,
             usize::from(mount),
@@ -1480,7 +1490,7 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         ) else {
             continue;
         };
-        let velocities = ammo.velocities(direction, &mut rand::rng());
+        let velocities = ammo.velocities(direction, charge.fine_grain, &mut rand::rng());
         let mut shots = SHOTS.lock().unwrap();
         if shots.len() + velocities.len() > 256 {
             continue;
