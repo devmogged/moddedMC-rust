@@ -1,5 +1,5 @@
 //! Server settings from Musket Mod 1.5.4's version 4 configuration.
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 const CONFIG_VERSION: u32 = 4;
 
@@ -17,7 +17,7 @@ macro_rules! parse_setting {
 
 macro_rules! settings {
     ($($field:ident: $ty:ident = $default:expr, $key:literal $(| $alias:literal)*, $range:expr;)*) => {
-        #[derive(Debug, PartialEq)]
+        #[derive(Clone, Copy, Debug, PartialEq)]
         pub struct Config {
             $(pub $field: $ty,)*
         }
@@ -29,7 +29,7 @@ macro_rules! settings {
         }
 
         impl Config {
-            fn to_file(&self) -> String {
+            fn to_file(self) -> String {
                 use std::fmt::Write as _;
                 let mut text = format!("version = {CONFIG_VERSION}\n");
                 $(let _ = writeln!(text, "{} = {}", $key, self.$field);)*
@@ -37,25 +37,50 @@ macro_rules! settings {
             }
 
             fn parse(text: &str) -> (Self, u32) {
+                let (config, version, _) = Self::parse_candidate(text);
+                (config, version)
+            }
+
+            fn parse_candidate(text: &str) -> (Self, u32, Option<String>) {
                 let mut config = Self::default();
                 let mut version = 0;
+                let mut invalid = None;
                 for line in text.lines() {
-                    let line = line.split('#').next().unwrap_or_default();
-                    let Some((key, value)) = line.split_once('=') else { continue };
+                    let line = line.split('#').next().unwrap_or_default().trim();
+                    if line.is_empty() { continue; }
+                    let Some((key, value)) = line.split_once('=') else {
+                        invalid = Some(format!("invalid setting: {line}"));
+                        continue;
+                    };
                     let value = value.trim();
                     match key.trim() {
                         "version" => {
-                            version = value.parse::<u32>().unwrap_or_default();
+                            match value.parse::<u32>() {
+                                Ok(parsed) => version = parsed,
+                                Err(_) => {
+                                    version = 0;
+                                    invalid = Some("invalid configuration version".into());
+                                }
+                            }
                         }
                         $($key $(| $alias)* => {
-                            config.$field = parse_setting!(value, $ty)
-                                .filter(|v| ($range).contains(v)).unwrap_or($default);
+                            match parse_setting!(value, $ty).filter(|v| ($range).contains(v)) {
+                                Some(parsed) => config.$field = parsed,
+                                None => {
+                                    config.$field = $default;
+                                    invalid = Some(format!("invalid value for {}", key.trim()));
+                                }
+                            }
                         })*
-                        _ => {}
+                        _ => invalid = Some(format!("unknown setting: {}", key.trim())),
                     }
                 }
                 if f32::from(config.loading_stages) * config.loading_stage_duration * 20.0 > f32::from(u16::MAX) {
+                    invalid = Some("loading duration exceeds the tick limit".into());
                     config.loading_stage_duration = Self::default().loading_stage_duration;
+                }
+                if version > CONFIG_VERSION {
+                    invalid = Some("unsupported configuration version".into());
                 }
                 // Config.java upgrades the previous release's exact defaults.
                 if version < CONFIG_VERSION {
@@ -70,7 +95,7 @@ macro_rules! settings {
                         config.pistol_durability = defaults.pistol_durability;
                     }
                 }
-                (config, version)
+                (config, version, invalid)
             }
         }
     };
@@ -111,10 +136,54 @@ settings! {
     dispenser_damage: f64 = 10.0, "dispenserDamage", 0.0..=f64::from(f32::MAX);
 }
 
-static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
 
-pub fn get() -> &'static Config {
-    CONFIG.get_or_init(Config::default)
+fn live() -> &'static RwLock<Config> {
+    CONFIG.get_or_init(|| RwLock::new(Config::default()))
+}
+
+pub fn get() -> Config {
+    *live()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn apply_reload(current: &RwLock<Config>, text: &str) -> Result<(), String> {
+    let (candidate, _, invalid) = Config::parse_candidate(text);
+    if let Some(error) = invalid {
+        return Err(error);
+    }
+    let mut current = current
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Item components and the advertised use duration are fixed during registration.
+    // Changing stages would also invalidate saved in-progress reloads.
+    if candidate.musket_durability != current.musket_durability
+        || candidate.scoped_musket_durability != current.scoped_musket_durability
+        || candidate.blunderbuss_durability != current.blunderbuss_durability
+        || candidate.pistol_durability != current.pistol_durability
+        || candidate.bayonet_damage != current.bayonet_damage
+        || candidate.bayonet_speed.to_bits() != current.bayonet_speed.to_bits()
+        || candidate.loading_stages != current.loading_stages
+        || candidate.loading_stage_duration.to_bits() != current.loading_stage_duration.to_bits()
+    {
+        return Err("item defaults or base loading timing changed; restart required".into());
+    }
+    *current = candidate;
+    Ok(())
+}
+
+pub fn reload() -> bool {
+    let result = std::fs::read_to_string(moddedmc_api::data_dir().join("musketmod.txt"))
+        .map_err(|error| error.to_string())
+        .and_then(|text| apply_reload(live(), &text));
+    if let Err(error) = result {
+        moddedmc_api::warn(&format!(
+            "Musket Mod: keeping previous configuration: {error}"
+        ));
+        return false;
+    }
+    true
 }
 
 pub fn load() {
@@ -141,12 +210,38 @@ pub fn load() {
             Config::default()
         }
     };
-    let _ = CONFIG.set(config);
+    let _ = CONFIG.set(RwLock::new(config));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_publishes_only_a_complete_valid_candidate() {
+        let current = RwLock::new(Config::default());
+        let valid = "version = 4\nmusketDamage = 32\npistolDamage = 15";
+        apply_reload(&current, valid).unwrap();
+        let applied = *current.read().unwrap();
+        assert_eq!(
+            applied,
+            Config {
+                musket_damage: 32.0,
+                pistol_damage: 15.0,
+                ..Config::default()
+            }
+        );
+        for rejected in [
+            "version = 4\nmusketDamage = 45\npistolDamage = NaN",
+            "version = 4\nmusketDamage = 45\npistolDurability = 300",
+            "version = 4\nmusketDamage = 45\nloadingStages = 4",
+            "version = 4\nmusketDamage = 45\nnot a setting",
+            "version = 5\nmusketDamage = 45",
+        ] {
+            assert!(apply_reload(&current, rejected).is_err());
+            assert_eq!(*current.read().unwrap(), applied);
+        }
+    }
 
     #[test]
     fn defaults_and_independent_overrides() {
