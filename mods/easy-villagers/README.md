@@ -133,8 +133,9 @@ client/host work.
 
 ## Remaining parity and safety boundaries
 
-The host currently cannot expose the original interactive merchant GUI or
-generate fresh villager merchant offers after level-up. Manual Trader prices
+The original interactive merchant GUI remains unavailable. Both traders use
+the native saved-merchant interface to initialize offers and append career
+offers at level-up without spawning the resident. Manual Trader prices
 include the acting player's active Hero of the Village discount when the host
 exposes the effect instance; automatic trades do not use player effects.
 Farmer seed admission uses the active `minecraft:villager_plantable_seeds`

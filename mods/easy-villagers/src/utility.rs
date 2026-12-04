@@ -636,9 +636,11 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
         return false;
     }
     if data.get("profession") == Some(&Value::String(profession.into())) {
-        return true;
+        return false;
     }
     data.insert("profession".into(), Value::String(profession.into()));
+    // A novice changing jobs must not keep offers from its old profession.
+    fields.remove("Offers");
     let Ok(saved) = fastnbt::to_bytes(&fields) else {
         return false;
     };
@@ -1493,8 +1495,10 @@ impl Machine {
                 if crate::station::workstation_profession(&id).is_some()
                     && self.workstation.is_none() =>
             {
-                if let Some(villager) = self.villagers[0].as_mut() {
-                    let _ = assign_workstation(villager, &id);
+                if let Some(villager) = self.villagers[0].as_mut()
+                    && assign_workstation(villager, &id)
+                {
+                    self.selected = 0;
                 }
                 self.workstation = Some(id);
                 1
@@ -1944,6 +1948,8 @@ impl Machine {
         &mut self,
         player: Option<[u8; 16]>,
         hero_amplifier: Option<u8>,
+        world: World<'_>,
+        pos: Pos,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         self.trade_once_with_limits(
             |saved| {
@@ -1955,6 +1961,7 @@ impl Machine {
             },
             player,
             hero_amplifier,
+            Some((world, pos)),
         )
     }
 
@@ -1963,6 +1970,7 @@ impl Machine {
         max_count: impl Fn(&[u8]) -> Option<u32>,
         player: Option<[u8; 16]>,
         hero_amplifier: Option<u8>,
+        native: Option<(World<'_>, Pos)>,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         let Some(villager) = self.villagers[0].as_ref() else {
             return Err(crate::trading::TradeError::InvalidVillager);
@@ -1986,11 +1994,7 @@ impl Machine {
             output: self.output.clone(),
             selected: self.selected,
         };
-        let result = if let Some(player) = player {
-            machine.trade_once_manual_for_player_with_limits(max_count, player, hero_amplifier)?
-        } else {
-            machine.trade_once_manual_with_limits(max_count)?
-        };
+        let result = machine.trade_with_limits(max_count, true, player, hero_amplifier, native)?;
         self.villagers[0] = Some(machine.villager);
         self.input = machine.input;
         self.output = machine.output;
@@ -2138,14 +2142,19 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         };
         let harvest = WorldHarvest { world, runtime };
-        if machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
+        let initialized = kind == Kind::Trader
+            && machine.villagers[0]
+                .as_mut()
+                .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
+        if (machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
             RUNTIME.get().is_some_and(|runtime| {
                 runtime
                     .entities
                     .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
                     == Some(true)
             })
-        }) && let Some(saved) = machine.write(pos)
+        }) || initialized)
+            && let Some(saved) = machine.write(pos)
             && world.compare_entity(pos, &snapshot, &saved)
         {
             if kind == Kind::Farmer && previous_crop != machine.crop_age {
@@ -2326,6 +2335,11 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ctx.action_bar("This station cannot accept that item");
             return BlockUseResult::Success;
         }
+        if kind == Kind::Trader
+            && let Some(villager) = machine.villagers[0].as_mut()
+        {
+            crate::trading::ensure_native_offers(ctx.world, ctx.position, villager);
+        }
         let Some(next) = machine.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
@@ -2387,7 +2401,8 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 .effect_instance(player, "minecraft:hero_of_the_village")
                 .map(|effect| effect.amplifier)
         });
-        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier) {
+        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position)
+        {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -3143,7 +3158,7 @@ mod tests {
 
     #[test]
     fn workstation_before_villager_assigns_novice_but_preserves_experienced_career() {
-        let mut novice: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let mut novice: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         novice.insert("Xp".into(), Value::Int(0));
         if let Some(Value::Compound(data)) = novice.get_mut("VillagerData") {
             data.insert("profession".into(), Value::String("minecraft:none".into()));
@@ -3167,7 +3182,8 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:farmer".into()))
         );
-        let mut experienced: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        assert!(!fields.contains_key("Offers"));
+        let mut experienced: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         experienced.insert("Xp".into(), Value::Int(120));
         let mut experienced = fastnbt::to_bytes(&experienced).unwrap();
         assert!(!assign_workstation(&mut experienced, "minecraft:composter"));
@@ -3179,6 +3195,7 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:librarian".into()))
         );
+        assert!(fields.contains_key("Offers"));
     }
 
     #[test]
@@ -3681,7 +3698,7 @@ mod tests {
         assert_eq!(trader.receive(&payment, 64), 8);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None, None)
+                .trade_once_with_limits(|_| Some(64), None, None, None)
                 .unwrap()
                 .uses,
             1
@@ -3694,7 +3711,7 @@ mod tests {
         assert!(trader.progress > 1220);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None, None)
+                .trade_once_with_limits(|_| Some(64), None, None, None)
                 .unwrap()
                 .uses,
             1
@@ -3719,7 +3736,7 @@ mod tests {
         let original = trader.write(POS).unwrap();
         let mut reloaded = Machine::read(Kind::Trader, &original).unwrap();
         let trade = reloaded
-            .trade_once_with_limits(|_| Some(64), None, None)
+            .trade_once_with_limits(|_| Some(64), None, None, None)
             .unwrap();
         assert_eq!(trade.index, 1);
         assert_eq!(trade.xp, 7);

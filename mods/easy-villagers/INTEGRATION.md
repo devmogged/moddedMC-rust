@@ -48,8 +48,9 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   from all positive weighted gossip types; manual trades add two vanilla
   `trading` gossip points for the acting player's UUID. Existing offers advance
   vanilla demand before uses reset on restock, and successful trades advance
-  career level at vanilla XP thresholds. New offers are not synthesized when
-  the level changes because profession trade tables are not exposed to mods.
+  career level at vanilla XP thresholds. The saved-merchant host interface
+  initializes missing offers and appends native offers on career advancement
+  before the trade and resident snapshot commit together.
   A novice Trader can adopt a workstation's mapped profession before or
   after installation, while experienced villagers preserve career data.
   Restock deadlines use pinned defaults of 1,200–3,600 ticks and persist
@@ -165,8 +166,9 @@ persisted contents and their one-shot withdrawal after restart.
   eight inventory slots, excluding armor and villager installation.
   Crash-durable transfers between hopper and custom block inventories still
   require a generic cross-chunk transaction journal.
-- **Merchant UI:** A custom merchant menu and fresh offer generation after
-  level-up need generic host capabilities. Demand pricing, positive universal
+- **Merchant UI:** A custom merchant menu needs generic host capabilities.
+  Native offer generation and career advancement use the saved-merchant
+  interface. Demand pricing, positive universal
   reputation, manual-player trading gossip, career-level XP thresholds and
   timed restock of existing offers are now handled by the mod.
   Current Trader provides a stock-client clock/empty-hand trading workflow;
