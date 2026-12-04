@@ -5,7 +5,7 @@ use super::{
 };
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::World,
+    content::{self, World},
     effects,
     entities::{self, Entity},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -61,6 +61,7 @@ struct State {
     jump_hit: u8,
     jumping: bool,
     jump_in_water: bool,
+    block_break_cooldown: u8,
 }
 
 impl Default for State {
@@ -78,13 +79,17 @@ impl Default for State {
             jump_hit: 0,
             jumping: false,
             jump_in_water: false,
+            block_break_cooldown: 0,
         }
     }
 }
 
 impl State {
+    fn tick_jump_cooldown(&mut self) {
+        self.jump_cooldown = self.jump_cooldown.saturating_sub(1);
+    }
     fn read(mobs: mobs::Mobs, mob: Entity<'_>) -> Self {
-        let Some(b) = mobs.state(mob).filter(|b| matches!(b.len(), 34 | 38)) else {
+        let Some(b) = mobs.state(mob).filter(|b| matches!(b.len(), 34 | 38 | 39)) else {
             return Self::default();
         };
         let state = Self {
@@ -100,6 +105,7 @@ impl State {
             jump_hit: b.get(35).copied().unwrap_or(0),
             jumping: b.get(36).copied() == Some(1),
             jump_in_water: b.get(37).copied() == Some(1),
+            block_break_cooldown: b.get(38).copied().unwrap_or(0),
         };
         if !(5.0..=10.0).contains(&state.radius) || state.limit > 439 {
             return Self::default();
@@ -108,7 +114,7 @@ impl State {
     }
 
     fn save(self, mobs: mobs::Mobs, mob: Entity<'_>) {
-        let mut b = [0; 38];
+        let mut b = [0; 39];
         b[0..4].copy_from_slice(&self.target.to_le_bytes());
         b[4..20].copy_from_slice(&self.uuid);
         b[20..24].copy_from_slice(&self.last_hit.to_le_bytes());
@@ -121,6 +127,7 @@ impl State {
         b[35] = self.jump_hit;
         b[36] = u8::from(self.jumping);
         b[37] = u8::from(self.jump_in_water);
+        b[38] = self.block_break_cooldown;
         mobs.set_state(mob, &b);
     }
 
@@ -453,6 +460,92 @@ fn fluid_empty(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|id| id == "minecraft:empty")
 }
 
+// EntityOrca.tick decrements the cooldown even without an attack target.
+pub(super) fn orca_tick(world: World<'_>, orca: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else { return };
+    let mut state = State::read(mobs, orca);
+    if state.jump_cooldown > 0 {
+        state.tick_jump_cooldown();
+        if let Some(view) = orca.view() {
+            orca.set_pitch(-(view.motion[1] as f32).to_degrees());
+        }
+    }
+    if state.block_break_cooldown > 0 {
+        state.block_break_cooldown -= 1;
+    } else if orca_break_blocks(world, orca) {
+        state.block_break_cooldown = 20;
+    }
+    state.save(mobs, orca);
+    if let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require())
+        && let Some(id) = ai.target(orca)
+    {
+        entities.with_entity(world, id, |target| {
+            if target
+                .view()
+                .is_some_and(|v| v.kind & entities::ENTITY_PLAYER != 0)
+            {
+                target.remove_effect("alexsmobs:orcas_might");
+            }
+        });
+    }
+}
+
+fn orca_break_blocks(world: World<'_>, orca: Entity<'_>) -> bool {
+    let (Ok(content), Ok(tags), Some(body), Some(view)) = (
+        content::require(),
+        tags::require(),
+        orca.body(),
+        orca.view(),
+    ) else {
+        return false;
+    };
+    let mut motion = view.motion;
+    let mut broke = false;
+    for x in body.min[0].round() as i32..=body.max[0].round() as i32 {
+        for y in (body.min[1].round() as i32 - 1)..=(body.max[1].round() as i32 + 1).min(127) {
+            for z in body.min[2].round() as i32..=body.max[2].round() as i32 {
+                let pos = Pos { x, y, z };
+                let mut block = [0];
+                if !world.read(&[pos], &mut block) {
+                    continue;
+                }
+                let Some(selector) = content.describe_state(block[0]) else {
+                    continue;
+                };
+                let id = selector.split('[').next().unwrap_or(&selector);
+                if !tags.contains("block", "alexsmobs:orca_breakables", id)
+                    || !fluid_empty(world, pos)
+                    || !world
+                        .collision_shape(pos)
+                        .is_some_and(|shape| !shape.is_empty())
+                {
+                    continue;
+                }
+                let ice = tags.contains("block", "minecraft:ice", id);
+                if world.destroy(pos, !ice) {
+                    if ice && let Some(water) = content.state("minecraft:water") {
+                        let mut current = [0];
+                        if world.read(&[pos], &mut current) {
+                            world.compare_state(pos, current[0], water);
+                        }
+                    }
+                    motion[0] *= 0.6;
+                    motion[2] *= 0.6;
+                    broke = true;
+                }
+            }
+        }
+    }
+    if broke {
+        orca.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+    broke
+}
+
 // OrcaAIMeleeJump: breach only for a near-surface or dry target, with a
 // 64–95 tick cooldown and a separate 20-tick contact damage cooldown.
 fn orca_jump(
@@ -467,7 +560,6 @@ fn orca_jump(
         return false;
     };
     let in_water = orca.water_contact().is_some_and(|(water, _, _)| water);
-    state.jump_cooldown = state.jump_cooldown.saturating_sub(1);
     let target_water = target.water_contact().is_some_and(|(water, _, _)| water);
     let block = block_at(pos);
     let near_surface = !target_water
@@ -587,12 +679,6 @@ fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
         let Some(target_body) = target.body() else {
             return;
         };
-        if target
-            .view()
-            .is_some_and(|v| v.kind & entities::ENTITY_PLAYER != 0)
-        {
-            target.remove_effect("alexsmobs:orcas_might");
-        }
         let range = body.max[0] - body.min[0] + target_body.max[0] - target_body.min[0] + 2.0;
         let near = distance(view.position, pos) < range;
         let jumping = orca_jump(world, orca, target, state, view, pos);
@@ -809,6 +895,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Ok(ai) = mob_ai::require() {
                 ai.stop(mob);
             }
+            if state.jumping {
+                state.jumping = false;
+                state.jump_hit = 0;
+                state.jump_in_water = false;
+                mob.set_pitch(0.0);
+            }
         }
         _ => return false,
     }
@@ -867,5 +959,21 @@ mod tests {
             assert!(!swim_admitted(2.0, false, false, continuing));
             assert!(!swim_admitted(2.0, true, true, continuing));
         }
+    }
+
+    #[test]
+    fn orca_jump_cooldown_expires_without_a_combat_target() {
+        let mut state = State {
+            jump_cooldown: 64,
+            ..Default::default()
+        };
+        for _ in 0..63 {
+            state.tick_jump_cooldown();
+        }
+        assert_eq!(state.target, -1);
+        assert_eq!(state.jump_cooldown, 1);
+        state.tick_jump_cooldown();
+        state.tick_jump_cooldown();
+        assert_eq!(state.jump_cooldown, 0);
     }
 }
