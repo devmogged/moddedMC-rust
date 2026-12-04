@@ -1112,6 +1112,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// RecruitWanderGoal.java:31–55: a living target at squared distance 300
+// or greater prevents both starting and continuing the wander goal.
+fn wander_target_allowed(current: [f64; 3], target: Option<[f64; 3]>) -> bool {
+    target.is_none_or(|position| distance_squared(current, position) < 300.0)
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1138,6 +1144,19 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            let target = ai.target(mob).and_then(|id| {
+                ENTITIES.get()?.with_entity(world, id, |entity| {
+                    if entity.flags() & ENTITY_ALIVE == 0 {
+                        return None;
+                    }
+                    entity.view().map(|view| view.position)
+                })?
+            });
+            if !wander_target_allowed(current, target) {
+                return false;
+            }
+        }
         return match phase {
             goal_phase::CAN_START => tick_count().is_multiple_of(20),
             goal_phase::CONTINUE => true,
@@ -1549,6 +1568,15 @@ mod tests {
         assert!(within_melee_post(&soldier, [21., 64., 0.]));
         soldier.order = Order::Return;
         assert!(at_order_anchor(&soldier, [1., 64., 0.]));
+    }
+
+    #[test]
+    fn wandering_yields_to_distant_living_targets() {
+        let current = [0., 64., 0.];
+        assert!(wander_target_allowed(current, None));
+        assert!(wander_target_allowed(current, Some([10., 73., 10.])));
+        assert!(!wander_target_allowed(current, Some([10., 74., 10.])));
+        assert!(!wander_target_allowed(current, Some([18., 64., 0.])));
     }
 
     #[test]

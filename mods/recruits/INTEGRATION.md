@@ -302,6 +302,9 @@ Do not report any tests run until their actual output is inspected.
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
   vanilla path-malus scoring, unsupported swimming destinations and captain
   sailing remain unimplemented.
+  Wander starts and continues only without a living loaded combat target or
+  with one strictly within squared distance 300 of the recruit
+  (`RecruitWanderGoal.java:31–55`).
   Hold orders reserve the
   movement goal at the post and correct displacement at the source's squared
   distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
