@@ -12,6 +12,8 @@ const KEY: &str = "moddedmc:backpack_filter";
 struct FilterSlotConfig {
     filter_slots: usize,
     advanced_filter_slots: usize,
+    slots_in_row: usize,
+    advanced_slots_in_row: usize,
 }
 
 impl Default for FilterSlotConfig {
@@ -19,6 +21,8 @@ impl Default for FilterSlotConfig {
         Self {
             filter_slots: 9,
             advanced_filter_slots: 16,
+            slots_in_row: 3,
+            advanced_slots_in_row: 4,
         }
     }
 }
@@ -26,7 +30,10 @@ impl Default for FilterSlotConfig {
 impl FilterSlotConfig {
     // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:169–176.
     fn valid(&self) -> bool {
-        (1..=20).contains(&self.filter_slots) && (1..=20).contains(&self.advanced_filter_slots)
+        (1..=20).contains(&self.filter_slots)
+            && (1..=20).contains(&self.advanced_filter_slots)
+            && (1..=6).contains(&self.slots_in_row)
+            && (1..=6).contains(&self.advanced_slots_in_row)
     }
 
     fn slots(&self, advanced: bool) -> usize {
@@ -34,6 +41,14 @@ impl FilterSlotConfig {
             self.advanced_filter_slots
         } else {
             self.filter_slots
+        }
+    }
+
+    fn row_width(self, advanced: bool) -> usize {
+        if advanced {
+            self.advanced_slots_in_row
+        } else {
+            self.slots_in_row
         }
     }
 }
@@ -53,6 +68,8 @@ static TOOL_SWAPPER_CONFIG: OnceLock<ToolSwapperConfig> = OnceLock::new();
 struct RefillConfig {
     filter_slots: usize,
     advanced_filter_slots: usize,
+    slots_in_row: usize,
+    advanced_slots_in_row: usize,
 }
 
 impl Default for RefillConfig {
@@ -60,6 +77,8 @@ impl Default for RefillConfig {
         Self {
             filter_slots: 6,
             advanced_filter_slots: 12,
+            slots_in_row: 3,
+            advanced_slots_in_row: 4,
         }
     }
 }
@@ -69,6 +88,8 @@ impl RefillConfig {
         FilterSlotConfig {
             filter_slots: self.filter_slots,
             advanced_filter_slots: self.advanced_filter_slots,
+            slots_in_row: self.slots_in_row,
+            advanced_slots_in_row: self.advanced_slots_in_row,
         }
     }
 }
@@ -77,11 +98,15 @@ impl RefillConfig {
 #[serde(default, rename_all = "camelCase")]
 struct ToolSwapperConfig {
     filter_slots: usize,
+    slots_in_row: usize,
 }
 
 impl Default for ToolSwapperConfig {
     fn default() -> Self {
-        Self { filter_slots: 8 }
+        Self {
+            filter_slots: 8,
+            slots_in_row: 4,
+        }
     }
 }
 
@@ -125,7 +150,7 @@ pub(super) fn configure() {
     REFILL_CONFIG.get_or_init(|| load_config("refill.json", |c: &RefillConfig| c.slots().valid()));
     TOOL_SWAPPER_CONFIG.get_or_init(|| {
         load_config("tool_swapper.json", |c: &ToolSwapperConfig| {
-            (1..=20).contains(&c.filter_slots)
+            (1..=20).contains(&c.filter_slots) && (1..=6).contains(&c.slots_in_row)
         })
     });
 }
@@ -336,6 +361,62 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         (Kind::Alchemy, _) => 8,
     };
     Some((kind, advanced, slots))
+}
+
+fn configured_row_width(kind: Kind, advanced: bool) -> usize {
+    let config = match kind {
+        Kind::Io => IO_CONFIG.get(),
+        Kind::Pickup => PICKUP_CONFIG.get(),
+        Kind::Feeding => FEEDING_CONFIG.get(),
+        Kind::Deposit => DEPOSIT_CONFIG.get(),
+        Kind::Restock => RESTOCK_CONFIG.get(),
+        Kind::Compacting => COMPACTING_CONFIG.get(),
+        Kind::Void => VOID_CONFIG.get().map(|config| &config.slots),
+        Kind::Refill => {
+            return REFILL_CONFIG
+                .get()
+                .copied()
+                .unwrap_or_default()
+                .slots()
+                .row_width(advanced);
+        }
+        Kind::ToolSwapper => {
+            return TOOL_SWAPPER_CONFIG
+                .get()
+                .copied()
+                .unwrap_or_default()
+                .slots_in_row;
+        }
+        Kind::Magnet => return super::magnet::filter_row_width(advanced),
+        Kind::Alchemy => return 8,
+    };
+    config.copied().unwrap_or_default().row_width(advanced)
+}
+
+fn layout_slot(count: usize, width: usize, index: usize, paired: bool, target: bool) -> usize {
+    // The managed menu has five storage rows and a separate control row.
+    // Refill needs a target control next to every template.
+    let width = width.clamp(count.div_ceil(5).max(1), if paired { 4 } else { 6 });
+    9 * (index / width) + index % width + if target { 5 } else { 0 }
+}
+
+pub(super) fn menu_slot(
+    kind: Kind,
+    advanced: bool,
+    count: usize,
+    index: usize,
+    target: bool,
+) -> usize {
+    if kind == Kind::Alchemy {
+        return index;
+    }
+    layout_slot(
+        count,
+        configured_row_width(kind, advanced),
+        index,
+        kind == Kind::Refill && advanced,
+        target,
+    )
 }
 
 pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
@@ -736,6 +817,28 @@ mod tests {
     }
     fn stack(id: &str) -> Vec<u8> {
         super::super::marker(id).unwrap()
+    }
+    #[test]
+    fn configured_row_layout_fits_every_supported_capacity_without_control_overlap() {
+        for count in 1..=20 {
+            for width in 1..=6 {
+                for paired in [false, true] {
+                    let mut used = std::collections::HashSet::new();
+                    for index in 0..count {
+                        let ghost = layout_slot(count, width, index, paired, false);
+                        assert!(ghost < 45);
+                        assert!(used.insert(ghost));
+                        if paired {
+                            let target = layout_slot(count, width, index, paired, true);
+                            assert!(target < 45);
+                            assert!(used.insert(target));
+                        } else {
+                            assert!(!(32..=34).contains(&ghost));
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]

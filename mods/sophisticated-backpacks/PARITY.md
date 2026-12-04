@@ -117,7 +117,10 @@ filter capacity in their respective `deposit.json`, `restock.json`,
 Backpacks Config.java:165–168,179–182; Core FilteredUpgradeConfigBase.java:11).
 Matching and menu controls share the configured capacity; reducing it
 deactivates excess ghost templates and discards them on the next settings save.
-Configurable row layout remains.
+These files also accept `slotsInRow` and `advancedSlotsInRow` (3/4 by
+default, both 1–6), as do pickup, filter, feeding and magnet settings.
+The stock five-row screen widens narrow layouts only as needed to show all
+configured templates (Core FilteredUpgradeConfigBase.java:12).
 
 Refill and advanced refill accept `refill.json` filter capacities (6/12 by
 default, both 1–20); every active template retains its target selection and
@@ -130,6 +133,10 @@ FilteredUpgradeConfigBase.java:11. The void config also accepts independent
 When disabled, saved Always mode is treated as Slot Overflow and menu
 cycling excludes Always (Core VoidUpgradeConfig.java:12–14,
 VoidUpgradeWrapper.java:134–160).
+Refill uses the same row settings; advanced refill lays target controls
+beside templates, limiting each half to four columns. Advanced tool swapper
+accepts `slotsInRow` (default 4, range 1–6). Exact taller Java layouts are
+outside the stock menu's geometry.
 
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace

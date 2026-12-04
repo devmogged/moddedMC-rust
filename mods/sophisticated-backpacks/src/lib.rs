@@ -2883,15 +2883,16 @@ fn open(
                 tag: processing::CHOICE_TAG + slot as u64,
             });
         }
-    } else if let Some((_, settings, (kind, _, _))) = &filter {
-        for (slot, template) in settings.templates.iter().enumerate() {
+    } else if let Some((_, settings, (kind, advanced, _))) = &filter {
+        for (index, template) in settings.templates.iter().enumerate() {
+            let slot = filters::menu_slot(*kind, *advanced, settings.templates.len(), index, false);
             stacks[slot] = template
                 .clone()
                 .or_else(|| marker("minecraft:gray_stained_glass_pane"));
             if *kind != filters::Kind::Deposit || !settings.storage {
                 controls.push(Control {
                     slot: slot as u8,
-                    tag: GHOST + slot as u64,
+                    tag: GHOST + index as u64,
                 });
             }
         }
@@ -3127,7 +3128,8 @@ fn open(
             for (slot, template) in settings.templates.iter().enumerate() {
                 if template.is_some() {
                     control(
-                        (settings.templates.len().max(18) + slot) as u8,
+                        filters::menu_slot(*kind, *advanced, settings.templates.len(), slot, true)
+                            as u8,
                         FILTER_TARGET + slot as u64,
                         "minecraft:target",
                     );
