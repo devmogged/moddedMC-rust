@@ -55,7 +55,8 @@ impl Config {
     }
 
     fn scaled(self, rows: u64, base: u32, per_row: u32) -> u32 {
-        let multiplier = 1.0 + self.stack_multiplier_ratio * (f64::from(base) / 64.0 - 1.0);
+        // Core InventoryHandler computes the stack multiplier with float division.
+        let multiplier = 1.0 + self.stack_multiplier_ratio * (f64::from(base as f32 / 64.0) - 1.0);
         (rows as f64 * f64::from(per_row) * multiplier).clamp(0.0, f64::from(i32::MAX)) as u32
     }
 }
@@ -933,6 +934,22 @@ mod tests {
         assert_eq!(config.scaled(3, 128, config.capacity_per_slot_row), 9000);
         assert_eq!(config.scaled(3, 128, config.max_input_output), 450);
         assert_eq!(config.scaled(10, u32::MAX, 20000), i32::MAX as u32);
+    }
+
+    #[test]
+    fn omega_tank_scaling_matches_java_float_multiplier() {
+        let config = Config {
+            stack_multiplier_ratio: 0.0001,
+            max_input_output: 1000,
+            ..Config::default()
+        };
+        let base =
+            stack_effects::base_limit(&[marker("sophisticatedbackpacks:stack_upgrade_omega_tier")]);
+        assert_eq!(
+            config.scaled(10, base, config.capacity_per_slot_row),
+            134_257_724
+        );
+        assert_eq!(config.scaled(10, base, config.max_input_output), 33_564_431);
     }
 
     #[test]
