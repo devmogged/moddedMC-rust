@@ -30,8 +30,8 @@ client hotbar_select {"slot":0}
 client-step 8 use {"ticks":1}
 cmd data get block 0 300 0 HeldItem.components
 expect Marker: 111
-cmd execute unless entity TestClient[nbt={Inventory:[{Slot:0b}]}]
-expect Test passed
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect No items were found on player TestClient
 client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
 tick 15
 cmd data get block 0 300 0 ActiveEnchanting.StrikeLightning
