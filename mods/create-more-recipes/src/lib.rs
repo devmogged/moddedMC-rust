@@ -27,7 +27,8 @@ use moddedmc_api::{
     effects::{self, Effects, ParticleOption},
     entities::{self, EntitiesExtension},
     interaction::{
-        self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseOnBlock, UseResult,
+        self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseMob, UseOnBlock,
+        UseResult,
     },
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileImpact},
@@ -99,6 +100,7 @@ impl Mod for CreateMoreRecipes {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
+        interaction.require_extension(InteractionExtension::LivingItemUse)?;
         let _ = INTERACTION.set(interaction);
         let _ = TAGS.set(tags::require()?);
         custom_fan::start()?;
@@ -224,6 +226,10 @@ impl Mod for CreateMoreRecipes {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_on_block(registry, capture_spawner)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_living(registry, capture_living)?;
         MOBS.get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_projectile_impact(registry, projectile_impact)?;
@@ -995,26 +1001,85 @@ fn capture_spawner(context: &mut UseOnBlock<'_>) -> UseResult {
     } else if !context.creative {
         context.stack.shrink(1);
     }
+    capture_sound(context.world, center(context.position));
+    UseResult::Success
+}
+
+fn capture_living(context: &mut UseMob<'_>) -> UseResult {
+    let (Some(_), Some(target), Some(held)) = (context.player, context.mob, context.stack.read())
+    else {
+        return UseResult::Pass;
+    };
+    let Ok(stack) = fastnbt::from_bytes::<HashMap<String, Value>>(&held) else {
+        return UseResult::Pass;
+    };
+    if !matches!(stack.get("id"), Some(Value::String(id)) if id == EMPTY_COOLER) {
+        return UseResult::Pass;
+    }
+    let kind = target.type_id();
+    let id = if kind.contains(':') {
+        kind.to_owned()
+    } else {
+        format!("minecraft:{kind}")
+    };
+    if !TAGS
+        .get()
+        .is_some_and(|tags| tags.contains("entity_type", "cmr:snowman_cooler_capturable", &id))
+    {
+        return UseResult::Pass;
+    }
+    let (Some(view), Some(filled)) = (target.view(), item_nbt(COOLER)) else {
+        return UseResult::Fail;
+    };
+    if !STACKS
+        .get()
+        .is_some_and(|stacks| stacks.info(&filled).is_some())
+    {
+        return UseResult::Fail;
+    }
+    let replace_hand = !context.creative && context.stack.count() == 1;
+    if replace_hand && !context.stack.write(&filled) {
+        return UseResult::Fail;
+    }
+    // The host's living-use guard serializes attempts on the same live target.
+    // Only a successful removal claim can credit a filled cooler. Fail leaves
+    // the original hand unpublished if the target has already disappeared.
+    if !target.discard() {
+        return UseResult::Fail;
+    }
+    if !replace_hand {
+        if !context.creative {
+            context.stack.shrink(1);
+        }
+        if !context.give(&filled) {
+            moddedmc_api::error("CMR: failed to credit a captured snowman cooler");
+            return UseResult::Fail;
+        }
+    }
+    capture_sound(context.world, view.position);
+    UseResult::Consume
+}
+
+fn capture_sound(world: World<'_>, position: [f64; 3]) {
     if let Some(effects) = EFFECTS.get() {
         // The public sound ABI currently exposes neutral rather than hostile.
         let _ = effects.play_sound(
-            context.world,
-            center(context.position),
+            world,
+            position,
             "minecraft:entity.snow_golem.hurt",
             effects::SOUND_NEUTRAL,
             0.25,
             0.75,
         );
         let _ = effects.play_sound(
-            context.world,
-            center(context.position),
+            world,
+            position,
             "minecraft:item.bucket.fill_powder_snow",
             effects::SOUND_NEUTRAL,
             0.5,
             0.75,
         );
     }
-    UseResult::Success
 }
 
 fn center(pos: Pos) -> [f64; 3] {
