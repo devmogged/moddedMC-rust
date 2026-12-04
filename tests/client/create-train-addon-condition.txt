@@ -1,0 +1,69 @@
+# A real 26.3 client edits a registered condition and sees it after restart.
+# The client harness intentionally uses ephemeral players (#1517); persist the actual
+# edited item in a vanilla chest, not a reconstructed item or a second editor write.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 3 minecraft:chest
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with create:schedule 1
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-choice"}
+client type_text {"text":"6789"}
+client screenshot {"name":"schedule-provider-typed"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-saved"}
+client close_screen
+cmd data get entity TestClient Inventory
+expect following entity data:.*54b, 55b, 56b, 57b, 0b, 0b.*create:schedule
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+cmd data get block 0 150 3 Items
+expect following block data:.*54b, 55b, 56b, 57b, 0b, 0b.*create:schedule
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get block 0 150 3 Items
+expect following block data:.*54b, 55b, 56b, 57b, 0b, 0b.*create:schedule
+client look_at {"pos":[0.5,150.5,3.5]}
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client close_screen
+cmd data get entity TestClient Inventory
+expect following entity data:.*54b, 55b, 56b, 57b, 0b, 0b.*create:schedule
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":0}
+tick 6
+client-step 12 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-restored"}
+client assert_no_render_errors
+stop

@@ -18,6 +18,7 @@ use super::{
     math::Vec3,
     railway,
     save::RailwayData,
+    schedule_conditions::{Progress, Settings},
     schedule_mail::{ItemData, Program},
     signal::SignalPlan,
     station,
@@ -54,6 +55,8 @@ pub(super) struct Schedule {
     finished: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mail: Option<MailProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    condition: Option<Progress>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -94,6 +97,7 @@ impl Schedule {
             cyclic,
             finished: false,
             mail: None,
+            condition: None,
         })
     }
 
@@ -119,6 +123,7 @@ impl Schedule {
                 delivery,
                 destination: None,
             }),
+            condition: None,
         })
     }
 
@@ -138,6 +143,13 @@ impl Schedule {
     }
 
     pub(super) fn item_data(&self) -> Option<Vec<u8>> {
+        if let Some(condition) = &self.condition {
+            return ItemData::for_condition(
+                self.mail.as_ref().map(|mail| mail.program.clone()),
+                self.mail.is_none().then(|| self.stops[1].clone()),
+                condition.settings.clone(),
+            );
+        }
         if let Some(mail) = &self.mail {
             ItemData::for_program(mail.program.clone())
         } else {
@@ -145,9 +157,22 @@ impl Schedule {
         }
     }
 
-    pub(super) fn status(&self) -> &'static str {
+    pub(super) fn set_condition(&mut self, settings: Settings) {
+        self.condition = Some(Progress::new(settings));
+        self.waiting = 0;
+    }
+
+    pub(super) fn status(&self) -> &str {
         if self.finished {
             "Schedule complete"
+        } else if let Some(condition) = &self.condition
+            && !condition.ready
+        {
+            if condition.status.is_empty() {
+                "Waiting for schedule condition"
+            } else {
+                &condition.status
+            }
         } else if self.mail.as_ref().is_some_and(|mail| mail.delivery) {
             "Package delivery schedule"
         } else if self.mail.is_some() {
@@ -159,12 +184,28 @@ impl Schedule {
         }
     }
 
+    pub(super) fn waiting_for_condition(&self) -> bool {
+        !self.finished
+            && self
+                .condition
+                .as_ref()
+                .is_some_and(|condition| !condition.ready)
+    }
+
     fn arrive(&mut self) {
+        if let Some(condition) = &mut self.condition {
+            condition.reset();
+        }
+        let wait = if self.condition.is_some() {
+            0
+        } else {
+            DEFAULT_WAIT
+        };
         if let Some(mail) = &mut self.mail {
             mail.destination = None;
             if !mail.delivery && mail.program.deliver {
                 mail.delivery = true;
-                self.waiting = DEFAULT_WAIT;
+                self.waiting = wait;
             } else {
                 self.finished = true;
             }
@@ -172,7 +213,7 @@ impl Schedule {
         }
         if self.cyclic {
             self.next ^= 1;
-            self.waiting = DEFAULT_WAIT;
+            self.waiting = wait;
         } else {
             self.finished = true;
         }
@@ -373,11 +414,14 @@ impl ScheduleRunner {
         network: &RailwayData,
         train: &mut Train,
     ) -> bool {
-        let Some(schedule) = train
-            .schedule
-            .as_ref()
-            .filter(|schedule| !schedule.finished && schedule.waiting == 0)
-        else {
+        let Some(schedule) = train.schedule.as_ref().filter(|schedule| {
+            !schedule.finished
+                && schedule.waiting == 0
+                && schedule
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| condition.ready)
+        }) else {
             return false;
         };
         let Some(mail) = schedule
@@ -477,6 +521,19 @@ impl ScheduleRunner {
         train: &mut Train,
         available: bool,
     ) -> (bool, bool) {
+        // Take the wait state temporarily to lend the authoritative carriage
+        // bodies immutably. Persist completion before attempting departure.
+        if let Some(mut condition) = train.schedule.as_mut().and_then(|schedule| {
+            (!schedule.finished
+                && schedule.waiting == 0
+                && schedule.condition.as_ref().is_some_and(|c| !c.ready))
+            .then(|| schedule.condition.take())
+            .flatten()
+        }) {
+            let changed = condition.tick(world, train);
+            train.schedule.as_mut().expect("active schedule").condition = Some(condition);
+            return (changed, false);
+        }
         let Some(schedule) = train.schedule.as_mut() else {
             return (false, false);
         };

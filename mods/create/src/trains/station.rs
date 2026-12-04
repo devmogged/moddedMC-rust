@@ -462,11 +462,18 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             };
-            let Some(schedule) = schedule else {
+            let Some(mut schedule) = schedule else {
                 super::driving::message(player, "The train has no route to that station");
                 return UseResult::Fail;
             };
-            let status = schedule.status();
+            if let Some(condition) = settings.condition {
+                if !condition.valid() {
+                    super::driving::message(player, "Invalid or unavailable schedule condition");
+                    return UseResult::Fail;
+                }
+                schedule.set_condition(condition);
+            }
+            let status = schedule.status().to_owned();
             train.schedule = Some(schedule);
             if !write(world, &data) {
                 return UseResult::Fail;
@@ -475,10 +482,18 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
             if !context.creative {
                 context.stack.shrink(1);
             }
-            super::driving::message(player, status);
+            super::driving::message(player, &status);
             UseResult::Success
         } else {
-            let Ok(bytes) = fastnbt::to_bytes(&selection) else {
+            let mut settings = context
+                .stack
+                .data()
+                .as_deref()
+                .and_then(super::schedule_mail::ItemData::decode)
+                .unwrap_or_default();
+            settings.station = Some(selection);
+            settings.program = None;
+            let Ok(bytes) = fastnbt::to_bytes(&settings) else {
                 return UseResult::Fail;
             };
             if !context.stack.set_data(&bytes) {
@@ -553,6 +568,12 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
                 .iter()
                 .find(|train| train.dock() == Some(&selection))
             {
+                if let Some(schedule) = &train.schedule
+                    && schedule.waiting_for_condition()
+                {
+                    context.action_bar(schedule.status());
+                    return BlockUseResult::Success;
+                }
                 return if context
                     .player
                     .is_some_and(|player| kinetics.train_runtime.board(world, train, player))
