@@ -73,7 +73,9 @@ The source module contains:
   recruits navigate toward it at speed 1.05, retry every ten ticks relative
   to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
-  Other movement orders cancel the destination. See
+  Other movement orders, including face and formation orders, cancel the
+  destination when the new post is saved (CommandEvents.java:246–250;
+  FormationUtils.java:114–116; AbstractRecruitEntity.java:999–1003). See
   `CommandEvents.java:134–145,183–190`,
   `RecruitMoveToPosGoal.java:23–48` and
   `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
