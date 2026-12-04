@@ -227,7 +227,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   block data. Headless lifecycle scenario passed; graphical fixture
   [packager visuals](../tests/client/create-logistics-packager-visuals.txt)
   checks actual redstone output, partial models, sounds, restart and cleanup.
-  Graphical acceptance of this new fixture remains pending.
+  First graphical run reached the camera step (13/93) but the camera
+  was one block above the fixture floor and fell; fixed both camera
+  positions. The retry was blocked by the occupied client slot.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
@@ -235,6 +237,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 - **[review]** Use an addressed package on a second Packager with a destination chest.
   Expect the inward animation, the original item components and counts in the
   chest, and no duplicate package. Restart before pickup and repeat.
+  Dedicated [inward animation fixture](../tests/client/create-logistics-packager-inward.txt)
+  exercises survival interaction, the visible inserted box, exact payload,
+  both sounds, settled display state and restart. Client execution is pending.
 - **[auto]** Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
   in the input chest, completed orders to emerge in packages with their original
   destination, and recipe packages to preserve their grid layout.
