@@ -1,6 +1,8 @@
 //! Server settings from Musket Mod 1.5.4's version 4 configuration.
 use std::sync::OnceLock;
 
+const CONFIG_VERSION: u32 = 4;
+
 macro_rules! parse_setting {
     ($value:expr, u8) => { parse_setting!(@integer $value, u8) };
     ($value:expr, u16) => { parse_setting!(@integer $value, u16) };
@@ -27,21 +29,24 @@ macro_rules! settings {
         }
 
         impl Config {
-            fn default_file() -> String {
+            fn to_file(&self) -> String {
                 use std::fmt::Write as _;
-                let defaults = Self::default();
-                let mut text = String::from("version = 4\n");
-                $(let _ = writeln!(text, "{} = {}", $key, defaults.$field);)*
+                let mut text = format!("version = {CONFIG_VERSION}\n");
+                $(let _ = writeln!(text, "{} = {}", $key, self.$field);)*
                 text
             }
 
-            fn parse(text: &str) -> Self {
+            fn parse(text: &str) -> (Self, u32) {
                 let mut config = Self::default();
+                let mut version = 0;
                 for line in text.lines() {
                     let line = line.split('#').next().unwrap_or_default();
                     let Some((key, value)) = line.split_once('=') else { continue };
                     let value = value.trim();
                     match key.trim() {
+                        "version" => {
+                            version = value.parse::<u32>().unwrap_or_default();
+                        }
                         $($key $(| $alias)* => {
                             config.$field = parse_setting!(value, $ty)
                                 .filter(|v| ($range).contains(v)).unwrap_or($default);
@@ -52,7 +57,20 @@ macro_rules! settings {
                 if f32::from(config.loading_stages) * config.loading_stage_duration * 20.0 > f32::from(u16::MAX) {
                     config.loading_stage_duration = Self::default().loading_stage_duration;
                 }
-                config
+                // Config.java upgrades the previous release's exact defaults.
+                if version < CONFIG_VERSION {
+                    let defaults = Self::default();
+                    if config.musket_damage.to_bits() == 20.5_f64.to_bits() {
+                        config.musket_damage = defaults.musket_damage;
+                    }
+                    if config.bayonet_damage == 4 {
+                        config.bayonet_damage = defaults.bayonet_damage;
+                    }
+                    if config.pistol_durability == 150 {
+                        config.pistol_durability = defaults.pistol_durability;
+                    }
+                }
+                (config, version)
             }
         }
     };
@@ -102,12 +120,21 @@ pub fn get() -> &'static Config {
 pub fn load() {
     let path = moddedmc_api::data_dir().join("musketmod.txt");
     let config = match std::fs::read_to_string(&path) {
-        Ok(text) => Config::parse(&text),
+        Ok(text) => {
+            let (config, version) = Config::parse(&text);
+            if version < CONFIG_VERSION
+                && let Err(error) = std::fs::write(&path, config.to_file())
+            {
+                moddedmc_api::warn(&format!("Musket Mod: cannot upgrade config: {error}"));
+            }
+            config
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if let Err(error) = std::fs::write(path, Config::default_file()) {
+            let config = Config::default();
+            if let Err(error) = std::fs::write(path, config.to_file()) {
                 moddedmc_api::warn(&format!("Musket Mod: cannot create config: {error}"));
             }
-            Config::default()
+            config
         }
         Err(error) => {
             moddedmc_api::warn(&format!("Musket Mod: cannot read config: {error}"));
@@ -123,14 +150,17 @@ mod tests {
 
     #[test]
     fn defaults_and_independent_overrides() {
-        assert_eq!(Config::parse(""), Config::default());
-        assert_eq!(Config::parse(&Config::default_file()), Config::default());
+        assert_eq!(Config::parse("").0, Config::default());
+        assert_eq!(
+            Config::parse(&Config::default().to_file()).0,
+            Config::default()
+        );
         assert_eq!(Config::default().loading_stages, 3);
         assert_eq!(
             Config::default().musket_damage.to_bits(),
             16.0_f64.to_bits()
         );
-        let config = Config::parse(
+        let (config, _) = Config::parse(
             "musketDamage = 32 # override\nloadingStages = 0\npistolBulletSpeed = NaN",
         );
         assert_eq!(
@@ -144,7 +174,7 @@ mod tests {
 
     #[test]
     fn integer_settings_accept_source_float_syntax_without_overflow() {
-        let config = Config::parse(
+        let (config, _) = Config::parse(
             "loadingStages = 4.9\nmusketDurability = 3e2\nbayonetDamage = 6.8\n\
              pistolDurability = 65536.0\nblunderbussPelletCount = NaN",
         );
@@ -159,5 +189,22 @@ mod tests {
             config.blunderbuss_pellet_count,
             Config::default().blunderbuss_pellet_count
         );
+    }
+
+    #[test]
+    fn legacy_defaults_upgrade_without_overwriting_other_settings() {
+        let settings =
+            "musketDamage = 20.5\nbayonetDamage = 4\npistolDurability = 150\npistolDamage = 13";
+        let (legacy, version) = Config::parse(&format!("version = 3\n{settings}"));
+        assert_eq!(version, 3);
+        assert_eq!(legacy.musket_damage.to_bits(), 16.0_f64.to_bits());
+        assert_eq!(legacy.bayonet_damage, 5);
+        assert_eq!(legacy.pistol_durability, 200);
+        assert_eq!(legacy.pistol_damage.to_bits(), 13.0_f64.to_bits());
+        assert_eq!(Config::parse(&legacy.to_file()), (legacy, 4));
+        let (current, _) = Config::parse(&format!("version = 4\n{settings}"));
+        assert_eq!(current.musket_damage.to_bits(), 20.5_f64.to_bits());
+        assert_eq!(current.bayonet_damage, 4);
+        assert_eq!(current.pistol_durability, 150);
     }
 }
