@@ -715,6 +715,15 @@ impl Recruit {
         current != i16::from(self.morale) * 4 + i16::from(self.morale_quarters)
     }
 
+    /// AbstractRecruitEntity.java:1600–1608.
+    pub(crate) fn needs_to_eat(&self, health: f32, maximum: f32, has_target: bool) -> bool {
+        let hunger = u16::from(self.hunger) * 60 + u16::from(self.hunger_sixtieths);
+        hunger <= 50 * 60
+            || (!has_target
+                && ((hunger <= 70 * 60 && health != maximum && self.owner.is_some())
+                    || health <= maximum * 0.30))
+    }
+
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
     pub fn eat(&mut self, nutrition: i32, saturation: f32) {
         if self.hunger < 90 {
@@ -1414,6 +1423,27 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         noble.morale = 10;
         assert!(!noble.update_morale(true));
+    }
+
+    #[test]
+    fn eating_requires_source_hunger_or_idle_injury_thresholds() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.needs_to_eat(20., 20., true));
+        soldier.hunger_sixtieths = 1;
+        assert!(!soldier.needs_to_eat(20., 20., false));
+        soldier.hunger = 70;
+        soldier.hunger_sixtieths = 0;
+        assert!(!soldier.needs_to_eat(19., 20., false));
+        soldier.owner = Some([1; 16]);
+        assert!(soldier.needs_to_eat(19., 20., false));
+        assert!(!soldier.needs_to_eat(19., 20., true));
+        soldier.hunger_sixtieths = 1;
+        assert!(!soldier.needs_to_eat(19., 20., false));
+        soldier.hunger = 100;
+        soldier.hunger_sixtieths = 0;
+        assert!(soldier.needs_to_eat(6., 20., false));
+        assert!(!soldier.needs_to_eat(6., 20., true));
+        assert!(!soldier.needs_to_eat(7., 20., false));
     }
 
     #[test]

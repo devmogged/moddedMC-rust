@@ -1114,12 +1114,11 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             && food.saturation.is_finite()
             && food.saturation >= 0.0
         {
-            if state.hunger >= 90
-                && mobs
-                    .health(mob)
-                    .is_some_and(|(health, maximum)| health >= maximum)
-            {
-                notify(Some(player), "Soldier is already fed and healthy");
+            let (Some((health, maximum)), Some(ai)) = (mobs.health(mob), MOB_AI.get()) else {
+                return UseResult::Fail;
+            };
+            if !state.needs_to_eat(health, maximum, ai.target(mob).is_some()) {
+                notify(Some(player), "Soldier does not need to eat right now");
                 return UseResult::Success;
             }
             state.eat(food.nutrition, food.saturation);
