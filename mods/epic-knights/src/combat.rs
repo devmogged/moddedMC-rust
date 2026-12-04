@@ -92,29 +92,14 @@ fn lance_raised(stack: &StackNbt) -> Option<bool> {
     stack_marker(stack, RAISED).map(|marker| marker == 1)
 }
 
-// MedievalWeaponItem.java:162-165 reads the attack damage from the held stack.
-fn stack_attack_damage(stack: &StackNbt) -> Option<f32> {
-    use fastnbt::Value;
-    let Value::Compound(components) = stack.get("components")? else {
-        return None;
-    };
-    let Value::List(modifiers) = components.get("minecraft:attribute_modifiers")? else {
-        return None;
-    };
-    modifiers.iter().find_map(|modifier| {
-        let Value::Compound(fields) = modifier else {
-            return None;
-        };
-        if !matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:base_attack_damage") {
-            return None;
-        }
-        let amount = match fields.get("amount")? {
-            Value::Double(value) => *value as f32,
-            Value::Float(value) => *value,
-            _ => return None,
-        };
-        amount.is_finite().then_some(amount)
-    })
+// MedievalWeaponItem.java:84-87,156-165 selects the built-in modifiers
+// according to the penalty marker, independently of saved attribute overrides.
+fn effect_attack_damage(weapon: Weapon, tier: Tier, stack: Option<&StackNbt>) -> f32 {
+    let penalized = stack
+        .and_then(|stack| stack_marker(stack, PENALTY_KEY))
+        .is_some_and(|marker| marker > 0);
+    let level = if penalized { weapon.two_handed } else { 0 };
+    weapon_stats(weapon, tier, level).0
 }
 
 // LanceItem.java:158-161 (10.18) scales impact wear by the held stack's
@@ -562,15 +547,7 @@ fn before_hit(
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
-    let level = held
-        .as_ref()
-        .and_then(|s| stack_marker(s, PENALTY_KEY))
-        .unwrap_or(0)
-        .clamp(0, i32::from(weapon.two_handed)) as u8;
-    let base = held
-        .as_ref()
-        .and_then(stack_attack_damage)
-        .unwrap_or_else(|| weapon_stats(weapon, tier, level).0);
+    let base = effect_attack_damage(weapon, tier, held.as_ref());
     let defenses = Defenses::read(target);
     let undead = tags::require()
         .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
@@ -730,24 +707,36 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 mod tests {
     use super::*;
     #[test]
-    fn special_effects_read_the_saved_attack_damage_modifier() {
+    fn special_effects_use_builtin_damage_selected_by_penalty_marker() {
         use fastnbt::Value;
         let id = "magistuarmory:iron_concavehalberd";
         let (weapon, tier) = weapon_profile(id).unwrap();
+        assert!(weapon.two_handed > 1);
         let mut attributes = crate::weapon_attributes(id, weapon, tier, 0);
         let Value::Compound(damage) = &mut attributes[0] else {
             panic!("expected attack damage modifier");
         };
         damage.insert("amount".into(), Value::Double(20.0));
-        // The saved modifier may differ from the catalog or penalty marker.
-        let stack = HashMap::from([(
-            "components".into(),
-            crate::map([("minecraft:attribute_modifiers", Value::List(attributes))]),
-        )]);
-        let base = stack_attack_damage(&stack).unwrap();
-        assert!((base - 20.0).abs() < 0.0001);
-        assert!(!roll_dismount(10.0 / base, 19));
-        assert!(stack_attack_damage(&HashMap::new()).is_none());
+        let full = weapon_stats(weapon, tier, 0).0;
+        let reduced = weapon_stats(weapon, tier, weapon.two_handed).0;
+        assert!(reduced < full);
+        for (marker, expected) in [(0, full), (-1, full), (1, reduced), (3, reduced)] {
+            let stack = HashMap::from([(
+                "components".into(),
+                crate::map([
+                    (
+                        "minecraft:attribute_modifiers",
+                        Value::List(attributes.clone()),
+                    ),
+                    (
+                        "minecraft:custom_data",
+                        crate::map([(PENALTY_KEY, Value::Int(marker))]),
+                    ),
+                ]),
+            )]);
+            assert!((effect_attack_damage(weapon, tier, Some(&stack)) - expected).abs() < 0.0001);
+        }
+        assert!((effect_attack_damage(weapon, tier, None) - full).abs() < 0.0001);
     }
 
     #[test]
