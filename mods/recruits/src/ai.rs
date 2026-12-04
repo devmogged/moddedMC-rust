@@ -1144,6 +1144,15 @@ fn within_melee_reach(squared: f64) -> bool {
     squared <= 5.0
 }
 
+// RecruitMeleeAttackGoal.java:35–44 checks this range only on goal start.
+fn melee_start_allowed(class: Class, squared: f64) -> bool {
+    let range: f64 = match class {
+        Class::Bowman | Class::Crossbowman | Class::Nomad => 5.0,
+        _ => 32.0,
+    };
+    squared <= range * range
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1207,7 +1216,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     }
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => distance < target_retention(state),
+        goal_phase::CAN_START => {
+            distance < target_retention(state)
+                && (ranged_attack || melee_start_allowed(state.class, squared))
+        }
+        goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
             if ranged_attack {
@@ -1754,6 +1767,18 @@ mod tests {
             let mut recruit = Recruit::new(class, position);
             recruit.order = Order::Wander;
             assert!(bowman_retreat(&recruit, position, target, None).is_none());
+        }
+    }
+
+    #[test]
+    fn melee_start_range_depends_on_recruit_class() {
+        for class in [Class::Bowman, Class::Crossbowman, Class::Nomad] {
+            assert!(melee_start_allowed(class, 25.0));
+            assert!(!melee_start_allowed(class, 25.01));
+        }
+        for class in [Class::Recruit, Class::Shieldman, Class::Horseman] {
+            assert!(melee_start_allowed(class, 1024.0));
+            assert!(!melee_start_allowed(class, 1024.01));
         }
     }
 
