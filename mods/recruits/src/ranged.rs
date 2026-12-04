@@ -215,7 +215,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     let Some(worn) = crate::units::wear_main_hand(&mut next) else {
         return;
     };
-    let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
+    let base_damage = base_damage(state.class, difficulty, ammunition_power(state), &mut seed);
     let Some(velocity) = aim(
         state.class,
         from,
@@ -255,6 +255,12 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
             burning,
             age: 0,
         });
+}
+
+fn ammunition_power(state: &Recruit) -> u32 {
+    ammo::selected(state)
+        .1
+        .map_or(0, |stack| enchantment_level(stack, "minecraft:power"))
 }
 
 pub(crate) fn enchantment_level(stack: &[u8], id: &str) -> u32 {
@@ -441,6 +447,43 @@ mod tests {
         );
         assert_eq!(impact_damage(3.5, [1.9, 0., 0.]), 7.);
         assert_eq!(impact_damage(3.5, [1., 0., 0.]), 4.);
+    }
+
+    #[test]
+    fn ammunition_power_uses_selected_arrow_before_debit() {
+        use fastnbt::Value;
+        use std::collections::HashMap;
+
+        let enchanted_stack = |id: &str| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("count", Value::Int(1)),
+                (
+                    "components",
+                    Value::Compound(HashMap::from([(
+                        "minecraft:enchantments".into(),
+                        Value::Compound(HashMap::from([("minecraft:power".into(), Value::Int(3))])),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        for class in [Class::Bowman, Class::Nomad, Class::Crossbowman] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            recruit.equipment[0] = Some(enchanted_stack("minecraft:bow"));
+            assert_eq!(ammunition_power(&recruit), 0);
+            recruit.equipment[1] = Some(enchanted_stack("minecraft:tipped_arrow"));
+            let power = ammunition_power(&recruit);
+            assert_eq!(power, if class == Class::Crossbowman { 0 } else { 3 });
+            let plain = base_damage(class, Difficulty::Normal, 0, &mut 0);
+            let enchanted = base_damage(class, Difficulty::Normal, power, &mut 0);
+            let expected = if class == Class::Crossbowman { 0. } else { 1.5 };
+            assert!((enchanted - plain - expected).abs() < 1e-9);
+            if class != Class::Crossbowman {
+                assert_eq!(ammo::debit(&mut recruit, true, false), Some(true));
+                assert_eq!(ammunition_power(&recruit), 0);
+            }
+        }
     }
 
     #[test]

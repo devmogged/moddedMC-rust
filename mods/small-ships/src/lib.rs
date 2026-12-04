@@ -324,6 +324,61 @@ fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
     }))
 }
 
+// Ship.java:1855-1872: scan the waterline hull footprint plus one block.
+fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
+    let Some(samples) = hull_samples(ship, position) else {
+        return Vec::new();
+    };
+    let bounds = |axis: usize| {
+        let min = samples
+            .iter()
+            .map(|p| p[axis])
+            .fold(f64::INFINITY, f64::min);
+        let max = samples
+            .iter()
+            .map(|p| p[axis])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (min - 1.).floor() as i32..=(max + 1.).floor() as i32
+    };
+    let y = position[1].floor() as i32;
+    let mut cells = Vec::new();
+    for x in bounds(0) {
+        for z in bounds(2) {
+            // The actor is placed just below the surface; lily pads occupy
+            // the block above water.
+            for y in y..=y.saturating_add(1) {
+                cells.push(Pos { x, y, z });
+            }
+        }
+    }
+    cells
+}
+
+fn clear_lily_pads(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &Ship,
+    position: [f64; 3],
+) {
+    if !world.game_time().is_some_and(|tick| tick % 2 == 0) {
+        return;
+    }
+    let Some(lily_pad) = api.content.state("minecraft:lily_pad") else {
+        return;
+    };
+    let cells = lily_pad_positions(ship, position);
+    let mut states = vec![0; cells.len()];
+    if !world.read(&cells, &mut states) {
+        return;
+    }
+    for (pos, state) in cells.into_iter().zip(states) {
+        if state == lily_pad {
+            let _ = world.break_block_as_entity(actor, pos, state, true);
+        }
+    }
+}
+
 fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     hull_samples(ship, p).is_some_and(|samples| {
         samples.into_iter().all(|at| {
@@ -704,7 +759,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
-            let motion = if leashed {
+            let (motion, intermediate_sail) = if leashed {
                 // Ship.java:860: neither sail nor oars propel a leashed ship.
                 ship.speed = 0.;
                 ship.rudder = 0.;
@@ -713,18 +768,20 @@ fn actor_event(event: Event<'_>) -> bool {
                 if input.is_none() {
                     ship.sail = 0;
                 }
-                pull
+                (pull, None)
             } else {
-                ship.advance_with_cargo(
+                let step = ship.advance_with_cargo(
                     input,
                     installed,
                     cargo_fill,
                     wind::current(event.world),
                     water_color,
                     config::get(),
-                )
+                );
+                (step.motion, step.intermediate_sail)
             };
             if let Some(view) = view {
+                clear_lily_pads(api, event.world, actor.entity, &ship, view.position);
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {
@@ -759,9 +816,13 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             if let Ok(bytes) = serde_json::to_vec(&ship)
                 && actor.set_data(&bytes)
-                && old_sail != ship.sail
             {
-                audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                if let Some(stage) = intermediate_sail {
+                    audio::sail(api.effects, event.world, actor.entity, stage);
+                }
+                if intermediate_sail.unwrap_or(old_sail) != ship.sail {
+                    audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                }
             }
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
@@ -1379,6 +1440,20 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn lily_pad_reach_follows_rotated_hull_and_waterline() {
+        let mut ship = Ship::new(0, 0, 0.).expect("cog");
+        let position = [0.5, 64.99, -0.5];
+        let cells = lily_pad_positions(&ship, position);
+        assert!(cells.contains(&Pos { x: 0, y: 65, z: -4 }));
+        assert!(!cells.contains(&Pos { x: 0, y: 65, z: -5 }));
+        assert!(cells.iter().all(|pos| (64..=65).contains(&pos.y)));
+        ship.yaw = 90.;
+        let rotated = lily_pad_positions(&ship, position);
+        assert!(rotated.contains(&Pos { x: 4, y: 65, z: -1 }));
+        assert!(!rotated.contains(&Pos { x: 0, y: 65, z: -4 }));
+    }
 
     #[test]
     fn cannon_splashes_once_even_after_leaving_water() {

@@ -141,6 +141,8 @@ projectile damager history. The hurt callback exposes source entities, but the m
 or transform incoming damage for 30% fall damage and wild Stegonaut immunity; a player
 attack callback is needed for the pre-damage baby-hit advancement.
 
+Issue #196: Mounted Stegonaut bite and chin slam now admit attackable non-allied living targets even if the autonomous prey filter excludes them (including non-allied Ivy); allied targets and village defenders remain protected. The released abilities use the forward sweep filter for mounted attacks and the direct AI target check otherwise (`StegonautBiteAbility.java:77-94`, `StegonautChinSlamAbility.java:80-100`, `DragonMeleeGeometry.java:121-147`, `DragonEntity.java:2425-2429`). Unit regression coverage; CI pending.
+
 The appended pet/seat ABI exposes native ownership and scoreboard alliances.
 Dragonlord landing shockwave and sword abilities share the same living-target
 filter, protecting owned native pets, tame dragons and native allies; Cindervane
@@ -200,6 +202,9 @@ Horn gore compensates for three or five armor points according to phase and
 uses the live attack, armor, toughness and knockback resistance attributes.
 Varasuchus has a base attack attribute of 10; bite, gore and claw scale from
 the live attribute, and hunger scales ability damage without rewriting it.
+Mounted slash barrage excludes village defenders as well as trusted allies from
+its sweep and impact checks (`VarasuchusSlashBarrageAbility.java:121-142`,
+`DragonEntity.java:2425-2429`; issue #196; CI pending).
 Tail sweep compensates for all armor reduction. On land, attack startup
 requires an unobstructed collider ray; the eye positions approximate the
 release's pose-specific eye heights using collision bounds. Claw terrain destruction, raid and roost defense, and exact
@@ -223,6 +228,10 @@ along the rider's look direction, stop at the first obstruction, and teleport to
 the last safe point 1–16 blocks away with a 40-tick cooldown. The mounted bite
 reuses the AI bite timeline, sound and damage, using the released body-facing
 sweep rather than a single AI target. The rider attack uses the vanilla attack mapping.
+For issue #196, an authorized rider of an untamed adult Nulljaw can now use
+bite as well as teleport; cloak remains owner-only. Java: `Nulljaw.java:1352-1370,1468-1472`,
+`RideableDragonBase.java:509-534`. Regression coverage checks the rider ability
+dispatch; live verification remains pending.
 Exact effect-presence checks, independent effect icons,
 direct damage source immunity, teleport world-border/entity collision and custom
 tracking packet, and strict-air navigation remain pending. The bot scenario
@@ -947,14 +956,17 @@ the dragon's explicit flying flag (CindervaneRiderController.java:41-42,71-72;
 RaevyxRiderController.java:35-36,48-50; IgnivorusRiderController.java:45-46,155-156);
 mount preparation clears landing without forcing flight
 (RideableFlyingDragon.java:1088-1092). The port uses native ground/fluid contact
-as an initial-state approximation. Cindervane now recovers a dry non-flying
-rider fall on held ascend at one block of fall distance or vertical velocity
+as an initial-state approximation. Cindervane, Raevyx and Ignivorus now recover a
+dry non-flying rider fall on held ascend at one block of fall distance or vertical velocity
 at or below -0.08, without the ground takeoff clearance check. Recovery uses
 the 20-tick takeoff clip and 0.11 upward velocity floor instead of the standard
 rider takeoff boost (DragonFallRecovery.java:36-63;
 RideableFlyingDragon.java:567-571,1293-1297,1351-1357;
-DragonTakeoff.java:47-62,91-92,110-124). Raevyx and Ignivorus fall recovery
-remain separate. Regression coverage includes rider replacement and locked starts.
+DragonTakeoff.java:47-62,91-92,110-124). Recovery shares the same eligibility
+and lift window across all three species; existing rider movement locks also
+block recovery during ground rend and leap (Raevyx.java:1209-1211;
+Ignivorus.java:2137-2139). Regression coverage includes both
+fall thresholds, held ascend, wet and ineligible rides, rider replacement and locked starts.
 
 Cindervane rider combat now dispatches the owner's first-seat left-click, X melee toggle, R double bite, H volley, G hold/release Fire Body and Ctrl+4 flex through the companion. The released timings, cooldowns, forward bite sweep, slash grab motion and animated grab locator, rider-aimed volleys, fire aura protection, landing/forward crash blast and flex movement lock are implemented. Remaining gaps: exact flight transitions, native projectile entity and physics, complete elemental immunity, custom crash explosion and exact custom visuals. [Registration and manual companion scenario](../tests/scenarios/p2c-cindervane-rider.txt).
 

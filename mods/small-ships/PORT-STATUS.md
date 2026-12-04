@@ -484,12 +484,16 @@ tests and strict crate Clippy passed; live team and PvP cases remain pending.
 per installation, creative exemption, saved item components and the damage
 modifier. The actor-use hook accepts vanilla shields in either hand on an
 afloat Drakkar outside dockyard work, preserving complete stack NBT and
-rejecting full or malformed saved records. Hull damage uses the default
-3% reduction per shield (`SmallShipsConfig.java:290-291`,
-`Ship.java:2342`); mast damage is unchanged. Shield rendering, modded shield
-recognition, configurable reduction, removal/refunds and dockyard work remain
+rejecting full or malformed saved records. Hull damage uses
+`shipGeneralShieldDamageReduction` (default 3% per shield, range -500 to 500;
+`SmallShipsConfig.java:289-291`, `Shieldable.java:119-137`,
+`Ship.java:2342`); mast damage is unchanged. Negative reductions amplify
+damage; protection above 100% is capped at immunity to preserve the port's
+nonnegative hull damage and wreck invariants instead of healing on impact.
+Shield rendering, modded shield recognition, removal/refunds and dockyard work remain
 outstanding. Like existing held-item actions, mounting is not crash-atomic.
-Unit fixtures cover the released mitigation and saved stack bounds;
+Unit fixtures cover default and configured mitigation, immunity, increased
+damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
 ### Staff banners
@@ -532,7 +536,10 @@ small cruise oscillation and the separate reverse acceleration ramp.
 configured zero sail cooldown permits both requests in the same tick.
 Regression cases check resistance crossing the setpoint, recovery, exact
 reverse and simultaneous input across all four sail stages. The port
-still publishes only the final sail stage (and its audio) per tick.
+publishes the final sail stage per tick but preserves both ordered sound
+cues when zero cooldown allows raising and lowering in the same tick
+(`Sailable.java:73-94,126-128`). Cues follow the successful actor save;
+the regression checks intermediate stages and the upper-stage boundary.
 CI and live verification remain pending.
 
 ### Cannon impact audio
@@ -629,3 +636,15 @@ manifest selects the release ship-hit sound, otherwise the stock wood
 hit is used. Ship-to-ship audio and exact swept collision remain pending.
 Regression coverage checks the threshold, scaling, reverse speed, cap
 and independence from the damage rearm; CI and live audio checks remain pending.
+
+### Lily pad breakthrough
+
+`Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops
+every other tick, extending its footprint one block horizontally. The port
+scans the waterline of its existing rotated hull approximation before
+movement and breaks only the exact lily-pad state through the protected
+entity block-break operation. Missing cells and vetoed breaks are left
+intact. Exact multipart coverage, icebreaking and ship-to-ship swept
+collision with sustained ram impulses remain outstanding. Regression
+coverage checks the rotated reach and waterline; CI and live verification
+remain pending.
