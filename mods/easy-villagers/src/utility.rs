@@ -1522,7 +1522,10 @@ impl Machine {
             let _ = assign_workstation(&mut villager, workstation);
         }
         self.villagers[0] = Some(villager);
-        self.progress = 0;
+        // IronFarmTileentity keeps its timer when the resident changes.
+        if self.kind != Kind::IronFarm {
+            self.progress = 0;
+        }
         self.selected = 0;
         1
     }
@@ -1566,7 +1569,9 @@ impl Machine {
             if let Some(bytes) = villager.as_deref() {
                 let item = capsule::encode_item(bytes).ok()?;
                 *villager = None;
-                self.progress = 0;
+                if self.kind != Kind::IronFarm {
+                    self.progress = 0;
+                }
                 return Some(item);
             }
         }
@@ -3287,6 +3292,26 @@ mod tests {
         assert_eq!(
             stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:diamond")
+        );
+    }
+
+    #[test]
+    fn iron_farm_pauses_cycle_without_a_resident_and_resumes_after_reload() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = IRON_TIME - 20;
+        let resident = iron.extract(true).unwrap();
+        assert_eq!(iron.progress, IRON_TIME - 20);
+        assert!(!iron.tick(POS, 10_000, None, &TestHarvest, |_| false));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert_eq!(iron.receive(&resident, 1), 1);
+        assert_eq!(iron.progress, IRON_TIME - 20);
+        assert!(iron.tick(POS, 10_020, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 0);
+        assert!(
+            iron.output
+                .iter()
+                .flatten()
+                .any(|item| { stack_id(item).as_deref() == Some("minecraft:iron_ingot") })
         );
     }
 
