@@ -48,6 +48,10 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
 }
 
+fn prey_replaces_best(candidate: (u8, f64), best: (u8, f64), range_sq: f64) -> bool {
+    candidate.1 < range_sq && candidate < best
+}
+
 fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     let (Ok(ai), Ok(g), Ok(es), Ok(m), Some(v), Some(now)) = (
         mob_ai::require(),
@@ -116,7 +120,7 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     let hunt_villagers = super::random(20) == 0;
     let hunt_roaches = super::random(45) == 0;
     if hunt_players || hunt_villagers || hunt_roaches {
-        let mut best = range * range;
+        let mut best = (u8::MAX, range * range);
         for id in es.entities_matching(
             world,
             v.position.map(|p| p - range),
@@ -125,20 +129,29 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
             0,
         ) {
             es.with_entity(world, id, |e| {
-                let prey = (hunt_players && e.type_id() == "minecraft:player")
-                    || (hunt_villagers
-                        && matches!(
-                            e.type_id(),
-                            "minecraft:villager" | "minecraft:wandering_trader"
-                        ))
-                    || (hunt_roaches && m.kind(e) == Some("alexsmobs:cockroach"));
-                if !prey || !valid(e) || !visible(id) {
+                // Independent equal-priority Java goals run in registration order.
+                let priority = if hunt_players && e.type_id() == "minecraft:player" {
+                    0
+                } else if hunt_villagers
+                    && matches!(
+                        e.type_id(),
+                        "minecraft:villager" | "minecraft:wandering_trader"
+                    )
+                {
+                    1
+                } else if hunt_roaches && m.kind(e) == Some("alexsmobs:cockroach") {
+                    2
+                } else {
+                    return;
+                };
+                if !valid(e) || !visible(id) {
                     return;
                 }
                 if let (Some(t), Some(uuid)) = (e.view(), m.uuid(e)) {
                     let dist = distance_sq(v.position, t.position);
-                    if dist < best {
-                        best = dist;
+                    let candidate = (priority, dist);
+                    if prey_replaces_best(candidate, best, range * range) {
+                        best = candidate;
                         state.target = Some((id, uuid));
                     }
                 }
@@ -442,6 +455,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prey_acquisition_prefers_registration_order_then_distance() {
+        let range_sq = 32.0_f64.powi(2);
+        let mut best = (u8::MAX, range_sq);
+        for candidate in [(2, 1.), (1, 16.), (0, 100.), (2, 0.5), (0, 25.), (0, 36.)] {
+            if prey_replaces_best(candidate, best, range_sq) {
+                best = candidate;
+            }
+        }
+        assert_eq!(best.0, 0);
+        assert!((best.1 - 25.).abs() < 1e-9);
+        assert!(!prey_replaces_best((0, range_sq), (2, 1.), range_sq));
+    }
 
     #[test]
     fn flee_light_selects_first_dark_sample_at_bottom_center() {
