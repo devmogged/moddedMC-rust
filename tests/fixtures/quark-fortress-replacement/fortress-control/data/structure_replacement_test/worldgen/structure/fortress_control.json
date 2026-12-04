@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:fortress",
+  "biomes": "#minecraft:has_structure/nether_fortress",
+  "spawn_overrides": {},
+  "step": "underground_decoration"
+}

@@ -1,0 +1,96 @@
+# Quark 4.1-489 Gold Bars: recipe, exact iron-bar geometry, tags and persistence.
+mods target/mods/quark.mmc
+start
+expect registered content block quark:gold_bars \(32 states\)
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1029.5 180 0
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 110 1035
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+# The release unlocks the recipe through its default tick advancement.
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/gold_bars=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 6
+wait 1
+bot use 1029 105 1030 north
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 right
+wait 0.5
+bot inventory-click 2 right
+wait 0.5
+bot inventory-click 3 right
+wait 0.5
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 5 right
+wait 0.5
+bot inventory-click 6 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 20 Found 16 matching item && clear tester quark:gold_bars 0
+await-cmd 20 No items were found && clear tester minecraft:gold_ingot 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:gold_bars 2
+wait 0.5
+bot place 1028 104 1027 up
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1027 quark:gold_bars[north=false,east=false,south=false,west=false,waterlogged=false] if block 1028 105 1027 #minecraft:mineable/pickaxe if block 1028 105 1027 #minecraft:needs_iron_tool if block 1028 105 1027 #minecraft:guarded_by_piglins
+await-cmd 20 Found 1 matching item && clear tester quark:gold_bars 0
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/0"}}}]
+cmd setblock 1027 105 1027 minecraft:iron_bars
+cmd setblock 1028 105 1026 minecraft:glass_pane
+cmd setblock 1029 105 1027 quark:paper_wall
+cmd setblock 1028 105 1028 minecraft:stone
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1027 quark:gold_bars[north=true,east=true,south=true,west=true] if block 1027 105 1027 minecraft:iron_bars[east=true] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1029 105 1027 quark:paper_wall[west=true]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/bars/gold_bars/15"}}}]
+cmd setblock 1031 105 1026 minecraft:stone
+cmd setblock 1030 105 1026 minecraft:water[level=0]
+cmd tp tester 1030.5 105 1029.5
+wait 0.5
+bot place 1031 105 1026 west
+await-cmd 20 ^Test passed$ && execute if block 1030 105 1026 quark:gold_bars[east=true,waterlogged=true]
+await-cmd 20 No items were found && clear tester quark:gold_bars 0
+# Real survival mining checks tool tier, not just loot-table output.
+cmd setblock 1029 105 1031 quark:gold_bars
+cmd tp tester 1029.5 105 1032.5
+cmd item replace entity tester weapon.mainhand with minecraft:stone_pickaxe
+wait 0.5
+bot dig start 1029 105 1031 south
+wait 7
+bot dig finish
+await-cmd 120 ^Test passed$ && execute if block 1029 105 1031 minecraft:air
+cmd tp tester 1029.5 105 1031.5
+wait 2.5
+await-cmd 20 No items were found && clear tester quark:gold_bars 0
+cmd setblock 1032 105 1031 quark:gold_bars
+cmd tp tester 1032.5 105 1032.5
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+wait 0.5
+bot dig start 1032 105 1031 south
+wait 5
+bot dig finish
+await-cmd 120 ^Test passed$ && execute if block 1032 105 1031 minecraft:air
+cmd tp tester 1032.5 105 1031.5
+wait 2.5
+await-cmd 20 Found 1 matching item && clear tester quark:gold_bars 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 60 ^Test passed$ && execute if loaded 1028 105 1027 if block 1028 105 1027 quark:gold_bars[north=true,east=true,south=true,west=true] if block 1030 105 1026 quark:gold_bars[east=true,waterlogged=true]
+cmd setblock 1028 105 1027 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 1027 105 1027 minecraft:iron_bars[east=false] if block 1028 105 1026 minecraft:glass_pane[south=false] if block 1029 105 1027 quark:paper_wall[west=false]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop
