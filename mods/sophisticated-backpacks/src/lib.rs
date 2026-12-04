@@ -64,6 +64,10 @@ fn placed_page_supported(page: u8) -> bool {
         || alchemy::extra_filter_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
         || (MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
+        || processing::craft_index(page).is_some()
+        || processing::stone_index(page).is_some()
+        || processing::smith_index(page).is_some()
+        || processing::anvil_index(page).is_some()
 }
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
@@ -1070,6 +1074,20 @@ enum Destination {
     StoneSelect(usize),
     StoneTake,
     StoneRefill,
+}
+fn placed_destination_supported(page: u8, destination: Destination) -> bool {
+    match destination {
+        Destination::Page(page) => placed_page_supported(page),
+        Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
+            processing::craft_index(page).is_some()
+        }
+        Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
+            processing::stone_index(page).is_some()
+        }
+        Destination::SmithTake => processing::smith_index(page).is_some(),
+        Destination::AnvilTake => processing::anvil_index(page).is_some(),
+        _ => false,
+    }
 }
 enum OpenRequest {
     Placed {
@@ -2214,9 +2232,7 @@ fn open(
             {
                 return Err("Nested recipe backpack carrier is duplicated or unavailable.");
             }
-            if placed.is_some()
-                && !matches!(destination, Destination::Page(page) if placed_page_supported(page))
-            {
+            if placed.is_some() && !placed_destination_supported(context.page, destination) {
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
@@ -2514,7 +2530,16 @@ fn open(
                             .transfers
                             .snapshot(entity)
                             .ok_or("Player inventory is unavailable.")?;
-                        if !unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
+                        let root_present = if let Some(cell) = placed {
+                            placed_transfer::live_session(world, &store, root_id, root_tier, cell)
+                                && !snapshot
+                                    .slots
+                                    .iter()
+                                    .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root_id))
+                        } else {
+                            unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
+                        };
+                        if !root_present
                             || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root_id)
                             || (context.parent.is_some()
                                 && snapshot
@@ -3215,19 +3240,8 @@ fn open(
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES && link.is_none() {
             for (slot, raw) in bag.upgrades.iter().enumerate() {
-                if placed.is_some() {
-                    if let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
-                        && raw
-                            .as_deref()
-                            .and_then(processing::Smelting::decode)
-                            .is_some()
-                    {
-                        let (page, _, icon) = processing::cooking_tab(kind);
-                        control(9 + slot as u8, u64::from(page), icon);
-                    }
-                    continue;
-                }
-                if parent.is_none()
+                if placed.is_none()
+                    && parent.is_none()
                     && inception::inventories_enabled()
                     && raw.as_deref().is_some_and(is_inception)
                 {
@@ -3240,17 +3254,25 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if raw.as_deref().and_then(tank::Tank::decode).is_some() {
+                } else if placed.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some()
+                {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
-                } else if raw.as_deref().and_then(battery::Battery::decode).is_some() {
+                } else if placed.is_none()
+                    && raw.as_deref().and_then(battery::Battery::decode).is_some()
+                {
                     control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
-                } else if parent.is_none() && raw.as_deref().and_then(xp::Pump::decode).is_some() {
+                } else if placed.is_none()
+                    && parent.is_none()
+                    && raw.as_deref().and_then(xp::Pump::decode).is_some()
+                {
                     control(
                         9 + slot as u8,
                         80 + slot as u64,
                         "minecraft:experience_bottle",
                     );
-                } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
+                } else if placed.is_none()
+                    && parent.is_none()
+                    && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
                     control(9 + slot as u8, pump::OPEN + slot as u64, "minecraft:bucket");
                 } else if parent.is_none()
@@ -6370,6 +6392,10 @@ mod tests {
             FILTER_PAGE,
             MEMORY_PAGE,
             NOSORT_PAGE,
+            processing::CRAFT_FIRST_PAGE,
+            processing::STONE_FIRST_PAGE,
+            processing::SMITH_FIRST_PAGE,
+            processing::ANVIL_FIRST_PAGE,
             processing::cooking_tab(crafting::CookingKind::Smelting).0,
         ] {
             assert!(restored.valid_context(Context { page, ..placed_ctx }));
@@ -6382,6 +6408,20 @@ mod tests {
             page: JUKEBOX_PAGE,
             ..placed_ctx
         }));
+        for (page, action) in [
+            (processing::CRAFT_FIRST_PAGE, Destination::CraftTake),
+            (processing::CRAFT_FIRST_PAGE, Destination::CraftRefill),
+            (processing::CRAFT_FIRST_PAGE, Destination::CraftNext),
+            (processing::STONE_FIRST_PAGE, Destination::StoneSelect(0)),
+            (processing::STONE_FIRST_PAGE, Destination::StoneTake),
+            (processing::STONE_FIRST_PAGE, Destination::StoneRefill),
+            (processing::SMITH_FIRST_PAGE, Destination::SmithTake),
+            (processing::ANVIL_FIRST_PAGE, Destination::AnvilTake),
+        ] {
+            assert!(placed_destination_supported(page, action));
+            assert!(!placed_destination_supported(0, action));
+        }
+        assert!(!placed_destination_supported(0, Destination::Link));
         let mut parent = Bag::new(0);
         parent.upgrades[0] = marker(INCEPTION);
         restored.bags.insert(8, parent);
