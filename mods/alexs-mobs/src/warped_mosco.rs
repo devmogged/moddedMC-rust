@@ -1126,7 +1126,7 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                 }
                 let conversion = hit(victim);
                 let (damage, disable_explosion) = conversion.unwrap_or((2., false));
-                let damaged = ticks % 20 == 0
+                let damaged = ticks.is_multiple_of(20)
                     && victim.hurt_by(mob.id(), "minecraft:mob_attack", damage) == Some(true);
                 let (next, done) = drink_step(ticks, blood, damaged);
                 if damaged {
