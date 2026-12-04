@@ -176,7 +176,10 @@ coordinator owns packaging and live scenario execution.
   banner and decorations; using the bag returns contents to the player or
   drops overflow. All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern
-  registry/loom lookup still needs support for custom patterns. Custom armor,
+  registry/loom lookup still needs support for custom patterns. Pattern items
+  display their release English names, including the distinct lion designs,
+  and use a stock banner-pattern icon rather than ordinary paper
+  (en_us.json:568-585; ModItems.java:207-224). Custom armor,
   shield and decoration rendering, pavise block heraldry, configuration
   overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
