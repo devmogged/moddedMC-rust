@@ -5162,10 +5162,22 @@ mod mobs_layout {
             offset_of!(MobsV1, start_bed_sleep),
             offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
         );
-        assert_eq!(offset_of!(MobsV1, stop_bed_sleep), offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>());
-        assert_eq!(offset_of!(MobsV1, mob_sleeping), offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>());
-        assert_eq!(offset_of!(MobsV1, on_villager_work), offset_of!(MobsV1, mob_sleeping) + size_of::<usize>());
-        assert_eq!(size_of::<MobsV1>(), offset_of!(MobsV1, on_villager_work) + size_of::<usize>());
+        assert_eq!(
+            offset_of!(MobsV1, stop_bed_sleep),
+            offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mob_sleeping),
+            offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, on_villager_work),
+            offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
         assert_eq!(size_of::<ControlledProjectileContact>(), 56);

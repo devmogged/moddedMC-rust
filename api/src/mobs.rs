@@ -587,10 +587,16 @@ pub enum MobsExtension {
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
 static VILLAGER_WORK: OnceLock<VillagerWorkHandler> = OnceLock::new();
 
-unsafe extern "C" fn villager_work(world: abi::WorldRef, villager: abi::EntityRef, restocked: bool) {
+unsafe extern "C" fn villager_work(
+    world: abi::WorldRef,
+    villager: abi::EntityRef,
+    restocked: bool,
+) {
     guard("villager work", (), || {
         if let (Some(callback), Some(world), Some(villager)) = (
-            VILLAGER_WORK.get(), World::borrowed(world), Entity::borrowed(villager)
+            VILLAGER_WORK.get(),
+            World::borrowed(world),
+            Entity::borrowed(villager),
         ) {
             callback(world, villager, restocked);
         }
@@ -1763,7 +1769,10 @@ impl Mobs {
 
     /// Sleep at the head of a nearby, unoccupied bed at night.
     pub fn start_bed_sleep(self, mob: Entity<'_>, bed: abi::Pos) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, start_bed_sleep)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, start_bed_sleep))
+        else {
             return false;
         };
         // SAFETY: field is present and the entity is borrowed.
@@ -1772,7 +1781,10 @@ impl Mobs {
 
     /// Wake a sleeping mob and release its bed.
     pub fn stop_bed_sleep(self, mob: Entity<'_>) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, stop_bed_sleep)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, stop_bed_sleep))
+        else {
             return false;
         };
         // SAFETY: field is present and the entity is borrowed.
@@ -1781,7 +1793,9 @@ impl Mobs {
 
     /// Whether a non-player mob is sleeping in a bed.
     pub fn mob_sleeping(self, mob: Entity<'_>) -> Option<bool> {
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, mob_sleeping))?;
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, mob_sleeping))?;
         // SAFETY: field is present and the entity is borrowed.
         match unsafe { ((&raw const (*api).mob_sleeping).read())(mob.raw()) } {
             0 => Some(false),
@@ -1791,10 +1805,18 @@ impl Mobs {
     }
 
     /// Observe completed native villager job-site work. True indicates an actual trade restock.
-    pub fn on_villager_work(self, reg: &mut Registry<'_>, handler: VillagerWorkHandler) -> Result<(), RegistrationError> {
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_villager_work))
+    pub fn on_villager_work(
+        self,
+        reg: &mut Registry<'_>,
+        handler: VillagerWorkHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_villager_work))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        VILLAGER_WORK.set(handler).map_err(|_| RegistrationError::DuplicateId)?;
+        VILLAGER_WORK
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration is active and the field is present.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_villager_work).read())(reg.reg, villager_work)
