@@ -210,6 +210,12 @@ pub const BLOOD_TEMPEST: [&str; 4] = [
     "saintsdragons:blood_tempest_leggings",
     "saintsdragons:blood_tempest_boots",
 ];
+
+// Both Java set bonuses check the armor item's class in each occupied slot.
+pub fn full_set(armor: [&str; 4], set: &[&str; 4]) -> bool {
+    armor.iter().all(|piece| set.contains(piece))
+}
+
 /// `DragonlordArmorSetBonus.FALL_DAMAGE_BLOCK_THRESHOLD`.
 const FALL_BLOCK_DISTANCE: f32 = 16.0;
 #[derive(Debug, PartialEq, Eq)]
@@ -242,10 +248,10 @@ pub fn worn_hurt(
     amount: f32,
     fall_distance: f32,
 ) -> f32 {
-    if armor == BLOOD_TEMPEST && crate::player_moves::dodge_blocks(wearer, damage_type) {
+    if full_set(armor, &BLOOD_TEMPEST) && crate::player_moves::dodge_blocks(wearer, damage_type) {
         return -1.0;
     }
-    if armor != DRAGONLORD {
+    if !full_set(armor, &DRAGONLORD) {
         return amount;
     }
     let blocked = blocked_damage(fall_distance, |tag| {
@@ -269,6 +275,25 @@ pub fn worn_hurt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_bonus_checks_item_family_in_every_slot() {
+        for set in [&DRAGONLORD, &BLOOD_TEMPEST] {
+            assert!(full_set(*set, set));
+            assert!(full_set([set[0]; 4], set));
+            assert!(full_set([set[3], set[1], set[2], set[0]], set));
+            assert!(!full_set([set[0], set[1], set[2], "minecraft:air"], set));
+        }
+        assert!(!full_set(
+            [
+                DRAGONLORD[0],
+                DRAGONLORD[1],
+                DRAGONLORD[2],
+                BLOOD_TEMPEST[3]
+            ],
+            &DRAGONLORD
+        ));
+    }
 
     #[test]
     fn dragonlord_immunity_follows_active_tags_and_fall_threshold() {

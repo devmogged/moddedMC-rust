@@ -230,8 +230,9 @@ pub fn tick(world: World<'_>, now: u64) {
             let Some(armor) = equipment.worn_armor(player) else {
                 return;
             };
-            let dragonlord = armor == crate::armor::DRAGONLORD;
-            let tempest = armor == crate::armor::BLOOD_TEMPEST;
+            let armor_ids = armor.each_ref().map(String::as_str);
+            let dragonlord = crate::armor::full_set(armor_ids, &crate::armor::DRAGONLORD);
+            let tempest = crate::armor::full_set(armor_ids, &crate::armor::BLOOD_TEMPEST);
             let input = mobs.player_input(player).unwrap_or(0);
             let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
             if !dragonlord && !tempest && !states.contains_key(&id) {
@@ -327,9 +328,14 @@ pub fn action(world: World<'_>, player: Entity<'_>, id: &str) {
     let now = tick_count();
     let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
     let s = state(&mut states, player.id(), now);
-    if id == "saintsdragons:dragonlord_jump" && armor == crate::armor::DRAGONLORD {
+    let armor_ids = armor.each_ref().map(String::as_str);
+    if id == "saintsdragons:dragonlord_jump"
+        && crate::armor::full_set(armor_ids, &crate::armor::DRAGONLORD)
+    {
         try_jump(world, player, view, s);
-    } else if armor == crate::armor::BLOOD_TEMPEST && player.player_fall_flying() == Some(false) {
+    } else if crate::armor::full_set(armor_ids, &crate::armor::BLOOD_TEMPEST)
+        && player.player_fall_flying() == Some(false)
+    {
         let direction = match id {
             "saintsdragons:blood_tempest_forward" => 0,
             "saintsdragons:blood_tempest_back" => 1,
