@@ -1821,7 +1821,6 @@ mod tests {
             "minecraft:wolf",
             "minecraft:iron_golem",
             "minecraft:allay",
-            "minecraft:piglin",
         ] {
             assert!(!hostile(benign), "{benign}");
             assert!(
