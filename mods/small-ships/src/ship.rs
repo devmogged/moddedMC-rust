@@ -252,7 +252,11 @@ impl Ship {
         // Ship.java:324-327,639-679: the directional impact hold is transient too.
         let had_obstacle_hold = self.obstacle_hold != 0;
         self.obstacle_hold = 0;
-        self.migrate_sail_pool() || had_cooldown || had_obstacle_hold
+        // Ship.java:583-584,639-679: propulsion and rotation speed are transient.
+        let had_motion = self.speed != 0. || self.rudder != 0.;
+        self.speed = 0.;
+        self.rudder = 0.;
+        self.migrate_sail_pool() || had_cooldown || had_obstacle_hold || had_motion
     }
 
     pub fn tick_obstacle_hold(&mut self) {
@@ -860,6 +864,27 @@ mod tests {
             assert!(!loaded.restore_on_load());
             loaded.advance(Some(input), 0);
             assert!(loaded.speed * speed > 0.);
+        }
+    }
+
+    #[test]
+    fn propulsion_and_rudder_reset_only_on_actor_load() {
+        for (speed, rudder) in [(0.2, 1.5), (-0.03, 0.), (0., -1.5)] {
+            let mut ship = Ship::new(0, 0, 42.).unwrap();
+            ship.sail = 2;
+            ship.speed = speed;
+            ship.rudder = rudder;
+            let mut loaded: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert!((loaded.speed - speed).abs() < 1e-9);
+            assert!((loaded.rudder - rudder).abs() < 1e-9);
+            assert!(loaded.restore_on_load());
+            assert!(loaded.speed.abs() < 1e-9);
+            assert!(loaded.rudder.abs() < 1e-9);
+            assert!((loaded.yaw - 42.).abs() < 1e-5);
+            assert_eq!(loaded.sail, 2);
+            assert!(loaded.valid());
+            assert!(!loaded.restore_on_load());
         }
     }
 
