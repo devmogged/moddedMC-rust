@@ -8,6 +8,7 @@ use crate::street_light::StreetLight;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
         WorldExtension,
@@ -26,8 +27,7 @@ use moddedmc_api::{
 
 const ID: &str = "create_new_age:electrical_connector";
 const LIGHT: &str = "create_new_age:street_light";
-// Host shapes are in integer sixteenths; half-sixteenth boundaries are
-// conservatively rounded outward.
+// Integer carrier fallback; exact collision and selection shapes are staged below.
 const LIGHT_SHAPE: [ShapeBox; 5] = [
     ShapeBox {
         min: [4, 14, 4],
@@ -50,6 +50,20 @@ const LIGHT_SHAPE: [ShapeBox; 5] = [
         max: [11, 2, 11],
     },
 ];
+/// StreetLightBlock.getShape, exact release half-sixteenth boundaries.
+fn light_shape() -> [CollisionBox; 5] {
+    [
+        ([4., 14., 4.], [12., 16., 12.]),
+        ([2.5, 12., 2.5], [13.5, 14., 13.5]),
+        ([3.5, 6., 3.5], [12.5, 12., 12.5]),
+        ([4.5, 2., 4.5], [11.5, 6., 11.5]),
+        ([5.5, 0., 5.5], [10.5, 2., 10.5]),
+    ]
+    .map(|(min, max)| CollisionBox {
+        min: min.map(|v| v / 16.),
+        max: max.map(|v| v / 16.),
+    })
+}
 const DIRECTIONS: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 const SHAPES: [[ShapeBox; 1]; 6] = [
@@ -167,6 +181,7 @@ fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
+    content.require_state_shapes()?;
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::ContentEntityReplacement)?;
@@ -314,6 +329,16 @@ pub fn register(
         },
         None,
     )?;
+    let exact_light_shape = light_shape();
+    for properties in &light_properties {
+        content.set_state_shapes(
+            registry,
+            &format!("{LIGHT}[{properties}]"),
+            &exact_light_shape,
+            &exact_light_shape,
+            None,
+        )?;
+    }
     content.set_block_material(
         registry,
         LIGHT,
@@ -1589,6 +1614,21 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn street_light_preserves_all_five_released_fractional_boxes() {
+        let boxes = light_shape();
+        assert_eq!(boxes[0].min, [4. / 16., 14. / 16., 4. / 16.]);
+        assert_eq!(boxes[0].max, [12. / 16., 1., 12. / 16.]);
+        for (box_, (edge, low, high)) in boxes[1..].iter().zip([
+            (2.5, 12., 14.),
+            (3.5, 6., 12.),
+            (4.5, 2., 6.),
+            (5.5, 0., 2.),
+        ]) {
+            assert_eq!(box_.min, [edge / 16., low / 16., edge / 16.]);
+            assert_eq!(box_.max, [1. - edge / 16., high / 16., 1. - edge / 16.]);
+        }
+    }
 
     #[test]
     fn preview_requires_wire_identity_and_exact_binding() {

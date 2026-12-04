@@ -5,6 +5,7 @@ use crate::thermal_model::{self, PumpState};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
     block_physics::{self, BlockPhysics},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
@@ -235,6 +236,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = AUTOMATION.set(automation);
     let _ = STACKS.set(stacks::require()?);
     let content = content::require()?;
+    content.require_state_shapes()?;
     content.require_random_tick()?;
     content.require_extension(WorldExtension::SkyLight)?;
     content.require_extension(WorldExtension::BlastResistance)?;
@@ -280,6 +282,14 @@ pub(crate) fn pipe_shape(mask: u8) -> Vec<ShapeBox> {
     }
     shapes
 }
+/// ReactorRodBlock.getShape, identical active and inactive cross-sections.
+fn rod_shape(axis: u8) -> CollisionBox {
+    let (mut min, mut max) = ([4.5 / 16.; 3], [11.5 / 16.; 3]);
+    min[usize::from(axis)] = 0.;
+    max[usize::from(axis)] = 1.;
+    CollisionBox { min, max }
+}
+
 pub fn register(
     content: Content,
     registry: &mut Registry<'_>,
@@ -421,6 +431,12 @@ pub fn register(
             },
             Some(placement),
         )?;
+        for variant in &variants {
+            if let Kind::Rod(axis, _) = variant {
+                let exact = [rod_shape(*axis)];
+                content.set_state_shapes(registry, &variant.selector(), &exact, &exact, None)?;
+            }
+        }
         content.set_block_material(
             registry,
             id,
@@ -1553,6 +1569,17 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rod_shape_keeps_released_fractional_cross_section_in_every_axis() {
+        for axis in 0..3 {
+            let bounds = rod_shape(axis);
+            for dimension in 0..3 {
+                let along = dimension == usize::from(axis);
+                assert_eq!(bounds.min[dimension], if along { 0. } else { 4.5 / 16. });
+                assert_eq!(bounds.max[dimension], if along { 1. } else { 11.5 / 16. });
+            }
+        }
+    }
     #[test]
     fn released_pipe_loss_and_generation_cap_with_custom_config() {
         assert_eq!(pipe_generation_with_loss(2., -1., 4.), (0., -4.));
