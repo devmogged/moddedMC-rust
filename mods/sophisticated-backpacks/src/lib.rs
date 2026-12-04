@@ -3127,7 +3127,7 @@ fn open(
             for (slot, template) in settings.templates.iter().enumerate() {
                 if template.is_some() {
                     control(
-                        (18 + slot) as u8,
+                        (settings.templates.len().max(18) + slot) as u8,
                         FILTER_TARGET + slot as u64,
                         "minecraft:target",
                     );
@@ -4595,11 +4595,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         VOID_MODE if kind == Kind::Void => {
             use filters::VoidMode;
-            filter.void_mode = match filter.void_mode {
-                VoidMode::Always => VoidMode::SlotOverflow,
-                VoidMode::SlotOverflow => VoidMode::StorageOverflow,
-                VoidMode::StorageOverflow => VoidMode::Always,
-            };
+            filter.void_mode = filter.void_mode.next(advanced);
             event.player.action_bar(match filter.void_mode {
                 VoidMode::Always => "Void matching inserted items",
                 VoidMode::SlotOverflow => "Void matching slot overflow",
@@ -4697,7 +4693,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         tag if advanced
             && kind == Kind::Refill
-            && (FILTER_TARGET..FILTER_TARGET + 12).contains(&tag) =>
+            && (FILTER_TARGET..FILTER_TARGET + filter.templates.len() as u64).contains(&tag) =>
         {
             let index = (tag - FILTER_TARGET) as usize;
             if !filter.templates.get(index).is_some_and(Option::is_some) {

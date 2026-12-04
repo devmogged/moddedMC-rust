@@ -119,6 +119,18 @@ Matching and menu controls share the configured capacity; reducing it
 deactivates excess ghost templates and discards them on the next settings save.
 Configurable row layout remains.
 
+Refill and advanced refill accept `refill.json` filter capacities (6/12 by
+default, both 1–20); every active template retains its target selection and
+has a distinct stock-menu target control even at 20 slots. Advanced tool
+swapping accepts `tool_swapper.json` with `filterSlots` (default 8, 1–20);
+shrinking its filters preserves weapon and mining mode settings. These use the
+release defaults in Backpacks Config.java:177–178,191 and Core
+FilteredUpgradeConfigBase.java:11. The void config also accepts independent
+`voidAlwaysEnabled` and `advancedVoidAlwaysEnabled` booleans (default true).
+When disabled, saved Always mode is treated as Slot Overflow and menu
+cycling excludes Always (Core VoidUpgradeConfig.java:12–14,
+VoidUpgradeWrapper.java:134–160).
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above

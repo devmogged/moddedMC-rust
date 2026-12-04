@@ -44,7 +44,75 @@ static FEEDING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static DEPOSIT_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static RESTOCK_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static COMPACTING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
-static VOID_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
+static VOID_CONFIG: OnceLock<VoidConfig> = OnceLock::new();
+static REFILL_CONFIG: OnceLock<RefillConfig> = OnceLock::new();
+static TOOL_SWAPPER_CONFIG: OnceLock<ToolSwapperConfig> = OnceLock::new();
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct RefillConfig {
+    filter_slots: usize,
+    advanced_filter_slots: usize,
+}
+
+impl Default for RefillConfig {
+    fn default() -> Self {
+        Self {
+            filter_slots: 6,
+            advanced_filter_slots: 12,
+        }
+    }
+}
+
+impl RefillConfig {
+    fn slots(self) -> FilterSlotConfig {
+        FilterSlotConfig {
+            filter_slots: self.filter_slots,
+            advanced_filter_slots: self.advanced_filter_slots,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ToolSwapperConfig {
+    filter_slots: usize,
+}
+
+impl Default for ToolSwapperConfig {
+    fn default() -> Self {
+        Self { filter_slots: 8 }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct VoidConfig {
+    #[serde(flatten)]
+    slots: FilterSlotConfig,
+    void_always_enabled: bool,
+    advanced_void_always_enabled: bool,
+}
+
+impl Default for VoidConfig {
+    fn default() -> Self {
+        Self {
+            slots: FilterSlotConfig::default(),
+            void_always_enabled: true,
+            advanced_void_always_enabled: true,
+        }
+    }
+}
+
+impl VoidConfig {
+    fn always_enabled(self, advanced: bool) -> bool {
+        if advanced {
+            self.advanced_void_always_enabled
+        } else {
+            self.void_always_enabled
+        }
+    }
+}
 
 pub(super) fn configure() {
     IO_CONFIG.get_or_init(|| load_slot_config("filter.json"));
@@ -53,26 +121,39 @@ pub(super) fn configure() {
     DEPOSIT_CONFIG.get_or_init(|| load_slot_config("deposit.json"));
     RESTOCK_CONFIG.get_or_init(|| load_slot_config("restock.json"));
     COMPACTING_CONFIG.get_or_init(|| load_slot_config("compacting.json"));
-    VOID_CONFIG.get_or_init(|| load_slot_config("void.json"));
+    VOID_CONFIG.get_or_init(|| load_config("void.json", |c: &VoidConfig| c.slots.valid()));
+    REFILL_CONFIG.get_or_init(|| load_config("refill.json", |c: &RefillConfig| c.slots().valid()));
+    TOOL_SWAPPER_CONFIG.get_or_init(|| {
+        load_config("tool_swapper.json", |c: &ToolSwapperConfig| {
+            (1..=20).contains(&c.filter_slots)
+        })
+    });
 }
 
 fn load_slot_config(file: &str) -> FilterSlotConfig {
+    load_config(file, FilterSlotConfig::valid)
+}
+
+fn load_config<T: serde::de::DeserializeOwned + Default>(
+    file: &str,
+    valid: impl Fn(&T) -> bool,
+) -> T {
     match std::fs::read(moddedmc_api::data_dir().join(file)) {
-        Ok(bytes) => serde_json::from_slice::<FilterSlotConfig>(&bytes)
+        Ok(bytes) => serde_json::from_slice::<T>(&bytes)
             .ok()
-            .filter(FilterSlotConfig::valid)
+            .filter(valid)
             .unwrap_or_else(|| {
                 moddedmc_api::warn(&format!(
                     "Backpacks: invalid {file}; using release defaults"
                 ));
-                FilterSlotConfig::default()
+                T::default()
             }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => FilterSlotConfig::default(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => T::default(),
         Err(_) => {
             moddedmc_api::warn(&format!(
                 "Backpacks: cannot read {file}; using release defaults"
             ));
-            FilterSlotConfig::default()
+            T::default()
         }
     }
 }
@@ -99,6 +180,34 @@ pub(super) enum VoidMode {
     Always,
     SlotOverflow,
     StorageOverflow,
+}
+
+impl VoidMode {
+    fn allowed(self, always_enabled: bool) -> Self {
+        if self == Self::Always && !always_enabled {
+            Self::SlotOverflow
+        } else {
+            self
+        }
+    }
+
+    pub(super) fn next(self, advanced: bool) -> Self {
+        self.next_with_policy(
+            VOID_CONFIG
+                .get()
+                .copied()
+                .unwrap_or_default()
+                .always_enabled(advanced),
+        )
+    }
+
+    fn next_with_policy(self, always_enabled: bool) -> Self {
+        match self.allowed(always_enabled) {
+            Self::Always => Self::SlotOverflow,
+            Self::SlotOverflow => Self::StorageOverflow,
+            Self::StorageOverflow => Self::Always.allowed(always_enabled),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -209,10 +318,22 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
             .get()
             .copied()
             .unwrap_or_default()
+            .slots
             .slots(advanced),
-        (Kind::Refill, false) => 6,
-        (Kind::Refill, true) => 12,
-        (Kind::ToolSwapper | Kind::Alchemy, _) => 8,
+        (Kind::Refill, _) => REFILL_CONFIG
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .slots()
+            .slots(advanced),
+        (Kind::ToolSwapper, _) => {
+            TOOL_SWAPPER_CONFIG
+                .get()
+                .copied()
+                .unwrap_or_default()
+                .filter_slots
+        }
+        (Kind::Alchemy, _) => 8,
     };
     Some((kind, advanced, slots))
 }
@@ -303,6 +424,8 @@ impl Filter {
                 | Kind::Restock
                 | Kind::Compacting
                 | Kind::Void
+                | Kind::Refill
+                | Kind::ToolSwapper
         ) {
             20
         } else {
@@ -336,6 +459,15 @@ impl Filter {
             Kind::Compacting | Kind::Void | Kind::Feeding | Kind::ToolSwapper
         ) {
             settings.storage = false;
+        }
+        if kind == Kind::Void {
+            settings.void_mode = settings.void_mode.allowed(
+                VOID_CONFIG
+                    .get()
+                    .copied()
+                    .unwrap_or_default()
+                    .always_enabled(advanced),
+            );
         }
         Some(settings)
     }
@@ -605,6 +737,64 @@ mod tests {
     fn stack(id: &str) -> Vec<u8> {
         super::super::marker(id).unwrap()
     }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn refill_and_tool_swapper_config_preserves_release_defaults_and_active_settings() {
+        let refill: RefillConfig = serde_json::from_str(r#"{"advancedFilterSlots":20}"#).unwrap();
+        assert_eq!(refill.slots().slots(false), 6);
+        assert_eq!(refill.slots().slots(true), 20);
+        let raw = stack("sophisticatedbackpacks:advanced_refill_upgrade");
+        let mut state = Filter::read_with_slots(&raw, Kind::Refill, true, 20).unwrap();
+        state.templates[0] = Some(stack("minecraft:stone"));
+        state.targets[0] = 3;
+        state.templates[19] = Some(stack("minecraft:diamond"));
+        state.targets[19] = 11;
+        state.block_pick = true;
+        let saved = state.write(&raw).unwrap();
+        let reduced = Filter::read_with_slots(&saved, Kind::Refill, true, 2).unwrap();
+        assert_eq!(reduced.targets, vec![3, 0]);
+        assert!(reduced.block_pick);
+        let saved = reduced.write(&saved).unwrap();
+        let expanded = Filter::read_with_slots(&saved, Kind::Refill, true, 20).unwrap();
+        assert!(expanded.templates[19].is_none());
+        assert_eq!(expanded.targets[19], 0);
+
+        let tool: ToolSwapperConfig = serde_json::from_str(r#"{"filterSlots":20}"#).unwrap();
+        let raw = stack("sophisticatedbackpacks:advanced_tool_swapper_upgrade");
+        let mut state =
+            Filter::read_with_slots(&raw, Kind::ToolSwapper, true, tool.filter_slots).unwrap();
+        state.templates[19] = Some(stack("minecraft:diamond_pickaxe"));
+        state.tool_swapper.swap_weapon = false;
+        let saved = state.write(&raw).unwrap();
+        let reduced = Filter::read_with_slots(&saved, Kind::ToolSwapper, true, 8).unwrap();
+        assert_eq!(reduced.templates.len(), 8);
+        assert!(!reduced.tool_swapper.swap_weapon);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn void_policy_keeps_overflow_modes_and_excludes_always_when_disabled() {
+        let config: VoidConfig =
+            serde_json::from_str(r#"{"filterSlots":5,"voidAlwaysEnabled":false}"#).unwrap();
+        assert_eq!(config.slots.slots(false), 5);
+        assert_eq!(config.slots.slots(true), 16);
+        assert!(!config.always_enabled(false));
+        assert!(config.always_enabled(true));
+        assert_eq!(VoidMode::Always.allowed(false), VoidMode::SlotOverflow);
+        assert_eq!(
+            VoidMode::SlotOverflow.next_with_policy(false),
+            VoidMode::StorageOverflow
+        );
+        assert_eq!(
+            VoidMode::StorageOverflow.next_with_policy(false),
+            VoidMode::SlotOverflow
+        );
+        assert_eq!(
+            VoidMode::StorageOverflow.next_with_policy(true),
+            VoidMode::Always
+        );
+    }
+
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn configurable_transfer_and_processing_filters_preserve_active_prefix() {
