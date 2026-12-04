@@ -1,0 +1,67 @@
+# Released stored energy/capacity, controller and member, live updates and restart.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 0 149 2 createaddition:modular_accumulator
+cmd setblock 1 149 2 createaddition:modular_accumulator
+cmd setblock 0 149 3 createaddition:modular_accumulator
+cmd setblock 1 149 3 createaddition:modular_accumulator
+tick 20
+cmd data get block 0 149 2 EnergyCapacity
+expect 8000000
+cmd data merge block 0 149 2 {EnergyContent:{energy:7500000}}
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","7.5M\u26a1","Capacity:","8.0M\u26a1"]}
+live 60000
+client screenshot {"name":"accumulator-goggles-controller","hide_hud":false}
+freeze
+client camera {"pos":[1.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","7.5M\u26a1","Capacity:","8.0M\u26a1"]}
+cmd data merge block 0 149 2 {EnergyContent:{energy:1250}}
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","1.3K\u26a1","Capacity:","8.0M\u26a1"]}
+live 60000
+client screenshot {"name":"accumulator-goggles-member","hide_hud":false}
+freeze
+cmd data merge block 0 149 2 {EnergyContent:{energy:7500000}}
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","7.5M\u26a1","Capacity:","8.0M\u26a1"]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[1.5,149,0.5],"yaw":0,"pitch":35}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","7.5M\u26a1","Capacity:","8.0M\u26a1"]}
+cmd setblock 1 149 3 minecraft:air
+client-step 20 assert_block_tooltip {"rows":["Accumulator Info:","Stored Energy:","2.0M\u26a1","Capacity:","2.0M\u26a1"]}
+cmd data get block 0 149 2 EnergyContent.energy
+expect 2000000$
+cmd data get block 0 149 3 EnergyContent.energy
+expect 2000000$
+cmd data get block 1 149 2 EnergyContent.energy
+expect 2000000$
+cmd data get block 0 149 2 EnergyCapacity
+expect 2000000$
+cmd data get block 0 149 3 EnergyCapacity
+expect 2000000$
+cmd data get block 1 149 2 EnergyCapacity
+expect 2000000$
+live 60000
+client screenshot {"name":"accumulator-goggles-split","hide_hud":false}
+freeze
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop
