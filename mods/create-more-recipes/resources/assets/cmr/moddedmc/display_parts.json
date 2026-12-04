@@ -7,5 +7,8 @@
   "snowman_cooler/goggles": "cmr:block/snowman_cooler/accessories/goggles",
   "snowman_cooler/goggles_small": "cmr:block/snowman_cooler/accessories/goggles_small",
   "snowman_cooler/train_hat": "cmr:block/snowman_cooler/accessories/train_hat",
-  "snowman_cooler/logistics_hat": "cmr:block/snowman_cooler/accessories/logistics_hat"
+  "snowman_cooler/logistics_hat": "cmr:block/snowman_cooler/accessories/logistics_hat",
+  "block_spout/top": "create:block/spout/top",
+  "block_spout/middle": "create:block/spout/middle",
+  "block_spout/bottom": "cmr:block/block_spout/bottom"
 }
