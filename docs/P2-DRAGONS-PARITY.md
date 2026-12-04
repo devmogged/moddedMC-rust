@@ -1,5 +1,9 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Sleep entry now checks both incoming and outgoing combat timestamps for the
+released 600-tick exclusion and follows the owner's bed only at natural night
+(`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
+
 The operator `moddedmc reload` hook now atomically replaces the three server
 TOML settings snapshots after successful parsing. Malformed files reject the
 whole candidate; existing runtime settings survive. Gameplay, custom spawning,
