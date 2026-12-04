@@ -101,7 +101,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
         EntitiesExtension::Attackable,
-        EntitiesExtension::WaterContact,
         EntitiesExtension::PreviousPosition,
     ] {
         entities.require_extension(extension)?;
@@ -138,11 +137,30 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_tick(reg, tick)
 }
 
-pub fn can_use(player: Entity<'_>, creative: bool) -> bool {
-    creative
-        || player
-            .water_contact()
-            .is_some_and(|(_, underwater, lava)| !underwater && !lava)
+pub fn can_use(world: World<'_>, player: Entity<'_>, creative: bool) -> bool {
+    if creative {
+        return true;
+    }
+    let (Some(host), Some(view), Some(eye_height)) =
+        (HOST.get(), player.view(), player.eye_height())
+    else {
+        return false;
+    };
+    let mut eye = view.position;
+    eye[1] += eye_height;
+    eye_is_dry(eye, |pos| {
+        let fluid = world.fluid_id(pos)?;
+        let height = host.fluid.heights(world, pos)?.height;
+        Some((is_water(&fluid) || is_lava(&fluid), f64::from(height)))
+    })
+}
+
+fn eye_is_dry(mut eye: [f64; 3], mut fluid: impl FnMut(Pos) -> Option<(bool, f64)>) -> bool {
+    // Vanilla's eye-fluid update samples just below eye height.
+    eye[1] -= 0.1111111119389534;
+    let [x, y, z] = eye.map(|v| v.floor() as i32);
+    fluid(Pos { x, y, z })
+        .is_some_and(|(blocking, height)| !blocking || eye[1] >= f64::from(y) + height)
 }
 
 fn aim(yaw: f32, pitch: f32) -> Vec3 {
@@ -884,6 +902,16 @@ mod tests {
         assert!(!touches_water(Vec3([0.75, 0.5, 0.5]), water));
         let above = |pos: Pos| (pos.y == 1).then_some(1.0);
         assert!(touches_water(Vec3([-0.1, 0.8, -0.1]), above));
+    }
+    #[test]
+    fn firearm_fluid_gate_samples_eyes_not_feet() {
+        let lava = |pos: Pos| Some((pos.y == 0, 1.0));
+        assert!(eye_is_dry([0.5, 1.62, 0.5], lava));
+        assert!(!eye_is_dry([0.5, 1.05, 0.5], lava));
+        let shallow_water = |_: Pos| Some((true, 0.5));
+        assert!(eye_is_dry([0.5, 0.8, 0.5], shallow_water));
+        assert!(!eye_is_dry([0.5, 0.55, 0.5], shallow_water));
+        assert!(!eye_is_dry([0.5, 1.62, 0.5], |_| None));
     }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {

@@ -219,8 +219,10 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         }
         return ItemUseResult::Handled;
     }
-    if ctx.phase == ItemUseStagePhase::Start && !projectiles::can_use(player, ctx.creative) {
-        return ItemUseResult::Handled;
+    if ctx.phase == ItemUseStagePhase::Start
+        && !projectiles::can_use(ctx.world, player, ctx.creative)
+    {
+        return ItemUseResult::Pass;
     }
     // The source allows two pistols, but refuses an offhand pistol paired
     // with any two-handed firearm in the main hand.
