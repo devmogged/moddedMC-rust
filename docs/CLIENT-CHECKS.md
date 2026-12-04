@@ -270,6 +270,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   remains open, and the open/close sounds. Two-viewer, restart and replacement
   display assertions pass; actual animation, sound, worn goggles model and
   hover overlay remain client checks.
+  `tests/client/create-logistics-frogport-manual.txt` now exercises the actual
+  menu, open/close sound counts, tongue state, and closed-state reconstruction
+  after restart; graphical execution and screenshot review are pending.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
@@ -292,7 +295,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   inventory and before/after/restart screenshots. The first real-client run
   shows the textured suspended box and rigging, but fails retrieval at line 30;
   the generated server has player data saving disabled (#1517). Retest with
-  persisted player data before accepting retrieval or restart.
+  persisted player data before accepting retrieval or restart. The fixture now
+  opts in through `properties save-player-data=true` (#1517) and checks the
+  exact package address, content ID and count again after restart.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
