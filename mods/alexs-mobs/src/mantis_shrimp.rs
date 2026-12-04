@@ -60,6 +60,8 @@ struct State {
     frying: Work,
     #[serde(default)]
     punch_progress: u8,
+    #[serde(default)]
+    tempt_cooldown: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -81,6 +83,7 @@ impl Default for State {
             breaking: Work::default(),
             frying: Work::default(),
             punch_progress: 0,
+            tempt_cooldown: 0,
         }
     }
 }
@@ -125,6 +128,15 @@ impl State {
         self.punch = self.punch.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
         hit
+    }
+    fn stop_temptation(&mut self) {
+        self.tempt_cooldown = 100;
+    }
+    fn can_start_temptation(&self) -> bool {
+        self.tempt_cooldown == 0
+    }
+    fn tick_temptation(&mut self) {
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
 }
 fn tames(feedings: u32, roll: u64) -> bool {
@@ -523,6 +535,7 @@ fn punch(world: World<'_>, mob: Entity<'_>, s: &State) {
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else { return };
     let mut s = State::load(mob);
+    s.tick_temptation();
     if mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
     {
@@ -748,6 +761,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
+        if key == TEMPT {
+            s.stop_temptation();
+            s.save(mob);
+        }
         if key == BREAK {
             stop_break(&mut s.breaking);
             s.save(mob);
@@ -1001,6 +1018,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         TEMPT => {
+            if phase == goal_phase::CAN_START && !s.can_start_temptation() {
+                return false;
+            }
             let near = items::nearest(world, mob, 10., |p| {
                 p.type_id() == "minecraft:player"
                     && m.game_mode(p) != Some(3)
@@ -1267,6 +1287,19 @@ mod tests {
         assert!(s.moisture_tick(false));
         assert!(!s.moisture_tick(true));
         assert_eq!(s.moisture, MAX_MOISTURE);
+    }
+    #[test]
+    fn temptation_waits_after_stopping() {
+        let mut s = State::default();
+        assert!(s.can_start_temptation());
+        s.stop_temptation();
+        for _ in 0..100 {
+            assert!(!s.can_start_temptation());
+            s.tick_temptation();
+        }
+        assert!(s.can_start_temptation());
+        s.tick_temptation();
+        assert!(s.can_start_temptation());
     }
     #[test]
     fn punch_hits_only_at_two() {
