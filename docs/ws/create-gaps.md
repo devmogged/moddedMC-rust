@@ -467,7 +467,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
   Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
   225 unit tests and strict Clippy. Factory setup in this scenario uses command
-  NBT, not player placement.
+  NBT, not player placement. The fixture now sets both sides of each ingredient
+  connection while ticks are frozen so reconciliation cannot delete an incomplete
+  connection. Inventory observations retain their shared baseline while at least
+  one sampled Packager remains loaded; removal, unload or retargeting of the last
+  observer discards the baseline. The extended fresh/restart scenario verifies
+  that stock inserted while the sole observer is absent does not clear an existing
+  promise when the Packager returns, whereas the next live increase clears it.
+  This passed on archive SHA-256
+  `BE2F40E62BE379A6C87AD4603926E80DD51E78AB8F87CD99422E67482D54A53B`
+  with cached server `18db4d6bd2b4` (`run/70-observation-fixed-v4/scenario.log`).
 - Factory panel lifecycle and restocking: survival tuning/placement into individual
   slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
   The editor scenario consumes three tuned items, retains both connection ends on
