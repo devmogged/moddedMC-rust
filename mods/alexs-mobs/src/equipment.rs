@@ -101,7 +101,8 @@ fn moose_attack_motion(
     ))
 }
 
-fn pre_attack(_: World<'_>, player: Entity<'_>, target: Entity<'_>) {
+fn pre_attack(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
+    super::tiger::rally(world, player, target);
     let (Ok(equipment), Some(attacker), Some(victim)) = (
         moddedmc_api::equipment::require(),
         player.view(),

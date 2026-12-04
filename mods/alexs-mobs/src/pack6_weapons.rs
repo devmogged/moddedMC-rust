@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, EntitiesExtension, Entity},
-    interaction::{self, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase},
     items::{self, Item},
     mobs,
     player_transactions::{self, SlotEdit},
@@ -39,7 +39,7 @@ static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    interaction::require()?.require_extension(InteractionExtension::ItemUse)?;
+    interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_extension(EntitiesExtension::PlayerInventory)?;
@@ -126,12 +126,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(missing)?
         .item_use_animation(reg, RAY, u16::MAX)?;
+    for id in [BLASTER, BLOOD_SPRAYER] {
+        interaction::require()
+            .map_err(missing)?
+            .item_use_animation(reg, id, u16::MAX)?;
+    }
     interaction::require()
         .map_err(missing)?
-        .on_item_use(reg, use_item)
+        .on_item_use_stages(reg, use_item)
 }
 
-fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
     super::pack6a::finish_fish_oil(ctx);
     super::cosmic_cod::finish_food(ctx);
     super::pack6_food::finish_food(ctx);
@@ -142,23 +147,42 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         return throw_animal_egg(ctx);
     }
     if ctx.item == RAY
-        && (ctx.phase != ItemUsePhase::Start
+        && (ctx.phase != ItemUseStagePhase::Start
             || ctx
                 .stack
                 .read()
                 .and_then(|b| damage(&b))
                 .is_some_and(ray_usable))
     {
-        return ray_use(ctx);
+        return ray_use(ctx, elapsed);
     }
     if ctx.item == super::pack6h_lasso::ITEM {
-        return super::pack6h_lasso::item_use(ctx);
+        return super::pack6h_lasso::item_use(ctx, elapsed);
     }
     if ctx.item == super::squid_grapple::ITEM {
-        return super::squid_grapple::item_use(ctx);
+        return super::squid_grapple::item_use(ctx, elapsed);
     }
     if ctx.item == super::straddleboard::ITEM {
         return super::straddleboard::item_use(ctx);
+    }
+    if matches!(ctx.item, BLASTER | BLOOD_SPRAYER) {
+        match ctx.phase {
+            ItemUseStagePhase::Start => {
+                if ctx
+                    .stack
+                    .read()
+                    .and_then(|b| damage(&b))
+                    .is_some_and(|d| gun_usable(ctx.item, d))
+                {
+                    return ItemUseResult::Start(u16::MAX);
+                }
+            }
+            ItemUseStagePhase::Tick => {
+                fire_held(ctx, elapsed);
+                return ItemUseResult::Handled;
+            }
+            _ => return ItemUseResult::Handled,
+        }
     }
     let item = match ctx.item {
         SAND => SAND,
@@ -167,7 +191,7 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         RAY => RAY,
         _ => return ItemUseResult::Pass,
     };
-    if ctx.phase != ItemUsePhase::Start {
+    if ctx.phase != ItemUseStagePhase::Start {
         return ItemUseResult::Handled;
     }
     let (Some(player), Ok(m), Some(stack)) = (ctx.player, mobs::require(), ctx.stack.read()) else {
@@ -210,28 +234,14 @@ fn ray_speed(ticks: u64) -> Option<f64> {
     let f = ticks.min(20) as f32 / 20.;
     Some(f64::from(0.2_f32 + (f * f + f * 2.) / 3. * 0.4_f32))
 }
-fn ray_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    if ctx.phase == ItemUsePhase::Start {
-        return if ctx
-            .stack
-            .set_data(&moddedmc_api::tick_count().to_le_bytes())
-        {
-            ItemUseResult::Start(u16::MAX)
-        } else {
-            ItemUseResult::Handled
-        };
+fn ray_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    if ctx.phase == ItemUseStagePhase::Start {
+        return ItemUseResult::Start(u16::MAX);
     }
-    let start = ctx
-        .stack
-        .data()
-        .and_then(|b| <[u8; 8]>::try_from(b).ok())
-        .map(u64::from_le_bytes);
-    ctx.stack.set_data(&[]);
-    if ctx.phase != ItemUsePhase::Release {
+    if ctx.phase != ItemUseStagePhase::Release {
         return ItemUseResult::Handled;
     }
-    let Some(speed) = start.and_then(|t| ray_speed(moddedmc_api::tick_count().saturating_sub(t)))
-    else {
+    let Some(speed) = ray_speed(u64::from(elapsed)) else {
         return ItemUseResult::Handled;
     };
     let (Some(player), Some(before), Ok(m), Ok(s)) = (
@@ -314,8 +324,8 @@ fn gaussian() -> f64 {
 
 // ItemAnimalEgg.java:27–48: native thrown egg, speed 1.5, spread 1,
 // creative exemption and the release egg sound.
-fn throw_animal_egg(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    if ctx.phase != ItemUsePhase::Start {
+fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
+    if ctx.phase != ItemUseStagePhase::Start {
         return ItemUseResult::Handled;
     }
     let (Some(player), Ok(entities), Ok(effects)) =
@@ -446,6 +456,79 @@ fn blood_usable(damage: i32) -> bool {
     (0..BLOOD_SPRAYER_DAMAGE - 1).contains(&damage)
 }
 
+fn gun_usable(item: &str, damage: i32) -> bool {
+    if item == BLOOD_SPRAYER {
+        blood_usable(damage)
+    } else {
+        blaster_usable(damage)
+    }
+}
+
+// Java starts from Integer.MAX_VALUE and fires on even remaining ticks.
+fn burst_tick(elapsed: u16) -> bool {
+    elapsed != 0 && !elapsed.is_multiple_of(2)
+}
+
+fn fire_held(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
+    if !burst_tick(elapsed) {
+        return;
+    }
+    let (Some(player), Some(before), Ok(m), Ok(stacks)) = (
+        ctx.player,
+        ctx.stack.read(),
+        mobs::require(),
+        stacks::require(),
+    ) else {
+        return;
+    };
+    if !damage(&before).is_some_and(|d| gun_usable(ctx.item, d)) {
+        return;
+    }
+    let blood = ctx.item == BLOOD_SPRAYER;
+    let (Some(owner), Some((from, velocity))) = (
+        m.uuid(player),
+        launch(player, ctx.main_hand, 1., if blood { 10. } else { 3. }),
+    ) else {
+        return;
+    };
+    if !ctx.creative {
+        let Some(after) = stacks.damage(&before, 1) else {
+            return;
+        };
+        if !ctx.stack.write(&after) {
+            return;
+        }
+    }
+    let spawned = if blood {
+        super::hemolymph::spawn_blood(ctx.world, owner, from, velocity)
+    } else {
+        super::hemolymph::spawn(ctx.world, owner, from, velocity)
+    };
+    if !spawned {
+        if !ctx.creative {
+            ctx.stack.write(&before);
+        }
+        return;
+    }
+    if let (Ok(fx), Some(v)) = (effects::require(), player.view()) {
+        fx.emit_game_event(
+            ctx.world,
+            "minecraft:item_interact_start",
+            v.position,
+            Some(player.id()),
+        );
+        fx.play_sound(
+            ctx.world,
+            v.position,
+            "minecraft:block.lava.pop",
+            effects::SOUND_PLAYERS,
+            1.,
+            (if blood { 1.2 } else { 0.5 })
+                + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002,
+        );
+    }
+}
+
 fn reload(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
     let Value::Compound(components) = nbt.get_mut("components")? else {
@@ -489,6 +572,10 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     };
     let creative = m.game_mode(player) == Some(1);
+    // ItemPocketSand.use awards the statistic even when no ammunition is found.
+    if sand {
+        let _ = m.award_stat(player, "minecraft:used", SAND, 1);
+    }
     let reload_needed = if sand {
         false
     } else {
@@ -501,6 +588,11 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
             !blaster_usable(damage)
         }
     };
+    // Firearms are dispatched by the native held-use stage. Deferred requests
+    // for them exist only to reload an empty stack.
+    if !sand && !reload_needed {
+        return;
+    }
     let mut edits = Vec::new();
     let ammo = if creative || (!sand && !reload_needed) {
         None
@@ -539,9 +631,8 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     if reload_needed {
-        if !blood {
-            player.player_item_ready(req.item, 20);
-        }
+        // A fresh use reloads without a cooldown. The 20-tick cooldown in
+        // Java applies only when a held-use burst exhausts its ammunition.
         return;
     }
     let spawned = if sand {
@@ -563,9 +654,6 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         tx.compare_equipped(world, player, &undo, None);
         return;
     }
-    // shortcut: timed-use ABI only sends start/finish/release and compares
-    // the original held components on release. Until it exposes native use
-    // ticks, fire one shot per use rather than risking shots after release.
     player.player_item_ready(req.item, 2);
     if let (Ok(fx), Some(v)) = (effects::require(), player.view()) {
         fx.emit_game_event(
@@ -657,6 +745,17 @@ pub(super) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_firearms_shoot_every_other_held_tick_until_empty() {
+        assert!(!burst_tick(0));
+        assert!(burst_tick(1));
+        assert!(!burst_tick(2));
+        assert!(burst_tick(3));
+        assert!(gun_usable(BLOOD_SPRAYER, 98));
+        assert!(!gun_usable(BLOOD_SPRAYER, 99));
+        assert!(gun_usable(BLASTER, 148));
+        assert!(!gun_usable(BLASTER, 149));
+    }
     #[test]
     fn stink_ray_charge_and_capacity() {
         assert!(ray_usable(0));

@@ -4,7 +4,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{self, ItemUse, ItemUsePhase, ItemUseResult, UseMob, UseResult},
+    interaction::{self, ItemUse, ItemUseResult, ItemUseStagePhase, UseMob, UseResult},
     items::{self, Item},
     mob_ai, mobs,
     native_entity::{Event, Phase},
@@ -136,25 +136,40 @@ fn pull(from: [f64; 3], to: [f64; 3], player: bool) -> [f64; 3] {
     delta
 }
 
-pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    if ctx.phase == ItemUsePhase::Start {
-        // The host's timed use duration is u16, versus Java's 72000 ticks.
-        return if ctx
-            .stack
-            .set_data(&moddedmc_api::tick_count().to_le_bytes())
-        {
-            ItemUseResult::Start(u16::MAX)
-        } else {
-            ItemUseResult::Handled
-        };
+fn swing_tick(elapsed: u16) -> bool {
+    // Java counts down from 72000; the remaining count must be divisible by seven.
+    (72000_u32 - u32::from(elapsed)).is_multiple_of(7)
+}
+
+pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    if ctx.phase == ItemUseStagePhase::Start {
+        return ItemUseResult::Start(u16::MAX);
     }
-    let Some(start) = ctx
-        .stack
-        .data()
-        .and_then(|data| <[u8; 8]>::try_from(data).ok())
-    else {
+    if ctx.phase == ItemUseStagePhase::Tick {
+        if swing_tick(elapsed)
+            && let (Some(player), Ok(fx)) = (ctx.player, effects::require())
+            && let Some(view) = player.view()
+        {
+            fx.emit_game_event(
+                ctx.world,
+                "minecraft:item_interact_start",
+                view.position,
+                Some(player.id()),
+            );
+            fx.play_sound(
+                ctx.world,
+                view.position,
+                "alexsmobs:vine_lasso",
+                effects::SOUND_PLAYERS,
+                1.,
+                1. + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002,
+            );
+        }
         return ItemUseResult::Handled;
-    };
+    }
+    if ctx.phase != ItemUseStagePhase::Release {
+        return ItemUseResult::Handled;
+    }
     let (Some(player), Ok(m)) = (ctx.player, mobs::require()) else {
         return ItemUseResult::Handled;
     };
@@ -162,7 +177,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     else {
         return ItemUseResult::Handled;
     };
-    let speed = power(moddedmc_api::tick_count().saturating_sub(u64::from_le_bytes(start)));
+    let speed = power(u64::from(elapsed));
     let (yaw, pitch) = (
         f64::from(view.yaw).to_radians(),
         f64::from(view.pitch).to_radians(),
@@ -195,7 +210,6 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     {
         ctx.stack.shrink(1);
     }
-    ctx.stack.set_data(&[]);
     ItemUseResult::Handled
 }
 
@@ -529,6 +543,14 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swing_sound_follows_release_remaining_tick_cadence() {
+        assert!(!swing_tick(4));
+        assert!(swing_tick(5));
+        assert!(swing_tick(12));
+        assert!(!swing_tick(13));
+    }
+
     #[test]
     fn charge_and_flight_match_release() {
         assert_eq!(power(0), 0.);
