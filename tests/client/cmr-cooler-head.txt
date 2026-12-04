@@ -21,18 +21,27 @@ cmd item replace entity TestClient hotbar.0 with create:goggles
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":15}
 client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
-client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles_small"}
+cmd data get block 0 149 1 Goggles
+expect block data: 1b$
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles_small"}}}]
+expect Test passed
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles_small"}
 client screenshot {"name":"cmr-head-goggles","hide_hud":true}
 cmd item replace entity TestClient hotbar.0 with create:creative_blaze_cake
+client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/idle"}
-client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles"}
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles"}
 cmd setblock 0 150 1 create:basin
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/active"}
+client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super_active"}
@@ -52,5 +61,8 @@ client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super"}
 client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}
 client screenshot {"name":"cmr-head-restart","hide_hud":true}
+cmd data get block 0 149 1 Goggles
+expect block data: 1b$
+client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/goggles"}
 client assert_no_render_errors
 stop
