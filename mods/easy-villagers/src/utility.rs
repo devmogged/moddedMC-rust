@@ -1565,6 +1565,10 @@ impl Machine {
         }
     }
 
+    fn iron_resident_requested(&self, sneaking: bool) -> bool {
+        self.kind == Kind::IronFarm && sneaking && self.villagers[0].is_some()
+    }
+
     fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
         if !sneaking {
             return self.output.iter_mut().find_map(Option::take);
@@ -2247,6 +2251,20 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE);
         return BlockUseResult::Success;
+    }
+    // IronFarmBlock.java:65-81 removes an installed resident on sneak-use,
+    // including when the player is holding another item.
+    if machine.iron_resident_requested(ctx.sneaking) {
+        let Some(item) = machine.extract(true) else {
+            return BlockUseResult::Fail;
+        };
+        return give_extracted(
+            ctx,
+            &snapshot,
+            &machine,
+            &item,
+            Some(crate::sound::CELEBRATE),
+        );
     }
     // Placements via structures or early player callbacks can encounter a
     // block entity before its owner field exists. The first actual player
@@ -3425,6 +3443,20 @@ mod tests {
             stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:diamond")
         );
+    }
+
+    #[test]
+    fn iron_farm_sneak_use_prioritizes_resident_over_held_item() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = 100;
+        iron.output[0] = make_stack("minecraft:iron_ingot", 4);
+        assert!(!iron.iron_resident_requested(false));
+        assert!(iron.iron_resident_requested(true));
+        let resident = iron.extract(true).unwrap();
+        assert_eq!(stack_id(&resident).as_deref(), Some(capsule::ITEM));
+        assert_eq!(iron.progress, 100);
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(4));
+        assert!(!iron.iron_resident_requested(true));
     }
 
     #[test]
