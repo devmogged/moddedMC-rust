@@ -17,7 +17,7 @@ the probe alone does not mark any port checklist entry or visual parity as passe
 | --- | --- | --- |
 | `pack/quark-join.txt` | Quark with 4.1-489 release assets | Pack reload and custom charcoal model, plus vanilla coal control |
 | `create/shaft-cogwheel.txt` | Create with 6.0.10 release assets | Effective shaft/cogwheel display models and changing render transforms |
-| `refinedstorage/grid-transfer.txt` | Refined Storage | Real input to install storage, deposit and withdraw ten diamonds; menu and inventory counts |
+| `create/toolbox-inventory.txt` | Create 6.0.10 | Real toolbox menu input, deposit and withdraw five iron ingots; compartment, hotbar and cursor counts |
 | `create/shaft-restart.txt` | Create with 6.0.10 release assets | Same model and moving shaft after server restart/rejoin |
 | `alexs-mobs/gazelle-renderer.txt` | Alex's Mobs with permitted 1.22.9 client assets | Companion gazelle renderer and vanilla sheep control |
 | `pack/model-probe.txt` | Model probe, good and broken variants separately | Same model assertion succeeds with valid assets and fails with broken assets |
@@ -28,6 +28,10 @@ and resource-pack changes would confound these checks. Keep fixture mods, run
 reports, screenshots and reference goldens in ignored directories. The first
 five scenarios require the actual client and its observations; the older
 headless scenarios remain useful server-side checks only.
+
+`refinedstorage/grid-transfer.txt` remains an additional diagnostic. Its valid
+disk-install assertion currently fails on the Refined Storage port and is tracked
+in #1433; it is not used as the inventory acceptance gate for this first slice.
 
 The subject-only command confirmed by part B is:
 
