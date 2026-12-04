@@ -1,0 +1,43 @@
+# Real client: idle dust, regular and special fuel feedback, restart.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 1 cmr:snowman_cooler[facing=north,snowman=idle]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":15}
+client-step 60 assert_particle {"id":"minecraft:dust","timeout_ms":12000}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:snow_block 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 1 cmr:snowman_cooler[facing=north,snowman=cooling]
+expect Test passed
+client assert_sound {"id":"minecraft:entity.blaze.shoot","since_tick":0}
+client assert_sound {"id":"minecraft:block.snow.fall","since_tick":0}
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client screenshot {"name":"cmr-regular-fuel"}
+cmd item replace entity TestClient hotbar.0 with cmr:frozen_cake 2
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 1 cmr:snowman_cooler[facing=north,snowman=freezing]
+expect Test passed
+client assert_particle {"id":"minecraft:item_snowball","since_tick":0}
+client screenshot {"name":"cmr-special-fuel"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":15}
+cmd execute if block 0 149 1 cmr:snowman_cooler[facing=north,snowman=freezing]
+expect Test passed
+client-step 60 assert_particle {"id":"minecraft:item_snowball","timeout_ms":12000}
+client screenshot {"name":"cmr-special-fuel-restart"}
+client assert_no_render_errors
+stop
