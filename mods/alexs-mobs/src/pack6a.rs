@@ -714,7 +714,7 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         .and_then(|s| <[u8; 14]>::try_from(s).ok())
         .unwrap_or([0; 14]);
     sunbird_fly(world, bird, &mut state);
-    let scan = age.is_multiple_of(100);
+    let scan = age % 100 == 0;
     let pulse = (19..=49).contains(&state[0]) && (state[0] - 19).is_multiple_of(5);
     if scan || pulse {
         let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
