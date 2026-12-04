@@ -599,3 +599,14 @@ the ordinary chest provider, preserves facing and seed 34567, and persists
 the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
 conversion and private inventory persistence. Logs are in their respective
 `run/` directories. Structure restrictions still require the host capability in #974.
+
+### Advancement criteria
+
+The port registers all 16 criterion IDs from the Fabric release and ships its
+21 advancement definitions. Opening a supported chest or barrel for the first
+time as the actual inventory owner fires the corresponding criterion after a
+successful claim and menu open. Sneak-use does not reset actual opener
+membership; refreshing a container does. The direct criteria use the host's
+generic custom criterion interface. Native custom statistics, advancement
+completion events, and the triggers for unsupported container types are
+not yet wired. Original background artwork is not included.

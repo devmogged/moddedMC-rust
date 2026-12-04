@@ -374,6 +374,14 @@ impl Archive {
             .any(|record| record.container == container)
     }
 
+    /// Actual opener membership is independent of the visual marker.
+    pub(crate) fn has_owner_claim(&self, container: &str, uuid: [u8; 16]) -> bool {
+        let owner = owner_key(uuid);
+        self.records
+            .iter()
+            .any(|record| record.container == container && record.owner == owner)
+    }
+
     pub(crate) fn set_schedule(
         &mut self,
         container: &str,

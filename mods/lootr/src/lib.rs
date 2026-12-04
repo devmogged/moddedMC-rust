@@ -1,6 +1,7 @@
 //! Lootr per-player inventory storage.
 pub mod journal;
 mod lifecycle;
+mod progression;
 mod scheduler;
 mod shards;
 pub mod state;
@@ -95,6 +96,7 @@ impl Mod for Lootr {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::CriterionTriggers)?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
@@ -143,6 +145,7 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
+        progression::register(api.mobs, registry)?;
         variants::register(
             api.content,
             registry,
@@ -1292,7 +1295,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, validity_context, title) = {
+    let (index, id, inventory, validity_context, title, first_open) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1371,6 +1374,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         let data = &mut shard.archive;
         let mut table_failure = false;
+        let first_open = !data.has_owner_claim(&chest.id, owner);
         let Some(id) = data.open_bounded(&chest.id, owner, SIZE, shards::MAX_ID, || {
             let slots = if chest.reference != 0 {
                 chest.reference_slots()
@@ -1462,7 +1466,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             q.set_menu_expiry(site.position, expires_at);
             q.schedule(site.position, deadline);
         });
-        (index, id, inventory, validity_context, title)
+        (index, id, inventory, validity_context, title, first_open)
     };
     if runtime.api.menus.open(
         &player,
@@ -1485,6 +1489,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             site_matches(world, record).then(|| record.slots())
         },
     ) {
+        if first_open {
+            progression::opened(runtime.api.mobs, entity, kind);
+        }
         trace("menu opened");
         BlockUseResult::Success
     } else {
