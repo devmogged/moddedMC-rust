@@ -200,7 +200,8 @@ fn scaled(bag: &Bag, per_row: u32, ratio: f64) -> u32 {
 }
 
 fn scaled_for(rows: u64, base: u32, per_row: u32, ratio: f64) -> u32 {
-    let multiplier = 1.0 + ratio * (f64::from(base) / 64.0 - 1.0);
+    // Core InventoryHandler derives the multiplier using float division.
+    let multiplier = 1.0 + ratio * (f64::from(base as f32 / 64.0) - 1.0);
     (rows as f64 * f64::from(per_row) * multiplier).clamp(0.0, f64::from(i32::MAX)) as u32
 }
 
@@ -492,6 +493,20 @@ mod tests {
                 .valid()
             );
         }
+    }
+
+    #[test]
+    fn omega_battery_scaling_matches_java_float_multiplier() {
+        let mut bag = Bag::new(5);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_omega_tier");
+        let config = Config {
+            stack_multiplier_ratio: 0.0001,
+            max_input_output: 1000,
+            ..Config::default()
+        };
+        assert_eq!(config.capacity(&bag), 335_644_310);
+        assert_eq!(config.capacity_for(10, i32::MAX as u32), 335_644_310);
+        assert_eq!(config.rate(&bag), 33_564_431);
     }
 
     #[test]
