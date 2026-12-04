@@ -1184,6 +1184,12 @@ burning. For the non-default settings, set
 bucket is accepted when at least 1000 mB remains free and that a partial bucket
 is never inserted. Restart with fluid and fuel remaining and check both values.
 Check pipe fittings, fluid rendering and visual heat feedback on a real client.
+The [burner goggles scenario](../tests/client/createaddition-burner-goggles.txt)
+passed 43/43: empty capacity, controlled water/ordinary fuel NBT, live tank
+and burn-time updates, expiry, reconnect and unequipped absence. Three
+inspected frames show the colored readout, including after restart. It does
+not establish actual fuel insertion or configured/creative readout parity;
+dark carriers and floor gaps remain on the tested pre-#1947 artifacts.
 The independent native ABI fixture verified the same tank on all six
 faces, read-only simulation, capacity clipping, mixed-fluid rejection and
 restart persistence. Real adjacent-mod integration with Backpacks is
