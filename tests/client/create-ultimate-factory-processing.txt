@@ -145,7 +145,7 @@ cmd tp TestClient 0.5 150 4.5
 tick 2
 client camera {"pos":[0.5,150,4.5],"yaw":0,"pitch":35}
 client assert_model {"pos":[0,149,6],"expected":"create:block/basin/block"}
-client assert_item_displays {"pos":[0,149,6],"model":"minecraft:calcite","count":1}
+client assert_item_displays {"pos":[0,149,6],"model":"minecraft:calcite","count":1,"min_sky_light":14}
 client screenshot {"name":"ultimate-compacting"}
 client look_at {"pos":[0.5,149.6,6.5]}
 client-step 5 use
@@ -156,7 +156,7 @@ cmd tp TestClient 6.5 150 4.5
 tick 2
 client camera {"pos":[6.5,150,4.5],"yaw":0,"pitch":35}
 client assert_model {"pos":[6,149,6],"expected":"create:block/basin/block"}
-client assert_item_displays {"pos":[6,149,6],"model":"minecraft:gunpowder","count":1}
+client assert_item_displays {"pos":[6,149,6],"model":"minecraft:gunpowder","count":1,"min_sky_light":14}
 client screenshot {"name":"ultimate-mixing"}
 client look_at {"pos":[6.5,149.6,6.5]}
 client-step 5 use
