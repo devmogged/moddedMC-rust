@@ -1092,11 +1092,17 @@ charging feedback and final result against a matching Java installation.
 Headless tests establish both stages, FE debit and restart behavior; actual
 client tooltips, JEI/recipe presentation and audio are still pending.
 
-**[review]** Also compare diamond grit sandpaper handheld and deployer animation, release
-and final-use breakage; biomass storage block appearance and furnace duration;
-barbed wire horizontal/vertical and wet/dry placement, contact damage and
-movement multipliers. Handheld sandpaper restart was verified with the full
-packages; the remaining checks are pending.
+**[auto]** [Handheld diamond grit sandpaper](../tests/client/createaddition-sandpaper.txt):
+60/60 real-client steps passed: interrupted use returns the unpolished item
+without wear, completed use advances damage 1022 to 1023, and the final use
+after reconnect breaks the sandpaper and leaves exactly two polished quartz.
+Three inspected screenshots show both held textures, the first polished item,
+and the empty hand after breakage. No render diagnostics.
+
+**[review]** Compare the active handheld and deployer polishing animations;
+biomass storage block appearance and furnace duration; barbed wire
+horizontal/vertical and wet/dry placement, contact damage and movement
+multipliers. These presentation and contact checks remain pending.
 
 **[review]** Material parity: compare wet/dry barbed-wire mining and correct-tool drops,
 portable interface and liquid burner mining/sounds, and filled-map colors
