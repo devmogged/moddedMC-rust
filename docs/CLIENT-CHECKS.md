@@ -212,6 +212,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   finished package to transfer intact only after the outward animation, with
   its address and payload unchanged. Repeat after restart and with a full
   receiving inventory. Compare the released animation in a real client.
+  Packager/Re-Packager hatch, tray and package projection now follows the
+  release animation curves and reconstructs transient displays from saved
+  block data. Headless lifecycle scenario passed; graphical fixture
+  [packager visuals](../tests/client/create-logistics-packager-visuals.txt)
+  checks actual redstone output, partial models, sounds, restart and cleanup.
+  Graphical acceptance of this new fixture remains pending.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
