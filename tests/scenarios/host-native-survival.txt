@@ -1,4 +1,5 @@
 # Build tests/fixtures/host-native-placement and stage its DLL in target/fixtures.
+# Run with -Seed 1795778480553538928 for the placement site below.
 mods target/fixtures/host_native_placement_fixture.dll
 start
 await 10 registered content block abi_placement:supported \(2 states\)
