@@ -33,13 +33,21 @@
 
   // Readings
   const readings = [
-    ["Ports done", `${t.ports.done}<small>/ ${t.ports.total}</small>`],
-    ["Ports in progress", num(t.ports.doing)],
-    ["Merged this week", num(t.merged7)],
-    ["Issues closed this week", num(t.closed7)],
-    ["Test scenarios", `${num(t.scenarios.bot + t.scenarios.client)}<small>${num(t.scenarios.client)} on a real client</small>`],
+    ["Ports done", `${t.ports.done}<small>of ${t.ports.total}</small>`, "var(--lime)"],
+    ["Ports in progress", num(t.ports.doing), "var(--yellow)"],
+    ["Issues closed this week", num(t.closed7), "var(--cyan)"],
+    ["Test scenarios", `${num(t.scenarios.bot + t.scenarios.client)}<small>${num(t.scenarios.client)} real-client</small>`, "var(--pink)"],
   ];
-  $("readings").innerHTML = readings.map(([k, v]) => `<div class="reading"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  $("readings").innerHTML = readings.map(([k, v, c]) => `<div class="reading" style="--c:${c}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+
+  // Starburst: a 16-point star with a hard shadow, carrying this week's merge count.
+  const star = (cx, cy) => Array.from({ length: 32 }, (_, i) => {
+    const r = i % 2 ? 37 : 50;
+    const a = (i / 32) * Math.PI * 2 - Math.PI / 2;
+    return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+  }).join(" ");
+  $("burst").innerHTML = `<svg viewBox="-4 -4 112 112" aria-hidden="true"><polygon class="shadow" points="${star(55, 55)}"/><polygon class="fill" points="${star(50, 50)}"/></svg>
+    <div><strong>${num(t.merged7)}</strong><span>PRs merged this week</span></div>`;
 
   // Ledgers
   const sorted = (rows, name) => [...rows].sort((a, b) => ORDER[a.state] - ORDER[b.state] || name(a).localeCompare(name(b)));
@@ -48,7 +56,7 @@
     <div class="ledger">
       <div class="ledger-head">
         <strong>${title}</strong>
-        <div class="legend">${["done", "doing", "todo"].map((s) => `<span style="--c:${COLOR[s]}"><i></i>${tally[s]} ${STATE[s].toLowerCase()}</span>`).join("")}</div>
+        <div class="legend">${["done", "doing", "todo"].map((s) => `<span data-state="${s}" style="--c:${COLOR[s]}"><i></i>${tally[s]} ${STATE[s].toLowerCase()}</span>`).join("")}</div>
       </div>
       <div class="cells">${sorted(rows, name).map((r, i) => `<span class="cell" tabindex="0" style="--c:${COLOR[r.state]};--i:${i}" data-state="${r.state}" data-label="${esc(name(r))} · ${STATE[r.state]}" aria-label="${esc(name(r))}: ${STATE[r.state]}"></span>`).join("")}</div>
     </div>`;
@@ -79,11 +87,11 @@
     ...areaRows.filter((r) => r.state === "doing").map((r) => ({ name: `${r.id} ${r.name}`, who: r.who, issue: r.issue, kind: "Platform" })),
   ];
   $("doing-count").textContent = doing.length;
-  list($("doing"), doing, (d) => `<li style="--c:var(--s-doing)"><span class="dot"></span><span class="title">${esc(d.name)}</span><span class="meta">${issue(d.issue)}</span>${d.who ? `<span class="sub">${esc(d.who)}</span>` : ""}</li>`);
+  list($("doing"), doing, (d) => `<li style="--c:var(--s-doing)"><span class="dot" data-state="doing"></span><span class="title">${esc(d.name)}</span><span class="meta">${issue(d.issue)}</span>${d.who ? `<span class="sub">${esc(d.who)}</span>` : ""}</li>`);
 
   $("prs-count").textContent = data.openPrs.length;
   list($("prs"), [...data.openPrs].sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)), (p) =>
-    `<li><span class="num">#${p.number}</span><span class="title"><a href="${repo}/pull/${p.number}">${esc(p.title)}</a>${p.draft ? '<span class="tag">draft</span>' : ""}</span><span class="meta">${ago(p.updated)}</span><span class="sub">${esc(p.author)}</span></li>`);
+    `<li><span class="num">#${p.number}</span><span class="title"><a href="${repo}/pull/${p.number}">${esc(p.title)}</a></span><span class="meta">${p.draft ? '<span class="tag">draft</span> ' : ""}${ago(p.updated)}</span><span class="sub">${esc(p.author)}</span></li>`);
 
   // Ports table
   const tbody = $("ports").tBodies[0];
@@ -119,11 +127,12 @@
   $("port-search").addEventListener("input", apply);
 
   // Engine and platform
-  $("areas").innerHTML = data.areas.map((a) => `
-    <div class="area">
-      <div class="area-head"><h3>${esc(a.title)}</h3><span class="mini">${sorted(a.rows, (r) => r.id).map((r) => `<i data-state="${r.state}" style="--c:${COLOR[r.state]}"></i>`).join("")}</span></div>
+  const CAPTION = ["var(--cyan)", "var(--orange)", "var(--lime)", "var(--violet)", "var(--pink)", "var(--yellow)"];
+  $("areas").innerHTML = data.areas.map((a, n) => `
+    <div class="area panel">
+      <h3 class="caption" style="--c:${CAPTION[n % CAPTION.length]}">${esc(a.title)}<span class="mini">${sorted(a.rows, (r) => r.id).map((r) => `<i data-state="${r.state}" style="--c:${COLOR[r.state]}"></i>`).join("")}</span></h3>
       <ul class="rows">${a.rows.map((r) => `
-        <li><span class="id">${esc(r.id)}</span><span class="name">${esc(r.name)}</span><span class="state" data-state="${r.state}" style="--c:${COLOR[r.state]}"><i></i>${STATE[r.state]}</span><span class="note" title="${esc(r.remaining)}">${md(r.remaining)}</span></li>`).join("")}
+        <li><span class="id">${esc(r.id)}</span><span class="name">${esc(r.name)}</span><span class="state" data-state="${r.state}" style="--c:${COLOR[r.state]}">${STATE[r.state]}</span><span class="note" title="${esc(r.remaining)}">${md(r.remaining)}</span></li>`).join("")}
       </ul>
     </div>`).join("");
 
@@ -131,13 +140,13 @@
   const runs = new Map();
   for (const b of data.perf) runs.set(b.id, [...(runs.get(b.id) ?? []), b]);
   const fmt = (v) => (typeof v === "number" ? v.toLocaleString("en-US", { maximumFractionDigits: 3 }) : esc(v));
-  $("perf").innerHTML = [...runs.values()].map((history) => {
+  $("perf").innerHTML = [...runs.values()].map((history, n) => {
     const b = history.at(-1);
     const prev = history.at(-2);
     const prevRow = (label) => prev?.rows.find((r) => r[0] === label);
     const when = b.date ? day(b.date) : "undated";
-    return `<article class="bench">
-      <h3>${esc(b.title)}</h3>
+    return `<article class="bench panel">
+      <h3 class="caption" style="--c:${CAPTION[(n + 1) % CAPTION.length]}">${esc(b.title)}</h3>
       <p class="setup">${when}${b.commit ? ` · <a class="mono" href="${repo}/commit/${esc(b.commit)}">${esc(b.commit.slice(0, 8))}</a>` : ""} · ${esc(b.setup)} · <a href="${repo}/blob/main/${esc(b.source)}">source</a></p>
       <div class="scroll"><table>
         <thead><tr>${b.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>
@@ -163,16 +172,16 @@
   const W = 1000, H = 150, gap = 4, bw = (W - gap * (days.length - 1)) / days.length;
   const bars = days.map((d, i) => {
     const h = ((d.commits ?? 0) / top) * (H - 22);
-    return `<rect class="b" x="${(i * (bw + gap)).toFixed(1)}" y="${(H - 18 - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, d.commits ? 1.5 : 0).toFixed(1)}" rx="2"><title>${day(d.day)}: ${num(d.commits)} commits</title></rect>`;
+    return `<rect class="b" x="${(i * (bw + gap)).toFixed(1)}" y="${(H - 18 - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, d.commits ? 1.5 : 0).toFixed(1)}" rx="3"><title>${day(d.day)}: ${num(d.commits)} commits</title></rect>`;
   }).join("");
   const label = (i, anchor) => `<text x="${(i * (bw + gap) + (anchor === "end" ? bw : 0)).toFixed(1)}" y="${H}" text-anchor="${anchor}">${day(days[i].day)}</text>`;
   const total30 = values.reduce((a, b) => a + b, 0);
-  $("chart").innerHTML = `<figcaption><span>Commits to main per day</span><span><strong>${num(total30)}</strong> in 30 days · ${num(t.merged30)} PRs merged</span></figcaption>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Commits per day over the last 30 days">
+  $("chart").innerHTML = `<figcaption class="caption" style="--c:var(--yellow)"><span>Commits to main per day</span><span><strong>${num(total30)}</strong> in 30 days · ${num(t.merged30)} PRs merged</span></figcaption>
+    <div class="plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Commits per day over the last 30 days">
       <line class="grid" x1="0" x2="${W}" y1="${H - 18 - (H - 22)}" y2="${H - 18 - (H - 22)}"/>
       <text x="${W}" y="${H - 18 - (H - 22) - 4}" text-anchor="end">${num(top)}</text>
-      ${bars}${label(0, "start")}${label(days.length - 1, "end")}
-    </svg>`;
+      ${bars}<line class="base" x1="0" x2="${W}" y1="${H - 18}" y2="${H - 18}"/>${label(0, "start")}${label(days.length - 1, "end")}
+    </svg></div>`;
 
   list($("merged"), data.merged, (p) => `<li><span class="num">#${p.number}</span><span class="title"><a href="${repo}/pull/${p.number}">${esc(p.title)}</a></span><span class="meta">${ago(p.merged)}</span><span class="sub">${esc(p.author)}</span></li>`);
   list($("closed"), data.closedIssues, (i) => `<li><span class="num">#${i.number}</span><span class="title"><a href="${repo}/issues/${i.number}">${esc(i.title)}</a></span><span class="meta">${ago(i.closed)}</span></li>`);
