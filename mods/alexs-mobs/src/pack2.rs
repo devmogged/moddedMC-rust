@@ -267,7 +267,9 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::tusklin::KIND) => super::tusklin::interact(click),
         Some(super::laviathan::KIND) => super::laviathan::interact(click),
         Some(super::froststalker::KIND) => super::froststalker::interact(click),
-        Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
+        Some("alexsmobs:fly" | "alexsmobs:cockroach" | super::insects::ANT) => {
+            super::insects::interact(click)
+        }
         _ => super::pack3::use_mob(click),
     }
 }
