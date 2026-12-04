@@ -282,6 +282,10 @@ Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after
 
 Maned wolf: the priority-3 non-scared temptation goal now waits 100 ticks after stopping before reacquiring either food tag (EntityManedWolf.java:63,89–99; vanilla TemptGoal.stop/canUse). The saved countdown preserves existing two-byte shake/dance state and approximates native selector timing with lifecycle ticks. Regression coverage checks legacy state and cooldown expiry; live verification remains pending.
 
+Potoo: the priority-1 non-scared temptation goal waits 100 ticks after stopping before it can reacquire breeding food (EntityPotoo.java:89–97; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates native selector timing and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; live verification remains pending.
+
 Lobster: the delayed pinch and lobster attack sound occur on the fourth tick after initiating an attack, corresponding to attackProgress 3 and ATTACK_TICK 2. The sound plays even if the target has left range or disappeared; the second hit still requires a valid target within 1.3 blocks (EntityLobster.java:185–216; AMSoundRegistry.java:76). Regression coverage checks the single strike window and cooldown expiry. Goal callback cadence, randomized voice pitch, original audio and live verification remain pending.
 
 Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.
+
+Blobfish bottom swimming: the selected column's upward scan retains its endpoint even when it reaches a non-water block, leaving reachability to navigation as in AnimalAISwimBottom.java:25–37. Regression coverage checks shallow columns, the rise limit and the Y=1 descent boundary. Native path scoring and live verification remain pending.

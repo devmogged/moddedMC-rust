@@ -349,6 +349,48 @@ fn price_tag_occluded(world: World<'_>, pos: Pos, facing: i32) -> bool {
     state(read(world, front)).is_some() || world.face_sturdy(shift(front, 0), side ^ 1)
 }
 
+fn price_tag_offset(facing: i32, top: bool) -> [f64; 3] {
+    let local = if top {
+        [0.5, 0.75 / 16., 15.25 / 16.]
+    } else {
+        [12. / 16., -2.75 / 16., 16.75 / 16.]
+    };
+    let angle = -f64::from(facing.rem_euclid(4)) * std::f64::consts::FRAC_PI_2;
+    let x = local[0] - 0.5;
+    let z = local[2] - 0.5;
+    [
+        0.5 + x * angle.cos() + z * angle.sin(),
+        local[1],
+        0.5 - x * angle.sin() + z * angle.cos(),
+    ]
+}
+
+fn price_tag_contains_hit(facing: i32, top: bool, hit: [f64; 3]) -> bool {
+    let offset = price_tag_offset(facing, top);
+    hit.iter()
+        .zip(offset)
+        .map(|(actual, expected)| (actual - expected).powi(2))
+        .sum::<f64>()
+        < 0.25_f64.powi(2)
+}
+
+pub(crate) fn targets_price_tag(
+    world: World<'_>,
+    pos: Pos,
+    fields: &Compound,
+    hit: [f32; 3],
+) -> bool {
+    let facing = match fields.get("Facing") {
+        Some(Value::Int(n)) => n.rem_euclid(4),
+        _ => 0,
+    };
+    price_tag_contains_hit(
+        facing,
+        price_tag_occluded(world, pos, facing),
+        hit.map(f64::from),
+    )
+}
+
 fn price_tag_pose(pos: Pos, facing: i32) -> ItemDisplay {
     ItemDisplay {
         position: [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
@@ -679,6 +721,35 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn price_tag_hit_tracks_facing_and_occlusion() {
+        let exposed = [
+            [0.75, 0., 1.],
+            [0., 0., 0.75],
+            [0.25, 0., 0.],
+            [1., 0., 0.25],
+        ];
+        let covered = [
+            [0.5, 0.0625, 0.95],
+            [0.05, 0.0625, 0.5],
+            [0.5, 0.0625, 0.05],
+            [0.95, 0.0625, 0.5],
+        ];
+        for facing in 0..4 {
+            assert!(price_tag_contains_hit(
+                facing,
+                false,
+                exposed[facing as usize]
+            ));
+            assert!(price_tag_contains_hit(
+                facing,
+                true,
+                covered[facing as usize]
+            ));
+            assert!(!price_tag_contains_hit(facing, false, [0.5, 0.0625, 0.5]));
+            assert!(!price_tag_contains_hit(facing, true, [0.5, 0.0625, 0.5]));
+        }
+    }
     #[test]
     fn released_variants_and_owned_stack_limits() {
         assert_eq!(CLOTHS.len(), 19);

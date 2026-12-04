@@ -53,6 +53,7 @@ struct State {
     perch_cooldown: u16,
     search_cooldown: u16,
     path_cooldown: u8,
+    tempt_cooldown: u8,
     destination: Option<[f64; 3]>,
     bite: u8,
     mouth: u8,
@@ -73,6 +74,7 @@ impl Default for State {
             perch_cooldown: 100,
             search_cooldown: 0,
             path_cooldown: 0,
+            tempt_cooldown: 0,
             destination: None,
             bite: 0,
             mouth: 0,
@@ -126,6 +128,18 @@ impl State {
         self.perching = false;
         self.sleeping = false;
         self.perch_cooldown = 120 + (roll % 1200) as u16;
+    }
+    fn stop_temptation(&mut self) {
+        self.tempt_cooldown = 100;
+    }
+
+    fn temptation_ready(&self) -> bool {
+        self.tempt_cooldown == 0
+    }
+
+    fn advance_temptation(&mut self) {
+        // shortcut: lifecycle ticks approximate vanilla's reduced selector delay.
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
 }
 fn call_due(light: u8, elapsed: u32, roll: u64) -> bool {
@@ -475,6 +489,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.sleeping = s.perching && day(world) && target.is_none() && m.passengers(mob).is_empty();
     s.perch_cooldown = s.perch_cooldown.saturating_sub(1);
+    s.advance_temptation();
     s.advance_mouth();
     let light = world
         .sky_darken()
@@ -523,6 +538,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let passenger = mob.vehicle().is_some();
     let check = matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     if phase == goal_phase::STOP {
+        if key == TEMPT {
+            s.stop_temptation();
+        }
         if key == PERCH {
             s.leave_perch(random(1200));
         }
@@ -538,6 +556,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     match key {
         TEMPT => {
+            if phase == goal_phase::CAN_START && !s.temptation_ready() {
+                return false;
+            }
             let at = items::nearest(world, mob, 10., |e| {
                 e.type_id() == "minecraft:player" && holding(e, |id| items::tagged(FOOD, id))
             })
@@ -807,6 +828,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stopped_temptation_waits_before_reacquiring_food() {
+        let mut s: State = serde_json::from_str("{}").unwrap();
+        assert!(s.temptation_ready());
+        s.stop_temptation();
+        for _ in 0..99 {
+            assert!(!s.temptation_ready());
+            s.advance_temptation();
+        }
+        assert!(!s.temptation_ready());
+        s.advance_temptation();
+        assert!(s.temptation_ready());
+        s.advance_temptation();
+        assert!(s.temptation_ready());
+    }
     #[test]
     fn call_intervals_depend_on_delayed_brightness() {
         assert!(!call_due(0, 40, 0));

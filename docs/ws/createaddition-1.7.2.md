@@ -1421,3 +1421,42 @@ Report `cache/ca-render-final/report-pump-v1.json`, run
 Both inspected screenshots show the textured pump in hand and in the
 hotbar; the renderer reported zero missing/failed asset warnings or errors.
 No additional block states or gameplay changes.
+
+Liquid burner cage: the exact Create 6.0.10 `blaze_cage.obj` SHA-256
+`EE15560BE369D21289943A051F67ADBAFCD58E2FEAF12EE5DC235464437D48F5`
+converts to 38 planar elements with original rectangular faces, winding,
+UVs and cardinal/45-degree rotations. The released burner blockstate uses
+the same cage for all 20 states; no extra states or persistent entities.
+`generate_burner_cage.py --check` reproduces the model. Full workspace gate
+and `ws4-createaddition-liquid-burner-visuals.txt` fresh/two-restart pass.
+The generated pack SHA-1 `c309afa9f8d1efb7bae110222bdcba841e3f2158`
+contains all 20 cage display definitions, the converted JSON and both exact
+Create texture byte streams. Create package SHA-256
+`DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`;
+Additions SHA-256 `3BA580185C0655FBB883B1D7EC4BF053F48D04BB71020E5B390A368C7B4B7AA4`;
+shared server `63e5c645faa7`. Log `run/ca-cage-regression-v1/scenario.log`.
+
+Real-client `createaddition-liquid-burner.txt` first attempted run blocked
+on the occupied shared graphical slot; after release, all three cage IDs
+and inert/idle heads resolved with valid particle sprites. `super_active`
+failed (source model lacks particle), and the inspected terrain-ready
+1280x720 screenshot showed actual cage geometry, normal/soul flames and
+smoke, magenta hats and floor gaps. The hat's three entity-texture IDs are
+missing from the block atlas. Report and screenshot under
+`target/client-runs/2097f9b89c1de54fe48f8738e7dead7c43f5e4f4a375e31b214c07c50da2f9a0/run-000000000000000000001796319517483800500-b6a80846575e40f5a61d70279cd3d2fc/`.
+The remaining probes, particle assertions and client restart were not run.
+Reported exact diagnostics to #1173 comment 7386892455. Full visual parity,
+flame mesh and viewer-local head tracking remain open.
+
+After #1384 and #1487, the fresh cage packages from `2388697fb` passed
+all 46 real-client scenario steps, including all cage, head and rod model
+probes, normal/soul/smoke particles, resource-pack reload, restart and
+zero render diagnostics. Create SHA-256
+`EB660540B1D3EFC9DE88B962B4C1AE6CE8134A92FCC9394646945C2162BD31B9`;
+Additions `2528C0D01F46649E2DA19BA77E91530718E3E500229B3A055631A1703A959EEF`;
+server `0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`.
+Report `cache/ca-render-final/report-cage-v2.json`, run
+`2097f9b89c1de54fe48f8738e7dead7c/run-000001a23e66a92a-7b296912e8c4422bbfaa13ab3e7c0305`.
+All three inspected screenshots show textured cages and colored heads;
+small gaps remain underneath the shared carrier (#1370). Scrolling flame
+geometry and viewer-local head tracking remain separate acceptance work.

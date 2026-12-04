@@ -413,12 +413,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 Heat::Smouldering => "minecraft:weathered_copper_bulb[lit=true,powered=false]",
                 _ => "minecraft:redstone_lamp[lit=true]",
             },
-            // Same vanilla cage fallback as Create's burner; OBJ rendering is pending.
-            model: "minecraft:block/cauldron",
+            // The released blockstate uses the same cage for every heat and facing.
+            model: "createaddition:block/liquid_burner/cage",
             // The separate head, hat and goggles are projected from the live BE.
             rotating_model: "",
             x: 0,
-            y: [180, 0, 90, 270][spec.facing],
+            y: 0,
             orientation: [0.0, 0.0, 0.0, 1.0],
             shape: &[ShapeBox {
                 min: [1, 0, 1],

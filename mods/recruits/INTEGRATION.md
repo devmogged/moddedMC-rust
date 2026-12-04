@@ -203,8 +203,14 @@ Do not report any tests run until their actual output is inspected.
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
   saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
-  recalculation and native level-up sound remain unported.
+  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  standalone recruits now retains the entity, equipment and experience,
+  clears ownership, group and active movement, and recalculates the hire
+  price using the same saved-state formula. They can be hired again after
+  reload (AbstractRecruitEntity.java:860–889,1646–1661;
+  MessageDisband.java:37). Worksite conscripts still restore their original
+  villager as a stock-client compatibility rule. Faction membership and
+  native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
@@ -348,6 +354,13 @@ Do not report any tests run until their actual output is inspected.
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.
+- Bowmen and nomads snapshot Flame from the selected ammunition before
+  consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
+  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
+  victims for 100 ticks after accepted damage, using existing host ignition.
+  Crossbows and the unenchanted reserve have no ammunition Flame. The
+  controlled flight does not model extinguishing the arrow in water or
+  native pre-damage combustion and rollback.
 - Missing host operation: extend controlled arrow spawn to accept complete
   ammunition stack NBT and weapon context, select the native arrow entity
   type/appearance and retain the controlled lease; expose native arrow
