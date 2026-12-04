@@ -20,10 +20,7 @@ cmd kinetics 2580 100 2580 24
 bot look 90 65
 wait 0.5
 bot place 2580 100 2580 east
-wait 1
-cmd kinetics 2581 100 2580
-wait 0.5
-expect create:mechanical_saw\[axis_along_first=true,facing=up,flipped=false\] at 2581 100 2580 Speed=24\b
+await-cmd 12 create:mechanical_saw\[axis_along_first=true,facing=up,flipped=false\] at 2581 100 2580 Speed=24\b && kinetics 2581 100 2580
 
 cmd item replace entity tester hotbar.0 with create:shaft
 wait 0.5
