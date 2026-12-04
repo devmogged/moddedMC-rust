@@ -415,6 +415,7 @@ fn hostile(id: &str) -> bool {
             | "ravager"
             | "witch"
             | "phantom"
+            | "enderman"
             | "endermite"
             | "silverfish"
             | "slime"
@@ -423,6 +424,7 @@ fn hostile(id: &str) -> bool {
             | "breeze"
             | "ghast"
             | "piglin_brute"
+            | "zombified_piglin"
             | "hoglin"
             | "zoglin"
             | "guardian"
@@ -1681,6 +1683,17 @@ mod tests {
     #[test]
     fn hostile_classification_includes_missing_undead_and_illager_types() {
         for id in ["zombie_villager", "giant", "illusioner"] {
+            assert!(hostile(id));
+            assert!(hostile(&format!("minecraft:{id}")));
+            assert!(!hostile(&format!("other:{id}")));
+        }
+    }
+
+    #[test]
+    fn hostile_classification_allows_configurable_blacklisted_monsters() {
+        // AbstractRecruitEntity.java:1915-1919,1935-1950 separates the
+        // blacklist from the Enemy classification.
+        for id in ["enderman", "zombified_piglin"] {
             assert!(hostile(id));
             assert!(hostile(&format!("minecraft:{id}")));
             assert!(!hostile(&format!("other:{id}")));
