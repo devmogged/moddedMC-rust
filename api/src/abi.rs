@@ -2915,6 +2915,7 @@ pub const PARTICLE_SIMPLE: u32 = 0;
 pub const PARTICLE_ITEM: u32 = 1;
 pub const PARTICLE_BLOCK: u32 = 2;
 pub const PARTICLE_DUST: u32 = 3;
+pub const PARTICLE_ENTITY_EFFECT: u32 = 4;
 
 /// Options for a parameterized particle. Only fields selected by `kind` are read.
 #[repr(C)]
@@ -2923,7 +2924,7 @@ pub struct ParticleOptions {
     pub item: Str,
     pub kind: u32,
     pub block_state: u32,
-    /// Packed 0xRRGGBB, without alpha.
+    /// Packed 0xRRGGBB for dust, or 0xAARRGGBB for entity effects.
     pub rgb: u32,
     pub scale: f32,
 }

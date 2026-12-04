@@ -370,6 +370,27 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
                         ..Default::default()
                     });
                     mosquito.set_pitch(view.pitch);
+                    if let (Ok(fx), Some(body)) = (effects::require(), mosquito.body()) {
+                        for _ in 0..4 {
+                            let offset = || super::random(1 << 24) as f64 / (1 << 25) as f64;
+                            fx.particles_with_options(
+                                world,
+                                "minecraft:entity_effect",
+                                [
+                                    view.position[0] + offset(),
+                                    (body.min[1] + body.max[1]) * 0.5,
+                                    view.position[2] + offset(),
+                                ],
+                                [0.; 3],
+                                0.,
+                                1,
+                                effects::ParticleOption::EntityEffect {
+                                    argb: [255, 128 + super::random(128) as u8, 0, 0],
+                                },
+                                None,
+                            );
+                        }
+                    }
                 }
             });
         }
