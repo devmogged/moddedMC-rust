@@ -1999,6 +1999,34 @@ live mounted body; redstone at the stationary end prevents transfer. Transfer
 is capped at 5,000 FE per call, supports simulation without mutation, and
 changes the captured controller NBT rather than creating a second store.
 
+### Create contraption hooks v1
+
+`moddedmc_api::services::create_contraption` exposes
+`create:contraption_hooks`. Require it during start and declare exact native
+block-entity IDs during registration, with one transform/settlement dispatcher
+pair per add-on. Registration opts the block into movement and captured NBT;
+Create retains ownership of the captured state and compound. Existing special
+mounted energy, tank and vault storage contracts retain precedence.
+
+The pure transform gets the original runtime state, coordinate-free native NBT,
+destination and rotation (X/Y/Z = 0/1/2, right-handed quarter turns 0–3).
+Return the same block's valid runtime state and a complete replacement compound
+(at most 64 KiB, including the NBT root),
+or reject the placement. No world mutation, Create reentry or retained borrows.
+The provider copies and validates the output before placing anything, then
+places with UPDATE_MOVED and restores native NBT under the usual rollback path.
+No new runtime states are allocated for transient rotation.
+
+After the entire body's placement and NBT restoration succeed, each registered
+block receives one synchronous settlement notification, with its destination
+and the complete destination position list (excluding the controller).
+Callbacks can rebuild their own graph from the restored world and distinguish
+internal from external links; they must not reenter Create. There is no
+notification on rejected proposals or rolled-back placement. This is an
+in-process placement contract, not a crash-atomic transaction. Add-ons must
+ignore moved-removal destruction callbacks and rebuild caches from authoritative
+NBT on load.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states

@@ -1,0 +1,49 @@
+# Isolated 26.3 client observes the independent fixture's native state models
+# before capture, while mounted, and after the 90-degree settlement.
+seed 606
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setblock 0 150 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 150 0 0
+tick 10
+cmd setblock 0 151 0 create:mechanical_bearing[facing=up]
+cmd setblock 0 152 0 minecraft:slime_block
+cmd setblock 1 152 0 contraption_probe:node[facing=east]
+cmd setblock 0 152 1 contraption_probe:node[facing=south]
+cmd data merge block 1 152 0 {Token:42,Relative:[I;-1,0,1]}
+cmd data merge block 0 152 1 {Token:43,Relative:[I;1,0,-1]}
+client join
+client wait_resource_pack
+client camera {"pos":[4.5,152,4.5],"yaw":135,"pitch":15}
+client wait_chunks
+client screenshot {"name":"contraption-hook-stationary","hide_hud":true}
+client assert_model {"pos":[1,152,0],"expected":"minecraft:block/orange_wool"}
+client assert_model {"pos":[0,152,1],"expected":"minecraft:block/red_wool"}
+cmd kinetics 0 150 0 5
+tick 45
+expect contraption fixture captured two moved nodes
+cmd execute if block 1 152 0 minecraft:air if block 0 152 1 minecraft:air
+expect Test passed
+client screenshot {"name":"contraption-hook-mounted","hide_hud":true}
+cmd kinetics 0 150 0 0
+tick 10
+cmd execute if block 0 152 -1 contraption_probe:node[facing=north] if block 1 152 0 contraption_probe:node[facing=east]
+expect Test passed
+cmd data get block 0 152 -1 Settled
+expect block data: 1
+cmd data get block 1 152 0 Settled
+expect block data: 1
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,152,-1],"expected":"minecraft:block/blue_wool"}
+client assert_model {"pos":[1,152,0],"expected":"minecraft:block/orange_wool"}
+client screenshot {"name":"contraption-hook-settled","hide_hud":true}
+client assert_no_render_errors
+stop
