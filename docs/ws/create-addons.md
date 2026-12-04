@@ -105,6 +105,13 @@ comparisons remain open. No added states (378/400).
 The original Java and native servers now also pass the same 20-table
 loot oracle, including exact item identities and counts for all drops.
 
+W1 held-wire preview: private textured meshes replace viewer-only dust.
+The two-player server fixture verifies lease privacy and saved selection;
+the real client passes 58/58 steps for festive selection, switching away/back,
+linking and world restart. Five screenshots confirm the visible lifecycle.
+Player inventory persistence in the graphical harness is tracked by #1517;
+lighting and connector occlusion remain #1472/#1370. No added states.
+
 W1 relay acceptance: a fresh/restart scenario verifies the horizontal
 relay's separate input and output connections, wrong-side redstone
 rejection, exact 5000 FE delivery when powered, empty source and network
