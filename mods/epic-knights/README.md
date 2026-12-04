@@ -32,7 +32,9 @@ The 32 merchant offers are registered natively rather than imported.
 
 The release does not ship advancement definitions or armor set bonuses.
 Its decorative block registrations are the eleven material-specific pavises
-and their shared upper collision block. These remain unimplemented. Tin,
+and their shared upper collision block. The native port registers enabled
+material variants with 16 rotations, release-sized collision, and saved
+single-stack shield recovery when either half breaks. Tin,
 silver and bronze ingots are Fabric-only registrations in the release
 (`ModItems.java`), not missing NeoForge items. Better Combat capabilities
 and weapon attribute metadata are external compatibility data, not native
@@ -254,9 +256,11 @@ recipes or additional equipment.
   registry/loom lookup still needs support for custom patterns. Pattern items
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
-  (en_us.json:568-585; ModItems.java:207-224). Custom armor,
-  shield and decoration rendering, pavise block heraldry, and live
-  verification remain pending; no custom blocks are added.
+  (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the
+  shield stack including paint, pattern, enchantment and damage components.
+  Their transient item displays are rebuilt on chunk load. Custom armor,
+  shield and decoration rendering, exact pavise renderer and pick-block
+  behavior, and live verification remain pending.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above

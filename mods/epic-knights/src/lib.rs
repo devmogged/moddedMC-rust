@@ -5,6 +5,7 @@ mod config;
 mod heraldry;
 mod loot;
 mod mob_equipment;
+mod pavise;
 mod trades;
 
 use fastnbt::Value;
@@ -920,7 +921,8 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
+fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    pavise::tick(world, events);
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -1001,6 +1003,7 @@ impl Mod for EpicKnights {
         let _ = CONTENT.set(content::require()?);
         combat::start()?;
         mob_equipment::start()?;
+        pavise::start()?;
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -1155,6 +1158,7 @@ impl Mod for EpicKnights {
                 ranged_components(durability, pull_ticks, speed),
             )?;
         }
+        pavise::register(reg)?;
         trades::register(reg)
     }
 }
