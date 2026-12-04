@@ -1579,6 +1579,12 @@ impl Machine {
                 return Some(item);
             }
         }
+        // TraderBlockBase.java:68-93 removes the villager, then the jobsite,
+        // independently of any remaining trade items.
+        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
+            self.workstation = None;
+            return Some(workstation);
+        }
         if let Some(input) = self.input.iter_mut().find_map(Option::take) {
             return Some(input);
         }
@@ -1589,10 +1595,6 @@ impl Machine {
             self.seed = None;
             self.crop_age = 0;
             return Some(seed);
-        }
-        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
-            self.workstation = None;
-            return Some(workstation);
         }
         None
     }
@@ -3556,6 +3558,44 @@ mod tests {
                 .iter()
                 .any(|item| stack_id(item).as_deref() == Some("minecraft:iron_ingot"))
         );
+    }
+
+    #[test]
+    fn traders_return_workstation_before_stored_trade_items() {
+        let mut manual = saved(Kind::Trader);
+        let mut automatic =
+            crate::station::Station::read(&fastnbt::to_bytes(&Compound::new()).unwrap()).unwrap();
+        automatic.machine.villager = capsule::tests::sample();
+        let cost = make_stack("minecraft:emerald", 4).unwrap();
+        let result = make_stack("minecraft:bread", 2).unwrap();
+        manual.workstation = Some("minecraft:lectern".into());
+        automatic.workstation = manual.workstation.clone();
+        manual.input[0] = Some(cost.clone());
+        automatic.machine.input[0] = Some(cost.clone());
+        manual.output[0] = Some(result.clone());
+        automatic.machine.output[0] = Some(result.clone());
+
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert!(capsule::decode_item(&item.unwrap()).is_ok());
+        }
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(
+                stack_id(&item.unwrap()).as_deref(),
+                Some("minecraft:lectern")
+            );
+        }
+        assert!(manual.workstation.is_none());
+        assert!(automatic.workstation.is_none());
+        assert_eq!(manual.input[0].as_ref(), Some(&cost));
+        assert_eq!(automatic.machine.input[0].as_ref(), Some(&cost));
+        assert_eq!(manual.output[0].as_ref(), Some(&result));
+        assert_eq!(automatic.machine.output[0].as_ref(), Some(&result));
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(item, Some(cost.clone()));
+        }
+        for item in [manual.extract(false), automatic.extract(false)] {
+            assert_eq!(item, Some(result.clone()));
+        }
     }
 
     #[test]
