@@ -33,6 +33,9 @@ coordinator owns packaging and live scenario execution.
   carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
+  Wooden melee weapons keep their wooden sword model and release stats but
+  use a non-fuel sword carrier; the release does not register them as furnace
+  fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).
   Weapon lore records release weight, two-handed level, and reach, and labels
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
@@ -106,6 +109,9 @@ coordinator owns packaging and live scenario execution.
   ordinary dyeable humanoid armor pieces display the blue italic dyeability
   hint; jousting armor retains only its movement warning
   (DyeableMedievalArmorItem.java:38-41; JoustingItem.java:38-41; en_us.json:424).
+  The wearable crown and flower crown display the dyeability hint followed by
+  the helmet attachment hint (DyeableWearableArmorDecorationItem.java:61-65;
+  ModItems.java:260-261; en_us.json:424-425).
   Standalone decorations have their original IDs and one-item stack limits,
   with standard crafting recipes imported when available. Decoration rendering
   is pending.

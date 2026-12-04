@@ -45,6 +45,7 @@ static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
 
 // AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
@@ -233,6 +234,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 
 pub fn clear(id: i32) {
     clear_ranged_charge(id);
+    clear_move_retry(id);
     clear_melee_pathing(id);
     if let Some(rotations) = FACE_ROTATIONS.get() {
         rotations
@@ -389,9 +391,13 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
 }
 
 fn hostile(id: &str) -> bool {
+    // AbstractRecruitEntity.java:1935-1950 (Recruits 1.15.2):
+    // neutral recruits recognize vanilla Enemy implementations as monsters.
     matches!(
         id.strip_prefix("minecraft:").unwrap_or(id),
         "zombie"
+            | "zombie_villager"
+            | "giant"
             | "husk"
             | "drowned"
             | "skeleton"
@@ -403,6 +409,7 @@ fn hostile(id: &str) -> bool {
             | "pillager"
             | "vindicator"
             | "evoker"
+            | "illusioner"
             | "ravager"
             | "witch"
             | "phantom"
@@ -674,11 +681,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             .is_some_and(|(health, maximum)| health >= maximum * 0.85),
                     );
                 let changed = next.needs_interval() || morale_changed;
-                if (!changed || mobs.set_state(mob, &next.encode()))
-                    && morale_due
-                    && state.class != Class::Noble
-                {
-                    apply_morale_effects(mob, &next);
+                if !changed || mobs.set_state(mob, &next.encode()) {
+                    if morale_due && state.class != Class::Noble {
+                        apply_morale_effects(mob, &next);
+                    }
+                    // AbstractRecruitEntity.java:1577–1580 uses native starvation damage.
+                    if let Some(amount) = next.starvation_damage(crate::config::starving()) {
+                        let _ = mob.hurt("minecraft:starve", amount);
+                    }
                 }
             }
             if state.aggression == Aggression::Passive {
@@ -1323,6 +1333,25 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+fn clear_move_retry(id: i32) {
+    if let Some(retries) = MOVE_RETRY.get() {
+        retries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+// RecruitMoveToPosGoal.java:17-20,35-36: the retry timer starts with
+// each goal, rather than being aligned to the global server tick.
+fn move_retry_due(next: &mut u64, now: u64, starting: bool) -> bool {
+    if !starting && now < *next {
+        return false;
+    }
+    *next = now.saturating_add(10);
+    true
+}
+
 // RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
 // switch to holding the actual arrival position within squared XZ distance 10.
 fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1330,19 +1359,32 @@ fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_move_retry(mob.id());
         ai.stop(mob);
         return false;
     }
     let Some(target) = state.move_target else {
+        clear_move_retry(mob.id());
         return false;
     };
     if state.owner.is_none() || state.order != Order::Wander {
+        clear_move_retry(mob.id());
         return false;
     }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+            let due = move_retry_due(
+                MOVE_RETRY
+                    .get_or_init(Default::default)
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .entry(mob.id())
+                    .or_default(),
+                tick_count(),
+                phase == goal_phase::START,
+            );
+            if due {
                 let Some(current) = mob.view().map(|view| view.position) else {
                     return false;
                 };
@@ -1352,6 +1394,7 @@ fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                         .get()
                         .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
                     {
+                        clear_move_retry(mob.id());
                         ai.stop(mob);
                     }
                 } else {
@@ -1388,6 +1431,22 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_retries_are_relative_to_each_goal_start() {
+        let mut first = 0;
+        let mut second = 0;
+        assert!(move_retry_due(&mut first, 3, true));
+        assert!(move_retry_due(&mut second, 7, true));
+        assert!(!move_retry_due(&mut first, 10, false));
+        assert!(!move_retry_due(&mut second, 10, false));
+        assert!(move_retry_due(&mut first, 13, false));
+        assert!(!move_retry_due(&mut second, 13, false));
+        assert!(move_retry_due(&mut second, 17, false));
+        assert!(move_retry_due(&mut first, 18, true));
+        assert!(!move_retry_due(&mut first, 23, false));
+        assert!(move_retry_due(&mut first, 28, false));
+    }
 
     #[test]
     fn melee_chase_waits_between_path_requests_and_backs_off_at_distance() {
@@ -1538,6 +1597,15 @@ mod tests {
             );
         }
         assert!(!hostile("other:zombie"));
+    }
+
+    #[test]
+    fn hostile_classification_includes_missing_undead_and_illager_types() {
+        for id in ["zombie_villager", "giant", "illusioner"] {
+            assert!(hostile(id));
+            assert!(hostile(&format!("minecraft:{id}")));
+            assert!(!hostile(&format!("other:{id}")));
+        }
     }
 
     #[test]

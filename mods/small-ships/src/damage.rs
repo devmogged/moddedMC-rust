@@ -116,6 +116,36 @@ impl Wreck {
         matches!(self, Self::Sunken { .. })
     }
 
+    // SinkingAnimation.java:34-113,152-173,190-197; Ship.java:1664-1669.
+    // Pitch, roll and yaw in degrees; a wreck retains its final pose.
+    pub fn sinking_angles(self) -> [f32; 3] {
+        let (animation, progress) = match self {
+            Self::Afloat => return [0.; 3],
+            Self::Sinking { animation, ticks } => {
+                (animation, f32::from(ticks) / f32::from(duration(animation)))
+            }
+            Self::Sunken { animation } => (animation, 1.),
+        };
+        let p = progress.clamp(0., 1.);
+        let wave = (p * std::f32::consts::PI).sin();
+        match animation {
+            0 => [-36. * p * p, 6. * wave, 0.],
+            1 => [36. * p * p, -5. * wave, 0.],
+            2 => {
+                let t = (p / 0.9).min(1.);
+                [7. * wave, 52. * t * t * (3. - 2. * t), 0.]
+            }
+            _ => {
+                let wave = (p * std::f32::consts::TAU).sin();
+                [
+                    3.5 * wave,
+                    4. * wave,
+                    20. * (p * std::f32::consts::FRAC_PI_2).sin(),
+                ]
+            }
+        }
+    }
+
     pub fn valid(self) -> bool {
         match self {
             Self::Afloat => true,
@@ -577,6 +607,27 @@ pub fn grounding_hit(
     }
 }
 
+// Ship.java:2345-2349 excludes damage tagged IS_PROJECTILE from the heavy
+// hull hit cue. The host supplies the damage key, not its runtime tags.
+// Match the target's vanilla projectile damage types; retain the indirect
+// source fallback for custom or unavailable keys.
+fn projectile_damage(key: Option<&str>, indirect: bool) -> bool {
+    match key.and_then(|key| key.strip_prefix("minecraft:")) {
+        Some(
+            "arrow"
+            | "trident"
+            | "mob_projectile"
+            | "unattributed_fireball"
+            | "fireball"
+            | "wither_skull"
+            | "thrown"
+            | "wind_charge",
+        ) => true,
+        Some(_) => false,
+        None => indirect,
+    }
+}
+
 pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
@@ -585,9 +636,10 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
     };
     // The native callback does not supply the struck multipart region. Its
     // position is damage-source position, so it cannot safely identify a mast.
-    let projectile = event
+    let indirect = event
         .source
         .is_some_and(|source| event.cause.is_some_and(|cause| source.id() != cause.id()));
+    let projectile = projectile_damage(event.registry_key, indirect);
     apply_hull_hit(
         api,
         event.world,
@@ -707,6 +759,27 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_projectile_audio_uses_damage_type_before_source_identity() {
+        for kind in [
+            "minecraft:arrow",
+            "minecraft:trident",
+            "minecraft:mob_projectile",
+            "minecraft:unattributed_fireball",
+            "minecraft:fireball",
+            "minecraft:wither_skull",
+            "minecraft:thrown",
+            "minecraft:wind_charge",
+        ] {
+            assert!(projectile_damage(Some(kind), false));
+        }
+        assert!(!projectile_damage(Some("minecraft:explosion"), true));
+        assert!(!projectile_damage(Some("minecraft:player_explosion"), true));
+        assert!(!projectile_damage(Some("minecraft:player_attack"), false));
+        assert!(projectile_damage(Some("example:shot"), true));
+        assert!(!projectile_damage(None, false));
+    }
 
     #[test]
     fn dockyard_particles_use_base_width_and_ten_tick_work_cadence() {

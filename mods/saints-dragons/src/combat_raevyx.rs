@@ -1886,10 +1886,9 @@ fn tick_attack(
             let horizontal_gap = (target.position[0] - view.position[0])
                 .hypot(target.position[2] - view.position[2])
                 - half_width_sum;
-            let wet = world
-                .fluid_id(flight::cell(view.position))
-                .as_deref()
-                .is_some_and(|fluid| fluid != "minecraft:empty");
+            let wet = beam_in_water(mob.water_contact(), || {
+                crate::swim_route::wet(world, view.position)
+            });
             if hp <= max * 0.25
                 || (!state.beam_aerial && (aerial || wet || gap <= 4.5 || horizontal_gap <= 1.0))
             {
@@ -2684,6 +2683,21 @@ fn ai_beam_tracks_faster_in_flight_without_ground_cone() {
     assert_eq!(beam_body_yaw(moving, 90.0, 51.0, false), Some(6.0));
 }
 
+// RaevyxBeamAbility.java:208-209 uses isInWaterOrBubble, not arbitrary fluid
+// at the feet. Prefer native body contact when the host provides it.
+fn beam_in_water(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
+#[test]
+fn beam_water_contact_uses_body_and_only_falls_back_when_unavailable() {
+    assert!(beam_in_water(Some((true, false, false)), || false));
+    assert!(!beam_in_water(Some((false, false, true)), || true));
+    assert!(!beam_in_water(Some((false, true, false)), || true));
+    assert!(beam_in_water(None, || true));
+    assert!(!beam_in_water(None, || false));
+}
+
 /// DragonCombatAim.flightPassOverextended: stop firing when the target has
 /// passed behind the dragon or its predicted approach crosses the firing lane.
 fn flight_pass_cancellable(beam_aerial: bool, airborne: bool, wet: bool, age: i32) -> bool {
@@ -2751,11 +2765,13 @@ fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
         return wanted;
     }
     let perpendicular = flight::offset(wanted, current.map(|v| v * angle.cos()));
-    let tangent = if flight::length_squared(perpendicular) < 1e-12 {
-        if current[1].abs() > 0.9 {
-            unit([0.0, current[2], -current[1]])
+    // DragonAimHelper.java:121-125 (0.9.88): use the cross product
+    // with a stable axis when the target is nearly opposite the shot.
+    let tangent = if flight::length_squared(perpendicular) < 1e-8 {
+        if current[1].abs() < 0.9 {
+            unit([-current[2], 0.0, current[0]])
         } else {
-            unit([current[2], 0.0, -current[0]])
+            unit([0.0, current[2], -current[1]])
         }
     } else {
         unit(perpendicular)
@@ -2764,6 +2780,17 @@ fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
         current.map(|v| v * step.cos()),
         tangent.map(|v| v * step.sin()),
     ))
+}
+
+#[test]
+fn beam_aim_reverses_using_upstream_cross_product() {
+    let step = 12.0_f64.to_radians();
+    let horizontal = turn_aim([0.0, 0.0, 1.0], [0.0, 0.0, -1.0], 12.0);
+    assert!(distance(horizontal, [-step.sin(), 0.0, step.cos()]) < 1e-9);
+    let vertical = turn_aim([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], 12.0);
+    assert!(distance(vertical, [0.0, step.cos(), -step.sin()]) < 1e-9);
+    let near_opposite = unit([1e-5, 0.0, -1.0]);
+    assert!(distance(turn_aim([0.0, 0.0, 1.0], near_opposite, 12.0), horizontal) < 1e-9);
 }
 
 /// DragonCombatAim.ShotGrace: consecutive alignment/obstruction and combined loss.
