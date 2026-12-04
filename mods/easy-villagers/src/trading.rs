@@ -266,6 +266,25 @@ pub(crate) fn ensure_native_offers(world: World<'_>, pos: Pos, saved: &mut Vec<u
     true
 }
 
+/// Prepare a reroll without mutating the resident until native generation succeeds.
+fn reroll_candidate(saved: &[u8]) -> Option<Vec<u8>> {
+    let mut fields: Compound = fastnbt::from_bytes(saved).ok()?;
+    if get_int(&fields, "Xp", 0) != 0
+        || get_int(&fields, "Age", 0) < 0
+        || !matches!(get_compound(&fields, "VillagerData").and_then(|data| data.get("profession")),
+            Some(Value::String(id)) if id != "minecraft:none" && id != "minecraft:nitwit")
+    {
+        return None;
+    }
+    fields.remove("Offers");
+    fastnbt::to_bytes(&fields).ok()
+}
+
+pub(crate) fn reroll_native_offers(world: World<'_>, pos: Pos, saved: &[u8]) -> Option<Vec<u8>> {
+    let mut candidate = reroll_candidate(saved)?;
+    ensure_native_offers(world, pos, &mut candidate).then_some(candidate)
+}
+
 fn gossip_type_id(value: &Value) -> Option<i32> {
     match value {
         Value::Int(id) if (0..=4).contains(id) => Some(*id),
@@ -1207,6 +1226,25 @@ mod tests {
         );
         assert!(add_trade_gossip(&mut villager, player));
         assert_eq!(universal_reputation(&villager), 25);
+    }
+
+    #[test]
+    fn reroll_only_discards_offers_for_untraded_adult_merchants() {
+        let trader = machine(12);
+        let mut fields: Compound = fastnbt::from_bytes(&trader.villager).unwrap();
+        fields.insert("Xp".into(), Value::Int(0));
+        fields.insert("Age".into(), Value::Int(0));
+        let saved = fastnbt::to_bytes(&fields).unwrap();
+        let candidate = reroll_candidate(&saved).unwrap();
+        let reset: Compound = fastnbt::from_bytes(&candidate).unwrap();
+        assert!(!reset.contains_key("Offers"));
+        fields.remove("Offers");
+        assert_eq!(fields, reset);
+        fields.insert("Xp".into(), Value::Int(1));
+        assert!(reroll_candidate(&fastnbt::to_bytes(&fields).unwrap()).is_none());
+        fields.insert("Xp".into(), Value::Int(0));
+        fields.insert("Age".into(), Value::Int(-1));
+        assert!(reroll_candidate(&fastnbt::to_bytes(&fields).unwrap()).is_none());
     }
 
     #[test]

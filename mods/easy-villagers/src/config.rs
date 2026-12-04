@@ -19,6 +19,7 @@ pub(crate) struct Settings {
     pub auto_trader_restock_max_time: i64,
     pub auto_trader_cooldown: u64,
     pub incubator_speed: i32,
+    pub trade_cycling: bool,
     pub universal_reputation: bool,
     pub villager_sound_amount: u64,
     pub villager_inventory_sounds: bool,
@@ -38,6 +39,7 @@ impl Default for Settings {
             auto_trader_restock_max_time: 3600,
             auto_trader_cooldown: 20,
             incubator_speed: 2,
+            trade_cycling: true,
             universal_reputation: true,
             villager_sound_amount: 20,
             villager_inventory_sounds: true,
@@ -130,6 +132,12 @@ mod tests {
         assert_eq!(s.converting_time, 6000);
         assert_eq!(Settings::default().auto_step(), 20);
         assert!(Settings::default().villager_inventory_sounds);
+        assert!(Settings::default().trade_cycling);
+        assert!(
+            !Settings::parse(r#"{"trade_cycling":false}"#)
+                .unwrap()
+                .trade_cycling
+        );
         assert!(
             !Settings::parse(r#"{"villager_inventory_sounds":false}"#)
                 .unwrap()

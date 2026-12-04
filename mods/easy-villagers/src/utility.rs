@@ -2329,6 +2329,34 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(saved) = ctx.stack.read() else {
             return BlockUseResult::Fail;
         };
+        // Recovery compass stands in for the Java merchant screen's reroll
+        // button; a normal clock still selects an existing offer.
+        if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:recovery_compass")
+        {
+            if !crate::config::get().trade_cycling
+                || machine.input.iter().any(Option::is_some)
+                || machine.output.iter().any(Option::is_some)
+            {
+                ctx.action_bar("Trader: trade cycling disabled or inventory not empty");
+                return BlockUseResult::Success;
+            }
+            let Some(updated) = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::reroll_native_offers(ctx.world, ctx.position, villager)
+            }) else {
+                ctx.action_bar("Trader: only untraded adult merchants can reroll");
+                return BlockUseResult::Success;
+            };
+            machine.villagers[0] = Some(updated);
+            machine.selected = 0;
+            let Some(next) = machine.write(ctx.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+                return BlockUseResult::Fail;
+            }
+            ctx.action_bar("Trader: rerolled offers");
+            return BlockUseResult::Success;
+        }
         if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:clock") {
             let count = machine.offer_count();
             if count == 0 {

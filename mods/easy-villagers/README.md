@@ -102,6 +102,7 @@ keys reject registration rather than silently changing gameplay.
   "auto_trader_cooldown": 20,
   "incubator_speed": 2,
   "universal_reputation": true,
+  "trade_cycling": true,
   "villager_sound_amount": 20,
   "villager_inventory_sounds": true
 }
@@ -128,8 +129,10 @@ source's selected Blocks-category sounds, preserving ordinary living villagers'
 and unrelated block sounds. Carried villager capsules have independent ambient
 sound opportunities at the same interval, delivered only to the owner;
 `villager_inventory_sounds: false` disables these inventory sounds.
-Client rendering, pickup key bindings and trade-cycle UI remain separate
-client/host work.
+Client rendering, pickup key bindings and the original trade-cycle UI remain
+separate client/host work. On stock clients, a recovery compass rerolls a
+manual Trader's offers when both item banks are empty and its adult resident
+has zero trade XP. Set `trade_cycling: false` to disable this control.
 
 ## Remaining parity and safety boundaries
 
