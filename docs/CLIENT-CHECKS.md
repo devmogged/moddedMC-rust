@@ -632,7 +632,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 ## Create Engineer's Goggles ([issue #563](https://github.com/devmogged/moddedMC-rust/issues/563))
 
-- **[auto]** Equip and remove goggles, inspect a generator, basin, fluid tank, analog lever, boiler and an independent add-on block, change live values and sneaking state, and verify clearing on target removal, expiry and disconnect. [Real-client scenario](../tests/client/create-goggles.txt). [Two-viewer server scenario](../tests/scenarios/create-goggles-privacy.txt) verifies owner registration, isolated values and individual clearing. Add-ons own their individual providers through the shared ABI.
+- **[auto]** Equip and remove goggles, inspect a generator, basin, fluid tank, analog lever, boiler and an independent add-on block, change live values and sneaking state, and verify clearing on target removal, expiry and disconnect. [Real-client scenario](../tests/client/create-goggles.txt) passed 92/92, including reconnect and clean render diagnostics; inspected generator, basin, independent machine and unequipped captures. [Two-viewer server scenario](../tests/scenarios/create-goggles-privacy.txt) passed owner registration, isolated values and individual clearing. Add-ons own their individual providers through the shared ABI. Exact evidence is on [#563](https://github.com/devmogged/moddedMC-rust/issues/563).
 
 ## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
