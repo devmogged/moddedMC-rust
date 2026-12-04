@@ -18,6 +18,7 @@ pub mod street_light;
 mod thermal;
 pub mod thermal_model;
 pub mod topology;
+mod value_settings;
 mod wire_visuals;
 pub mod wiring;
 
