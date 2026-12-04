@@ -130,6 +130,16 @@ pub struct ItemAssets {
     pub model: String,
 }
 
+pub struct FluidAssets<'a> {
+    pub block: &'a str,
+    pub still: &'a str,
+    pub flow: &'a str,
+}
+
+pub fn fluid_model(block: &str, level: usize) -> String {
+    format!("moddedmc:block/fluid/{}/{level}", block.replace(':', "/"))
+}
+
 pub struct StateAssets {
     pub model: String,
     pub rotating_model: String,
@@ -297,6 +307,7 @@ pub fn configure(
     config: &mut JavaResourcePackConfig,
     blocks: &[BlockAssets],
     items: &[ItemAssets],
+    fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
     pack.action_translations();
@@ -307,6 +318,9 @@ pub fn configure(
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
     pack.jukebox_assets(&roots)?;
+    for fluid in fluids {
+        pack.fluid_models(fluid)?;
+    }
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
@@ -1699,6 +1713,84 @@ impl Pack {
         self.files.insert(descriptor, bytes);
     }
 
+    fn fluid_models(&mut self, fluid: &FluidAssets<'_>) -> io::Result<()> {
+        let still = self.fluid_texture(fluid.still);
+        let flow = self.fluid_texture(fluid.flow);
+        for level in 0..16 {
+            // shortcut: flat level surfaces, until the companion can tessellate native fluid corners.
+            let height = if level < 8 {
+                (8 - level) as f32 * 16.0 / 9.0
+            } else {
+                16.0
+            };
+            let top = if level == 0 { "#still" } else { "#flow" };
+            let faces = [
+                ("up", top),
+                ("down", "#still"),
+                ("north", "#flow"),
+                ("east", "#flow"),
+                ("south", "#flow"),
+                ("west", "#flow"),
+            ]
+            .into_iter()
+            .map(|(face, texture)| {
+                (
+                    face.to_owned(),
+                    json!({"texture": texture, "tintindex": 0, "cullface": face}),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>();
+            let model = json!({
+                "ambientocclusion": false,
+                "textures": {"particle": "#still", "still": still, "flow": flow},
+                "elements": [{
+                    "from": [0.0, 0.0, 0.0],
+                    "to": [16.0, height, 16.0],
+                    "faces": faces,
+                }],
+            });
+            let id = fluid_model(fluid.block, level);
+            let path = id.trim_start_matches("moddedmc:");
+            self.json(&format!("assets/moddedmc/models/{path}.json"), &model)?;
+        }
+        Ok(())
+    }
+
+    fn fluid_texture(&mut self, id: &str) -> String {
+        let Some((namespace, path)) = id.split_once(':') else {
+            return PLACEHOLDER.to_owned();
+        };
+        let key = format!("assets/{namespace}/textures/{path}.png");
+        let texture = self
+            .files
+            .get(&key)
+            .cloned()
+            .or_else(|| self.read_asset(namespace, &key));
+        let Some(texture) = texture else {
+            if namespace == "minecraft" && path.starts_with("block/") {
+                return id.to_owned();
+            }
+            self.missing = true;
+            return PLACEHOLDER.to_owned();
+        };
+        let metadata = self
+            .files
+            .get(&format!("{key}.mcmeta"))
+            .cloned()
+            .or_else(|| self.read_asset(namespace, &format!("{key}.mcmeta")));
+        let atlas_path = if path.starts_with("block/") {
+            path.to_owned()
+        } else {
+            format!("block/moddedmc/fluid/{path}")
+        };
+        let atlas_key = format!("assets/{namespace}/textures/{atlas_path}.png");
+        if let Some(metadata) = metadata {
+            self.files.insert(format!("{atlas_key}.mcmeta"), metadata);
+        }
+        self.files.insert(atlas_key, texture);
+        format!("{namespace}:{atlas_path}")
+    }
+
     fn model<'a>(&mut self, id: &'a str) -> &'a str {
         if id.is_empty() || !valid_model(id) {
             return PLACEHOLDER;
@@ -2001,6 +2093,7 @@ impl Pack {
             &Block::BEE_NEST,
         ];
         let mut shapes = CarrierShapeCatalog::default();
+        let mut liquids = Vec::new();
         for block in blocks
             .iter()
             .filter_map(|assets| Block::from_name(&assets.id))
@@ -2011,6 +2104,10 @@ impl Pack {
                 };
                 let carrier = entry.carrier.vanilla_view().to_block();
                 if !pool.contains(&carrier) {
+                    continue;
+                }
+                if pumpkin_data::content::fluid_at_state(state.id).is_some() {
+                    liquids.push(entry.carrier.as_u16());
                     continue;
                 }
                 shapes.record(
@@ -2028,6 +2125,13 @@ impl Pack {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
+            )?;
+        }
+        if !liquids.is_empty() {
+            liquids.sort_unstable();
+            self.json(
+                "assets/moddedmc/moddedmc/liquid_carriers.json",
+                &serde_json::to_value(liquids)?,
             )?;
         }
         Ok(())
