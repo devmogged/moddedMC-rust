@@ -23,7 +23,7 @@ pub static TABLE: abi::TextLocalizationV1 = abi::TextLocalizationV1 {
 };
 
 /// Read each accepted mod's shipped English files once, in stable namespace
-/// order. As with shipped_asset, earlier accepted roots win conflicts.
+/// order. As with `shipped_asset`, earlier accepted roots win conflicts.
 pub fn add_languages(root: &Path) {
     let mut paths: Vec<_> = std::fs::read_dir(root.join("assets"))
         .into_iter()

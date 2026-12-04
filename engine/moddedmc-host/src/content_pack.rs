@@ -2358,7 +2358,7 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
     .then(|| format!("{directory}/{name}"))
 }
 
-pub(crate) fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
+pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
     fs::metadata(file)
         .is_ok_and(|meta| meta.len() <= MAX_ASSET)
         .then(|| fs::read(file).ok())
