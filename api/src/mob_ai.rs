@@ -211,6 +211,7 @@ pub enum MobAiExtension {
     RandomSwimming,
     /// Add goals to native mobs and use their movement, aggression and sensing.
     VanillaGoals,
+    MountedMobControl,
 }
 
 #[derive(Clone, Copy)]
@@ -361,6 +362,10 @@ impl MobAi {
             MobAiExtension::VanillaGoals => (
                 std::mem::offset_of!(abi::MobAiV1, can_see),
                 "moddedmc:mob_ai.vanilla_goals",
+            ),
+            MobAiExtension::MountedMobControl => (
+                std::mem::offset_of!(abi::MobAiV1, prepare_horse),
+                "moddedmc:mob_ai.mounted_mob_control",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -622,6 +627,38 @@ impl MobAi {
         })
     }
 
+    pub fn require_spawn_goal(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_spawn_goal))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_spawn_goal",
+                version: 1,
+            })
+    }
+
+    /// Attach a callback goal to this mob only during its fresh vanilla spawn callback.
+    pub fn add_spawn_goal(self, mob: Entity<'_>, goal: &Goal<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_spawn_goal))
+        else {
+            return false;
+        };
+        if HANDLER.get().is_none() {
+            return false;
+        }
+        let def = abi::GoalDefinition {
+            kind: s(goal.kind),
+            key: goal.key,
+            priority: goal.priority,
+            controls: goal.controls,
+            callback: self::goal,
+        };
+        // SAFETY: the field is size checked and the entity and definition are borrowed.
+        unsafe { ((&raw const (*api).add_spawn_goal).read())(mob.raw(), &def) }
+    }
+
     pub fn strafe(self, mob: Entity<'_>, forward: f32, sideways: f32) -> bool {
         let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, strafe)) else {
             return false;
@@ -680,6 +717,20 @@ impl MobAi {
     pub fn look_at(self, mob: Entity<'_>, position: [f64; 3]) -> bool {
         // SAFETY: the mob is live for this callback.
         unsafe { ((&raw const (*self.0.ptr).look_at).read())(mob.raw(), abi::Vec3(position)) }
+    }
+
+    /// Tame and saddle an adult horse without taking it from another owner.
+    pub fn prepare_horse(self, horse: Entity<'_>, owner: Option<[u8; 16]>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_horse))
+        else {
+            return false;
+        };
+        // SAFETY: the horse is live for the callback and the extension is present.
+        unsafe {
+            ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
+        }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

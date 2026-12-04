@@ -89,8 +89,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         State {
             properties: &props[row][index % FACINGS.len()],
             physical: "minecraft:copper_block",
-            // shortcut: use a vanilla cage model until the pack can resolve NeoForge OBJ geometry.
-            model: "minecraft:block/cauldron",
+            model: "create:block/blaze_burner/block",
             rotating_model: Heat::VALUES[row].model(),
             x: 0,
             y: 0,

@@ -33,7 +33,9 @@ struct State {
     flight_ticks: u16,
     rotation: f64,
     rotation_speed: f64,
+    motion_speed: f64,
     flap_cooldown: u8,
+    tempt_cooldown: u8,
     shooting: u8,
     cooldown: u8,
     owner_hit: Option<i64>,
@@ -83,6 +85,17 @@ impl State {
         } else {
             self.flight_ticks = 0;
         }
+    }
+    fn temptation_allowed(&self) -> bool {
+        self.owner.is_none() && self.tempt_cooldown == 0
+    }
+    fn flight_pulse(&mut self) -> bool {
+        if self.rotation < std::f64::consts::PI {
+            let flap = self.rotation >= std::f64::consts::PI * 0.95;
+            self.motion_speed = if flap { 0.8 } else { 0.01 };
+            return flap;
+        }
+        false
     }
 }
 
@@ -464,6 +477,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let mut s = State::load(mob);
     select_target(world, mob, &mut s);
+    s.tempt_cooldown = s.tempt_cooldown.saturating_sub(1);
     let prey = target(world, mob, &s).map(|(_, at)| at);
     if s.shoot_step(
         prey.is_some_and(|at| items::distance(v.position, at) < 25.)
@@ -479,19 +493,26 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.rotation_speed == 0. {
         s.rotation_speed = 0.5 / (1. + random(1000) as f64 / 1000.);
     }
-    s.rotation = (s.rotation + s.rotation_speed) % std::f64::consts::TAU;
+    s.rotation += s.rotation_speed;
+    if s.rotation > std::f64::consts::TAU {
+        s.rotation -= std::f64::consts::TAU;
+        if random(10) == 0 {
+            s.rotation_speed = 0.5 / (1. + random(1000) as f64 / 1000.);
+        }
+    }
+    let flap = s.flight_pulse();
     s.flap_cooldown = s.flap_cooldown.saturating_sub(1);
-    if s.flying
-        && s.rotation >= std::f64::consts::PI * 0.95
-        && s.rotation < std::f64::consts::PI
-        && s.flap_cooldown == 0
-    {
+    if s.flying && flap && s.flap_cooldown == 0 {
         sound(world, mob, "alexsmobs:flutter_flap", 3., 1.5);
         s.flap_cooldown = 10;
     }
-    if !v.on_ground && v.motion[1] < 0. {
-        let mut motion = v.motion;
-        motion[1] *= 0.8;
+    if s.flying || (!v.on_ground && v.motion[1] < 0.) {
+        let mut motion = v
+            .motion
+            .map(|component| component * if s.flying { s.motion_speed } else { 1. });
+        if !v.on_ground && motion[1] < 0. {
+            motion[1] *= 0.8;
+        }
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion,
@@ -517,6 +538,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
         if key == WANDER {
             s.destination = None;
+            s.save(mob);
+        } else if key == TEMPT {
+            s.tempt_cooldown = 100;
             s.save(mob);
         }
         return false;
@@ -563,8 +587,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             true
         }
         TEMPT => {
+            if !s.temptation_allowed() {
+                return false;
+            }
             let Some((_, at)) = items::nearest(world, mob, 10., |e| {
                 e.type_id() == "minecraft:player"
+                    && m.game_mode(e) != Some(3)
                     && [
                         e.player_selected_slot()
                             .and_then(|i| e.player_inventory_item(i)),
@@ -579,7 +607,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             if tick {
-                if s.flying {
+                ai.look_at(mob, at);
+                if items::distance(v.position, at) < 2.5 {
+                    ai.stop(mob);
+                } else if s.flying {
                     steer(mob, at, 1.1);
                 } else {
                     ai.walk_to(mob, at, 1.1);
@@ -592,19 +623,30 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             let d = items::distance(v.position, at);
-            if d <= if phase == goal_phase::CAN_START {
-                7.
-            } else {
-                2.
-            } {
+            if (d < 30. && prey.is_some())
+                || if phase == goal_phase::CAN_START {
+                    d < 7.
+                } else {
+                    d <= 2.
+                }
+            {
                 return false;
             }
             if tick {
-                if adult && d > 5. {
+                ai.look_at(mob, at);
+                if d > 8. {
                     s.flying = true;
                     let mut dest = at;
                     dest[1] += 1.;
                     steer(mob, dest, 1.3);
+                } else if s.flying
+                    && let Some(y) = ground(world, v.position)
+                {
+                    if v.on_ground {
+                        s.flying = false;
+                    } else {
+                        steer(mob, [v.position[0], y, v.position[2]], 1.3);
+                    }
                 } else {
                     ai.walk_to(mob, at, 1.3);
                 }
@@ -857,6 +899,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_is_wild_only_and_flight_pulse_persists_through_second_half() {
+        let mut s = State::default();
+        assert!(s.temptation_allowed());
+        s.tempt_cooldown = 1;
+        assert!(!s.temptation_allowed());
+        s.tempt_cooldown = 0;
+        s.owner = Some([1; 16]);
+        assert!(!s.temptation_allowed());
+
+        s.rotation = std::f64::consts::PI * 0.5;
+        assert!(!s.flight_pulse());
+        assert_eq!(s.motion_speed, 0.01);
+        s.rotation = std::f64::consts::PI * 0.97;
+        assert!(s.flight_pulse());
+        assert_eq!(s.motion_speed, 0.8);
+        s.rotation = std::f64::consts::PI * 1.5;
+        assert!(!s.flight_pulse());
+        assert_eq!(s.motion_speed, 0.8);
+    }
     #[test]
     fn pot_preserves_owner_flowers_and_command() {
         let state = State {

@@ -12,7 +12,7 @@ All identifiers below are in the siegeweapons namespace.
 | Release registration | Native implementation and residual gap |
 | --- | --- |
 | siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Original client layout, custom name and geometry remain open. |
-| catapult_item, ballista_item | Registered, stack limit one; deploy already drawn, owner and yaw persisted. Exact placement/held-stack rules require siege-vehicle-interactions. |
+| catapult_item, ballista_item | Registered, stack limit one; deploy already drawn at the clicked hit plus one vertical block, with release yaw offset and entity-place event. Fluid-inclusive item raycast and exact held-stack rules remain open. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
 | catapult, ballista | Persistent native actors, movement, draw/trigger/load/fire, aiming, repair and health. Original entity registry identity, native attacks, name tags, non-player drivers, dismount, environmental damage and animation require host-native-actor-combat, host-native-actor-seats, host-vessel-motion, siege-vehicle-interactions and client-siege-assets. |
@@ -35,7 +35,7 @@ the companion/client actor identity path.
 | Transport cart (5,500 ticks), small horse cart (1,500) | Unused source recipe constants: respectively 2/1 chests, 8/4 oak logs, 32/16 oak planks, 4/1 leads and 16/16 iron nuggets; each declares one output. Neither is selectable or has an output factory in the released six-product table enum. Native cart items use independent recipes. |
 | Loot tables | Zero packaged upstream loot-table JSON files. Lethal horse-cart damage drops the exact saved inventory when entity drops are enabled; nonlethal creative crouch removal and disabled entity drops erase the inventory without spawning items. Empty vehicles have no break drop. Failed live transfers roll back spawned items and retain the archive; cross-save durability still needs host-durable-transfer. |
 | catapultHealth (600), ballistaHealth (200), catapultCobbleClusterDamage (25), catapultCobbleDamage (65), ballistaProjectileDamage (20) | Startup JSON keys accept 0..1453. Health maximum updates on actor load and current health is clamped, never healed by increasing the maximum. New projectiles capture the configured damage profile. |
-| catapultCobbleDestruction (2.5), explosionPotDestruction (3.5), firePotRange (2) | Startup JSON keys accept blast 0..64 and fire 0..8, instead of the release's 0..1453. Catapult-fired explosive pots use fixed power 3.5, matching the release's owner-taking constructor; its entity factory reads the setting but has no native counterpart. Existing in-flight projectiles retain their captured profile. Wider values need tick-budgeted processing; unbounded synchronous scans would stall the server. Invalid files log a warning and use defaults. |
+| catapultCobbleDestruction (2.5), explosionPotDestruction (3.5), firePotRange (2) | Startup JSON keys accept blast 0..64 and fire 0..8, instead of the release's 0..1453. Catapult-fired explosive pots use fixed power 3.5, matching the release's owner-taking constructor; restored pots use the configured factory power. Wider values need tick-budgeted processing; unbounded synchronous scans would stall the server. Invalid files log a warning and use defaults. |
 
 Configuration is stored as server.json in the mod's data directory. The
 release's Forge TOML format is not used. See scenario 44 for nondefault startup,
@@ -50,8 +50,7 @@ through ballista_draw_5. The trebuchet is not a registered release entity and
 has no gameplay dispatch. Loading, draw progress, accepted shots and direct
 weapon hits above ten damage send the corresponding events. Draw cues follow
 the source's cooldown-gated phase counter; the catapult shot cue plays when
-the arm starts moving. Original samples, projectile impact/ignition sounds,
-particles require client-siege-assets. Native ignition and projectile shoot/land game events are wired; exact source hit audio remains open.
+the arm starts moving. Catapult terrain impacts select the release's vanilla sound by ammunition; living-owner entity contacts play the release explosion cue and water entry plays the splash once. Attached horses gallop at the release's grounded, speed-dependent cadence. Original custom samples, exact ignition sounds and particles remain open. Native ignition and projectile shoot/land game events are wired.
 The optional hash-pinned local audio staging script can populate a private
 asset archive with the 23 released definitions, 28 samples and corresponding
 subtitles. The packer explicitly replaces the native fallback registry only

@@ -120,6 +120,14 @@ impl Config {
             0
         }
     }
+
+    pub fn factory_blast(self, ammo: Ammunition) -> f32 {
+        if ammo == Ammunition::ExplosivePot {
+            self.explosion_pot_destruction
+        } else {
+            self.blast(ammo)
+        }
+    }
 }
 
 #[cfg(test)]

@@ -4789,6 +4789,13 @@ pub struct MobsV1 {
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
     /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
     pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
+    /// Start sleeping at a nearby, unoccupied bed head at night.
+    pub start_bed_sleep: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    pub stop_bed_sleep: unsafe extern "C" fn(EntityRef) -> bool,
+    /// 1 asleep, 0 awake, -1 not a mob.
+    pub mob_sleeping: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Observe native villager work; true means offers were restocked.
+    pub on_villager_work: unsafe extern "C" fn(Reg, VillagerWorkFn) -> i32,
 }
 
 #[repr(C)]
@@ -4814,6 +4821,7 @@ pub struct MultipartRegion {
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
 pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
+pub type VillagerWorkFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -5187,8 +5195,24 @@ mod mobs_layout {
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, start_bed_sleep),
             offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, stop_bed_sleep),
+            offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mob_sleeping),
+            offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, on_villager_work),
+            offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -5297,6 +5321,10 @@ pub struct MobAiV1 {
     pub set_aggressive: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Ask the native mob's sensing cache whether the loaded target is visible.
     pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Add a callback goal to the individual mob during its vanilla spawn hook.
+    pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
+    /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
+    pub prepare_horse: unsafe extern "C" fn(EntityRef, *const [u8; 16]) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5349,7 +5377,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, strafe), 160);
         assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
-        assert_eq!(size_of::<MobAiV1>(), 184);
+        assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
+        assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
+        assert_eq!(size_of::<MobAiV1>(), 200);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -6507,9 +6537,43 @@ pub struct EquipmentV1 {
     /// Roll the selected loot table with the mob and its position as selector context.
     /// Return the first nonempty saved stack at sink key 0.
     pub roll_spawn_equipment: unsafe extern "C" fn(WorldRef, EntityRef, Str, Sink) -> bool,
+    /// Register a callback for fresh spawns of one vanilla mob type.
+    pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
+
+/// Borrowed native RNG. The context is valid only during the spawn callback.
+#[repr(C)]
+pub struct SpawnRandom {
+    pub ctx: *mut c_void,
+    pub next_u64: unsafe extern "C" fn(*mut c_void) -> u64,
+}
+
+pub type VanillaSpawnFn = unsafe extern "C" fn(WorldRef, EntityRef, u32, SpawnRandom);
+
+/// Stable spawn reasons for the scoped vanilla mob hook.
+pub mod vanilla_spawn_reason {
+    pub const NATURAL: u32 = 0;
+    pub const CHUNK_GENERATION: u32 = 1;
+    pub const SPAWNER: u32 = 2;
+    pub const STRUCTURE: u32 = 3;
+    pub const BREEDING: u32 = 4;
+    pub const MOB_SUMMONED: u32 = 5;
+    pub const JOCKEY: u32 = 6;
+    pub const EVENT: u32 = 7;
+    pub const CONVERSION: u32 = 8;
+    pub const REINFORCEMENT: u32 = 9;
+    pub const TRIGGERED: u32 = 10;
+    pub const BUCKET: u32 = 11;
+    pub const SPAWN_ITEM_USE: u32 = 12;
+    pub const COMMAND: u32 = 13;
+    pub const DISPENSER: u32 = 14;
+    pub const PATROL: u32 = 15;
+    pub const TRIAL_SPAWNER: u32 = 16;
+    pub const LOAD: u32 = 17;
+    pub const DIMENSION_TRAVEL: u32 = 18;
+}
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -6534,7 +6598,10 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_use_state), 112);
         assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
-        assert_eq!(size_of::<EquipmentV1>(), 136);
+        assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
+        assert_eq!(size_of::<EquipmentV1>(), 144);
+        assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
+        assert_eq!(size_of::<SpawnRandom>(), 16);
     }
 }
 
