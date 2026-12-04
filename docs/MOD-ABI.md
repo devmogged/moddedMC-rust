@@ -1066,6 +1066,20 @@ This API is not a durable cross-storage/world transaction: a mod must not
 perform an unreserved placement followed by a fallible extraction, and must
 not claim crash-atomic settlement without a shared durable transaction.
 
+For a source inventory stored in one to eight registered content block
+entities, `WorldExtension::JournaledBlockItemPlacement` adds
+`place_block_item_journaled` at byte 624 (table size 632). Pass exact
+`multi_entity_cas::Participant` preimages and replacements accounting for
+one item; do not debit separately. Native placement checks select the
+destination state before the shared journal commits source and destination.
+An unsupported operation, stale source, unchanged debit or occupied target
+returns false without a debit. A committed but incomplete transfer requires
+restart recovery. This initial journaled path deliberately admits only an
+empty destination and vanilla blocks without registered placement behaviour
+or block entities. Other placements remain live-only; do not route them
+through this restricted transaction or silently fall back to an unjournaled
+placement for a durable inventory.
+
 The appended `moddedmc:block_world` v1 fields `in_biome(world, pos, biomes)`,
 `surface_height(world, x, z, heightmap)` and `can_see_sky(world, pos)` answer
 spawn placement questions: whether the loaded biome is a biome id or `#tag`

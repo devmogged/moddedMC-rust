@@ -246,6 +246,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     native_sign_line_snapshot,
     compare_native_sign_line,
     place_block_item,
+    place_block_item_journaled,
 };
 
 unsafe extern "C" fn place_block_item(
@@ -256,6 +257,46 @@ unsafe extern "C" fn place_block_item(
     yaw: f32,
     pitch: f32,
     stack: Str,
+) -> bool {
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None)
+}
+
+unsafe extern "C" fn place_block_item_journaled(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::decode_participant;
+    if edits.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the caller supplies count initialized descriptors for this call.
+    let Some(cells) = unsafe { std::slice::from_raw_parts(edits, count) }
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, Some(&cells))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_block_item_inner(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    cells: Option<&[crate::menu_checkpoint::transfer::block::ContentEntitySettlement]>,
 ) -> bool {
     if !yaw.is_finite()
         || !pitch.is_finite()
@@ -283,9 +324,40 @@ unsafe extern "C" fn place_block_item(
         is_against_world_border: false,
         sequence: pumpkin_protocol::codec::var_int::VarInt(0),
     };
-    world
-        .block_registry
-        .place_block_at(&world, &stack, &packet, face, yaw, pitch)
+    if let Some(cells) = cells {
+        // Legacy stand-in items may be adopted into a custom block by the
+        // post-placement hook. That mutation is not represented in the
+        // plain-cell journal, so do not settle its source here.
+        if stack
+            .get_custom_data(crate::NAMESPACE, crate::ITEM_BLOCK_KEY)
+            .is_some()
+        {
+            return false;
+        }
+        world.block_registry.place_block_at_journaled(
+            &world,
+            &stack,
+            &packet,
+            face,
+            yaw,
+            pitch,
+            &mut |position, before, after| {
+                let Ok(changes) = crate::menu_checkpoint::transfer::block::settle_placement(
+                    &world, cells, position, before, after,
+                ) else {
+                    return false;
+                };
+                for change in changes {
+                    change.publish(&world);
+                }
+                true
+            },
+        )
+    } else {
+        world
+            .block_registry
+            .place_block_at(&world, &stack, &packet, face, yaw, pitch)
+    }
 }
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {

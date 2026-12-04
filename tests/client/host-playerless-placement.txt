@@ -34,7 +34,8 @@ expect Test passed
 cmd data get block 3 150 2 CustomName
 expect Automation Chest
 client assert_model {"pos":[0,150,0],"expected":"minecraft:block/stone"}
-client camera {"pos":[4.5,152,3.5],"yaw":180,"pitch":20}
+cmd gamemode spectator @a
+client camera {"pos":[6.5,153,3.5],"yaw":135,"pitch":30}
 client screenshot {"name":"playerless-placement","hide_hud":true}
 client assert_no_render_errors
 stop
