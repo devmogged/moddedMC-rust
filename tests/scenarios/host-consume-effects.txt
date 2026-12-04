@@ -48,7 +48,7 @@ bot cmd abi_consume_before
 await abi consume tag=0 passed=true
 cmd gamemode creative tester
 bot use-item main
-wait 2
+await 10 \[bot\] sound: entity\.player\.burp
 bot cmd abi_consume_short
 await abi consume tag=2 passed=true
 await-cmd 5 Found 1 matching item && clear tester abi_consume_effects:fruit 0
