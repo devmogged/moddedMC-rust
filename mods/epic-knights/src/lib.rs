@@ -101,11 +101,11 @@ fn banner_pattern_name(pattern: &str) -> String {
     format!("{motif} Banner Pattern")
 }
 
-// ModItems.java:233-234 registers these as plain ingredients. The stick
-// carrier would otherwise supply its vanilla cooking-fuel component.
+// ModItems.java:227,230-231,233-235,238 registers these as plain ingredients.
+// Stick and iron ingot carriers would supply vanilla fuel and trim components.
 fn material_carrier(model: &str) -> &str {
     match model {
-        "stick" => "paper",
+        "stick" | "iron_ingot" => "paper",
         _ => model,
     }
 }
@@ -956,9 +956,26 @@ mod tests {
                     assert_eq!(*model, "stick");
                     assert_eq!(material_carrier(model), "paper");
                 }
+                _ if *model == "iron_ingot" => {}
                 _ => assert_eq!(material_carrier(model), *model),
             }
         }
+    }
+
+    #[test]
+    fn plain_steel_ingredients_do_not_inherit_iron_trim_material() {
+        let mut affected = 0;
+        for (path, model) in catalog::MATERIALS {
+            if *model == "iron_ingot" {
+                assert_eq!(material_carrier(model), "paper", "{path}");
+                assert_eq!(
+                    catalog::material_model(path, model),
+                    "minecraft:item/iron_ingot"
+                );
+                affected += 1;
+            }
+        }
+        assert_eq!(affected, 5);
     }
 
     #[test]

@@ -53,6 +53,9 @@ coordinator owns packaging and live scenario execution.
   Hilts and poles retain their stick models but use a neutral paper carrier
   so they do not inherit vanilla stick cooking fuel; both are plain
   ingredients in the release (ModItems.java:233-234).
+  The five iron-ingot-model steel ingredients likewise use paper carriers to
+  avoid inheriting the vanilla iron armor-trim material component; they are
+  plain items in the release (ModItems.java:227,230-231,235,238).
   Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
   an inert paper carrier to avoid exposing string's tripwire placement to
   stock clients, retaining the string item model.
