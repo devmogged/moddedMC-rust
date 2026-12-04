@@ -475,6 +475,18 @@ fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     })
 }
 
+// ShipItem.java:99-104 emits ENTITY_PLACE with the player after spawning.
+fn emit_launch_event(
+    spawned: bool,
+    position: [f64; 3],
+    player: i32,
+    emit: impl FnOnce(&str, [f64; 3], Option<i32>),
+) {
+    if spawned {
+        emit("minecraft:entity_place", position, Some(player));
+    }
+}
+
 fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> bool {
     let Some((wood, kind)) = parse_item(item) else {
         return false;
@@ -531,6 +543,9 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
             data: &data,
         },
     );
+    emit_launch_event(spawned, p, player.id(), |event, position, source| {
+        api.effects.emit_game_event(world, event, position, source);
+    });
     if spawned {
         api.effects.play_sound(
             world,
@@ -1896,6 +1911,21 @@ mod content_tests {
             assert!((emitted[12].1[0] - stern).abs() < 1e-6);
             assert!((emitted[12].1[1] - 0.8).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn launch_game_event_requires_spawn_and_identifies_placer() {
+        let position = [12.5, 63.99, -4.5];
+        let mut count = 0;
+        emit_launch_event(false, position, 42, |_, _, _| count += 1);
+        assert_eq!(count, 0);
+        emit_launch_event(true, position, 42, |event, at, source| {
+            assert_eq!(event, "minecraft:entity_place");
+            assert!(at.iter().zip(position).all(|(a, b)| (a - b).abs() < 1e-9));
+            assert_eq!(source, Some(42));
+            count += 1;
+        });
+        assert_eq!(count, 1);
     }
 
     #[test]
