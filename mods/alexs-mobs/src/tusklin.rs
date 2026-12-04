@@ -530,16 +530,27 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Success
 }
+fn controlling_player(
+    saddled: bool,
+    passengers: &[i32],
+    mut is_player: impl FnMut(i32) -> bool,
+) -> Option<i32> {
+    if !saddled {
+        return None;
+    }
+    passengers.iter().copied().find(|&id| is_player(id))
+}
+
 pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let (m, es, ai) = (
         mobs::require().ok()?,
         entities::require().ok()?,
         mob_ai::require().ok()?,
     );
-    if !State::load(mob).saddled {
-        return None;
-    }
-    let rider = *m.passengers(mob).first()?;
+    let rider = controlling_player(State::load(mob).saddled, &m.passengers(mob), |id| {
+        es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+            .unwrap_or(false)
+    })?;
     es.with_entity(world, rider, |player| {
         if player.type_id() != "minecraft:player" {
             return None;
@@ -573,11 +584,17 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.riding >= s.max_ride() && s.animation != Animation::Buck {
         s.start(Animation::Buck);
     }
-    if s.animation == Animation::Buck && s.tick >= 6 {
+    if s.animation == Animation::Buck
+        && s.tick >= 6
+        && let Some(rider) = controlling_player(s.saddled, &passengers, |id| {
+            es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+                .unwrap_or(false)
+        })
+    {
         for id in passengers {
             es.with_entity(world, id, |e| {
                 e.stop_riding();
-                if e.type_id() != "minecraft:player" {
+                if id != rider {
                     return;
                 }
                 let resistance = e
@@ -1050,6 +1067,15 @@ mod tests {
         assert!(!player_hostile(1200, false, false));
         assert!(!player_hostile(0, true, false));
         assert!(player_hostile(1200, true, true));
+    }
+
+    #[test]
+    fn buck_selects_only_the_first_player_on_a_saddled_tusklin() {
+        let passengers = [10, 20, 30];
+        let is_player = |id| id == 20 || id == 30;
+        assert_eq!(controlling_player(true, &passengers, is_player), Some(20));
+        assert_eq!(controlling_player(true, &[10], is_player), None);
+        assert_eq!(controlling_player(false, &passengers, is_player), None);
     }
 
     #[test]

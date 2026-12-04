@@ -14,7 +14,10 @@ pub const ITEM: &str = "easy_villagers:villager";
 pub const VILLAGER: &str = "minecraft:villager";
 const COMPONENT: &str = "minecraft:custom_data";
 const KEY: &str = "easy_villagers";
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
+const LEGACY_VERSION: i32 = 1;
+const ENTITY_NAME: &str = "CustomName";
+const ITEM_NAME: &str = "minecraft:custom_name";
 pub const MAX_NBT: usize = 64 * 1024;
 
 type Compound = HashMap<String, Value>;
@@ -91,14 +94,17 @@ pub fn encode_item(mob: &[u8]) -> Result<Vec<u8>, Error> {
             ),
         ])),
     )]));
-    let components = Value::Compound(Compound::from([
+    let mut components = Compound::from([
         (COMPONENT.into(), custom),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
-    ]));
+    ]);
+    if let Some(name) = parse(mob)?.remove(ENTITY_NAME) {
+        components.insert(ITEM_NAME.into(), name);
+    }
     let item = Compound::from([
         ("id".into(), Value::String(ITEM.into())),
         ("count".into(), Value::Int(1)),
-        ("components".into(), components),
+        ("components".into(), Value::Compound(components)),
     ]);
     let bytes = fastnbt::to_bytes(&item).map_err(|_| Error::Corrupt)?;
     if bytes.len() > MAX_NBT {
@@ -127,15 +133,43 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
     }
     let custom = compound(components.get(COMPONENT).ok_or(Error::Missing)?)?;
     let ours = compound(custom.get(KEY).ok_or(Error::Missing)?)?;
-    if ours.get("version") != Some(&Value::Int(VERSION)) {
-        return Err(Error::Corrupt);
-    }
+    let legacy = match ours.get("version") {
+        Some(Value::Int(VERSION)) => false,
+        Some(Value::Int(LEGACY_VERSION)) => true,
+        _ => return Err(Error::Corrupt),
+    };
     let Some(Value::ByteArray(mob)) = ours.get("mob") else {
         return Err(Error::Corrupt);
     };
     let mob: Vec<u8> = mob.iter().map(|byte| *byte as u8).collect();
     validate_mob(&mob)?;
-    Ok(mob)
+    // Java VillagerData.loadInto applies the item custom name, including its
+    // absence. Legacy capsules did not expose their captured names as components.
+    let mut saved = parse(&mob)?;
+    let name = match components.get(ITEM_NAME) {
+        Some(Value::String(text)) if text.starts_with('{') => {
+            // Pumpkin's entity loader treats a leading brace as legacy JSON.
+            Some(Value::Compound(Compound::from([(
+                "text".into(),
+                Value::String(text.clone()),
+            )])))
+        }
+        Some(name @ (Value::String(_) | Value::Compound(_) | Value::List(_))) => Some(name.clone()),
+        Some(_) => return Err(Error::Corrupt),
+        None if legacy => return Ok(mob),
+        None => None,
+    };
+    if saved.get(ENTITY_NAME) == name.as_ref() {
+        return Ok(mob);
+    }
+    if let Some(name) = name {
+        saved.insert(ENTITY_NAME.into(), name);
+    } else {
+        saved.remove(ENTITY_NAME);
+    }
+    let updated = fastnbt::to_bytes(&saved).map_err(|_| Error::Corrupt)?;
+    validate_mob(&updated)?;
+    Ok(updated)
 }
 
 /// Older viewers wrote positional armor, which the 26.3 entity loader ignores.
@@ -243,6 +277,54 @@ pub(crate) mod tests {
         assert_eq!(decode_item(&first).unwrap(), original);
         assert_eq!(decode_item(&reloaded).unwrap(), original);
         assert_eq!(validate_mob(&original).unwrap(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn capsule_name_follows_item_renames_and_removal_without_losing_legacy_names() {
+        let mut resident = parse(&sample()).unwrap();
+        let original_name = Value::Compound(Compound::from([
+            ("text".into(), Value::String("Ada".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        resident.insert(ENTITY_NAME.into(), original_name.clone());
+        let original = fastnbt::to_bytes(&resident).unwrap();
+        let mut item = parse(&encode_item(&original).unwrap()).unwrap();
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        assert_eq!(components.get(ITEM_NAME), Some(&original_name));
+        components.insert(ITEM_NAME.into(), Value::String("Grace".into()));
+        let renamed = decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap();
+        resident.insert(ENTITY_NAME.into(), Value::String("Grace".into()));
+        assert_eq!(parse(&renamed).unwrap(), resident);
+        let reencoded = parse(&encode_item(&renamed).unwrap()).unwrap();
+        assert_eq!(
+            compound(&reencoded["components"]).unwrap().get(ITEM_NAME),
+            resident.get(ENTITY_NAME)
+        );
+
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        components.remove(ITEM_NAME);
+        let cleared = decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap();
+        resident.remove(ENTITY_NAME);
+        assert_eq!(parse(&cleared).unwrap(), resident);
+
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        let Some(Value::Compound(custom)) = components.get_mut(COMPONENT) else {
+            panic!("missing custom data");
+        };
+        let Some(Value::Compound(payload)) = custom.get_mut(KEY) else {
+            panic!("missing capsule data");
+        };
+        payload.insert("version".into(), Value::Int(LEGACY_VERSION));
+        assert_eq!(
+            decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap(),
+            original
+        );
     }
 
     #[test]

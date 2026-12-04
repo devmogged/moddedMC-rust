@@ -323,8 +323,11 @@ Do not report any tests run until their actual output is inspected.
   deterministic closest-target selection differ from the source's area scan.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
-  retained valid target still skip area searches rather than rescanning
-  every 60 ticks as in Java.
+  retained valid target rescan every 60 ticks, staggered by entity ID,
+  keeping the current target if no candidate is found
+  (upstream d9df864d, AbstractRecruitEntity.java:234–235,267–295).
+  Candidate selection still uses the port's deterministic priority and
+  range rather than the source's random choice among the ten nearest.
   Dead, removed or otherwise ineligible retained targets are cleared every
   guard tick independently of the area scan schedule
   (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition
