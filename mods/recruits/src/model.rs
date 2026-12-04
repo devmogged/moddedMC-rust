@@ -536,16 +536,19 @@ impl Recruit {
 
     // AbstractRecruitEntity.java:948-961,977-984: entering Raid cancels movement
     // orders and resumes wandering, without replacing the saved hold post.
-    pub fn set_aggression(&mut self, aggression: Aggression) {
+    /// Returns whether the caller must clear the live combat target.
+    pub fn set_aggression(&mut self, aggression: Aggression) -> bool {
         // CommandEvents.java:319-345 skips an already active state.
         if self.aggression == aggression {
-            return;
+            return false;
         }
         if aggression == Aggression::Raid {
             self.order = Order::Wander;
             self.move_target = None;
         }
         self.aggression = aggression;
+        // AbstractRecruitEntity.java:948-954 clears the target on Neutral or Passive.
+        matches!(aggression, Aggression::Neutral | Aggression::Passive)
     }
 
     pub fn move_to(&mut self, target: [i32; 3]) {
@@ -1027,6 +1030,19 @@ mod tests {
         restored.order = Order::Follow;
         restored.set_aggression(Aggression::Raid);
         assert_eq!(restored.order, Order::Follow);
+    }
+
+    #[test]
+    fn aggression_transitions_clear_targets_only_on_entering_neutral_or_passive() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.aggression = Aggression::Neutral;
+        assert!(!unit.set_aggression(Aggression::Neutral));
+        assert!(!unit.set_aggression(Aggression::Aggressive));
+        assert!(unit.set_aggression(Aggression::Neutral));
+        assert!(!unit.set_aggression(Aggression::Raid));
+        assert!(unit.set_aggression(Aggression::Passive));
+        assert!(!unit.set_aggression(Aggression::Passive));
+        assert!(unit.set_aggression(Aggression::Neutral));
     }
 
     #[test]

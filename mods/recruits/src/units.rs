@@ -169,9 +169,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         if let Some(order) = order {
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
-                        if let Some(aggression) = aggression {
-                            recruit.set_aggression(aggression);
-                        }
+                        let clear_target =
+                            aggression.is_some_and(|aggression| recruit.set_aggression(aggression));
                         if advance.is_some() {
                             recruit.move_target = None;
                         }
@@ -184,7 +183,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             || move_target.is_some())
                             && write_state(mob, &recruit);
                         if changed
-                            && (order.is_some() || advance.is_some() || move_target.is_some())
+                            && (clear_target
+                                || order.is_some()
+                                || advance.is_some()
+                                || move_target.is_some())
                         {
                             clear_movement_target(world, mob);
                         }
@@ -1162,9 +1164,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
     }
     if ctx.sneaking {
-        state.set_aggression(state.aggression.cycle());
+        let clear_target = state.set_aggression(state.aggression.cycle());
         if !write_state(mob, &state) {
             return UseResult::Fail;
+        }
+        if clear_target {
+            clear_movement_target(ctx.world, mob);
         }
         notify(Some(player), &format!("Aggression: {:?}", state.aggression));
     } else {
