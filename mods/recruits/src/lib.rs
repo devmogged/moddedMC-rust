@@ -15,6 +15,7 @@ mod claim_protection;
 mod claims;
 mod config;
 pub mod factions;
+mod groups;
 pub mod model;
 mod noble;
 mod patrols;
@@ -134,6 +135,7 @@ impl Mod for Recruits {
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
+        groups::initialize()?;
         routes::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
@@ -418,6 +420,7 @@ impl Mod for Recruits {
             },
         ]);
         routes::register(reg, &mut nodes)?;
+        groups::register(reg, &mut nodes)?;
         commands.add(
             reg,
             "recruits",
@@ -429,6 +432,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if groups::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| groups::command(tag, command, *commands));
+        }
         if routes::handles(tag) {
             return COMMANDS
                 .get()

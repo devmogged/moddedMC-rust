@@ -109,16 +109,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply("Recruits army commands must be run by an online player");
         return 0;
     };
-    let group = if let Some(color) = color {
-        let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign|disband>");
-            return 0;
-        };
-        Some(color)
-    } else {
-        None
-    };
-    if matches!(requested, "ungroup" | "assign" | "disband") && group.is_none() {
+    if matches!(requested, "ungroup" | "assign" | "disband") && color.is_none() {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -156,6 +147,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                 return None;
             };
             let owner = mobs.uuid(owner_entity)?;
+            let group = match color {
+                Some(name) => {
+                    let Some(selection) = crate::groups::resolve(world, owner, name) else {
+                        command.reply("Unknown owned group or banner color");
+                        return None;
+                    };
+                    Some(selection)
+                }
+                None => None,
+            };
             let owner_view = owner_entity.view()?;
             let center = owner_view.position;
             // CommandEvents.java:134-145 selects a block within 100 blocks of the owner.
@@ -191,11 +192,12 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                     .with_entity(world, id, |mob| {
                         let mut recruit = read_state(mob)?;
                         if requested == "assign" {
-                            let color = group?;
-                            return assign_banner_group(&mut recruit, owner, color)
+                            let group = group.as_ref()?;
+                            return group
+                                .assign(&mut recruit, owner)
                                 .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
                         }
-                        if !matches_army_selection(&recruit, owner, group) {
+                        if !matches_army_selection(&recruit, owner, group.as_ref()) {
                             return None;
                         }
                         let class = recruit.class.profile().id;
@@ -983,7 +985,7 @@ pub(crate) fn hire_currency() -> &'static str {
     })
 }
 
-fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
+pub(crate) fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     // Every owner has independent banner formations, including same-color
     // groups. The owner UUID is preserved except for a domain-separated
     // deterministic color marker in the last two bytes.
@@ -993,9 +995,12 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group
 }
 
-fn matches_army_selection(recruit: &Recruit, owner: [u8; 16], color: Option<u8>) -> bool {
-    recruit.owner == Some(owner)
-        && color.is_none_or(|color| recruit.group == Some(set_group(owner, color)))
+fn matches_army_selection(
+    recruit: &Recruit,
+    owner: [u8; 16],
+    group: Option<&crate::groups::Selection>,
+) -> bool {
+    recruit.owner == Some(owner) && group.is_none_or(|group| group.matches(recruit, owner))
 }
 
 // MessageApplyNoGroup.java:41-48 clears group membership without disbanding.
@@ -1131,6 +1136,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
     };
     let min = position.map(|n| n - 48.);
     let max = position.map(|n| n + 48.);
+    let selection = crate::groups::resolve_id(world, owner, group);
     let mut changed = 0;
     for entity_id in entities.entities_matching(world, min, max, -1, 0) {
         let updated = entities
@@ -1139,7 +1145,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 if other.owner != Some(owner)
-                    || other.group != Some(group)
+                    || !selection.matches(&other, owner)
                     || crate::special::delivering(&other)
                 {
                     return false;
@@ -1651,19 +1657,20 @@ pub fn formation_command(
         command.reply("Formation orders require an online player and a named layout");
         return 0;
     };
-    let group = if let Some(color) = color {
-        let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Unknown banner color");
-            return 0;
-        };
-        Some(color)
-    } else {
-        None
-    };
     let result = player
         .with_entity_context(|world, owner_entity| {
             let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
             let owner = mobs.uuid(owner_entity)?;
+            let group = match color {
+                Some(name) => {
+                    let Some(selection) = crate::groups::resolve(world, owner, name) else {
+                        command.reply("Unknown owned group or banner color");
+                        return None;
+                    };
+                    Some(selection)
+                }
+                None => None,
+            };
             let view = owner_entity.view()?;
             let center = view.position;
             let content = moddedmc_api::content::require().ok()?;
@@ -1686,7 +1693,8 @@ pub fn formation_command(
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
                             || group
-                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                                .as_ref()
+                                .is_some_and(|selection| !selection.matches(&state, owner))
                         {
                             return None;
                         }
@@ -1768,7 +1776,8 @@ pub fn formation_command(
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
                             || group
-                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                                .as_ref()
+                                .is_some_and(|selection| !selection.matches(&state, owner))
                         {
                             return false;
                         }
@@ -2087,16 +2096,18 @@ mod tests {
     #[test]
     fn group_disband_selects_only_owned_members_of_the_requested_group() {
         let owner = [7; 16];
+        let red = crate::groups::Selection::banner(owner, 14);
+        let blue = crate::groups::Selection::banner(owner, 11);
         let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
         assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
         assert!(assign_banner_group(&mut recruit, owner, 14));
-        assert!(matches_army_selection(&recruit, owner, Some(14)));
-        assert!(!matches_army_selection(&recruit, owner, Some(11)));
-        assert!(!matches_army_selection(&recruit, [8; 16], Some(14)));
+        assert!(matches_army_selection(&recruit, owner, Some(&red)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&blue)));
+        assert!(!matches_army_selection(&recruit, [8; 16], Some(&red)));
         assert!(recruit.dismiss());
-        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(&red)));
     }
 
     #[test]

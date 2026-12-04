@@ -629,6 +629,21 @@ error outputs to prime rather than assuming absent gates are code failures.
   Unloaded surfaces pause navigation; captain sailing, companion army control
   and the original map rendering are separate gaps.
 
+## Named groups (Recruits 1.15.2)
+
+- `RecruitsGroupsManager`, `MessageUpdateGroup`, `MessageGroup`,
+  `MessageMergeGroup` and `MessageSplitGroup`: world archive stores
+  owner-scoped group names, stable IDs and flattened merge redirects.
+  Group creation, rename, list, individual assignment and bulk assignment
+  are exposed by chat commands; existing banner groups still work.
+  Group orders, static formations and horn/bell shortcuts resolve old IDs.
+  Merging updates nearby members immediately and selects unloaded members
+  through the saved redirect once they load. Splitting divides sorted
+  loaded members within 100 blocks; unloaded split membership needs a
+  full persistent member roster. Group icons and editing screens remain
+  client-only. Regression tests cover stable identity, ownership, redirects
+  and alternating splits.
+
 ## Territory claims (Recruits 1.15.2)
 
 - `RecruitsClaimManager` and `RecruitsClaimSaveData`: the registered `claims`

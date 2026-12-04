@@ -203,6 +203,14 @@ stops the patrol and holds its current position. Other movement orders
 cancel the assignment; edits to a saved route require assigning it again.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
+Named groups are also supported: `/recruits groups create <name>`,
+`groups rename <name> <new-name>`, `groups list`, and
+`groups assign <name> <recruit>` (one nearby owned recruit).
+Use the name in existing `/recruits group <name> <order>` commands, including
+formation orders. `groups split <name> <new-name>` moves alternating
+nearby loaded members to a new group; `groups merge <source> <destination>`
+retains the destination and redirects old group IDs, including unloaded
+members. Banner names remain reserved for their original shortcuts.
 Use `/recruits group red disband` to dismiss the nearby owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
