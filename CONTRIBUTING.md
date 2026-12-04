@@ -27,7 +27,7 @@ Unrequested PRs of this kind are closed, however good the code is.
 
 **Fix one problem.** Include every change that fix needs: API, host, mods, scripts, tests and docs. Cleanup, refactors and a second fix go in their own PRs.
 
-**Bring evidence.** Say how you found the problem, how you checked the fix, and what you saw. "Tests pass" is not evidence. Depending on the change:
+**Bring evidence.** Give the reproduction, commands run and observed results. Show before/after for behavior or performance changes. Attach screenshots or videos to the PR; never commit them. "Tests pass" is not evidence. Depending on the change:
 
 - Logic bugs: a failing test first (in the existing test module where one fits), then the fix.
 - Gameplay or server behavior: a scenario under `tests/scenarios/` that fails before and passes after, run with `scripts\scenario.ps1`. Paste the relevant log lines.
@@ -68,7 +68,7 @@ scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fr
 
 Before you push:
 
-- `scripts\check.ps1`, the gate CI runs: rustfmt, Clippy with warnings denied and tests for the root workspace.
+- `scripts\check.ps1`, the root CI gate (rustfmt, Clippy with warnings denied and tests). Use `scripts\check.ps1 -Changed` for fast local checks.
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/` if you touched the host or the engine.
 - The scenarios your change can affect.
 - For each port, convert client checks into scenarios and run the affected ones with `moddedmc-harness client <scenario> --subject <pack-exe> --subject-mods <directory> --port <reserved-port> --json`. Only checks that genuinely require human judgment remain in [docs/CLIENT-CHECKS.md](docs/CLIENT-CHECKS.md), explicitly marked manual with a reason. Missing automation is BLOCKED; record the limitation and follow up instead of treating it as PASS.
@@ -79,11 +79,12 @@ Only stop processes you started, by the PID you captured when you started them. 
 
 Automation does the bookkeeping, so maintainers can spend their time on review:
 
-- **Labels.** New issues get `needs-triage`. PRs get `area:*` labels from the paths they touch, `abi` when they touch `api/src/abi.rs`, and a `size:*` label from the diff (Cargo.lock excluded). Labels are defined in `.github/workflows/labels.yml`.
+- **Labels.** Issues get `needs-triage`; PRs get `area:*`, `abi` for ABI changes and `size:*` from changed lines (lock/generated files excluded, tests excluded in mixed PRs). The test-delta comment reports tests added/removed; deleting tests to pass CI gets a PR rejected. Labels live in `.github/workflows/labels.yml`.
+- **Opt-in checks.** `preview` builds downloadable Windows server and mods; `perf` also compares boot time against main. Only maintainers may apply `agent-context-increase` when AGENTS.md, skills or required docs grow.
 - **Ideas.** An `idea` issue becomes `accepted` when a maintainer agrees; only then is a PR for it welcome.
 - **Needs more info.** An issue labeled `needs more info` is closed 7 days later if the reporter does not answer. Answer and it is reopened.
 - **PR limits.** Authors outside [.github/TRIAGE_EXEMPTIONS.td](.github/TRIAGE_EXEMPTIONS.td) can have 3 open PRs; a fourth is closed. A PR that conflicts with `main` gets `needs-rebase` and is closed after 7 days without activity. These run in dry-run mode until the repository variable `PR_LIMITS_ENFORCE` is `true`.
-- **CI** runs `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` for the root workspace on Windows, Linux and macOS, including the ABI layout tests. The server build needs Mojang's jar, so engine changes are checked locally.
+- **CI.** `Check` is the sole required check; jobs a PR cannot affect are skipped. Use the merge queue, or auto-merge with merge commits (`gh pr merge --auto --merge`) when no queue is configured. Reproduce Windows-only failures with the Windows Tests workflow.
 - **Triage with an agent.** [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md) tells a coding agent how to diagnose a broken server and write a good issue. Point your agent at it.
 
 ## Conduct and bans
