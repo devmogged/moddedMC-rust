@@ -55,6 +55,12 @@ and trades without consuming inputs. Farmer and iron-farm cycles instead
 retain the loot that fits, discard overflow and restart, as in the pinned
 Java release.
 
+Trade costs without component requirements accept matching items with extra
+components (such as renamed emeralds), following
+`AutoTraderTileentity.java:93-108`. Output stacking still requires identical
+components. Component-constrained costs currently require exact saved component
+matches rather than the full Java predicate.
+
 ## Server configuration
 
 Optional `config/easy-villagers/easy-villagers.json` is loaded at registration
