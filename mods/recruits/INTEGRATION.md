@@ -225,6 +225,9 @@ Do not report any tests run until their actual output is inspected.
   uses a single held emerald stack, so prices above its stack limit need
   the upstream multi-stack payment path.
 
+- Injured recruits regenerate 0.02 health per loaded guard tick when hunger
+  is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
+  Unowned recruits still skip the owned guard's morale and target acquisition.
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at

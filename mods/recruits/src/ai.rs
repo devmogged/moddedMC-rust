@@ -615,17 +615,42 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
+// including before hiring, as long as hunger is at least 70.
+fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
+    if hunger >= 70 && health < maximum {
+        (1.0_f32 / 50.0).min(maximum - health)
+    } else {
+        0.0
+    }
+}
+
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => state.owner.is_some(),
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::STOP => {
             let _ = ai.set_target(world, mob, None);
             false
         }
         goal_phase::TICK => {
+            if state.hunger >= 70
+                && let Some(mobs) = MOBS.get()
+                && let Some((health, maximum)) = mobs.health(mob)
+            {
+                let amount = passive_heal_amount(state.hunger, health, maximum);
+                if amount > 0.0 {
+                    let _ = mobs.heal(mob, amount);
+                }
+            }
+            if state.owner.is_none() {
+                if ai.target(mob).is_some() {
+                    let _ = ai.set_target(world, mob, None);
+                }
+                return false;
+            }
             tick_face(*ai, mob);
             if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
@@ -645,12 +670,6 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 {
                     apply_morale_effects(mob, &next);
                 }
-            }
-            if tick_count().is_multiple_of(50)
-                && state.hunger >= 70
-                && let Some(mobs) = MOBS.get()
-            {
-                let _ = mobs.heal(mob, 1.);
             }
             if state.aggression == Aggression::Passive {
                 if ai.target(mob).is_some() {
@@ -1230,7 +1249,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        if key == GUARD_TARGET && phase == goal_phase::TICK {
+        if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
             sync_level_attributes(mob, &state);
         }
     }
@@ -1248,6 +1267,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn passive_regeneration_heals_gradually_at_the_source_hunger_threshold() {
+        let recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.owner.is_none());
+        let mut health = 10.0;
+        for _ in 0..50 {
+            health += passive_heal_amount(recruit.hunger, health, 20.0);
+        }
+        assert!((health - 11.0).abs() < 0.0001);
+        assert!((passive_heal_amount(70, 10.0, 20.0) - 0.02).abs() < 0.0001);
+        assert!(passive_heal_amount(69, 10.0, 20.0).abs() < 0.0001);
+        assert!(passive_heal_amount(100, 20.0, 20.0).abs() < 0.0001);
+        assert!((passive_heal_amount(70, 19.99, 20.0) - 0.01).abs() < 0.0001);
+    }
 
     #[test]
     fn bowmen_retreat_from_close_targets_only_when_free_to_move() {
