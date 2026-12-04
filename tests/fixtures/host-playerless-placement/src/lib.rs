@@ -351,7 +351,7 @@ impl Mod for Fixture {
                     id: LEDGER,
                     display_name: "Placement Ledger",
                     entity: LEDGER,
-                    item_model: "minecraft:item/stone",
+                    item_model: "minecraft:block/stone",
                     states: &[State {
                         properties: "",
                         physical: "minecraft:stone",
