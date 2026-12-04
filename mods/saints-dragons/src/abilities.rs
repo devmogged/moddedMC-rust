@@ -232,13 +232,20 @@ fn fire_body_crash_tracks_peak_and_checks_actual_probe_dimensions() {
 }
 
 impl DiveRing {
-    fn tick(&mut self, position: [f64; 3], active: bool) -> Option<[f64; 3]> {
+    fn tick(
+        &mut self,
+        position: [f64; 3],
+        active: bool,
+        fire_can_continue: bool,
+    ) -> Option<[f64; 3]> {
         let movement = self
             .previous
             .replace(position)
             .map_or([0.0; 3], |p| offset(position, p));
         let length_sq = length_squared(movement);
-        if !active || movement[1] >= 0.0 || length_sq < 1.0e-4 {
+        // Cindervane.java:1097-1102 rejects the ring in the same water
+        // conditions that interrupt Fire Body.
+        if !active || !fire_can_continue || movement[1] >= 0.0 || length_sq < 1.0e-4 {
             self.cooldown = 0;
             return None;
         }
@@ -254,16 +261,28 @@ impl DiveRing {
 #[test]
 fn fire_body_dive_ring_tracks_actual_movement_and_resets_cooldown() {
     let mut ring = DiveRing::default();
-    assert!(ring.tick([0.0, 10.0, 0.0], true).is_none());
-    let direction = ring.tick([3.0, 6.0, 0.0], true).unwrap();
+    assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
+    let direction = ring.tick([3.0, 6.0, 0.0], true, true).unwrap();
     assert!((direction[0] - 0.6).abs() < 1.0e-10);
     assert!((direction[1] + 0.8).abs() < 1.0e-10);
     for y in [5.0, 4.0, 3.0] {
-        assert!(ring.tick([3.0, y, 0.0], true).is_none());
+        assert!(ring.tick([3.0, y, 0.0], true, true).is_none());
     }
-    assert!(ring.tick([3.0, 2.0, 0.0], true).is_some());
-    assert!(ring.tick([3.0, 2.0, 0.0], false).is_none());
-    assert!(ring.tick([3.0, 1.0, 0.0], true).is_some());
+    assert!(ring.tick([3.0, 2.0, 0.0], true, true).is_some());
+    assert!(ring.tick([3.0, 2.0, 0.0], false, true).is_none());
+    assert!(ring.tick([3.0, 1.0, 0.0], true, true).is_some());
+}
+
+#[test]
+fn fire_body_dive_ring_rejects_water_contact_and_resets_cooldown() {
+    let mut ring = DiveRing::default();
+    assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
+    assert!(ring.tick([0.0, 9.0, 0.0], true, true).is_some());
+    let wet = fire_body_environment_allows(true, true, None);
+    for y in [8.0, 7.0, 6.0, 5.0] {
+        assert!(ring.tick([0.0, y, 0.0], true, wet).is_none());
+    }
+    assert!(ring.tick([0.0, 4.0, 0.0], true, true).is_some());
 }
 
 pub struct Shot {
@@ -587,18 +606,17 @@ impl Abilities {
         aerial: bool,
     ) {
         let now = tick_count();
+        let fire_active = self.fire_active_at(now);
+        let fire_can_continue = !fire_active || fire_body_can_continue(world, mob);
         if let Some(view) = mob.view() {
-            let wet = mob.water_contact().is_some_and(|(water, _, _)| water)
-                || world
-                    .fluid_id(crate::flight::cell(view.position))
-                    .is_some_and(|f| f.ends_with("water"));
-            let active = self.fire_active_at(now)
-                && mob.flags() & ENTITY_ALIVE != 0
-                && !wet
+            let active = fire_active
                 && !view.on_ground
                 && rider.is_some()
                 && crate::rider_flight::diving(mob.id(), now);
-            if let Some(direction) = self.dive_ring.tick(view.position, active) {
+            if let Some(direction) = self
+                .dive_ring
+                .tick(view.position, active, fire_can_continue)
+            {
                 crate::particles::dive_sonic_ring(world, mob, view, direction);
             }
         }
