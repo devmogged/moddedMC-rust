@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     cell::Cell,
-    collections::{BTreeMap, HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
     ffi::c_void,
     io,
     path::Path,
@@ -108,6 +108,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     allow_sneak_use,
     on_comparator_output,
     set_model_position_noise_tint,
+    on_tick_with_external_nbt,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1617,6 +1618,7 @@ struct Runtime {
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
+    external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
@@ -1647,6 +1649,7 @@ struct Runtime {
 #[derive(Clone, Copy, Default)]
 pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
+    pub external_nbt_tick: bool,
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
@@ -1678,6 +1681,7 @@ struct Pending {
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
+    external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
@@ -1706,6 +1710,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     protected_breaks: BTreeMap::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
+    external_nbt_ticks: BTreeSet::new(),
     replaced: BTreeMap::new(),
     native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
@@ -1748,7 +1753,9 @@ static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex:
 
 #[derive(Default)]
 struct WorldState {
-    events: Vec<(usize, ContentEvent)>,
+    // External edits carry the incarnation that was committed; ordinary events
+    // retain their existing ordering and have no incarnation guard.
+    events: Vec<(usize, ContentEvent, Option<u64>)>,
     blocks: HashMap<BlockPos, BlockStateId>,
     displays: HashMap<BlockPos, Overlay>,
     rotation: HashMap<BlockPos, (u8, f32)>,
@@ -3751,6 +3758,18 @@ unsafe extern "C" fn on_tick(reg: Reg, callback: abi::ContentTick) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn on_tick_with_external_nbt(reg: Reg, callback: abi::ContentTick) -> i32 {
+    // SAFETY: forward the same live registration and callback to the normal tick registration.
+    let result = unsafe { on_tick(reg, callback) };
+    if result == code::OK {
+        // SAFETY: successful registration establishes the staging handle is live.
+        unsafe { native::staging(reg) }
+            .content_hooks
+            .external_nbt_tick = true;
+    }
+    result
+}
+
 unsafe extern "C" fn on_replaced(reg: Reg, callback: abi::ContentReplaced) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -3843,6 +3862,9 @@ pub fn register(
         .extend(items.into_iter().map(|item| (owner, item)));
     if let Some(tick) = hooks.tick {
         pending.ticks.insert(owner, tick);
+        if hooks.external_nbt_tick {
+            pending.external_nbt_ticks.insert(owner);
+        }
     }
     if let Some(callback) = hooks.replaced {
         pending.replaced.insert(owner, callback);
@@ -4423,6 +4445,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         protected_breaks,
         mut items,
         ticks,
+        external_nbt_ticks,
         replaced,
         native_block_loot,
         neighbor_shapes,
@@ -4508,6 +4531,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         protected_breaks,
         overlays: HashMap::new(),
         ticks,
+        external_nbt_ticks,
         replaced,
         native_block_loot,
         neighbor_shapes,
@@ -5546,6 +5570,19 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
         Change::State(old, state) => queue(world, pos, old, state, abi::STATE_CHANGED),
         Change::Moved(old, state) => queue(world, pos, old, state, abi::MOVED_STATE_CHANGED),
         Change::Loaded(state) => queue(world, pos, BlockStateId::AIR, state, abi::LOADED),
+        Change::ExternalNbtEdited(state, incarnation) => {
+            if let Some(owner) = owner(state)
+                && RUNTIME
+                    .get()
+                    .is_some_and(|runtime| runtime.external_nbt_ticks.contains(&owner))
+            {
+                lock(&WORLDS).entry(world.uuid).or_default().events.push((
+                    owner,
+                    event(pos, state, state, abi::EXTERNAL_NBT_CHANGED),
+                    Some(incarnation),
+                ));
+            }
+        }
         Change::Unloaded => {
             let mut worlds = lock(&WORLDS);
             if let Some(w) = worlds.get_mut(&world.uuid)
@@ -5555,8 +5592,11 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
                 w.animations.remove(&pos);
                 w.door_motions.remove(&pos);
                 if let Some(owner) = owner(old) {
-                    w.events
-                        .push((owner, event(pos, old, BlockStateId::AIR, abi::UNLOADED)));
+                    w.events.push((
+                        owner,
+                        event(pos, old, BlockStateId::AIR, abi::UNLOADED),
+                        None,
+                    ));
                 }
             }
         }
@@ -5696,10 +5736,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         w.animations.remove(&pos);
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
-        w.events.push((before, event));
+        w.events.push((before, event, None));
     }
     if let Some(after) = after {
-        w.events.push((after, event));
+        w.events.push((after, event, None));
     }
 }
 
@@ -5730,12 +5770,10 @@ pub fn tick(server: &Arc<Server>, time: u64) {
         return;
     }
     for world in server.worlds.load().iter() {
-        let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
+        let mut queued = Vec::new();
         let mut closed_doors = Vec::new();
         if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
-            for (owner, event) in w.events.drain(..) {
-                events.entry(owner).or_default().push(event);
-            }
+            queued = std::mem::take(&mut w.events);
             w.door_motions.retain(|&pos, motion| {
                 if !motion.tick() {
                     return true;
@@ -5747,6 +5785,24 @@ pub fn tick(server: &Arc<Server>, time: u64) {
                 }
                 false
             });
+        }
+        let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
+        for (event_owner, mut event, incarnation) in queued {
+            if let Some(incarnation) = incarnation {
+                // No world access while holding WORLDS. A later edit, unload or
+                // replacement may have superseded the committed record.
+                let Some((state, current, _)) =
+                    world.content_entity_snapshot(&block_pos(event.position))
+                else {
+                    continue;
+                };
+                if current != incarnation || owner(state) != Some(event_owner) {
+                    continue;
+                }
+                event.state = state.as_u32();
+                event.previous = event.state;
+            }
+            events.entry(event_owner).or_default().push(event);
         }
         for (pos, state) in closed_doors {
             content_doors::finish_close(world, pos, state);
