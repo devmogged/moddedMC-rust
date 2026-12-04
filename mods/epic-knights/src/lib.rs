@@ -605,7 +605,17 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
         "minecraft:attribute_modifiers".into(),
         Value::List(weapon_attributes(&id, weapon, tier, level)),
     );
+    // MedievalWeaponItem.java:129-152 appends warnings after the normal traits.
+    // A saved stack without a lore patch still inherits the registered lore.
+    if level > 0 && !components.contains_key("!minecraft:lore") {
+        components
+            .entry("minecraft:lore".into())
+            .or_insert_with(|| weapon_lore(weapon, tier));
+    }
     sync_penalty_lore(components, level > 0);
+    if level == 0 && components.get("minecraft:lore") == Some(&weapon_lore(weapon, tier)) {
+        components.remove("minecraft:lore");
+    }
     fastnbt::to_bytes(&stack).ok()
 }
 
@@ -1458,7 +1468,8 @@ mod tests {
             "components": {
                 "minecraft:damage": 13i32,
                 "minecraft:custom_data": {"other_mod": "keep me"},
-                "minecraft:custom_name": {"text": "Pike"}
+                "minecraft:custom_name": {"text": "Pike"},
+                "minecraft:lore": [{"text": "Custom trait"}]
             }
         }))
         .unwrap();
@@ -1488,15 +1499,36 @@ mod tests {
                 components["minecraft:attribute_modifiers"],
                 Value::List(weapon_attributes(id, weapon, tier, level))
             );
+            let mut expected = vec![map([("text", text("Custom trait"))])];
             if level > 0 {
-                assert_eq!(
-                    components["minecraft:lore"],
-                    Value::List(PENALTY_LORE.map(penalty_lore_line).to_vec())
-                );
-            } else {
-                assert!(!components.contains_key("minecraft:lore"));
+                expected.extend(PENALTY_LORE.map(penalty_lore_line));
             }
+            assert_eq!(components["minecraft:lore"], Value::List(expected));
         }
+    }
+
+    #[test]
+    fn penalty_preserves_inherited_weapon_lore() {
+        let id = "magistuarmory:steel_pike";
+        let original = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).unwrap();
+        let penalized = penalty_stack(&original, true).unwrap();
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        let Value::List(mut expected) = weapon_lore(weapon, tier) else {
+            panic!("weapon lore must be a list")
+        };
+        expected.extend(PENALTY_LORE.map(penalty_lore_line));
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&penalized).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:lore"], Value::List(expected));
+
+        let restored = penalty_stack(&penalized, false).unwrap();
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&restored).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("components")
+        };
+        assert!(!components.contains_key("minecraft:lore"));
     }
 
     #[test]
