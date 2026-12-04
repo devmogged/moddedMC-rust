@@ -222,7 +222,15 @@ pub(crate) fn register(
             },
         )?;
     }
-    content.on_comparator_output(registry, &[REQUESTER], requester_comparator)
+    let blocks: Vec<_> = [
+        REQUESTER,
+        crate::logistics_packager::PACKAGER,
+        crate::logistics_packager::REPACKAGER,
+    ]
+    .into_iter()
+    .chain(crate::logistics_port::blocks())
+    .collect();
+    content.on_comparator_output(registry, &blocks, logistics_comparator)
 }
 pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
     let mut map = HashMap::new();
@@ -641,7 +649,13 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 
-fn requester_comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+fn logistics_comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+    if crate::logistics_packager::is_package_machine(state_id) {
+        return crate::logistics_packager::comparator(world, pos, state_id);
+    }
+    if crate::logistics_port::is_port(state_id) {
+        return crate::logistics_port::comparator(world, pos, state_id);
+    }
     if !state(state_id).is_some_and(|s| s.block == REQUESTER) {
         return 0;
     }

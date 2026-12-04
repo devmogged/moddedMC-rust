@@ -23,18 +23,24 @@ cmd data get block 3050 102 3049 Items
 cmd data get block 3050 102 3050 HeldBox
 wait 0.5
 expect-all 3050, 102, 3049 has the following block data: \[\] && Found no elements matching HeldBox
-# Exercise the separate Create chute extraction path with a seeded finished
-# Re-Packager output, retaining its exact address and component payload.
+# Exercise the separate Create chute extraction path with an actual Re-Packager
+# output, retaining its exact address and component payload.
 cmd setblock 3053 100 3050 minecraft:chest
-cmd setblock 3053 101 3050 create:chute
+cmd setblock 3053 102 3049 minecraft:chest
 cmd setblock 3053 102 3050 create:repackager[facing=south,powered=false]
-wait 1
-cmd data merge block 3053 102 3050 {HeldBox:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}},AnimationTicks:40}
-wait 0.5
-cmd data get block 3053 102 3050 HeldBox
-wait 0.5
-expect 3053, 102, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald"
+cmd setblock 3054 101 3050 minecraft:stone
+cmd setblock 3055 101 3050 minecraft:stone
+cmd setblock 3054 102 3050 minecraft:comparator[facing=west]
+cmd setblock 3055 102 3050 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 3055 102 3050 minecraft:redstone_wire[power=0]
+cmd item replace block 3053 102 3049 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+cmd setblock 3052 102 3050 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 3055 102 3050 minecraft:redstone_wire[power=15]
+await-cmd 8 3053, 102, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald" && data get block 3053 102 3050 HeldBox
+cmd setblock 3052 102 3050 minecraft:air
+cmd setblock 3053 101 3050 create:chute
 await-cmd 12 3053, 100, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald" && data get block 3053 100 3050 Items
+await-cmd 8 ^Test passed$ && execute if block 3055 102 3050 minecraft:redstone_wire[power=0]
 cmd data get block 3053 102 3050 HeldBox
 wait 0.5
 expect Found no elements matching HeldBox
@@ -52,5 +58,6 @@ cmd data get block 3050 102 3050 HeldBox
 cmd data get block 3053 102 3050 HeldBox
 wait 0.5
 expect-all 3050, 100, 3050 has the following block data:.*count: 17, id: "minecraft:diamond" && 3053, 100, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald" && Found no elements matching HeldBox
+await-cmd 8 ^Test passed$ && execute if block 3055 102 3050 minecraft:redstone_wire[power=0]
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
