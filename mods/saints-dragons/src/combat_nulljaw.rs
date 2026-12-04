@@ -94,7 +94,7 @@ impl MovementTrack {
         {
             self.mode = Some(mode);
             self.waypoint = Some(candidate);
-            self.refresh_at = now + interval;
+            self.refresh_at = now + if visible_projectile { 0 } else { interval };
         }
         self.waypoint.unwrap_or(candidate)
     }
@@ -1156,9 +1156,15 @@ fn combat_waypoint(
 }
 
 /// Follow the shared asynchronous flight route for strict-air combat intents.
-fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64) {
+fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64, tracking: bool) {
     let Some(body) = mob.body() else { return };
-    let waypoint = crate::flight_route::waypoint(world, mob, at, waypoint, false);
+    let direct = flight::offset(waypoint, at);
+    let waypoint = if tracking && crate::flight_route::motion_clear(world, mob, body, at, direct) {
+        crate::flight_route::forget(mob.id());
+        waypoint
+    } else {
+        crate::flight_route::waypoint(world, mob, at, waypoint, false)
+    };
     let delta = flight::offset(waypoint, at);
     let length = flight::length_squared(delta).sqrt();
     let mut motion = if speed > 0.0 {
@@ -1403,15 +1409,16 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             speed.max(0.1),
                         )
                         .clamp(1.5, 10.0);
+                        let sight = visible(world, own_center, center);
                         let waypoint = combat_waypoint(
                             mob,
                             MoveMode::Projectile(id),
                             flight::add(center, scale(velocity, time)),
                             now,
-                            visible(world, own_center, center),
+                            sight,
                             view.position,
                         );
-                        fly(world, mob, view.position, waypoint, speed);
+                        fly(world, mob, view.position, waypoint, speed, sight);
                     }
                 }
                 return false;
@@ -1483,6 +1490,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 view.position,
                 waypoint,
                 pack_combat_speed(mode, flight_speed),
+                false,
             );
             ai.look_at(mob, center);
             false
