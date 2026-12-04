@@ -706,6 +706,10 @@ fn meep_name(nbt: &MobNbt) -> bool {
     if let Some(component) = nbt.get("CustomName") {
         append_name(component, &mut name);
     }
+    meep_text(&name)
+}
+
+fn meep_text(name: &str) -> bool {
     let mut chars = name.chars();
     let mut plain = String::new();
     while let Some(ch) = chars.next() {
@@ -719,7 +723,10 @@ fn meep_name(nbt: &MobNbt) -> bool {
 }
 
 fn baby(mob: Entity<'_>) -> bool {
-    mob_nbt(mob).as_ref().is_some_and(is_baby)
+    mobs::require_lifecycle()
+        .ok()
+        .and_then(|lifecycle| lifecycle.age(mob))
+        .map_or_else(|| mob_nbt(mob).as_ref().is_some_and(is_baby), |age| age < 0)
 }
 
 pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
@@ -809,18 +816,31 @@ fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
     let Some(now) = world.game_time() else {
         return;
     };
-    // The host has no cheap juvenile-age or name reader. Sample the existing
-    // saved snapshot once per second; count the natural remaining baby ticks
-    // locally, preserving the feather timer across maturity.
-    // shortcut: external age/name changes are observed within 20 ticks until
-    // direct native age/name reads are available.
+    // Sample the native age and name once per second, preserving the feather
+    // timer across maturity. Fall back to saved state for non-ageable carriers.
     if state.passive_sample_at <= now || state.passive_sample_at > now + PASSIVE_SAMPLE_TICKS {
-        let Some(nbt) = mob_nbt(mob) else {
+        let Ok(lifecycle) = mobs::require_lifecycle() else {
             return;
         };
+        let age = lifecycle.age(mob);
+        let name = lifecycle.name(mob);
+        let fallback = if age.is_none() || name.is_none() {
+            mob_nbt(mob)
+        } else {
+            None
+        };
+        if (age.is_none() || name.is_none()) && fallback.is_none() {
+            return;
+        }
         state.passive_sample_at = now + PASSIVE_SAMPLE_TICKS;
-        state.juvenile_ticks = juvenile_ticks(&nbt);
-        let meep = meep_name(&nbt) || crate::config::seasons().april_fools;
+        state.juvenile_ticks = age.map_or_else(
+            || fallback.as_ref().map_or(0, juvenile_ticks),
+            |age| if age < 0 { age.unsigned_abs() } else { 0 },
+        );
+        let meep = name
+            .as_deref()
+            .map_or_else(|| fallback.as_ref().is_some_and(meep_name), meep_text)
+            || crate::config::seasons().april_fools;
         if meep != state.meep
             && let Ok(health) = mobs::require_health()
             && health.set_attribute(
@@ -1200,9 +1220,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         state.attack_at = 0;
         mobs.set_state(mob, &state.encode());
         if dist < reach * reach {
-            let nbt = (kind == RATTLESNAKE).then(|| mob_nbt(mob)).flatten();
-            let juvenile = nbt.as_ref().is_some_and(is_baby);
-            let base = nbt.as_ref().and_then(attack_base).unwrap_or(2.);
+            let juvenile = kind == RATTLESNAKE && baby(mob);
+            let base = if kind == RATTLESNAKE {
+                mobs::require_lifecycle()
+                    .ok()
+                    .and_then(|lifecycle| lifecycle.attribute_base(mob, "minecraft:attack_damage"))
+                    .filter(|value| value.is_finite() && *value >= 0.)
+                    .map(|value| value as f32)
+                    .or_else(|| mob_nbt(mob).as_ref().and_then(attack_base))
+                    .unwrap_or(2.)
+            } else {
+                2.
+            };
             let (damage, poison) = bite(kind, target_kind, juvenile, base);
             ai.attack(world, mob, id, damage);
             if let Some(amplifier) = poison {
@@ -1531,6 +1560,9 @@ mod tests {
         ])))));
         assert!(!meep_name(&named(Value::String("Roadrunner".into()))));
         assert!(!meep_name(&MobNbt::new()));
+        assert!(meep_text("§aMEEP"));
+        assert!(meep_text("Meep!"));
+        assert!(!meep_text("Roadrunner"));
     }
 
     #[test]

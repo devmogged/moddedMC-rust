@@ -4,6 +4,8 @@ Every port ships as a `.mmc` in the server's `mods/` folder. Add or remove the f
 
 ## Build a port
 
+See [HOST-GAPS.md](HOST-GAPS.md) for the current cross-port host capability audit.
+
 Port the mod's **latest release**, whatever loader or Minecraft version it targets, and check which one that is on Modrinth or CurseForge before you start. Take behaviour, data and assets from that release, never from an older copy such as a jar in a local modpack. Record the version in the crate's `description`.
 
 Run `scripts/new-mod.ps1 -Id <id>`. It creates `mods/<id>`, a crate that already builds and runs: one block with its model, texture, recipe, loot table and mineable tag, and `tests/scenarios/<id>.txt`, which checks it on a fresh server. [Create](../mods/create) and [Chunky](../mods/chunky) show larger mods. The SDK is in [api](../api), and its C tables are defined in [MOD-ABI.md](MOD-ABI.md).
