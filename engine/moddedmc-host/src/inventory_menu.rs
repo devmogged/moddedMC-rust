@@ -842,6 +842,7 @@ mod registration_tests {
             command_trees: Vec::new(),
             on_stopping: None,
             on_player_join: None,
+            on_config_reload: None,
             on_first_strike: None,
             content: Vec::new(),
             content_items: Vec::new(),

@@ -179,6 +179,7 @@ pub struct Staging<'a> {
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
     on_player_join: Option<abi::PlayerJoinCallback>,
+    on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
@@ -287,6 +288,7 @@ pub fn load_mods() {
 )]
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
+    console::register_reload_command(server);
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
     let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
     let _ = pumpkin_core::world::install_protected_cell_hook(
@@ -636,6 +638,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         command_trees,
         on_stopping,
         on_player_join,
+        on_config_reload,
         on_first_strike,
         definitions,
         content_items,
@@ -681,6 +684,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             command_trees: Vec::new(),
             on_stopping: None,
             on_player_join: None,
+            on_config_reload: None,
             on_first_strike: None,
             content: Vec::new(),
             content_items: Vec::new(),
@@ -725,6 +729,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.command_trees,
             staging.on_stopping,
             staging.on_player_join,
+            staging.on_config_reload,
             staging.on_first_strike,
             staging.content,
             staging.content_items,
@@ -792,6 +797,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     if let Some(callback) = on_player_join {
         interfaces::register_join(callback);
+    }
+    if let Some(callback) = on_config_reload {
+        interfaces::register_config_reload(module.id, callback);
     }
     if let Some(callback) = on_first_strike {
         effects::register_first_strike(callback);

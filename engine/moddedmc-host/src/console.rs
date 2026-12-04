@@ -1,4 +1,5 @@
-//! Console-only test and benchmark commands, handled before Pumpkin's dispatcher:
+//! Host reload and console-only test and benchmark commands:
+//!   moddedmc reload                                reload registered mod configurations
 //!   moddedmc place <block-id> <count> <x> <y> <z>   grid of `count` blocks in the overworld
 //!   moddedmc dump <block-id> [limit]                log live blocks and their state bytes
 //! Work is queued and done at the start of the next tick.
@@ -7,11 +8,19 @@ use std::{fmt::Write as _, sync::Arc};
 
 use pumpkin_core::{
     block::entities::create_block_entity_for_state,
+    command::{
+        argument_builder::{ArgumentBuilder, command, literal},
+        context::CommandContext,
+        node::{CommandExecutor, CommandExecutorResult},
+    },
     plugin::{BoxFuture, Cancellable, EventRwHandler, server::server_command::ServerCommandEvent},
     server::Server,
     world::World,
 };
-use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+use pumpkin_util::{
+    math::{position::BlockPos, vector3::Vector3},
+    text::TextComponent,
+};
 use pumpkin_world::world::BlockFlags;
 
 use crate::{
@@ -20,6 +29,7 @@ use crate::{
 };
 
 pub enum Request {
+    Reload,
     Place {
         block: String,
         count: u32,
@@ -32,6 +42,25 @@ pub enum Request {
 }
 
 pub struct ConsoleHandler;
+
+struct Reload;
+
+impl CommandExecutor for Reload {
+    fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
+        lock(&HOST.console).push(Request::Reload);
+        context.source.send_feedback(TextComponent::text("Mod configuration reload queued"), true);
+        Ok(1)
+    }
+}
+
+pub fn register_reload_command(server: &Server) {
+    // Use the same operator permission as vanilla datapack reload.
+    let node = command("moddedmc", "Manage moddedMC")
+        .requires("minecraft:command.reload")
+        .then(literal("reload").executes(Reload))
+        .into();
+    crate::native::install_command(server, &node);
+}
 
 impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
     fn handle<'a>(
@@ -49,7 +78,7 @@ impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
                 lock(&HOST.console).push(request);
             } else {
                 tracing::warn!(
-                    "usage: moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit]"
+                    "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit]"
                 );
             }
         })
@@ -59,6 +88,7 @@ impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
 fn parse(args: &str) -> Option<Request> {
     let parts: Vec<&str> = args.split_whitespace().collect();
     match parts.as_slice() {
+        ["reload"] => Some(Request::Reload),
         ["place", block, count, x, y, z] => Some(Request::Place {
             block: (*block).to_owned(),
             count: count.parse().ok()?,
@@ -85,23 +115,29 @@ pub fn run_queued(server: &Arc<Server>) {
     if requests.is_empty() {
         return;
     }
-    let Some(world) = server
+    let world = server
         .worlds
         .load()
         .iter()
         .find(|w| w.dimension.minecraft_name == "minecraft:overworld")
-        .cloned()
-    else {
-        return;
-    };
+        .cloned();
     for request in requests {
         match request {
+            Request::Reload => crate::interfaces::reload_configs(),
             Request::Place {
                 block,
                 count,
                 origin,
-            } => place(&world, &block, count, origin),
-            Request::Dump { block, limit } => dump(&world, &block, limit),
+            } => {
+                if let Some(world) = &world {
+                    place(world, &block, count, origin);
+                }
+            }
+            Request::Dump { block, limit } => {
+                if let Some(world) = &world {
+                    dump(world, &block, limit);
+                }
+            }
         }
     }
 }
