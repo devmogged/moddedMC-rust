@@ -2,6 +2,7 @@ package dev.moddedmc.testkit.mixin;
 
 import dev.moddedmc.testkit.Observations;
 import dev.moddedmc.testkit.EntityPresentationProbe;
+import dev.moddedmc.testkit.SpatialProbes;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,6 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ClientObservationMixin {
     @Inject(method = "tick", at = @At("HEAD"))
     private void testkitTick(CallbackInfo ci) { Observations.tick(); }
+
+    @Inject(method = "pick", at = @At("RETURN"))
+    private void testkitPick(float partialTick, CallbackInfo ci) {
+        if (Observations.ENABLED) SpatialProbes.recordPick((Minecraft)(Object)this, partialTick);
+    }
 
     @Inject(method = "renderFrame", at = @At("RETURN"))
     private void testkitFrame(boolean renderLevel, CallbackInfo ci) {
