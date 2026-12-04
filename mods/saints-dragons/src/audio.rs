@@ -102,6 +102,16 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
 
 pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
     if kind == "saintsdragons:nulljaw" {
+        let now = moddedmc_api::tick_count();
+        let ready = {
+            let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = all.get_or_insert_default().entry(dragon.id()).or_default();
+            state.last = now;
+            state.try_nulljaw_hurt(now)
+        };
+        if !ready {
+            return;
+        }
         crate::visuals::hurt_reaction(world, dragon, kind);
     }
     if kind == "saintsdragons:raevyx" {
@@ -743,10 +753,21 @@ struct AudioState {
     varasuchus_sleep_until: u64,
     hurt_until: u64,
     raevyx_hurt_ability_until: u64,
+    nulljaw_hurt_ability_until: u64,
     nulljaw_grumble: Option<(&'static str, u64)>,
 }
 
 impl AudioState {
+    // HurtAbility is an overlay: its 11 active ticks and 10 cooldown ticks
+    // are independent of the bite and teleport ability tracks.
+    fn try_nulljaw_hurt(&mut self, now: u64) -> bool {
+        if now < self.nulljaw_hurt_ability_until {
+            return false;
+        }
+        self.nulljaw_hurt_ability_until = now + 21;
+        true
+    }
+
     fn try_raevyx_hurt(&mut self, now: u64, mounted: bool) -> bool {
         if now < self.hurt_until {
             return false;
@@ -759,6 +780,15 @@ impl AudioState {
         self.raevyx_hurt_ability_until = now + 21;
         true
     }
+}
+
+#[test]
+fn nulljaw_hurt_overlay_does_not_restart_during_active_or_cooldown_ticks() {
+    let mut audio = AudioState::default();
+    assert!(audio.try_nulljaw_hurt(100));
+    assert!(!audio.try_nulljaw_hurt(110));
+    assert!(!audio.try_nulljaw_hurt(120));
+    assert!(audio.try_nulljaw_hurt(121));
 }
 
 fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
