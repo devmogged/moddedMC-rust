@@ -1,0 +1,121 @@
+# Actual relay input/output tip selection with a finite source, redstone and restart.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock -4 100 1 create:creative_motor[facing=east]
+cmd setblock -3 100 1 createaddition:alternator[facing=east]
+cmd setblock 0 100 1 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd setblock 2 100 1 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd setblock 3 100 1 createaddition:tesla_coil[facing=up,powered=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+cmd data merge block 3 100 1 {energy:0}
+cmd data get block 3 100 1 energy
+expect block data: 0$
+cmd createaddition_energy -3 100 1
+expect rpm=16
+cmd kinetics -4 100 1 256
+client-step 80 wait_ticks {"ticks":80}
+cmd createaddition_energy -3 100 1
+expect energy=5000 .*rpm=256
+cmd setblock -4 100 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd createaddition_energy -3 100 1
+expect energy=5000 .*rpm=0
+# Keep the source connector disabled until both links exist, so it cannot
+# buffer energy before the finite-source precondition has been established.
+cmd setblock -2 100 1 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+client-step 20 wait_ticks {"ticks":20}
+cmd createaddition_wire -2 100 1
+expect nodes=0 healthy=true input=0 output=0
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/0"}
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+cmd item replace entity TestClient hotbar.1 with createaddition:copper_spool
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+# North-facing horizontal relay: north half is the output.
+client look_at {"pos":[0.5,100.4375,1.1875]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".x
+expect following entity data: 0$
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[2.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 2 100 1
+expect nodes=1 healthy=true
+client hotbar_select {"slot":1}
+client-step 20 wait_ticks {"ticks":20}
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":18}
+# South half is the input.
+client look_at {"pos":[0.5,100.4375,1.8125]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".x
+expect following entity data: 0$
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[-1.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire -2 100 1
+expect nodes=1 healthy=true
+cmd createaddition_wire 0 100 1
+expect nodes=2 healthy=true
+cmd createaddition_energy -3 100 1
+expect energy=5000 .*rpm=0
+cmd item replace entity TestClient hotbar.2 with create:wrench
+client hotbar_select {"slot":2}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-1.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block -2 100 1 createaddition:connector[mode=pull]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 3 100 1 energy
+expect block data: 0$
+client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":18}
+client screenshot {"name":"relay-unpowered","hide_hud":true}
+cmd setblock 0 100 0 minecraft:redstone_block
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 100 1 createaddition:redstone_relay[powered=false]
+expect Test passed
+cmd data get block 3 100 1 energy
+expect block data: 0$
+cmd setblock 0 100 0 minecraft:air
+cmd setblock 1 100 1 minecraft:redstone_block
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 0 100 1 createaddition:redstone_relay[powered=true]
+expect Test passed
+cmd data get block 3 100 1 energy
+expect block data: 5000$
+cmd createaddition_energy -3 100 1
+expect energy=0 .*rpm=0
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/1"}
+client screenshot {"name":"relay-powered","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 0 100 1 createaddition:redstone_relay[powered=true]
+expect Test passed
+cmd data get block 3 100 1 energy
+expect block data: 5000$
+cmd createaddition_wire 0 100 1
+expect nodes=2 healthy=true
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/1"}
+client screenshot {"name":"relay-restarted","hide_hud":true}
+cmd setblock 1 100 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 100 1 createaddition:redstone_relay[powered=false]
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/0"}
+client assert_no_render_errors
+stop
