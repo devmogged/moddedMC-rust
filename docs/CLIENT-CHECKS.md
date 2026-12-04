@@ -413,6 +413,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   at zero demand, steady satisfaction or restart. Listen for both released
   pitches and volumes on a real client, then remove and replenish stock.
   [Scenario](../tests/scenarios/create-logistics-factory-confirmation.txt).
+  The dedicated `tests/client/create-logistics-factory-confirmation.txt`
+  checks both client playback counts at satisfaction, steady state, restart
+  and replenishment, with four screenshot checkpoints. Graphical execution
+  and screenshot inspection remain pending; exact pitch and volume are not
+  exposed by the playback-count assertion.
   Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
