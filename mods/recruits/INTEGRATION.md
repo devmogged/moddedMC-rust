@@ -244,6 +244,9 @@ Do not report any tests run until their actual output is inspected.
   New recruits start at 50 morale and hiring preserves existing morale,
   including fractional progress after dismissal and reload
   (AbstractRecruitEntity.java:388,1305–1344).
+  Ordinary new recruits also start at 50 hunger, preserving saved hunger
+  through hiring and reload (upstream d9df864d, AbstractRecruitEntity.java:
+  387,1103–1105,1305–1313). Special patrol spawn overrides are not emulated.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
