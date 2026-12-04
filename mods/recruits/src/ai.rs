@@ -1024,6 +1024,12 @@ fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> b
     true
 }
 
+// AbstractRecruitEntity.java:345 supplies 1.05 to RecruitMeleeAttackGoal;
+// RecruitMeleeAttackGoal.java:121–129 varies the retry delay, not the speed.
+fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> Option<f64> {
+    melee_path_due(next, now, id, distance_squared).then_some(1.05)
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1148,20 +1154,20 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
             } else if distance > attack_distance {
                 clear_ranged_charge(mob.id());
-                let due = {
+                let speed = {
                     let mut paths = MELEE_PATHING
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
-                    melee_path_due(
+                    melee_chase_speed(
                         paths.entry(mob.id()).or_default(),
                         tick_count(),
                         mob.id(),
                         distance_squared(pos, enemy),
                     )
                 };
-                if due {
-                    let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
+                if let Some(speed) = speed {
+                    let _ = ai.walk_to(mob, enemy, speed);
                 }
             } else {
                 clear_ranged_charge(mob.id());
@@ -1468,6 +1474,16 @@ mod tests {
         assert!(move_retry_due(&mut first, 18, true));
         assert!(!move_retry_due(&mut first, 23, false));
         assert!(move_retry_due(&mut first, 28, false));
+    }
+
+    #[test]
+    fn melee_chase_uses_source_speed_at_every_distance() {
+        for squared in [9.0, 64.0, 81.0, 257.0, 2025.0] {
+            let mut next = 0;
+            let speed = melee_chase_speed(&mut next, 100, 0, squared).unwrap();
+            assert!((speed - 1.05).abs() < 1e-9);
+            assert!(melee_chase_speed(&mut next, 101, 0, squared).is_none());
+        }
     }
 
     #[test]

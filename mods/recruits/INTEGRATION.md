@@ -343,6 +343,9 @@ Do not report any tests run until their actual output is inspected.
   acquisition and pursuit stay strictly within squared distance 400 of the
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
+  Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
+  at every distance; only the path retry delay increases for distant targets
+  (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared
