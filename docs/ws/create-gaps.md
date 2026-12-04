@@ -269,7 +269,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `EE6470E31E36A6EFF1B35040F53E46DD548F952FF3CD88BB4F2D95FBF5CCCF76`:
   one lowered display, raised display after insertion, reconstruction after
   restart, lowering on removal and cleanup on break. Actual client rendering,
-  sounds and particles still need visual verification. The Postbox now changes
+  sounds and particles still need visual verification. The dedicated
+  `tests/client/create-logistics-postbox-flag.txt` checks client playback,
+  raised/lowered positions, restart, exact display count and cleanup with
+  five screenshot checkpoints; execution and inspection remain pending.
+  It deliberately isolates rendering (#1456) from the menu pickup defect
+  (#1455) and does not exercise mail-exchange particles. The Postbox now changes
   its released `open` property on the first/last live menu viewer using a
   guarded same-block state transition. The fresh/restart
   `create-logistics-postbox-manual.txt` scenario passed on SHA-256
