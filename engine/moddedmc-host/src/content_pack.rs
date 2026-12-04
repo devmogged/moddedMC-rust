@@ -1214,8 +1214,8 @@ impl Pack {
         };
         sets.retain(|_, definition| {
             let parts = definition.get("item_parts").and_then(Value::as_array);
-            if let Some(parts) = parts {
-                if parts.is_empty()
+            if let Some(parts) = parts
+                && (parts.is_empty()
                     || parts.len() > 16
                     || !parts.iter().all(|part| {
                         part.get("model")
@@ -1226,10 +1226,9 @@ impl Pack {
                                 self.files
                                     .contains_key(&format!("assets/{ns}/items/{name}.json"))
                             })
-                    })
-                {
-                    return false;
-                }
+                    }))
+            {
+                return false;
             }
             let textures = definition.get("textures").and_then(Value::as_array);
             let mut resources: Vec<_> = textures

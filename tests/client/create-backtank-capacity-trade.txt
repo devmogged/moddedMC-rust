@@ -1,0 +1,44 @@
+# An ordinary Librarian book sale resolves a datapack enchantment through the effective tradeable tag.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+world-file ../fixtures/create-capacity/pack.mcmeta datapacks/capacity-trade/pack.mcmeta
+world-file ../fixtures/create-capacity/tradeable.json datapacks/capacity-trade/data/minecraft/tags/enchantment/tradeable.json
+world-file ../fixtures/create-capacity/level_1.json datapacks/capacity-trade/data/minecraft/trade_set/librarian/level_1.json
+world-file ../fixtures/create-capacity/offer.json datapacks/capacity-trade/data/test/villager_trade/capacity_offer.json
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 2 149 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd summon minecraft:villager 5.5 150 5.5 {VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},NoAI:1b,Tags:["capacity_trade"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald 64
+cmd item replace entity TestClient hotbar.1 with minecraft:book
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":12}
+client-step 16 use {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd data get entity @e[type=minecraft:villager,tag=capacity_trade,limit=1] Offers.Recipes[0].sell.components."minecraft:stored_enchantments"."create:capacity"
+expect entity data: [123]$
+client screenshot {"name":"capacity-librarian"}
+client-step 10 screen_click {"dx":-110,"dy":-54}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."create:capacity"
+expect entity data: [123]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."create:capacity"
+expect entity data: [123]$
+client assert_no_render_errors
+stop

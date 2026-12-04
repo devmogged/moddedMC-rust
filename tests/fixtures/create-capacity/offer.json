@@ -1,0 +1,7 @@
+{
+  "wants": {"id":"minecraft:emerald","count":1},
+  "additional_wants": {"id":"minecraft:book"},
+  "gives": {"id":"minecraft:enchanted_book"},
+  "max_uses":12,
+  "given_item_modifier": {"type":"minecraft:enchant_randomly","options":"#minecraft:tradeable"}
+}
