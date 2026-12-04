@@ -4936,7 +4936,14 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) -> u32 {
+fn tick_cooking(
+    world: World<'_>,
+    host: &Host,
+    owner: Owner,
+    id: u64,
+    tier: u8,
+    placed: Option<Context>,
+) -> u32 {
     let Some(&key) = KEY.get() else { return 0 };
     let Some(lock) = STORE_LOCK.lock().ok() else {
         return 0;
@@ -4947,7 +4954,17 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
     let Some(mut store) = Store::decode(&before) else {
         return 0;
     };
-    if store.root_lockout(id, tier).is_some() {
+    if let Some(ctx) = placed {
+        if !store.live_context(world, ctx)
+            || !store
+                .placed
+                .get(&id)
+                .is_some_and(|p| pump::live_placement(world, &store, id, p))
+            || !active(ctx)
+        {
+            return 0;
+        }
+    } else if store.root_lockout(id, tier).is_some() {
         return 0;
     }
     let linked = store.group_view(id, tier);
@@ -4973,9 +4990,14 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         return 0;
     }
     let voided = processing::filtered_void(bag);
-    let (changed, xp) = processing::cooking_tick(world, bag, 20);
+    let (changed, xp) = if placed.is_none() {
+        processing::cooking_tick(world, bag, 20)
+    } else {
+        (false, 0)
+    };
     let smelted = processing::smelting_tick(world, bag, 20);
-    let changed = changed | voided | smelted;
+    let compacted = placed.is_some() && processing::automatic_compaction(world, bag);
+    let changed = changed | voided | smelted | compacted;
     if !changed {
         return 0;
     }
@@ -5034,6 +5056,7 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
             return false;
         };
         if views.get(&id).map(|view| view.context) != context
+            || placed.is_some_and(|ctx| !store.live_context(world, ctx))
             || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
             || !write(world, &store)
         {
@@ -5136,7 +5159,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             pump::tick(world, entity, id, tier, now);
             tick_closed_containers(world, host, entity, id, tier, now);
             let xp = if cooking {
-                tick_cooking(world, host, owner, id, tier)
+                tick_cooking(world, host, owner, id, tier, None)
             } else {
                 0
             };
@@ -5150,7 +5173,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
     }
 }
 
-fn tick_placed_processing(world: World<'_>, now: u64) {
+fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -5161,28 +5184,46 @@ fn tick_placed_processing(world: World<'_>, now: u64) {
         return;
     };
     let mut changed = false;
+    let mut open_cooking = Vec::new();
     for (id, placement) in store.placed.clone() {
         if placement.dimension != dimension || !pump::live_placement(world, &store, id, &placement)
         {
             continue;
         }
         let Ok(views) = ACTIVE.lock() else { return };
-        let active_page = views.get(&id).map(|view| view.context.page);
+        let active_context = views.get(&id).map(|view| view.context);
+        let active_page = active_context.map(|ctx| ctx.page);
         drop(views);
+        if now.is_multiple_of(20)
+            && let Some(ctx) = active_context
+            && ctx.placed.is_some()
+        {
+            open_cooking.push(ctx);
+        }
         let members = inception::members(&store, id);
         for member in inception::upgrade_bags(&members) {
             if let Some(bag) = store.bags.get_mut(&member) {
                 let page = (member == id).then_some(active_page).flatten();
                 changed |= battery::process_bag_except(bag, page.and_then(battery::index))
                     | tank::process_bag_except(bag, now, page.and_then(tank::index));
-                if now.is_multiple_of(20) {
-                    changed |= processing::smelting_tick(world, bag, 20);
+                if member != id || active_page.is_none() {
+                    changed |= processing::automatic_compaction(world, bag);
+                    if now.is_multiple_of(20) && bag.infinity() == 0 {
+                        changed |= processing::filtered_void(bag)
+                            | processing::smelting_tick(world, bag, 20);
+                    }
                 }
             }
         }
     }
     if changed {
         write(world, &store);
+    }
+    drop(_lock);
+    // Live menus must publish cooking slot changes through the native menu
+    // transaction, never by independently rewriting the backing archive.
+    for ctx in open_cooking {
+        tick_cooking(world, host, ctx.owner, ctx.bag, ctx.tier, Some(ctx));
     }
 }
 
@@ -5325,7 +5366,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
             xp::tick_placed(world);
         }
         if now.is_multiple_of(5) {
-            tick_placed_processing(world, now);
+            tick_placed_processing(world, host, now);
             transfers::tick(world, host);
         }
         if now.is_multiple_of(10) {
