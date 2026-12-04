@@ -1,0 +1,61 @@
+# CACakeBlock inherits CakeBlock support and rejects unsupported placement before consumption.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 101 2 minecraft:stone
+cmd setblock 2 101 2 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,100,-1.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":30}
+cmd item replace entity TestClient hotbar.0 with createaddition:chocolate_cake
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,101.5,2.01]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 101 1 minecraft:air
+expect Test passed
+cmd clear TestClient createaddition:chocolate_cake 0
+expect Found 1 matching item
+cmd setblock 0 100 1 minecraft:stone
+client-step 8 use {"ticks":1}
+cmd execute if block 0 101 1 createaddition:chocolate_cake[bites=0]
+expect Test passed
+cmd clear TestClient createaddition:chocolate_cake 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:honey_cake
+client look_at {"pos":[2.5,101.5,2.01]}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 101 1 minecraft:air
+expect Test passed
+cmd clear TestClient createaddition:honey_cake 0
+expect Found 1 matching item
+cmd setblock 2 100 1 minecraft:stone
+client-step 8 use {"ticks":1}
+cmd execute if block 2 101 1 createaddition:honey_cake[bites=0]
+expect Test passed
+cmd clear TestClient createaddition:honey_cake 0
+expect No items were found
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"supported-cakes","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block 0 101 1 createaddition:chocolate_cake[bites=0] if block 2 101 1 createaddition:honey_cake[bites=0]
+expect Test passed
+cmd setblock 0 100 1 minecraft:air
+cmd execute if block 0 101 1 minecraft:air
+expect Test passed
+cmd setblock 2 100 1 minecraft:air
+cmd execute if block 2 101 1 minecraft:air
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client assert_no_render_errors
+stop
