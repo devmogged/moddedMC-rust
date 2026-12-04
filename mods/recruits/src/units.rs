@@ -21,6 +21,16 @@ use crate::{
     model::{Aggression, Class, Order, Recruit},
 };
 
+// MessageMovement.java:45 inflates the player's bounding box by 100 blocks.
+const ARMY_COMMAND_RANGE: f64 = 100.0;
+
+fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        min.map(|value| value - ARMY_COMMAND_RANGE),
+        max.map(|value| value + ARMY_COMMAND_RANGE),
+    )
+}
+
 /// Stock Java command alternative to the original NeoForge army screen.
 /// Resolves only currently loaded nearby recruits, and authorizes each
 /// individual unit against the server-side UUID of the invoking player.
@@ -101,8 +111,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             } else {
                 None
             };
-            let min = center.map(|value| value - 96.0);
-            let max = center.map(|value| value + 96.0);
+            let (body_min, body_max) = owner_entity
+                .body()
+                .map_or((center, center), |body| (body.min, body.max));
+            let (min, max) = army_command_bounds(body_min, body_max);
             let mut owned = 0usize;
             let mut updated = 0usize;
             let mut classes: HashMap<&'static str, usize> = HashMap::new();
@@ -215,11 +227,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     if requested == "status" {
         command.reply(&format!(
-            "Your {owned} loaded recruits within 96 blocks: {counts}"
+            "Your {owned} loaded recruits within {ARMY_COMMAND_RANGE} blocks: {counts}"
         ));
     } else {
         command.reply(&format!(
-            "Order {requested}: updated {updated}/{owned} of your loaded recruits within 96 blocks"
+            "Order {requested}: updated {updated}/{owned} of your loaded recruits within {ARMY_COMMAND_RANGE} blocks"
         ));
     }
     1
@@ -1786,6 +1798,17 @@ mod tests {
         assert!((raised[2] - 8.5).abs() < 1e-9);
         assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| None).is_none());
         assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| Some(70)).is_none());
+    }
+
+    #[test]
+    fn army_command_search_inflates_the_entire_player_box() {
+        let (min, max) = army_command_bounds([9.7, 64.0, -5.3], [10.3, 65.8, -4.7]);
+        for (actual, expected) in min.into_iter().zip([-90.3, -36.0, -105.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        for (actual, expected) in max.into_iter().zip([110.3, 165.8, 95.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
 
     #[test]

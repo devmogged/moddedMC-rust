@@ -85,8 +85,9 @@ their existing hunger and morale. Loaded unhired recruits also lose hunger
 and recover morale when healthy or saturated, without ownership-based morale
 penalties.
 
-The native `/recruits` command controls your **loaded** nearby units within
-96 blocks, with ownership checked independently on each unit. Use
+The native `/recruits` army orders control your **loaded** nearby units within
+100 blocks of the player's bounding box, with ownership checked independently
+on each unit. Use
 `/recruits status` for a class breakdown, `/recruits follow`, `hold`,
 `return`, `wander`, `protect` or `work` for squad orders and `/recruits
 neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
