@@ -477,11 +477,8 @@ fn apply_fluid_entry(
     };
     let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
     let collision = !matches!(hit, ProjectileStep::Miss(_));
-    if collision && entry >= hit_distance {
-        return true;
-    }
     if lava {
-        return false;
+        return collision && entry >= hit_distance;
     }
     let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
     let movement = movement.scale(new_speed / speed);
@@ -613,7 +610,9 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     let attenuate = |time: f64| speed * (1.0 - time + time * ballistics::WATER_FRICTION.powf(time));
     let slowed = attenuate((1.0 - entry / speed).clamp(0.0, 1.0));
     match hit {
-        Some(distance) if distance <= entry => (speed, true),
+        // BulletEntity.java:176-197 still slows and wets the bullet when
+        // water entry coincides with the solid or entity hit.
+        Some(distance) if distance <= entry => (slowed, true),
         Some(distance) if distance < slowed => (attenuate((distance - entry) / speed), true),
         _ => (slowed, false),
     }
@@ -714,6 +713,13 @@ mod tests {
         assert!(speed > 5.4 && speed < 8.0);
         let (near_speed, reaches) = water_speed(9.0, 1.5, Some(3.0));
         assert!(reaches && near_speed > speed && near_speed < 9.0);
+    }
+    #[test]
+    fn water_entry_at_hit_surface_slows_bullet_without_cancelling_hit() {
+        let (speed, reaches) = water_speed(10.0, 5.0, Some(5.0));
+        assert!(reaches);
+        let expected = 5.0 + 5.0 * ballistics::WATER_FRICTION.sqrt();
+        assert!((speed - expected).abs() < 1e-9);
     }
     #[test]
     fn fluid_shape_miss_does_not_hide_later_lava_surface() {
