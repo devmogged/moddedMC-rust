@@ -3,7 +3,7 @@
 Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
 occupied station ambient sounds; compare an empty station, converter's
 infection/cure/conversion phases, the final ten seconds of an iron cycle,
-successful breeder output, farmer harvest and trader restock. Check the
+successful breeder output (five heart particles above the block), farmer harvest and trader restock. Check the
 resident placement/removal cues, matching versus mismatched trader jobsites
 and seed planting; failed deposits and full-inventory withdrawals must be
 silent. Restart

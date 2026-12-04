@@ -1088,6 +1088,23 @@ fn random_seed(pos: Pos, salt: i64) -> u64 {
     )
 }
 
+// The source emits five hearts uniformly within the block immediately above
+// the breeder. A separate seed per particle and axis avoids identical offsets.
+fn breeder_hearts(pos: Pos, now: i64) -> [[f64; 3]; 5] {
+    let seed = random_seed(pos, now);
+    std::array::from_fn(|particle| {
+        let offset = |axis: usize| {
+            let sample = scramble(seed.wrapping_add((particle * 3 + axis + 1) as u64));
+            (sample >> 11) as f64 / ((1u64 << 53) as f64)
+        };
+        [
+            f64::from(pos.x) + offset(0),
+            f64::from(pos.y) + 1.0 + offset(1),
+            f64::from(pos.z) + offset(2),
+        ]
+    })
+}
+
 fn villager_type(biome: &str) -> &'static str {
     if biome.contains("desert") || biome.contains("badlands") {
         "minecraft:desert"
@@ -2163,6 +2180,11 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             match kind {
                 Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
                     crate::sound::play(world, pos, crate::sound::CELEBRATE);
+                    for at in breeder_hearts(pos, now) {
+                        runtime
+                            .effects
+                            .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
+                    }
                 }
                 Kind::Farmer if previous_crop > machine.crop_age => {
                     crate::sound::play(world, pos, crate::sound::FARMER);
@@ -2929,6 +2951,18 @@ mod tests {
             )])),
         );
         fastnbt::to_bytes(&root).unwrap()
+    }
+
+    #[test]
+    fn breeder_hearts_match_source_volume() {
+        let positions = breeder_hearts(POS, 1200);
+        assert_eq!(positions.len(), 5);
+        for (index, [x, y, z]) in positions.iter().copied().enumerate() {
+            assert!((f64::from(POS.x)..f64::from(POS.x) + 1.0).contains(&x));
+            assert!((f64::from(POS.y) + 1.0..f64::from(POS.y) + 2.0).contains(&y));
+            assert!((f64::from(POS.z)..f64::from(POS.z) + 1.0).contains(&z));
+            assert!(!positions[..index].contains(&[x, y, z]));
+        }
     }
 
     #[test]
