@@ -1,0 +1,36 @@
+# A non-ticking area survives release of an overlapping ticking lease.
+mods target/fixtures/host-chunk-tickets/mods/chunk_ticket_probe.mmc
+start
+await 15 registered command /ticket_release_probe
+cmd ticket_acquire_probe
+await 15 ticket probe tag=0 count=2 passed=true
+await-cmd 60 ^Test passed$ && execute if loaded 1600 100 1600
+await-cmd 60 ^Test passed$ && execute if loaded 1616 100 1616
+cmd ticket_release_probe
+await 15 ticket probe tag=1 count=1 passed=true
+await-cmd 60 ^Test passed$ && execute if loaded 1600 100 1600
+cmd ticket_release_probe
+await 15 ticket probe tag=1 count=0 passed=true
+await-cmd 60 ^Test passed$ && execute unless loaded 1600 100 1600
+cmd forceload add 1600 1600
+cmd execute in minecraft:the_nether run forceload add 3200 3200
+await-cmd 60 ^Test passed$ && execute if loaded 1600 100 1600
+await-cmd 60 ^Test passed$ && execute in minecraft:the_nether if loaded 3200 100 3200
+cmd fill 1600 100 1600 1602 103 1602 air
+cmd execute in minecraft:the_nether run fill 3200 100 3200 3202 103 3202 air
+cmd summon minecraft:pig 1600.5 100 1600.5 {Tags:["travel_root"],NoAI:1b,NoGravity:1b,Passengers:[{id:"minecraft:chicken",NoAI:1b,NoGravity:1b}]}
+cmd ticket_travel_probe
+await 15 ticket probe tag=2 count=0 passed=true
+await 30 dimension travel complete=true
+cmd ticket_travel_check
+await 15 ticket probe tag=3 count=0 passed=true
+cmd forceload remove 1600 1600
+cmd execute in minecraft:the_nether run forceload remove 3200 3200
+cmd ticket_acquire_probe
+await 15 ticket probe tag=0 count=2 passed=true
+stop
+start
+await 15 registered command /ticket_release_probe
+await-cmd 60 ^Test passed$ && execute unless loaded 1600 100 1600
+reject (?i)panicked|failed to register|ticket probe .* passed=false|dimension travel complete=false|unexpected missing dimension completion
+stop

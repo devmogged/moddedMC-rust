@@ -54,6 +54,7 @@ pub mod player_damage;
 pub mod player_death;
 pub mod player_transactions;
 pub mod private_mesh;
+pub mod projectile_world;
 pub mod resources;
 pub mod saved_data;
 pub mod services;

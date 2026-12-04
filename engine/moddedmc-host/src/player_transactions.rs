@@ -234,7 +234,7 @@ struct ItemDebit<'a> {
 }
 
 const fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
-    delay <= 0 || (allow_finite_delay && delay != i16::MAX)
+    delay == 0 || (allow_finite_delay && delay != i16::MAX)
 }
 
 fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
@@ -596,7 +596,10 @@ fn commit_archive_items(
             || base.get_vehicle().is_some()
             || !std::ptr::eq(world, base.world.load().as_ref())
             || base.entity_uuid != source.id
-            || (!source.allow_finite_delay && source.item.get_pickup_delay() != 0)
+            || !pickup_delay_allowed(
+                i16::try_from(source.item.pickup_delay_ticks()).ok()?,
+                source.allow_finite_delay,
+            )
         {
             return None;
         }
