@@ -108,7 +108,9 @@ impl State {
     }
     fn advance(&mut self) {
         self.burrow_cooldown = self.burrow_cooldown.saturating_sub(1);
-        self.weather_cooldown = self.weather_cooldown.saturating_sub(1);
+        if self.weather_cooldown > 0 {
+            self.weather_cooldown -= 1;
+        }
         self.stance = self.stance.saturating_sub(1);
         self.attack = self.attack.saturating_sub(1);
     }
@@ -345,7 +347,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         ITEMS => {
             if phase == goal_phase::CAN_START {
-                if world.game_time().is_some_and(|t| t % 10 != 0) && random(10) != 0 {
+                if world.game_time().is_some_and(|t| !t.is_multiple_of(10)) && random(10) != 0 {
                     return false;
                 }
                 s.item_target = dropped(world, mob);
@@ -694,6 +696,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weather_cooldown_stays_ready_after_expiring() {
+        let mut s = State {
+            weather_cooldown: 1,
+            ..Default::default()
+        };
+        s.advance();
+        s.advance();
+        assert_eq!(s.weather_cooldown, 0);
+        s.tick_dance(true, 0, true);
+        assert_eq!(s.dance, 239);
+    }
     #[test]
     fn rain_or_thunder_on_sand_only() {
         for (raining, thundering) in [(false, false), (true, false), (false, true), (true, true)] {
