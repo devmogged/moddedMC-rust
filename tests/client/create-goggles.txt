@@ -1,0 +1,61 @@
+# Engineer's Goggles: real equipped HUD, live generator values, target and lease clearing.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 0 149 2 create:creative_motor[facing=north]
+cmd setblock 4 149 2 create:basin
+cmd setblock 8 149 2 abi_tooltip:machine
+cmd data merge block 8 149 2 {Value:42}
+cmd data merge block 4 149 2 {InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:iron_ingot",count:3}]},InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}},{TankContent:{}}]}
+tick 20
+cmd kinetics 0 149 2 16
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd tp TestClient 0.5 149 0.5
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 wait_ticks {"ticks":20}
+client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","262144 su at current speed"]}
+client screenshot {"name":"goggles-generator","hide_hud":false}
+cmd kinetics 0 149 2 32
+client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
+cmd tp TestClient 4.5 149 0.5
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":42}
+client-step 10 assert_block_tooltip {"rows":["Basin Contents:","Iron Ingot x3","Water 750 mB"]}
+client screenshot {"name":"goggles-basin","hide_hud":false}
+cmd tp TestClient 8.5 149 0.5
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Standing"]}
+client screenshot {"name":"goggles-addon","hide_hud":false}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Sneaking"],"sneaking":true}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 42","Standing"]}
+cmd data merge block 8 149 2 {Value:73}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 73","Standing"]}
+cmd tp TestClient 4.5 149 0.5
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":42}
+client-step 20 assert_block_tooltip {"rows":["Basin Contents:","Iron Ingot x3","Water 750 mB"]}
+cmd setblock 4 149 2 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+cmd tp TestClient 0.5 149 0.5
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client-step 10 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client screenshot {"name":"goggles-unequipped","hide_hud":false}
+client disconnect
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

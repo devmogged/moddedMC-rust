@@ -256,6 +256,7 @@ struct Create;
 impl Mod for Create {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
+        goggles::start()?;
         addon_kinetics::require()?;
         addon_bearings::require()?;
         addon_heat::require()?;
@@ -610,6 +611,7 @@ impl Mod for Create {
         interaction.on_player_destroyed(registry, toolbox::player_destroyed)?;
         interaction.on_player_placed(registry, player_placed)?;
         interaction.on_block_item_placed(registry, backtank::placed_stack)?;
+        goggles::register_providers(registry)?;
         content.on_tick(registry, tick)?;
         ENTITIES
             .get()
@@ -2706,6 +2708,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.basin_visuals = basin_visuals;
         flush(world, kinetics);
     });
+    goggles::tick(world, time);
 }
 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
