@@ -324,6 +324,8 @@ Gelada monkey: non-duel swipes read the current base attack-damage attribute at 
 
 Anteater slash: animation tick seven uses the current attack attribute and the strict sum of both entity widths plus two blocks for impact reach (EntityAnteater.java:80–81,328–339). Regression coverage checks modified damage, resized attackers and the reach boundary. Full native attack effects and live verification remain pending.
 
+Froststalker fire avoidance: horizontal search rings visit alternating positive and negative offsets in the released order, selecting the first tagged threat while preserving the bottom-to-top search (EntityFroststalker.java:736–761). Regression coverage checks competing threats and the first visited positions. Native escape path scoring and live verification remain approximate or pending.
+
 Orca prey selection: the independent one-in-25 baby cachalot whale roll takes precedence over the one-in-200 tagged prey roll when acquiring targets (EntityOrca.java:71–73,156–158). Only negative native growth age qualifies for the whale-specific goal; adult whales remain eligible only through the general prey rules. Regression coverage checks both rolls, age boundaries and tagged prey. Native target selector preemption, reachability and exact goal cadence remain approximate; live verification is pending.
 
 Potoo perch recovery: the perch goal adds the release's 0.2 upward impulse when sliding back toward a perch and the bird's bounding-box bottom is below perch Y + 1.2 (EntityPotoo.java:669–677). The ordinary lifecycle slide does not receive the extra lift. Regression coverage checks the height boundary and unchanged horizontal motion; carrier navigation, callback ordering and live verification remain approximate or pending.
