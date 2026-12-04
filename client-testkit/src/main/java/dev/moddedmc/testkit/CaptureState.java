@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class CaptureState {
     private CaptureState() {}
     public static volatile boolean hideHud;
+    public static volatile boolean showHitboxes;
     private static final AtomicInteger activeCompiles = new AtomicInteger();
     public static void compileStarted() { activeCompiles.incrementAndGet(); }
     public static void compileFinished() { activeCompiles.decrementAndGet(); }

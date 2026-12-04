@@ -54,7 +54,7 @@ observations remain pending.
 
 ## Saints Dragons carrier hitboxes
 
-- **[auto]** Join the carrier hitbox fixture with the companion and inspect the adult and juvenile Atroxiia. Expect widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks. Aim at each center and at an offset between the two boxes within interaction range. Both centers should pick their carrier, and only the adult should be picked at the offset. Repeat after the juvenile grows and after leaving and returning to tracking range.
+- **[auto]** Run [the carrier geometry scenario](../tests/client/pack/saints-dragons-carrier-bounds.txt) with the Saints Dragons package and companion. It observes the adult and juvenile Atroxiia widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks, plus the ordinary Ravager control. Both dragon centers should pick their carrier, and only the adult should be picked at the offset. The juvenile must pick at that offset after growth and after leaving and returning to tracking range. The [vanilla control](../tests/client/pack/entity-bounds-vanilla.txt) also checks block face, ray distance, misses and restoration of the debug state.
 - **[review]** Capture the F3+B outlines for both sizes beside an ordinary Ravager in Java 26.3. Compare the dragon boxes to the 0.9.88 reference and confirm the ordinary Ravager keeps its vanilla outline. The [protocol fixture](../tests/scenarios/q-sd-client-carrier-hitbox.txt) exercises the underlying size updates.
 
 ## Full-width runtime block states (issue #72)
