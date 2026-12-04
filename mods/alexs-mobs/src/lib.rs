@@ -6,6 +6,7 @@ mod banana_slug;
 mod bison;
 mod blobfish;
 mod blue_jay;
+mod bone_serpent;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;

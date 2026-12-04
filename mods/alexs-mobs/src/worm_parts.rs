@@ -219,23 +219,6 @@ impl Chain {
     }
 }
 
-pub(super) fn bone_tick(world: World<'_>, mob: Entity<'_>) {
-    let Ok(m) = mobs::require() else { return };
-    if mob.flags() & entities::ENTITY_ALIVE == 0 {
-        return;
-    }
-    let mut chain: Chain = m
-        .state(mob)
-        .and_then(|data| serde_json::from_slice(&data).ok())
-        .unwrap_or_default();
-    if !chain.complete {
-        chain.ensure(world, mob, BONE);
-        if let Ok(data) = serde_json::to_vec(&chain) {
-            m.set_state(mob, &data);
-        }
-    }
-}
-
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Some(view)) = (mobs::require(), entities::require(), mob.view()) else {
         return;
