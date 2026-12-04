@@ -32,8 +32,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
   Terrain sweeps and partial turn clipping now use the released square hull
-  and mast parts, with separate axes for quay sliding. Native body and
-  multipart vessel interactions still need full verification. This
+  and mast parts, with separate axes for quay sliding. Foreign hulls and
+  vanilla boats block translation and rotation. Ship-to-ship rams use
+  projected part contact, closing speed, hull mass, the galley bow factors,
+  crew damage, decaying shove and the shared rearm distance. The two ship
+  records are written independently and this path needs runtime verification. This
   approximates vanilla boat immersion; exact friction remains unavailable.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off

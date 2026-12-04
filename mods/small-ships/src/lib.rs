@@ -81,6 +81,7 @@ struct Live {
     wreck: damage::Wreck,
     sunken_ticks: u32,
     ram_rearm_pos: Option<[f64; 3]>,
+    ram_impulse: [f64; 2],
     discard_without_drops: bool,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
@@ -719,6 +720,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     wreck: ship.wreck,
                     sunken_ticks: 0,
                     ram_rearm_pos: None,
+                    ram_impulse: [0.; 2],
                     discard_without_drops: false,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
@@ -916,15 +918,38 @@ fn actor_event(event: Event<'_>) -> bool {
             };
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
+                let impulse = damage::take_ram_impulse(id);
+                let vessels = placement::nearby_vessels(event.world, view.position, motion, id);
                 let mut motion = if leashed {
                     motion
                 } else {
                     resolve_turn(&mut ship, view.yaw, motion, |candidate| {
                         clear_hull(event.world, candidate, view.position)
+                            && !vessels
+                                .iter()
+                                .any(|v| placement::touches(candidate, view.position, v))
                     })
                 };
+                motion[0] += impulse[0];
+                motion[2] += impulse[1];
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
-                let swept = placement::horizontal(event.world, &ship, view.position, motion);
+                if !leashed
+                    && let Some(target) = vessels
+                        .iter()
+                        .find(|v| v.uuid.is_some() && placement::touches(&ship, next, v))
+                {
+                    damage::ram_ship(
+                        api,
+                        event.world,
+                        actor.entity,
+                        &mut ship,
+                        view.position,
+                        impulse,
+                        target,
+                    );
+                }
+                let swept =
+                    placement::horizontal(event.world, &ship, view.position, motion, &vessels);
                 let mut allowed = swept.unwrap_or([0.; 3]);
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;

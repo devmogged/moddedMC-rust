@@ -64,7 +64,7 @@ fn known_overlap(kind: usize, yard: Pos, site: Pos, occupied: &[Bounds]) -> bool
     site_boxes(kind, yard, site).any(|part| occupied.iter().any(|other| part.overlaps(*other)))
 }
 
-fn vanilla_boat(id: &str) -> bool {
+pub(crate) fn vanilla_boat(id: &str) -> bool {
     // The host exposes Pumpkin's bare resource_name, not a namespaced ID.
     let name = id.strip_prefix("minecraft:").unwrap_or(id);
     !name.contains(':')

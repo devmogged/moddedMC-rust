@@ -1,6 +1,6 @@
 //! Loaded solid/fluid placement and waterline support for non-vanilla actors.
 use crate::{
-    API,
+    API, LIVE,
     ship::{Ship, profile},
 };
 use moddedmc_api::{Pos, abi::CollisionBox, content::World, entities::Entity};
@@ -121,6 +121,91 @@ fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
         })
 }
 
+pub(crate) struct Vessel {
+    pub id: i32,
+    pub uuid: Option<[u8; 16]>,
+    pub boxes: Vec<CollisionBox>,
+}
+
+fn overlaps(a: CollisionBox, b: CollisionBox) -> bool {
+    (0..3).all(|i| a.min[i] < b.max[i] - 1e-5 && a.max[i] > b.min[i] + 1e-5)
+}
+
+pub(crate) fn touches(ship: &Ship, position: [f64; 3], vessel: &Vessel) -> bool {
+    parts(ship, position).any(|part| vessel.boxes.iter().any(|other| overlaps(part, *other)))
+}
+
+/// Use a complete entity query padded for the largest built-in hull rather
+/// than the native carrier's much smaller bounding box.
+pub(crate) fn nearby_vessels(
+    world: World<'_>,
+    origin: [f64; 3],
+    motion: [f64; 3],
+    except: i32,
+) -> Vec<Vessel> {
+    let Some(api) = API.get() else {
+        return Vec::new();
+    };
+    let padding = [20., 20., 20.];
+    let min = std::array::from_fn(|i| origin[i] + motion[i].min(0.) - padding[i]);
+    let max = std::array::from_fn(|i| origin[i] + motion[i].max(0.) + padding[i]);
+    let mut vessels = Vec::new();
+    for id in api.entities.entities_matching(world, min, max, except, 0) {
+        let known = LIVE.lock().unwrap().get(&id).map(|live| live.uuid);
+        api.entities.with_entity(world, id, |entity| {
+            if let Some(uuid) = known {
+                if api.mobs.uuid(entity) != Some(uuid) {
+                    return;
+                }
+                let Some(ship) = api
+                    .actors
+                    .data(entity)
+                    .and_then(|bytes| serde_json::from_slice::<Ship>(&bytes).ok())
+                    .filter(Ship::valid)
+                else {
+                    return;
+                };
+                let Some(view) = entity.view() else {
+                    return;
+                };
+                vessels.push(Vessel {
+                    id,
+                    uuid: Some(uuid),
+                    boxes: parts(&ship, view.position).collect(),
+                });
+            } else if crate::water_site::vanilla_boat(entity.type_id())
+                && let Some(body) = entity.body()
+            {
+                vessels.push(Vessel {
+                    id,
+                    uuid: None,
+                    boxes: vec![CollisionBox {
+                        min: body.min,
+                        max: body.max,
+                    }],
+                });
+            }
+        });
+    }
+    vessels
+}
+
+fn clamp_against(part: CollisionBox, blocker: CollisionBox, axis: usize, delta: f64) -> f64 {
+    if (0..3)
+        .filter(|&i| i != axis)
+        .any(|i| part.min[i] >= blocker.max[i] - 1e-5 || part.max[i] <= blocker.min[i] + 1e-5)
+    {
+        return delta;
+    }
+    if delta > 0. && part.max[axis] <= blocker.min[axis] + 1e-5 {
+        return delta.min((blocker.min[axis] - part.max[axis]).max(0.));
+    }
+    if delta < 0. && part.min[axis] >= blocker.max[axis] - 1e-5 {
+        return delta.max((blocker.max[axis] - part.min[axis]).min(0.));
+    }
+    delta
+}
+
 fn ignored(ship: &Ship) -> &'static [&'static str] {
     if ship.kind == 4 {
         &[
@@ -181,6 +266,7 @@ pub(crate) fn horizontal(
     ship: &Ship,
     mut p: [f64; 3],
     motion: [f64; 3],
+    vessels: &[Vessel],
 ) -> Option<[f64; 3]> {
     let mut allowed = [0.; 3];
     let axes = if motion[0].abs() >= motion[2].abs() {
@@ -208,6 +294,11 @@ pub(crate) fn horizontal(
             }
             allowed[axis] = delta * low;
         }
+        for part in parts(ship, p) {
+            for blocker in vessels.iter().flat_map(|v| &v.boxes) {
+                allowed[axis] = clamp_against(part, *blocker, axis, allowed[axis]);
+            }
+        }
         p[axis] += allowed[axis];
     }
     Some(allowed)
@@ -222,6 +313,12 @@ pub(crate) fn placement_clear(
     let api = API.get()?;
     let bounds = body(ship, p, 0.0001, 1.5)?;
     if !clear_parts(world, ship, p, None, &[])? {
+        return Some(false);
+    }
+    if nearby_vessels(world, p, [0.; 3], placer)
+        .iter()
+        .any(|v| touches(ship, p, v))
+    {
         return Some(false);
     }
     for bounds in parts(ship, p).chain(std::iter::once(bounds)) {
@@ -309,5 +406,20 @@ mod tests {
         let swept = swept_box(after, 2, -0.4);
         assert!((swept.min[2] - after.min[2] + 0.4).abs() < 1e-6);
         assert_eq!(swept.max, after.max);
+    }
+
+    #[test]
+    fn foreign_hull_clamps_crossing_motion_but_allows_sliding_and_escape() {
+        let part = CollisionBox {
+            min: [0., 0., 0.],
+            max: [1., 1., 1.],
+        };
+        let other = CollisionBox {
+            min: [1.25, 0., 0.],
+            max: [2.25, 1., 1.],
+        };
+        assert_eq!(clamp_against(part, other, 0, 1.), 0.25);
+        assert_eq!(clamp_against(part, other, 0, -1.), -1.);
+        assert_eq!(clamp_against(part, other, 2, 1.), 1.);
     }
 }
