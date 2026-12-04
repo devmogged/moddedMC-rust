@@ -1,7 +1,10 @@
 //! Package retrieval/delivery instructions for the station scheduler.
 //! The stock-client editor uses the shared text/dialog protocol; it does not
 //! require the released modded client's schedule screen.
-use super::targeting::Selection;
+use super::{
+    schedule_conditions::{self, Settings},
+    targeting::Selection,
+};
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player,
     interaction::{self, ItemUse, ItemUsePhase, ItemUseResult, PlayerStackData},
@@ -49,6 +52,8 @@ pub(super) struct ItemData {
     pub(super) program: Option<Program>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) station: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) condition: Option<Settings>,
 }
 
 impl ItemData {
@@ -70,6 +75,21 @@ impl ItemData {
             nonce: NONCE.fetch_add(1, Ordering::Relaxed),
             program: Some(program),
             station: None,
+            condition: None,
+        })
+        .ok()
+    }
+
+    pub(super) fn for_condition(
+        program: Option<Program>,
+        station: Option<Selection>,
+        condition: Settings,
+    ) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(&Self {
+            nonce: NONCE.fetch_add(1, Ordering::Relaxed),
+            program,
+            station,
+            condition: Some(condition),
         })
         .ok()
     }
@@ -134,6 +154,7 @@ fn show(player: &Player<'_>, data: &ItemData) {
     let mut rows = Vec::new();
     let mut buttons = Vec::new();
     let mut actions = HashMap::new();
+    let mut free_text_actions = Vec::new();
     for (label, op, typed) in [
         ("Retrieve packages", "retrieve", true),
         ("Deliver packages", "deliver", false),
@@ -154,7 +175,7 @@ fn show(player: &Player<'_>, data: &ItemData) {
             action: plain,
         });
     }
-    let current = data.program.as_ref().map_or_else(
+    let mut current = data.program.as_ref().map_or_else(
         || "Station schedule".to_owned(),
         |program| match (&program.retrieve, program.deliver) {
             (Some(filter), true) => format!(
@@ -168,17 +189,64 @@ fn show(player: &Player<'_>, data: &ItemData) {
             _ => "Deliver packages".into(),
         },
     );
-    let state = serde_json::json!({"title":"Mail Schedule","current":current,"rows":rows});
+    let definitions = schedule_conditions::definitions();
+    if let Some(condition) = &data.condition {
+        let label = definitions
+            .iter()
+            .find(|(id, _)| id == &condition.id)
+            .map_or(condition.id.as_str(), |(_, def)| def.label.as_str());
+        current = format!("{label}: {}", condition.value);
+        let clear = action("clear_condition");
+        actions.insert(clear.clone(), false);
+        rows.push(serde_json::json!({"label":"Clear wait condition","action":clear,"close":true}));
+        buttons.push(MenuButton {
+            label: "Clear wait condition".into(),
+            tooltip: String::new(),
+            action: clear,
+        });
+    }
+    for (index, (_, def)) in definitions.iter().enumerate() {
+        let plain = action(&format!("condition/{index}"));
+        let typed = action(&format!("condition_value/{index}"));
+        actions.insert(plain.clone(), false);
+        actions.insert(typed.clone(), true);
+        free_text_actions.push(typed.clone());
+        rows.push(serde_json::json!({
+            "label": format!("{} ({})", def.label, def.defaults), "icon": def.icon,
+            "free_text": true,
+            "action": plain, "typed": typed, "close": true
+        }));
+        buttons.push(MenuButton {
+            label: def.label.clone(),
+            tooltip: format!("Default: {}", def.defaults),
+            action: plain,
+        });
+    }
+    let conditions = !definitions.is_empty() || data.condition.is_some();
+    if conditions {
+        // Conditions are the first visible choices; ordinary mail actions remain available.
+        rows.rotate_left(3);
+    }
+    let title = if conditions {
+        "Train Schedule"
+    } else {
+        "Mail Schedule"
+    };
+    let screen = if conditions {
+        "create:schedule_config"
+    } else {
+        "create:logistics_config"
+    };
+    let state =
+        serde_json::json!({"title":title,"current":current,"rows":rows,"keyboard_rows":conditions});
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
-        tooltip:
-            serde_json::json!({"id":"create:logistics_config","state":state,"actions":actions})
-                .to_string(),
+        tooltip: serde_json::json!({"id":screen,"state":state,"actions":actions,"free_text_actions":free_text_actions}).to_string(),
     });
     player.show_menu(&Menu {
-        title: "Mail Schedule".into(),
-        body: format!("{current}. Optional retrieval address filter; blank matches all."),
+        title: title.into(),
+        body: format!("{current}. Enter optional settings, or leave blank for defaults."),
         buttons,
     });
 }
@@ -196,22 +264,25 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     };
     let text = parts.next();
     let program = match (op, text) {
-        ("retrieve", None) => Program {
+        ("retrieve", None) => Some(Program {
             retrieve: Some(String::new()),
             deliver: false,
-        },
-        ("deliver", None) => Program {
+        }),
+        ("deliver", None) => Some(Program {
             retrieve: None,
             deliver: true,
-        },
-        ("both", None) => Program {
+        }),
+        ("both", None) => Some(Program {
             retrieve: Some(String::new()),
             deliver: true,
-        },
-        ("retrieve_filter" | "both_filter", Some(filter)) if valid_filter(filter) => Program {
-            retrieve: Some(filter.into()),
-            deliver: op == "both_filter",
-        },
+        }),
+        ("retrieve_filter" | "both_filter", Some(filter)) if valid_filter(filter) => {
+            Some(Program {
+                retrieve: Some(filter.into()),
+                deliver: op == "both_filter",
+            })
+        }
+        ("condition" | "condition_value", Some(_)) | ("clear_condition", None) => None,
         _ => return,
     };
     let session = {
@@ -223,13 +294,53 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         sessions.remove(player.name()).expect("checked session")
     };
-    let changed = ItemData::for_program(program).is_some_and(|next| {
+    let Some(mut data) = ItemData::decode(&session.expected) else {
+        return;
+    };
+    let message = if let Some(program) = program {
+        data.program = Some(program);
+        data.station = None;
+        "Mail schedule saved"
+    } else if op == "clear_condition" {
+        data.condition = None;
+        "Schedule condition cleared"
+    } else {
+        let Some(text) = text else {
+            return;
+        };
+        let (index, value) = if op == "condition_value" {
+            let Some((index, value)) = text.split_once('/') else {
+                return;
+            };
+            (index, Some(value))
+        } else {
+            (text, None)
+        };
+        let Some(index) = index.parse::<usize>().ok() else {
+            return;
+        };
+        let Some((id, def)) = schedule_conditions::definitions().into_iter().nth(index) else {
+            return;
+        };
+        let settings = Settings {
+            id,
+            value: value.unwrap_or(&def.defaults).into(),
+        };
+        if !settings.valid() {
+            player.action_bar("Invalid schedule condition settings");
+            return;
+        }
+        data.condition = Some(settings);
+        "Schedule condition saved"
+    };
+    data.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+    let changed = fastnbt::to_bytes(&data).ok().is_some_and(|next| {
         STACKS.get().is_some_and(|stacks| {
             stacks.replace(player, super::schedule::ID, &session.expected, &next)
         })
     });
     player.action_bar(if changed {
-        "Mail schedule saved"
+        message
     } else {
         "Train Schedule changed or is no longer accessible"
     });

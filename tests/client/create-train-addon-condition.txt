@@ -1,0 +1,38 @@
+# A real 26.3 client edits a registered condition and sees it after restart.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with create:schedule 1
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-choice"}
+client type_text {"text":"6789"}
+client screenshot {"name":"schedule-provider-typed"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 6
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-saved"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screenshot {"name":"schedule-provider-restored"}
+client assert_no_render_errors
+stop
