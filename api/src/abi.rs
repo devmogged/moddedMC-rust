@@ -610,7 +610,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
         assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
-        assert_eq!(size_of::<ContentV1>(), 160);
+        assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
+        assert_eq!(size_of::<ContentV1>(), 168);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1185,6 +1186,9 @@ pub const LOADED: u8 = 2;
 pub const UNLOADED: u8 = 3;
 /// Replaced by an `UPDATE_MOVED` write, so a mod can detach the block without breaking it.
 pub const MOVED_STATE_CHANGED: u8 = 4;
+/// A committed external NBT edit of an owned live content block entity.
+/// Only callbacks registered through `on_tick_with_external_nbt` receive it.
+pub const EXTERNAL_NBT_CHANGED: u8 = 5;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -1327,6 +1331,8 @@ pub struct ContentV1 {
         index: u8,
         definition: *const ContentModelPositionNoiseTint,
     ) -> i32,
+    /// Register the normal content tick with opt-in external NBT invalidation events.
+    pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

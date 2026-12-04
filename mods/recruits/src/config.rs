@@ -8,6 +8,7 @@ struct Settings {
     require_arrows: bool,
     pause_needs_updates: bool,
     starving: bool,
+    noble_without_villagers: bool,
     hire_costs: [Option<u16>; 6],
     hire_currency: Option<String>,
     xp_threshold: Option<u32>,
@@ -141,6 +142,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => value.as_bool()?,
             None => false,
         },
+        noble_without_villagers: match object.get("NobleVillagerNeedsVillagers") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -259,6 +264,12 @@ pub(crate) fn require_arrows() -> bool {
         .is_some_and(|settings| settings.require_arrows)
 }
 
+pub(crate) fn noble_needs_villagers() -> bool {
+    !SETTINGS
+        .get()
+        .is_some_and(|settings| settings.noble_without_villagers)
+}
+
 pub(crate) fn update_hunger_and_morale() -> bool {
     !SETTINGS
         .get()
@@ -313,6 +324,17 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn noble_villager_requirement_defaults_on() {
+        assert!(!parse("{}").unwrap().noble_without_villagers);
+        assert!(
+            parse(r#"{"NobleVillagerNeedsVillagers":false}"#)
+                .unwrap()
+                .noble_without_villagers
+        );
+        assert!(parse(r#"{"NobleVillagerNeedsVillagers":"false"}"#).is_none());
+    }
 
     #[test]
     fn faction_config_defaults_and_overrides() {
