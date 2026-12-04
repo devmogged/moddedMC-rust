@@ -85,7 +85,7 @@ export async function run({ github, context, core, dryRun, now = Date.now(), sle
   const skip = (number, reason) => core.info(`#${number}: skipped (${reason})`);
   const open = await list();
   const initialExemptions = await exemptions();
-  const event = context.eventName === "pull_request_target";
+  const event = context.eventName === "pull_request";
   const reopened = event && context.payload.action === "reopened";
   const ordered = [...open].sort((a, b) => a.number - b.number);
   // Advance by less than the number of two-write closures the budget permits, so a capped

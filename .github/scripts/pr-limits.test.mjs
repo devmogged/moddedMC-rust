@@ -41,7 +41,7 @@ function mock({ open = [pr(1, { labels: rebasing })], reads = [], exemptionReads
     repos: { getContent: async ({ ref }) => { refs.push(ref); return { data: { type: "file", encoding: "base64",
       content: Buffer.from(exemptionReads.shift() ?? "maintainer").toString("base64") } }; } },
   } };
-  const context = { repo: { owner: "owner", repo: "repo" }, eventName: event ? "pull_request_target" : "schedule",
+  const context = { repo: { owner: "owner", repo: "repo" }, eventName: event ? "pull_request" : "schedule",
     payload: { repository: { default_branch: "main" }, action: "opened", pull_request: event } };
   return { writes, logs, delays, refs, execute: () => run({ github, context, core: { info: s => logs.push(s) },
     dryRun, now, sleep: async ms => delays.push(ms) }) };

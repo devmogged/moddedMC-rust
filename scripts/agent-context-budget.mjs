@@ -1,46 +1,33 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+// Measures the instructions agents load (UTF-8 bytes) and fails when they grow compared with a base revision.
+//   node scripts/agent-context-budget.mjs --base <rev>   # CI passes the PR merge commit's first parent
+// Growth is accepted when ALLOW_INCREASE=true (the agent-context-increase label).
+// docs/MOD-ABI.md is left out on purpose: it is a reference that grows with every ABI append.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 
-const budgetPath = '.github/agent-context-budget.json';
 const root = fileURLToPath(new URL('..', import.meta.url));
-const instructionFiles = [
+export const instructionFiles = [
   'AGENTS.md',
   'CLAUDE.md',
   'CONTRIBUTING.md',
   'docs/ARCHITECTURE.md',
   'docs/ENGINEERING-EXECUTION.md',
-  'docs/MOD-ABI.md',
   'docs/PORTS.md',
 ];
+const isSkill = path => path.startsWith('.agents/skills/') && path.endsWith('/SKILL.md');
 
-function skillFiles(directory, prefix = '.agents/skills') {
-  if (!existsSync(join(directory, prefix))) return [];
-  return readdirSync(join(directory, prefix), { withFileTypes: true }).flatMap(entry => {
-    const path = `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) return skillFiles(directory, path);
-    return entry.isFile() && entry.name === 'SKILL.md' ? [path] : [];
-  });
-}
-
-export function measureBudget(directory) {
-  const paths = [...instructionFiles, ...skillFiles(directory)].sort();
-  const budget = {};
-  for (const path of paths) {
-    const file = join(directory, path);
-    if (!existsSync(file)) continue;
-    // Count UTF-8 bytes with Git's LF line endings, even on Windows checkouts.
-    budget[path] = Buffer.byteLength(readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
+// read(path) returns the file's text or null; paths lists candidate files.
+export function measure(paths, read) {
+  const sizes = {};
+  for (const path of [...new Set([...instructionFiles, ...paths.filter(isSkill)])].sort()) {
+    const text = read(path);
+    // Count Git's LF line endings, even on Windows checkouts.
+    if (text != null) sizes[path] = Buffer.byteLength(text.replace(/\r\n/g, '\n'));
   }
-  budget.total = Object.values(budget).reduce((sum, bytes) => sum + bytes, 0);
-  return budget;
-}
-
-export function checkBudget(measured, recorded) {
-  if (!isDeepStrictEqual(measured, recorded)) {
-    throw new Error('Agent context budget does not match the instruction files. Run node scripts/agent-context-budget.mjs --write and commit the updated JSON.');
-  }
+  sizes.total = Object.values(sizes).reduce((sum, bytes) => sum + bytes, 0);
+  return sizes;
 }
 
 export function growth(current, baseline) {
@@ -50,30 +37,36 @@ export function growth(current, baseline) {
   });
 }
 
+function walk(dir, prefix) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.isDirectory() ? walk(join(dir, entry.name), `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]);
+}
+
 function main(args) {
-  const file = join(root, budgetPath);
-  if (args.length === 1 && args[0] === '--write') {
-    writeFileSync(file, JSON.stringify(measureBudget(root), null, 2) + '\n');
-  } else if (args.length === 1 && args[0] === '--check') {
-    checkBudget(measureBudget(root), JSON.parse(readFileSync(file, 'utf8')));
-    console.log('Agent context budget matches the instruction files.');
-  } else if (args.length === 2 && args[0] === '--compare') {
-    const current = JSON.parse(readFileSync(file, 'utf8'));
-    const baseline = JSON.parse(readFileSync(args[1], 'utf8'));
-    const grown = growth(current, baseline);
-    if (!grown.length) {
-      console.log('Agent context is not larger than main.');
-      return;
-    }
-    console.log('Agent context grew compared to main:\n' + grown.join('\n'));
-    if (process.env.ALLOW_INCREASE === 'true') {
-      console.log('Accepted by the agent-context-increase label.');
-      return;
-    }
-    throw new Error(`Agent context grew: ${grown.join('; ')}. Cut the text, regenerate the budget, or ask a maintainer to add the agent-context-increase label.`);
-  } else {
-    throw new Error('Usage: node scripts/agent-context-budget.mjs --write | --check | --compare <base.json>');
+  if (args.length !== 2 || args[0] !== '--base') {
+    throw new Error('Usage: node scripts/agent-context-budget.mjs --base <rev>');
   }
+  const rev = args[1];
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const current = measure(walk(join(root, '.agents/skills'), '.agents/skills/'), path => {
+    const file = join(root, path);
+    return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  });
+  const baseline = measure(git('ls-tree', '-r', '--name-only', rev, '--', '.agents/skills').split('\n'), path => {
+    try { return git('show', `${rev}:${path}`); } catch { return null; }
+  });
+  const grown = growth(current, baseline);
+  if (!grown.length) {
+    console.log(`Agent context is ${current.total} bytes, not larger than ${rev} (${baseline.total}).`);
+    return;
+  }
+  console.log(`Agent context grew compared to ${rev}:\n${grown.join('\n')}`);
+  if (process.env.ALLOW_INCREASE === 'true') {
+    console.log('Accepted by the agent-context-increase label.');
+    return;
+  }
+  throw new Error(`Agent context grew: ${grown.join('; ')}. Cut the added text, or ask a maintainer to add the agent-context-increase label.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

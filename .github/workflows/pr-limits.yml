@@ -3,8 +3,10 @@ name: PR Limits
 # Enforce the three-open-PR limit and the seven-day conflict window in CONTRIBUTING.md.
 # Recheck live PR state before writes; scheduled sweeps also cover missed opening events.
 # Nothing is changed unless PR_LIMITS_ENFORCE is true.
+# pull_request, not pull_request_target: pull_request_target runs fail to start in this repo
+# (startup_failure). Branch PRs get the write token; fork PRs get a read-only one.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   schedule:
     - cron: "23 5 * * *"

@@ -105,12 +105,26 @@ jobs:
       - run: cargo test --workspace
         working-directory: engine
 
+  # The automation scripts' own tests (.github/scripts, scripts). Cheap, so it always runs.
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            scripts
+      - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
+
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.
   gate:
     name: Check
     if: ${{ always() }}
-    needs: [changes, check, engine]
+    needs: [changes, scripts, check, engine]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

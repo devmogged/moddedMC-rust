@@ -1,8 +1,8 @@
 name: Agent Context Budget
 
-# Keeps the recorded UTF-8 byte counts equal to the agent instructions on disk.
+# Fails when a PR makes the instructions agents load (AGENTS.md, skills, required docs) larger than main.
+# Sizes are measured from both trees, so there is no recorded file to keep in sync or conflict on.
 # Growth needs the agent-context-increase label from a maintainer.
-# Regenerate the budget with node scripts/agent-context-budget.mjs --write.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -17,40 +17,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      BUDGET: .github/agent-context-budget.json
       ALLOW_INCREASE: ${{ contains(github.event.pull_request.labels.*.name, 'agent-context-increase') }}
     steps:
+      # fetch-depth 2 brings the merge commit's first parent: the main this PR was tested against.
+      # A fresh fetch of main could hold cuts the PR never saw, which would read as growth.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
           fetch-depth: 2
-          sparse-checkout: |
-            AGENTS.md
-            CLAUDE.md
-            CONTRIBUTING.md
-            .agents/skills
-            docs/ARCHITECTURE.md
-            docs/ENGINEERING-EXECUTION.md
-            docs/MOD-ABI.md
-            docs/PORTS.md
-            scripts/agent-context-budget.mjs
-            .github/agent-context-budget.json
-          sparse-checkout-cone-mode: false
 
-      - name: Verify recorded budget
-        run: node scripts/agent-context-budget.mjs --check
-
-      # HEAD is the PR merge commit. Its first parent is the main revision used
-      # for this merge; a fresh fetch can include reductions the PR never saw.
       - name: Compare with main
-        run: |
-          if ! git cat-file -e "HEAD^1"; then
-            echo "::error::Missing first parent of PR merge commit."
-            exit 1
-          fi
-          if ! git cat-file -e "HEAD^1:$BUDGET" 2>/dev/null; then
-            echo "main has no agent context budget yet."
-            exit 0
-          fi
-          git show "HEAD^1:$BUDGET" > "$RUNNER_TEMP/main-budget.json"
-          node scripts/agent-context-budget.mjs --compare "$RUNNER_TEMP/main-budget.json"
+        run: node scripts/agent-context-budget.mjs --base HEAD^1
