@@ -67,6 +67,8 @@ Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Melee swings use the
 equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+Melee combat starts within 32 blocks for ordinary soldiers and within five
+blocks for bowmen, crossbowmen and nomads; existing target retention is separate.
 New infantry, shieldmen and horsemen can spawn with either of their upstream
 default weapons; shieldmen and horsemen retain their starting shields.
 Ordinary piglins are recognized as monsters even in Neutral aggression,
@@ -85,6 +87,7 @@ collision and shooter-attributed damage. Terrain or a friendly entity stops
 the arrow; unloaded terrain ends the flight without damage. Bowmen and
 crossbowmen following an owner more than ten blocks away continue following
 while shooting (RecruitRangedCrossbowAttackGoal.java:275–282).
+Wandering crossbowmen fire at distant targets without advancing toward them.
 Needs/morale advance in loaded-time
 intervals; starving soldiers take no starvation damage by default. Set
 `RecruitsStarving` to `true` in `server.json` to enable 0.25 native

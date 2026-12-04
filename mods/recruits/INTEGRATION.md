@@ -392,6 +392,12 @@ Do not report any tests run until their actual output is inspected.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
   at every distance; only the path retry delay increases for distant targets
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
+  Melee goal starts require squared distance at most 1024 for ordinary
+  recruits and 25 for bowmen, crossbowmen and nomads
+  (`RecruitMeleeAttackGoal.java:35–44`; `AbstractRecruitEntity.java:1097–1099`;
+  `BowmanEntity.java:93–95`; `CrossBowmanEntity.java:173–175`).
+  The port's separate target acquisition and retention limits still apply;
+  the start range is not reapplied to an ongoing melee goal.
   Melee swings set their next attack deadline using the weapon's default
   vanilla attack speed and the source formula round(20 / speed) + 7
   (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
@@ -407,6 +413,11 @@ Do not report any tests run until their actual output is inspected.
   ticking the move order while reloading or shooting, using freshly saved
   state after any shot. This approximates the source's LOOK-only combat goal
   and getOnPos block lookup (`RecruitRangedCrossbowAttackGoal.java:36,55,249–267`).
+  Wandering crossbowmen do not pursue distant targets while shooting: the
+  upstream wander branch requests navigation to the crossbowman itself at
+  squared distance 3500 or greater (RecruitRangedCrossbowAttackGoal.java:
+  95–99,292–295, recruits-upstream). The port stops navigation instead of
+  requesting a path to its own position; follow orders and firing are unchanged.
   Bowmen use their own move-order limits: squared block distance to the
   destination at most 150 and squared target distance strictly below 320
   (`RecruitRangedBowAttackGoal.java:40,160–177`). They likewise continue the

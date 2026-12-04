@@ -58,6 +58,9 @@ when the main hand is empty, or to available inventory space when it is occupied
 (`InventoryViewerBlock.java:71-79`). A full inventory still leaves the resident
 in place for safe transactional withdrawal.
 
+Farmer residents continue aging through adulthood even without a planted seed
+(`FarmerTileentity.java:104-115`, `VillagerTileentity.java:89-101`).
+
 Seven craftable station items have matching source recipes in
 `resources/data/easy_villagers/recipe/`; the pinned Inventory Viewer has no
 crafting recipe. The module supplies its required `c:` item-tag fallbacks
@@ -74,6 +77,10 @@ components (such as renamed emeralds), following
 `AutoTraderTileentity.java:93-108`. Output stacking still requires identical
 components. Component-constrained costs currently require exact saved component
 matches rather than the full Java predicate.
+
+The Converter selects the last matching golden-apple and weakness resources
+in input slot order and consumes one of each atomically
+(`ConverterTileentity.java:122-143`).
 
 ## Server configuration
 
