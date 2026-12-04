@@ -626,7 +626,7 @@ impl Recruit {
     /// Advance a loaded 20-tick hunger interval (RecruitEatGoal.java:28–36,
     /// AbstractRecruitEntity.java:1563–1586). No chunk
     /// catch-up on restart: an unloaded soldier cannot draw resources or die.
-    /// Starvation death is intentionally disabled, matching the pinned default.
+    /// Starvation damage is evaluated separately after this interval.
     pub fn needs_interval(&mut self) -> bool {
         if self.class == Class::Noble {
             return false;
@@ -635,6 +635,13 @@ impl Recruit {
         self.adjust_hunger(if self.order == Order::Hold { -1 } else { -2 });
         self.upkeep_ticks = self.upkeep_ticks.saturating_add(20);
         previous != (self.hunger, self.hunger_sixtieths, self.upkeep_ticks)
+    }
+
+    // AbstractRecruitEntity.java:1559–1581: nobles are exempt and the
+    // configured starvation hit occurs only after hunger reaches exact zero.
+    pub(crate) fn starvation_damage(&self, enabled: bool) -> Option<f32> {
+        (enabled && self.class != Class::Noble && self.hunger == 0 && self.hunger_sixtieths == 0)
+            .then_some(0.25)
     }
 
     /// AbstractRecruitEntity.java:1509–1532,1622–1628.

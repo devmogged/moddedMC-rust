@@ -666,11 +666,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             .is_some_and(|(health, maximum)| health >= maximum * 0.85),
                     );
                 let changed = next.needs_interval() || morale_changed;
-                if (!changed || mobs.set_state(mob, &next.encode()))
-                    && morale_due
-                    && state.class != Class::Noble
-                {
-                    apply_morale_effects(mob, &next);
+                if !changed || mobs.set_state(mob, &next.encode()) {
+                    if morale_due && state.class != Class::Noble {
+                        apply_morale_effects(mob, &next);
+                    }
+                    // AbstractRecruitEntity.java:1577–1580 uses native starvation damage.
+                    if let Some(amount) = next.starvation_damage(crate::config::starving()) {
+                        let _ = mob.hurt("minecraft:starve", amount);
+                    }
                 }
             }
             if state.aggression == Aggression::Passive {

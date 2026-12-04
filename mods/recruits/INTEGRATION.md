@@ -244,7 +244,11 @@ Do not report any tests run until their actual output is inspected.
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at
   least 85% healthy. All conditions use the original morale for that update.
-  Nobles are exempt. The loaded guard checks morale before hunger every
+  Nobles are exempt. With `RecruitsStarving` enabled (default false), the
+  loaded guard applies 0.25 native starvation damage after each hunger interval
+  at exact zero hunger, including subsequent intervals spent at zero
+  (RecruitsServerConfig.java:321–329; AbstractRecruitEntity.java:1559–1581).
+  The loaded guard checks morale before hunger every
   1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
   RecruitEatGoal.java:28–35). Hunger decreases every 20 loaded ticks by
   1/60 point while holding or 2/60 otherwise, using the current order and
