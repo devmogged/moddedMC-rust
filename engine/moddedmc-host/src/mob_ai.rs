@@ -1714,12 +1714,15 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
-            let _restore = RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| DeathContext {
-                victim: event.entity_id,
-                damage_type: damage_type_name(server, &damage),
-                direct: event.direct_entity_id.unwrap_or(-1),
-                causing: event.causing_entity_id.unwrap_or(-1),
-            })));
+            let _restore =
+                RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
+                    DeathContext {
+                        victim: event.entity_id,
+                        damage_type: damage_type_name(server, &damage),
+                        direct: event.direct_entity_id.unwrap_or(-1),
+                        causing: event.causing_entity_id.unwrap_or(-1),
+                    }
+                })));
             // SAFETY: the world and mob outlive this synchronous callback. The
             // event is dispatched while the dying entity is still indexed.
             unsafe {
