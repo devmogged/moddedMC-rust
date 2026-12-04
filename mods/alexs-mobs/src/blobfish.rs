@@ -131,18 +131,34 @@ fn water_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
 fn bottom_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
     // AnimalAISwimBottom.java:20–39. Shortcut: the host exposes water and
     // solidity, not Java's DefaultRandomPos scoring or WATER path predicate.
-    let q = (0..=10).find_map(|_| {
-        let q = Pos {
-            x: p.x + super::random(21) as i32 - 10,
-            y: p.y + super::random(15) as i32 - 7,
-            z: p.z + super::random(21) as i32 - 10,
-        };
-        water(w, q).then_some(q)
-    })?;
+    let q = bottom_start(
+        || {
+            Some(Pos {
+                x: p.x + super::random(21) as i32 - 10,
+                y: p.y + super::random(15) as i32 - 7,
+                z: p.z + super::random(21) as i32 - 10,
+            })
+        },
+        |q| water(w, q) && w.block_solid(q) == Some(false),
+    )?;
     let rise = 1 + super::random(3);
     Some(center(bottom_destination(q, rise, |p| {
         water(w, p) && w.block_solid(p) == Some(false)
     })))
+}
+
+fn bottom_start(
+    mut sample: impl FnMut() -> Option<Pos>,
+    mut pathfindable: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    let mut q = sample()?;
+    for _ in 0..10 {
+        if pathfindable(q) {
+            return Some(q);
+        }
+        q = sample()?;
+    }
+    Some(q)
 }
 
 fn bottom_destination(mut q: Pos, rise: u64, mut swimmable: impl FnMut(Pos) -> bool) -> Pos {
@@ -179,7 +195,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CAN_START => {
             let target = if key == WATER && !wet(mob) && v.on_ground {
                 water_site(world, pos(v.position))
-            } else if key == BOTTOM && wet(mob) && mob.vehicle().is_none() && super::random(7) == 0
+            } else if key == BOTTOM
+                && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                && super::random(7) == 0
             {
                 bottom_site(world, pos(v.position))
             } else {
@@ -273,18 +291,46 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     m.make_persistent(mob);
     click.stack.shrink(1);
     if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
-        fx.particles_with_options(
-            click.world,
-            "minecraft:item",
-            [v.position[0], v.position[1] + 0.3375, v.position[2]],
-            [0.35, 0.1125, 0.35],
-            0.02,
-            6 + super::random(3) as u32,
-            effects::ParticleOption::Item("minecraft:slime_ball"),
-            None,
+        let (width, height) = mob
+            .body()
+            .map_or((0.7 * f64::from(s.scale), 0.45 * f64::from(s.scale)), |b| {
+                (b.max[0] - b.min[0], b.max[1] - b.min[1])
+            });
+        emit_slime_particles(
+            || super::random(3),
+            || {
+                let sample =
+                    std::array::from_fn(|_| super::random(1 << 24) as f64 / (1 << 24) as f64);
+                fx.particles_with_options(
+                    click.world,
+                    "minecraft:item",
+                    slime_particle_origin(v.position, width, height, sample),
+                    [0.; 3],
+                    0.02,
+                    1,
+                    effects::ParticleOption::Item("minecraft:slime_ball"),
+                    None,
+                );
+            },
         );
     }
     UseResult::Success
+}
+
+fn slime_particle_origin(at: [f64; 3], width: f64, height: f64, sample: [f64; 3]) -> [f64; 3] {
+    [
+        at[0] + (sample[0] - 0.5) * width,
+        at[1] + (0.5 + sample[1] * 0.5) * height,
+        at[2] + (sample[2] - 0.5) * width,
+    ]
+}
+
+fn emit_slime_particles(mut roll: impl FnMut() -> u64, mut emit: impl FnMut()) {
+    let mut count = 0;
+    while count < 6 + roll() {
+        emit();
+        count += 1;
+    }
 }
 
 fn death(_: World<'_>, mob: Entity<'_>) {
@@ -443,6 +489,38 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bottom_swim_keeps_last_sample_after_ten_retries() {
+        let mut n = 0;
+        let result = bottom_start(
+            || {
+                n += 1;
+                Some(Pos { x: n, y: 5, z: 0 })
+            },
+            |_| false,
+        );
+        assert_eq!(n, 11);
+        assert_eq!(result.unwrap().x, 11);
+        assert!(bottom_start(|| None, |_| true).is_none());
+    }
+
+    #[test]
+    fn slime_particles_use_scaled_upper_body_and_resample_limit() {
+        let at = [1., 2., 3.];
+        for (sample, expected) in [([0.; 3], [0.5, 2.25, 2.5]), ([1.; 3], [1.5, 2.5, 3.5])] {
+            for (actual, expected) in slime_particle_origin(at, 1., 0.5, sample)
+                .into_iter()
+                .zip(expected)
+            {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        let mut rolls = [0; 6].into_iter().chain([2, 0]);
+        let mut count = 0;
+        emit_slime_particles(|| rolls.next().unwrap(), || count += 1);
+        assert_eq!(count, 7);
+    }
 
     #[test]
     fn bottom_swim_keeps_the_column_endpoint_when_rise_leaves_water() {

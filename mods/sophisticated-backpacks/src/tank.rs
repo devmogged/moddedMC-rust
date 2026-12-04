@@ -521,13 +521,41 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
     let limit = amount.min(max_in_out(bag));
     let mut remaining = limit;
     let mut upgrades = bag.upgrades.clone();
-    for raw in upgrades.iter_mut().flatten() {
+    let mut tanks: Vec<_> = upgrades
+        .iter_mut()
+        .flatten()
+        .filter_map(|raw| Tank::decode(raw).map(|tank| (raw, tank)))
+        .collect();
+    if tanks.is_empty() {
+        return Some(0);
+    }
+    let mode = input
+        .then(|| fluid_void_mode(&bag.upgrades, fluid))
+        .flatten();
+    if mode == Some(filters::VoidMode::Always) {
+        return Some(amount);
+    }
+    if mode == Some(filters::VoidMode::SlotOverflow) {
+        // Prefer a tank containing the resource, even if that tank is full.
+        // Otherwise use the first empty tank, and discard the remainder.
+        let index = tanks
+            .iter()
+            .position(|(_, tank)| tank.fluid.as_deref() == Some(fluid))
+            .or_else(|| tanks.iter().position(|(_, tank)| tank.fluid.is_none()));
+        if let Some(index) = index {
+            let (raw, tank) = &mut tanks[index];
+            if tank.insert(fluid, limit, cap) > 0 {
+                **raw = tank.encode(raw)?;
+            }
+        }
+        drop(tanks);
+        bag.upgrades = upgrades;
+        return Some(amount);
+    }
+    for (raw, mut tank) in tanks {
         if remaining == 0 {
             break;
         }
-        let Some(mut tank) = Tank::decode(raw) else {
-            continue;
-        };
         let moved = if input {
             tank.insert(fluid, remaining, cap)
         } else {
@@ -539,7 +567,43 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
         }
     }
     bag.upgrades = upgrades;
-    Some(limit - remaining)
+    Some(if mode == Some(filters::VoidMode::StorageOverflow) {
+        amount
+    } else {
+        limit - remaining
+    })
+}
+
+// The current ABI exposes plain fluid IDs and canonical vanilla buckets, but
+// no item-fluid capability. Never infer an exclusion for an opaque container.
+fn fluid_void_mode(upgrades: &[Stack], fluid: &str) -> Option<filters::VoidMode> {
+    use filters::{Kind, VoidMode};
+    bucket_for_fluid(fluid)?;
+    let modes = upgrades.iter().flatten().filter_map(|raw| {
+        if filters::kind(raw)?.0 != Kind::Void {
+            return None;
+        }
+        let filter = filters::Filter::read(raw)?;
+        if !filter.enabled {
+            return None;
+        }
+        let mut matched = false;
+        let mut unknown = false;
+        for template in filter.templates.iter().flatten() {
+            if let Some((id, _)) = bucket_stack(template) {
+                matched |= fluid_for_bucket(&id) == Some(fluid);
+            } else {
+                unknown = true;
+            }
+        }
+        (filter.allow == matched && (filter.allow || !unknown)).then_some(filter.void_mode)
+    });
+    // The handler tests Always before Slot Overflow and Storage Overflow.
+    modes.min_by_key(|mode| match mode {
+        VoidMode::Always => 0,
+        VoidMode::SlotOverflow => 1,
+        VoidMode::StorageOverflow => 2,
+    })
 }
 
 pub(super) fn access() -> Vec<Access> {
@@ -769,6 +833,53 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fluid_void_modes_preserve_matching_tank_priority_and_ignore_opaque_resources() {
+        use filters::VoidMode;
+        let mut bag = Bag::new(3);
+        let raw = marker(ID).unwrap();
+        let cap = capacity(&bag, &bag.upgrades);
+        let mut tank = Tank::default();
+        assert_eq!(tank.insert("minecraft:water", cap - 200, cap), cap - 200);
+        bag.upgrades[0] = Some(raw.clone());
+        bag.upgrades[1] = tank.encode(&raw);
+        let void_raw = marker("sophisticatedbackpacks:void_upgrade").unwrap();
+        let mut filter = filters::Filter::read(&void_raw).unwrap();
+        assert!(filter.set_template(0, bucket("minecraft:water_bucket", 1).as_deref()));
+        let amount = |bag: &Bag, index: usize| {
+            Tank::decode(bag.upgrades[index].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        for (mode, empty_amount, existing_amount) in [
+            (VoidMode::Always, 0, cap - 200),
+            (VoidMode::SlotOverflow, 0, cap),
+            // Storage overflow fills every compatible tank in upgrade order.
+            (VoidMode::StorageOverflow, 1000, cap - 200),
+        ] {
+            let mut trial = bag.clone();
+            filter.void_mode = mode;
+            trial.upgrades[2] = filter.write(&void_raw);
+            assert_eq!(
+                transfer_bag(&mut trial, "minecraft:water", 1000, true),
+                Some(1000)
+            );
+            assert_eq!(amount(&trial, 0), empty_amount);
+            assert_eq!(amount(&trial, 1), existing_amount);
+        }
+        filter.allow = false;
+        filter.void_mode = VoidMode::Always;
+        assert!(filter.set_template(1, marker("example:opaque_tank").as_deref()));
+        bag.upgrades[2] = filter.write(&void_raw);
+        assert_eq!(fluid_void_mode(&bag.upgrades, "minecraft:lava"), None);
+        assert_eq!(fluid_void_mode(&bag.upgrades, "example:oil"), None);
+        assert_eq!(
+            transfer_bag(&mut bag, "minecraft:lava", 1000, true),
+            Some(1000)
+        );
+        assert_eq!(amount(&bag, 0), 1000);
+    }
 
     #[test]
     fn external_fluid_ids_persist_without_mixing_or_altering_container_slots() {
