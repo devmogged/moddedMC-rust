@@ -216,6 +216,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_MOB_EXTRACT, 1) => {
             ptr::from_ref(&crate::mobs::CONTAINER_MOB_EXTRACT).cast()
         }
+        (abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) => {
+            ptr::from_ref(&crate::mobs::ENTITY_CONTAINER_MOB_EXTRACT).cast()
+        }
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }

@@ -9,6 +9,54 @@ pub use abi::{FurnaceHeat, NO_FACE};
 #[derive(Clone, Copy)]
 pub struct MobExtract(&'static abi::ContainerMobExtractV1);
 
+/// Exact entity inventory debit coupled to durable mod mob state.
+#[derive(Clone, Copy)]
+pub struct EntityMobExtract(&'static abi::EntityContainerMobExtractV1);
+
+pub fn require_entity_mob_extract() -> Result<EntityMobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) }.map(EntityMobExtract)
+}
+
+impl EntityMobExtract {
+    /// Zero for an unavailable or unsupported inventory.
+    pub fn slots(self, source: crate::entities::Entity<'_>) -> u32 {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.slots)(source.raw()) }
+    }
+
+    pub fn stack(self, source: crate::entities::Entity<'_>, slot: u32) -> Option<Vec<u8>> {
+        // SAFETY: the entity and output sink are borrowed for the call.
+        collect(|out| unsafe { (self.0.stack)(source.raw(), slot, out) })
+    }
+
+    /// Debit only if the complete source stack and destination state still match.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        source: crate::entities::Entity<'_>,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: both entities and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                source.raw(),
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
 pub fn require_mob_extract() -> Result<MobExtract, InterfaceUnavailable> {
     // SAFETY: this is the complete published v1 table.
     unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobExtract)

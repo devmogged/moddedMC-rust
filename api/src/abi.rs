@@ -3875,6 +3875,24 @@ const _: () = {
     assert!(size_of::<ContainerMobExtractV1>() == 2 * size_of::<usize>());
 };
 
+pub const ENTITY_CONTAINER_MOB_EXTRACT: &str = "moddedmc:entity_container_mob_extract";
+
+/// Inspect a loaded entity inventory and journal an exact debit into a registered mob.
+#[repr(C)]
+pub struct EntityContainerMobExtractV1 {
+    pub size: usize,
+    pub slots: unsafe extern "C" fn(EntityRef) -> u32,
+    pub stack: unsafe extern "C" fn(EntityRef, u32, Sink) -> bool,
+    pub extract: unsafe extern "C" fn(EntityRef, EntityRef, u32, Str, u32, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, slots) == size_of::<usize>());
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, stack) == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, extract) == 3 * size_of::<usize>());
+    assert!(size_of::<EntityContainerMobExtractV1>() == 4 * size_of::<usize>());
+};
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;

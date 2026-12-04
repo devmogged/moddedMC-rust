@@ -2422,7 +2422,10 @@ pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMob
     extract: compare_state_container,
 };
 
-enum StateDebit {
+mod entity_container;
+pub use entity_container::ENTITY_CONTAINER_MOB_EXTRACT;
+
+enum StateDebit<'a> {
     Archive {
         owner: String,
         before: Vec<u8>,
@@ -2431,6 +2434,12 @@ enum StateDebit {
     Container {
         position: abi::Pos,
         face: u8,
+        slot: u32,
+        stack: pumpkin_data::item_stack::ItemStack,
+        amount: u8,
+    },
+    Entity {
+        source: &'a dyn EntityBase,
         slot: u32,
         stack: pumpkin_data::item_stack::ItemStack,
         amount: u8,
@@ -2498,7 +2507,7 @@ fn journal_state(
     actor: &pumpkin_core::entity::Entity,
     expected: &[u8],
     replacement: &[u8],
-    debit: StateDebit,
+    debit: StateDebit<'_>,
 ) -> Option<()> {
     use crate::{
         menu_checkpoint::{
@@ -2523,25 +2532,50 @@ fn journal_state(
     let id = actor.entity_uuid;
     let pos = actor.chunk_pos.load();
     let root = &world.level.level_folder.root_folder;
-    for candidate in server
-        .worlds
-        .load()
-        .iter()
-        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
-    {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
-            }
+    let source = match &debit {
+        StateDebit::Entity { source, .. } => Some(source.get_entity()),
+        _ => None,
+    };
+    let _source_mutation = if let Some(source) = source {
+        if source.entity_uuid == id
+            || source.is_removed()
+            || source.get_vehicle().is_some()
+            || !std::ptr::eq(world.as_ref(), source.world.load().as_ref())
         {
             return None;
         }
+        Some(source.try_checkpoint_mutation()?)
+    } else {
+        None
+    };
+    for participant in std::iter::once(actor).chain(source) {
+        let participant_id = participant.entity_uuid;
+        let participant_pos = participant.chunk_pos.load();
+        for candidate in server
+            .worlds
+            .load()
+            .iter()
+            .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+        {
+            let (live, dormant) = candidate.entity_uuid_locations(participant_id)?;
+            if !dormant.is_empty()
+                || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                    live.as_slice() != [participant_pos]
+                } else {
+                    !live.is_empty()
+                }
+            {
+                return None;
+            }
+        }
+        if participant_id == id || participant_pos != pos {
+            menu_checkpoint::transfer::block::wait(
+                &server,
+                world.flush_entity_checkpoint(&gate, participant_pos),
+            )
+            .ok()?;
+        }
     }
-    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
-        .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let mut saved = actor.custom_data.try_lock().ok()?;
     if record.get_compound("data") != Some(&*saved)
@@ -2591,6 +2625,16 @@ fn journal_state(
         dimension,
     };
     match debit {
+        StateDebit::Entity {
+            source,
+            slot,
+            stack,
+            amount,
+        } => {
+            if !entity_container::commit(&mut storage, edit, source, slot, &stack, amount) {
+                return None;
+            }
+        }
         StateDebit::Container {
             position,
             face,
