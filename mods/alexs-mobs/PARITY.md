@@ -307,3 +307,5 @@ Cave centipede light avoidance: shelter search selects the first of up to ten sa
 Blobfish bottom swimming: the selected column's upward scan retains its endpoint even when it reaches a non-water block, leaving reachability to navigation as in AnimalAISwimBottom.java:25–37. Regression coverage checks shallow columns, the rise limit and the Y=1 descent boundary. Native path scoring and live verification remain pending.
 
 Catfish lantern fascination: each horizontal search ring visits offsets in the release's alternating positive/negative order, choosing the first visible tagged block (EntityCatfish.java:677–701). Regression coverage checks ring order and competing destinations. Native raycast and carrier navigation remain approximate; live verification is pending.
+
+Cosmic cod: restarting the follow-leader goal resets the path recalculation delay and immediately selects the current leader position (CosmicCodAIFollowLeader.java:51–63). Regression coverage checks replacement of a stale target and the subsequent ten-callback refresh interval. Native selector cadence, flight steering and live verification remain approximate or pending.
