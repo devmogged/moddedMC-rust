@@ -172,6 +172,9 @@ fn visible(mob: Entity<'_>, id: i32) -> bool {
     mob_ai::require_goal_control()
         .is_ok_and(|g| g.target_predicates(mob, id) & predicate::LINE_OF_SIGHT != 0)
 }
+fn target_in_range(priority: u8, follow_range: f64, distance: f64) -> bool {
+    distance <= if priority == 3 { 3. } else { follow_range }
+}
 fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -213,15 +216,19 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     }
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(32.);
-    let acceptable = |id, state: &State| {
+    let acceptable = |id, state: &State, priority| {
         es.with_entity(world, id, |e| {
             valid(mob, e, state)
-                && e.view()
-                    .is_some_and(|t| items::distance(v.position, t.position) <= range)
+                && e.view().is_some_and(|t| {
+                    target_in_range(priority, range, items::distance(v.position, t.position))
+                })
         })
         .unwrap_or(false)
     };
-    if ai.target(mob).is_none_or(|id| !acceptable(id, s)) {
+    if ai
+        .target(mob)
+        .is_none_or(|id| !acceptable(id, s, s.target_priority))
+    {
         ai.set_target(world, mob, None);
         s.target_priority = 0;
     }
@@ -240,7 +247,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     && s.owner_history[slot][direction] != Some(stamp)
                 {
                     s.owner_history[slot][direction] = Some(stamp);
-                    if acceptable(id, s) {
+                    if acceptable(id, s, 1) {
                         ai.set_target(world, mob, Some(id));
                         s.target_priority = 1;
                         return;
@@ -276,7 +283,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && s.last_hurt != Some(stamp)
     {
         s.last_hurt = Some(stamp);
-        if acceptable(id, s) {
+        if acceptable(id, s, 4) {
             ai.set_target(world, mob, Some(id));
             s.target_priority = 4;
         }
@@ -822,6 +829,16 @@ mod tests {
         assert!(s.trusts([1; 16]) && s.trusts([3; 16]) && !s.trusts([2; 16]));
         let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(restored.trusted, s.trusted);
+    }
+    #[test]
+    fn proximity_target_retains_only_three_block_range() {
+        assert!(target_in_range(3, 32., 3.));
+        assert!(!target_in_range(3, 32., 3.01));
+        for priority in [1, 2, 4] {
+            assert!(target_in_range(priority, 32., 32.));
+            assert!(!target_in_range(priority, 32., 32.01));
+        }
+        assert!(target_in_range(3, 2., 3.));
     }
     #[test]
     fn attack_windows_and_lengths() {
