@@ -16,6 +16,8 @@ cmd setblock 2896 281 2890 create:fluid_tank
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/east"}}}]
 cmd setblock 2894 281 2890 create:mechanical_pump[facing=east]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05]
+# The server selector settles before the tracking client receives the removal.
+wait 0.5
 bot expect entity minecraft:item_display near 2895.5 281.5 2890.5 within 0.05 count 1
 await 6 ^\[bot\] expect entity ok
 
