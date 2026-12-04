@@ -87,6 +87,10 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
             UseResult::Pass => {}
             result => return result,
         }
+        match crate::damage::request_hand_repair(api, ctx, ship) {
+            UseResult::Pass => {}
+            result => return result,
+        }
         return match crate::damage::dye_sail(api, ctx, ship) {
             UseResult::Pass => crate::banner::fit(api, ctx, ship),
             result => result,

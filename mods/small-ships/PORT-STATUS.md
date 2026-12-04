@@ -41,8 +41,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Ground cannons, complete impact callbacks, and NPC cannon bridge remain.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
-- [ ] Port hand hull and sail repairs, complete struck-part damage and docking
-  repair, and verify exact wreck interactions and shield returns.
+- [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
+  iron nugget), with their separate caps and 5–9 point rolls.
+- [ ] Complete struck-part damage and dockyard repair. Verify exact wreck
+  interactions and shield returns.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.
@@ -56,6 +58,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
+
+Hand repairs follow `Ship.java:1263-1335` and `SailDamage.java:143-183`.
+Hull repair stops at 66% health and sail patching stops at 33% canvas.
+A repaired wreck stays a wreck. The actor's next tick commits the two
+physical survival slots and the updated hull together via the existing
+actor transaction, after the held-stack callback returns. The commit rejects
+changed payment stacks, a changed player identity or mode, a distant player
+and dockyard work. Creative requires the same materials but spends neither.
+The repair regression passed with 117 existing crate tests and strict Clippy.
 
 ## Initial vertical slice
 
