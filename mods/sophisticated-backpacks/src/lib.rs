@@ -338,8 +338,7 @@ impl Bag {
         let Some((_, _, slots, upgrades)) = TIERS.get(usize::from(tier)) else {
             return false;
         };
-        // A change of column count needs to preserve the occupied rectangle.
-        if !self.captured_mobs.is_empty() && self.items.len() <= 81 && *slots > 81 {
+        if !mob_catcher::relayout(self, *slots) {
             return false;
         }
         self.items.resize(*slots, None);

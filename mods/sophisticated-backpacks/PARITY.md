@@ -197,6 +197,14 @@ has no open menu. Multiple carried endpoints share one processing pass per
 tick. Open linked automatic menus, player-dependent linked upgrades and
 physical placement of linked carriers remain unsupported.
 
+Tier expansion across the nine-to-twelve-column boundary now fits captured
+mob rectangles and item stacks together before changing the saved inventory.
+Occupied memory/no-sort slots stay fixed; fallback compaction prioritizes
+fixed slots and larger mob rectangles, then fills gaps with ordinary stacks
+(Core InventoryLayoutFitter.java; Backpacks MobCatcherStorage.java:87–119).
+The archive growth still occurs when a verified upgraded carrier is opened
+or placed, rather than in the pure crafting preview.
+
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
 processing inventory is not used by these two Java wrappers (Core
