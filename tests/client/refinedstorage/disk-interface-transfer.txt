@@ -1,0 +1,69 @@
+# Survival client installs a filled cartridge, then retrieves the same
+# emptied cartridge after the network transfers its component-bearing items.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 1 150 0 refinedstorage:disk_interface
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:1k_storage_disk[minecraft:custom_data={mark:91,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{resource:123}}},amount:7L}]}}] 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client close_screen
+cmd data get block 1 150 0 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".mark
+expect following block data: 91$
+cmd setblock 0 150 0 refinedstorage:creative_controller
+tick 200
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 7L$
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data".resource
+expect following block data: 123$
+cmd data get block 1 150 0 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items
+expect following block data: \[\]$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client screenshot {"name":"disk-interface-output"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client close_screen
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client screenshot {"name":"disk-interface-retrieved"}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".mark
+expect following entity data: 91$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items
+expect following entity data: \[\]$
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 7L$
+client assert_no_render_errors
+client disconnect
+stop
