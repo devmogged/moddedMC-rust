@@ -37,6 +37,20 @@ fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
 }
 
+fn advance_spit_timer(
+    remaining: u32,
+    attempt: impl FnOnce() -> bool,
+    reset: impl FnOnce() -> u32,
+) -> u32 {
+    if remaining <= 1 {
+        // EntityKomodoDragon resets the timer even if spawnAtLocation fails.
+        let _ = attempt();
+        reset()
+    } else {
+        remaining - 1
+    }
+}
+
 // Count only ticks spent loaded and adult, like EntityKomodoDragon.tick.
 fn spit_tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Some(view)) = (mobs::require(), mob.view()) else {
@@ -47,25 +61,27 @@ fn spit_tick(world: World<'_>, mob: Entity<'_>) {
     }
     let saved = mobs.state(mob).unwrap_or_default();
     // Accept the previous goal-based timer's prefix when loading older saves.
-    let mut remaining = saved
+    let remaining = saved
         .get(..4)
         .and_then(|b| b.try_into().ok())
-        .map_or_else(spit_interval, u32::from_le_bytes)
-        .saturating_sub(1);
-    if remaining == 0 {
-        let stack = super::MobNbt::from([
-            (
-                "id".into(),
-                fastnbt::Value::String("alexsmobs:komodo_spit".into()),
-            ),
-            ("count".into(), fastnbt::Value::Int(1)),
-        ]);
-        if let (Ok(api), Ok(bytes)) = (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
-            && api.spawn(world, view.position, [0.; 3], &bytes).is_some()
-        {
-            remaining = spit_interval();
-        }
-    }
+        .map_or_else(spit_interval, u32::from_le_bytes);
+    let remaining = advance_spit_timer(
+        remaining,
+        || {
+            let stack = super::MobNbt::from([
+                (
+                    "id".into(),
+                    fastnbt::Value::String("alexsmobs:komodo_spit".into()),
+                ),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]);
+            match (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack)) {
+                (Ok(api), Ok(bytes)) => api.spawn(world, view.position, [0.; 3], &bytes).is_some(),
+                _ => false,
+            }
+        },
+        spit_interval,
+    );
     mobs.set_state(mob, &remaining.to_le_bytes());
 }
 
@@ -1710,6 +1726,31 @@ mod tests {
         assert_eq!(fed_baby_age(-199), -199);
         assert_eq!(fed_baby_age(-201), -181);
         assert_eq!(fed_baby_age(0), 0);
+    }
+
+    #[test]
+    fn komodo_spit_resets_after_failed_drop_attempt() {
+        let mut attempts = 0;
+        let remaining = advance_spit_timer(
+            1,
+            || {
+                attempts += 1;
+                false
+            },
+            || 24000,
+        );
+        assert_eq!(remaining, 24000);
+        let remaining = advance_spit_timer(
+            remaining,
+            || {
+                attempts += 1;
+                true
+            },
+            || panic!("timer must not reset early"),
+        );
+        assert_eq!(remaining, 23999);
+        assert_eq!(attempts, 1);
+        assert_eq!(advance_spit_timer(0, || true, || 35999), 35999);
     }
 
     #[test]
