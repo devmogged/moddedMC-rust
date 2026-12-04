@@ -257,13 +257,15 @@ Do not report any tests run until their actual output is inspected.
   port's morale multiplier; native effect application is not exact damage
   calculation parity. Inventory eating remains a separate gap.
 - Direct owner feeding now accepts native food components instead of only
-  bread and cooked beef, excluding the source default blacklist (poisonous
-  potato, spider eye and pufferfish). Healing uses saturation; hunger below
+  bread and cooked beef, excluding the restart-time `FoodBlackList` string
+  array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).
+  An explicit list replaces the defaults, including an empty list.
+  Healing uses saturation; hunger below
   90 increases by five times nutrition plus saturation, capped at 100.
   Hunger is stored to sixtieths and the source 2.5-point morale gain is
   preserved exactly. This is still manual feeding, not inventory-driven
   eating or synchronized item-use animation. See AbstractRecruitEntity.java:
-  2296–2303, RecruitsServerConfig.java:97–98 and RecruitEatGoal.java:79–100.
+  2292–2298, RecruitsServerConfig.java:95–96,180–186 and RecruitEatGoal.java:79–100.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
