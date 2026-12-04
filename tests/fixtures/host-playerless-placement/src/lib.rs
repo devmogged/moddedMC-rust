@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -11,6 +14,7 @@ use moddedmc_api::{
 struct Fixture;
 
 const LEDGER: &str = "playerless_placement_probe:ledger";
+static PENDING_JOURNAL: AtomicU64 = AtomicU64::new(0);
 const SOURCE: Pos = Pos { x: 1, y: 150, z: 1 };
 
 fn stack(id: &str, count: i32, axis: Option<&str>) -> Vec<u8> {
@@ -312,6 +316,20 @@ fn journaled(world: World<'_>, api: Content, tag: u64) -> bool {
         && read(world, pos(6, 1)) == api.state("minecraft:air")
 }
 
+fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
+    if world.dimension_id() != Some("minecraft:overworld") {
+        return;
+    }
+    let tag = PENDING_JOURNAL.swap(0, Ordering::SeqCst);
+    if tag < 2 {
+        return;
+    }
+    let passed = content::require().is_ok_and(|api| journaled(world, api, tag));
+    moddedmc_api::info(&format!(
+        "playerless placement probe tag={tag} passed={passed}"
+    ));
+}
+
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?.require_extension(WorldExtension::PlaceBlockItem)?;
@@ -322,6 +340,9 @@ impl Mod for Fixture {
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        content::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_tick(reg, tick)?;
         content::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add_block(
@@ -372,6 +393,17 @@ impl Mod for Fixture {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag >= 2 {
+            if PENDING_JOURNAL
+                .compare_exchange(0, tag, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+            {
+                command.reply("Playerless placement probe already queued");
+                return 0;
+            }
+            command.reply("Playerless placement probe queued on world tick");
+            return 1;
+        }
         let (Ok(api), Ok(worlds), Ok(entities)) = (
             content::require(),
             loaded_worlds::require(),
