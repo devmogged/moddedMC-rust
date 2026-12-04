@@ -68,6 +68,11 @@ pub(crate) struct Config {
     pub break_mode: BreakMode,
     pub report_unresolved_tables: bool,
     pub perform_piecewise_check: bool,
+    pub disable_message_styles: bool,
+    pub disable_notifications: bool,
+    pub maximum_notification_delay: i64,
+    pub tick_delay: i64,
+    pub randomise_seed: Option<bool>,
     pub restrictions: Restrictions,
 }
 
@@ -84,6 +89,11 @@ impl Default for Config {
             break_mode: BreakMode::Default,
             report_unresolved_tables: true,
             perform_piecewise_check: true,
+            disable_message_styles: false,
+            disable_notifications: false,
+            maximum_notification_delay: 600,
+            tick_delay: 20,
+            randomise_seed: None,
             restrictions: Restrictions::default(),
         }
     }
@@ -178,6 +188,14 @@ impl Config {
             }
             let (key, value) = line.split_once('=')?;
             let (key, value) = (key.trim(), value.trim());
+            // Keep the existing port syntax while accepting the release IDs.
+            let key = match key {
+                "perform_refresh_while_ticking" => "refresh_perform_while_ticking",
+                "perform_decay_while_ticking" => "decay_perform_while_ticking",
+                "start_refresh_while_ticking" => "refresh_start_while_ticking",
+                "start_decay_while_ticking" => "decay_start_while_ticking",
+                key => key,
+            };
             if !seen.insert(key) {
                 return None;
             }
@@ -221,6 +239,41 @@ impl Config {
             }
             if key == "perform_piecewise_check" {
                 config.perform_piecewise_check = parse_bool(value)?;
+                continue;
+            }
+            if key == "disable_message_styles" {
+                config.disable_message_styles = parse_bool(value)?;
+                continue;
+            }
+            if key == "disable_notifications" {
+                config.disable_notifications = parse_bool(value)?;
+                continue;
+            }
+            if key == "maximum_notification_delay" {
+                let ticks = value.parse::<i64>().ok()?;
+                if !(-1..=i64::from(i32::MAX)).contains(&ticks) {
+                    return None;
+                }
+                config.maximum_notification_delay = ticks;
+                continue;
+            }
+            if key == "tick_delay" {
+                let ticks = value.parse::<i64>().ok()?;
+                if !(0..=i64::from(i32::MAX)).contains(&ticks) {
+                    return None;
+                }
+                config.tick_delay = ticks;
+                continue;
+            }
+            if key == "randomise_seed" {
+                config.randomise_seed = Some(parse_bool(value)?);
+                continue;
+            }
+            if key == "pinned_team_resolver" {
+                // This port has only the source's vanilla team resolver.
+                if !matches!(value, "" | "lootr:default" | "minecraft:vanilla_default") {
+                    return None;
+                }
                 continue;
             }
             let restrictions = &mut config.restrictions;
@@ -474,6 +527,26 @@ mod tests {
         assert!(!Config::parse("disable=false").unwrap().disable_conversion);
         assert!(Config::parse("disable=yes").is_none());
         assert!(Config::parse("disable=true\ndisable=false").is_none());
+    }
+
+    #[test]
+    fn released_notification_and_scheduler_keys_are_strict() {
+        let config = Config::parse(
+            "disable_message_styles=true\ndisable_notifications=true\nmaximum_notification_delay=-1\ntick_delay=40\nrandomise_seed=false\npinned_team_resolver=minecraft:vanilla_default\nperform_refresh_while_ticking=false\nstart_decay_while_ticking=true",
+        ).unwrap();
+        assert!(config.disable_message_styles && config.disable_notifications);
+        assert_eq!(config.maximum_notification_delay, -1);
+        assert_eq!(config.tick_delay, 40);
+        assert_eq!(config.randomise_seed, Some(false));
+        assert!(!config.refresh.perform_while_ticking && config.decay.start_while_ticking);
+        for invalid in [
+            "maximum_notification_delay=-2",
+            "tick_delay=-1",
+            "pinned_team_resolver=other:resolver",
+            "perform_refresh_while_ticking=false\nrefresh_perform_while_ticking=true",
+        ] {
+            assert!(Config::parse(invalid).is_none());
+        }
     }
 
     #[test]

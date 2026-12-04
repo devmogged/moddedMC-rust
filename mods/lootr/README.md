@@ -206,7 +206,23 @@ optionally expanded piece bounds (`perform_piecewise_check=true` by
 default). An unavailable structure query defers restricted conversion and
 does not start a tag-based timer. Tag decay requires guarded replacement
 (`replace_when_decayed=true`); drop-producing decay remains unsupported.
-Source status notifications are not supported yet.
+The released refresh and decay start, ongoing, and completion messages use
+the native action bar, with red/blue bold styles by default. The server-wide
+`disable_message_styles`, `disable_notifications` and
+`maximum_notification_delay` options reproduce the overlay wording and
+threshold (600 ticks by default, -1 for unlimited). Fabric client-only
+toast, particle, texture and per-player notification settings are not
+available in the generic companion protocol.
+
+`tick_delay` (default 20) sets the scheduler's probe interval together with
+a stable 0..20-tick offset derived from the container ID. Existing absolute
+deadlines and view validity remain authoritative; loaded events may probe
+immediately and the bounded work queue can delay expiry under load.
+The release names `perform_refresh_while_ticking`,
+`start_refresh_while_ticking`, and their decay equivalents are accepted
+alongside the original port keys. `randomise_seed` in this file overrides
+`randomise_seed.txt`; `pinned_team_resolver` accepts the built-in
+`minecraft:vanilla_default` resolver or the default selector.
 
 The new source path supports opt-in no-drop decay with
 `replace_when_decayed=true` and requires the host's

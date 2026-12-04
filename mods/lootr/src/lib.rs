@@ -1,6 +1,7 @@
 //! Lootr per-player inventory storage.
 pub mod journal;
 mod lifecycle;
+mod notifications;
 mod progression;
 mod scheduler;
 mod shards;
@@ -41,6 +42,7 @@ struct Interfaces {
     loot: ContainerLoot,
     stacks: ItemStacks,
     tags: Tags,
+    status: moddedmc_api::lifecycle::Lifecycle,
 }
 #[derive(Clone, Copy)]
 struct Runtime {
@@ -114,6 +116,7 @@ impl Mod for Lootr {
             loot: container_loot::require()?,
             stacks: stacks::require()?,
             tags: tags::require()?,
+            status: moddedmc_api::lifecycle::require()?.require_components()?,
         });
         Ok(())
     }
@@ -126,6 +129,7 @@ impl Mod for Lootr {
         let policy = refresh_config(std::fs::read_to_string(
             moddedmc_api::data_dir().join("lifecycle.txt"),
         ))?;
+        let randomise_seed = policy.randomise_seed.unwrap_or(randomise_seed);
         if policy.team_loot {
             api.mobs
                 .require_extension(MobsExtension::PetsSeats)
@@ -579,7 +583,7 @@ fn next_probe(
     tagged: lifecycle::StructureMatches,
 ) -> Option<i64> {
     if let Some(deadline) = next_refresh(archive, id, config) {
-        return Some(deadline);
+        return scheduler::next_check(deadline, id, config.tick_delay);
     }
     // A block-entity table may be changed without a block state event.
     // Only the opt-in start-while-ticking policy needs occasional probes
@@ -593,7 +597,7 @@ fn next_probe(
             .schedule(id)
             .is_none_or(|s| s.refresh_at.is_none() && s.decay_at.is_none())
     {
-        return now.checked_add(200);
+        return scheduler::next_check(now.checked_add(1)?, id, config.tick_delay);
     }
     None
 }
@@ -684,7 +688,13 @@ fn begin_manual_timer(
         );
         q.schedule(
             site.position,
-            next_refresh(&shard.archive, &chest.id, config),
+            next_probe(
+                &shard.archive,
+                &chest.id,
+                config,
+                now,
+                tagged_policies(runtime.api.tags),
+            ),
         )
     })?;
     Some(ticks)
@@ -1351,7 +1361,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, validity_context, title, first_open) = {
+    let (index, id, inventory, validity_context, title, first_open, statuses) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1387,6 +1397,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !data.bind_site(&chest.id, &site) {
             return failed("site binding failed");
         }
+        let before_schedule = data.schedule(&chest.id).cloned().unwrap_or_default();
         let Some(action) = data.advance_lifecycle(
             &chest.id,
             policy,
@@ -1397,6 +1408,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         ) else {
             return failed("lifecycle site missing");
         };
+        let after_schedule = data.schedule(&chest.id).cloned().unwrap_or_default();
+        let mut statuses =
+            notifications::transition(&before_schedule, &after_schedule, action, now);
         if action == lifecycle::Action::Decay {
             if !policy.replace_when_decayed {
                 return failed("container decay due; guarded destruction unavailable");
@@ -1416,6 +1430,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             };
             drop(guard);
             return if execute_decay(runtime, world, pos, &snapshot, reservation) {
+                notifications::send(runtime.api.status, player, policy, &statuses);
                 BlockUseResult::Success
             } else {
                 failed("guarded decay failed")
@@ -1429,6 +1444,8 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
                 return failed("refresh save failed");
             }
+            notifications::send(runtime.api.status, player, policy, &statuses);
+            statuses.clear();
             if with_queue(dimension, |q| q.invalidate(site.position)).is_none() {
                 return failed("view invalidation failed");
             }
@@ -1533,8 +1550,17 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             q.set_menu_expiry(site.position, expires_at);
             q.schedule(site.position, deadline);
         });
-        (index, id, inventory, validity_context, title, first_open)
+        (
+            index,
+            id,
+            inventory,
+            validity_context,
+            title,
+            first_open,
+            statuses,
+        )
     };
+    notifications::send(runtime.api.status, player, policy, &statuses);
     if runtime.api.menus.open(
         &player,
         runtime.menu,
@@ -1971,7 +1997,7 @@ mod tests {
                 100,
                 lifecycle::StructureMatches::default()
             ),
-            Some(300)
+            Some(120)
         );
     }
 }

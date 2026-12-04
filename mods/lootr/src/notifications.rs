@@ -1,0 +1,142 @@
+//! Status messages for companion clients, using the released overlay wording.
+use crate::lifecycle::{Action, Config, Schedule};
+use moddedmc_api::{Player, lifecycle::Lifecycle};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    DecayStart(i64),
+    DecayOngoing(i64),
+    DecayComplete,
+    RefreshStart(i64),
+    RefreshOngoing(i64),
+    RefreshComplete,
+}
+
+impl Status {
+    fn seconds(self) -> i64 {
+        match self {
+            Self::DecayStart(s)
+            | Self::DecayOngoing(s)
+            | Self::RefreshStart(s)
+            | Self::RefreshOngoing(s) => s,
+            Self::DecayComplete | Self::RefreshComplete => -1,
+        }
+    }
+
+    fn decay(self) -> bool {
+        matches!(
+            self,
+            Self::DecayStart(_) | Self::DecayOngoing(_) | Self::DecayComplete
+        )
+    }
+
+    fn message(self) -> String {
+        match self {
+            Self::DecayStart(s) => format!(
+                "The container begins to crumble at your touch! It will decay completely in {s} seconds."
+            ),
+            Self::DecayOngoing(s) => {
+                format!("This container will decay completely in {s} seconds.")
+            }
+            Self::DecayComplete => "The decaying container crumbles at your touch!".into(),
+            Self::RefreshStart(s) => {
+                format!("The container will refresh with new contents in {s} seconds!")
+            }
+            Self::RefreshOngoing(s) => {
+                format!("This container will refresh its contents in {s} seconds.")
+            }
+            Self::RefreshComplete => {
+                "The contents of the container are refreshed at your touch!".into()
+            }
+        }
+    }
+
+    fn visible(self, config: &Config) -> bool {
+        !config.disable_notifications
+            && (config.maximum_notification_delay == -1
+                || self.seconds() * 20 <= config.maximum_notification_delay)
+    }
+}
+
+pub(crate) fn transition(
+    before: &Schedule,
+    after: &Schedule,
+    action: Action,
+    now: i64,
+) -> Vec<Status> {
+    if action == Action::Decay {
+        return vec![Status::DecayComplete];
+    }
+    let mut statuses = Vec::new();
+    if let Some(at) = after.decay_at {
+        if before.decay_at.is_none() {
+            statuses.push(Status::DecayStart((at - now).max(0) / 20));
+        } else if at > now {
+            statuses.push(Status::DecayOngoing((at - now) / 20));
+        }
+    }
+    if action == Action::Refresh {
+        statuses.push(Status::RefreshComplete);
+    }
+    if let Some(at) = after.refresh_at {
+        if before.refresh_at.is_none() || action == Action::Refresh {
+            statuses.push(Status::RefreshStart((at - now).max(0) / 20));
+        } else if at > now {
+            statuses.push(Status::RefreshOngoing((at - now) / 20));
+        }
+    }
+    statuses
+}
+
+pub(crate) fn send(api: Lifecycle, player: Player<'_>, config: &Config, statuses: &[Status]) {
+    for &status in statuses {
+        if !status.visible(config) {
+            continue;
+        }
+        let message = status.message();
+        let color = if status.decay() { "red" } else { "blue" };
+        // All message strings are fixed text with a numeric substitution.
+        if config.disable_message_styles
+            || !api.send_component(
+                player,
+                &format!(r#"{{"text":"{message}","color":"{color}","bold":true}}"#),
+                true,
+            )
+        {
+            player.action_bar(&message);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn start_ongoing_and_complete_obey_notification_delay_and_decay_precedence() {
+        let start = Schedule {
+            refresh_at: Some(800),
+            decay_at: Some(400),
+        };
+        let config = Config::default();
+        let statuses = transition(&Schedule::default(), &start, Action::None, 100);
+        assert_eq!(statuses, [Status::DecayStart(15), Status::RefreshStart(35)]);
+        assert!(statuses[0].visible(&config));
+        assert!(!statuses[1].visible(&config));
+        assert_eq!(
+            transition(&start, &start, Action::None, 200),
+            [Status::DecayOngoing(10), Status::RefreshOngoing(30)]
+        );
+        assert_eq!(
+            transition(&start, &start, Action::Decay, 400),
+            [Status::DecayComplete]
+        );
+        let after = Schedule {
+            refresh_at: Some(1000),
+            decay_at: None,
+        };
+        assert_eq!(
+            transition(&start, &after, Action::Refresh, 800),
+            [Status::RefreshComplete, Status::RefreshStart(10)]
+        );
+    }
+}
