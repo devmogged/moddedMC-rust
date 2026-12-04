@@ -246,6 +246,17 @@ fn message(player: Entity<'_>, template: &str, name: &str) {
     }
 }
 
+// DragonBreedingInteractionHelper.java:29-34 checks food eligibility first.
+fn breeding_access(game_mode: Option<i32>, enabled: bool) -> Result<(), UseResult> {
+    if game_mode == Some(3) {
+        Err(UseResult::Pass)
+    } else if !enabled {
+        Err(UseResult::Consume)
+    } else {
+        Ok(())
+    }
+}
+
 /// `DragonBreedingInteractionHelper.handleBreeding`, for a crouching player with the species'
 /// food. None leaves the click to the other handlers.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -255,23 +266,15 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.sneaking || !taming::is_tamed(mob) || !TAGS.get()?.contains("item", &foods, item) {
         return None;
     }
-    if !crate::config::gameplay("dragonBreedingEnabled") {
+    if let Err(result) = breeding_access(
+        MOBS.get()?.game_mode(player),
+        crate::config::gameplay("dragonBreedingEnabled"),
+    ) {
+        if result == UseResult::Pass {
+            return None;
+        }
         message(player, "Dragon breeding is disabled on this server", "");
-        return Some(UseResult::Success);
-    }
-    if matches!(
-        breeder.name,
-        "varasuchus"
-            | "nulljaw"
-            | "stegonaut"
-            | "volitans"
-            | "ignivorus"
-            | "atroxiia"
-            | "raevyx"
-            | "cindervane"
-    ) && crate::MOBS.get()?.game_mode(player) == Some(3)
-    {
-        return None;
+        return Some(result);
     }
     let name = crate::roster::display(breeder.name);
     let now = tick_count();
@@ -722,6 +725,14 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breeding_rejects_spectators_before_checking_the_config() {
+        assert_eq!(breeding_access(Some(3), false), Err(UseResult::Pass));
+        assert_eq!(breeding_access(Some(3), true), Err(UseResult::Pass));
+        assert_eq!(breeding_access(Some(0), false), Err(UseResult::Consume));
+        assert_eq!(breeding_access(Some(0), true), Ok(()));
+    }
 
     #[test]
     fn coordinator_uses_java_signed_uuid_order() {
