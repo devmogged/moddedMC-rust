@@ -505,7 +505,9 @@ container bindings, allocation high-water marks and other owners' claims.
 Affected live menu epochs are retired after the shard commit, allowing the
 host to return held cursor items. Each changed shard is committed separately;
 a fenced or failed shard reports partial completion rather than global success.
-Offline profile-name lookup for `/lootr clear <profile>` remains a parity gap.
+`/lootr clear <profile>` also supports an online player's individual UUID,
+as opposed to the team-resolved selector command. Offline profile-name
+lookup remains a host parity gap.
 
 The full root gate at `e97d14c2` printed `check: passed`, including legacy
 migration and partial-commit retry unit regressions. The gated debug package
