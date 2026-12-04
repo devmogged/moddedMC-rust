@@ -1950,3 +1950,22 @@ Report `cache/ca-render-final/report-burner-flame-strict-v2.json`, run
 compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v2/`.
 This proves the flame slice on the retained compatible artifacts; it is
 not a fresh integrated build of every current main component.
+
+Fresh Additions follow-up at `53d477994` (after the #1956 probe merge):
+103/103 scoped tests passed and the newly packaged Additions ran the
+two-restart burner lifecycle scenario (`run/ca-burner-flame-rebased-v1/scenario.log`,
+all checks passed). The subsequent strict client v3 passed 102/102 steps,
+including seven positive and four zero-count mesh assertions, restart,
+correct textures, 24 quads per active mesh, packed light 15728880 and
+same-UUID UV motion. The copied packages in the actual client run hash to
+Create `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`
+and Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`.
+All six v3 screenshots inspected: orange and blue flames, removal and
+restoration of the center machine, restart restoration and burner removal;
+the known floor occlusion gaps remain visible. This is a compatible
+retained Create/server run with freshly built Additions, not a new engine build.
+Report `cache/ca-render-final/report-burner-flame-strict-v3.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242d207e6-a514062829674bceb8cd9d3df3736b29`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v3/`.
+Rebased onto `4bdb21d5c` with unchanged Create/Additions, API, engine and
+burner scenario sources relative to `53d477994`. No new states.
