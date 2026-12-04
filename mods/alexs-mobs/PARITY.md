@@ -368,3 +368,5 @@ Sombrero: the seasonal sea-bear event searches the expanded wearer collision box
 Rocky Chestplate: preserve the roll counter when the chestplate is unequipped and match the 20-tick cooldown and greater-than-100-tick clock reset rule (RockyChestplateUtil.java). Native forced pose and incremental fall-distance writes remain unavailable; live verification is pending.
 
 Stink Bottle multiface placement: extend a clicked incomplete spray block or try the adjacent block, preferring the clicked support and then available faces ordered by player look. Preserve existing age and waterlogging; consume only on successful placement. Updated the former duplicate-face rejection scenario to cover alternate attachment and eventual rejection. Exact vanilla direction tie ordering, additional replaceable blocks, dispenser use and live verification remain pending.
+
+Maraca: successful use awards the item-used statistic in addition to the existing non-consuming sound, game event and three-tick cooldown (ItemMaraca.java:24–30). The existing maraca scenario covers survival use and feedback; statistic and live verification remain pending.
