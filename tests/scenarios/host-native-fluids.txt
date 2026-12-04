@@ -1,0 +1,50 @@
+# Build and pack tests/fixtures/host-native-fluids into target/fixtures/native-fluids. -Seed 12345
+mods target/fixtures/native-fluids/native_fluid_fixture.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -16 -16 15 15
+await-cmd 60 ^Test passed && execute if loaded -2 149 -1 if loaded -2 150 1 if loaded 5 150 -1 if loaded 5 150 4
+cmd fill -2 149 -1 5 149 1 minecraft:stone
+cmd fill 0 150 0 4 150 0 minecraft:air
+cmd fill -2 150 -1 5 150 -1 minecraft:stone
+cmd fill -2 150 1 5 150 1 minecraft:stone
+cmd setblock 5 150 0 minecraft:stone
+cmd setworldspawn 0 151 0
+cmd setblock -1 150 0 minecraft:dispenser[facing=east]
+cmd item replace block -1 150 0 container.0 with native_fluid_fixture:oil_bucket
+cmd setblock -1 151 0 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if block 0 150 0 native_fluid_fixture:oil_block[level=0]
+await-cmd 12 ^Test passed && execute if block 3 150 0 native_fluid_fixture:oil_block[level=6]
+await-cmd 5 block data: "minecraft:bucket" && data get block -1 150 0 Items[0].id
+cmd native_fluid_ids
+await native_fluid probe=0 passed=true
+stop
+start
+cmd native_fluid_ids
+await native_fluid probe=0 passed=true
+await-cmd 10 ^Test passed && execute if block 3 150 0 native_fluid_fixture:oil_block[level=6]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd native_fluid_flow
+await native_fluid probe=1 passed=true
+cmd setblock -1 151 0 minecraft:air
+cmd setblock -1 151 0 minecraft:redstone_block
+await-cmd 10 block data: "native_fluid_fixture:oil_bucket" && data get block -1 150 0 Items[0].id
+await-cmd 10 ^Test passed && execute if block 3 150 0 minecraft:air
+cmd setblock 0 150 0 native_fluid_fixture:oil_block
+cmd setblock 2 150 0 native_fluid_fixture:oil_block
+await-cmd 12 ^Test passed && execute if block 1 150 0 native_fluid_fixture:oil_block[level=0]
+cmd fill 3 149 2 5 149 4 minecraft:stone
+cmd tp tester 4.5 151 3.5
+cmd item replace entity tester hotbar.0 with native_fluid_fixture:oil_bucket
+wait 0.5
+bot look 0 90
+bot use-item main
+await-cmd 10 ^Test passed && execute if block 4 150 3 native_fluid_fixture:oil_block[level=0]
+await-cmd 5 "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+await-cmd 10 "native_fluid_fixture:oil_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 ^Test passed && execute unless block 4 150 3 native_fluid_fixture:oil_block[level=0]
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

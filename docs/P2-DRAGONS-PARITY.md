@@ -918,6 +918,8 @@ The host and companion expose semantic rider actions.
 
 Raevyx rider abilities include storm tap, ground rend hold, beam, roar, flex and movement controls. [Scenario](../tests/scenarios/p2c-raevyx-combat.txt).
 
+Issue #196: Raevyx rider and AI beam damage use the beam origin for knockback when only an endpoint overlaps the inflated target box, and exclude endpoint-only contact on the box's maximum face. Interior entries retain the contact position (`RaevyxBeamAbility.java:330-341,358-383`). Unit regression coverage; CI pending.
+
 Volitans rider input and medium-specific movement are ported.
 
 Volitans poison-ball release counts the shoot animation and sound trigger as the first of eight release ticks, matching VolitansPoisonBallAbility.java:90-123. Early release completes the 13 ready ticks without entering the hold loop; a later release fires seven ticks after the shoot cue. Both autonomous and mounted actions use the same timing (unit regression coverage; CI pending).

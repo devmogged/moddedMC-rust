@@ -90,6 +90,17 @@ fn label(path: &str) -> String {
         .join(" ")
 }
 
+fn banner_pattern_name(pattern: &str) -> String {
+    // en_us.json:568-585 distinguishes the two lion designs and the eagle.
+    let motif = match pattern {
+        "lion1" => "Lion on Hind Legs".to_owned(),
+        "lion2" => "Lion on Four Legs".to_owned(),
+        "two_headed_eagle" => "Two-Headed Eagle".to_owned(),
+        _ => label(pattern),
+    };
+    format!("{motif} Banner Pattern")
+}
+
 // ModItems.java:233-234 registers these as plain ingredients. The stick
 // carrier would otherwise supply its vanilla cooking-fuel component.
 fn material_carrier(model: &str) -> &str {
@@ -606,6 +617,14 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+fn wearing_jousting_armor(armor: &[String; 4]) -> bool {
+    // The living armor query returns head, chest, legs and feet.
+    [39, 38, 37, 36]
+        .into_iter()
+        .zip(armor)
+        .any(|(slot, item)| jousting_armor(slot, item))
+}
+
 // ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
 // Only override sounds that differ from the stock carrier; retain its asset.
 fn armor_equip_sound(id: &str) -> Option<&'static str> {
@@ -701,7 +720,7 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -728,9 +747,30 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
         });
     }
+    // JoustingItem.java:29-34 also applies to nonplayer living wearers.
+    // Refresh every second rather than scanning all loaded entities each tick.
+    if now.is_multiple_of(20)
+        && let Ok(equipment) = moddedmc_api::equipment::require()
+    {
+        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+            entities.with_entity(world, id, |entity| {
+                if entity.view().is_some_and(|view| {
+                    view.kind & moddedmc_api::abi::ENTITY_LIVING != 0
+                        && view.kind & moddedmc_api::abi::ENTITY_PLAYER == 0
+                }) && equipment
+                    .living_armor(entity)
+                    .as_ref()
+                    .is_some_and(wearing_jousting_armor)
+                {
+                    entity.add_effect("minecraft:slowness", 40, 1, false, false);
+                }
+            });
+        }
+    }
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::equipment::require()?.require_living_armor()?;
         moddedmc_api::villager_trades::require()?;
         moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -851,11 +891,12 @@ impl Mod for EpicKnights {
             let pattern = path
                 .strip_suffix("_pattern")
                 .ok_or(RegistrationError::InvalidDefinition)?;
-            register_equipment(
+            register_equipment_with_model(
                 reg,
                 path,
-                &label(path),
+                &banner_pattern_name(pattern),
                 "paper",
+                "flower_banner_pattern",
                 HashMap::from([
                     ("minecraft:max_stack_size".into(), Value::Int(1)),
                     (
@@ -913,6 +954,38 @@ mod tests {
                 }
                 _ => assert_eq!(material_carrier(model), *model),
             }
+        }
+    }
+
+    #[test]
+    fn banner_patterns_have_release_display_names() {
+        let expected = [
+            "Apostolic Cross",
+            "Bowl",
+            "Bull",
+            "Chess",
+            "Crusader Cross",
+            "Dragon",
+            "Eagle",
+            "Horse",
+            "Lily",
+            "Lion on Hind Legs",
+            "Lion on Four Legs",
+            "Orthodox Cross",
+            "Snake",
+            "Sun",
+            "Swords",
+            "Tower",
+            "Tree",
+            "Two-Headed Eagle",
+        ];
+        assert_eq!(heraldry::PATTERN_ITEMS.len(), expected.len());
+        for (path, motif) in heraldry::PATTERN_ITEMS.iter().zip(expected) {
+            let pattern = path.strip_suffix("_pattern").unwrap();
+            assert_eq!(
+                banner_pattern_name(pattern),
+                format!("{motif} Banner Pattern")
+            );
         }
     }
 
@@ -1237,6 +1310,27 @@ mod tests {
         assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
         assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
         assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn living_jousting_armor_uses_the_actual_worn_slot() {
+        let empty = "minecraft:air";
+        for (index, item) in [
+            "magistuarmory:stechhelm",
+            "magistuarmory:jousting_chestplate",
+            "magistuarmory:jousting_leggings",
+            "magistuarmory:jousting_boots",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut armor = [empty; 4];
+            armor[index] = item;
+            assert!(wearing_jousting_armor(&armor.map(str::to_owned)));
+            armor.swap(index, (index + 1) % 4);
+            assert!(!wearing_jousting_armor(&armor.map(str::to_owned)));
+        }
+        assert!(!wearing_jousting_armor(&[empty; 4].map(str::to_owned)));
     }
 
     #[test]
