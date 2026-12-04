@@ -100,8 +100,8 @@ Farm speed is the denominator of the growth chance. Blacklist entries accept
 item IDs and item tags. Disabling universal reputation uses the acting player's
 weighted gossip for manual trading and zero gossip discount for auto trading.
 Utility stations still batch work in 20-tick steps, so completion can be rounded
-up to the next callback. Manual traders restock on the first eligible callback
-strictly after the persisted deadline (source `TraderTileentityBase.java:152`).
+up to the next callback. Both trader variants restock on the first eligible
+callback strictly after the persisted deadline (source `TraderTileentityBase.java:152`).
 The source's `villager_sound_amount` controls the
 ambient sound opportunity interval (one chance in 40 per eligible tick,
 minimum 1); station sounds use the vanilla Blocks sound category. Production
