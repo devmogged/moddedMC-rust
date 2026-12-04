@@ -1822,15 +1822,23 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
     let (up, forward) = (height * 0.72, width * 0.75);
     let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
     let fallback = add(view.position, [-z * sy, y, z * cy]);
-    crate::taming::owner(mob)
-        .and_then(|owner| {
+    resolve_breath_origin(fallback, |bone| {
+        crate::taming::owner(mob).and_then(|owner| {
             let mobs = MOBS.get()?;
             if mobs.passengers(mob).is_empty() {
                 return None;
             }
-            mobs.rig_bone_position(mob, "breathBoneOrigin", Some(&owner))
-                .or_else(|| mobs.rig_bone_position(mob, "breathBone", Some(&owner)))
+            mobs.rig_bone_position(mob, bone, Some(&owner))
         })
+    })
+}
+
+fn resolve_breath_origin(
+    fallback: [f64; 3],
+    locator: impl FnOnce(&str) -> Option<[f64; 3]>,
+) -> [f64; 3] {
+    // Volitans.java:1425-1431,1487-1495: only breathBoneOrigin is a spawn locator.
+    locator("breathBoneOrigin")
         .filter(|point| length_squared(offset(*point, fallback)) <= 9.0)
         .unwrap_or(fallback)
 }
@@ -4724,6 +4732,30 @@ mod tests {
             gore_motion([0.4, 0.8, 0.2], 0.0, false, 1.0),
             [0.4, 0.8, 0.2]
         );
+    }
+
+    #[test]
+    fn breath_origin_requires_the_released_locator() {
+        let fallback = [1.0, 2.0, 3.0];
+        let mouth = [2.0, 2.0, 3.0];
+        for (actual, expected) in [
+            (
+                resolve_breath_origin(fallback, |bone| (bone == "breathBone").then_some(mouth)),
+                fallback,
+            ),
+            (
+                resolve_breath_origin(fallback, |bone| {
+                    (bone == "breathBoneOrigin").then_some(mouth)
+                }),
+                mouth,
+            ),
+            (
+                resolve_breath_origin(fallback, |_| Some([5.0, 2.0, 3.0])),
+                fallback,
+            ),
+        ] {
+            assert!(length_squared(offset(actual, expected)) < 1e-9);
+        }
     }
 
     #[test]
