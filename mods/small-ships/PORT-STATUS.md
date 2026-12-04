@@ -588,6 +588,17 @@ existing team and PvP admission checks. Water-cell sampling and stock sound
 substitutions remain approximations; the projectile latch regression and
 runtime audio verification are pending CI and coordinator checks.
 
+### Cannon surface-water plume
+
+`AbstractCannonBall.java:173-177,322-329` emits 200 poofs each tick a
+round is in water without being submerged, rising by 0.012 blocks per
+particle. Controlled rounds now emit four rising batches of 50 poofs on
+surface-water movement, independently of the one-time splash sound.
+The upper water sample approximates immersion; batched positions and
+velocities approximate the release's client-local effect. Regression
+coverage checks dry and submerged suppression, repeated surface emission,
+counts and vertical spacing; CI and real-client verification remain pending.
+
 ### Cargo fill and configurable propulsion penalty
 
 `ContainerShip.java:302-312,356-360,415-418` truncates the weighted fill
@@ -910,3 +921,14 @@ Read-only dockyard quotes now show the material refunds alongside removal
 times. Installed state, actual refunds and paid jobs remain outstanding.
 Regression coverage checks configured prices, flooring, zero and full
 refunds, plus config bounds; CI and live verification remain pending.
+
+### Separate steering and translation collision
+
+`Ship.java:913-926` resolves the turn before calculating forward or reverse
+motion. The port now checks the proposed heading at the current position
+before checking translation, retaining the old heading and clearing the
+rudder when the sampled turn is obstructed. Drive can continue along the
+old heading if that path is clear; an admitted turn survives a subsequent
+translation stop. Exact swept rotation and partial displacement remain
+outstanding. Regression coverage checks accepted and rejected turns in
+both drive directions; CI and live verification remain pending.

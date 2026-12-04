@@ -43,7 +43,7 @@ Unrequested PRs of this kind are closed, however good the code is.
 
 ## Project rules
 
-- **Engine changes are commits in `devmogged/mmc-engine`** (branch `moddedmc`, checked out at `engine/pumpkin`). Commit and push there, then update the submodule pointer here. We merge upstream Pumpkin often, so keep engine changes small, generic and in the Pumpkin style, and put big new systems in new crates.
+- **Engine changes are commits in `devmogged/mmc-engine`** (branch `moddedmc`, checked out at `engine/pumpkin`). Commit and push there and open engine PRs there (base `moddedmc`); the old `devmogged/Pumpkin` fork is retired. Then update the submodule pointer here. We merge upstream Pumpkin often, so keep engine changes small, generic and in the Pumpkin style, and put big new systems in new crates.
 - **The mod ABI is a promise.** Mods built today must load on tomorrow's server. In `api/src/abi.rs`: append new fields to the end of `HostApi` and `ModApi`, never reorder, remove or change existing ones. A breaking change bumps `ABI_VERSION` and needs a maintainer's yes first. Update [docs/MOD-ABI.md](docs/MOD-ABI.md) in the same PR.
 - **Drop-in mods stay outside the server build.** Crates in `api/`, `mods/` and `recompiler/fabric-host` must not depend on Pumpkin crates. Everything they need goes through the ABI.
 - **All ports use named ABI interfaces.** Add generic engine hooks in the fork and expose them through versioned C tables in the host. Ports stay in the root workspace and ship as `.mmc`. See [docs/PORTS.md](docs/PORTS.md).

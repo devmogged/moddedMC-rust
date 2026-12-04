@@ -446,6 +446,23 @@ fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     })
 }
 
+// Ship.java:913-926 resolves the turn before calculating translation.
+// Keep the old heading if the proposed rotation fails the hull sampler.
+fn resolve_turn(
+    ship: &mut Ship,
+    old_yaw: f32,
+    motion: [f64; 3],
+    clear: impl FnOnce(&Ship) -> bool,
+) -> [f64; 3] {
+    if ship.yaw == old_yaw || clear(ship) {
+        return motion;
+    }
+    ship.yaw = old_yaw;
+    ship.rudder = 0.;
+    let yaw = f64::from(old_yaw).to_radians();
+    [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
+}
+
 // Missing terrain data or lack of water prevents movement but is not evidence
 // of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
@@ -860,20 +877,32 @@ fn actor_event(event: Event<'_>) -> bool {
             };
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
+                let motion = if leashed {
+                    motion
+                } else {
+                    resolve_turn(&mut ship, view.yaw, motion, |candidate| {
+                        clear_hull(event.world, candidate, view.position)
+                    })
+                };
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
-                if clear_hull(event.world, &ship, next) {
+                let clear = clear_hull(event.world, &ship, next);
+                if clear || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
                         mask: SET_YAW,
                         yaw: ship.yaw,
                         ..Default::default()
                     });
+                }
+                if clear {
                     if motion != [0.; 3] {
                         actor.entity.move_by(motion);
                     }
                 } else {
-                    ship.yaw = view.yaw;
+                    if leashed {
+                        ship.yaw = view.yaw;
+                    }
                     // A rejected turn or tow is not a propulsion impact.
-                    if !leashed && ship.speed != 0. && !clear_hull(event.world, &ship, next) {
+                    if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
                         ship.stop_against_obstacle();
                         if solid_hull_obstacle(event.world, &ship, next) {
@@ -1507,6 +1536,15 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     }
                     shot.age += 1;
                     let in_water = water(world, position);
+                    cannon_water_particles(
+                        position,
+                        in_water,
+                        || water(world, [position[0], position[1] + 0.25, position[2]]),
+                        |particle, at, spread, speed, count| {
+                            api.effects
+                                .particles(world, particle, at, spread, speed, count);
+                        },
+                    );
                     if first_water_entry(&mut shot.entered_water, in_water) {
                         api.effects.play_sound(
                             world,
@@ -1634,6 +1672,30 @@ fn cannon_tail_particles(
     }
 }
 
+// AbstractCannonBall.java:173-177,322-329: surface water emits 200 poofs
+// every tick, rising by 0.012 blocks per particle. The upper water sample
+// approximates eye immersion; batches approximate the individual velocities.
+fn cannon_water_particles(
+    position: [f64; 3],
+    in_water: bool,
+    submerged: impl FnOnce() -> bool,
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    if !in_water || submerged() {
+        return;
+    }
+    for batch in 0..4 {
+        let rise = (f64::from(batch) * 50. + 24.5) * 0.012;
+        emit(
+            "minecraft:poof",
+            [position[0], position[1] + rise, position[2]],
+            [0.6; 3],
+            0.03,
+            50,
+        );
+    }
+}
+
 // AbstractCannonBall.java:229-239,311-319: every impact emits both
 // particle types, independently of whether damage or an explosion is allowed.
 fn cannon_impact_particles(
@@ -1698,6 +1760,30 @@ mod content_tests {
             display_translation(visuals::rig_rotation(90., initial), offset),
             [-2., 0., 0.],
         );
+    }
+
+    #[test]
+    fn obstructed_turn_retains_propulsion_along_the_previous_heading() {
+        for speed in [-0.1, 0.1] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.yaw = 5.;
+            ship.speed = speed;
+            ship.rudder = 5.;
+            let proposed_yaw = 5_f64.to_radians();
+            let proposed = [-proposed_yaw.sin() * speed, 0., proposed_yaw.cos() * speed];
+            let accepted = resolve_turn(&mut ship, 0., proposed, |_| true);
+            for (actual, expected) in accepted.into_iter().zip(proposed) {
+                assert!((actual - expected).abs() < 1e-5);
+            }
+            assert!((ship.yaw - 5.).abs() < 1e-5);
+            assert!((ship.rudder - 5.).abs() < 1e-5);
+            let motion = resolve_turn(&mut ship, 0., proposed, |_| false);
+            assert!(ship.yaw.abs() < 1e-5);
+            assert!(ship.rudder.abs() < 1e-5);
+            assert!((ship.speed - speed).abs() < 1e-5);
+            assert!(motion[0].abs() < 1e-5);
+            assert!((motion[2] - speed).abs() < 1e-5);
+        }
     }
 
     #[test]
@@ -1847,6 +1933,46 @@ mod content_tests {
                     assert_eq!(batch[1].4, 16);
                     assert!((batch[1].3 - 0.15).abs() < 1e-6);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn cannon_water_plume_repeats_only_at_the_surface() {
+        let position = [1., 65., -2.];
+        cannon_water_particles(
+            position,
+            false,
+            || panic!("dry shot"),
+            |_, _, _, _, _| panic!("dry plume"),
+        );
+        cannon_water_particles(
+            position,
+            true,
+            || true,
+            |_, _, _, _, _| panic!("submerged plume"),
+        );
+        for _ in 0..2 {
+            let mut count = 0;
+            let mut heights = Vec::new();
+            cannon_water_particles(
+                position,
+                true,
+                || false,
+                |particle, at, spread, speed, amount| {
+                    assert_eq!(particle, "minecraft:poof");
+                    assert!((at[0] - position[0]).abs() < 1e-9);
+                    assert!((at[2] - position[2]).abs() < 1e-9);
+                    assert!(spread.into_iter().all(|v| (v - 0.6).abs() < 1e-9));
+                    assert!((speed - 0.03).abs() < 1e-6);
+                    heights.push(at[1] - position[1]);
+                    count += amount;
+                },
+            );
+            assert_eq!(count, 200);
+            assert_eq!(heights.len(), 4);
+            for (actual, expected) in heights.into_iter().zip([0.294, 0.894, 1.494, 2.094]) {
+                assert!((actual - expected).abs() < 1e-9);
             }
         }
     }

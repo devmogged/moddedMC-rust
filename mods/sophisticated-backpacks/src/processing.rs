@@ -530,7 +530,7 @@ impl Stonecutter {
         items: &[Stack],
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
-        self.take_with_match(choices, items, same_item, max)
+        self.take_with_match(choices, items, same_item, max, 64)
     }
 
     fn take_with_match(
@@ -539,6 +539,7 @@ impl Stonecutter {
         items: &[Stack],
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
     ) -> Option<(Self, Vec<Stack>)> {
         let result = self.preview(choices)?;
         let mut next = self.clone();
@@ -560,7 +561,9 @@ impl Stonecutter {
                 next.input = self.input.clone();
             }
         }
-        insert(&mut items, &result.result, max)?;
+        insert(&mut items, &result.result, |raw| {
+            Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
+        })?;
         Some((next, items))
     }
 }
@@ -600,6 +603,7 @@ pub fn execute_stone(
                 &bag.items,
                 |a, b| stacks.matches_components(a, b, true, true) == Some(true),
                 |raw| stacks.info(raw).map(|i| i.max_count),
+                stack_effects::base_limit(&bag.upgrades),
             )
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
@@ -1173,6 +1177,7 @@ fn pull_cooking_slot(
     items: &mut [Stack],
     slot: &mut Stack,
     valid: impl Fn(&[u8]) -> bool,
+    matches: impl Fn(&[u8], &[u8]) -> bool,
     max: &impl Fn(&[u8]) -> Option<u32>,
 ) -> bool {
     let Some(template) = slot
@@ -1187,10 +1192,16 @@ fn pull_cooking_slot(
     let Some(limit) = max(&template) else {
         return false;
     };
+    let Some(id) = item_id(&template) else {
+        return false;
+    };
     let initial = slot.as_deref().and_then(amount).unwrap_or(0);
     let mut remaining = limit.saturating_sub(initial);
     for item in items.iter_mut() {
-        let Some(raw) = item.as_deref().filter(|raw| same_item(raw, &template)) else {
+        let Some(raw) = item
+            .as_deref()
+            .filter(|raw| item_id(raw).as_ref() == Some(&id) && matches(raw, &template))
+        else {
             continue;
         };
         let moved = remaining.min(amount(raw).unwrap_or(0));
@@ -1212,6 +1223,7 @@ fn pull_cooking_slot(
 fn push_cooking_slot(
     items: &mut [Stack],
     slot: &mut Stack,
+    matches: impl Fn(&[u8], &[u8]) -> bool,
     max: &impl Fn(&[u8]) -> Option<u32>,
 ) -> bool {
     let Some(raw) = slot.as_deref() else {
@@ -1221,17 +1233,20 @@ fn push_cooking_slot(
         return false;
     };
     let Some(limit) = max(raw) else { return false };
+    let Some(id) = item_id(raw) else { return false };
     let mut remaining = count;
     for empty in [false, true] {
         for dest in items.iter_mut() {
             let current = match dest.as_deref() {
                 None if empty => 0,
-                Some(s) if !empty && same_item(s, raw) => amount(s).unwrap_or(limit),
+                Some(s) if !empty && item_id(s).as_ref() == Some(&id) && matches(s, raw) => {
+                    amount(s).unwrap_or(limit)
+                }
                 _ => continue,
             };
             let moved = remaining.min(limit.saturating_sub(current));
             if moved > 0
-                && let Some(next) = with_amount(raw, current + moved)
+                && let Some(next) = with_amount(dest.as_deref().unwrap_or(raw), current + moved)
             {
                 *dest = Some(next);
                 remaining -= moved;
@@ -1274,7 +1289,9 @@ impl Smelting {
             if auto.cooldown[0] > 0 {
                 auto.cooldown[0] -= 1;
             } else {
-                if push_cooking_slot(items, &mut self.slots[2], &storage_max) {
+                let matches =
+                    |a: &[u8], b: &[u8]| native.components(a, b, true, true) == Some(true);
+                if push_cooking_slot(items, &mut self.slots[2], matches, &storage_max) {
                     pushed = true;
                 } else {
                     auto.cooldown[0] = 60;
@@ -1283,7 +1300,7 @@ impl Smelting {
                     .as_deref()
                     .is_some_and(|raw| fuel(kind, raw).is_none())
                 {
-                    push_cooking_slot(items, &mut self.slots[1], &storage_max);
+                    push_cooking_slot(items, &mut self.slots[1], matches, &storage_max);
                 }
             }
             for (i, filter) in [(1, &auto.fuel), (0, &auto.input)] {
@@ -1302,6 +1319,7 @@ impl Smelting {
                                 recipe(kind, raw).is_some()
                             }
                     },
+                    |a, b| native.components(a, b, true, true) == Some(true),
                     &max,
                 ) {
                     *cooldown = 60;
@@ -3056,6 +3074,7 @@ mod tests {
                             == Some(&Value::Compound(Default::default()))
                 },
                 |_| Some(64),
+                64,
             )
             .unwrap();
         assert!(same_stack(&next.input, &state.input));
@@ -3072,6 +3091,35 @@ mod tests {
             stack_fields(items[3].as_deref().unwrap()),
             stack_fields(&choices[0].result)
         );
+    }
+
+    #[test]
+    fn stonecutter_output_respects_upgraded_and_downgraded_storage_limits() {
+        let mut state = Stonecutter {
+            input: Some(stack("minecraft:stone", 1)),
+            ..Default::default()
+        };
+        let choices = [Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        }];
+        state.select(&choices[0], &choices).unwrap();
+        let storage = [Some(stack("minecraft:stone_slab", 64))];
+        let (next, items) = state
+            .take_with_match(&choices, &storage, same_item, |_| Some(64), 128)
+            .unwrap();
+        assert!(next.input.is_none());
+        assert_eq!(amount(items[0].as_deref().unwrap()), Some(66));
+
+        let storage = [Some(stack("minecraft:stone_slab", 7))];
+        assert!(
+            state
+                .take_with_match(&choices, &storage, same_item, |_| Some(64), 8)
+                .is_none()
+        );
+        assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));
+        assert_eq!(amount(storage[0].as_deref().unwrap()), Some(7));
     }
 
     #[test]
@@ -3271,9 +3319,12 @@ mod tests {
                 "empty fuel allowlist permits fuel"
             );
             // Return the initial fuel, then configure both filters.
-            assert!(push_cooking_slot(&mut items, &mut state.slots[1], &|_| {
-                Some(64)
-            }));
+            assert!(push_cooking_slot(
+                &mut items,
+                &mut state.slots[1],
+                same_item,
+                &|_| { Some(64) }
+            ));
             let auto = state.automatic.as_mut().unwrap();
             assert!(auto.input.set_template(0, Some(&ore)));
             assert!(auto.fuel.set_template(0, Some(&coal)));
@@ -3312,20 +3363,95 @@ mod tests {
     }
 
     #[test]
+    fn automatic_cooking_pull_matches_effective_item_resources() {
+        let plain = stack("minecraft:raw_iron", 2);
+        let mut fields = stack_fields(&plain).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&plain, &equivalent));
+        let named = icon("minecraft:raw_iron", "Different components");
+        let other = Some(stack("minecraft:raw_gold", 2));
+        let mut items = [other.clone(), named.clone(), Some(equivalent), Some(plain)];
+        let mut input = Some(stack("minecraft:raw_iron", 1));
+        assert!(pull_cooking_slot(
+            &mut items,
+            &mut input,
+            |_| true,
+            |raw, template| {
+                same_item(raw, template)
+                    || item_id(raw).as_deref() == Some("minecraft:raw_gold")
+                    || stack_fields(raw).unwrap().get("components")
+                        == Some(&Value::Compound(Default::default()))
+            },
+            &|_| Some(4),
+        ));
+        assert_eq!(amount(input.as_deref().unwrap()), Some(4));
+        assert!(same_stack(&items[0], &other));
+        assert!(same_stack(&items[1], &named));
+        assert!(items[2].is_none());
+        assert_eq!(amount(items[3].as_deref().unwrap()), Some(1));
+    }
+
+    #[test]
     fn automatic_output_partially_fits_and_preserves_remainder() {
         let mut items = vec![
             Some(stack("minecraft:iron_ingot", 63)),
             Some(stack("minecraft:stone", 64)),
         ];
         let mut output = Some(stack("minecraft:iron_ingot", 3));
-        assert!(push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        assert!(push_cooking_slot(
+            &mut items,
+            &mut output,
+            same_item,
+            &|_| Some(64)
+        ));
         assert_eq!(items[0].as_deref().and_then(amount), Some(64));
         assert_eq!(output.as_deref().and_then(amount), Some(2));
-        assert!(!push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        assert!(!push_cooking_slot(
+            &mut items,
+            &mut output,
+            same_item,
+            &|_| Some(64)
+        ));
         items[1] = None;
-        assert!(push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        assert!(push_cooking_slot(
+            &mut items,
+            &mut output,
+            same_item,
+            &|_| Some(64)
+        ));
         assert!(output.is_none());
         assert_eq!(items[1].as_deref().and_then(amount), Some(2));
+    }
+
+    #[test]
+    fn automatic_cooking_push_matches_effective_resources_without_rewriting_destination() {
+        let mut fields = stack_fields(&stack("minecraft:iron_ingot", 63)).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        let named = icon("minecraft:iron_ingot", "Different components");
+        let other = Some(stack("minecraft:gold_ingot", 63));
+        let mut items = [other.clone(), named.clone(), Some(equivalent.clone())];
+        let mut output = Some(stack("minecraft:iron_ingot", 3));
+        assert!(push_cooking_slot(
+            &mut items,
+            &mut output,
+            |candidate, _| {
+                item_id(candidate).as_deref() == Some("minecraft:gold_ingot")
+                    || stack_fields(candidate).unwrap().get("components")
+                        == Some(&Value::Compound(Default::default()))
+            },
+            &|_| Some(64),
+        ));
+        assert!(same_stack(&items[0], &other));
+        assert!(same_stack(&items[1], &named));
+        assert_eq!(
+            items[2].as_deref().and_then(stack_fields),
+            with_amount(&equivalent, 64)
+                .as_deref()
+                .and_then(stack_fields)
+        );
+        assert_eq!(output.as_deref().and_then(amount), Some(2));
     }
 
     #[test]
