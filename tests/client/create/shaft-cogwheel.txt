@@ -1,0 +1,30 @@
+# First-five Create 6.0.10 rendering: motor drives a shaft and a small cog.
+# Supply create.mmc with the released models/textures. The empty block carrier
+# must not count as the effective rotating model; A observes the item display.
+# Rotation means the rendered quaternion, per the proposed v1 property on #1036.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 create:creative_motor[facing=east]
+cmd setblock 0 150 0 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 150 0 create:cogwheel[axis=x,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 10 wait_ticks {"ticks":10}
+# RELAYS registers dry x-axis at state index 2 (y dry/wet first).
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
+client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/cogwheel/2"}
+client screenshot {"name":"kinetics-before","hide_hud":true}
+client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
+client-step 25 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":20}
+client screenshot {"name":"kinetics-after","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop

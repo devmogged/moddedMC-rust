@@ -1,0 +1,24 @@
+# First-five control: Quark 4.1-489, packed with its permitted release assets.
+# Supply a freshly built quark.mmc in the subject-only mods directory.
+# A completed pack reload and the actual custom model are both required.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 quark:charcoal_block
+cmd setblock 2 150 0 minecraft:coal_block
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"quark:block/charcoal_block"}
+client assert_model {"pos":[2,150,0],"expected":"minecraft:block/coal_block"}
+client screenshot {"name":"quark-join-models","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop
