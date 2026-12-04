@@ -33,14 +33,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign|disband>");
             return 0;
         };
         Some(color)
     } else {
         None
     };
-    if matches!(requested, "ungroup" | "assign") && group.is_none() {
+    if matches!(requested, "ungroup" | "assign" | "disband") && group.is_none() {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -54,7 +54,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" | "assign" => None,
+        | "move" | "ungroup" | "assign" | "disband" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -115,13 +115,15 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return assign_banner_group(&mut recruit, owner, color)
                                 .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
                         }
-                        if recruit.owner != Some(owner)
-                            || group
-                                .is_some_and(|color| recruit.group != Some(set_group(owner, color)))
-                        {
+                        if !matches_army_selection(&recruit, owner, group) {
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
+                        // dismiss group members. Apply the existing dismissal to loaded units.
+                        if requested == "disband" {
+                            return Some((class, disband(world, mob, &recruit)));
+                        }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
                             return Some((class, write_state(mob, &recruit)));
@@ -778,6 +780,11 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group[14] ^= 0xA7;
     group[15] ^= color;
     group
+}
+
+fn matches_army_selection(recruit: &Recruit, owner: [u8; 16], color: Option<u8>) -> bool {
+    recruit.owner == Some(owner)
+        && color.is_none_or(|color| recruit.group == Some(set_group(owner, color)))
 }
 
 // MessageApplyNoGroup.java:41-48 clears group membership without disbanding.
@@ -1758,6 +1765,21 @@ mod tests {
         assert_eq!(restored.color, 14);
         assert_eq!(restored.order, order);
         assert_eq!(restored.move_target, Some([4, 5, 6]));
+    }
+
+    #[test]
+    fn group_disband_selects_only_owned_members_of_the_requested_group() {
+        let owner = [7; 16];
+        let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(assign_banner_group(&mut recruit, owner, 14));
+        assert!(matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(11)));
+        assert!(!matches_army_selection(&recruit, [8; 16], Some(14)));
+        assert!(recruit.dismiss());
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
     }
 
     #[test]
