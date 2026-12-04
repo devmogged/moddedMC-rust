@@ -531,9 +531,11 @@ container bindings, allocation high-water marks and other owners' claims.
 Affected live menu epochs are retired after the shard commit, allowing the
 host to return held cursor items. Each changed shard is committed separately;
 a fenced or failed shard reports partial completion rather than global success.
-`/lootr clear <profile>` also supports an online player's individual UUID,
-as opposed to the team-resolved selector command. Offline profile-name
-lookup remains a host parity gap.
+`/lootr clear <profile>` resolves an online player's individual UUID, or
+accepts an explicit compact or hyphenated owner UUID (including an offline
+owner) when the command source has a world. Unlike the team-resolved selector
+command, an explicit UUID identifies exactly the stored owner. Offline
+profile-name lookup remains a host parity gap.
 
 The full root gate at `e97d14c2` printed `check: passed`, including legacy
 migration and partial-commit retry unit regressions. The gated debug package

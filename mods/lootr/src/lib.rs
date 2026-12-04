@@ -420,6 +420,15 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
     let Some(profile) = commands.string(command, "profile") else {
         return 0;
     };
+    if let Some(owner) = admin::uuid(&profile) {
+        let Some(world) = runtime.api.content.command_world(command) else {
+            commands.failure(command, "A world is required to clear an offline UUID.");
+            return 0;
+        };
+        return i32::from(clear_owner(
+            runtime, world, owner, &profile, command, commands,
+        ));
+    }
     let mut success = false;
     // The host can resolve live profiles only; never guess an offline UUID.
     let found = commands.online_player(command, &profile, |world, entity, name| {
@@ -430,7 +439,7 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
     if !found {
         commands.failure(
             command,
-            &format!("Invalid player name: {profile}, online profile not found."),
+            &format!("Invalid player name: {profile}, online profile not found. Supply the owner's UUID for offline players."),
         );
     }
     i32::from(found && success)

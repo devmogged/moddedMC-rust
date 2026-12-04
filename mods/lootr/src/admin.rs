@@ -158,7 +158,7 @@ struct Context {
     owner: String,
 }
 
-fn uuid(text: &str) -> Option<[u8; 16]> {
+pub(super) fn uuid(text: &str) -> Option<[u8; 16]> {
     let compact = if text.len() == 36 {
         if ![8, 13, 18, 23].iter().all(|&i| text.as_bytes()[i] == b'-') {
             return None;
