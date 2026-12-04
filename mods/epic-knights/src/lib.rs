@@ -780,7 +780,7 @@ impl Mod for EpicKnights {
                     id: &format!("magistuarmory:{path}"),
                     display_name: &label(path),
                     carrier: &format!("minecraft:{carrier}"),
-                    model: &format!("minecraft:item/{carrier}"),
+                    model: &catalog::material_model(path, carrier),
                 },
             )?;
         }
@@ -939,6 +939,23 @@ mod tests {
         assert_eq!(
             (chest.slot, chest.defense, chest.toughness, chest.durability),
             ("chest", 8.0, 1.25, 335)
+        );
+    }
+
+    #[test]
+    fn woolen_fabric_uses_inert_carrier_with_string_model() {
+        let &(path, carrier) = catalog::MATERIALS
+            .iter()
+            .find(|(path, _)| *path == "woolen_fabric")
+            .unwrap();
+        assert_eq!(carrier, "paper");
+        assert_eq!(
+            catalog::material_model(path, carrier),
+            "minecraft:item/string"
+        );
+        assert_eq!(
+            catalog::material_model("steel_ingot", "iron_ingot"),
+            "minecraft:item/iron_ingot"
         );
     }
 

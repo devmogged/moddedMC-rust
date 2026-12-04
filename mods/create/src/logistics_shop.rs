@@ -476,10 +476,10 @@ pub(crate) fn use_shop(
     if ctx.sneaking && held.as_ref().and_then(item_id) == Some(LIST) {
         return BlockUseResult::Pass;
     }
-    // The managed editor is opened with an empty sneaking hand. A normal
-    // currency click selects the item: vanilla skips block use for sneaking
-    // players holding an item.
+    // Keep the managed value editor's sneak gesture, but restrict both
+    // price interactions to the released value-box hit region.
     if owner(&fields).is_some_and(|owner| Some(owner) == network::player_uuid(player))
+        && crate::logistics_table::targets_price_tag(ctx.world, ctx.position, &fields, ctx.hit)
         && (ctx.sneaking
             || held
                 .as_ref()

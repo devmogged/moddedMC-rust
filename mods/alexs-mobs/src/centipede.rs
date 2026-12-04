@@ -164,6 +164,28 @@ fn block_pos(p: [f64; 3]) -> Pos {
     }
 }
 
+fn find_light_shelter(
+    origin: Pos,
+    mut random: impl FnMut(u64) -> u64,
+    mut brightness: impl FnMut(Pos) -> Option<u8>,
+) -> Option<[f64; 3]> {
+    for _ in 0..10 {
+        let candidate = Pos {
+            x: origin.x + random(20) as i32 - 10,
+            y: origin.y + random(6) as i32 - 3,
+            z: origin.z + random(20) as i32 - 10,
+        };
+        if brightness(candidate).is_some_and(|light| light < 5) {
+            return Some([
+                f64::from(candidate.x) + 0.5,
+                f64::from(candidate.y),
+                f64::from(candidate.z) + 0.5,
+            ]);
+        }
+    }
+    None
+}
+
 pub fn owns(key: u64) -> bool {
     matches!(key, TARGET | MELEE | FLEE_LIGHT)
 }
@@ -195,33 +217,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 {
                     return false;
                 }
-                for _ in 0..10 {
-                    let p = block_pos(v.position);
-                    let candidate = Pos {
-                        x: p.x + super::random(20) as i32 - 10,
-                        y: p.y + super::random(6) as i32 - 3,
-                        z: p.z + super::random(20) as i32 - 10,
-                    };
-                    if world
-                        .raw_brightness(candidate, 0)
-                        .is_some_and(|light| light < 5)
-                        && world.block_solid(candidate) == Some(false)
-                        && world.face_sturdy(
-                            Pos {
-                                y: candidate.y - 1,
-                                ..candidate
-                            },
-                            1,
-                        )
-                    {
-                        state.flee = Some([
-                            f64::from(candidate.x) + 0.5,
-                            f64::from(candidate.y),
-                            f64::from(candidate.z) + 0.5,
-                        ]);
-                        state.save(mob);
-                        return true;
-                    }
+                if let Some(shelter) =
+                    find_light_shelter(block_pos(v.position), super::random, |candidate| {
+                        world.raw_brightness(candidate, 0)
+                    })
+                {
+                    state.flee = Some(shelter);
+                    state.save(mob);
+                    return true;
                 }
             }
             goal_phase::START => {
@@ -356,8 +359,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Surface)?;
     content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
     content::require()?.require_extension(WorldExtension::RawBrightness)?;
-    content::require()?.require_extension(WorldExtension::BlockSolid)?;
-    content::require()?.require_extension(WorldExtension::FaceSturdy)?;
     mobs::require()?.require_extension(MobsExtension::MultipartRegions)?;
     mob_ai::require_goal_control()?;
     mobs::require_loot()?.require_select_default()?;
@@ -436,4 +437,58 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:centipede_hurt",
         "alexsmobs:centipede_walk",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flee_light_selects_first_dark_sample_at_bottom_center() {
+        let origin = Pos {
+            x: 10,
+            y: 20,
+            z: 30,
+        };
+        let mut offsets = [0, 0, 0, 10, 3, 10, 19, 5, 19].into_iter();
+        let mut sampled = Vec::new();
+        let shelter = find_light_shelter(
+            origin,
+            |bound| {
+                let value = offsets.next().unwrap();
+                assert!(value < bound);
+                value
+            },
+            |pos| {
+                sampled.push((pos.x, pos.y, pos.z));
+                match sampled.len() {
+                    1 => Some(5),
+                    2 => None,
+                    _ => Some(4),
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(sampled, [(0, 17, 20), (10, 20, 30), (19, 22, 39)]);
+        for (actual, expected) in shelter.into_iter().zip([19.5, 22., 39.5]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn flee_light_stops_after_ten_unsuitable_samples() {
+        let mut samples = 0;
+        assert!(
+            find_light_shelter(
+                Pos { x: 0, y: 0, z: 0 },
+                |_| 0,
+                |_| {
+                    samples += 1;
+                    Some(5)
+                }
+            )
+            .is_none()
+        );
+        assert_eq!(samples, 10);
+    }
 }

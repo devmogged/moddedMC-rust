@@ -1,0 +1,104 @@
+# #470: link a transparent New Age graph to two faces of one Refined Storage
+# controller through actual client input. Quotes must count its buffer once;
+# a finite foreign Additions accumulator must debit precisely the accepted
+# amount, including restart (Additions -> New Age -> Refined Storage).
+seed 12345
+area -6 145 -6 12 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 12 156 8 minecraft:air
+cmd fill -6 149 -6 12 149 8 minecraft:smooth_stone
+cmd setblock 5 150 2 refinedstorage:controller
+cmd data merge block 5 150 2 {stored:250L,capacity:1000L}
+cmd setblock 0 150 2 create_new_age:electrical_connector[facing=east,mode=pull]
+cmd setblock 4 150 2 create_new_age:electrical_connector[facing=west,mode=inert]
+cmd setblock 5 150 1 create_new_age:electrical_connector[facing=north,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+# With all four mods loaded, these states use the overflow display carrier.
+client assert_model {"pos":[0,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/11"}
+client assert_model {"pos":[4,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/8"}
+client assert_model {"pos":[5,150,1],"expected":"create_new_age:moddedmc/display/electrical_connector/4"}
+client assert_model {"pos":[5,150,2],"expected":"refinedstorage:moddedmc/display/controller/7"}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire
+client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 6 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client camera {"pos":[4.5,150,-0.5],"yaw":0,"pitch":25}
+client look_at {"pos":[4.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client-step 6 use {"ticks":1}
+cmd data get block 0 150 2 connections[0].wire
+expect "COPPER"
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire
+client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":25}
+client look_at {"pos":[0.5,150.5,2.5]}
+client-step 6 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client camera {"pos":[5.5,150,-1.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
+client-step 6 use {"ticks":1}
+cmd data get block 0 150 2 connections[1].wire
+expect "COPPER"
+cmd new_age_state 0 150 2
+expect access=1 receive=750 extract=0
+cmd new_age_state 0 150 2
+expect access=1 receive=750 extract=0
+cmd data get block 5 150 2 stored
+expect block data: 250L
+client camera {"pos":[2.5,150,-4.5],"yaw":0,"pitch":10}
+client screenshot {"name":"composite-wires-before","hide_hud":true}
+cmd setblock -1 150 2 createaddition:modular_accumulator
+tick 4
+cmd data get block -1 150 2 EnergyCapacity
+expect block data: 2000000
+cmd data merge block -1 150 2 {EnergyContent:{energy:5000}}
+tick 20
+cmd data get block 5 150 2 stored
+expect block data: 1000L
+cmd data get block -1 150 2 EnergyContent.energy
+expect block data: 4250
+cmd new_age_state 0 150 2
+expect access=1 receive=0 extract=0
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/11"}
+client assert_model {"pos":[4,150,2],"expected":"create_new_age:moddedmc/display/electrical_connector/8"}
+client assert_model {"pos":[5,150,1],"expected":"create_new_age:moddedmc/display/electrical_connector/4"}
+client assert_model {"pos":[5,150,2],"expected":"refinedstorage:moddedmc/display/controller/9"}
+client assert_model {"pos":[-1,150,2],"expected":"createaddition:moddedmc/display/modular_accumulator/0"}
+cmd data get block 0 150 2 connections[0].wire
+expect "COPPER"
+cmd data get block 0 150 2 connections[1].wire
+expect "COPPER"
+cmd data get block 5 150 2 stored
+expect block data: 1000L
+cmd data get block -1 150 2 EnergyContent.energy
+expect block data: 4250
+cmd data merge block 5 150 2 {stored:500L}
+tick 20
+cmd data get block 5 150 2 stored
+expect block data: 1000L
+cmd data get block -1 150 2 EnergyContent.energy
+expect block data: 3750
+client camera {"pos":[2.5,150,-4.5],"yaw":0,"pitch":10}
+client screenshot {"name":"composite-wires-restored","hide_hud":true}
+client assert_no_render_errors
+stop

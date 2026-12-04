@@ -58,20 +58,27 @@ pub(crate) fn award_placer(
     owner: &mut Option<[u8; 16]>,
     advancement: &str,
 ) -> bool {
-    let (Some(uuid), Ok(mobs), Some(entities)) = (*owner, mobs::require(), ENTITIES.get()) else {
+    let Some(uuid) = *owner else {
         return false;
     };
-    let awarded = mobs.by_uuid(world, &uuid).is_some_and(|id| {
+    if !award(world, uuid, advancement) {
+        return false;
+    }
+    *owner = None;
+    if let Some(mut data) = block_data(world, pos) {
+        data.remove(OWNER);
+        write_block_data(world, pos, &data);
+    }
+    true
+}
+
+pub(crate) fn award(world: World<'_>, owner: [u8; 16], advancement: &str) -> bool {
+    let (Ok(mobs), Some(entities)) = (mobs::require(), ENTITIES.get()) else {
+        return false;
+    };
+    mobs.by_uuid(world, &owner).is_some_and(|id| {
         entities.with_entity(world, id, |player| {
             mobs.award_advancement(player, advancement, "0")
         }) == Some(true)
-    });
-    if awarded {
-        *owner = None;
-        if let Some(mut data) = block_data(world, pos) {
-            data.remove(OWNER);
-            write_block_data(world, pos, &data);
-        }
-    }
-    awarded
+    })
 }

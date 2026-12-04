@@ -637,6 +637,17 @@ hit is used. Ship-to-ship audio and exact swept collision remain pending.
 Regression coverage checks the threshold, scaling, reverse speed, cap
 and independence from the damage rearm; CI and live audio checks remain pending.
 
+### Dockyard ship work particles
+
+`Ship.java:414-426` emits five critical particles at ship height plus 1.5
+every ten ticks while a dockyard service claim is active, using half the
+base entity width (`ModEntityTypesImpl.java:69-108`) horizontally, 0.6
+vertical spread and 0.01 speed. The port uses the existing live service
+claim and world game time (the cadence phase may differ from entity age).
+Regression coverage checks cadence, inactive claims and every hull width.
+Issuing paid dockyard work remains blocked by the transaction requirements;
+CI and live particle verification remain pending.
+
 ### Lily pad breakthrough
 
 `Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops
@@ -644,7 +655,20 @@ every other tick, extending its footprint one block horizontally. The port
 scans the waterline of its existing rotated hull approximation before
 movement and breaks only the exact lily-pad state through the protected
 entity block-break operation. Missing cells and vetoed breaks are left
-intact. Exact multipart coverage, icebreaking and ship-to-ship swept
+intact. Exact multipart coverage and ship-to-ship swept
 collision with sustained ram impulses remain outstanding. Regression
 coverage checks the rotated reach and waterline; CI and live verification
 remain pending.
+
+### Drakkar icebreaking
+
+`DrakkarEntity.java:20`, `abilities/IceBreakable.java:15-21` and
+`Ship.java:1842-1845,1855-1883` restrict icebreaking to the Drakkar:
+plain ice and all four frosted ice ages become source water without drops,
+while packed and blue ice remain solid. The port uses the existing
+every-other-tick hull scan before movement, conditionally replaces the
+exact loaded ice state with neighbor and client updates, and plays one
+glass-break sound when at least one replacement succeeds. Rejected or
+missing states still block movement. Exact multipart coverage remains
+outstanding; regression coverage checks hull eligibility and ice-state
+selection. CI and live verification remain pending.

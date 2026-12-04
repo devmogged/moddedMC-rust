@@ -1,0 +1,17 @@
+# Exercise the shipped language asset through a real client's command and chat HUD.
+seed 12345
+area -2 145 -2 2 155 2
+start
+cmd difficulty peaceful
+cmd fill -2 149 -2 2 149 2 minecraft:stone
+client join
+client wait_resource_pack {"required":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/localization_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect localization probe passed=true
+client open_screen {"screen":"chat"}
+client screenshot {"name":"localized-component-chat","hide_hud":false}
+client assert_no_render_errors
+client close_screen
+stop

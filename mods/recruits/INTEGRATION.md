@@ -212,6 +212,19 @@ Do not report any tests run until their actual output is inspected.
   villager as a stock-client compatibility rule. Faction membership and
   native level-up sound remain unported.
 
+- New recruits use the six restart-time hire price settings in `server.json`:
+  `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
+  `HorsemanCost` and `NomadCost` (integer 0–1453; omitted keys use class
+  defaults). Worksite conversion and standalone hiring honor the initial
+  price, including free hires; saved recruit prices remain authoritative.
+  See RecruitsServerConfig.java:198–244, RecruitEntity.java:71,
+  BowmanEntity.java:128, CrossBowmanEntity.java:129,
+  RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
+  NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
+  Invalid configuration falls back to defaults. Survival payment still
+  uses a single held emerald stack, so prices above its stack limit need
+  the upstream multi-stack payment path.
+
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at
@@ -239,7 +252,10 @@ Do not report any tests run until their actual output is inspected.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
-  targets instead of pursuing them. The collision check remains a conservative
+  targets instead of pursuing them. The guard also rechecks retained targets
+  every ten ticks, staggered by entity ID, and clears occluded targets even
+  when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
+  The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
   deterministic closest-target selection differ from the source's area scan.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.

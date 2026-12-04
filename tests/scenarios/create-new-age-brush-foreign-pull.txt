@@ -11,7 +11,9 @@ cmd gamemode creative tester
 cmd tp tester 3163.5 301 3158.5
 await-cmd 30 ^Test passed && execute if loaded 3155 300 3152 if loaded 3167 307 3164
 cmd fill 3155 300 3152 3167 300 3164 minecraft:stone
+await 90 ^Successfully filled 169 block\(s\)$
 cmd fill 3155 301 3152 3167 307 3164 minecraft:air
+await 30 ^(?:No blocks were filled|Successfully filled [0-9]+ block\(s\))$
 cmd setblock 3160 301 3160 create:creative_motor[facing=east]
 cmd setblock 3161 301 3160 create_new_age:generator_coil[axis=x]
 cmd setblock 3162 301 3160 create_new_age:carbon_brushes[facing=east]
@@ -20,11 +22,13 @@ cmd setblock 3162 301 3161 createaddition:creative_energy
 cmd setblock 3162 301 3159 createaddition:connector[facing=south,mode=pull,variant=default,rotation=none]
 cmd setblock 3162 301 3155 createaddition:connector[facing=north,mode=push,variant=default,rotation=none]
 cmd setblock 3162 301 3154 createaddition:tesla_coil[facing=up,powered=false]
+await 30 ^Changed the block at 3162, 301, 3154$
 cmd item replace entity tester hotbar.0 with createaddition:copper_spool
+await 30 Replaced a slot on tester with \[Copper Spool\]
 bot hotbar 0
 wait 1
 bot use 3162 301 3159
-wait 0.5
+await-cmd 8 following entity data: 3162$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".x
 bot use 3162 301 3155
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 3162 301 3159
 await-cmd 15 ^create:creative_motor.*3160 301 3160 Speed= && kinetics 3160 301 3160
