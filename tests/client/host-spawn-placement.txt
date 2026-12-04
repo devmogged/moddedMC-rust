@@ -17,6 +17,10 @@ cmd setblock 9 150 0 minecraft:campfire[lit=true]
 client join
 client wait_resource_pack {"required":false}
 cmd tp @a 2.5 151 2.5
+client open_screen {"screen":"chat"}
+client type_text {"text":"/spawn_placement_unloaded_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect spawn placement unloaded probe passed=true
 cmd worldborder center 0 0
 cmd worldborder set 20.5
 client open_screen {"screen":"chat"}

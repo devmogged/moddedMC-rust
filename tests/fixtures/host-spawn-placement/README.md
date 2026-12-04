@@ -12,5 +12,6 @@ Run `tests/scenarios/host-spawn-placement.txt` with the matching server and bot,
 `--subject-mods target/fixtures/host-616/mods`. Both create a vanilla block fixture
 and invoke the ABI from a loaded-world callback. The probe checks entity-specific
 floors, feet/head clearance predicates, fluids, signal sources, a fractional
-border, unknown types and an unloaded chunk before and after the query.
+border, unknown types and an unloaded chunk before and after the query (while
+the chunk's position is still inside the default border).
 The isolated client's chat HUD should display "Spawn placement PASS".
