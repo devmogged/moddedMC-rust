@@ -886,6 +886,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+- **[auto]** [Fluid bucket scenario](../tests/client/createaddition-fluid-buckets.txt)
+  verifies two of each released bucket, separate one-item stacks, both held
+  and inventory textures and zero render diagnostics (25/25 steps, all three
+  screenshots inspected). [Server scenario](../tests/scenarios/ws4-createaddition-fluid-identities.txt)
+  verifies fluid identity lookups, survival burner use, empty bucket returns
+  and restart. World fluid placement and flow remain open under the state cap.
+
 **[review]** Liquid burner: [real-client scenario](../tests/client/createaddition-liquid-burner.txt)
 places inert, kindled and superheated burners, verifies the cage and projected
 parts, observes normal/soul/smoke particles and repeats after restart. After

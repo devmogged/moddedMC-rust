@@ -1,5 +1,12 @@
 # WS-4: Create addons (P5)
 
+W1 released fluid identities: seed oil and bioethanol source/flowing IDs and
+both single-stack bucket items are registered without adding world block
+states (378/400). Fresh/restart survival burner use and independent registry
+lookups pass. All 25 real-client bucket checks pass with inspected held and
+inventory textures. Native world placement/flow and bucket acquisition remain
+open under the 400-state cap; see the release acceptance ledger.
+
 W1 contraption wire settlement: the four native wire node types consume
 Create's merged #606 hooks. Fresh/restart bearing scenario verifies a
 reciprocal small/large connector pair's rotated facings and relative offsets
