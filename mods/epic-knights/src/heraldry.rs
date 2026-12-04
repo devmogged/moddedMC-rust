@@ -410,11 +410,14 @@ fn remove_decorations(grid: &[&[u8]]) -> Option<Vec<u8>> {
             let path = format!("{}_decoration", name.strip_prefix("magistuarmory:")?);
             decoration_slot(&path)?;
             let mut components = Tag::new();
-            if decoration_default_color(&path).is_some() {
+            if let Some(default) = decoration_default_color(&path) {
                 let Value::Int(color) = entry.get("color")? else {
                     return None;
                 };
-                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+                // DecorationRemoveRecipe.java:163-164 only sets a nondefault tint.
+                if color & 0xffffff != default & 0xffffff {
+                    components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+                }
             }
             contents.push(new_stack(&format!("magistuarmory:{path}"), components));
         }
@@ -873,6 +876,29 @@ mod tests {
         assert!(remove_decorations(&[&armor]).is_none());
         assert!(remove_decorations(&[&attached, &banner]).is_none());
         assert!(remove_decorations(&[&fastnbt::to_bytes(&contents[2]).unwrap()]).is_none());
+    }
+
+    #[test]
+    fn recovered_decoration_only_overrides_nondefault_tint() {
+        let armor = stack("minecraft:iron_helmet", Tag::new());
+        for tint in [None, Some(0x123456)] {
+            let mut data = Tag::new();
+            if let Some(color) = tint {
+                data.insert("minecraft:dyed_color".into(), Value::Int(color));
+            }
+            let plume = stack("magistuarmory:big_plume_decoration", data);
+            let attached = apply_decoration(&[&armor, &plume]).unwrap();
+            let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+            let contents = bag_contents(&bag).unwrap();
+            assert_eq!(id(&contents[0]), Some("magistuarmory:big_plume_decoration"));
+            assert_eq!(
+                components(&contents[0])
+                    .unwrap()
+                    .unwrap()
+                    .get("minecraft:dyed_color"),
+                tint.map(Value::Int).as_ref()
+            );
+        }
     }
 
     #[test]
