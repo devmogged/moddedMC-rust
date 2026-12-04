@@ -25,6 +25,7 @@ bot particles-clear
 bot use 2319 100 2319 north
 await-cmd 8 Test passed && execute if block 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=cooling]
 bot expect particle minecraft:snowflake near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 20
+wait 3
 bot expect particle minecraft:snowflake near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
 botselect observer
 bot expect particle minecraft:snowflake near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
@@ -36,6 +37,7 @@ bot particles-clear
 bot use 2319 100 2319 north
 await-cmd 8 Test passed && execute if block 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=freezing]
 bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 50
+wait 3
 bot expect particle minecraft:item_snowball near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
 botselect observer
 bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
