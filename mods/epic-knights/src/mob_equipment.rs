@@ -76,6 +76,12 @@ impl Pool {
         self.mobs.iter().any(|mob| mob == kind)
             && (self.dimensions.is_empty() || self.dimensions.iter().any(|id| id == dimension))
     }
+
+    fn retain_items(&mut self, enabled: impl Fn(&str) -> bool) {
+        for slot in &mut self.slots {
+            slot.retain(|id| enabled(id));
+        }
+    }
 }
 
 static POOLS: OnceLock<Vec<Pool>> = OnceLock::new();
@@ -128,7 +134,10 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        if let Some(pool) = Pool::parse(line, chance) {
+        if let Some(mut pool) = Pool::parse(line, chance) {
+            // The release resolves registered item IDs before constructing its
+            // weighted slot lists; disabled items must not consume a roll.
+            pool.retain_items(crate::config::item_enabled);
             pools.push(pool);
         } else {
             moddedmc_api::warn(&format!(
@@ -212,6 +221,31 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, mut random: Spawn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_items_are_removed_before_weighted_sampling() {
+        let mut pool = Pool::parse(
+            "minecraft:zombie * 0.5 | rustedbarbute | | | | rusted_bastardsword rusted_bastardsword rusted_heavymace minecraft:bow | corruptedroundshield",
+            0.5,
+        ).unwrap();
+        pool.retain_items(|id| {
+            !matches!(
+                id,
+                "magistuarmory:rusted_heavymace" | "magistuarmory:corruptedroundshield"
+            )
+        });
+        assert_eq!(
+            pool.slots[4],
+            [
+                "magistuarmory:rusted_bastardsword",
+                "magistuarmory:rusted_bastardsword",
+                "minecraft:bow"
+            ]
+        );
+        assert_eq!(roll_bound(pool.slots[4].len(), pool.chance), 6);
+        assert!(pool.slots[5].is_empty());
+        assert_eq!(roll_bound(pool.slots[5].len(), pool.chance * 0.5), 0);
+    }
 
     #[test]
     fn release_and_custom_pools_keep_weights_dimensions_and_chances() {
