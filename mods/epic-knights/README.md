@@ -55,8 +55,11 @@ coordinator owns packaging and live scenario execution.
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
   Each jousting piece independently applies the penalty; the release has no
-  full-set bonus. Its warning appears in item lore. Nonplayer equipment
-  effects are pending because the SDK only exposes player equipment queries.
+  full-set bonus. Its warning appears in item lore. Nonplayer living entities
+  wearing a jousting piece in its matching slot also receive Slowness II for
+  40 ticks without particles (JoustingItem.java:29-34). The loaded-entity
+  scan refreshes this once per second, so nonplayer onset and remaining
+  duration on removal can differ by up to 19 ticks from the per-tick release.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
