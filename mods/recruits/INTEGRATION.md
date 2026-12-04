@@ -409,9 +409,22 @@ Do not report any tests run until their actual output is inspected.
   (AbstractRecruitEntity.java:222–228,2305–2355). The stock interaction
   deposits plain currency as prepaid credit; elapsed time and credit survive
   reloads. Credit is denominated in wage units, not withdrawable stacks.
-  Unpaid wages trigger 30% morale loss, dismissal or discard. Retention of
-  faction membership on dismissal and automatic container/entity resupply
-  still need native inventory and faction support.
+  Unpaid wages trigger 30% morale loss, dismissal or discard. The keep-team
+  variant retains the former faction independently of ownership.
+- Chest and entity upkeep (RecruitUpkeepPosGoal.java, RecruitUpkeepEntityGoal.java):
+  the source accepts an inventory target within 100 blocks, visits it when
+  hungry with no food or when payment is due, checks wages before equipment
+  and ammunition, collects up to three food items, and applies a 3,000-tick
+  cooldown after the visit. Block targets use a three-block interaction
+  distance; entity targets use a squared distance of 50. Protection orders
+  suppress upkeep. Native container extraction and mob state writes are
+  separate host operations; the existing journaled extraction interface
+  supports registered custom block sources, not a native chest-to-recruit
+  state transaction. Native entity inventories are not exposed as container
+  endpoints. Do not implement a debit/credit sequence that can duplicate or
+  lose items after a crash. Container/entity target orders, forced visits,
+  relocation, chest animation and the associated transfers remain blocked.
+  Owner deposits are the available fallback.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).
