@@ -10,10 +10,12 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
-    entities::{self, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
+    entities::{
+        self, ENTITY_ALIVE, ENTITY_NO_PHYSICS, ENTITY_PLAYER, Entities, EntitiesExtension, Entity,
+    },
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
-    mobs::{self, Mobs, MobsExtension, ProjectileStep},
+    mobs::{self, Mobs, MobsExtension, ProjectileContact, ProjectileStep},
     projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -111,7 +113,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileHit,
+        MobsExtension::ControlledProjectileContact,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -120,6 +122,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
     effects.require_mob_explosion()?;
     effects.require_pvp()?;
+    effects.require_projectile_owner()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -491,13 +494,23 @@ fn step(
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((mut hit, mut target)) =
+    let Some(contact) =
         host.mobs
-            .step_controlled_projectile_hit(carrier, movement.0, |entity| {
-                entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
+            .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
+                bullet_target(host, world, b.owner, entity)
             })
     else {
         return false;
+    };
+    let (mut hit, mut target) = match contact {
+        ProjectileContact::Miss(position) => (ProjectileStep::Miss(position), None),
+        ProjectileContact::Block { position, .. } => (ProjectileStep::Block(position), None),
+        ProjectileContact::Entity {
+            position,
+            target,
+            multiplier,
+            ..
+        } => (ProjectileStep::Entity(position), Some((target, multiplier))),
     };
     let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
         |(id, position, bounds)| {
@@ -585,6 +598,19 @@ fn step(
     }
 }
 
+// Native physical actors (siege machines, vehicles, etc.) opt into
+// projectile damage through their host callback. Invisible effect carriers
+// and ordinary interaction markers must not intercept bullets.
+fn bullet_target(host: &Host, world: World<'_>, owner: i32, entity: Entity<'_>) -> bool {
+    entity.id() != owner
+        && (entity.is_attackable().unwrap_or(false)
+            || (entity.type_id() == "minecraft:interaction"
+                && entity.flags() & (ENTITY_ALIVE | ENTITY_NO_PHYSICS) == ENTITY_ALIVE
+                && host
+                    .effects
+                    .projectile_can_hit(world, owner, entity.id(), true)))
+}
+
 /// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
 /// test the same box translated to the entity's previous position. Keep
 /// native multipart hits and terrain occlusion ahead of any fallback.
@@ -617,7 +643,7 @@ fn previous_entity_hit(
         let candidate = host
             .entities
             .with_entity(world, id, |entity| {
-                if !entity.is_attackable().unwrap_or(false) {
+                if !bullet_target(host, world, owner, entity) {
                     return None;
                 }
                 let body = entity.body()?;
