@@ -1026,6 +1026,9 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             if let Some(components) = smithing_template_components(path) {
                 register_equipment_with_model(
                     reg,
@@ -1097,6 +1100,9 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             register_equipment(
                 reg,
                 path,
@@ -1106,6 +1112,9 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in heraldry::PATTERN_ITEMS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             let pattern = path
                 .strip_suffix("_pattern")
                 .ok_or(RegistrationError::InvalidDefinition)?;

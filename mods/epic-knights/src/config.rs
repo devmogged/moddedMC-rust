@@ -91,6 +91,10 @@ impl Profiles {
     }
 
     fn item_enabled(&self, path: &str) -> bool {
+        // The bag is required by the stack-preserving crafting finishers.
+        if path == "medieval_bag" {
+            return true;
+        }
         let family = item_family(path);
         let enabled = self.value(family, "enabled", true, |_| true);
         self.value(path, "enabled", enabled, |_| true)

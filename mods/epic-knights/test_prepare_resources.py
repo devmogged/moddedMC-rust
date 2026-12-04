@@ -18,6 +18,21 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_disabled_loot_is_empty_with_original_weight(self):
+        table = {"pools": [{"rolls": 3, "entries": [
+            {"type": "minecraft:item", "name": "magistuarmory:barding", "weight": 3},
+            {"type": "minecraft:item", "name": "magistuarmory:chainmail_horse_armor", "weight": 5},
+            {"type": "empty", "weight": 92},
+        ]}]}
+        prepare.filter_loot(table, {"magistuarmory:chainmail_horse_armor"})
+        pool = table["pools"][0]
+        self.assertEqual(pool["rolls"], 3)
+        self.assertEqual(pool["entries"], [
+            {"type": "minecraft:empty", "weight": 3},
+            {"type": "minecraft:item", "name": "magistuarmory:chainmail_horse_armor", "weight": 5},
+            {"type": "empty", "weight": 92},
+        ])
+
     def test_profile_family_and_exact_override(self):
         with tempfile.TemporaryDirectory() as directory:
             profiles = Path(directory) / "profiles.txt"

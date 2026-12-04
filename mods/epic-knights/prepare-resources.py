@@ -37,7 +37,8 @@ def registered_ids(profiles=None):
             key = key.strip()
             if sep and not key.startswith("#") and key.endswith(".enabled"):
                 flags[key[:-len(".enabled")]] = value.strip()
-        families = {f"{tier}_{kind}": kind for tier in tiers for kind in weapons + shields}
+        families = {name: name for name in names if name != "medieval_bag"}
+        families.update({f"{tier}_{kind}": kind for tier in tiers for kind in weapons + shields})
         families.update({name: name for name in special + ["corruptedroundshield", "longbow", "heavy_crossbow"]})
         for name in re.findall(r'id:\s*"([^"]+)"', armor):
             family = {"coif": "gambeson", "pantyhose": "gambeson", "face_helmet": "lamellar",
@@ -63,6 +64,22 @@ def strings(value):
     elif isinstance(value, dict):
         for child in value.values():
             yield from strings(child)
+
+
+def filter_loot(table, known):
+    # All eight 10.18 tables have flat weighted item/empty alternatives.
+    # A disabled item's weight becomes an empty roll, preserving the odds of
+    # the remaining entries and the original number of RNG selections.
+    for pool in table.get("pools", []):
+        entries = pool.get("entries", [])
+        for index, entry in enumerate(entries):
+            name = entry.get("name", "")
+            if entry.get("type") in ("minecraft:item", "item") and name.startswith("magistuarmory:") and name not in known:
+                entries[index] = {
+                    key: value for key, value in entry.items()
+                    if key in ("weight", "quality", "conditions")
+                }
+                entries[index]["type"] = "minecraft:empty"
 
 
 def normalize_recipe_tags(recipe):
@@ -167,6 +184,8 @@ def main(jar, profiles=None):
                 refs = [s for key, value in data.items() if key != "group" for s in strings(value) if s.startswith("magistuarmory:")]
                 if any(s not in known for s in refs):
                     continue
+            elif "/loot_table/" in entry:
+                filter_loot(data, known)
             elif "/banner_pattern/" not in entry and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data

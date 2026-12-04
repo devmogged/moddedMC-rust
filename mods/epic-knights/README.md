@@ -244,6 +244,8 @@ coordinator owns packaging and live scenario execution.
   alternatives and variable rolls). The local resource preparation above
   remains required; no original loot JSON is committed. Coordinator must
   verify active datapacks and runtime loot.
+  Disabled loot items become empty weighted entries during preparation, so
+  disabling barding does not increase the chance of chainmail horse armor.
 - The release's 18 novice shepherd pattern offers and 14 common wandering
   trader decoration offers are appended through native merchant pools, with
   release emerald prices, use limits, experience and reputation discount.
@@ -281,11 +283,13 @@ coordinator owns packaging and live scenario execution.
   and slot-specific durability/defense (e.g. `chestplateDefense`).
   Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
   two currently affect lore only). Unspecified or invalid values preserve
-  defaults. Equipment profiles also accept `enabled=false` to omit
+  defaults. Item profiles also accept `enabled=false` to omit
   registration after a restart: `pike.enabled=false` disables every material
   variant, and `iron_pike.enabled=true` overrides that family for one item.
   Armor type keys (such as `chainmail`) apply to the matching pieces, with
-  exact item overrides taking precedence. Prepare the local resources with
+  exact item overrides taking precedence. Ingredients, horse armor, standalone
+  decorations and banner pattern items accept exact IDs. The medieval bag remains
+  available because the crafting finishers depend on it. Prepare the local resources with
   `prepare-resources.py <jar> --profiles <server config>/profiles.txt` before
   packaging; this filters recipes and tags using the same enabled catalog.
   Rebuild the pack after changing enable flags. Automatic filtering of already
