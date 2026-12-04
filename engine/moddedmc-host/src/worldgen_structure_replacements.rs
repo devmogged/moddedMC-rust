@@ -187,21 +187,20 @@ pub fn install() -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn rule(filter: &str) -> Rule {
-        let Some(properties) = parse_properties(filter) else {
-            panic!("invalid test filter: {filter}");
-        };
-        Rule {
+    fn rule(filter: &str) -> io::Result<Rule> {
+        let properties = parse_properties(filter)
+            .ok_or_else(|| io::Error::other(format!("invalid test filter: {filter}")))?;
+        Ok(Rule {
             structure: "minecraft:fortress".into(),
             source: "minecraft:nether_brick_fence".into(),
             properties,
             target: "minecraft:iron_bars".into(),
-        }
+        })
     }
 
     #[test]
     fn copies_all_five_properties_for_every_fence_state() -> io::Result<()> {
-        let entries = compile(&rule(""))?;
+        let entries = compile(&rule("")?)?;
         assert_eq!(entries.len(), 32);
         for (_, source, target) in entries {
             assert_eq!(target.to_block_id(), Block::IRON_BARS.id);
@@ -223,12 +222,12 @@ mod tests {
         assert!(resource_id("quark:gold_bars"));
         assert!(!resource_id("minecraft:"));
         assert!(!resource_id("minecraft:bad:identifier"));
-        assert_eq!(compile(&rule("east=true,north=false"))?.len(), 8);
-        assert!(compile(&rule("east=bad")).is_err());
+        assert_eq!(compile(&rule("east=true,north=false")?)?.len(), 8);
+        assert!(compile(&rule("east=bad")?).is_err());
         assert!(parse_properties("east=true,east=false").is_none());
-        assert!(rule("").overlaps(&rule("east=false")));
-        assert!(rule("east=true").overlaps(&rule("north=true")));
-        assert!(!rule("east=true").overlaps(&rule("east=false")));
+        assert!(rule("")?.overlaps(&rule("east=false")?));
+        assert!(rule("east=true")?.overlaps(&rule("north=true")?));
+        assert!(!rule("east=true")?.overlaps(&rule("east=false")?));
         Ok(())
     }
 }
