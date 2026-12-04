@@ -167,7 +167,8 @@ coordinator owns packaging and live scenario execution.
   are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
-  charge bonus and maximum durability. Native durability handling retains
+  charge bonus and the held stack's maximum durability, including positive
+  saved max-damage overrides (LanceItem.java:158-161). Native durability handling retains
   enchantment and creative behavior; the release directly edits damage.
   When impact wear actually breaks a lance, it drops two sticks plus the
   release's material-specific recovery items. Native break handling prevents
