@@ -944,6 +944,13 @@ Stegonaut rider movement, melee and ground abilities are ported.
 
 Atroxiia rider melee, movement and frost abilities are ported.
 
+Issue #196: Atroxiia forward melee (including Slam and Swipe) uses the dragon's
+yaw for the sweep origin when the rider's horizontal look length squared is
+below 0.000001, while retaining the rider's actual attack direction. This
+matches the released near-vertical aim fallback
+(`DragonMeleeGeometry.java:28-54`, `AtroxiiaSlamAbility.java:72-80`,
+`AtroxiiaSwipeAbility.java:71-79`). Unit regression coverage; CI pending.
+
 Species-specific damage and terrain rules now use the host freeze-eligibility and damage-source calls: Atroxiia only freezes eligible targets; Nulljaw ignores direct shulker bullets; Volitans ignores pufferfish damage; wild Stegonauts cannot damage one another and their fall damage is scaled to 30% in the final-damage callback. Varasuchus rider claws break waterlogged solids subject to the same hardness cap as dry blocks, but leave liquid blocks alone. The host now retains excess freeze duration, but still applies the fall multiplier after mitigation and lacks the full dragon-specific terrain configuration. [Incoming-damage scenario](../tests/scenarios/p2-species-details.txt) (pending coordinator run).
 
 Ignivorus rider movement and abilities are ported.
