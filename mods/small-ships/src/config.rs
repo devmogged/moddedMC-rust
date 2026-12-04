@@ -28,6 +28,13 @@ pub struct Config {
     pub ship_general_container_modifier: f64,
     pub ship_general_cannon_modifier: f64,
     pub ship_general_shield_damage_reduction: f64,
+    pub ship_attribute_cog_acceleration: f64,
+    pub ship_attribute_brigg_acceleration: f64,
+    pub ship_attribute_galley_acceleration: f64,
+    pub ship_attribute_dhow_acceleration: f64,
+    pub ship_attribute_drakkar_acceleration: f64,
+    pub ship_attribute_caravel_acceleration: f64,
+    pub ship_attribute_galleon_acceleration: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -55,6 +62,13 @@ impl Default for Config {
             ship_general_container_modifier: 10.,
             ship_general_cannon_modifier: 2.5,
             ship_general_shield_damage_reduction: 3.,
+            ship_attribute_cog_acceleration: 0.010,
+            ship_attribute_brigg_acceleration: 0.010,
+            ship_attribute_galley_acceleration: 0.010,
+            ship_attribute_dhow_acceleration: 0.010,
+            ship_attribute_drakkar_acceleration: 0.010,
+            ship_attribute_caravel_acceleration: 0.010,
+            ship_attribute_galleon_acceleration: 0.007,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -82,6 +96,21 @@ impl Config {
             && (-500. ..=500.).contains(&self.ship_general_container_modifier)
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
             && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
+            && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
+    }
+
+    // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.
+    pub fn acceleration(&self, kind: usize) -> f64 {
+        match kind {
+            0 => self.ship_attribute_cog_acceleration,
+            1 => self.ship_attribute_brigg_acceleration,
+            2 => self.ship_attribute_galley_acceleration,
+            3 => self.ship_attribute_dhow_acceleration,
+            4 => self.ship_attribute_drakkar_acceleration,
+            5 => self.ship_attribute_caravel_acceleration,
+            6 => self.ship_attribute_galleon_acceleration,
+            _ => 0.,
+        }
     }
 
     // SmallShipsConfig.java:274-275; ContainerShip.java:415-418.
@@ -178,6 +207,8 @@ mod tests {
             r#"{"shipGeneralContainerModifier":-501}"#,
             r#"{"shipGeneralShieldDamageReduction":501}"#,
             r#"{"shipGeneralShieldDamageReduction":-501}"#,
+            r#"{"shipAttributeCogAcceleration":-0.01}"#,
+            r#"{"shipAttributeGalleonAcceleration":101}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }
