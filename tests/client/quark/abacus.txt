@@ -5,6 +5,7 @@
 seed 12345
 area -8 145 -8 8 158 65
 properties gamemode=survival
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon

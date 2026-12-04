@@ -6,6 +6,8 @@ seed 12345
 area -10 145 -12 10 161 8
 properties gamemode=creative
 start
+cmd time set noon
+cmd weather clear
 cmd fill -8 150 -10 8 158 6 minecraft:air
 cmd fill -8 149 -10 8 149 6 minecraft:stone
 cmd setblock -4 150 0 quark:charcoal_block
@@ -31,7 +33,7 @@ cmd setblock 4 156 0 minecraft:coal_block
 tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":18.4}
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":-12}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-4,150,0],"expected":"quark:block/charcoal_block"}
 client assert_model {"pos":[-2,150,0],"expected":"quark:block/sugar_cane_block"}
@@ -53,12 +55,12 @@ client assert_model {"pos":[-2,156,0],"expected":"quark:block/blaze_lantern"}
 client assert_model {"pos":[0,156,0],"expected":"quark:block/bonded_leather"}
 client assert_model {"pos":[2,156,0],"expected":"quark:block/bonded_rabbit_hide"}
 client assert_model {"pos":[4,156,0],"expected":"minecraft:block/coal_block"}
-client screenshot {"name":"compressed-catalogue"}
+client screenshot {"name":"compressed-catalogue","hide_hud":true}
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":18.4}
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":-12}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-4,150,0],"expected":"quark:block/charcoal_block"}
 client assert_model {"pos":[-2,150,0],"expected":"quark:block/sugar_cane_block"}
@@ -80,7 +82,7 @@ client assert_model {"pos":[-2,156,0],"expected":"quark:block/blaze_lantern"}
 client assert_model {"pos":[0,156,0],"expected":"quark:block/bonded_leather"}
 client assert_model {"pos":[2,156,0],"expected":"quark:block/bonded_rabbit_hide"}
 client assert_model {"pos":[4,156,0],"expected":"minecraft:block/coal_block"}
-client screenshot {"name":"compressed-catalogue-restart"}
+client screenshot {"name":"compressed-catalogue-restart","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop

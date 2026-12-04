@@ -5,6 +5,8 @@ seed 12345
 area -10 145 -10 10 158 8
 properties gamemode=creative
 start
+cmd time set noon
+cmd weather clear
 cmd fill -8 150 -8 8 155 6 minecraft:air
 cmd fill -8 149 -8 8 149 6 minecraft:stone
 cmd setblock -5 150 0 quark:vertical_oak_planks
@@ -32,7 +34,7 @@ cmd setblock 5 151 0 minecraft:cherry_planks
 tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":9.3}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":4.5}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-5,150,0],"expected":"quark:block/vertical_oak_planks"}
 client assert_model {"pos":[-5,151,0],"expected":"minecraft:block/oak_planks"}
@@ -56,12 +58,12 @@ client assert_model {"pos":[4,150,0],"expected":"quark:block/vertical_bamboo_pla
 client assert_model {"pos":[4,151,0],"expected":"minecraft:block/bamboo_planks"}
 client assert_model {"pos":[5,150,0],"expected":"quark:block/vertical_cherry_planks"}
 client assert_model {"pos":[5,151,0],"expected":"minecraft:block/cherry_planks"}
-client screenshot {"name":"vertical-planks-catalogue"}
+client screenshot {"name":"vertical-planks-catalogue","hide_hud":true}
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":9.3}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":4.5}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-5,150,0],"expected":"quark:block/vertical_oak_planks"}
 client assert_model {"pos":[-5,151,0],"expected":"minecraft:block/oak_planks"}
@@ -85,7 +87,7 @@ client assert_model {"pos":[4,150,0],"expected":"quark:block/vertical_bamboo_pla
 client assert_model {"pos":[4,151,0],"expected":"minecraft:block/bamboo_planks"}
 client assert_model {"pos":[5,150,0],"expected":"quark:block/vertical_cherry_planks"}
 client assert_model {"pos":[5,151,0],"expected":"minecraft:block/cherry_planks"}
-client screenshot {"name":"vertical-planks-restart"}
+client screenshot {"name":"vertical-planks-restart","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop
