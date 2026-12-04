@@ -293,12 +293,16 @@ pub fn register(
         } else {
             "minecraft:item/chicken_spawn_egg".to_owned()
         };
+        let carrier = roster::native_egg(name).map_or_else(
+            || "minecraft:paper".to_owned(),
+            |(_, carrier)| format!("minecraft:{carrier}_spawn_egg"),
+        );
         items.add_item(
             registry,
             &Item {
                 id: &format!("saintsdragons:{name}_spawn_egg"),
                 display_name: &format!("{display} Spawn Egg"),
-                carrier: "minecraft:paper",
+                carrier: &carrier,
                 model: &model,
             },
         )?;

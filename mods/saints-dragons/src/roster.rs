@@ -866,6 +866,37 @@ pub fn egg_names() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain([(SWARM_EGG, "Draconian Swarm")])
 }
 
+/// The swarm is a group of three entities and cannot use a single native egg target.
+pub(crate) fn native_egg(name: &str) -> Option<(&'static str, &'static str)> {
+    if name == "cindervane" {
+        return Some(("cindervane", "ravager"));
+    }
+    let name = if name == crate::ivy::EGG {
+        crate::ivy::SPECIES
+    } else {
+        name
+    };
+    SPECIES
+        .iter()
+        .find(|species| species.name == name)
+        .map(|species| (species.name, species.carrier))
+}
+
+pub(crate) fn register_native_eggs(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let eggs = moddedmc_api::mobs::require_spawn_eggs()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (name, _) in egg_names() {
+        if let Some((kind, _)) = native_egg(name) {
+            eggs.bind(
+                registry,
+                &format!("saintsdragons:{name}_spawn_egg"),
+                &format!("saintsdragons:{kind}"),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub fn spawn_kind(tag: u64) -> Option<String> {
     let index = usize::try_from(tag.checked_sub(SPAWN_TAG)?).ok()?;
     if index == 0 {
@@ -936,6 +967,29 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     };
     if !egg_names().any(|(known, _)| name == known) || context.stack.count() == 0 {
         return UseResult::Pass;
+    }
+    // Keep the End-specific Varasuchus appearance until native egg initialization
+    // exposes its spawn reason. Spawner interactions still belong to vanilla.
+    if name != SWARM_EGG {
+        if name != "varasuchus" || context.world.dimension_id() != Some("minecraft:the_end") {
+            return UseResult::Pass;
+        }
+        let mut state = [0];
+        if !context.world.read(&[context.position], &mut state) {
+            return UseResult::Pass;
+        }
+        let Some(selector) = crate::CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state[0]))
+        else {
+            return UseResult::Pass;
+        };
+        if matches!(
+            selector.split('[').next(),
+            Some("minecraft:spawner" | "minecraft:trial_spawner")
+        ) {
+            return UseResult::Pass;
+        }
     }
     let Some(&[dx, dy, dz]) = [
         [0, -1, 0],
@@ -1403,6 +1457,21 @@ fn stegonaut_baby_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_group_egg_lacks_a_native_target() {
+        let native: Vec<_> = egg_names()
+            .filter_map(|(name, _)| native_egg(name).map(|target| (name, target)))
+            .collect();
+        assert_eq!(native.len(), 14);
+        assert_eq!(
+            native_egg(crate::ivy::EGG),
+            Some((crate::ivy::SPECIES, "villager"))
+        );
+        assert_eq!(native_egg("moop"), Some(("moop", "cod")));
+        assert_eq!(native_egg("cindervane"), Some(("cindervane", "ravager")));
+        assert_eq!(native_egg(SWARM_EGG), None);
+    }
 
     #[test]
     fn swarm_egg_attempts_both_side_members_even_if_center_is_obstructed() {
