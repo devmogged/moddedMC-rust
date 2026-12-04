@@ -98,9 +98,13 @@ coordinator owns packaging and live scenario execution.
   speeds are not exact. Shields are unaffected. Random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
-  Dyeable armor retains its release default color component. Standalone
-  decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Decoration rendering is pending.
+  Dyeable armor retains its release default color component. The eleven
+  ordinary dyeable humanoid armor pieces display the blue italic dyeability
+  hint; jousting armor retains only its movement warning
+  (DyeableMedievalArmorItem.java:38-41; JoustingItem.java:38-41; en_us.json:424).
+  Standalone decorations have their original IDs and one-item stack limits,
+  with standard crafting recipes imported when available. Decoration rendering
+  is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
@@ -186,7 +190,8 @@ coordinator owns packaging and live scenario execution.
   the prefix on subsequent attachments. Crafting a decorated item alone
   returns a one-use medieval bag containing the original equipment, recovered
   banner and decorations; using the bag returns contents to the player or
-  drops overflow. The bag displays the release's blue italic opening hint
+  drops overflow, skipping empty container stacks as in the release
+  (MedievalBagItem.java:35-38). The bag displays the release's blue italic opening hint
   (MedievalBagItem.java:43-48; en_us.json:414).
   All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern

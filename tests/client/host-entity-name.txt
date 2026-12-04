@@ -1,0 +1,37 @@
+# Native player command sender and named pig through the appended SDK operation.
+seed 582
+area -8 145 -8 8 156 8
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+cmd summon minecraft:pig -1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,5821]}
+cmd summon minecraft:pig 1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,CustomName:"Copper",CustomNameVisible:1b,UUID:[I;0,0,0,5822]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_renderer {"entity":"00000000-0000-0000-0000-0000000016bd","expected":"net.minecraft.client.renderer.entity.PigRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-0000000016be","expected":"net.minecraft.client.renderer.entity.PigRenderer"}
+client screenshot {"name":"named-pig-initial","hide_hud":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/name_probe_initial"}
+client-step 20 screen_key {"key":"enter"}
+expect entity name tag=0 passed=true
+client screenshot {"name":"named-pig-renamed","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/name_probe_restart"}
+client-step 20 screen_key {"key":"enter"}
+expect entity name tag=1 passed=true
+client screenshot {"name":"named-pig-restart","hide_hud":false}
+client assert_no_render_errors
+stop

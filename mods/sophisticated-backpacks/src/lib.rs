@@ -4435,7 +4435,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
-    let cursor = if (GHOST..GHOST + 16).contains(&event.tag) || event.tag == FILTER_TAG_ADD {
+    let cursor = if (GHOST..FILTER_MODE).contains(&event.tag) || event.tag == FILTER_TAG_ADD {
         let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
             return;
         };
@@ -4492,7 +4492,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 return;
             }
         }
-        tag if (GHOST..GHOST + 16).contains(&tag) => {
+        tag if (GHOST..FILTER_MODE).contains(&tag) => {
             if kind == Kind::Deposit && filter.storage {
                 return;
             }
@@ -5385,6 +5385,7 @@ impl Mod for Backpacks {
         xp::configure();
         processing::configure();
         magnet::configure();
+        filters::configure();
         battery::configure();
         jukebox::configure();
         stack_effects::configure();

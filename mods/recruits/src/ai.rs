@@ -359,7 +359,13 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
             {
                 return false;
             }
-            if let Some(kind) = mobs.kind(enemy)
+            let kind = mobs.kind(enemy);
+            // AbstractRecruitEntity.java:1915–1919 rejects blacklisted types
+            // before considering aggression or faction rules.
+            if crate::config::target_blacklisted(kind.unwrap_or_else(|| enemy.type_id())) {
+                return false;
+            }
+            if let Some(kind) = kind
                 && let Some(recruit) = Class::from_id(kind)
             {
                 if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))

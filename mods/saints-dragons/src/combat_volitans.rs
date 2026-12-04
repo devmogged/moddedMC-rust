@@ -1764,6 +1764,7 @@ fn start(
     }
     if kind == Attack::Roar {
         rt.opener_used = true;
+        block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
     }
     if kind == Attack::Burrow {
         rt.next_burrow = tick_count() + 20;
@@ -1943,6 +1944,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             .max(tick_count() + 8 + BURROW_TAKEOFF_BUFFER);
                         rt.rider.ascend = false;
                         rt.rider.descend = false;
+                    });
+                } else if action.kind == Attack::Roar {
+                    with_runtime(mob, |rt| {
+                        block_roar_takeoff(&mut rt.rider, action.medium, tick_count(), false);
                     });
                 }
                 ai.stop(mob);
@@ -2422,9 +2427,6 @@ fn run_action(
             let ground = a.medium == Medium::Ground;
             let begin = if ground { 23 } else { 0 };
             let end = if ground { 63 } else { 33 };
-            if ground && age == 0 {
-                block_orb_takeoff(&mut rt.rider, tick_count(), 74);
-            }
             if ground
                 && age == begin
                 && let Some(effects) = crate::EFFECTS.get()
@@ -2465,8 +2467,8 @@ fn run_action(
                     }
                 }
             }
-            if ground && age >= a.duration {
-                block_orb_takeoff(&mut rt.rider, tick_count(), 10);
+            if age >= a.duration {
+                block_roar_takeoff(&mut rt.rider, a.medium, tick_count(), false);
             }
         }
         Attack::Burrow => {
@@ -2931,8 +2933,8 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         Attack::Ultimate => (12045, "slamming", 1.6),
         Attack::Flex => (65, "roar", 1.6),
     };
-    if kind == Attack::Roar && m == Medium::Ground {
-        block_orb_takeoff(&mut rt.rider, tick_count(), 74);
+    if kind == Attack::Roar {
+        block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
     } else if kind == Attack::Ultimate {
         rt.rider.ascend = false;
         rt.rider.descend = false;
@@ -3023,6 +3025,14 @@ fn block_orb_takeoff(rider: &mut RiderRuntime, tick: u64, duration: u64) {
     rider.takeoff_block = rider.takeoff_block.max(tick + duration);
     rider.ascend = false;
     rider.descend = false;
+}
+
+// VolitansRoarAbility.java:75-88,142-162: ground roar blocks takeoff
+// from startup through the animation plus ten ticks, including interruption.
+fn block_roar_takeoff(rider: &mut RiderRuntime, medium: Medium, tick: u64, startup: bool) {
+    if medium == Medium::Ground {
+        block_orb_takeoff(rider, tick, if startup { 74 } else { 10 });
+    }
 }
 
 fn orb_release_end(age: u64) -> u64 {
@@ -4709,6 +4719,35 @@ mod tests {
         assert_eq!(roar_rings(true, 2)[0].angle, 0.0);
         assert_eq!(roar_stats(true), (10.0, 1200, 2));
         assert_eq!(roar_stats(false), (7.0, 200, 1));
+    }
+
+    #[test]
+    fn ground_roar_blocks_takeoff_at_start_and_interrupt() {
+        let mut rider = RiderRuntime {
+            ascend: true,
+            descend: true,
+            ..Default::default()
+        };
+        block_roar_takeoff(&mut rider, Medium::Ground, 100, true);
+        assert_eq!(rider.takeoff_block, 174);
+        assert!(!rider.ascend && !rider.descend);
+        rider.ascend = true;
+        rider.descend = true;
+        block_roar_takeoff(&mut rider, Medium::Ground, 110, false);
+        assert_eq!(rider.takeoff_block, 174);
+        assert!(!rider.ascend && !rider.descend);
+        rider.ascend = true;
+        rider.descend = true;
+        block_roar_takeoff(&mut rider, Medium::Ground, 165, false);
+        assert_eq!(rider.takeoff_block, 175);
+        assert!(!rider.ascend && !rider.descend);
+        for medium in [Medium::Air, Medium::Water] {
+            rider.ascend = true;
+            block_roar_takeoff(&mut rider, medium, 200, true);
+            block_roar_takeoff(&mut rider, medium, 240, false);
+            assert_eq!(rider.takeoff_block, 175);
+            assert!(rider.ascend);
+        }
     }
 
     #[test]
