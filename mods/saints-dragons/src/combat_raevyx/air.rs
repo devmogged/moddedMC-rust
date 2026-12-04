@@ -1,5 +1,5 @@
 //! Raevyx's committed aerial runs, orbit, beam alignment and flyby egress.
-use super::{Attack, State, learning};
+use super::{Attack, BeamShot, State, learning};
 use crate::{
     ai::random,
     combat::air as f,
@@ -575,7 +575,7 @@ pub(super) fn tick(
         return Control::Flying(None);
     }
     let prey = super::bite_only_prey(world, mob, id);
-    let ranged = state.ready(Attack::Beam) && state.energy >= 0.6 && state.mobility >= 0.25;
+    let ranged = state.ai_beam_ready() && beam_ok;
     let was_landing = course.tactic.is_landing();
     let tactic = course.tactic.plan(
         world,
@@ -702,14 +702,8 @@ fn tick_course(
             f::scale(radial, -1.0)
         },
     ) >= 0.10;
-    let ready_beam = state.active.is_none()
-        && state.ready(Attack::Beam)
-        && state.energy >= 0.6
-        && !state.depleted
-        && state.mobility >= 0.25
-        && now >= c.next_beam
-        && !prey;
-    let beam_open = ready_beam && beam_ok && (16.0..=54.4).contains(&distance);
+    let ready_beam = state.active.is_none() && state.ai_beam_ready() && now >= c.next_beam && !prey;
+    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&distance);
     let facing = f::dot(
         f::forward(view.yaw),
         f::horizontal(delta, f::forward(view.yaw)),
@@ -919,25 +913,11 @@ fn tick_course(
                     }
                     c.route = f::fit(world, mob, view, dest);
                 }
-                c.aligned = if facing >= 0.95 && visible {
-                    c.aligned.saturating_add(1)
-                } else {
-                    0
-                };
                 speed = if target_air {
                     (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.5, 5.5)
                 } else {
                     0.35
                 };
-                if c.aligned >= 3
-                    && (target_air
-                        || reached
-                        || c.route
-                            .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0))
-                {
-                    c.enter(Phase::BeamPass, now);
-                    attack = Some(Attack::Beam);
-                }
             }
         }
         Phase::MeleeCommit => {
@@ -1153,7 +1133,72 @@ fn tick_course(
     } else {
         f::hold(mob);
     }
+    // Steering changes the body heading. Restore the independently tracked beam
+    // head and check the actual mouth ray after that update.
+    if c.phase == Phase::BeamSetup && beam_open {
+        let origin = super::beam_fallback(view);
+        let wanted = super::unit(offset(
+            learning::predict(mob, 0.0, 2.0).unwrap_or(center),
+            origin,
+        ));
+        let direction = super::ai_beam_aim(
+            super::aim_angles(f64::from(view.head_yaw), f64::from(view.pitch)),
+            wanted,
+            f64::from(view.body_yaw),
+            true,
+        );
+        let steered = mob.view().unwrap_or(view);
+        super::apply_ai_beam_facing(mob, steered, wanted, direction, true);
+        let origin = super::beam_fallback(mob.view().unwrap_or(steered));
+        let shot = crate::ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, id, |t| t.body()))
+            .flatten()
+            .map_or(BeamShot::Blocked, |body| {
+                super::assess_beam_shot(origin, direction, body, super::RANGE * 0.85, |point| {
+                    super::clear_line(world, mob, origin, point)
+                })
+            });
+        c.aligned = beam_alignment(c.aligned, shot);
+        let in_position = !surface
+            || reached
+            || c.route
+                .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0);
+        if shot.obstructed() && in_position {
+            c.next_beam = now + if surface { 40 } else { 100 };
+            c.enter(
+                if maneuver <= 32.0 {
+                    Phase::MeleeCommit
+                } else {
+                    Phase::Chase
+                },
+                now,
+            );
+        } else if c.aligned >= 3 && in_position {
+            c.enter(Phase::BeamPass, now);
+            attack = Some(Attack::Beam);
+        }
+    }
     attack
+}
+
+fn beam_alignment(previous: u8, shot: BeamShot) -> u8 {
+    if shot == BeamShot::Aligned {
+        previous.saturating_add(1)
+    } else {
+        0
+    }
+}
+
+#[test]
+fn beam_setup_requires_three_consecutive_contact_shots() {
+    let mut aligned = beam_alignment(0, BeamShot::Aligned);
+    aligned = beam_alignment(aligned, BeamShot::Aligned);
+    assert_eq!(aligned, 2);
+    for lost in [BeamShot::Aligning, BeamShot::Blocked, BeamShot::OutOfRange] {
+        assert_eq!(beam_alignment(aligned, lost), 0);
+    }
+    assert_eq!(beam_alignment(aligned, BeamShot::Aligned), 3);
 }
 
 // RaevyxAirCombatBehaviour.java:369-391,769-826,854,973-998:
