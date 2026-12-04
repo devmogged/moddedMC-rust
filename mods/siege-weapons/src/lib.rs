@@ -78,6 +78,7 @@ struct Apis {
     stacks: ItemStacks,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
+    bolt_pickup: moddedmc_api::player_transactions::DurableGive,
     lifecycle: Lifecycle,
 }
 
@@ -178,6 +179,7 @@ impl Mod for SiegeWeapons {
             stacks: stacks::require()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
+            bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
         });
         Ok(())
@@ -674,7 +676,7 @@ fn on_actor(event: Event<'_>) -> bool {
                     true
                 }
                 ActorData::Projectile(mut projectile) => {
-                    if !projectile.validate() {
+                    if !projectile.validate() || projectile.recovered {
                         event.actor.entity.discard();
                         return true;
                     }
@@ -1547,7 +1549,7 @@ fn tick_projectile(
             (0..3).all(|i| local[i] >= bounds.min[i] - 1e-7 && local[i] <= bounds.max[i] + 1e-7)
         });
         if !projectile.tick_embedded(supported)
-            || (supported && recover_bolt(runtime, world, actor, projectile.position))
+            || (supported && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
             return false;
@@ -1876,34 +1878,25 @@ fn bolt_stack() -> Option<Vec<u8>> {
     .ok()
 }
 
-/// The recovered bolt carries no component patch. Only a plain stack of the
-/// same registered item can accept it; use the host's decoded stack limit.
-fn plain_bolt_merge_room(bytes: &[u8], info: moddedmc_api::stacks::StackInfo) -> bool {
-    use fastnbt::Value;
-
-    if info.count == 0 || info.count >= info.max_count {
-        return false;
-    }
-    let Ok(nbt) = fastnbt::from_bytes::<BTreeMap<String, Value>>(bytes) else {
-        return false;
-    };
-    matches!(nbt.get("id"), Some(Value::String(id)) if id == BALLISTA_BOLT)
-        && nbt
-            .get("components")
-            .is_none_or(|value| matches!(value, Value::Compound(map) if map.is_empty()))
-}
-
 fn recover_bolt(
     runtime: Runtime,
     world: World<'_>,
     actor: native_entity::Actor<'_>,
-    position: [f64; 3],
+    projectile: &Projectile,
 ) -> bool {
     let Some(stack) = bolt_stack() else {
         return false;
     };
-    let min = position.map(|v| v - 0.25);
-    let max = position.map(|v| v + 0.25);
+    let Some(expected) = actor.data() else {
+        return false;
+    };
+    let mut recovered = projectile.clone();
+    recovered.recovered = true;
+    let Some(replacement) = encode_actor(&ActorData::Projectile(recovered)) else {
+        return false;
+    };
+    let min = projectile.position.map(|v| v - 0.25);
+    let max = projectile.position.map(|v| v + 0.25);
     runtime
         .apis
         .entities
@@ -1928,27 +1921,17 @@ fn recover_bolt(
                     {
                         return false;
                     }
-                    // Vanilla insertion may merge into an occupied matching offhand,
-                    // but an empty offhand is not an available main-inventory slot.
-                    // shortcut: the host's give is offer-or-drop, not atomic
-                    // no-overflow insertion; a concurrent inventory change can race
-                    // this preflight until the host exposes the latter operation.
-                    let room = (0..36).chain(std::iter::once(40)).any(|slot| {
-                        match target.player_inventory_item(slot) {
-                            None => slot < 36,
-                            Some(id) if id == BALLISTA_BOLT => {
-                                target.player_inventory_stack(slot).is_some_and(|bytes| {
-                                    runtime
-                                        .apis
-                                        .stacks
-                                        .info(&bytes)
-                                        .is_some_and(|info| plain_bolt_merge_room(&bytes, info))
-                                })
-                            }
-                            _ => false,
-                        }
-                    });
-                    room && runtime.apis.interaction.give(target, &stack)
+                    // Credit the entire stack and checkpoint the consumed marker
+                    // together. A restart before discard cannot award it twice.
+                    runtime.apis.bolt_pickup.give_actor(
+                        world,
+                        target,
+                        &stack,
+                        actor.entity,
+                        &actor.uuid,
+                        &expected,
+                        &replacement,
+                    )
                 })
                 .unwrap_or(false)
         })
@@ -2509,57 +2492,6 @@ mod tests {
             Some(true)
         );
         assert_eq!(damage_calls, 1);
-    }
-
-    #[test]
-    fn recovered_bolt_merges_only_with_plain_nonfull_bolt_stacks() {
-        use fastnbt::Value;
-        use moddedmc_api::stacks::StackInfo;
-
-        let stack = bolt_stack().unwrap();
-        let info = StackInfo {
-            count: 1,
-            max_count: 16,
-            block: false,
-        };
-        assert!(plain_bolt_merge_room(&stack, info));
-        assert!(!plain_bolt_merge_room(
-            &stack,
-            StackInfo { count: 16, ..info }
-        ));
-        assert!(!plain_bolt_merge_room(
-            &stack,
-            StackInfo { count: 0, ..info }
-        ));
-        assert!(!plain_bolt_merge_room(&[0xff], info));
-
-        let mut nbt: BTreeMap<String, Value> = fastnbt::from_bytes(&stack).unwrap();
-        nbt.insert("components".into(), Value::Compound(Default::default()));
-        assert!(plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
-        nbt.insert(
-            "components".into(),
-            Value::Compound(
-                [(
-                    "minecraft:custom_name".into(),
-                    Value::String("Named bolt".into()),
-                )]
-                .into_iter()
-                .collect(),
-            ),
-        );
-        assert!(!plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
-        nbt.remove("components");
-        nbt.insert("id".into(), Value::String("minecraft:arrow".into()));
-        assert!(!plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
     }
 
     #[test]
