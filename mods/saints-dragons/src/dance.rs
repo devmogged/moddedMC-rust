@@ -13,8 +13,12 @@ use moddedmc_api::{
 };
 
 const RANGE: i32 = 16;
-const INTERVAL: u64 = 10;
+const INTERVAL: i32 = 10;
 static ACTIVE: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn should_scan(age: i32, id: i32) -> bool {
+    age.wrapping_add(id).rem_euclid(INTERVAL) == 0
+}
 
 fn nearby(world: World<'_>, center: Pos) -> bool {
     world.playing_jukebox_nearby(center, RANGE).unwrap_or(false)
@@ -52,7 +56,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         return false;
     }
     let now = tick_count();
-    let dancing = if (now.wrapping_add(mob.id() as u64)).is_multiple_of(INTERVAL) {
+    let dancing = if should_scan(mob.age().unwrap_or(now as i32), mob.id()) {
         nearby(world, flight::cell(view.position))
     } else {
         ACTIVE
@@ -77,4 +81,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         forget(mob.id());
     }
     dancing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_scan;
+
+    #[test]
+    fn jukebox_scan_is_phased_by_entity_age_and_id() {
+        assert!(!should_scan(2, 17));
+        assert!(should_scan(3, 17));
+        assert!(!should_scan(4, 17));
+        assert!(should_scan(13, 17));
+        assert!(!should_scan(3, 18));
+    }
 }
