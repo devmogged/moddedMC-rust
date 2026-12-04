@@ -1,0 +1,27 @@
+# Read-only generic entity display names, live rename, and persisted names.
+mods target/fixtures/host_entity_name_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 0.5 150 -4.5
+wait 3
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd summon minecraft:pig -1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:pig 1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,CustomName:"Copper",CustomNameVisible:1b}
+bot cmd name_probe_initial
+await entity name tag=0 passed=true
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 0.5 150 -4.5
+wait 3
+bot cmd name_probe_restart
+await entity name tag=1 passed=true
+bot quit
+stop
