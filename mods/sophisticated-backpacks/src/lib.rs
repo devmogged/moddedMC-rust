@@ -73,6 +73,11 @@ fn placed_page_supported(page: u8) -> bool {
         || xp::index(page).is_some()
         || pump::index(page).is_some()
 }
+// Native ticking tabs mutate their live projection. Two endpoints must not
+// tick the same archive through independent native menus.
+fn linked_live_page(page: u8) -> bool {
+    tank::index(page).is_some() || battery::index(page).is_some()
+}
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
 const FILTER_DIRECTION: u64 = 121;
@@ -1562,6 +1567,41 @@ fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
     }
     Some(!ACTIVE.lock().ok()?.contains_key(&id))
 }
+fn retire_linked_sessions(world: World<'_>) {
+    let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    let contexts: Vec<_> = match ACTIVE.try_lock() {
+        Ok(views) => views
+            .values()
+            .map(|view| view.context)
+            .filter(|ctx| ctx.link.is_some())
+            .collect(),
+        Err(_) => return,
+    };
+    for ctx in contexts {
+        let live = host
+            .entities
+            .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
+                if actual.id() != world.id() {
+                    return true;
+                }
+                ctx.owner.matches(entity)
+                    && authorized_context(actual, entity, ctx)
+                    && read(actual).is_some_and(|store| store.valid_context(ctx))
+                    && entity
+                        .as_player()
+                        .is_some_and(|player| host.cursor.get(&player, kind, ctx.menu).is_some())
+            })
+            .unwrap_or(false);
+        if !live
+            && let Ok(mut views) = ACTIVE.try_lock()
+            && views.get(&ctx.bag).is_some_and(|view| view.context == ctx)
+        {
+            views.remove(&ctx.bag);
+        }
+    }
+}
 fn displayed_child(context: Context, slot: usize) -> Option<Stack> {
     let active = ACTIVE.lock().ok()?;
     let view = active.get(&context.root().0)?;
@@ -1670,11 +1710,11 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::cooking_page_kind(ctx.page).is_some() {
         ctx.link.is_none() && slot < 2 && processing::safe_stack(stack)
     } else if tank::index(ctx.page).is_some() {
-        ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
+        tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
         processing::safe_stack(stack)
     } else if battery::index(ctx.page).is_some() {
-        ctx.link.is_none() && battery::accepts(stack)
+        battery::accepts(stack)
     } else if ctx.page == UPGRADES {
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
@@ -1958,10 +1998,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = tank::index(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
-            return;
-        }
-        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+        let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };
         let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
@@ -1997,10 +2034,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = battery::index(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
-            return;
-        }
-        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+        let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };
         let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
@@ -2742,13 +2776,21 @@ fn open(
         return false;
     }
     let link = store.group_view(bag_id, tier);
+    if let Some(link) = link {
+        let Ok(views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.values().any(|view| {
+            view.context.root().0 != root_id
+                && store.canonical(view.context.root().0) == link.canonical
+                && store.valid_context(view.context)
+                && (linked_live_page(page) || linked_live_page(view.context.page))
+        }) {
+            return false;
+        }
+    }
     if link.is_some()
-        && (parent.is_some()
-            || jukebox_index.is_some()
-            || tank_slot.is_some()
-            || battery_slot.is_some()
-            || xp_slot.is_some()
-            || pump_slot.is_some())
+        && (parent.is_some() || jukebox_index.is_some() || xp_slot.is_some() || pump_slot.is_some())
     {
         return false;
     }
@@ -3270,11 +3312,9 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if link.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some() {
+                } else if raw.as_deref().and_then(tank::Tank::decode).is_some() {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
-                } else if link.is_none()
-                    && raw.as_deref().and_then(battery::Battery::decode).is_some()
-                {
+                } else if raw.as_deref().and_then(battery::Battery::decode).is_some() {
                     control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
                 } else if link.is_none()
                     && parent.is_none()
@@ -4298,9 +4338,9 @@ fn action(event: Action<'_>) {
             .is_some()
     {
         Destination::Page(event.tag as u8)
-    } else if ctx.page == UPGRADES && ctx.link.is_none() && (64..71).contains(&event.tag) {
+    } else if ctx.page == UPGRADES && (64..71).contains(&event.tag) {
         Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
-    } else if ctx.page == UPGRADES && ctx.link.is_none() && (72..79).contains(&event.tag) {
+    } else if ctx.page == UPGRADES && (72..79).contains(&event.tag) {
         Destination::Page(battery::FIRST_PAGE + (event.tag - 72) as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (80..87).contains(&event.tag) {
         Destination::Page(xp::FIRST_PAGE + (event.tag - 80) as u8)
@@ -5218,6 +5258,9 @@ fn tick_closed_containers(
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     placed_transfer::retire_sessions(world, events);
+    if now.is_multiple_of(5) {
+        retire_linked_sessions(world);
+    }
     everlasting::tick(world, now);
     restock::tick(world);
     jukebox::tick(world, now);

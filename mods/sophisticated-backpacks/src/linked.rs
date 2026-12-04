@@ -421,6 +421,47 @@ mod tests {
     }
 
     #[test]
+    fn linked_tank_and_battery_tabs_resolve_the_primary_archive() {
+        let mut store = Store::default();
+        let primary = store.reserve(2).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        let view = store.group_view(secondary, 0).unwrap();
+        let mut ctx = Context {
+            bag: secondary,
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
+            tier: 2,
+            page: tank::FIRST_PAGE,
+            menu: 1,
+            slots: 4,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(view),
+            placed: None,
+        };
+        assert!(linked_live_page(ctx.page));
+        let upgrade = marker(tank::ID);
+        store.recipe_bag_mut(ctx).unwrap().upgrades[0] = upgrade.clone();
+        ctx.page = battery::FIRST_PAGE;
+        ctx.slots = 2;
+        assert!(linked_live_page(ctx.page));
+        let battery = marker(battery::ID);
+        store.recipe_bag_mut(ctx).unwrap().upgrades[1] = battery.clone();
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+        assert_eq!(store.bags[&primary].upgrades[1], battery);
+        assert!(store.bags[&secondary].upgrades.iter().all(Option::is_none));
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(store.recipe_bag_mut(ctx).is_none());
+    }
+
+    #[test]
     fn clear_preserves_unrelated_metadata_and_never_reuses_group_identity() {
         let mut store = Store::default();
         let primary = store.reserve(0).unwrap();

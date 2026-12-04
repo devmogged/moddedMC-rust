@@ -194,8 +194,10 @@ resolution. Existing records default to the previous count sort.
 Carried linked endpoints now run archive-only automatic compaction, void,
 cooking, tank and battery processing on canonical storage while the group
 has no open menu. Multiple carried endpoints share one processing pass per
-tick. Open linked automatic menus, player-dependent linked upgrades and
-physical placement of linked carriers remain unsupported.
+tick. Linked tank and battery tabs operate on canonical storage, including
+native cursor exchanges and ticking gauges. These live tabs admit one endpoint
+at a time and retire closed sessions; other automatic menus, player-dependent
+linked upgrades and physical placement of linked carriers remain unsupported.
 
 Tier expansion across the nine-to-twelve-column boundary now fits captured
 mob rectangles and item stacks together before changing the saved inventory.

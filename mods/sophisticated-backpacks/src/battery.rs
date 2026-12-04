@@ -311,7 +311,7 @@ pub(super) fn tick(world: World<'_>) {
             if !active(ctx) || !store.live_context(world, ctx) {
                 return None;
             }
-            let bag = store.bags.get(&ctx.bag)?;
+            let bag = store.bags.get(&store.canonical(ctx.bag))?;
             let raw = bag.upgrades.get(slot)?.as_ref()?;
             Some((raw.clone(), Battery::decode(raw)?, capacity(bag), rate(bag)))
         })() else {
@@ -339,7 +339,7 @@ pub(super) fn tick(world: World<'_>) {
                 if !active(ctx) || !store.live_context(world, ctx) {
                     return false;
                 }
-                let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+                let Some(bag) = store.recipe_bag_mut(ctx) else {
                     return false;
                 };
                 if capacity(bag) != cap

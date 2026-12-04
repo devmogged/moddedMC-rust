@@ -684,8 +684,7 @@ pub(super) fn exchange_cursor(
     let Some(slot) = index(ctx.page) else {
         return false;
     };
-    if ctx.link.is_some()
-        || !ctx.owner.matches(entity)
+    if !ctx.owner.matches(entity)
         || !active(ctx)
         || !authorized_context(world, entity, ctx)
         || host.cursor.get(&player, kind, ctx.menu).as_deref() != Some(expected)
@@ -712,7 +711,7 @@ pub(super) fn exchange_cursor(
         {
             return None;
         }
-        let bag = store.bags.get_mut(&ctx.bag)?;
+        let bag = store.recipe_bag_mut(ctx)?;
         let cap = capacity(bag, &bag.upgrades);
         let raw = bag.upgrades.get_mut(slot)?.as_mut()?;
         let mut state = Tank::decode(raw)?;
@@ -796,7 +795,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             if !active(ctx) || !store.live_context(world, ctx) {
                 return None;
             }
-            let bag = store.bags.get(&ctx.bag)?;
+            let bag = store.bags.get(&store.canonical(ctx.bag))?;
             let raw = bag.upgrades.get(slot)?.as_ref()?;
             Some((
                 raw.clone(),
@@ -830,7 +829,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 if !active(ctx) || !store.live_context(world, ctx) {
                     return false;
                 }
-                let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+                let Some(bag) = store.recipe_bag_mut(ctx) else {
                     return false;
                 };
                 if capacity(bag, &bag.upgrades) != cap
