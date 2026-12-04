@@ -584,6 +584,7 @@ pub enum MobsExtension {
     VillagerWork,
     CriterionTriggers,
     DeathSource,
+    CustomStatistics,
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -1235,6 +1236,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, death_source),
                 "moddedmc:mobs.death_source",
             ),
+            MobsExtension::CustomStatistics => (
+                std::mem::offset_of!(abi::MobsV1, increment_custom_stat),
+                "moddedmc:mobs.custom_statistics",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1442,6 +1447,46 @@ impl Mobs {
         unsafe {
             ((&raw const (*api).fire_criterion_trigger).read())(player.raw(), s(id), s(payload))
         }
+    }
+
+    /// Register a namespaced statistic stored with the player's native data.
+    pub fn register_custom_stat(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, register_custom_stat))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the table field is present and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_custom_stat).read())(reg.reg, s(id))
+        })
+    }
+
+    /// Read a registered custom statistic for a live player.
+    pub fn custom_stat(self, player: Entity<'_>, id: &str) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe { ((&raw const (*api).custom_stat).read())(player.raw(), s(id)) };
+        (value >= 0).then_some(value)
+    }
+
+    /// Increment a registered custom statistic and return the new value.
+    pub fn increment_custom_stat(self, player: Entity<'_>, id: &str, amount: i32) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, increment_custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe {
+            ((&raw const (*api).increment_custom_stat).read())(player.raw(), s(id), amount)
+        };
+        (value >= 0).then_some(value)
     }
 
     /// Inspect the lethal hit within the mob's registered death callback.

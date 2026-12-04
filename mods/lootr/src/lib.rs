@@ -110,6 +110,7 @@ impl Mod for Lootr {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
+        mobs.require_extension(MobsExtension::CustomStatistics)?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;

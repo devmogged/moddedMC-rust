@@ -2,7 +2,7 @@
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::Cursor,
     ptr,
     sync::{Arc, Mutex, PoisonError, atomic::Ordering},
@@ -119,7 +119,71 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     register_criterion_trigger,
     fire_criterion_trigger,
     death_source: crate::mob_ai::death_source,
+    register_custom_stat,
+    custom_stat,
+    increment_custom_stat,
 };
+
+static CUSTOM_STATISTICS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+pub(crate) fn register_custom_statistics(ids: Vec<String>) {
+    CUSTOM_STATISTICS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend(ids);
+}
+
+fn custom_stat_registered(id: &str) -> bool {
+    CUSTOM_STATISTICS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(id)
+}
+
+unsafe extern "C" fn register_custom_stat(reg: Reg, id: Str) -> i32 {
+    // SAFETY: registration and string are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !crate::valid_id(id) || id.starts_with("minecraft:") {
+        return code::INVALID_DEFINITION;
+    }
+    if custom_stat_registered(id) || staging.custom_statistics.iter().any(|key| key == id) {
+        return code::DUPLICATE_ID;
+    }
+    staging.custom_statistics.push(id.to_owned());
+    code::OK
+}
+
+unsafe extern "C" fn custom_stat(raw: EntityRef, id: Str) -> i32 {
+    // SAFETY: player and string are borrowed for this call.
+    let (player, id) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { id.str() },
+    );
+    let Some(player) = player.filter(|_| custom_stat_registered(id)) else {
+        return -1;
+    };
+    player
+        .stats
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_named_custom(id)
+}
+
+unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32) -> i32 {
+    // SAFETY: player and string are borrowed for this call.
+    let (player, id) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { id.str() },
+    );
+    let Some(player) = player.filter(|_| amount >= 0 && custom_stat_registered(id)) else {
+        return -1;
+    };
+    player
+        .stats
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .increment_named_custom(id, amount)
+}
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
 

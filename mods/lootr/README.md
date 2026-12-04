@@ -638,14 +638,16 @@ The port registers all 16 criterion IDs from the Fabric release and ships its
 time as the actual inventory owner fires the corresponding criterion after a
 successful claim and menu open. Sneak-use does not reset actual opener
 membership; refreshing a container does. The direct criteria use the host's
-generic custom criterion interface. The mod also persists a per-player
-looted count in separate sharded saved data and fires the exact score
+generic custom criterion interface. The mod registers the release's native
+`lootr:looted_stat` per-player counter, imports any previous sharded score
+on the first new award, and fires the exact score
 criterion after each new successful private claim. The released 10, 25,
 50 and 100-container milestones can therefore work across normal restarts.
 Existing claims do not contribute retroactively. The count is saved
 independently of inventory and advancement progress, so an interrupted
-first open can miss an increment. Native custom statistics, advancement
-completion events, and the triggers for unsupported container types are
+first open can miss an increment. The counter is stored by resource ID in
+native player data; the unextended Java statistics screen cannot display it.
+Advancement completion events and the triggers for unsupported container types are
 not yet wired. Original background artwork is not included.
 
 ### Centennial Trophy
@@ -728,10 +730,11 @@ and relative command-source position are not supported by the command ABI.
   client-local settings/visual markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
-- The host has generic criterion registration/firing, but not native
-  custom statistic registration, advancement-completion callbacks, or
-  advancement loot rewards. The private looted count covers score
-  milestones; it does not automatically grant the trophy.
+- The host has generic criterion registration/firing and native named
+  statistics, but not advancement-completion callbacks or advancement
+  loot rewards. The native looted count covers score milestones; it does
+  not automatically grant the trophy. Custom statistic client presentation
+  remains unsupported.
 
 These limitations are intentionally not emulated by exposing shared vanilla
 loot or performing independent archive writes and item spawns. The new

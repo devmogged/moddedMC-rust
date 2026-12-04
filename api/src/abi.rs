@@ -4885,6 +4885,12 @@ pub struct MobsV1 {
     /// Read the lethal source during this mob's death callback. IDs of absent
     /// entities are -1; the damage type is written into the sink.
     pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
+    /// Register a namespaced custom statistic during mod registration.
+    pub register_custom_stat: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Read a registered player statistic; -1 for unavailable.
+    pub custom_stat: unsafe extern "C" fn(EntityRef, Str) -> i32,
+    /// Increment a registered player statistic and return its new value, or -1.
+    pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
 }
 
 #[repr(C)]
@@ -5312,8 +5318,20 @@ mod mobs_layout {
             offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, register_custom_stat),
             offset_of!(MobsV1, death_source) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, custom_stat),
+            offset_of!(MobsV1, register_custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, increment_custom_stat),
+            offset_of!(MobsV1, custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, increment_custom_stat) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
