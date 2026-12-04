@@ -19,6 +19,7 @@ pub mod model;
 mod noble;
 mod patrols;
 mod ranged;
+mod routes;
 pub mod shield;
 mod special;
 pub mod units;
@@ -133,6 +134,7 @@ impl Mod for Recruits {
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
+        routes::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
@@ -415,6 +417,7 @@ impl Mod for Recruits {
                 tag: Some(noble::SELECT_GROUP),
             },
         ]);
+        routes::register(reg, &mut nodes)?;
         commands.add(
             reg,
             "recruits",
@@ -426,6 +429,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if routes::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| routes::command(tag, command, *commands));
+        }
         if factions::handles(tag) {
             return COMMANDS
                 .get()

@@ -189,6 +189,12 @@ alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
 Use `/recruits group red ungroup` to remove nearby owned recruits from that
 banner group without dismissing them or changing their orders.
+Create and edit personal routes with `/recruits route create <name>`,
+`add <name> <x> <y> <z> <wait-seconds>`, `edit <name> <index> <x> <y> <z> <wait-seconds>`,
+`remove <name> <index>`, `rename <name> <new-name>` and `delete <name>`.
+Use `list` or `show <name>` under the same command to inspect saved routes.
+Waypoint indices start at one. Routes are saved server-side per world and owner;
+each route supports up to 512 ordered points.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
 Use `/recruits group red disband` to dismiss the nearby owned members of that

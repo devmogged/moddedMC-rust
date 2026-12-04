@@ -609,6 +609,17 @@ Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
 error outputs to prime rather than assuming absent gates are code failures.
 
+## Authored routes (Recruits 1.15.2)
+
+- `RecruitsRoute.java` stores named routes, ordered coordinates and optional
+  WAIT actions; its client-side file store is replaced by the owner-scoped
+  `authored_routes` world archive. Chat commands create, inspect, rename,
+  delete, append, replace and remove waypoints, with one-based indices,
+  the upstream 512-point limit and bounded names and wait seconds.
+- The source map editor, route import/export and client packets are not
+  exposed by the stock command interface. The route archive rejects malformed
+  JSON instead of overwriting it. CI must exercise the route edit roundtrip.
+
 ## Territory claims (Recruits 1.15.2)
 
 - `RecruitsClaimManager` and `RecruitsClaimSaveData`: the registered `claims`
