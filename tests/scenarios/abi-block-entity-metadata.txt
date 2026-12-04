@@ -1,0 +1,64 @@
+# Build the independent fixture through tests/fixtures/abi-block-entity-metadata/pack.ps1.
+mods target\mods\abi-block-entity-metadata.mmc
+start
+expect loaded abi_block_entity_metadata
+cmd forceload add 0 0
+wait 3
+cmd fill 0 149 0 5 149 2 minecraft:stone
+cmd setblock 0 150 0 minecraft:oak_sign[rotation=0]
+cmd setblock 2 151 0 minecraft:stone
+cmd setblock 2 150 0 minecraft:oak_hanging_sign[rotation=0]
+cmd setblock 4 150 0 minecraft:chest
+cmd abi_be_seed
+await 10 abi_be check 1 PASS
+# A native NBT edit must not lose metadata, even if Pumpkin reconstitutes the entity.
+cmd data merge block 0 150 0 {front_text:{messages:[{text:""},{text:"Before"},{text:"Keep front"},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:""},{text:"Before"},{text:"Keep back"},{text:""}],color:"blue",has_glowing_text:1b}}
+cmd data merge block 2 150 0 {front_text:{messages:[{text:""},{text:"Before"},{text:"Keep hanging"},{text:""}],color:"red",has_glowing_text:1b},back_text:{messages:[{text:""},{text:"Before"},{text:"Keep back"},{text:""}],color:"blue"},is_waxed:1b}
+cmd abi_be_update
+await 10 abi_be check 2 PASS
+cmd abi_be_verify
+await 10 abi_be check 3 PASS
+await-cmd 5 following block data: .*Keep front.* && data get block 0 150 0 front_text.messages[2]
+await-cmd 5 following block data: .*Keep back.* && data get block 0 150 0 back_text.messages[2]
+await-cmd 5 following block data: "red" && data get block 0 150 0 front_text.color
+await-cmd 5 following block data: 1b && data get block 0 150 0 front_text.has_glowing_text
+await-cmd 5 following block data: 1b && data get block 2 150 0 is_waxed
+# Unload and re-materialize a distant sign; prove the exact old identity is rejected.
+cmd forceload add 4096 4096
+wait 3
+cmd setblock 4096 149 4096 minecraft:stone
+cmd setblock 4096 150 4096 minecraft:oak_sign
+cmd abi_be_seed_far
+await 10 abi_be check 11 PASS
+cmd forceload remove 4096 4096
+wait 15
+cmd abi_be_far_unloaded
+await 10 abi_be check 12 PASS
+cmd forceload add 4096 4096
+wait 3
+cmd abi_be_verify_far
+await 10 abi_be check 13 PASS
+stop
+start
+cmd forceload add 0 0
+wait 3
+cmd abi_be_verify
+await 10 abi_be check 3 PASS
+await-cmd 5 following block data: 1b && data get block 2 150 0 is_waxed
+# Same-state/same-value/same-row replacement is an ABA regression, not a value mismatch.
+cmd abi_be_capture_replacement
+await 10 abi_be check 10 PASS
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 0 150 0 minecraft:oak_sign[rotation=0]
+cmd abi_be_stale_replacement
+await 10 abi_be check 5 PASS
+cmd abi_be_delete
+await 10 abi_be check 6 PASS
+stop
+start
+cmd forceload add 0 0
+wait 3
+cmd abi_be_verify_deleted
+await 10 abi_be check 7 PASS
+reject (?i)abi_be check .* FAIL|panicked|trapped
+stop
