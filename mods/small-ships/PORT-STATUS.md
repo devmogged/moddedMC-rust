@@ -828,3 +828,13 @@ for sinking and sunken hulls. Own-crew damage protection is unchanged.
 Regression coverage checks idle, vacant, working and wrecked hulls;
 CI and live verification remain pending. Paid job admission and NPC
 helmsmen remain outstanding.
+
+### Configurable dockyard upgrade cost quotes
+
+`SmallShipsConfig.java:339-340` defines `shipUpgradeCostModifier` (1–1000,
+default 100 percent). `Ship.java:1752-1757` rounds each positive base cost
+after scaling and enforces a minimum of one material. The read-only
+dockyard quotes now apply that setting to all seven hulls. Upgrade timing,
+effects, affordability and paid job admission remain outstanding.
+Regression coverage checks rounding, minimum cost, defaults and bounds;
+CI and live verification remain pending.
