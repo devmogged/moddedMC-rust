@@ -421,6 +421,15 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
             && st.entity_stack(e).is_some_and(|b| edible(&b))
     })
 }
+fn item_flight_height(bird: [f64; 3], item: [f64; 3], visible: bool) -> f64 {
+    if !visible {
+        bird[1] + 1.
+    } else if (bird[0] - item[0]).hypot(bird[2] - item[2]) >= 5. {
+        item[1] + 1.8
+    } else {
+        item[1]
+    }
+}
 fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     if !s.held.is_empty() {
         return false;
@@ -461,9 +470,12 @@ fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
             });
         } else if dist > 8. || s.flying {
             s.fly(m, mob, true);
-            if (v.position[0] - at[0]).hypot(v.position[2] - at[2]) >= 5. {
-                at[1] += 1.8;
-            }
+            let mut eye = v.position;
+            eye[1] += mob.eye_height().unwrap_or(0.38);
+            let visible = world
+                .raycast(eye, at, Some(mob.id()))
+                .is_some_and(|(block, hit)| block.is_none() || hit == Some(id));
+            at[1] = item_flight_height(v.position, at, visible);
             if s.flying {
                 steer(mob, at, 1.5);
             } else {
@@ -732,6 +744,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn item_pursuit_climbs_above_obstacles_and_descends_near_food() {
+        let bird = [0., 8., 0.];
+        assert_eq!(item_flight_height(bird, [1., 2., 0.], false), 9.);
+        assert_eq!(item_flight_height(bird, [1., 2., 0.], true), 2.);
+        assert_eq!(item_flight_height(bird, [5., 2., 0.], true), 3.8);
+    }
     #[test]
     fn split_conserves_count_and_components() {
         let raw = fastnbt::to_bytes(&super::super::MobNbt::from([

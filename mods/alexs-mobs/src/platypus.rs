@@ -104,6 +104,10 @@ fn center(p: Pos) -> [f64; 3] {
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
+fn dig_motion(mut motion: [f64; 3]) -> [f64; 3] {
+    motion[1] -= 0.01;
+    motion
+}
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut state = [0];
     if !world.read(&[p], &mut state) {
@@ -356,7 +360,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                     ai.stop(e);
                     e.change(&EntityChange {
                         mask: entities::SET_MOTION,
-                        motion: [0., v.motion[1] - 0.01, 0.],
+                        motion: dig_motion(v.motion),
                         ..Default::default()
                     });
                     let drop = s.dig();
@@ -835,6 +839,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn digging_adds_downward_motion_without_erasing_water_drift() {
+        let motion = dig_motion([0.2, 0., -0.3]);
+        assert_eq!(motion, [0.2, -0.01, -0.3]);
+    }
     #[test]
     fn dig_intervals_and_rewards() {
         for n in 2..=6 {

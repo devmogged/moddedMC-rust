@@ -40,6 +40,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::RawBrightness,
         WorldExtension::DescribeState,
         WorldExtension::Raycast,
+        WorldExtension::FluidId,
     ] {
         content.require_extension(extension)?;
     }
@@ -762,6 +763,43 @@ fn meep_text(name: &str) -> bool {
     plain.to_lowercase().contains("meep")
 }
 
+fn meep_trail(meep: bool, grounded: bool, wet: bool, motion: [f64; 3]) -> bool {
+    meep && grounded && !wet && motion.into_iter().map(|v| v * v).sum::<f64>() > 0.03
+}
+
+fn roadrunner_trail(world: World<'_>, mob: Entity<'_>, meep: bool) {
+    let (Some(v), Ok(fx)) = (mob.view(), effects::require()) else {
+        return;
+    };
+    let [x, y, z] = v.position.map(|n| n.floor() as i32);
+    let wet = matches!(
+        world.fluid_id(Pos { x, y, z }).as_deref(),
+        Some("minecraft:water" | "minecraft:flowing_water")
+    );
+    if !meep_trail(meep, v.on_ground, wet, v.motion) {
+        return;
+    }
+    let angle = f64::from(v.yaw).to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let back = 1.2 - random(700) as f64 / 1000.;
+    for _ in 0..2 {
+        for side in [-0.2, 0.2] {
+            fx.particles(
+                world,
+                "minecraft:campfire_cosy_smoke",
+                [
+                    v.position[0] + sin * back + cos * side,
+                    v.position[1] + random(200) as f64 / 1000.,
+                    v.position[2] - cos * back + sin * side,
+                ],
+                [0.; 3],
+                0.,
+                1,
+            );
+        }
+    }
+}
+
 fn baby(mob: Entity<'_>) -> bool {
     mobs::require_lifecycle()
         .ok()
@@ -903,6 +941,9 @@ fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
             api.spawn(world, view.position, [0.; 3], &bytes);
         }
         state.feathers = feather_interval();
+    }
+    if state.meep {
+        roadrunner_trail(world, mob, state.meep);
     }
     mobs.set_state(mob, &state.encode());
 }
@@ -1303,6 +1344,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn meep_smoke_requires_dry_ground_and_running_speed() {
+        assert!(meep_trail(true, true, false, [0.2, 0., 0.]));
+        assert!(!meep_trail(true, true, false, [0.1, 0., 0.]));
+        assert!(!meep_trail(true, false, false, [1., 0., 0.]));
+        assert!(!meep_trail(true, true, true, [1., 0., 0.]));
+        assert!(!meep_trail(false, true, false, [1., 0., 0.]));
+    }
     #[test]
     fn displaced_target_stop_preserves_replacement_candidate_and_consumed_hit() {
         let mut state = State {

@@ -14,6 +14,7 @@ use moddedmc_api::{
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
+    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -31,6 +32,7 @@ struct Host {
     stacks: ItemStacks,
     tags: Tags,
     fluid: FluidGeometry,
+    projectile_world: ProjectileWorld,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -126,15 +128,72 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         effects,
         tags: tags::require()?,
         fluid: fluid_world::require_geometry()?,
+        projectile_world: projectile_world::require()?,
     });
     Ok(())
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    HOST.get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .content
-        .on_tick(reg, tick)
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    host.projectile_world
+        .register_dispense::<Cartridge>(reg, crate::CARTRIDGE)?;
+    host.content.on_tick(reg, tick)
+}
+
+struct Cartridge;
+
+impl DispenseBehaviour for Cartridge {
+    fn dispense(world: World<'_>, position: Pos, facing: u8, _: &[u8]) -> u8 {
+        u8::from(fire_dispenser(world, position, facing).is_some())
+    }
+}
+
+fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
+    let host = HOST.get()?;
+    let dimension = world.dimension_id()?;
+    let direction = Vec3(match facing {
+        0 => [0.0, -1.0, 0.0],
+        1 => [0.0, 1.0, 0.0],
+        2 => [0.0, 0.0, -1.0],
+        3 => [0.0, 0.0, 1.0],
+        4 => [-1.0, 0.0, 0.0],
+        5 => [1.0, 0.0, 0.0],
+        _ => return None,
+    });
+    let origin = Vec3([
+        f64::from(position.x) + 0.5,
+        f64::from(position.y) + 0.5,
+        f64::from(position.z) + 0.5,
+    ])
+    .plus(direction.scale(0.7));
+    let profile = ballistics::dispenser_profile();
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
+    let direction = ballistics::spread(direction, profile.spread_degrees, &mut seed)?;
+    let flight = Flight::new(origin, direction, profile)?;
+    let id = host.projectile_world.spawn_ownerless_controlled(
+        world,
+        "minecraft:snowball",
+        origin.0,
+        flight.velocity.0,
+    )?;
+    ACTIVE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .push(Bullet {
+            dimension,
+            id,
+            owner: -1,
+            flight,
+            flame: false,
+            impact_roll: ballistics::random_unit(&mut seed),
+        });
+    host.effects
+        .play_sound(world, origin.0, "musketmod:dispenser_fire", 4, 2.5, 1.0);
+    for (position, velocity) in ballistics::muzzle_puffs(origin, direction, &mut seed) {
+        host.effects
+            .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
+    }
+    Some(())
 }
 
 pub fn can_use(world: World<'_>, player: Entity<'_>, creative: bool) -> bool {
@@ -276,10 +335,15 @@ pub(super) fn fire_with(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    play_shot_sound(item, flame, |sound, source, volume, pitch| {
-        host.effects
-            .play_sound(world, view.position, sound, source, volume, pitch);
-    });
+    play_shot_sound(
+        item,
+        flame,
+        sound_category(view.kind),
+        |sound, source, volume, pitch| {
+            host.effects
+                .play_sound(world, view.position, sound, source, volume, pitch);
+        },
+    );
     // A zero-count vanilla particle packet uses its offset as a velocity
     // vector (scaled by speed), rather than spawning a Gaussian cloud.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
@@ -289,15 +353,20 @@ pub(super) fn fire_with(
     Some(())
 }
 
-fn play_shot_sound(item: &str, flame: bool, play: impl FnOnce(&str, u8, f32, f32)) {
-    // GunItem.java:170: player sound at volume 3.5 and pitch 1.
+fn sound_category(kind: u8) -> u8 {
+    // The only non-player gun users are hostile skeletons and pillagers.
+    if kind & ENTITY_PLAYER != 0 { 7 } else { 5 }
+}
+
+fn play_shot_sound(item: &str, flame: bool, category: u8, play: impl FnOnce(&str, u8, f32, f32)) {
+    // GunItem.java:170,287: shooter sound at volume 3.5 and pitch 1.
     let sound = match item.trim_start_matches("musketmod:") {
         "blunderbuss" if flame => "musketmod:blunderbuss_fire_flame",
         "blunderbuss" => "musketmod:blunderbuss_fire",
         "pistol" => "musketmod:pistol_fire",
         _ => "musketmod:musket_fire",
     };
-    play(sound, 7, 3.5, 1.0);
+    play(sound, category, 3.5, 1.0);
 }
 
 fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
@@ -311,8 +380,14 @@ fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        host.effects
-            .play_sound(world, view.position, reload_sound_id(cue), 7, 0.8, 1.0);
+        host.effects.play_sound(
+            world,
+            view.position,
+            reload_sound_id(cue),
+            sound_category(view.kind),
+            0.8,
+            1.0,
+        );
     }
 }
 
@@ -811,8 +886,11 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
         BlockEffect::DropResources => {
             world.destroy(pos, true);
         }
-        // shortcut: the host has no native TNT priming operation.
-        BlockEffect::IgniteTnt | BlockEffect::None => {}
+        BlockEffect::IgniteTnt => {
+            // Source calls TntBlock.explode without an igniter.
+            host.projectile_world.prime_tnt(world, pos, 80, None);
+        }
+        BlockEffect::None => {}
     }
 }
 
@@ -833,13 +911,20 @@ mod tests {
             ("blunderbuss", false, "blunderbuss_fire"),
             ("blunderbuss", true, "blunderbuss_fire_flame"),
         ] {
-            play_shot_sound(item, flame, |sound, source, volume, pitch| {
-                assert_eq!(sound, format!("musketmod:{expected}"));
-                assert!(aliases[expected].is_object());
-                assert_eq!(source, 7);
-                assert!((volume - 3.5).abs() < f32::EPSILON);
-                assert!((pitch - 1.0).abs() < f32::EPSILON);
-            });
+            for (kind, category) in [(ENTITY_PLAYER, 7), (0, 5)] {
+                play_shot_sound(
+                    item,
+                    flame,
+                    sound_category(kind),
+                    |sound, source, volume, pitch| {
+                        assert_eq!(sound, format!("musketmod:{expected}"));
+                        assert!(aliases[expected].is_object());
+                        assert_eq!(source, category);
+                        assert!((volume - 3.5).abs() < f32::EPSILON);
+                        assert!((pitch - 1.0).abs() < f32::EPSILON);
+                    },
+                );
+            }
         }
         for (cue, expected) in [
             (crate::ReloadCue::Insert, "musket_load0"),

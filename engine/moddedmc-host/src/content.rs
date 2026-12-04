@@ -1125,7 +1125,7 @@ unsafe extern "C" fn filtered_outline(
     }
 }
 
-unsafe extern "C" fn outline(
+pub unsafe extern "C" fn outline(
     raw: WorldRef,
     from: abi::Vec3,
     to: abi::Vec3,
@@ -1531,6 +1531,7 @@ pub struct Registration {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
+    tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
     allows_sneak_use: bool,
@@ -1553,6 +1554,7 @@ pub struct ItemRegistration {
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
+    dispense: Option<abi::DispenseItemFn>,
 }
 
 struct ArrowRegistration {
@@ -1594,6 +1596,7 @@ struct RuntimeBlock {
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
+    tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -1643,6 +1646,7 @@ struct Runtime {
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
+    dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
 }
 
 /// Callbacks one mod stages during registration.
@@ -2088,6 +2092,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         native_placement: None,
         random_tick: None,
         comparator_output: None,
+        tooltip: None,
         item_input: None,
         item_insert_plan: None,
         item_extract_plan: None,
@@ -2342,6 +2347,38 @@ unsafe extern "C" fn on_comparator_output(
         return code::DUPLICATE_ID;
     }
     block.comparator_output = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn register_tooltip(
+    reg: Reg,
+    id: Str,
+    read: moddedmc_api::block_tooltips::Read,
+) -> i32 {
+    if reg.is_null() || id.len > 256 || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    let all = id.len == 0;
+    // SAFETY: the current mod's staging and identifier are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !all && id.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
+    let matches = |block: &Registration| id.is_empty() || block.id == id;
+    if !staging.content.iter().any(matches) {
+        return code::INVALID_DEFINITION;
+    }
+    if staging
+        .content
+        .iter()
+        .filter(|block| matches(block))
+        .any(|block| block.tooltip.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    for block in staging.content.iter_mut().filter(|block| matches(block)) {
+        block.tooltip = Some(read);
+    }
     code::OK
 }
 
@@ -3027,8 +3064,37 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
+        dispense: None,
     });
     code::OK
+}
+
+pub unsafe extern "C" fn register_dispense(
+    reg: Reg,
+    item: Str,
+    callback: abi::DispenseItemFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and ID are borrowed for this registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(definition) = staging
+        .content_items
+        .iter_mut()
+        .find(|definition| definition.id == item)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.dispense.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.dispense = Some(callback);
+    code::OK
+}
+
+pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
+    RUNTIME.get()?.dispenser_actions.get(&item).copied()
 }
 
 unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i32 {
@@ -4501,6 +4567,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.fluid_pair.take())
         .collect();
+    #[expect(
+        clippy::needless_collect,
+        reason = "items moves into split_items before registry ids resolve"
+    )]
+    let dispenser_actions: Vec<_> = items
+        .iter()
+        .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let fluids: Vec<_> = fluid_identities
         .iter()
@@ -4555,6 +4629,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_destroyed,
         redstone,
         item_owners: HashMap::new(),
+        dispenser_actions: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     for (owner, block) in blocks {
@@ -4585,6 +4660,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
                 comparator_output: block.comparator_output,
+                tooltip: block.tooltip,
                 item_input: block.item_input,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
@@ -4616,6 +4692,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     runtime.item_owners = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
+        .collect();
+    runtime.dispenser_actions = dispenser_actions
+        .into_iter()
+        .filter_map(|(id, callback)| Some((Item::from_registry_key(&id)?.id, callback)))
         .collect();
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,
@@ -4899,6 +4979,11 @@ pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::It
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
+}
+
+pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
+    let entry = content::state(state.as_u32())?;
+    runtime_block(entry.block.id)?.tooltip
 }
 
 fn survival_callback(block: BlockId) -> Option<abi::ContentCanSurvive> {
@@ -9485,6 +9570,7 @@ mod tests {
             item_output_view: None,
             random_tick: None,
             comparator_output: None,
+            tooltip: None,
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
@@ -9838,6 +9924,7 @@ mod tests {
                     item_output_view: None,
                     random_tick: None,
                     comparator_output: None,
+                    tooltip: None,
                     physics: None,
                     landing_damage_multiplier: None,
                     allows_sneak_use: false,

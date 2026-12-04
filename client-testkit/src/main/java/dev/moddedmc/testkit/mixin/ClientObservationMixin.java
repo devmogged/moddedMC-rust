@@ -2,6 +2,7 @@ package dev.moddedmc.testkit.mixin;
 
 import dev.moddedmc.testkit.Observations;
 import dev.moddedmc.testkit.EntityPresentationProbe;
+import dev.moddedmc.testkit.DisplayMeshProbe;
 import dev.moddedmc.testkit.SpatialProbes;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,6 +25,7 @@ abstract class ClientObservationMixin {
         if (Observations.ENABLED) {
             Observations.frame(((Minecraft)(Object)this).getWindow().handle());
             EntityPresentationProbe.frameCompleted(renderLevel);
+            DisplayMeshProbe.frameCompleted(renderLevel);
         }
     }
 }

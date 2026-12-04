@@ -117,6 +117,110 @@ Versioning:
 
 `HostApi::get_interface(name, version)` returns a process-lifetime table for the exact namespaced name and version, or null. Each table is `#[repr(C)]`, begins with its byte size (`usize`), and uses C ABI functions. Append fields without changing existing offsets or behavior. A breaking change gets a new interface version, and the host can serve both versions.
 
+### Interface index
+
+<!-- interface-index:start -->
+94 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+Calls are the functions in the newest version's table.
+
+| Interface | Versions | Calls |
+| --- | --- | --- |
+| `moddedmc:actor_controls` | v1 | `submit`, `input` |
+| `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
+| `moddedmc:actor_transaction` | v1, v2 | `compare` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
+| `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
+| [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
+| `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
+| [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
+| `moddedmc:block_fire` | v1 | `set` |
+| `moddedmc:block_light` | v1 | `set_emission` |
+| `moddedmc:block_output` | v1 | `item` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides` |
+| `moddedmc:block_placement` | v1 | `set`, `set_face_support`, `set_water_fill` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line` |
+| `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
+| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
+| `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float` |
+| `moddedmc:compostability` | v1 | `register` |
+| `moddedmc:container_archive_insert` | v1 | `insert` |
+| `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
+| `moddedmc:container_conversion` | v1 | `register` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry` |
+| `moddedmc:container_transfer` | v1 | `transfer` |
+| `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page` |
+| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt` |
+| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement` |
+| `moddedmc:dimension_travel` | v1 | `teleport` |
+| `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
+| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb` |
+| `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position` |
+| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn` |
+| `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
+| [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind` |
+| `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
+| `moddedmc:ground_archive_spawn` | v1 | `spawn` |
+| `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
+| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
+| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks` |
+| [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
+| [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
+| `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view` |
+| `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
+| `moddedmc:item_stacks` | v1 | `entity_stack`, `set_entity_stack`, `spawn`, `info`, `component` |
+| `moddedmc:item_transfer_hooks` | v1 | `on_pickup`, `on_block_pick` |
+| `moddedmc:items` | v1 | `add_item`, `item_durability`, `crafting_remainder` |
+| `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
+| `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
+| `moddedmc:journaled_ground_take` | v1 | `take_one` |
+| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
+| `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| `moddedmc:loaded_cell_replace` | v1 | `replace` |
+| `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
+| `moddedmc:loaded_worlds` | v1 | `with_world` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse` |
+| [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
+| [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
+| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default` |
+| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
+| [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
+| `moddedmc:mob_target_veto` | v1 | `register` |
+| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source` |
+| `moddedmc:multi_entity_cas` | v1 | `compare` |
+| [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
+| [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
+| [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
+| `moddedmc:player_experience` | v1, v2, v3 | `compare_archive` |
+| `moddedmc:player_food` | v1 | `eat` |
+| `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
+| `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| `moddedmc:private_mesh` | v1 | `show` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
+| `moddedmc:saved_chunk_snapshots` | v1 | `request` |
+| [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
+| [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
+| [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
+| `moddedmc:stuck_movement` | v1 | `apply` |
+| `moddedmc:tags` | v1 | `values`, `contains` |
+| [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
+| `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
+| `moddedmc:villager_trades` | v1 | `register` |
+| `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
+| `moddedmc:wandering_trades` | v1 | `register` |
+| [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
+| `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
+| `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| `moddedmc:worldgen_structure_groups` | v1 | `groups` |
+| `moddedmc:worldgen_structure_replacements` | v1 | `register` |
+| `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
+<!-- interface-index:end -->
+
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
 
 `moddedmc:enchantments` v1 is a separate 32-byte table (64-bit), with
@@ -178,6 +282,9 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
+| `moddedmc:chunk_tickets` v1 | `acquire(owner, dimension, x, z, radius, ticking)` | Retain a square of full chunks, radius 0–8 inclusive, with optional ticking. Returns a nonzero opaque lease ID, or zero for invalid coordinates, owner, unavailable dimension or shutdown. Loading is asynchronous; independent overlapping leases are retained until all are released. |
+| | `release(owner, id)` / `count(owner)` | Release a matching owner lease (false for unknown ID or wrong owner); count outstanding leases for that owner. Owner is the mod ID. Leases are non-persistent and are cleared on server stop. Mods currently remain loaded until process exit. SDK: `chunks::require_tickets`, RAII `ChunkTicket`. |
+| `moddedmc:dimension_travel` v1 | `teleport(entity, dimension, position, yaw, pitch, ctx, completed)` | Submit an exact-dimension transfer, retaining the destination chunk while loading and moving the entity. Reject invalid coordinates, unavailable dimensions, shutdown or a root already riding another entity without invoking the callback. Accepted requests complete once with success or failure. Preserves IDs and mount links for non-player passenger trees, sets portal cooldown, and uses native world teleport for standalone players. Mounted trees containing players currently fail without moving the tree. SDK: `entities::require_dimension_travel`. |
 | `moddedmc:saved_chunk_snapshots` v1 | `request(dimension, positions, count, ctx, completed)` | Read 1–256 block positions in one chunk without tickets, generation, publication or block-entity activation. At most 16 requests globally; reject invalid dimension, coordinates, shutdown or saturation without callback. Accepted requests complete exactly once, in input order, on a server runtime thread. Each cell contains its position and status: 0 unknown (unavailable, malformed, unsupported or over budget), 1 missing chunk (absence is not proof of air), 2 present. Present cells contain canonical named-root block-state NBT (`Name`, `Properties`) and complete block-entity NBT if applicable (`id`, coordinates and data). Payloads are borrowed during completion; up to 2 MiB per entity and 4 MiB per batch. Live data supersedes saved data; queued saves are respected. Results are point-in-time observations, not mutation preconditions. SDK: `chunks::require_saved_snapshots()`. |
 | `moddedmc:commands` | `add(reg, name, description, op_level, nodes, count)` | Stage a root and its children during registration. The 1 to 128 child nodes name an earlier parent or the root. Nodes are literals, bounded integers or (with the appended extension) quotable strings and single/multiple entity/player selectors. Executable nodes pass a tag to `ModApi::command`. The permission is `<mod id>:command.<name>`, with a default operator level from 0 to 4. |
 | | `integer(source, name, out)` | Copy a parsed integer to the caller's output slot. False means the argument was absent. |
@@ -577,6 +684,8 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `make_persistent` | Prevent a mob from naturally despawning. Pumpkin saves the flag with the mob. |
 | | `add_spawn(reg, definition, check)` | Appended. Require `MobsExtension::NaturalSpawns`. Add a mob type the mod registered to the biome spawn pools (vanilla `MobSpawnSettings`) for a biome id or `#tag`: a `MobCategory` name, weight, group size and `spawn_location`. Updated hosts accept biome expressions such as `#tag&!#excluded\|minecraft:desert` (intersection, exclusion, alternatives), resolving current merged datapack tags. An optional `config/<mod-id>/spawns.json` maps registered mob IDs to overrides, e.g. `{"alexsmobs:roadrunner":{"weight":9,"min_count":1,"max_count":2}}`. Zero weight removes selection; single-entry mobs can override `biomes`. For multiple entries, `mob-id@0`, `mob-id@1`, etc. override individual entries by registration order. Specific keys take precedence; mob-wide keys cannot override the biome expression of a multi-entry mob. Missing fields and invalid entries/files use defaults. Snapshots refresh on datapack generation changes (`/reload` included); already selected groups may retain their size, but candidates are checked against current pools. The natural spawner and chunk generation pick from vanilla and mod entries by weight; the mod mob uses its carrier's size, mob cap and despawn rules, optionally its carrier's spawn rules too, then `check` with the position, biome, summed vanilla weight and whether it is chunk generation. Older hosts do not support expressions. |
 | | `award_advancement(player, advancement, criterion)` | Appended. Require `MobsExtension::Advancements`. Grant one criterion of an advancement, vanilla or from a mod's datapack, to a player, as vanilla `PlayerAdvancements.award` does; the advancement completes when its requirements are met. True when this call granted it. |
+| | `register_criterion_trigger(reg, id)`, `fire_criterion_trigger(player, id, payload)` | Appended. Require `MobsExtension::CriterionTriggers`. Register a unique non-vanilla resource ID during registration; fire it with a JSON object. Every condition key in the datapack must have an equal JSON value in the payload. Empty conditions match any payload. True means the event was accepted, even if no criterion was newly granted. |
+| | `death_source(mob)` | Appended. Require `MobsExtension::DeathSource`. Available during the synchronous `on_death` callback for that mob. Returns the lethal damage type registry ID and optional direct and causing entity IDs; these are distinct from historical kill credit. |
 | | `kill_credit(EntityRef) -> i32` | Appended at byte 184. Vanilla living entity kill credit, including the last attacker within the native timeout; -1 if absent. |
 | | `player_sleeping(EntityRef) -> i32` | Appended at byte 192. Vanilla player sleeping state: 1 asleep, 0 awake, -1 for a non-player. |
 | | `award_experience(WorldRef, Vec3, u32) -> bool` | Appended at byte 200. Spawn experience orbs at a finite position with a positive total value. |
@@ -835,6 +944,31 @@ staged block; duplicate and unknown definitions are rejected. A true infinite
 burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
+
+The pre-world interface `moddedmc:projectile_world` v1 is a new named table
+(32 bytes on 64-bit hosts: size, register_dispense, prime_tnt,
+spawn_ownerless_controlled). Require it with `projectile_world::require()`.
+
+- `register_dispense(reg, item, callback)` binds one action to a content item
+  already staged by the calling mod. Duplicate or unknown items are rejected.
+  The synchronous callback receives the borrowed world, dispenser block
+  position, vanilla face ID (down/up/north/south/west/east = 0–5), and an
+  immutable canonical saved stack. Return the count consumed (0 means failure).
+  The engine checks the selected slot preimage and holds its inventory lock
+  through the callback and debit. Never read or mutate that dispenser's
+  inventory from the callback, directly or indirectly. A count exceeding the
+  available stack fails; callbacks must return a valid count after effects.
+  Failed callbacks play the dispenser fail sound; successful ones debit only
+  that slot and play the normal dispense effects. Unregistered items and
+  droppers retain native behavior.
+- `prime_tnt(world, position, fuse, igniter)` atomically replaces a loaded
+  TNT block with native primed TNT using a fuse of 1–32767 ticks (the native
+  saved fuse range). The igniter
+  is a loaded entity ID in that world or -1 for none. Native gamerule,
+  cancellation, sound, game event, motion, persistence and explosion paths apply.
+- `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
+  controlled projectile lease path without a shooter. Returns -1 on failure.
+  Owned spawn semantics are unchanged.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
@@ -1513,6 +1647,25 @@ an updated saved stack or an empty result when it breaks.
 `ItemStacksV1Pickup` (after ItemStacksV1Portable) appends dropped-item thrower UUID lookup and an atomic
 one-item removal conditioned on the exact observed saved stack.
 Require `ItemStacks::require_pickup` before using either operation.
+
+`moddedmc:ground_entities` v1 is a separate, size-checked table. Require it
+with `stacks::require_ground_entities()`. Query a loaded-world AABB for item
+entities (`orbs=false`) or experience orbs (`orbs=true`); the host returns
+entity IDs, which must be resolved anew with `Entities::with_entity`.
+Read positions, exact stack bytes and thrower UUIDs through the existing
+entity and stack interfaces. `pickup_delay` returns the full signed tick
+count, including the never-pickup sentinel 32767. `take_items` compares
+the full canonical stack image and removes the requested positive count
+under the stack lock; stale, excessive, removed and never-pickup sources
+are rejected. Positive finite delays require explicit opt-in. This operation
+is live-only; persistent destinations should use journaled transfers.
+For XP, use the existing `Effects::experience_orb_snapshot` and
+`Effects::debit_experience_orb` guarded value/count operations. Mods remain
+responsible for their own remote-movement policies.
+Register `GroundEntities::on_void` to receive a borrowed live item at the
+native void-removal threshold, before the stack-only loss veto. Returning
+true skips removal for that tick. No engine hook is installed without a
+successful registration; the callback may inspect the item or move it.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved
@@ -2617,6 +2770,57 @@ Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered
 1.25 blocks above the block origin; omitting the field hides the item.
+
+## Equipped block tooltips (`moddedmc:block_tooltips` v1)
+
+The size-prefixed table exposes `register(reg, block, read) -> i32` and
+`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
+64-bit hosts). Require it during mod startup with
+`moddedmc_api::block_tooltips::require()`. Register each provider after
+staging its block; an empty block ID registers the callback for all blocks
+staged by that mod. Registrations are owner-scoped and committed only with
+the mod's content. Duplicate or foreign registrations are rejected.
+
+The callback receives a borrowed `Context` (size 64 on 64-bit hosts):
+world, block position, live state ID, block entity incarnation, viewer
+sneaking state and canonical block entity NBT. Return false for no tooltip,
+or emit one JSON object at sink key zero using `block_tooltips::emit`.
+Do not mutate gameplay state, retain pointers or unwind across the callback.
+Use `services::with_borrowed_world` for synchronous read-only queries;
+copy data needed beyond the callback. The host rechecks the target's live
+state and incarnation before sending.
+
+The JSON schema is:
+
+```json
+{
+  "icon": "example:inspection_item",
+  "lines": [
+    {"parts": [{"key": "example.tooltip.title", "fallback": "Machine", "color": 16777215}]},
+    {"indent": 1, "parts": [{"number": 12.5, "color": 5636095}, {"text": " FE/t"}]}
+  ]
+}
+```
+
+The optional icon is an item model identifier (defaults to the equipped
+item). Each of up to 32 rows has an optional indentation of 0–4 and up to
+eight styled parts. A part selects exactly one of literal `text`,
+translation `key` (optional `fallback` and up to eight string or numeric
+`args`), or finite `number`. Optional RGB `color`, `bold`, and
+`italic` apply to that part. Empty rows separate sections. The entire
+provider JSON is limited to 8192 bytes. Client translations and number
+formatting are applied at presentation time.
+
+Create calls `update` once per world tick, outside machine locks, with
+`create:goggles` as the required head item. Add-ons register their own
+providers; they must not call the update themselves. Only the equipped,
+live viewer receives the result for their actual loaded block outline
+target, within interaction reach. The host samples every two ticks,
+coalesces identical updates and refreshes the 16-tick client lease every
+eight ticks. Invalid targets clear the previous frame. The client also
+checks its local target, equipment, dimension and loaded chunk, and drops
+leases on disconnect or expiry. This is ephemeral viewer-local
+presentation, not a saved block entity or a broadcast.
 
 ## Text localization (`moddedmc:text_localization` v1)
 

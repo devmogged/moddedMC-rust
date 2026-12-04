@@ -6,23 +6,131 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 
 ## Progress
 
-![Port progress: one tile per mod, sized by Rust lines, colored by status](docs/progress.svg)
+[![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
 
-33 ports: **4 done**, **24 in progress**, **5 not started**.
+Each bar is the share of the original mod's blocks, items and mobs that the Rust port registers. Add-ons that only add recipes are counted by recipe. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks. A full bar means all the content is there, not that every mechanic matches yet; a port is only marked done once it plays like the original.
 
-- Done: Chunky, Create: Copper and Zinc, Create Recycle Everything, Create: Ultimate Factory.
-- Not started: Alex's Caves, Create: Central Kitchen, L_Ender's Cataclysm, Sophisticated Storage, Steam 'n' Rails.
-
-Each port's status and what remains is in [docs/BACKLOG.md](docs/BACKLOG.md). After changing it, redraw the chart with `python scripts/progress-treemap.py`.
+The chart redraws itself on every push to `main` and every hour, from the code on `main` and `docs/BACKLOG.md`. Click it for the full [progress site](https://devmogged.github.io/moddedMC-rust/). To draw it locally, run `python scripts/port-progress.py`.
 
 ## How it works
 
 Each mod is a native library packaged as a `.mmc` file. Server owners drop it into `mods/` and restart. Mods talk to the server through a small, stable C ABI, so a mod built once keeps working across server updates. Large ports such as Create and Saints Dragons ask for named, versioned interfaces for the engine operations they need, and keep their own mechanics.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, host and mods fit together.
-- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors.
+- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors. Its [interface index](docs/MOD-ABI.md#interface-index) lists every engine interface a mod can use and the calls in each.
 - [docs/PORTS.md](docs/PORTS.md): how to port a mod.
 - [docs/ROADMAP.md](docs/ROADMAP.md): where the project is going.
+
+### Engine interfaces mods can use
+
+Every named interface the server offers mods today, with the calls in each. [docs/MOD-ABI.md](docs/MOD-ABI.md) explains them.
+
+<details>
+<summary>Show all interfaces</summary>
+
+<!-- interface-index:start -->
+94 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+Calls are the functions in the newest version's table.
+
+| Interface | Versions | Calls |
+| --- | --- | --- |
+| `moddedmc:actor_controls` | v1 | `submit`, `input` |
+| `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
+| `moddedmc:actor_transaction` | v1, v2 | `compare` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| [moddedmc:arrow_ammo](docs/MOD-ABI.md#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
+| `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
+| [moddedmc:attribute_modifiers](docs/MOD-ABI.md#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
+| `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
+| [moddedmc:block_entity_presentation](docs/MOD-ABI.md#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
+| `moddedmc:block_fire` | v1 | `set` |
+| `moddedmc:block_light` | v1 | `set_emission` |
+| `moddedmc:block_output` | v1 | `item` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides` |
+| `moddedmc:block_placement` | v1 | `set`, `set_face_support`, `set_water_fill` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line` |
+| `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
+| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
+| `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float` |
+| `moddedmc:compostability` | v1 | `register` |
+| `moddedmc:container_archive_insert` | v1 | `insert` |
+| `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
+| `moddedmc:container_conversion` | v1 | `register` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry` |
+| `moddedmc:container_transfer` | v1 | `transfer` |
+| `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page` |
+| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt` |
+| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement` |
+| `moddedmc:dimension_travel` | v1 | `teleport` |
+| `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
+| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb` |
+| `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position` |
+| [moddedmc:equipment](docs/MOD-ABI.md#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn` |
+| `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
+| [moddedmc:fish_buckets](docs/MOD-ABI.md#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind` |
+| `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
+| `moddedmc:ground_archive_spawn` | v1 | `spawn` |
+| `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
+| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
+| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks` |
+| [moddedmc:inventory_menu](docs/MOD-ABI.md#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
+| [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
+| `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view` |
+| `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
+| `moddedmc:item_stacks` | v1 | `entity_stack`, `set_entity_stack`, `spawn`, `info`, `component` |
+| `moddedmc:item_transfer_hooks` | v1 | `on_pickup`, `on_block_pick` |
+| `moddedmc:items` | v1 | `add_item`, `item_durability`, `crafting_remainder` |
+| `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
+| `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
+| `moddedmc:journaled_ground_take` | v1 | `take_one` |
+| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
+| `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| `moddedmc:loaded_cell_replace` | v1 | `replace` |
+| `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
+| `moddedmc:loaded_worlds` | v1 | `with_world` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse` |
+| [moddedmc:mob_health](docs/MOD-ABI.md#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
+| [moddedmc:mob_lifecycle](docs/MOD-ABI.md#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
+| [moddedmc:mob_loot](docs/MOD-ABI.md#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default` |
+| [moddedmc:mob_presentation](docs/MOD-ABI.md#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
+| [moddedmc:mob_storage](docs/MOD-ABI.md#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
+| `moddedmc:mob_target_veto` | v1 | `register` |
+| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source` |
+| `moddedmc:multi_entity_cas` | v1 | `compare` |
+| [moddedmc:native_entities](docs/MOD-ABI.md#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
+| [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
+| [moddedmc:player_death](docs/MOD-ABI.md#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
+| `moddedmc:player_experience` | v1, v2, v3 | `compare_archive` |
+| `moddedmc:player_food` | v1 | `eat` |
+| `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
+| `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| `moddedmc:private_mesh` | v1 | `show` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
+| `moddedmc:saved_chunk_snapshots` | v1 | `request` |
+| [moddedmc:saved_data](docs/MOD-ABI.md#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
+| [moddedmc:services](docs/MOD-ABI.md#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
+| [moddedmc:spawn_eggs](docs/MOD-ABI.md#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
+| `moddedmc:stuck_movement` | v1 | `apply` |
+| `moddedmc:tags` | v1 | `values`, `contains` |
+| [moddedmc:text_localization](docs/MOD-ABI.md#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
+| `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
+| `moddedmc:villager_trades` | v1 | `register` |
+| `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
+| `moddedmc:wandering_trades` | v1 | `register` |
+| [moddedmc:weathering_copper](docs/MOD-ABI.md#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
+| `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
+| `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| `moddedmc:worldgen_structure_groups` | v1 | `groups` |
+| `moddedmc:worldgen_structure_replacements` | v1 | `register` |
+| `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
+<!-- interface-index:end -->
+
+</details>
 
 ## Play
 

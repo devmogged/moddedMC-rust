@@ -16,6 +16,9 @@ Hold the item and right-click the top of a solid block to release at a
 collision-safe adjacent location. The mod checks loaded UUID collisions and
 the host restore path checks again before consuming the item. Stored identity,
 profession, XP, offers and gossip stay in the NBT payload.
+A powered dispenser also releases a valid capsule into the adjacent facing
+cell, with matching yaw and zero pitch. A blocked or unloaded destination,
+malformed capsule or duplicate live UUID leaves the capsule in the dispenser.
 Captured custom names appear on the capsule. Renaming or clearing the name
 in an anvil changes the villager's name on release or station insertion
 (`VillagerData.java:86-90,105-112`). Older unnamed capsules retain their
@@ -84,9 +87,11 @@ in input slot order and consumes one of each atomically
 
 ## Server configuration
 
-Optional `config/easy-villagers/easy-villagers.json` is loaded at registration
-(restart to change it). Missing keys use source defaults; invalid or unknown
-keys reject registration rather than silently changing gameplay.
+Optional `config/easy-villagers/easy-villagers.json` is loaded at registration.
+Use `/moddedmc reload` to apply a changed file without restarting. Missing keys
+use source defaults; invalid or unknown keys reject registration or leave the
+previous settings active on reload. Existing trader restock deadlines are
+preserved; new restock intervals use the new settings.
 
 ```json
 {
@@ -102,6 +107,7 @@ keys reject registration rather than silently changing gameplay.
   "auto_trader_cooldown": 20,
   "incubator_speed": 2,
   "universal_reputation": true,
+  "trade_cycling": true,
   "villager_sound_amount": 20,
   "villager_inventory_sounds": true
 }
@@ -128,14 +134,18 @@ source's selected Blocks-category sounds, preserving ordinary living villagers'
 and unrelated block sounds. Carried villager capsules have independent ambient
 sound opportunities at the same interval, delivered only to the owner;
 `villager_inventory_sounds: false` disables these inventory sounds.
-Client rendering, pickup key bindings and trade-cycle UI remain separate
-client/host work.
+Client rendering, pickup key bindings and the original trade-cycle UI remain
+separate client/host work. On stock clients, a recovery compass rerolls a
+manual Trader's offers when both item banks are empty and its adult resident
+has zero trade XP. Set `trade_cycling: false` to disable this control.
 
 ## Remaining parity and safety boundaries
 
-The host currently cannot expose the original interactive merchant GUI,
-generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects.
+The original interactive merchant GUI remains unavailable. Both traders use
+the native saved-merchant interface to initialize offers and append career
+offers at level-up without spawning the resident. Manual Trader prices
+include the acting player's active Hero of the Village discount when the host
+exposes the effect instance; automatic trades do not use player effects.
 Farmer seed admission uses the active `minecraft:villager_plantable_seeds`
 item tag, block-item mapping and configured blacklist. Growth reads the crop's
 integer age property and harvests the mature block's active loot table with
@@ -147,7 +157,7 @@ relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
 station (eight total) are deliberate safety
 and stock-client compatibility deviations from the Java mod. Held-item
-pickup, dispenser release and exact GUI/rendering are not yet reproduced.
+pickup and exact GUI/rendering are not yet reproduced.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
 transfers and entity removal span separate

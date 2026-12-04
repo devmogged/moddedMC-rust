@@ -40,18 +40,23 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/hat"}}}]
 cmd setblock 2319 101 2319 create:basin
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/active"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/idle"}}}]
 bot use 2319 100 2319 north
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_active"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/rods_small"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/rods_large"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_rods_small"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_rods_large"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/active"}}}]
 cmd setblock 2319 101 2319 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_active"}}}]
 cmd setblock 2319 101 2319 create:fluid_tank
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_active"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super"}}}]
 cmd save-all flush
@@ -59,6 +64,7 @@ stop
 start
 botstart tester
 wait 4
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/inert"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/rods_small"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/rods_large"}}}]
@@ -88,6 +94,7 @@ bot use 2319 100 2319 north
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/goggles"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/goggles_small"}}}]
 cmd setblock 2319 100 2319 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_active"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_rods_small"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/super_rods_large"}}}]

@@ -764,6 +764,14 @@ pub fn wake(mob: Entity<'_>) {
     s.save(mob);
 }
 
+fn rest_interrupted(
+    target: bool,
+    water_contact: Option<(bool, bool, bool)>,
+    in_love: bool,
+) -> bool {
+    target || in_love || water_contact.is_some_and(|(water, _, bubble)| water || bubble)
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
@@ -794,8 +802,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             goals.remove(mob, native::ESCAPE_DANGER, Some(2));
         }
     }
-    let wet = mob.water_contact().is_some_and(|(water, _, _)| water);
-    let interrupted = s.target.is_some() || wet || m.is_in_love(mob) == Some(true);
+    let interrupted = rest_interrupted(
+        s.target.is_some(),
+        mob.water_contact(),
+        m.is_in_love(mob) == Some(true),
+    );
     s.rest_tick(interrupted);
     if s.rest == Rest::Awake
         && !interrupted
@@ -860,6 +871,18 @@ pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bubble_columns_prevent_and_interrupt_rest() {
+        let mut s = State::default();
+        s.begin_rest(false, 0);
+        assert!(!rest_interrupted(false, Some((false, false, false)), false));
+        assert!(rest_interrupted(false, Some((true, false, false)), false));
+        let interrupted = rest_interrupted(false, Some((false, false, true)), false);
+        assert!(interrupted);
+        s.rest_tick(interrupted);
+        assert_eq!(s.rest, Rest::Awake);
+    }
+
     #[test]
     fn juvenile_alert_is_consumed_once_and_only_idle_adults_accept() {
         // AnimalAIHurtByTargetNotBaby.java:17-29.

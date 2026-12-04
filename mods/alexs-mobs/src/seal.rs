@@ -505,6 +505,14 @@ fn release_reward(world: World<'_>, at: [f64; 3], to: Option<[f64; 3]>, s: &mut 
         .retain(|b| stacks.spawn(world, at, motion, b).is_none());
 }
 
+fn dig_center(floor: Pos) -> [f64; 3] {
+    [
+        f64::from(floor.x) + 0.5,
+        f64::from(floor.y) + 1.5,
+        f64::from(floor.z) + 0.5,
+    ]
+}
+
 fn dive(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
@@ -548,7 +556,7 @@ fn dive(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
                 }
             }
         } else {
-            let at = center(offset(floor, 0, 1, 0));
+            let at = dig_center(floor);
             if items::distance(v.position, at) < 2_f64.sqrt() {
                 ai.stop(mob);
                 s.dig_time += 1;
@@ -918,6 +926,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diving_measures_reach_from_the_center_of_the_water_block() {
+        let floor = Pos { x: -2, y: 5, z: 3 };
+        let at = dig_center(floor);
+        assert_eq!(at, [-1.5, 6.5, 3.5]);
+        assert!(items::distance([-1.5, 7.8, 3.5], at) < 2_f64.sqrt());
+        assert!(items::distance([-1.5, 5., 3.5], at) >= 2_f64.sqrt());
+    }
 
     #[test]
     fn seal_carries_first_dig_reward_and_drops_additional_stacks() {

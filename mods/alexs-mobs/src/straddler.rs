@@ -85,6 +85,10 @@ impl State {
         self.launch = (tick < 29).then_some(tick + 1);
         Some(tick)
     }
+    fn stop_shooting(&mut self) {
+        // StraddlerAIShoot.stop resets sight time, not the strafe or launch.
+        self.see = 0;
+    }
 }
 fn pos(p: [f64; 3]) -> Pos {
     Pos {
@@ -227,8 +231,7 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
-        s.see = 0;
-        s.strafe = -1;
+        s.stop_shooting();
         s.save(mob);
         ai.stop(mob);
         return false;
@@ -349,24 +352,6 @@ pub(super) fn knockback(target: Entity<'_>, parent: [f64; 3], projectile: [f64; 
     }
 }
 
-#[cfg(test)]
-mod projectile_knockback_tests {
-    use super::projectile_knockback_direction;
-
-    #[test]
-    fn uses_parent_to_projectile_displacement_after_ricochet() {
-        // EntityStradpole.java:326–331; the victim's location and incoming
-        // velocity do not enter the vanilla LivingEntity.knockback direction.
-        assert_eq!(
-            projectile_knockback_direction([10., 2., 10.], [13., 8., 6.]),
-            [0.6, -0.8]
-        );
-        assert_eq!(
-            projectile_knockback_direction([13., 2., 6.], [13., 8., 6.]),
-            [0., 0.]
-        );
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_attribute_modifiers()?;
     mobs::require_loot()?.require_select_default()?;
@@ -443,6 +428,37 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stopping_shooting_preserves_pending_launch_and_strafe() {
+        let mut s = State {
+            launch: Some(19),
+            see: 30,
+            strafe: 10,
+            clockwise: true,
+            backwards: true,
+        };
+        s.stop_shooting();
+        assert_eq!(s.see, 0);
+        assert_eq!(s.strafe, 10);
+        assert!(s.clockwise && s.backwards);
+        assert_eq!(s.advance(), Some(19));
+        assert_eq!(s.advance(), Some(20));
+    }
+
+    #[test]
+    fn uses_parent_to_projectile_displacement_after_ricochet() {
+        // EntityStradpole.java:326–331; the victim's location and incoming
+        // velocity do not enter the vanilla LivingEntity.knockback direction.
+        assert_eq!(
+            projectile_knockback_direction([10., 2., 10.], [13., 8., 6.]),
+            [0.6, -0.8]
+        );
+        assert_eq!(
+            projectile_knockback_direction([13., 2., 6.], [13., 8., 6.]),
+            [0., 0.]
+        );
+    }
+
     #[test]
     fn launch_timing_and_strafe() {
         let mut s = State::default();

@@ -3,7 +3,10 @@
 use std::{
     ffi::c_void,
     ptr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, ChunkCompletion, Reg, StopCallback, Str, code};
@@ -21,6 +24,7 @@ use pumpkin_core::{
     },
     entity::EntityBase,
     server::Server,
+    world::ChunkLoadTicket,
 };
 use pumpkin_util::{
     PermissionLvl,
@@ -44,6 +48,25 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     is_generated,
     ensure_generated,
 };
+static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
+    size: size_of::<abi::ChunkTicketsV1>(),
+    acquire: acquire_ticket,
+    release: release_ticket,
+    count: ticket_count,
+};
+static DIMENSION_TRAVEL: abi::DimensionTravelV1 = abi::DimensionTravelV1 {
+    size: size_of::<abi::DimensionTravelV1>(),
+    teleport: dimension_teleport,
+};
+
+struct OwnedTicket {
+    owner: String,
+    id: u64,
+    _chunks: Vec<ChunkLoadTicket>,
+}
+
+static TICKETS: Mutex<Vec<OwnedTicket>> = Mutex::new(Vec::new());
+static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     size: size_of::<abi::CommandsV1>(),
     add: add_command,
@@ -120,6 +143,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
         }
+        (abi::PROJECTILE_WORLD, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()
+        }
         (abi::BLOCK_PLACEMENT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
@@ -136,6 +163,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
+        (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
         (abi::GROUND_CONTAINER_INSERT, 1) => {
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
@@ -178,6 +206,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
             ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
+        }
+        (moddedmc_api::block_tooltips::NAME, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::block_tooltips::TABLE).cast()
         }
         (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
@@ -269,6 +301,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::worldgen_groups::GROUPS).cast()
         }
         (abi::CHUNKS, 1) => ptr::from_ref(&CHUNKS).cast(),
+        (abi::CHUNK_TICKETS, 1) => ptr::from_ref(&CHUNK_TICKETS).cast(),
+        (abi::DIMENSION_TRAVEL, 1) => ptr::from_ref(&DIMENSION_TRAVEL).cast(),
         (abi::SAVED_CHUNK_SNAPSHOTS, 1) => {
             ptr::from_ref(&crate::saved_chunk_snapshots::TABLE).cast()
         }
@@ -311,6 +345,145 @@ unsafe extern "C" fn ensure_generated(
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
 pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+
+unsafe extern "C" fn dimension_teleport(
+    raw: abi::EntityRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the entity and dimension ID are borrowed during submission.
+    let (Some(entity), dimension) = (unsafe { crate::content::entity(raw) }, unsafe {
+        dimension.str()
+    }) else {
+        return false;
+    };
+    if ![x, y, z]
+        .iter()
+        .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return false;
+    }
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(destination) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || destination.level.cancel_token.is_cancelled() {
+        return false;
+    }
+    let base = entity.get_entity();
+    if base.is_removed() || base.get_vehicle().is_some() {
+        return false;
+    }
+    let source = base.world.load_full();
+    let mut completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.request_dimension_teleport(
+        source,
+        base.entity_id,
+        destination.clone(),
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        (yaw, pitch),
+        move |transferred| {
+            completion.generated = transferred;
+            drop(completion);
+        },
+    );
+    true
+}
+
+unsafe extern "C" fn acquire_ticket(
+    owner: Str,
+    dimension: Str,
+    x: i32,
+    z: i32,
+    radius: u8,
+    ticking: bool,
+) -> u64 {
+    const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
+    // SAFETY: the IDs are borrowed only during this call.
+    let (owner, dimension) = unsafe { (owner.str(), dimension.str()) };
+    if !crate::valid_mod_id(owner)
+        || radius > 8
+        || x.unsigned_abs() > LIMIT
+        || z.unsigned_abs() > LIMIT
+    {
+        return 0;
+    }
+    let Some(server) = SERVER.get() else {
+        return 0;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return 0;
+    }
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(world) = matches.next() else {
+        return 0;
+    };
+    if matches.next().is_some() || world.level.cancel_token.is_cancelled() {
+        return 0;
+    }
+    let mut tickets = lock(&TICKETS);
+    let radius = i32::from(radius);
+    let mut chunks = Vec::new();
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            chunks.push(world.chunk_load_ticket(Vector2::new(x + dx, z + dz), ticking));
+        }
+    }
+    let id = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);
+    tickets.push(OwnedTicket {
+        owner: owner.to_owned(),
+        id,
+        _chunks: chunks,
+    });
+    id
+}
+
+unsafe extern "C" fn release_ticket(owner: Str, id: u64) -> bool {
+    // SAFETY: the owner is borrowed during this call.
+    let owner = unsafe { owner.str() };
+    let mut tickets = lock(&TICKETS);
+    let Some(index) = tickets
+        .iter()
+        .position(|ticket| ticket.id == id && ticket.owner == owner)
+    else {
+        return false;
+    };
+    drop(tickets.swap_remove(index));
+    true
+}
+
+unsafe extern "C" fn ticket_count(owner: Str) -> usize {
+    // SAFETY: the owner is borrowed during this call.
+    let owner = unsafe { owner.str() };
+    lock(&TICKETS)
+        .iter()
+        .filter(|ticket| ticket.owner == owner)
+        .count()
+}
 
 fn submit(
     dimension: &str,
@@ -487,6 +660,7 @@ pub fn watch_shutdown(server: &Arc<Server>) {
         {
             tracing::error!("moddedmc: stopping callbacks failed: {error}");
         }
+        lock(&TICKETS).clear();
         crate::saved_data::flush_all();
     });
 }

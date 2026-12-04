@@ -586,8 +586,21 @@ pub unsafe extern "C" fn spawn_controlled_projectile(
     position: abi::Vec3,
     velocity: abi::Vec3,
 ) -> i32 {
+    if owner < 0 {
+        return -1;
+    }
     // SAFETY: same borrowed inputs as this entry point.
     unsafe { spawn_projectile_inner(raw, kind, owner, -1, position, velocity, true) }
+}
+
+pub unsafe extern "C" fn spawn_ownerless_controlled(
+    raw: WorldRef,
+    kind: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> i32 {
+    // SAFETY: same borrowed inputs as the owned entry point.
+    unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
 }
 
 #[allow(
@@ -656,20 +669,21 @@ unsafe fn spawn_projectile_inner(
     else {
         return -1;
     };
-    let Some(owner) = world.get_entity_by_id(owner) else {
+    let owner_entity = world.get_entity_by_id(owner);
+    if owner_entity.is_none() && !(controlled && owner == -1) {
         return -1;
-    };
+    }
     if world
         .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
         .is_none()
     {
         return -1;
     }
-    let owner = owner.get_entity();
+    let owner = owner_entity.as_deref().map(EntityBase::get_entity);
     let projectile: Arc<dyn EntityBase> = if let Some(item) = ammo {
         let arrow = ArrowEntity::new_with_item(
             Entity::new(world.clone(), position, &EntityType::ARROW),
-            Some(owner),
+            owner,
             &pumpkin_data::item_stack::ItemStack::new(1, item),
             ArrowPickup::Disallowed,
         );
@@ -679,6 +693,9 @@ unsafe fn spawn_projectile_inner(
         );
         Arc::new(arrow)
     } else if kind == &EntityType::SHULKER_BULLET {
+        let Some(owner) = owner else {
+            return -1;
+        };
         let Some(target) = world.get_entity_by_id(target) else {
             return -1;
         };
@@ -691,7 +708,7 @@ unsafe fn spawn_projectile_inner(
         let Some(reference) = projectile.get_projectile_owner() else {
             return -1;
         };
-        reference.set_uuid(Some(owner.entity_uuid));
+        reference.set_uuid(owner.map(|owner| owner.entity_uuid));
         projectile
     };
     projectile.get_entity().set_velocity(velocity);

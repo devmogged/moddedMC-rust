@@ -1,0 +1,27 @@
+# Build tests/fixtures/host-criterion-triggers/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_criterion_triggers_fixture.dll
+datapack tests/fixtures/host-criterion-triggers/datapack criterion-fixture
+start
+expect Added \d+ datapack advancements to the advancement tree
+botstart tester
+await 15 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 100 3002.5
+wait 3
+cmd fill 2998 99 2998 3010 99 3010 minecraft:stone
+bot cmd abi_criteria_mismatch
+await abi criteria command 0 passed=true
+cmd execute if entity @a[name=tester,advancements={abi_criteria:simple=true,abi_criteria:lethal=false,abi_criteria:other=false}]
+await Test passed
+bot cmd abi_criteria_kill
+await abi criteria lethal passed=true
+await abi criteria command 1 passed=true
+cmd execute if entity @a[name=tester,advancements={abi_criteria:lethal=true,abi_criteria:other=false}]
+await Test passed
+bot cmd abi_criteria_environment
+await abi criteria environment passed=true
+await abi criteria command 2 passed=true
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
