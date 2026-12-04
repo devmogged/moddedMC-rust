@@ -14,6 +14,7 @@ mod seats;
 mod shields;
 mod ship;
 mod visuals;
+mod water_mobs;
 mod water_site;
 mod wind;
 
@@ -33,6 +34,7 @@ use moddedmc_api::{
         UseResult,
     },
     items::{self, Item, ItemDefaults, Items},
+    mob_ai::{self, MobAi},
     mobs::{self, Mobs, MobsExtension, ProjectileContact},
     native_entity::{self, ActorKind, Actors, Event, Leashes, Phase, Spawn},
     stacks::{self, ItemStacks},
@@ -49,6 +51,7 @@ struct Interfaces {
     content: Content,
     entities: Entities,
     mobs: Mobs,
+    mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
     defaults: ItemDefaults,
@@ -181,6 +184,7 @@ impl Mod for SmallShips {
             content,
             entities,
             mobs,
+            mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
@@ -830,6 +834,7 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Tick => {
+            water_mobs::tick(api, event.world, actor.entity);
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
             let passengers = api.mobs.passengers(actor.entity);

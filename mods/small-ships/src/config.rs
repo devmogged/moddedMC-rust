@@ -23,6 +23,9 @@ pub struct Config {
     pub ship_general_cannon_damage: f32,
     pub ship_general_cannon_destruction: f32,
     pub ship_general_despawn_time_sunken: f64,
+    pub water_animal_flee_radius: f64,
+    pub water_animal_flee_speed: f64,
+    pub water_animal_flee_distance: f64,
     pub sail_damage_enable: bool,
     pub ship_general_biome_modifier: f64,
     pub ship_general_container_modifier: f64,
@@ -87,6 +90,10 @@ impl Default for Config {
             ship_general_cannon_damage: 25.,
             ship_general_cannon_destruction: 1.,
             ship_general_despawn_time_sunken: 15.,
+            // SmallShipsConfig.java:322-327.
+            water_animal_flee_radius: 15.,
+            water_animal_flee_speed: 1.5,
+            water_animal_flee_distance: 10.,
             sail_damage_enable: true,
             ship_general_biome_modifier: 20.,
             ship_general_container_modifier: 10.,
@@ -149,6 +156,9 @@ impl Config {
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
             && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
             && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
+            && (0. ..=100.).contains(&self.water_animal_flee_radius)
+            && (0. ..=100.).contains(&self.water_animal_flee_speed)
+            && (0. ..=100.).contains(&self.water_animal_flee_distance)
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
             && (-500. ..=500.).contains(&self.ship_general_container_modifier)
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
