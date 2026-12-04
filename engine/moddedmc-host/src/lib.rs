@@ -53,6 +53,7 @@ mod player_damage;
 mod player_death;
 mod player_transactions;
 mod private_mesh;
+mod projectile_world;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
