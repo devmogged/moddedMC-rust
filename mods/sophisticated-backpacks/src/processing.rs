@@ -720,13 +720,16 @@ impl Smithing {
         preview: &Choice,
         items: &[Stack],
         max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
     ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
         for slot in &mut next.slots {
             debit(slot, 1)?;
         }
-        insert(&mut items, &preview.result, max)?;
+        insert(&mut items, &preview.result, |raw| {
+            Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
+        })?;
         Some((next, items))
     }
 }
@@ -751,9 +754,12 @@ pub fn execute_smith(
     }
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, items) = state
-        .take(&current, &bag.items, |raw| {
-            stacks.info(raw).map(|i| i.max_count)
-        })
+        .take(
+            &current,
+            &bag.items,
+            |raw| stacks.info(raw).map(|i| i.max_count),
+            stack_effects::base_limit(&bag.upgrades),
+        )
         .ok_or("Smithing output does not fit.")?;
     bag.upgrades[index] = Some(
         next.encode(raw)
@@ -2918,9 +2924,9 @@ mod tests {
             })
             .unwrap();
         let full = [Some(stack("minecraft:dirt", 64))];
-        assert!(smith.take(&preview, &full, |_| Some(64)).is_none());
+        assert!(smith.take(&preview, &full, |_| Some(64), 64).is_none());
         assert_eq!(smith.slots, inputs);
-        let (next, items) = smith.take(&preview, &[None], |_| Some(1)).unwrap();
+        let (next, items) = smith.take(&preview, &[None], |_| Some(1), 64).unwrap();
         assert_eq!(amount(next.slots[0].as_deref().unwrap()), Some(1));
         assert!(next.slots[1].is_none());
         assert_eq!(amount(next.slots[2].as_deref().unwrap()), Some(2));
@@ -2929,8 +2935,32 @@ mod tests {
             next.preview_with(|_, _, _| panic!("missing base"))
                 .is_none()
         );
-        assert!(next.take(&preview, &[None], |_| Some(1)).is_none());
+        assert!(next.take(&preview, &[None], |_| Some(1), 64).is_none());
         assert_eq!(Smithing::decode(&next.encode(&raw).unwrap()), Some(next));
+    }
+
+    #[test]
+    fn smithing_output_respects_upgraded_and_downgraded_storage_limits() {
+        let smith = Smithing {
+            slots: [
+                Some(stack("minecraft:netherite_upgrade_smithing_template", 1)),
+                Some(stack("minecraft:diamond_sword", 1)),
+                Some(stack("minecraft:netherite_ingot", 1)),
+            ],
+        };
+        let preview = Choice {
+            result: stack("minecraft:netherite_ingot", 1),
+            id: None,
+            serializer: "minecraft:smithing".into(),
+        };
+        let storage = [Some(stack("minecraft:netherite_ingot", 64))];
+        let (next, items) = smith.take(&preview, &storage, |_| Some(64), 128).unwrap();
+        assert!(next.slots.iter().all(Option::is_none));
+        assert_eq!(amount(items[0].as_deref().unwrap()), Some(65));
+        let storage = [Some(stack("minecraft:netherite_ingot", 8))];
+        assert!(smith.take(&preview, &storage, |_| Some(64), 8).is_none());
+        assert!(smith.slots.iter().all(Option::is_some));
+        assert_eq!(amount(storage[0].as_deref().unwrap()), Some(8));
     }
 
     #[test]
