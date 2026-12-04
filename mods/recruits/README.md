@@ -33,6 +33,10 @@ also be hired through direct interaction, except non-hireable nobles. Source def
 | Nomad | 19 |
 | Horseman | 20 |
 
+Set `RecruitCurrency` in `server.json` to a registered item ID such as
+`minecraft:diamond` and restart to change the item accepted for hiring.
+Unknown items fall back to emeralds.
+
 The six tables have stock-client fallback shaped crafting recipes in
 `resources/data/recruits/recipe/`. The pinned source sells these tables
 through custom villager merchant trades (8, 10, 15, 20, 30, 30 emeralds,
