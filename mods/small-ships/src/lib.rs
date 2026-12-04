@@ -1063,12 +1063,26 @@ fn eject_blocked(
     }
 }
 
+// ShipRenderer.java:374-383 applies the sinking pose about the ship origin.
+// Rotate the block's local offset as well as its orientation.
+fn display_translation([x, y, z, w]: [f32; 4], [a, b, c]: [f32; 3]) -> [f32; 3] {
+    let [u, v, t] = [
+        2. * (y * c - z * b),
+        2. * (z * a - x * c),
+        2. * (x * b - y * a),
+    ];
+    [
+        a + w * u + y * t - z * v,
+        b + w * v + z * u - x * t,
+        c + w * t + x * v - y * u,
+    ]
+}
+
 fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], live: &mut Live) {
     let Some(pr) = profile(ship.kind) else { return };
     let wood = format!("minecraft:{}_planks", WOODS[ship.wood]);
     let wool = format!("minecraft:{}_wool", ship.sail_color_name());
-    let yaw = -ship.yaw.to_radians() / 2.;
-    let rotation = [0., yaw.sin(), 0., yaw.cos()];
+    let rotation = visuals::rig_rotation(ship.yaw, ship.wreck);
     let parts = [
         (
             wood.as_str(),
@@ -1103,12 +1117,7 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
             }
             live.displayed_sail_color = ship.sail_color;
         }
-        let angle = -ship.yaw.to_radians();
-        let translation = [
-            offset[0] * angle.cos() + offset[2] * angle.sin(),
-            offset[1],
-            -offset[0] * angle.sin() + offset[2] * angle.cos(),
-        ];
+        let translation = display_translation(rotation, offset);
         let display = BlockDisplay {
             position,
             translation,
@@ -1648,6 +1657,37 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn fallback_displays_rotate_offsets_with_the_sinking_pose() {
+        use damage::Wreck;
+        let close = |actual: [f32; 3], expected: [f32; 3]| {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-5, "{actual:?} != {expected:?}");
+            }
+        };
+        let offset = [0., 0., 2.];
+        close(
+            display_translation(visuals::rig_rotation(90., Wreck::Afloat), offset),
+            [-2., 0., 0.],
+        );
+        let (sin, cos) = 36_f32.to_radians().sin_cos();
+        close(
+            display_translation(
+                visuals::rig_rotation(90., Wreck::Sunken { animation: 0 }),
+                offset,
+            ),
+            [-2. * cos, 2. * sin, 0.],
+        );
+        let initial = Wreck::Sinking {
+            animation: 0,
+            ticks: 0,
+        };
+        close(
+            display_translation(visuals::rig_rotation(90., initial), offset),
+            [-2., 0., 0.],
+        );
+    }
 
     #[test]
     fn cruising_swim_requires_water_and_speed_in_either_direction() {

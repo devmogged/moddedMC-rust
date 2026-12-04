@@ -503,8 +503,8 @@ CI and live verification remain pending.
 `ShipRenderer.java:374-383` define the four sinking attitudes and local
 rotation order. Optional hull and sail item displays now follow the
 persisted sinking animation and retain its final attitude as a wreck.
-The actor, seats and hitboxes retain their existing heading. The stock
-block-display fallback and client-local hurt/wave rocking remain unchanged.
+The actor, seats and hitboxes retain their existing heading. Client-local
+hurt/wave rocking remains unchanged.
 Regression coverage checks the initial heading, intermediate bow-first
 angles and all four final orientations; CI and live verification remain pending.
 
@@ -795,3 +795,13 @@ unobstructed movement, using the release ball width
 approximate the original client-local particle motion; impact effects
 remain separate. Regression coverage checks timing, counts and spacing;
 CI and real-client verification remain pending.
+
+### Stock display sinking poses
+
+`ShipRenderer.java:374-383` and `Ship.java:1589-1620,1646-1649` define
+the ship-local sinking attitude and its retained final pose. Stock block
+displays now share the optional rig's rotation and rotate each local
+offset about the same hull origin, keeping the fallback assembled as it
+sinks and after it becomes a wreck. Regression coverage checks heading,
+the initial sinking pose and the final bow-first offset; CI and live
+visual verification remain pending.
