@@ -277,11 +277,11 @@ fn apply_speed(mob: Entity<'_>, happiness: u8, speed: f64, flying: Option<f64>) 
 }
 
 /// `applyHitPenalty`: a tamed dragon that took damage loses 2 happiness and sulks at 60 or less.
-pub fn hit(world: World<'_>, mob: Entity<'_>) {
-    if !crate::config::gameplay("happinessDecayEnabled") {
+pub fn hit(world: World<'_>, mob: Entity<'_>, kind: &str) {
+    let Some(penalty) = hit_penalty(kind, crate::config::gameplay("happinessDecayEnabled")) else {
         return;
-    }
-    let Some(happiness) = taming::add_happiness(mob, -HIT_PENALTY) else {
+    };
+    let Some(happiness) = taming::add_happiness(mob, penalty) else {
         return;
     };
     if happiness > ANGRY_THRESHOLD {
@@ -299,6 +299,10 @@ pub fn hit(world: World<'_>, mob: Entity<'_>) {
         0.0,
         6,
     );
+}
+
+fn hit_penalty(kind: &str, enabled: bool) -> Option<i32> {
+    (enabled && crate::combat::is_dragon(kind)).then_some(-HIT_PENALTY)
 }
 
 pub fn forget(id: i32) {
@@ -321,6 +325,16 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hit_penalty_is_only_for_dragons_with_happiness_enabled() {
+        assert_eq!(hit_penalty(crate::ivy::KIND, true), None);
+        for species in DRAGONS {
+            let kind = format!("saintsdragons:{species}");
+            assert_eq!(hit_penalty(&kind, true), Some(-2));
+            assert_eq!(hit_penalty(&kind, false), None);
+        }
+    }
 
     #[test]
     fn feeding_respects_hunger_config() {
