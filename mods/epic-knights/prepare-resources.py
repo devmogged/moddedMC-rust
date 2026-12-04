@@ -48,6 +48,18 @@ def registered_ids(profiles=None):
                 family = re.sub(r"_(boots|leggings|chestplate|helmet|decoration)$", "", name)
             families[name] = family
         aliases = {
+            "stylet": "stiletto", "shortsword": "shortSword",
+            "chivalrylance": "giantLance", "bastardsword": "bastardSword",
+            "flamebladedsword": "flameBladedSword", "lochaberaxe": "lochaberAxe",
+            "concavehalberd": "concaveEdgedHalberd", "heavymace": "heavyMace",
+            "heavywarhammer": "heavyWarHammer", "lucernhammer": "lucerneHammer",
+            "morgenstern": "morningstar", "chainmorgenstern": "flail",
+            "blacksmith_hammer": "blacksmithHammer", "barbedclub": "barbedClub",
+            "noble_sword": "nobleSword", "rusted_bastardsword": "rustedBastardSword",
+            "rusted_heavymace": "rustedHeavyMace", "messer_sword": "messerSword",
+            "heatershield": "heaterShield", "ellipticalshield": "ellipticalShield",
+            "roundshield": "roundShield", "pavese": "pavise", "kiteshield": "kiteShield",
+            "corruptedroundshield": "corruptedRoundShield", "heavy_crossbow": "heavyCrossbow",
             "maximilian_helmet": "maximilianHelmet", "ceremonialarmet": "ceremonialArmet",
             "rustedbarbute": "rustedBarbute", "rustedhalfarmor": "rustedHalfarmor",
             "rustedchainmail": "rustedChainmail", "rustedkettlehat": "rustedKettlehat",
@@ -75,6 +87,18 @@ def strings(value):
     elif isinstance(value, dict):
         for child in value.values():
             yield from strings(child)
+
+def recipe_tags(value):
+    if isinstance(value, str) and value.startswith("#"):
+        yield value[1:]
+    elif isinstance(value, list):
+        for child in value:
+            yield from recipe_tags(child)
+    elif isinstance(value, dict):
+        if isinstance(value.get("tag"), str):
+            yield value["tag"]
+        for child in value.values():
+            yield from recipe_tags(child)
 
 
 def filter_loot(table, known):
@@ -197,6 +221,7 @@ def main(jar, profiles=None):
                     continue
             elif "/loot_table/" in entry:
                 filter_loot(data, known)
+            # Pattern definitions and their tags refer to a separate registry.
             elif "/banner_pattern/" not in entry and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
@@ -224,20 +249,25 @@ def main(jar, profiles=None):
     })
     # Never emit recipes requiring conventional tags that this local pack does not provide.
     tags = {
-        "#" + entry.split("/")[1] + ":" + entry.split("/tags/item/", 1)[1][:-5]
+        entry.split("/")[1] + ":" + entry.split("/tags/item/", 1)[1][:-5]
         for entry, data in resources.items()
         if "/tags/item/" in entry and data["values"]
     }
     for entry in list(resources):
         if "/recipe/" in entry and any(
-            s.startswith(("#c:", "#magistuarmory:")) and s not in tags
-            for s in strings(resources[entry])
+            s.startswith(("c:", "magistuarmory:")) and s not in tags
+            for s in recipe_tags(resources[entry])
         ):
             del resources[entry]
         elif "/recipe/" in entry:
             normalize_recipe_tags(resources[entry])
-    # Remove stale generated recipes when switching profiles. Only the importer-owned
-    # original JAR recipe paths may be removed, never arbitrary local resources.
+    # Remove stale generated recipes when switching profiles, including the
+    # three native finishers whose input tags can become empty.
+    for name in ("heraldry_recipes", "armor_decoration_recipes", "decoration_remove_recipes"):
+        entry = f"data/epic-knights/recipe/{name}.json"
+        if entry not in resources:
+            (output / entry).unlink(missing_ok=True)
+    # Only remove original JAR recipe paths, never arbitrary local resources.
     with ZipFile(jar) as archive:
         for entry in archive.namelist():
             if re.fullmatch(r"data/magistuarmory/recipe/[a-z0-9_/]+\.json", entry) and entry not in resources:
