@@ -667,6 +667,22 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:238-239 clears dead or removed targets every tick,
+// independently of the area scan schedule.
+fn validate_retained_target(
+    target: Option<i32>,
+    allowed: impl FnOnce(i32) -> bool,
+    clear: impl FnOnce(),
+) -> Option<i32> {
+    let id = target?;
+    if allowed(id) {
+        Some(id)
+    } else {
+        clear();
+        None
+    }
+}
+
 // AbstractRecruitEntity.java:134-139,234-235,267-273 staggers idle scans.
 fn idle_target_scan_due(now: u64, id: i32) -> bool {
     (now % 20 + id.rem_euclid(20) as u64).is_multiple_of(20)
@@ -748,7 +764,13 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 return false;
             }
-            let existing = ai.target(mob).filter(|id| can_attack(state, world, *id));
+            let existing = validate_retained_target(
+                ai.target(mob),
+                |id| can_attack(state, world, id),
+                || {
+                    let _ = ai.set_target(world, mob, None);
+                },
+            );
             if let Some(target) = existing {
                 let center = mob.view().map(|v| v.position);
                 let enemy = ENTITIES.get().and_then(|entities| {
@@ -1841,6 +1863,26 @@ mod tests {
             assert_eq!((due[0] as i32 + id).rem_euclid(20), 0);
             assert!(due.windows(2).all(|pair| pair[1] - pair[0] == 20));
         }
+    }
+
+    #[test]
+    fn invalid_retained_targets_clear_without_waiting_for_area_scan() {
+        let mut cleared = 0;
+        assert_eq!(
+            validate_retained_target(Some(42), |id| id == 42, || cleared += 1),
+            Some(42)
+        );
+        assert_eq!(cleared, 0);
+        assert_eq!(
+            validate_retained_target(Some(42), |_| false, || cleared += 1),
+            None
+        );
+        assert_eq!(cleared, 1);
+        assert_eq!(
+            validate_retained_target(None, |_| panic!("no target to check"), || cleared += 1),
+            None
+        );
+        assert_eq!(cleared, 1);
     }
 
     #[test]
