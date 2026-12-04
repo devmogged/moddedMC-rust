@@ -303,10 +303,11 @@ fn run(
     Some(false)
 }
 
-static LAST_BLOCK: LazyLock<Mutex<HashMap<u64, String>>> =
+type MiningTargetKey = (usize, u64);
+static LAST_BLOCK: LazyLock<Mutex<HashMap<MiningTargetKey, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn keep_mining_tool(id: u64, block: &str, good: bool, hardness: f32) -> bool {
+fn keep_mining_tool(key: MiningTargetKey, block: &str, good: bool, hardness: f32) -> bool {
     // Java returns before updating lastMinedBlock for a suitable tool on
     // zero-hardness blocks. Preserve the previous non-instant target.
     if good && hardness == 0.0 {
@@ -315,10 +316,10 @@ fn keep_mining_tool(id: u64, block: &str, good: bool, hardness: f32) -> bool {
     let Ok(mut last) = LAST_BLOCK.lock() else {
         return false;
     };
-    if last.len() >= 4096 && !last.contains_key(&id) {
+    if last.len() >= 4096 && !last.contains_key(&key) {
         last.clear();
     }
-    let same_block = last.insert(id, block.to_owned()).as_deref() == Some(block);
+    let same_block = last.insert(key, block.to_owned()).as_deref() == Some(block);
     good && same_block
 }
 
@@ -408,7 +409,7 @@ pub fn on_block_click(
         };
         let good = (!main.requires_correct_tool || main.correct_for_drops)
             && (main.speed > 1.5 || progress(held, false) >= 1.0);
-        if keep_mining_tool(id, block, good, hardness) {
+        if keep_mining_tool((world.id(), id), block, good, hardness) {
             return Decision::Keep;
         }
         let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
@@ -517,25 +518,50 @@ mod tests {
         assert!((base_progress(tool, 0.2) - 1.0).abs() < 0.0001);
         assert_eq!(base_progress(tool, -1.0), 0.0);
         assert_eq!(base_progress(tool, 0.0), 1.0);
-        assert!(!keep_mining_tool(u64::MAX, "minecraft:stone", true, 1.5));
-        assert!(keep_mining_tool(u64::MAX, "minecraft:stone", true, 1.5));
         assert!(!keep_mining_tool(
-            u64::MAX - 1,
+            (0, u64::MAX),
             "minecraft:stone",
             true,
             1.5
         ));
-        assert!(!keep_mining_tool(u64::MAX, "minecraft:dirt", true, 0.5));
+        assert!(keep_mining_tool(
+            (0, u64::MAX),
+            "minecraft:stone",
+            true,
+            1.5
+        ));
+        assert!(!keep_mining_tool(
+            (0, u64::MAX - 1),
+            "minecraft:stone",
+            true,
+            1.5
+        ));
+        assert!(!keep_mining_tool(
+            (0, u64::MAX),
+            "minecraft:dirt",
+            true,
+            0.5
+        ));
     }
 
     #[test]
     fn instant_blocks_do_not_replace_the_last_mined_target() {
-        let id = u64::MAX - 2;
+        let id = (0, u64::MAX - 2);
         assert!(!keep_mining_tool(id, "minecraft:stone", true, 1.5));
         assert!(keep_mining_tool(id, "minecraft:torch", true, 0.0));
         assert!(keep_mining_tool(id, "minecraft:stone", true, 1.5));
         assert!(!keep_mining_tool(id, "minecraft:dirt", false, 0.5));
         assert!(!keep_mining_tool(id, "minecraft:stone", true, 1.5));
+    }
+
+    #[test]
+    fn mining_targets_do_not_leak_between_world_archives() {
+        let first = (1, u64::MAX - 3);
+        let second = (2, u64::MAX - 3);
+        assert!(!keep_mining_tool(first, "minecraft:stone", true, 1.5));
+        assert!(!keep_mining_tool(second, "minecraft:stone", true, 1.5));
+        assert!(keep_mining_tool(first, "minecraft:stone", true, 1.5));
+        assert!(keep_mining_tool(second, "minecraft:stone", true, 1.5));
     }
 
     #[test]
