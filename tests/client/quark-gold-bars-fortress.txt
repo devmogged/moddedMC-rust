@@ -24,16 +24,15 @@ client ping
 client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
 client wait_chunks
 client assert_model {"pos":[1060,68,352],"expected":"minecraft:block/nether_bricks"}
-client assert_model {"pos":[1058,64,352]}
-client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+# Native panes use a carrier and a released multipart item-display model.
+client assert_model {"pos":[1058,64,352],"expected":"quark:moddedmc/bars/gold_bars/5"}
 client screenshot {"name":"natural-south-gold-bars","yaw":0,"pitch":12,"hide_hud":true}
 cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
 client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
 client wait_chunks
 client assert_model {"pos":[1052,56,364]}
 client assert_result {"pointer":"/block","equals":"minecraft:nether_brick_stairs"}
-client assert_model {"pos":[1052,57,362]}
-client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+client assert_model {"pos":[1052,57,362],"expected":"quark:moddedmc/bars/gold_bars/10"}
 client screenshot {"name":"natural-west-gold-bars","yaw":90,"pitch":12,"hide_hud":true}
 client disconnect
 restart
@@ -42,8 +41,7 @@ client wait_resource_pack
 cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
 client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
 client wait_chunks
-client assert_model {"pos":[1052,57,362]}
-client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+client assert_model {"pos":[1052,57,362],"expected":"quark:moddedmc/bars/gold_bars/10"}
 client screenshot {"name":"natural-west-gold-bars-restart","yaw":90,"pitch":12,"hide_hud":true}
 client assert_no_render_errors
 stop

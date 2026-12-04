@@ -92,9 +92,18 @@ mod tests {
     #[test]
     fn generation_is_default_enabled_and_independently_configurable() {
         assert_eq!(parse_config("{}"), Some(true));
-        assert_eq!(parse_config(r#"{"generateInNetherFortress":true}"#), Some(true));
-        assert_eq!(parse_config(r#"{"generateInNetherFortress":false}"#), Some(false));
-        assert_eq!(parse_config(r#"{"generateInNetherFortress":"false"}"#), None);
+        assert_eq!(
+            parse_config(r#"{"generateInNetherFortress":true}"#),
+            Some(true)
+        );
+        assert_eq!(
+            parse_config(r#"{"generateInNetherFortress":false}"#),
+            Some(false)
+        );
+        assert_eq!(
+            parse_config(r#"{"generateInNetherFortress":"false"}"#),
+            None
+        );
         assert_eq!(parse_config(r#"{"unknown":false}"#), None);
     }
 }
