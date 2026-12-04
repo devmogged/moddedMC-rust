@@ -275,6 +275,14 @@ Do not report any tests run until their actual output is inspected.
   uses a single held emerald stack, so prices above its stack limit need
   the upstream multi-stack payment path.
 
+- Default starting equipment includes both upstream weapon variants for
+  infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)
+  and horsemen (stone or iron sword), with shields for the latter two
+  (`RecruitsServerConfig.java:99–110`, `AbstractRecruitEntity.java:1046–1082`,
+  upstream d9df864d). Selection is deterministic from the spawn coordinates
+  rather than Java's per-entity random draw; custom starting equipment sets
+  remain unported.
+
 - Injured recruits regenerate 0.02 health per loaded guard tick when hunger
   is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
   Unowned recruits also advance periodic hunger and recover morale when healthy

@@ -360,18 +360,34 @@ impl Recruit {
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {
         let mut equipment = [None, None, None, None, None, None];
         let seed = anchor[0].to_bits() ^ anchor[2].to_bits();
+        // RecruitsServerConfig.java:99-110; AbstractRecruitEntity.java:1046-1082.
+        // Mix all coordinate bits so ordinary block-aligned spawns can vary too.
+        let alternate = seed.count_ones() & 1 != 0;
         let (main_hand, off_hand) = match class {
             Class::Recruit => (
-                Some(if seed & 1 == 0 {
-                    "minecraft:wooden_sword"
-                } else {
+                Some(if alternate {
                     "minecraft:stone_sword"
+                } else {
+                    "minecraft:wooden_sword"
                 }),
                 None,
             ),
-            Class::Shieldman | Class::Horseman => {
-                (Some("minecraft:stone_sword"), Some("minecraft:shield"))
-            }
+            Class::Shieldman => (
+                Some(if alternate {
+                    "minecraft:wooden_axe"
+                } else {
+                    "minecraft:stone_sword"
+                }),
+                Some("minecraft:shield"),
+            ),
+            Class::Horseman => (
+                Some(if alternate {
+                    "minecraft:iron_sword"
+                } else {
+                    "minecraft:stone_sword"
+                }),
+                Some("minecraft:shield"),
+            ),
             Class::Bowman | Class::Nomad => (Some("minecraft:bow"), None),
             Class::Crossbowman => (Some("minecraft:crossbow"), None),
             _ => (None, None),
@@ -1529,6 +1545,42 @@ mod tests {
         let decoded = Recruit::decode(&legacy_bytes).unwrap();
         assert_eq!(decoded, legacy);
         assert!(decoded.equipment.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn default_melee_starters_include_both_source_weapon_variants() {
+        for (class, first, second, shield) in [
+            (
+                Class::Recruit,
+                "minecraft:wooden_sword",
+                "minecraft:stone_sword",
+                None,
+            ),
+            (
+                Class::Shieldman,
+                "minecraft:stone_sword",
+                "minecraft:wooden_axe",
+                Some("minecraft:shield"),
+            ),
+            (
+                Class::Horseman,
+                "minecraft:stone_sword",
+                "minecraft:iron_sword",
+                Some("minecraft:shield"),
+            ),
+        ] {
+            for (x, weapon) in [(0.0, first), (2.0, second)] {
+                let recruit = Recruit::new(class, [x, 64.0, 0.0]);
+                assert_eq!(
+                    recruit.equipment[0].as_deref().and_then(item_id).as_deref(),
+                    Some(weapon)
+                );
+                assert_eq!(
+                    recruit.equipment[1].as_deref().and_then(item_id).as_deref(),
+                    shield
+                );
+            }
+        }
     }
 
     #[test]
