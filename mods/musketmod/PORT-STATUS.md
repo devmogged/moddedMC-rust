@@ -1,14 +1,15 @@
 ﻿# Musket Mod 1.5.4 native port
 
-Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound effects are used.
+Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound aliases are used by default.
 
 Release rechecked 2026-12-02: [original CurseForge project](https://www.curseforge.com/minecraft/mc-mods/ewewukeks-musket-mod/files/all) still lists 1.21.1-NeoForge-1.5.4 as its latest release.
 
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
+- Source bullet damage tags extend the vanilla projectile, armor stand kill and environmental panic classifications.
 - Source enchantment data is complete: all guns have enchantability 14 and extend the vanilla durability tag; native admission registers the per-enchantment tags for Sharpness, Smite and Bane of Arthropods on the bayonet, Knockback on the plain/scoped musket, Flame on the blunderbuss, and Quick Charge on the pistol as supported and primary items. Fire Aspect, Infinity, Looting and Power tags are intentionally empty and add no admission.
 - Native weapon/tool components charge one durability for successful melee hits and nonzero-hardness mining, or two for the scoped musket; firing still costs one. Mining uses ordinary item speed and allows creative block breaking.
-- Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit on the first completed stage, resumable saved stages, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration. Vanilla sound substitutes follow the source insertion, ramming, cocking and ready timing (`GunItem.java:340-371`), including resumed stages and Quick Charge.
+- Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit on the first completed stage, resumable saved stages, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration. Native sound IDs follow the source insertion, ramming, cocking and ready timing (`GunItem.java:340-371`), including resumed stages and Quick Charge; fire IDs distinguish musket, pistol, blunderbuss and Flame blunderbuss. Default aliases use stock sounds.
 - Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
 - Confirmed block collisions apply upstream tagged no-drop destruction or resource drops using the existing collider raycast and block destruction interface. TNT priming is still unavailable.
 - Blunderbuss pellet damage is deferred until the end of the world projectile tick: each target receives one summed hit with the last pellet's damage source and up to five seconds of accumulated Flame ignition. Eligible single bullets and deferred pellets ignite after the damage attempt even when damage is rejected, matching `BulletEntity.java:330-344` and `DeferredDamage.java:22-27` (1.5.4).
@@ -19,11 +20,23 @@ Server configuration: edit the upstream-style `key = value` settings in `<server
 
 Successful player shots emit the ten forward-moving poof particles from `GunItem.java:436-445`, including the biased distance, position jitter and distance-dependent velocity. The plume starts at eye height because the host does not expose the dominant arm needed for the hand-specific offset in `GunItem.java:118-129`.
 
+Operators with permission to use the original audio can stage only the release sound definitions, samples and credits from a local 1.5.4 source checkout:
+
+```powershell
+python mods/musketmod/stage-audio.py cache/musketmod-1.5.4-src target/musketmod-audio.zip --authorized
+scripts/pack-mod.ps1 -Crate musketmod -AssetPack target/musketmod-audio.zip -ReplaceSoundDefinitions assets/musketmod/sounds.json
+```
+
+Do not commit or redistribute the staged archive. Audible client verification of the optional pack remains pending.
+
 Remaining parity:
-- Full-inventory atomic cartridge debit remains unavailable; partial reloads preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`. Source reload audio and client cocking animation remain incomplete.
+- Legacy configurations are upgraded to version 4 at startup, replacing only the three obsolete source defaults. Live reload of settings still requires a host reload hook.
+- Bullets whose owner is no longer loaded use the carrier itself as the causing entity and the non-player damage multiplier, including deferred pellet damage. New ownerless dispenser shots still require a host spawn operation.
+- Firearm fluid admission now samples the actual eye-level fluid height for both water and lava, retaining the creative exemption and passing through rejected item use as in the source.
+- Full-inventory atomic cartridge debit remains unavailable; partial reloads preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`. Client cocking animation remains incomplete.
 - Projectile damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission. The shared impact path now also applies the configured mob multiplier for non-player owners against either player or non-player targets (`BulletEntity.java:308-343`, 1.5.4). Live mob firing still requires host support.
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
-- Previous-frame hitbox fallback, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
+- Previous-frame hitbox fallback uses the current nearby entity query and translates missed boxes using native previous positions; terrain and nearer native hits still occlude the fallback. TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, fly-by and water-hit audio, and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Native enchantment admission covers the bundled source tags; runtime changes to the independent gun enchantment tags and promotion of vanilla supported-only datapack additions to primary admission remain incomplete (see HOST-REQUIREMENTS.md).
 
