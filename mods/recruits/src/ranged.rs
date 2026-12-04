@@ -13,7 +13,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ENTITIES, MOBS, ai, ammo,
+    EFFECTS, ENTITIES, MOBS, ai, ammo,
     model::{Class, Recruit},
 };
 
@@ -111,6 +111,11 @@ fn sample(seed: &mut u64) -> f64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
     ((z ^ (z >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+// BowmanEntity.java:188 plays the arrow release at a randomized pitch.
+fn bow_shot_pitch(random: f32) -> f32 {
+    1.0 / (random * 0.4 + 0.8)
 }
 
 // BowmanEntity.java:163-166,199-201; NomadEntity.java:113-115;
@@ -235,6 +240,18 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
         let _ = entities.with_entity(world, id, |arrow| arrow.discard());
         return;
+    }
+    if state.class == Class::Bowman
+        && let Some(effects) = EFFECTS.get()
+    {
+        let _ = effects.play_sound(
+            world,
+            origin,
+            "minecraft:entity.arrow.shoot",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            bow_shot_pitch(sample(&mut seed) as f32),
+        );
     }
     let burning = ammo::flame(state);
     if burning {
@@ -401,6 +418,13 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bow_shot_pitch_matches_source_randomization() {
+        assert!((bow_shot_pitch(0.0) - 1.25).abs() < 0.0001);
+        assert!((bow_shot_pitch(0.5) - 1.0).abs() < 0.0001);
+        assert!((bow_shot_pitch(1.0) - 1.0 / 1.2).abs() < 0.0001);
+    }
 
     #[test]
     fn source_launch_speed_and_elevation_differ_by_weapon() {
