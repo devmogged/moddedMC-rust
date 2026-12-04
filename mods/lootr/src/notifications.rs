@@ -108,9 +108,57 @@ pub(crate) fn send(api: Lifecycle, player: Player<'_>, config: &Config, statuses
     }
 }
 
+fn break_warning_components(
+    creative: bool,
+    mode: crate::lifecycle::BreakMode,
+) -> &'static [&'static str] {
+    use crate::lifecycle::BreakMode;
+    match (mode, creative) {
+        (BreakMode::Never, true) => &[
+            "While in creative mode, you must sneak to break or destroy Lootr blocks and entities.",
+        ],
+        (BreakMode::Never, false) => &["Lootr blocks and entities cannot be broken or destroyed."],
+        (BreakMode::Default, _) => &[
+            "Breaking this block will prevent others from obtaining loot! Only break if really needed.",
+            "To break the block anyway, sneak while breaking.",
+        ],
+        (BreakMode::Always, _) => &[],
+    }
+}
+
+/// The release sends aqua system chat for break denials, not lifecycle overlays.
+pub(crate) fn break_denied(api: Lifecycle, player: Player<'_>, config: &Config, creative: bool) {
+    for &message in break_warning_components(creative, config.break_mode) {
+        if config.disable_message_styles
+            || !api.send_component(
+                player,
+                &format!(r#"{{"text":"{message}","color":"aqua"}}"#),
+                false,
+            )
+        {
+            player.send_message(message);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn break_warnings_distinguish_default_and_never_modes() {
+        use crate::lifecycle::BreakMode;
+        assert_eq!(break_warning_components(false, BreakMode::Default).len(), 2);
+        assert_eq!(
+            break_warning_components(true, BreakMode::Default),
+            break_warning_components(false, BreakMode::Default)
+        );
+        assert_eq!(break_warning_components(false, BreakMode::Never).len(), 1);
+        assert_ne!(
+            break_warning_components(true, BreakMode::Never),
+            break_warning_components(false, BreakMode::Never)
+        );
+        assert!(break_warning_components(false, BreakMode::Always).is_empty());
+    }
     #[test]
     fn start_ongoing_and_complete_obey_notification_delay_and_decay_precedence() {
         let start = Schedule {

@@ -1086,16 +1086,7 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
         return true;
     }
     if let Some(player) = ctx.player.as_player() {
-        if config.break_mode == lifecycle::BreakMode::Never {
-            player.send_message(if ctx.creative {
-                "While in creative mode, you must sneak to break or destroy Lootr blocks and entities."
-            } else {
-                "Lootr blocks and entities cannot be broken or destroyed."
-            });
-        } else {
-            player.send_message("Breaking this block will prevent others from obtaining loot! Only break if really needed.");
-            player.send_message("To break the block anyway, sneak while breaking.");
-        }
+        notifications::break_denied(api.status, player, config, ctx.creative);
     }
     false
 }
