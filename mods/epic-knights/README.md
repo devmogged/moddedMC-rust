@@ -48,6 +48,9 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
+  an inert paper carrier to avoid exposing string's tripwire placement to
+  stock clients, retaining the string item model.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
@@ -102,8 +105,12 @@ coordinator owns packaging and live scenario execution.
   nonplayer equipment, other enchantments, absorption consumption and custom
   damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
-  modifier; the SDK has no access to the world's seeded random stream, so
-  the mod uses its own random generator. The player hit hooks do not expose
+  modifier. Special-effect attack scaling reads the held stack's saved base
+  attack damage when present, falling back to catalog defaults and the
+  two-handed penalty for stacks without an override
+  (MedievalWeaponItem.java:110-122,162-165). The SDK has no access to the
+  world's seeded random stream, so the mod uses its own random generator.
+  The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   are not reproduced. Exact piercing needs a source-aware native mitigation

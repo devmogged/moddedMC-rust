@@ -53,7 +53,7 @@ wait 0.5
 expect-all 3228, 100, 3224 has the following block data:.*target_offset: \[I; -4, 0, 0\] && 3228, 100, 3224 has the following block data: \[I;
 cmd item replace entity tester hotbar.0 with minecraft:emerald 2
 wait 0.5
-bot use 3228 100 3224 up main 0.5 0.0625 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 wait 0.5
@@ -66,6 +66,11 @@ await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_displa
 cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 9
 wait 0.5
 bot use 3228 100 3224 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3228 100 3224 Filter
+wait 0.5
+expect 3228, 100, 3224 has the following block data:.*minecraft:emerald
+bot use 3228 100 3224 south main 0.75 0.015625 1
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3228.5,y=100.5,z=3224.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3228.5,y=100.5,z=3224.5,distance=..2,nbt={item:{id:"minecraft:emerald"}}]
 cmd save-all

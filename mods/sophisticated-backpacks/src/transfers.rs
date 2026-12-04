@@ -72,7 +72,8 @@ fn insert_with_void(
     if slot_void && has_full(bag) {
         return Some(0);
     }
-    for empty in [false, true] {
+    // Existing stacks first, then remembered empty slots, then ordinary slots.
+    for (empty, remembered) in [(false, false), (true, true), (true, false)] {
         let blocked: Vec<_> = (0..bag.items.len())
             .map(|i| mob_catcher::blocked(bag, i))
             .collect();
@@ -82,6 +83,7 @@ fn insert_with_void(
             }
             if blocked
                 || bag.items[index].is_none() != empty
+                || (empty && bag.settings.memory.contains_key(&index) != remembered)
                 || !bag.settings.accepts(index, raw, native)
             {
                 continue;
@@ -861,11 +863,11 @@ fn refill_one(
     Some(moved)
 }
 
-fn placed_refill_in_range(position: [f64; 3], block: [i32; 3]) -> bool {
-    position
-        .into_iter()
-        .zip(block)
-        .all(|(p, b)| p >= f64::from(b) - 3.0 && p < f64::from(b) + 4.0)
+fn placed_refill_in_range(body: &moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
+    (0..3).all(|axis| {
+        let b = f64::from(block[axis]);
+        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
+    })
 }
 
 fn placed_refill_candidates(
@@ -875,7 +877,8 @@ fn placed_refill_candidates(
     snapshot: &InventorySnapshot,
 ) -> Option<Vec<u64>> {
     let dimension = world.dimension_id()?;
-    let position = player.as_player()?.position();
+    player.as_player()?;
+    let body = player.body()?;
     let active = ACTIVE.try_lock().ok()?;
     let mut result = Vec::new();
     for (&id, placement) in &store.placed {
@@ -884,7 +887,7 @@ fn placed_refill_candidates(
         };
         if carrier != id
             || placement.dimension != dimension
-            || !placed_refill_in_range([position.x, position.y, position.z], placement.position)
+            || !placed_refill_in_range(&body, placement.position)
             || store.group_view(id, tier).is_some()
             || store.nested(id)
             || !store
@@ -1222,6 +1225,30 @@ mod tests {
         assert_eq!(insert_pickup(&mut bag, &raw, 17, 64, &Exact), Some(0));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
         assert!(bag.items[1..].iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn slot_overflow_void_fills_remembered_slot_before_ordinary_slots() {
+        let raw = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        assert!(filter.set_template(0, Some(&raw)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.settings.memory.insert(4, raw.clone());
+        bag.settings
+            .memory
+            .insert(2, marker("minecraft:diamond").unwrap());
+
+        assert_eq!(insert_pickup(&mut bag, &raw, 65, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[4].as_deref().unwrap()), Some(64));
+        assert!(
+            bag.items
+                .iter()
+                .enumerate()
+                .all(|(i, slot)| i == 4 || slot.is_none())
+        );
     }
 
     #[test]
@@ -1666,9 +1693,38 @@ mod tests {
 
     #[test]
     fn placed_refill_uses_inflated_block_bounds() {
-        assert!(placed_refill_in_range([-2.99, 0.5, 3.99], [0, 0, 0]));
-        assert!(!placed_refill_in_range([-3.01, 0.5, 0.5], [0, 0, 0]));
-        assert!(!placed_refill_in_range([0.5, 4.01, 0.5], [0, 0, 0]));
+        let body = |min, max| moddedmc_api::abi::EntityBody {
+            min,
+            max,
+            ..Default::default()
+        };
+        let block = [10, 20, -10];
+        // A player's feet can be outside while their body overlaps the range.
+        assert!(placed_refill_in_range(
+            &body([6.8, 20., -10.], [7.4, 21.8, -9.4]),
+            block
+        ));
+        assert!(placed_refill_in_range(
+            &body([10., 16., -10.], [10.6, 17.8, -9.4]),
+            block
+        ));
+        assert!(placed_refill_in_range(
+            &body([10., 20., -6.2], [10.6, 21.8, -5.6]),
+            block
+        ));
+        // Face contact alone and fully separated boxes are outside.
+        assert!(!placed_refill_in_range(
+            &body([6.4, 20., -10.], [7., 21.8, -9.4]),
+            block
+        ));
+        assert!(!placed_refill_in_range(
+            &body([10., 24., -10.], [10.6, 25.8, -9.4]),
+            block
+        ));
+        assert!(!placed_refill_in_range(
+            &body([10., 20., -5.9], [10.6, 21.8, -5.3]),
+            block
+        ));
     }
 
     #[test]

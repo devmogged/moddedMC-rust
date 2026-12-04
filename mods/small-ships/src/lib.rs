@@ -21,9 +21,10 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{
         ENTITY_LIVING, EntityChange, PLAYER_INPUT_SNEAK, Pos, SET_YAW, SOUND_BLOCKS, SOUND_NEUTRAL,
+        UPDATE_ALL,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
-    content::{self, Content, ContentEvent, World, WorldExtension},
+    content::{self, BlockUpdate, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
@@ -138,6 +139,7 @@ impl Mod for SmallShips {
             WorldExtension::Raycast,
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
+            WorldExtension::CompareTransition,
         ] {
             content.require_extension(extension)?;
         }
@@ -354,7 +356,12 @@ fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
     cells
 }
 
-fn clear_lily_pads(
+// IceBreakable.java:15-21; DrakkarEntity.java:20.
+fn breaks_ice(kind: usize, state: u32, ice: &[Option<u32>; 5]) -> bool {
+    kind == 4 && ice.contains(&Some(state))
+}
+
+fn clear_breakthrough(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
@@ -367,15 +374,56 @@ fn clear_lily_pads(
     let Some(lily_pad) = api.content.state("minecraft:lily_pad") else {
         return;
     };
+    let ice = if ship.kind == 4 {
+        [
+            "minecraft:ice",
+            "minecraft:frosted_ice[age=0]",
+            "minecraft:frosted_ice[age=1]",
+            "minecraft:frosted_ice[age=2]",
+            "minecraft:frosted_ice[age=3]",
+        ]
+        .map(|selector| api.content.state(selector))
+    } else {
+        [None; 5]
+    };
+    let water = if ship.kind == 4 {
+        api.content.state("minecraft:water[level=0]")
+    } else {
+        None
+    };
     let cells = lily_pad_positions(ship, position);
     let mut states = vec![0; cells.len()];
     if !world.read(&cells, &mut states) {
         return;
     }
+    let mut broke_ice = false;
     for (pos, state) in cells.into_iter().zip(states) {
         if state == lily_pad {
             let _ = world.break_block_as_entity(actor, pos, state, true);
+        } else if let Some(water) = water
+            && breaks_ice(ship.kind, state, &ice)
+            && world.compare_transition(
+                BlockUpdate {
+                    position: pos,
+                    state: water,
+                    flags: UPDATE_ALL,
+                },
+                state,
+                None,
+            )
+        {
+            broke_ice = true;
         }
+    }
+    if broke_ice {
+        api.effects.play_sound(
+            world,
+            position,
+            "minecraft:block.glass.break",
+            SOUND_BLOCKS,
+            1.,
+            rand::random_range(0.9..1.1),
+        );
     }
 }
 
@@ -726,6 +774,7 @@ fn actor_event(event: Event<'_>) -> bool {
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
+            damage::dockyard_particles(api, event.world, actor.entity, ship.kind);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -781,7 +830,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 (step.motion, step.intermediate_sail)
             };
             if let Some(view) = view {
-                clear_lily_pads(api, event.world, actor.entity, &ship, view.position);
+                clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {
@@ -1453,6 +1502,20 @@ mod content_tests {
         let rotated = lily_pad_positions(&ship, position);
         assert!(rotated.contains(&Pos { x: 4, y: 65, z: -1 }));
         assert!(!rotated.contains(&Pos { x: 0, y: 65, z: -4 }));
+    }
+
+    #[test]
+    fn only_drakkar_breaks_plain_and_all_frosted_ice_states() {
+        let ice = [Some(10), Some(20), Some(21), Some(22), Some(23)];
+        for kind in 0..ship::TYPES.len() {
+            for state in [10, 20, 21, 22, 23] {
+                assert_eq!(breaks_ice(kind, state, &ice), kind == 4);
+            }
+            for state in [0, 11, 12, 24, u32::MAX] {
+                assert!(!breaks_ice(kind, state, &ice));
+            }
+        }
+        assert!(!breaks_ice(4, 0, &[None; 5]));
     }
 
     #[test]

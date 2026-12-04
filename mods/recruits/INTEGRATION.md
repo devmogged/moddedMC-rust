@@ -203,8 +203,27 @@ Do not report any tests run until their actual output is inspected.
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
   saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
-  recalculation and native level-up sound remain unported.
+  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  standalone recruits now retains the entity, equipment and experience,
+  clears ownership, group and active movement, and recalculates the hire
+  price using the same saved-state formula. They can be hired again after
+  reload (AbstractRecruitEntity.java:860–889,1646–1661;
+  MessageDisband.java:37). Worksite conscripts still restore their original
+  villager as a stock-client compatibility rule. Faction membership and
+  native level-up sound remain unported.
+
+- New recruits use the six restart-time hire price settings in `server.json`:
+  `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
+  `HorsemanCost` and `NomadCost` (integer 0–1453; omitted keys use class
+  defaults). Worksite conversion and standalone hiring honor the initial
+  price, including free hires; saved recruit prices remain authoritative.
+  See RecruitsServerConfig.java:198–244, RecruitEntity.java:71,
+  BowmanEntity.java:128, CrossBowmanEntity.java:129,
+  RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
+  NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
+  Invalid configuration falls back to defaults. Survival payment still
+  uses a single held emerald stack, so prices above its stack limit need
+  the upstream multi-stack payment path.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
@@ -233,7 +252,10 @@ Do not report any tests run until their actual output is inspected.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
-  targets instead of pursuing them. The collision check remains a conservative
+  targets instead of pursuing them. The guard also rechecks retained targets
+  every ten ticks, staggered by entity ID, and clears occluded targets even
+  when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
+  The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
   deterministic closest-target selection differ from the source's area scan.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
@@ -348,6 +370,13 @@ Do not report any tests run until their actual output is inspected.
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.
+- Bowmen and nomads snapshot Flame from the selected ammunition before
+  consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
+  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
+  victims for 100 ticks after accepted damage, using existing host ignition.
+  Crossbows and the unenchanted reserve have no ammunition Flame. The
+  controlled flight does not model extinguishing the arrow in water or
+  native pre-damage combustion and rollback.
 - Missing host operation: extend controlled arrow spawn to accept complete
   ammunition stack NBT and weapon context, select the native arrow entity
   type/appearance and retain the controlled lease; expose native arrow

@@ -255,12 +255,26 @@ impl CraftGrid {
         true
     }
 
+    #[cfg(test)]
     fn apply(
         &self,
         choice: &Choice,
         items: &[Stack],
         remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
         max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        self.apply_with_refill(choice, items, remainder, max, |items, raw| {
+            take_grid_ingredient(items, raw)
+        })
+    }
+
+    fn apply_with_refill(
+        &self,
+        choice: &Choice,
+        items: &[Stack],
+        remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+        max: impl Fn(&[u8]) -> Option<u32>,
+        mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
@@ -270,15 +284,7 @@ impl CraftGrid {
         for slot in &mut next.slots {
             let Some(raw) = slot.as_deref() else { continue };
             let rest = remainder(&with_amount(raw, 1)?).filter(|raw| !raw.is_empty());
-            if self.refill
-                && rest.is_none()
-                && let Some(source) = items.iter_mut().find(|source| {
-                    source.as_deref().is_some_and(|candidate| {
-                        same_item(candidate, raw) && amount(candidate).is_some()
-                    })
-                })
-            {
-                debit(source, 1)?;
+            if self.refill && rest.is_none() && refill(&mut items, raw)? {
                 continue;
             }
             debit(slot, 1)?;
@@ -302,9 +308,33 @@ impl CraftGrid {
     }
 }
 
+fn take_grid_ingredient(items: &mut [Stack], raw: &[u8]) -> Option<bool> {
+    let Some(source) = items.iter_mut().find(|source| {
+        source.as_deref().is_some_and(|candidate| {
+            safe_stack(candidate) && same_item(candidate, raw) && amount(candidate).is_some()
+        })
+    }) else {
+        return Some(false);
+    };
+    debit(source, 1)?;
+    Some(true)
+}
+
+fn refill_grid_ingredient(
+    items: &mut [Stack],
+    player_items: &mut [Stack],
+    raw: &[u8],
+) -> Option<bool> {
+    if take_grid_ingredient(items, raw)? {
+        return Some(true);
+    }
+    take_grid_ingredient(player_items, raw)
+}
+
 pub fn execute_grid(
     world: World<'_>,
     bag: &mut Bag,
+    player_items: &mut [Stack],
     index: usize,
     expected: &Stack,
     preview: Option<&Choice>,
@@ -349,7 +379,6 @@ pub fn execute_grid(
         );
         return Ok(());
     }
-    // shortcut: player and nested inventory refill needs a cross-inventory transaction.
     // Infinity storage needs seed-aware output routing.
     if state.refill && bag.infinity() != 0 {
         return Err("Disable crafting refill when using infinity storage.");
@@ -357,11 +386,12 @@ pub fn execute_grid(
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, items) = state
-        .apply(
+        .apply_with_refill(
             current,
             &bag.items,
             |raw| craft.remainder(raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
+            |items, raw| refill_grid_ingredient(items, player_items, raw),
         )
         .ok_or("Crafting output or remainder does not fit.")?;
     let replacement = next
@@ -2621,6 +2651,63 @@ mod tests {
             grid.apply(&choice, &full, remainder, |_| Some(64))
                 .is_none()
         );
+    }
+    #[test]
+    fn crafting_refill_uses_player_only_after_storage_and_debits_each_cell_once() {
+        let mut grid = CraftGrid {
+            refill: true,
+            ..CraftGrid::default()
+        };
+        for slot in &mut grid.slots[..3] {
+            *slot = Some(stack("minecraft:oak_planks", 1));
+        }
+        let choice = Choice {
+            result: stack("minecraft:oak_slab", 6),
+            id: None,
+            serializer: "minecraft:crafting_shaped".into(),
+        };
+        let storage = vec![Some(stack("minecraft:oak_planks", 1)), None];
+        let mut player_items = vec![
+            Some(stack("minecraft:birch_planks", 2)),
+            Some(stack("minecraft:oak_planks", 1)),
+        ];
+        let mut priority_storage = storage.clone();
+        assert_eq!(
+            refill_grid_ingredient(
+                &mut priority_storage,
+                &mut player_items,
+                grid.slots[0].as_deref().unwrap()
+            ),
+            Some(true)
+        );
+        assert!(priority_storage[0].is_none());
+        assert_eq!(amount(player_items[1].as_deref().unwrap()), Some(1));
+        let (next, items) = grid
+            .apply_with_refill(
+                &choice,
+                &storage,
+                |_| None,
+                |_| Some(64),
+                |items, raw| refill_grid_ingredient(items, &mut player_items, raw),
+            )
+            .unwrap();
+        for i in 0..2 {
+            assert_eq!(
+                next.slots[i].as_deref().and_then(stack_fields),
+                grid.slots[i].as_deref().and_then(stack_fields)
+            );
+        }
+        assert!(next.slots[2].is_none());
+        assert_eq!(
+            items[0].as_deref().and_then(stack_fields),
+            stack_fields(&choice.result)
+        );
+        assert!(items[1].is_none());
+        assert_eq!(
+            player_items[0].as_deref().and_then(stack_fields),
+            stack_fields(&stack("minecraft:birch_planks", 2))
+        );
+        assert!(player_items[1].is_none());
     }
     #[test]
     fn crafting_selection_survives_recipe_order_changes_and_falls_back() {
