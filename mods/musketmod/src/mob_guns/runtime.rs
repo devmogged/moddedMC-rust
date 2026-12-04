@@ -8,7 +8,7 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension, Entity},
-    equipment::{self, Equipment, Slot, SpawnRandom},
+    equipment::{self, Equipment, Slot, SpawnRandom, vanilla_spawn_reason},
     mob_ai::{self, MobAi, MobAiExtension, goal_control, goal_phase},
     tick_count,
 };
@@ -90,7 +90,19 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-fn equip_spawn(world: World<'_>, entity: Entity<'_>, _reason: u32, mut random: SpawnRandom<'_>) {
+fn rolls_spawn_equipment(reason: u32) -> bool {
+    !matches!(
+        reason,
+        vanilla_spawn_reason::LOAD
+            | vanilla_spawn_reason::DIMENSION_TRAVEL
+            | vanilla_spawn_reason::CONVERSION
+    )
+}
+
+fn equip_spawn(world: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+    if !rolls_spawn_equipment(reason) {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let species = if entity.type_id().trim_start_matches("minecraft:") == "pillager" {
         GunMob::Pillager
@@ -104,7 +116,7 @@ fn equip_spawn(world: World<'_>, entity: Entity<'_>, _reason: u32, mut random: S
         Some(content::Difficulty::Hard) => Difficulty::Hard,
         None => return,
     };
-    if let Some(table) = species.spawn_weapon_table(difficulty, random.next_f32())
+    if let Some(table) = species.spawn_weapon_table(difficulty, || random.next_f32())
         && let Some(stack) = host.equipment.roll_spawn_equipment(world, entity, table)
     {
         let _ = host
@@ -433,6 +445,26 @@ fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_equipment_is_not_rerolled_on_transfer_or_conversion() {
+        for reason in [
+            vanilla_spawn_reason::LOAD,
+            vanilla_spawn_reason::DIMENSION_TRAVEL,
+            vanilla_spawn_reason::CONVERSION,
+        ] {
+            assert!(!rolls_spawn_equipment(reason));
+        }
+        for reason in [
+            vanilla_spawn_reason::NATURAL,
+            vanilla_spawn_reason::STRUCTURE,
+            vanilla_spawn_reason::PATROL,
+            vanilla_spawn_reason::SPAWN_ITEM_USE,
+            vanilla_spawn_reason::COMMAND,
+        ] {
+            assert!(rolls_spawn_equipment(reason));
+        }
+    }
 
     #[test]
     fn mob_loading_updates_only_the_shared_gun_state() {
