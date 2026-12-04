@@ -232,6 +232,22 @@ fn load(world: World<'_>, pos: Pos) -> Option<Data> {
     fastnbt::from_bytes(&world.entity(pos)?).ok()
 }
 
+fn signal(data: &Data) -> u8 {
+    15 * u8::from(
+        data.animation_ticks != 0
+            || data.held_box.as_ref().is_some_and(|item| {
+                count(item) > 0 && item_id(item).is_some_and(|id| id != "minecraft:air")
+            }),
+    )
+}
+
+pub(crate) fn comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+    if read(world, pos) != state_id || state(state_id).is_none() {
+        return 0;
+    }
+    load(world, pos).as_ref().map_or(0, signal)
+}
+
 fn save(world: World<'_>, pos: Pos, data: &Data) -> bool {
     fastnbt::to_bytes(data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
 }
@@ -365,7 +381,11 @@ fn receive(world: World<'_>, pos: Pos, state: PackagerState, item: Value, simula
     data.inserted_box = Some(item);
     data.animation_inward = true;
     data.animation_ticks = CYCLE;
-    save(world, pos, &data)
+    if !save(world, pos, &data) {
+        return false;
+    }
+    let _ = world.update_comparator_output(pos);
+    true
 }
 
 pub(crate) fn receive_item(offer: &moddedmc_api::item_input::Offer<'_>) -> Option<u32> {
@@ -678,7 +698,13 @@ pub(super) fn extract_package(
         return None;
     }
     let bytes = stock_replacement(&before, &data)?;
-    (simulate || world.compare_entity(pos, &before, &bytes)).then_some(item)
+    if !simulate {
+        if !world.compare_entity(pos, &before, &bytes) {
+            return None;
+        }
+        let _ = world.update_comparator_output(pos);
+    }
+    Some(item)
 }
 
 pub(crate) fn extract_item(take: moddedmc_api::item_input::Take<'_>) -> Option<Vec<u8>> {
@@ -1130,6 +1156,13 @@ fn commit_stock(
             if all_retracted {
                 compensate();
             }
+            // A failed rollback can leave an already-published box in place.
+            // Schedule reads of the final state for the affected machines.
+            for previous in &plans[..published.len()] {
+                let _ = previous
+                    .source
+                    .visit(world, |world, pos| world.update_comparator_output(pos));
+            }
             return false;
         }
         published.push(EntitySnapshot {
@@ -1139,9 +1172,10 @@ fn commit_stock(
         });
     }
     for plan in plans {
-        let _ = plan
-            .source
-            .visit(world, crate::logistics_stock::sample_packager);
+        let _ = plan.source.visit(world, |world, pos| {
+            let _ = world.update_comparator_output(pos);
+            crate::logistics_stock::sample_packager(world, pos)
+        });
     }
     true
 }
@@ -1359,6 +1393,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let Some(mut data) = load(world, pos) else {
             continue;
         };
+        let mut previous_signal = signal(&data);
         if data.pending_box.is_some() {
             deliver_pending(world, pos, state, &mut data);
         }
@@ -1418,14 +1453,18 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             update_address(world, pos, &mut data);
             if send(world, pos, state, &mut data) {
                 changed = true;
+                if previous_signal != signal(&data) {
+                    let _ = world.update_comparator_output(pos);
+                    previous_signal = signal(&data);
+                }
             }
             if rising {
                 data.button_cooldown = BUTTON_COOLDOWN;
                 changed = true;
             }
         }
-        if changed {
-            let _ = save(world, pos, &data);
+        if changed && save(world, pos, &data) && previous_signal != signal(&data) {
+            let _ = world.update_comparator_output(pos);
         }
     }
 }
@@ -1475,9 +1514,12 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         context.give(&bytes)
     };
     if !delivered {
-        let _ = save(context.world, context.position, &data);
+        if !save(context.world, context.position, &data) {
+            let _ = context.world.update_comparator_output(context.position);
+        }
         return Some(BlockUseResult::Fail);
     }
+    let _ = context.world.update_comparator_output(context.position);
     Some(BlockUseResult::Success)
 }
 
@@ -1526,6 +1568,21 @@ mod tests {
     fn release_state_count() {
         assert_eq!(PackagerState::all(false).count(), 24);
         assert_eq!(PackagerState::all(true).count(), 12);
+    }
+
+    #[test]
+    fn comparator_covers_inbound_animation_and_finished_box() {
+        let mut data = Data::default();
+        assert_eq!(signal(&data), 0);
+        data.animation_inward = true;
+        data.animation_ticks = CYCLE;
+        assert_eq!(signal(&data), 15);
+        data.animation_ticks = 0;
+        assert_eq!(signal(&data), 0);
+        data.held_box = Some(fastnbt::nbt!({"id":"create:cardboard_package_12x12","count":1i32}));
+        assert_eq!(signal(&data), 15);
+        data.held_box = Some(fastnbt::nbt!({"id":"minecraft:air","count":1i32}));
+        assert_eq!(signal(&data), 0);
     }
 
     #[test]
