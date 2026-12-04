@@ -1184,10 +1184,22 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
+// AbstractInventoryEntity.java:253-265: inventory drops respect RULE_DOENTITYDROPS.
+fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
+    entity_drops == Some(true)
+}
+
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
     ai::clear(mob.id());
+    if !death_inventory_drops_enabled(
+        crate::MOBS
+            .get()
+            .and_then(|mobs| mobs.boolean_gamerule(world, "minecraft:entity_drops")),
+    ) {
+        return;
+    }
     let Some(state) = read_state(mob) else {
         return;
     };
@@ -1551,6 +1563,13 @@ pub fn formation_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_inventory_drops_require_enabled_entity_drops() {
+        assert!(death_inventory_drops_enabled(Some(true)));
+        assert!(!death_inventory_drops_enabled(Some(false)));
+        assert!(!death_inventory_drops_enabled(None));
+    }
 
     #[test]
     fn formation_columns_require_actual_air_before_surface_fallback() {
