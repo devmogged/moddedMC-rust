@@ -366,6 +366,20 @@ impl Filter {
         true
     }
 
+    pub fn set_upgrade_template(
+        &mut self,
+        kind: Kind,
+        slot: usize,
+        raw: Option<&[u8]>,
+        native: Option<&impl Native>,
+    ) -> bool {
+        if matches!(kind, Kind::Io | Kind::Pickup) {
+            native.is_some_and(|native| self.set_io_template(slot, raw, native))
+        } else {
+            self.set_template(slot, raw)
+        }
+    }
+
     /// Upstream filter slots reject an ItemResource already present in the
     /// filter. Compare effective components, including damage, rather than
     /// just the serialized component patch.
@@ -678,8 +692,17 @@ mod tests {
         }
     }
     #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn pickup_ghost_slots_reject_equivalent_effective_resources() {
+        check_effective_resource_ghost_slots(["pickup_upgrade", "advanced_pickup_upgrade"]);
+    }
+
+    #[test]
     fn io_ghost_slots_reject_equivalent_effective_resources() {
+        check_effective_resource_ghost_slots(["filter_upgrade", "advanced_filter_upgrade"]);
+    }
+
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn check_effective_resource_ghost_slots(ids: [&str; 2]) {
         struct EffectiveDamage;
         impl Native for EffectiveDamage {
             fn components(
@@ -721,20 +744,42 @@ mod tests {
         };
         let explicit_zero = with_damage(0);
         let worn = with_damage(1);
-        for id in ["filter_upgrade", "advanced_filter_upgrade"] {
+        for id in ids {
             let raw = stack(&format!("sophisticatedbackpacks:{id}"));
+            let (upgrade_kind, _, _) = kind(&raw).unwrap();
             let mut filter = Filter::read(&raw).unwrap();
-            assert!(filter.set_io_template(0, Some(&pickaxe), &EffectiveDamage));
-            assert!(!filter.set_io_template(1, Some(&explicit_zero), &EffectiveDamage));
+            assert!(filter.set_upgrade_template(
+                upgrade_kind,
+                0,
+                Some(&pickaxe),
+                Some(&EffectiveDamage)
+            ));
+            assert!(!filter.set_upgrade_template(
+                upgrade_kind,
+                1,
+                Some(&explicit_zero),
+                Some(&EffectiveDamage)
+            ));
             assert!(filter.templates[1].is_none());
-            assert!(filter.set_io_template(1, Some(&worn), &EffectiveDamage));
-            assert!(filter.set_io_template(
+            assert!(filter.set_upgrade_template(
+                upgrade_kind,
+                1,
+                Some(&worn),
+                Some(&EffectiveDamage)
+            ));
+            assert!(filter.set_upgrade_template(
+                upgrade_kind,
                 2,
                 Some(&stack("minecraft:iron_pickaxe")),
-                &EffectiveDamage
+                Some(&EffectiveDamage)
             ));
-            assert!(filter.set_io_template(0, None, &EffectiveDamage));
-            assert!(filter.set_io_template(0, Some(&explicit_zero), &EffectiveDamage));
+            assert!(filter.set_upgrade_template(upgrade_kind, 0, None, Some(&EffectiveDamage)));
+            assert!(filter.set_upgrade_template(
+                upgrade_kind,
+                0,
+                Some(&explicit_zero),
+                Some(&EffectiveDamage)
+            ));
             assert_eq!(Filter::read(&filter.write(&raw).unwrap()), Some(filter));
         }
     }
