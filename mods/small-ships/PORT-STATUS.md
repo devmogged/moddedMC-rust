@@ -694,3 +694,13 @@ The host's batched spread approximates the release's individual
 projectile-local particle positions and velocities. Regression coverage
 checks block and entity contacts and misses; CI and real-client
 verification remain pending.
+
+### Cruising swim audio
+
+`Ship.java:444-445,2293-2299` plays the generic swim sound each tick
+when an afloat ship is in water and its absolute speed exceeds 0.085
+blocks/tick. The port emits that cue at the hull position with volume
+0.05 and randomized pitch 0.8–1.2, using its existing waterline sample
+as an approximation of vanilla immersion. Regression coverage checks the
+strict threshold, both directions and the water gate. Per-hull wake
+particles and live audio verification remain outstanding; CI is pending.
