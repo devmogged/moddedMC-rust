@@ -119,6 +119,17 @@ impl State {
         self.teleport -= 1;
         self.teleport == 0
     }
+
+    fn update_follow_target(&mut self, phase: u32, leader: Option<[f64; 3]>) {
+        if phase == goal_phase::START {
+            self.recalc = 0;
+        }
+        self.recalc = self.recalc.saturating_sub(1);
+        if self.recalc == 0 {
+            self.recalc = 10;
+            self.target = leader;
+        }
+    }
 }
 
 fn unit() -> f64 {
@@ -354,11 +365,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if key == FOLLOW {
-        s.recalc = s.recalc.saturating_sub(1);
-        if s.recalc == 0 {
-            s.recalc = 10;
-            s.target = parent.map(|(at, _)| at);
-        }
+        s.update_follow_target(phase, parent.map(|(at, _)| at));
     } else {
         if s.circle.is_some_and(|c| c.time > c.duration) {
             s.circle = None;
@@ -722,6 +729,27 @@ mod tests {
         assert!(!s.join([15; 16]));
         assert!(!s.join([0; 16]));
         assert_eq!(s.followers.len() + 1, 15);
+    }
+    #[test]
+    fn follow_restart_refreshes_stale_target_immediately() {
+        let mut s = State {
+            recalc: 7,
+            target: Some([1., 2., 3.]),
+            ..Default::default()
+        };
+        let leader = [4., 5., 6.];
+        s.update_follow_target(goal_phase::START, Some(leader));
+        assert_eq!(s.recalc, 10);
+        let target = s.target.unwrap();
+        assert!(dist2(target, leader) < 1e-12);
+
+        let moved = [7., 8., 9.];
+        for _ in 0..9 {
+            s.update_follow_target(goal_phase::TICK, Some(moved));
+            assert!(dist2(s.target.unwrap(), leader) < 1e-12);
+        }
+        s.update_follow_target(goal_phase::TICK, Some(moved));
+        assert!(dist2(s.target.unwrap(), moved) < 1e-12);
     }
     #[test]
     fn natural_groups_retain_first_member_without_position_lookup() {

@@ -16,6 +16,10 @@ Hold the item and right-click the top of a solid block to release at a
 collision-safe adjacent location. The mod checks loaded UUID collisions and
 the host restore path checks again before consuming the item. Stored identity,
 profession, XP, offers and gossip stay in the NBT payload.
+Captured custom names appear on the capsule. Renaming or clearing the name
+in an anvil changes the villager's name on release or station insertion
+(`VillagerData.java:86-90,105-112`). Older unnamed capsules retain their
+original captured custom name until they are re-encoded.
 
 Right-click a station while holding an accepted item to insert it. Right-click
 empty-handed to collect **one output stack**. Sneak-right-click empty-handed

@@ -688,6 +688,12 @@ fn idle_target_scan_due(now: u64, id: i32) -> bool {
     (now % 20 + id.rem_euclid(20) as u64).is_multiple_of(20)
 }
 
+// AbstractRecruitEntity.java:267-273 slows area scans to 60 ticks
+// while a recruit has a living target.
+fn engaged_target_scan_due(now: u64, id: i32) -> bool {
+    (now % 60 + id.rem_euclid(60) as u64).is_multiple_of(60)
+}
+
 // AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
 // including before hiring, as long as hunger is at least 70.
 fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
@@ -785,6 +791,11 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         visible_target(world, mob, state, target)
                     }) {
                         let _ = ai.set_target(world, mob, None);
+                    } else if engaged_target_scan_due(tick_count(), mob.id())
+                        && let Some(next) = target_candidate(world, mob, state)
+                        && next != target
+                    {
+                        let _ = ai.set_target(world, mob, Some(next));
                     }
                     return false;
                 }
@@ -1899,6 +1910,21 @@ mod tests {
             assert_eq!((due[0] as i32 + id).rem_euclid(20), 0);
             assert!(due.windows(2).all(|pair| pair[1] - pair[0] == 20));
         }
+    }
+
+    #[test]
+    fn engaged_target_scans_are_staggered_every_sixty_ticks() {
+        for id in [0, 1, 20, 59, 60, -1] {
+            let due: Vec<_> = (0..180)
+                .filter(|&now| engaged_target_scan_due(now, id))
+                .collect();
+            assert_eq!(due.len(), 3);
+            assert_eq!(due[1] - due[0], 60);
+            assert_eq!(due[2] - due[1], 60);
+        }
+        assert!(engaged_target_scan_due(59, 1));
+        assert!(!engaged_target_scan_due(19, 1));
+        assert!(idle_target_scan_due(19, 1));
     }
 
     #[test]
