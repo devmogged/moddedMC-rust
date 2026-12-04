@@ -1565,6 +1565,20 @@ const BUFF_RANGE: f64 = 8.0;
 const BUFF_INTERVAL: u8 = 20;
 const BUFF_DURATION: i32 = 40;
 
+// Java's aura queries visit every entity in the inflated source box.
+fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), source.body()) else {
+        return Vec::new();
+    };
+    entities.entities_matching(
+        world,
+        body.min.map(|v| v - radius),
+        body.max.map(|v| v + radius),
+        source.id(),
+        0,
+    )
+}
+
 #[derive(Default)]
 struct AuraState {
     ticks: u8,
@@ -1781,11 +1795,11 @@ pub fn portable_aura(world: World<'_>, time: u64) {
             };
             if player.flags() & ENTITY_ALIVE != 0 && has_bound_binder(player) {
                 apply(player);
-                for target in nearby(world, player, BUFF_RANGE) {
+                for target in aura_nearby(world, player, BUFF_RANGE) {
                     entities.with_entity(world, target, &mut apply);
                 }
             }
-            for id in nearby(world, player, BUFF_RANGE * 2.0) {
+            for id in aura_nearby(world, player, BUFF_RANGE * 2.0) {
                 entities.with_entity(world, id, |ivy| {
                     if ivy.flags() & ENTITY_ALIVE != 0
                         && mobs.kind(ivy) == Some(crate::ivy::KIND)
@@ -1793,7 +1807,7 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                         && crate::ivy::has_bound_binder(world, ivy)
                     {
                         apply(ivy);
-                        for target in nearby(world, ivy, BUFF_RANGE) {
+                        for target in aura_nearby(world, ivy, BUFF_RANGE) {
                             entities.with_entity(world, target, &mut apply);
                         }
                     }
@@ -1882,7 +1896,7 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let mut current = HashSet::new();
     if player_loaded(world, owner) {
-        for id in nearby(world, mob, BUFF_RANGE) {
+        for id in aura_nearby(world, mob, BUFF_RANGE) {
             entities.with_entity(world, id, |target| {
                 if buff_target(world, target, owner, false)
                     && let Some(target_uuid) = mobs.uuid(target)
