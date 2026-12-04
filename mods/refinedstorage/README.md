@@ -490,8 +490,8 @@ The bucket exchange continues to require the full bucket amount. A zero
 capacity target permits a later ready input to proceed; a target that can
 accept even a partial quota transfers that quantity. Item round-trip and partial
 fluid scenarios preserve exact quantities across restart. The transfer crash
-scenario verifies all three journal injection points and idempotent recovery;
-the standard scenario runner needs the boundary allowlist in #1985. The real-client
+scenario verifies all three journal injection points and idempotent recovery
+with the standard runner's transfer boundary allowlist (#1728). The real-client
 disk-interface-transfer scenario verifies survival installation, output slot,
 retrieval after restart and component conservation using the stock menu.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
