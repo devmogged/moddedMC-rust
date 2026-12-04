@@ -161,7 +161,7 @@ fn available() -> bool {
 
 // ShipRenderer.java:374-383 rotates about the model origin in Y, X, -Z order.
 // Compose that local pose after the existing hull heading.
-fn rig_rotation(yaw: f32, wreck: crate::damage::Wreck) -> [f32; 4] {
+pub(crate) fn rig_rotation(yaw: f32, wreck: crate::damage::Wreck) -> [f32; 4] {
     let [pitch, roll, slew] = wreck.sinking_angles();
     let (sy, cy) = ((slew - yaw).to_radians() / 2.).sin_cos();
     let (sx, cx) = (pitch.to_radians() / 2.).sin_cos();
