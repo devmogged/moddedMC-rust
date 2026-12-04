@@ -8,6 +8,7 @@ mod energising;
 pub mod energising_recipes;
 pub mod energy_storage;
 pub mod generator_coil;
+mod goggles;
 mod lamp_post;
 mod machines;
 mod magnet_preview;

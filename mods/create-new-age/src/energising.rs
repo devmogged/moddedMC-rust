@@ -397,6 +397,7 @@ fn reset_reservation(tag: &mut Tag, cap: i64) {
     tag.remove(HELD_INPUT);
     tag.remove(HELD_RECIPE);
     tag.remove(HELD_REFRESH);
+    tag.remove("LastCharged");
 }
 
 fn item_energy_provider(id: &str) -> Option<ItemEnergy> {
@@ -503,6 +504,7 @@ fn capacitor_proposal(
     tag.insert("needed".into(), Value::Long(i64::from(energy.capacity)));
     tag.insert(HELD_REFRESH.into(), Value::Byte(1));
     if !held {
+        tag.remove("LastCharged");
         return Proposal::Hold {
             entity: fastnbt::to_bytes(&tag).ok(),
         };
@@ -511,6 +513,7 @@ fn capacitor_proposal(
     let budget = stored
         .min(budget.max(0))
         .min(i64::from(energy.capacity - energy.stored)) as i32;
+    tag.insert("LastCharged".into(), Value::Long(0));
     if budget == 0 {
         return Proposal::Hold {
             entity: fastnbt::to_bytes(&tag).ok(),
@@ -546,6 +549,7 @@ fn capacitor_proposal(
     } else {
         tag.insert("charged".into(), Value::Long(i64::from(charged)));
     }
+    tag.insert("LastCharged".into(), Value::Long(i64::from(moved)));
     let Ok(entity) = fastnbt::to_bytes(&tag) else {
         return Proposal::Pass;
     };
@@ -624,6 +628,7 @@ fn paid_recipe(
         tag.remove(HELD_INPUT);
         tag.remove(HELD_RECIPE);
         tag.remove(HELD_REFRESH);
+        tag.remove("LastCharged");
         tag.insert("shouldCreateParticles".into(), Value::Byte(1));
         let Ok(entity) = fastnbt::to_bytes(&tag) else {
             return Proposal::Pass;
@@ -803,9 +808,11 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         l.beam
             .tick(content, world, pos, long(&tag, "charged"), needed);
         if needed <= 0 {
-            if feedback
+            let cleared = tag.remove("LastCharged").is_some();
+            if (feedback || cleared)
                 && let Ok(bytes) = fastnbt::to_bytes(&tag)
                 && world.compare_entity(pos, &s, &bytes)
+                && feedback
             {
                 completion(world, pos);
             }
@@ -821,6 +828,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         let expired = timeout.tick(needed);
         let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
+        let before = long(&tag, "Energy");
+        let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
         let (stored, charged, needed) = progress(
             long(&tag, "Energy"),
             long(&tag, "charged"),
@@ -828,15 +837,21 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
             CAPS[l.kind.tier],
             !expired,
-            matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0),
+            capacitor,
         );
         for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
             tag.insert(key.into(), Value::Long(v));
         }
         if expired {
             tag.insert("capacitorMode".into(), Value::Byte(0));
+            tag.remove("LastCharged");
             tag.remove(HELD_INPUT);
             tag.remove(HELD_RECIPE);
+        } else if !capacitor {
+            tag.insert(
+                "LastCharged".into(),
+                Value::Long(before.saturating_sub(stored).max(0)),
+            );
         }
         if let Ok(b) = fastnbt::to_bytes(&tag)
             && world.compare_entity(pos, &s, &b)
@@ -1044,6 +1059,7 @@ mod tests {
         let tag: Tag = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(long(&tag, "Energy"), 1051);
         assert_eq!(long(&tag, "charged"), 4500);
+        assert!(!tag.contains_key("LastCharged"));
         let mut updated = stack.clone();
         updated.insert("test_marker".into(), Value::Int(4800));
         let Proposal::Replace {
@@ -1060,6 +1076,7 @@ mod tests {
         stack = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(long(&tag, "Energy"), 751);
         assert_eq!(long(&tag, "charged"), 4800);
+        assert_eq!(long(&tag, "LastCharged"), 300);
         energy.stored = 4800;
         updated.insert("test_marker".into(), Value::Int(5000));
         let Proposal::Replace { entity, .. } =
@@ -1075,5 +1092,6 @@ mod tests {
         assert_eq!(long(&tag, "charged"), 0);
         assert_eq!(long(&tag, "needed"), 0);
         assert_eq!(tag["capacitorMode"], Value::Byte(0));
+        assert_eq!(long(&tag, "LastCharged"), 200);
     }
 }

@@ -1,0 +1,51 @@
+# Owner-dispatched New Age providers with live data and viewer-local expiry.
+seed 576
+area -8 145 -8 14 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 14 157 8 minecraft:air
+cmd fill -8 148 -8 14 148 8 minecraft:smooth_stone
+cmd setblock 0 149 2 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 149 2 create_new_age:street_light[light_level=0,mode=inert]
+cmd data merge block 4 149 2 {energy:1500L,ScrollValue:0}
+cmd setblock 8 149 2 create_new_age:basic_energiser[facing=east]
+cmd data merge block 8 149 2 {Energy:5000L}
+cmd setblock 12 149 2 create_new_age:generator_coil[axis=x]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 0.5
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,149.25,2.5]}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 assert_block_tooltip {"rows":["Connector Info:","Mode:","Inert"]}
+cmd setblock 0 149 2 create_new_age:electrical_connector[facing=up,mode=pull]
+client-step 20 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull"]}
+cmd tp TestClient 4.5 149 0.5
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.5,2.5]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","1.5K ⚡ / 10K ⚡"]}
+cmd data merge block 4 149 2 {energy:2500L,ScrollValue:0}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","2.5K ⚡ / 10K ⚡"]}
+live 60000
+client screenshot {"name":"new-age-goggles-light","hide_hud":false}
+freeze
+client wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","2.5K ⚡ / 10K ⚡"]}
+cmd tp TestClient 8.5 149 0.5
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Energy Stats:","Energy Stored:","5K ⚡ / 10K ⚡","Kinetic Stats:","Kinetic Stress Impact:","0 su at current speed"]}
+cmd tp TestClient 12.5 149 0.5
+client camera {"pos":[12.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Efficiency:","0.0%","Kinetic Stats:","Kinetic Stress Impact:","0 su at current speed"]}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1121,6 +1121,14 @@ fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Load
     let mut tag = me.tag.clone();
     tag.insert("fuel".into(), Value::Int(remaining));
     tag.insert("heat".into(), Value::Float(heat));
+    tag.insert(
+        "last".into(),
+        Value::Double(if fuel > 0 {
+            crate::config::get().rod_heat
+        } else {
+            0.
+        }),
+    );
     let next = Kind::Rod(axis, fuel > 0);
     let Some(target) = content.state(&next.selector()) else {
         return;

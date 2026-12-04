@@ -473,6 +473,17 @@ fn coil_stress(content: Content, world: World<'_>, pos: Pos, axis: u8) -> f32 {
 
 type Tag = HashMap<String, Value>;
 
+pub(crate) fn tooltip_coil_stress(
+    world: World<'_>,
+    pos: Pos,
+    incarnation: u64,
+) -> Option<(f32, f32)> {
+    let worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let machine = worlds.get(&world.id())?.get(&pos)?;
+    (machine.incarnation == incarnation && matches!(machine.kind, Kind::Coil(_)))
+        .then_some((BASE_STRESS, machine.stress))
+}
+
 struct Machine {
     kind: Kind,
     incarnation: u64,

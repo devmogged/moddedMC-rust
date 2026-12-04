@@ -254,6 +254,16 @@ fn extension_multiplier(tier: usize, tag: &Tag) -> f32 {
         / 100.
 }
 
+pub(crate) fn tooltip_capacity(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+) -> Option<i64> {
+    let motor = kind(content, state).filter(|kind| kind.motor())?;
+    Some(crate::config::get().motor_capacity[motor.tier] + extension(content, world, pos, motor).1)
+}
+
 #[derive(Debug, PartialEq)]
 struct Output {
     energy: i64,
