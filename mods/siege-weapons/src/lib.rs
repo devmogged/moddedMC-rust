@@ -829,37 +829,15 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     ) else {
         return UseResult::Fail;
     };
-    if ctx.stack.count() == 0
-        || !player.may_build()
-        || ctx.face != 1
-        || !ctx.world.face_sturdy(ctx.position, 1)
-    {
+    if ctx.stack.count() == 0 || !player.may_build() {
         return UseResult::Fail;
-    }
-    let clearance_height = placement.3.ceil() as i32;
-    for offset in 1..=clearance_height {
-        let space = Pos {
-            x: ctx.position.x,
-            y: ctx.position.y + offset,
-            z: ctx.position.z,
-        };
-        if !ctx
-            .world
-            .collision_shape(space)
-            .is_some_and(|shape| shape.is_empty())
-        {
-            ctx.action_bar("There is not enough clear space for this siege weapon.");
-            return UseResult::Fail;
-        }
     }
     let Some(view) = player.view() else {
         return UseResult::Fail;
     };
-    let position = [
-        f64::from(ctx.position.x) + 0.5,
-        f64::from(ctx.position.y) + 1.0,
-        f64::from(ctx.position.z) + 0.5,
-    ];
+    let Some((hit, position)) = placement_position(ctx.position, ctx.hit) else {
+        return UseResult::Fail;
+    };
     let actor_data = if let Some(kind) = placement.0 {
         // Both release placement items deploy a drawn weapon rotated 90 degrees.
         Machine::new_configured(kind, owner, view.yaw + 90.0, runtime.config)
@@ -867,7 +845,7 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     } else {
         placement
             .1
-            .and_then(|kind| Cart::new(kind, owner, view.yaw))
+            .and_then(|kind| Cart::new(kind, owner, view.yaw + 90.0))
             .map(ActorData::Cart)
     };
     let Some(actor_data) = actor_data else {
@@ -890,16 +868,6 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
             .dimension_id()
             .unwrap_or("minecraft:overworld")
             .to_owned();
-        if records.values().any(|record| {
-            record.dimension == dimension
-                && ((record.position[0] - position[0]).powi(2)
-                    + (record.position[1] - position[1]).powi(2)
-                    + (record.position[2] - position[2]).powi(2))
-                    < 2.25
-        }) {
-            ctx.action_bar("There is already a siege weapon in that space.");
-            return UseResult::Fail;
-        }
         records.insert(
             key.clone(),
             MachineRecord {
@@ -936,8 +904,28 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
+    let _ = runtime.apis.effects.emit_game_event(
+        ctx.world,
+        "minecraft:entity_place",
+        hit,
+        Some(player.id()),
+    );
     ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
     UseResult::Consume
+}
+
+/// The release uses the ray's actual block hit, offset one block upward,
+/// rather than the center of the clicked block or the selected face.
+fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3])> {
+    if !local.iter().all(|v| (0.0..=1.0).contains(v)) {
+        return None;
+    }
+    let hit = [
+        f64::from(block.x) + f64::from(local[0]),
+        f64::from(block.y) + f64::from(local[1]),
+        f64::from(block.z) + f64::from(local[2]),
+    ];
+    Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
 fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
@@ -2250,6 +2238,20 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
+        let block = Pos { x: -2, y: 63, z: 7 };
+        assert_eq!(
+            placement_position(block, [0.25, 1.0, 0.75]),
+            Some(([-1.75, 64.0, 7.75], [-1.75, 65.0, 7.75]))
+        );
+        assert_eq!(
+            placement_position(block, [0.0, 0.5, 0.25]),
+            Some(([-2.0, 63.5, 7.25], [-2.0, 64.5, 7.25]))
+        );
+        assert_eq!(placement_position(block, [f32::NAN, 0.0, 0.0]), None);
+    }
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
