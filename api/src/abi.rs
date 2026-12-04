@@ -5294,6 +5294,8 @@ pub struct MobAiV1 {
     pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Add a callback goal to the individual mob during its vanilla spawn hook.
     pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
+    /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
+    pub prepare_horse: unsafe extern "C" fn(EntityRef, [u8; 16]) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5347,7 +5349,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
         assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
-        assert_eq!(size_of::<MobAiV1>(), 192);
+        assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
+        assert_eq!(size_of::<MobAiV1>(), 200);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);

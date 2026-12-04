@@ -126,6 +126,7 @@ impl Mod for Recruits {
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
+        ai.require_extension(MobAiExtension::MountedMobControl)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;

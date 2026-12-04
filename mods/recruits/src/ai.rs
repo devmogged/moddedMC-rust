@@ -32,6 +32,7 @@ const PATROL: u64 = 6;
 const MOUNT: u64 = 7;
 const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
+const PROVISION_HORSE: u64 = 10;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -53,6 +54,13 @@ static HOLD_RETRY: OnceLock<Mutex<HashMap<i32, u8>>> = OnceLock::new();
 static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
+static CAVALRY_CHARGE: OnceLock<Mutex<HashMap<i32, ChargeRun>>> = OnceLock::new();
+
+struct ChargeRun {
+    target: i32,
+    exit: [f64; 3],
+    deadline: u64,
+}
 
 // AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
 // without consuming the timer while navigation is active.
@@ -218,6 +226,17 @@ fn standable(
 }
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    if matches!(Class::from_id(kind), Some(Class::Horseman | Class::Nomad)) {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: PROVISION_HORSE,
+                priority: 0,
+                controls: 0,
+            },
+        )?;
+    }
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
@@ -243,6 +262,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    clear_cavalry_charge(id);
     clear_ranged_charge(id);
     clear_move_retry(id);
     clear_follow_retry(id);
@@ -280,6 +300,80 @@ pub(crate) fn state(mob: Entity<'_>) -> Option<Recruit> {
 
 fn near(a: [f64; 3], b: [f64; 3], radius: f64) -> bool {
     distance_squared(a, b) <= radius * radius
+}
+
+fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    ENTITIES
+        .get()?
+        .with_entity(world, mob.vehicle()?, |mount| {
+            if mount.flags() & ENTITY_ALIVE == 0
+                || !matches!(
+                    mount.type_id().trim_start_matches("minecraft:"),
+                    "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse" | "camel"
+                )
+            {
+                return None;
+            }
+            mount.view().map(|view| view.position)
+        })?
+}
+
+fn navigation_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    mounted_position(world, mob).or_else(|| mob.view().map(|view| view.position))
+}
+
+// HorsemanEntity and NomadEntity provision their mount once. The saved flag
+// survives both deliberate dismounts and loss of a horse.
+fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    if state.had_horse
+        || (!crate::config::cavalry_horses() && state.patrol.is_none())
+        || !matches!(state.class, Class::Horseman | Class::Nomad)
+    {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get())
+            else {
+                return false;
+            };
+            let mut next = state.clone();
+            next.had_horse = true;
+            if mob.vehicle().is_some() {
+                if mounted_position(world, mob).is_some() {
+                    let _ = mobs.set_state(mob, &next.encode());
+                }
+                return false;
+            }
+            if phase != goal_phase::START && !tick_count().is_multiple_of(20) {
+                return false;
+            }
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            let Some(id) = mobs.spawn(world, "minecraft:horse", view.position) else {
+                return false;
+            };
+            let prepared = entities
+                .with_entity(world, id, |horse| {
+                    ai.prepare_horse(horse, state.owner) && mobs.make_persistent(horse)
+                })
+                .unwrap_or(false);
+            if prepared {
+                ai.stop(mob);
+            }
+            if prepared && mob.start_riding(id, false) {
+                if mobs.set_state(mob, &next.encode()) {
+                    return false;
+                }
+                let _ = mob.stop_riding();
+            }
+            let _ = entities.with_entity(world, id, |horse| horse.discard());
+            false
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -1028,10 +1122,10 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             y
         };
         target[1] = f64::from(y);
-        let Some(view) = mob.view() else {
+        let Some(position) = navigation_position(world, mob) else {
             return false;
         };
-        let needs_move = distance_squared(view.position, target) > HOLD_DISTANCE_SQUARED;
+        let needs_move = distance_squared(position, target) > HOLD_DISTANCE_SQUARED;
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
             goal_phase::START | goal_phase::TICK => {
@@ -1056,11 +1150,11 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     } else {
         owner_pos
     };
-    let Some(view) = mob.view() else {
+    let Some(position) = navigation_position(world, mob) else {
         return false;
     };
     if state.order == Order::Protect {
-        let needs_move = protect_needs_move(view.position, owner_pos);
+        let needs_move = protect_needs_move(position, owner_pos);
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
             goal_phase::START | goal_phase::TICK => {
@@ -1081,10 +1175,10 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         goal_phase::CAN_START => {
             let threshold =
                 FOLLOW_START_SQUARED + if ai.target(mob).is_some() { 50.0 } else { 0.0 };
-            distance_squared(view.position, target) >= threshold
+            distance_squared(position, target) >= threshold
         }
         goal_phase::CONTINUE => {
-            distance_squared(view.position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
+            distance_squared(position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
         }
         goal_phase::START | goal_phase::TICK => {
             if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
@@ -1120,6 +1214,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && near(view.position, target_pos, 32.)
             {
                 if distance_squared(view.position, target_pos) < 50. {
+                    ai.stop(mob);
                     mounted = mob.start_riding(id, false);
                 }
                 if !mounted {
@@ -1423,11 +1518,58 @@ fn melee_start_allowed(class: Class, squared: f64) -> bool {
     squared <= range * range
 }
 
+fn clear_cavalry_charge(id: i32) {
+    if let Some(charges) = CAVALRY_CHARGE.get() {
+        charges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
+    let dx = enemy[0] - position[0];
+    let dz = enemy[2] - position[2];
+    let length = dx.hypot(dz);
+    let (dx, dz) = if length > 0.001 {
+        (dx / length, dz / length)
+    } else {
+        (1., 0.)
+    };
+    [enemy[0] + dx * 10., position[1], enemy[2] + dz * 10.]
+}
+
+fn cavalry_retreat(id: i32, target: i32, position: [f64; 3], now: u64) -> Option<[f64; 3]> {
+    let mut charges = CAVALRY_CHARGE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let run = charges.get(&id)?;
+    if run.target != target || now >= run.deadline || distance_squared(position, run.exit) < 6. {
+        charges.remove(&id);
+        return None;
+    }
+    Some(run.exit)
+}
+
+fn nomad_circle(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
+    let dx = enemy[0] - position[0];
+    let dz = enemy[2] - position[2];
+    let length = dx.hypot(dz);
+    let (dx, dz) = if length > 0.001 {
+        (dx / length, dz / length)
+    } else {
+        (1., 0.)
+    };
+    [enemy[0] - dz * 20., position[1], enemy[2] + dx * 20.]
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_cavalry_charge(mob.id());
         clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
         clear_follow_retry(mob.id());
@@ -1435,6 +1577,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     }
     if phase == goal_phase::START {
+        clear_cavalry_charge(mob.id());
         clear_melee_pathing(mob.id());
     }
     let Some(target) = ai.target(mob) else {
@@ -1466,8 +1609,15 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
     let squared = distance_squared(pos, enemy);
     let distance = squared.sqrt();
+    let mount_pos = if matches!(state.class, Class::Horseman | Class::Nomad) {
+        mounted_position(world, mob)
+    } else {
+        None
+    };
+    let mounted_nomad = state.class == Class::Nomad && mount_pos.is_some();
+    let charge_position = mount_pos.filter(|_| state.class == Class::Horseman);
     let ranged_attack = state.is_ranged_weapon()
-        && distance >= crate::ranged::STOP_RANGE
+        && (mounted_nomad || distance >= crate::ranged::STOP_RANGE)
         && distance * distance < crate::ranged::ABANDON_SQUARED;
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
@@ -1492,13 +1642,44 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         }
         goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
+            if charge_position.is_none() {
+                clear_cavalry_charge(mob.id());
+            } else if let Some(exit) = charge_position
+                .and_then(|position| cavalry_retreat(mob.id(), target, position, tick_count()))
+            {
+                ai.look_at(mob, exit);
+                if !ai.navigating(mob) || tick_count().is_multiple_of(10) {
+                    let _ = ai.walk_to(mob, exit, 1.15);
+                }
+                return false;
+            }
             ai.look_at(mob, enemy);
             if ranged_attack {
-                let moving_ranged = matches!(state.class, Class::Crossbowman | Class::Bowman)
+                let moving_ranged = (mounted_nomad
+                    || matches!(state.class, Class::Crossbowman | Class::Bowman))
                     && state.move_target.is_some();
                 // The source bow and crossbow goals own LOOK only. Our combined
                 // fight goal owns MOVE too, so preserve the move navigation.
-                if !moving_ranged {
+                if !moving_ranged && mounted_nomad {
+                    if state.order == Order::Wander
+                        && let Some(position) = mount_pos
+                    {
+                        if tick_count().is_multiple_of(5) || !ai.navigating(mob) {
+                            let _ = ai.walk_to(mob, nomad_circle(position, enemy), 1.);
+                        }
+                    } else if matches!(state.order, Order::Follow | Order::Protect) {
+                        if follow(goal_phase::CAN_START, world, mob, state)
+                            || follow(goal_phase::CONTINUE, world, mob, state)
+                        {
+                            follow(phase, world, mob, state);
+                        } else {
+                            ai.stop(mob);
+                        }
+                        ai.look_at(mob, enemy);
+                    } else {
+                        ai.stop(mob);
+                    }
+                } else if !moving_ranged {
                     let owner = if matches!(state.class, Class::Bowman | Class::Crossbowman)
                         && state.order == Order::Follow
                     {
@@ -1547,7 +1728,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 if moving_ranged && let Some(next) = self::state(mob) {
                     // A shot may have persisted ammo and weapon wear.
-                    move_to(phase, mob, &next);
+                    move_to(phase, world, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
@@ -1564,11 +1745,36 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     )
                 };
                 if let Some(speed) = speed {
-                    let _ = ai.walk_to(mob, enemy, speed);
+                    let _ = ai.walk_to(
+                        mob,
+                        enemy,
+                        if charge_position.is_some() {
+                            1.15
+                        } else {
+                            speed
+                        },
+                    );
                 }
             } else {
                 clear_ranged_charge(mob.id());
-                ai.stop(mob);
+                if let Some(position) = charge_position {
+                    let exit = cavalry_exit(position, enemy);
+                    CAVALRY_CHARGE
+                        .get_or_init(Default::default)
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(
+                            mob.id(),
+                            ChargeRun {
+                                target,
+                                exit,
+                                deadline: tick_count().saturating_add(126),
+                            },
+                        );
+                    let _ = ai.walk_to(mob, exit, 1.15);
+                } else {
+                    ai.stop(mob);
+                }
                 let mut deadlines = NEXT_ATTACK
                     .get_or_init(|| Mutex::new(HashMap::new()))
                     .lock()
@@ -1836,7 +2042,7 @@ fn move_retry_due(next: &mut u64, now: u64, starting: bool) -> bool {
 
 // RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
 // switch to holding the actual arrival position within squared XZ distance 10.
-fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
@@ -1893,6 +2099,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
     };
+    if key == PROVISION_HORSE {
+        return provision_horse(phase, world, mob, &state);
+    }
     if key == SHIELD {
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
@@ -1950,7 +2159,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
-        MOVE_TO => move_to(phase, mob, &state),
+        MOVE_TO => move_to(phase, world, mob, &state),
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
