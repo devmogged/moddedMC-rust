@@ -159,6 +159,21 @@ fn available() -> bool {
     })
 }
 
+// ShipRenderer.java:374-383 rotates about the model origin in Y, X, -Z order.
+// Compose that local pose after the existing hull heading.
+fn rig_rotation(yaw: f32, wreck: crate::damage::Wreck) -> [f32; 4] {
+    let [pitch, roll, slew] = wreck.sinking_angles();
+    let (sy, cy) = ((slew - yaw).to_radians() / 2.).sin_cos();
+    let (sx, cx) = (pitch.to_radians() / 2.).sin_cos();
+    let (sz, cz) = (-roll.to_radians() / 2.).sin_cos();
+    [
+        cy * sx * cz + sy * cx * sz,
+        sy * cx * cz - cy * sx * sz,
+        cy * cx * sz - sy * sx * cz,
+        cy * cx * cz + sy * sx * sz,
+    ]
+}
+
 impl LiveRig {
     pub fn remove(&mut self, world: World<'_>) {
         if let Some(displays) = DISPLAYS.get() {
@@ -181,10 +196,9 @@ impl LiveRig {
             return false;
         };
         let appearance = Appearance::new(ship, fills, mount);
-        let yaw = -ship.yaw.to_radians() / 2.;
         let frame = ItemDisplay {
             position,
-            rotation: [0., yaw.sin(), 0., yaw.cos()],
+            rotation: rig_rotation(ship.yaw, ship.wreck),
             scale: 1.,
             context: 0,
             interpolation: 2,
@@ -220,6 +234,43 @@ impl LiveRig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sinking_rig_retains_heading_and_final_release_pose() {
+        use crate::damage::Wreck;
+
+        let close = |actual: [f32; 4], expected: [f32; 4]| {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-5, "{actual:?} != {expected:?}");
+            }
+        };
+        let (s, c) = (-45_f32).to_radians().sin_cos();
+        close(rig_rotation(90., Wreck::Afloat), [0., s, 0., c]);
+        for (animation, angle, axis) in [(0, -36_f32, 0), (1, 36., 0), (2, -52., 2), (3, 20., 1)] {
+            let (s, c) = (angle.to_radians() / 2.).sin_cos();
+            let mut expected = [0., 0., 0., c];
+            expected[axis] = s;
+            close(rig_rotation(0., Wreck::Sunken { animation }), expected);
+            close(
+                rig_rotation(
+                    90.,
+                    Wreck::Sinking {
+                        animation,
+                        ticks: 0,
+                    },
+                ),
+                rig_rotation(90., Wreck::Afloat),
+            );
+        }
+        let [pitch, roll, slew] = (Wreck::Sinking {
+            animation: 0,
+            ticks: 130,
+        })
+        .sinking_angles();
+        assert!((pitch + 9.).abs() < 1e-5);
+        assert!((roll - 6.).abs() < 1e-5);
+        assert!(slew.abs() < 1e-5);
+    }
 
     #[test]
     fn appearance_uses_release_stages_and_rig_identity() {

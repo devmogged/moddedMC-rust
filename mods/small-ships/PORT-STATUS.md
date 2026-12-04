@@ -497,6 +497,17 @@ Unit fixtures cover default and configured mitigation, immunity, increased
 damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
+### Optional rig sinking poses
+
+`SinkingAnimation.java:34-113,152-173,190-197` and
+`ShipRenderer.java:374-383` define the four sinking attitudes and local
+rotation order. Optional hull and sail item displays now follow the
+persisted sinking animation and retain its final attitude as a wreck.
+The actor, seats and hitboxes retain their existing heading. The stock
+block-display fallback and client-local hurt/wave rocking remain unchanged.
+Regression coverage checks the initial heading, intermediate bow-first
+angles and all four final orientations; CI and live verification remain pending.
+
 ### Cruising wake particles
 
 `Ship.java:444-445,2293-2299` emits wakes in water above 0.085 blocks
