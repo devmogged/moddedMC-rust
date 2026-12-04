@@ -608,11 +608,17 @@ pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
-    if MOBS.get().and_then(|m| m.kind(mob)) == Some(KIND)
-        && let Some(cloak) = Cloak::load(mob)
-    {
+    if MOBS.get().and_then(|m| m.kind(mob)) != Some(KIND) {
+        return;
+    }
+    if let Some(cloak) = Cloak::load(mob) {
         deactivate_cloak(world, mob, &cloak);
     }
+    state(|s| {
+        leave(s, mob.id());
+        s.brains.remove(&mob.id());
+    });
+    crate::flight_route::forget(mob.id());
 }
 
 fn eligible(mob: Entity<'_>) -> bool {
@@ -635,6 +641,24 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
 
 fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
     abilities::enemy(world, mob, other)
+        && target_admitted(
+            false,
+            other.is_attackable(),
+            abilities::impact_ally(world, mob, other),
+        )
+}
+
+fn target_admitted(retaliation: bool, attackable: Option<bool>, allied: bool) -> bool {
+    !allied && (retaliation || attackable != Some(false))
+}
+
+fn retaliation_enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
+    abilities::enemy(world, mob, other)
+        && target_admitted(
+            true,
+            other.is_attackable(),
+            abilities::impact_ally(world, mob, other),
+        )
         && MOBS.get().is_some_and(|m| {
             m.kind(other) != Some(KIND)
                 && !(taming::owner(mob).is_some() && taming::owner(mob) == taming::owner(other))
@@ -742,7 +766,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     if !retaliation_allowed(
         crate::eggs::is_juvenile(mob),
         entities
-            .with_entity(world, attacker, |e| enemy(world, mob, e))
+            .with_entity(world, attacker, |e| retaliation_enemy(world, mob, e))
             .unwrap_or(false),
     ) {
         return;
@@ -760,7 +784,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
                     && !crate::eggs::is_juvenile(e)
                     && !taming::is_tamed(e)
                     && entities
-                        .with_entity(world, attacker, |a| enemy(world, e, a))
+                        .with_entity(world, attacker, |a| retaliation_enemy(world, e, a))
                         .unwrap_or(false))
                 .then(|| mobs.uuid(e))
                 .flatten()
@@ -1471,6 +1495,15 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn allied_defenders_are_never_targeted_and_retaliation_has_separate_admission() {
+        assert!(!target_admitted(false, Some(true), true));
+        assert!(!target_admitted(true, Some(true), true));
+        assert!(!target_admitted(false, Some(false), false));
+        assert!(target_admitted(true, Some(false), false));
+        assert!(target_admitted(false, Some(true), false));
+    }
+
     #[test]
     fn tactical_waypoint_refresh_distinguishes_formation_and_interception() {
         let mut movement = MovementTrack::default();
