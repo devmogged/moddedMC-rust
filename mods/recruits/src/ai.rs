@@ -1107,6 +1107,14 @@ fn bowman_retreat(
     }))
 }
 
+// RecruitRangedCrossbowAttackGoal.java:292-295 navigates to the
+// crossbowman itself when wandering far from a target.
+fn ranged_chases_distant_target(state: &Recruit, squared: f64) -> bool {
+    squared >= crate::ranged::FAR_SQUARED
+        && state.order != Order::HoldHere
+        && !(state.class == Class::Crossbowman && state.order == Order::Wander)
+}
+
 fn clear_melee_pathing(id: i32) {
     if let Some(map) = MELEE_PATHING.get() {
         map.lock()
@@ -1242,9 +1250,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         }
                     } else if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
                         let _ = ai.walk_to(mob, destination, 1.1);
-                    } else if distance * distance >= crate::ranged::FAR_SQUARED
-                        && state.order != Order::HoldHere
-                    {
+                    } else if ranged_chases_distant_target(state, squared) {
                         let _ = ai.walk_to(mob, enemy, 1.15);
                     } else {
                         ai.stop(mob);
@@ -1741,6 +1747,20 @@ mod tests {
         let mut nomad = Recruit::new(Class::Nomad, position);
         nomad.order = Order::Follow;
         assert!(ranged_follow_destination(&nomad, position, Some(distant)).is_none());
+    }
+
+    #[test]
+    fn wandering_crossbowmen_shoot_without_chasing_distant_targets() {
+        let mut recruit = Recruit::new(Class::Crossbowman, [0.; 3]);
+        recruit.order = Order::Wander;
+        assert!(!ranged_chases_distant_target(&recruit, 3500.));
+        assert!(!ranged_chases_distant_target(&recruit, 4499.));
+        recruit.order = Order::Follow;
+        assert!(ranged_chases_distant_target(&recruit, 3500.));
+        assert!(!ranged_chases_distant_target(&recruit, 3499.));
+        let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
+        bowman.order = Order::Wander;
+        assert!(ranged_chases_distant_target(&bowman, 3500.));
     }
 
     #[test]
