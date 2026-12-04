@@ -2165,6 +2165,29 @@ mod tests {
     }
 
     #[test]
+    fn on_ground_spawn_position_extension_requires_appended_slot() {
+        let old_size = std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position);
+        let old = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: old_size,
+        });
+        assert!(old.require_extension(EntitiesExtension::Arthropod).is_ok());
+        assert!(
+            old.require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_err()
+        );
+        let current = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EntitiesV1>(),
+        });
+        assert!(
+            current
+                .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn freeze_and_target_queries_are_unavailable_on_old_hosts() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
