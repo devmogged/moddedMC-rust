@@ -1,6 +1,6 @@
 # Content model (design for v1)
 
-This is how mods add blocks, items, entities and the rest so that Create, Saints Dragons and Cataclysm can be ported faithfully. The host supports first-class blocks, items and block entities alongside the legacy M1/M2 stand-in API. Engine work lands in `devmogged/Pumpkin`. All [ports](PORTS.md) get access through named, versioned interfaces.
+This is how mods add blocks, items, entities and the rest so that Create, Saints Dragons and Cataclysm can be ported faithfully. The host supports first-class blocks, items and block entities alongside the legacy M1/M2 stand-in API. Engine work lands in `devmogged/mmc-engine`. All [ports](PORTS.md) get access through named, versioned interfaces.
 
 ## Principles
 
@@ -16,7 +16,7 @@ This is how mods add blocks, items, entities and the rest so that Create, Saints
 
 Blocks and block states, items, block entities, entity types, menus (container GUIs), recipe types and serializers, loot functions and conditions, sounds, particles, creative tabs, commands and data components. Worldgen (biomes, features, structures) comes through datapacks; see E2 in the backlog.
 
-## Engine work this needs (devmogged/Pumpkin)
+## Engine work this needs (devmogged/mmc-engine)
 
 - A dynamic block-state registry after the generated vanilla one, with state ids above vanilla's maximum. `BlockStateId` uses a `u32` runtime ID, while generated vanilla indices and client wire carriers remain narrow. See [runtime state capacity](STATE-IDS.md) for the survey, compatibility rules and validation evidence. Registration happens at startup before any world loads. Definitions are leaked to `'static` and frozen, so `&'static Block` and `&'static BlockState` keep working everywhere: an id below the vanilla count reads the generated array, and anything above it reads the frozen modded table.
 - Per-connection id translation on every outgoing packet that carries block states, items or entity types (chunks, block updates, inventories, entity spawns and metadata), plus incoming translation for item use and clicks.

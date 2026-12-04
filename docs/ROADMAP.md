@@ -12,7 +12,7 @@ Modded Minecraft that plays exactly like the original mods on Java 26.3, runs mu
 | --- | --- |
 | Java mods | Not run. kiln (baking Forge) is dead. Every mod is a Rust port. |
 | Version | Minecraft Java 26.3, following Pumpkin forward. Port each mod's **latest** version, whatever loader or MC version that is. |
-| Engine | `devmogged/Pumpkin`, our fork. We change anything we need. Commit often, merge `upstream` often, keep big new systems in new crates so merges stay small. Generic fixes go upstream as PRs **opened by a human** (Pumpkin-MC bans agent-opened PRs). |
+| Engine | `devmogged/mmc-engine`, our fork. We change anything we need. Commit often, merge `upstream` often, keep big new systems in new crates so merges stay small. Generic fixes go upstream as PRs **opened by a human** (Pumpkin-MC bans agent-opened PRs). |
 | Vanilla parity | Full parity, built by us from the decompiled 26.3 server (Vineflower). Pumpkin's missing systems are ours to finish. |
 | Mods | All Rust mods, including [ports](PORTS.md), ship as drop-in `.mmc` files. The [stable ABI](MOD-ABI.md) lets them request named, versioned interfaces and run across server builds. Packs use the stock server for each target with a set of mod files. |
 | Removing a mod | Its blocks, items and entities are deleted (Forge behavior). The app takes an automatic snapshot before every rebuild. |
@@ -23,7 +23,7 @@ Modded Minecraft that plays exactly like the original mods on Java 26.3, runs mu
 | Pregen | A Chunky port that uses every core, writes straight into the compact format, and runs on the Pi or the laptop (the app offers both). |
 | App | Rust desktop app on Tauri 2 + React (same stack as Plaid's launcher). Inspired by T3 Code and Plaid, not a copy. Devices: local, LAN over SSH, or Tailscale. It finds installed and running servers, shows stats and console, builds packs, deploys, backs up and pregens. |
 | Device control | Only the owner. The device agent listens on loopback and tailnet addresses, trusts the owner's Tailscale identity (`tailscale whois`), and LAN control goes over SSH. No pairing tokens. |
-| Repos | `devmogged/Pumpkin` (engine), `devmogged/moddedMC-rust` (platform, ports in progress on per-mod branches), `devmogged/mods` (public, finished ports whose license allows it), `devmogged/mods-private` (the full master list, including restricted assets). |
+| Repos | `devmogged/mmc-engine` (engine), `devmogged/moddedMC-rust` (platform, ports in progress on per-mod branches), `devmogged/mods` (public, finished ports whose license allows it), `devmogged/mods-private` (the full master list, including restricted assets). |
 | Licenses | A port keeps the original's code license. Assets under All Rights Reserved (Create, Saints Dragons, Cataclysm) live only in `mods-private`. Code goes public where its license allows. |
 | Done | A system or port is done when the differential harness matches vanilla 26.3 (or the original mod on its loader) and the performance gates pass. Compiling and unit tests are not done. |
 
@@ -39,7 +39,7 @@ v1 gate, raised as we measure:
 ## Architecture
 
 ```
-devmogged/Pumpkin          engine: vanilla parity, world, protocol, hooks for moddedmc
+devmogged/mmc-engine          engine: vanilla parity, world, protocol, hooks for moddedmc
 moddedMC-rust
   api/                     stable C ABI and SDK for drop-in mods (.mmc)
   engine/                  engine workspace: Pumpkin path deps, profiles

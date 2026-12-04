@@ -4,7 +4,7 @@ Where work stopped and how to carry on. Read [ROADMAP.md](ROADMAP.md) and [BACKL
 
 ## Setup
 
-- This repo is `devmogged/moddedMC-rust`, branch `main`. The engine is the submodule `engine/pumpkin` (`devmogged/Pumpkin`, branch `moddedmc`). Run `git submodule update --init` after pulling.
+- This repo is `devmogged/moddedMC-rust`, branch `main`. The engine is the submodule `engine/pumpkin` (`devmogged/mmc-engine`, branch `moddedmc`). Run `git submodule update --init` after pulling.
 - Build the server and the test bot: `cargo build --profile pack -p pack-dev -p moddedmc-bot` in `engine/`.
 - Build the Create mod: `powershell -NoProfile -File scripts/pack-mod.ps1 -Crate create`.
 - Run a scenario: `powershell -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/<file>.txt -RunDir run/<name> -Fresh`. The verbs are listed at the top of `scripts/scenario.ps1`. A passing run deletes its run dir; add `-Keep` to look at the world or log.
