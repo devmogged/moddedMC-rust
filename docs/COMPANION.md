@@ -446,6 +446,26 @@ packets and restart when the display is recreated. Each layer can animate separa
 Mods can select different mesh descriptors by changing the item model. Viewer-local
 tracking, smoothed state transitions and particles are not yet part of this contract.
 
+### Fluid volumes
+
+For a tank or open vessel, a transient item display can carry
+`moddedmc:fluid_box` in its item's `minecraft:custom_data`. The compound contains
+positive `height` (at most one block), `depth` (half the Z extent, at most 0.5),
+and up to 16 ordered, non-overlapping `segments`. Each segment contains local
+`x0` and `x1` in [-0.5, 0.5], a block-atlas `sprite` resource identifier,
+and RGB `color`; optional `water_tint`, `emissive`, and vanilla
+`potion_contents` set the material tint and lighting. The ordinary display
+transform places the vessel geometry. Its top and side faces use the animated
+block atlas and translucent rendering. Invalid descriptors are hidden, and
+segments with absent sprites are not replaced by a carrier model.
+
+Registered native fluid sprites already have an atlas entry. Virtual fluids
+can supply `assets/<namespace>/moddedmc/fluid_sprites.json`, an array of
+namespace-owned texture IDs without the PNG suffix. The host includes each
+texture and its animation metadata, using `block/moddedmc/fluid/<path>` as
+the atlas alias for paths outside `block/`. This requires no additional
+registry entries or ABI changes.
+
 ## Scaffolding shapes
 
 The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each wire state ID maps to a bottom flag, the placed block item's model identifier, and an optional map of base texture identifiers to connected texture sheet sizes. The connected texture is the base identifier with `_connected` appended. Sheets with two tiles per side apply to horizontal faces and eight-tile sheets apply to vertical faces. The host uses dedicated trapdoor states for this content. The companion uses the flag to select the standing collision and outline shapes, and the model identifier to show the full placement outline when the player holds the matching block. The mapping belongs to the current connection and is released at disconnect.

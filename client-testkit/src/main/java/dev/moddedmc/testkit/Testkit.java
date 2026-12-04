@@ -44,6 +44,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
+        "assert_item_displays", "assert_fluid_boxes",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -553,6 +554,53 @@ public final class Testkit implements FabricClientGameTest {
             return Wire.object("item_rgb", colors);
         });
     }
+    private JsonObject assertItemDisplays(JsonObject a) {
+        requireConnected();
+        BlockPos pos = BlockPos.containing(position(a));
+        String model = Wire.string(a, "model");
+        int expected = Wire.integer(a, "count", 0, 512);
+        return ctx.computeOnClient(mc -> {
+            if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            int count = RenderProbes.displayCount(mc, pos, model);
+            if (count != expected) throw fail("ASSERTION", "Expected " + expected +
+                " displays of " + model + "; observed " + count);
+            return Wire.object("model", model, "count", count);
+        });
+    }
+
+    private JsonObject assertFluidBoxes(JsonObject a) {
+        requireConnected();
+        BlockPos pos = BlockPos.containing(position(a));
+        int count = Wire.integer(a, "count", 0, 16);
+        try {
+            var observed = ctx.computeOnClient(mc -> {
+                if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+                return RenderProbes.fluidBoxes(mc, pos);
+            });
+            if (observed.get("segments").getAsInt() != count)
+                throw fail("ASSERTION", "Expected " + count + " fluid segments; observed " + observed);
+            if (a.has("sprites") && !a.get("sprites").equals(observed.get("sprites")))
+                throw fail("ASSERTION", "Fluid sprite mismatch: " + observed);
+            if (a.has("height")) {
+                float expected = a.get("height").getAsFloat();
+                for (var height : observed.getAsJsonArray("heights"))
+                    if (Math.abs(height.getAsFloat() - expected) > 0.0001f)
+                        throw fail("ASSERTION", "Fluid height mismatch: " + observed);
+            }
+            if (a.has("widths")) {
+                var expected = a.getAsJsonArray("widths");
+                var actual = observed.getAsJsonArray("widths");
+                if (expected.size() != actual.size()) throw fail("ASSERTION", "Fluid width count mismatch");
+                for (int i = 0; i < expected.size(); i++)
+                    if (Math.abs(expected.get(i).getAsFloat() - actual.get(i).getAsFloat()) > 0.0001f)
+                        throw fail("ASSERTION", "Fluid width mismatch: " + observed);
+            }
+            return observed;
+        } catch (ReflectiveOperationException e) {
+            throw blocked("UNSUPPORTED", "Companion fluid geometry observation unavailable");
+        }
+    }
+
     private JsonObject assertRenderer(Wire.Request r) {
         requireConnected();
         JsonElement key = r.args().get("entity");
@@ -754,6 +802,8 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "screenshot" -> screenshot(r);
             case "assert_model" -> model(a);
+            case "assert_item_displays" -> assertItemDisplays(a);
+            case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);

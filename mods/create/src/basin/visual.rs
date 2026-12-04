@@ -2,13 +2,14 @@
 //! participate in item ownership or recipe evaluation.
 use std::collections::HashMap;
 
+use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{self, ContentEvent, World},
     stacks::{Displays, ItemDisplay},
 };
 
-use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, is_basin};
+use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, is_basin};
 use crate::{DISPLAYS, StateIds, kinetics::Kinetics, steam_engine::compose};
 
 #[derive(Default)]
@@ -18,10 +19,12 @@ pub(crate) struct Visuals(HashMap<Pos, BasinVisual>);
 struct BasinVisual {
     snapshot: Option<Vec<u8>>,
     stacks: Vec<BasinStack>,
+    fluids: Vec<FluidStack>,
     fluid_units: u32,
     angle: f32,
     speed: f32,
     items: Vec<Shown>,
+    fluid_display: Option<i32>,
 }
 
 struct Shown {
@@ -50,18 +53,31 @@ impl Visuals {
         };
         for (&pos, basin) in &mut self.0 {
             let snapshot = world.entity(pos);
-            if snapshot != basin.snapshot {
+            let changed = snapshot != basin.snapshot;
+            if changed {
                 basin.stacks.clear();
                 basin.fluid_units = 0;
+                let mut fluids = Vec::new();
                 if let Some(data) = snapshot.as_deref().and_then(Basin::from_bytes) {
                     basin.stacks.extend(data.inventories.iter().flat_map(|inv| {
                         (0..BASIN_SLOTS).filter_map(|slot| inv.slot(slot).cloned())
                     }));
                     if let Some(tanks) = BasinTanks::load(&data.data) {
-                        basin.fluid_units = tanks.rendered_fluids().map(|fluid| fluid.amount).sum();
+                        fluids.extend(tanks.rendered_fluids().cloned());
+                        basin.fluid_units = fluids.iter().map(|fluid| fluid.amount).sum();
                     }
                 }
+                if fluids != basin.fluids {
+                    basin.sync_fluids(world, displays, pos, &fluids);
+                    basin.fluids = fluids;
+                }
                 basin.snapshot = snapshot;
+            }
+            if basin.fluid_display.is_none() && !basin.fluids.is_empty() {
+                // A transient display can fail to spawn while a chunk is loading.
+                let fluids = std::mem::take(&mut basin.fluids);
+                basin.sync_fluids(world, displays, pos, &fluids);
+                basin.fluids = fluids;
             }
             let mixer = Pos {
                 y: pos.y + 2,
@@ -77,7 +93,13 @@ impl Visuals {
                 basin.speed = 0.0;
             }
             basin.angle = (basin.angle + basin.speed).rem_euclid(360.0);
-            basin.render(world, displays, pos, time);
+            if changed
+                || basin.fluid_units > 0
+                || basin.speed != 0.0
+                || basin.items.iter().any(|shown| shown.id == 0)
+            {
+                basin.render(world, displays, pos, time);
+            }
         }
     }
 }
@@ -87,6 +109,42 @@ impl BasinVisual {
         for shown in self.items.drain(..) {
             displays.remove(world, shown.id);
         }
+        if let Some(id) = self.fluid_display.take() {
+            displays.remove(world, id);
+        }
+    }
+
+    fn sync_fluids(
+        &mut self,
+        world: World<'_>,
+        displays: Displays,
+        pos: Pos,
+        fluids: &[FluidStack],
+    ) {
+        let Some(bytes) = fluid_stack(fluids) else {
+            if let Some(id) = self.fluid_display.take() {
+                displays.remove(world, id);
+            }
+            return;
+        };
+        if self
+            .fluid_display
+            .is_some_and(|id| displays.set_item(world, id, &bytes))
+        {
+            return;
+        }
+        let pose = ItemDisplay {
+            position: [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.125,
+                f64::from(pos.z) + 0.5,
+            ],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        };
+        self.fluid_display = displays.spawn_item(world, &bytes, &pose);
     }
 
     fn render(&mut self, world: World<'_>, displays: Displays, pos: Pos, time: u64) {
@@ -135,6 +193,81 @@ fn fluid_surface(units: u32) -> f32 {
     }
     let fraction = (units as f32 / 2000.0).min(1.0);
     0.125 + 0.75 * (1.0 - (1.0 - fraction).powi(2))
+}
+
+/// The companion draws a generic textured fluid box, using the animated block atlas.
+/// The ordered tank segments share one height and partition the interior by volume.
+fn fluid_stack(fluids: &[FluidStack]) -> Option<Vec<u8>> {
+    let total: u32 = fluids.iter().map(|fluid| fluid.amount).sum();
+    if total == 0 {
+        return None;
+    }
+    let mut x = -0.375_f32;
+    let height = fluid_surface(total) - 0.125;
+    let segments: Vec<_> = fluids
+        .iter()
+        .filter(|fluid| fluid.amount != 0)
+        .map(|fluid| {
+            let start = x;
+            x += 0.75 * fluid.amount as f32 / total as f32;
+            let (sprite, color, biome_water, emissive) = fluid_material(&fluid.id);
+            let mut segment = fastnbt::nbt!({
+                "sprite": sprite, "color": color, "water_tint": i8::from(biome_water),
+                "emissive": i8::from(emissive), "x0": start, "x1": x.min(0.375),
+            });
+            if fluid.id == "create:potion"
+                && let Some(Value::Compound(components)) = &fluid.components
+                && let Some(contents) = components.get("minecraft:potion_contents")
+                && let Value::Compound(fields) = &mut segment
+            {
+                fields.insert("potion_contents".into(), contents.clone());
+            }
+            segment
+        })
+        .collect();
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper", "count": 1i32,
+        "components": {"minecraft:custom_data": {
+            "moddedmc:fluid_box": {"height": height, "depth": 0.375f32, "segments": segments}
+        }}
+    }))
+    .ok()
+}
+
+fn fluid_material(id: &str) -> (String, i32, bool, bool) {
+    match id {
+        "minecraft:water" => ("minecraft:block/water_still".into(), 0xffffff, true, false),
+        "minecraft:lava" => ("minecraft:block/lava_still".into(), 0xffffff, false, true),
+        _ => {
+            let native = moddedmc_api::fluid_world::require_native()
+                .ok()
+                .and_then(|native| native.definition(id));
+            let (texture, color) = if let Some(native) = native {
+                (native.still_texture, native.properties.tint_rgb as i32)
+            } else {
+                // Virtual Create fluids have no world state. Their released still sprites
+                // are loaded through the pack's fluid sprite catalog.
+                let id = if id == "minecraft:milk" {
+                    "create:milk"
+                } else {
+                    id
+                };
+                let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", "water"));
+                (format!("{namespace}:fluid/{path}_still"), 0xffffff)
+            };
+            let sprite = texture.split_once(':').map_or_else(
+                || texture.clone(),
+                |(namespace, path)| {
+                    if path.starts_with("block/") {
+                        texture.clone()
+                    } else {
+                        format!("{namespace}:block/moddedmc/fluid/{path}")
+                    }
+                },
+            );
+            (sprite, color, false, false)
+        }
+    }
 }
 
 fn y_rotation(degrees: f32) -> [f32; 4] {
@@ -253,5 +386,37 @@ mod tests {
         assert!(wet.iter().all(|(_, pose)| pose.position[1] > 100.7));
         assert_eq!(fluid_surface(1000), 0.6875);
         assert_eq!(fluid_surface(2000), 0.875);
+    }
+
+    #[test]
+    fn fluid_box_keeps_tank_order_and_proportional_widths() {
+        let fluids = [
+            FluidStack {
+                id: "minecraft:water".into(),
+                amount: 750,
+                components: None,
+            },
+            FluidStack {
+                id: "minecraft:lava".into(),
+                amount: 250,
+                components: None,
+            },
+        ];
+        let bytes = fluid_stack(&fluids).unwrap();
+        let decoded: Value = fastnbt::from_bytes(&bytes).unwrap();
+        let expected = fastnbt::nbt!({
+            "id": "minecraft:paper", "count": 1i32,
+            "components": {"minecraft:custom_data": {"moddedmc:fluid_box": {
+                "height": 0.5625f32, "depth": 0.375f32,
+                "segments": [
+                    {"sprite": "minecraft:block/water_still", "color": 0xffffffi32,
+                     "water_tint": 1i8, "emissive": 0i8, "x0": -0.375f32, "x1": 0.1875f32},
+                    {"sprite": "minecraft:block/lava_still", "color": 0xffffffi32,
+                     "water_tint": 0i8, "emissive": 1i8, "x0": 0.1875f32, "x1": 0.375f32}
+                ]
+            }}}
+        });
+        assert_eq!(decoded, expected);
+        assert!(fluid_stack(&[]).is_none());
     }
 }
