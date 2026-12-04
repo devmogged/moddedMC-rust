@@ -41,7 +41,9 @@ impl ClaimConfig {
             None => Some(default),
         };
         let number = |key: &str, default: u32, min: u32, max: u32| match o.get(key) {
-            Some(v) => u32::try_from(v.as_u64()?).ok().filter(|n| (min..=max).contains(n)),
+            Some(v) => u32::try_from(v.as_u64()?)
+                .ok()
+                .filter(|n| (min..=max).contains(n)),
             None => Some(default),
         };
         Some(Self {
@@ -72,8 +74,12 @@ impl Chunk {
     }
 
     fn neighbors(self) -> [Self; 4] {
-        [Self(self.0 + 1, self.1), Self(self.0 - 1, self.1),
-         Self(self.0, self.1 + 1), Self(self.0, self.1 - 1)]
+        [
+            Self(self.0 + 1, self.1),
+            Self(self.0 - 1, self.1),
+            Self(self.0, self.1 + 1),
+            Self(self.0, self.1 - 1),
+        ]
     }
 }
 
@@ -92,7 +98,7 @@ pub(crate) struct Claim {
     pub health: u32,
 }
 
-#[derive(Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Claims {
     next_id: u64,
     pub territories: Vec<Claim>,
@@ -104,51 +110,119 @@ impl Claims {
     }
 
     fn available(&self, chunk: Chunk, team: &str) -> bool {
-        self.at(chunk).is_none() && !self.territories.iter().any(|c| {
-            c.team != team && c.chunks.iter().any(|p| p.near(chunk, 3))
-        })
+        self.at(chunk).is_none()
+            && !self
+                .territories
+                .iter()
+                .any(|c| c.team != team && c.chunks.iter().any(|p| p.near(chunk, 3)))
     }
 
-    pub fn create(&mut self, cfg: ClaimConfig, owner: [u8; 16], team: &str, name: &str, center: Chunk) -> Result<u32, &'static str> {
-        if !cfg.enabled { return Err("Claiming is disabled"); }
-        let chunks: BTreeSet<_> = (-2..=2).flat_map(|x| (-2..=2).map(move |z| Chunk(center.0 + x, center.1 + z))).collect();
+    pub fn create(
+        &mut self,
+        cfg: ClaimConfig,
+        owner: [u8; 16],
+        team: &str,
+        name: &str,
+        center: Chunk,
+    ) -> Result<u32, &'static str> {
+        if !cfg.enabled {
+            return Err("Claiming is disabled");
+        }
+        let chunks: BTreeSet<_> = (-2..=2)
+            .flat_map(|x| (-2..=2).map(move |z| Chunk(center.0 + x, center.1 + z)))
+            .collect();
         if !chunks.iter().all(|p| self.available(*p, team)) {
             return Err("Claim overlaps another claim or its faction buffer");
         }
         let multiplier = if cfg.cascade {
             1 + self.territories.iter().filter(|c| c.team == team).count() as u32
-        } else { 1 };
+        } else {
+            1
+        };
         let cost = cfg.cost.saturating_mul(multiplier);
         self.next_id = self.next_id.checked_add(1).ok_or("Claim ID exhausted")?;
         self.territories.push(Claim {
-            id: self.next_id, owner, team: team.to_owned(), name: safe_name(name, team),
-            chunks, center, interaction: false, placement: false, breaking: false,
-            admin: false, health: 60 * cfg.conquer_minutes,
+            id: self.next_id,
+            owner,
+            team: team.to_owned(),
+            name: safe_name(name, team),
+            chunks,
+            center,
+            interaction: false,
+            placement: false,
+            breaking: false,
+            admin: false,
+            health: 60 * cfg.conquer_minutes,
         });
         Ok(cost)
     }
 
-    pub fn extend(&mut self, cfg: ClaimConfig, id: u64, owner: [u8; 16], chunk: Chunk, player: Chunk) -> Result<u32, &'static str> {
-        if !cfg.enabled { return Err("Claiming is disabled"); }
-        let c = self.territories.iter().find(|c| c.id == id).ok_or("Unknown claim")?;
-        if c.owner != owner { return Err("Only the claim owner can manage it"); }
-        if c.chunks.len() >= cfg.max_chunks { return Err("Claim chunk limit reached"); }
+    pub fn extend(
+        &mut self,
+        cfg: ClaimConfig,
+        id: u64,
+        owner: [u8; 16],
+        chunk: Chunk,
+        player: Chunk,
+    ) -> Result<u32, &'static str> {
+        if !cfg.enabled {
+            return Err("Claiming is disabled");
+        }
+        let c = self
+            .territories
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or("Unknown claim")?;
+        if c.owner != owner || c.admin {
+            return Err("Only the claim owner can manage it");
+        }
+        if c.chunks.len() >= cfg.max_chunks {
+            return Err("Claim chunk limit reached");
+        }
         if !player.near(chunk, 4) || !chunk.neighbors().iter().any(|p| c.chunks.contains(p)) {
             return Err("New chunk must be adjacent and within four chunks of you");
         }
-        if !self.available(chunk, &c.team) { return Err("Chunk overlaps a claim or faction buffer"); }
-        let c = self.territories.iter_mut().find(|c| c.id == id).ok_or("Unknown claim")?;
+        if !self.available(chunk, &c.team) {
+            return Err("Chunk overlaps a claim or faction buffer");
+        }
+        let c = self
+            .territories
+            .iter_mut()
+            .find(|c| c.id == id)
+            .ok_or("Unknown claim")?;
         c.chunks.insert(chunk);
         c.update_center();
         Ok(cfg.chunk_cost)
     }
 
-    pub fn remove(&mut self, cfg: ClaimConfig, id: u64, owner: [u8; 16], chunk: Chunk, player: Chunk) -> Result<(), &'static str> {
-        if !cfg.enabled { return Err("Claiming is disabled"); }
-        let c = self.territories.iter_mut().find(|c| c.id == id).ok_or("Unknown claim")?;
-        if c.owner != owner { return Err("Only the claim owner can manage it"); }
-        if !player.near(chunk, 4) || !c.chunks.contains(&chunk) ||
-            chunk.neighbors().iter().filter(|p| !c.chunks.contains(p)).count() < 2 {
+    pub fn remove(
+        &mut self,
+        cfg: ClaimConfig,
+        id: u64,
+        owner: [u8; 16],
+        chunk: Chunk,
+        player: Chunk,
+    ) -> Result<(), &'static str> {
+        if !cfg.enabled {
+            return Err("Claiming is disabled");
+        }
+        let c = self
+            .territories
+            .iter_mut()
+            .find(|c| c.id == id)
+            .ok_or("Unknown claim")?;
+        if c.owner != owner || c.admin {
+            return Err("Only the claim owner can manage it");
+        }
+        if !player.near(chunk, 4)
+            || !c.chunks.contains(&chunk)
+            || chunk
+                .neighbors()
+                .iter()
+                .filter(|p| !c.chunks.contains(p))
+                .count()
+                < 2
+        {
             return Err("Only an exposed claim chunk within four chunks can be removed");
         }
         c.chunks.remove(&chunk);
@@ -162,7 +236,11 @@ impl Claims {
 }
 
 pub(crate) fn safe_name(name: &str, fallback: &str) -> String {
-    let name = if name.trim().is_empty() { fallback } else { name };
+    let name = if name.trim().is_empty() {
+        fallback
+    } else {
+        name
+    };
     name.chars().take(32).collect()
 }
 
@@ -172,8 +250,10 @@ impl Claim {
         let max_x = self.chunks.iter().map(|p| p.0).max().unwrap_or(0);
         let min_z = self.chunks.iter().map(|p| p.1).min().unwrap_or(0);
         let max_z = self.chunks.iter().map(|p| p.1).max().unwrap_or(0);
-        self.center = Chunk(((i64::from(min_x) + i64::from(max_x)) / 2) as i32,
-                            ((i64::from(min_z) + i64::from(max_z)) / 2) as i32);
+        self.center = Chunk(
+            ((i64::from(min_x) + i64::from(max_x)) / 2) as i32,
+            ((i64::from(min_z) + i64::from(max_z)) / 2) as i32,
+        );
     }
 }
 
@@ -183,17 +263,44 @@ mod tests {
 
     #[test]
     fn geometry_costs_and_owner_checks() {
-        let cfg = ClaimConfig { cascade: true, ..ClaimConfig::default() };
+        let cfg = ClaimConfig {
+            cascade: true,
+            ..ClaimConfig::default()
+        };
         let mut claims = Claims::default();
         assert_eq!(Chunk::from_block(-1, -17), Chunk(-1, -2));
-        assert_eq!(claims.create(cfg, [1; 16], "a", "Home", Chunk(0, 0)), Ok(64));
+        assert_eq!(
+            claims.create(cfg, [1; 16], "a", "Home", Chunk(0, 0)),
+            Ok(64)
+        );
         assert_eq!(claims.territories[0].chunks.len(), 25);
-        assert!(claims.create(cfg, [2; 16], "b", "Other", Chunk(7, 0)).is_err());
-        assert_eq!(claims.create(cfg, [1; 16], "a", "Second", Chunk(5, 0)), Ok(128));
-        assert!(claims.extend(cfg, 1, [2; 16], Chunk(0, 3), Chunk(0, 3)).is_err());
-        assert_eq!(claims.extend(cfg, 1, [1; 16], Chunk(0, 3), Chunk(0, 3)), Ok(15));
-        assert!(claims.remove(cfg, 1, [1; 16], Chunk(0, 0), Chunk(0, 0)).is_err());
-        assert_eq!(claims.remove(cfg, 1, [1; 16], Chunk(0, 3), Chunk(0, 3)), Ok(()));
+        assert!(
+            claims
+                .create(cfg, [2; 16], "b", "Other", Chunk(7, 0))
+                .is_err()
+        );
+        assert_eq!(
+            claims.create(cfg, [1; 16], "a", "Second", Chunk(5, 0)),
+            Ok(128)
+        );
+        assert!(
+            claims
+                .extend(cfg, 1, [2; 16], Chunk(0, 3), Chunk(0, 3))
+                .is_err()
+        );
+        assert_eq!(
+            claims.extend(cfg, 1, [1; 16], Chunk(0, 3), Chunk(0, 3)),
+            Ok(15)
+        );
+        assert!(
+            claims
+                .remove(cfg, 1, [1; 16], Chunk(0, 0), Chunk(0, 0))
+                .is_err()
+        );
+        assert_eq!(
+            claims.remove(cfg, 1, [1; 16], Chunk(0, 3), Chunk(0, 3)),
+            Ok(())
+        );
         let bytes = serde_json::to_vec(&claims).unwrap();
         let restored: Claims = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(restored.territories, claims.territories);

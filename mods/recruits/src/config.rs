@@ -175,7 +175,9 @@ pub(crate) fn load() {
 }
 
 pub(crate) fn claims() -> crate::claims::ClaimConfig {
-    SETTINGS.get().map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
+    SETTINGS
+        .get()
+        .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
 }
 
 pub(crate) fn require_arrows() -> bool {
