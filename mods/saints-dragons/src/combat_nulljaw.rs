@@ -969,6 +969,12 @@ fn approaching_owner(delta: Point, motion: Point) -> bool {
         && delta.iter().zip(motion).map(|(x, y)| x * y).sum::<f64>() > 0.0
 }
 
+// NulljawTacticalCombatBehaviour.java:83-88: inflate the dragon's box and
+// require an intersection with the bullet, excluding face-only contact.
+fn projectile_in_eat_reach(own_min: Point, own_max: Point, min: Point, max: Point) -> bool {
+    (0..3).all(|i| own_min[i] - 1.25 < max[i] && own_max[i] + 1.25 > min[i])
+}
+
 fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
     let sound = if cfg!(feature = "original-assets") {
         original
@@ -1189,9 +1195,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let center = scale(flight::add(body.min, body.max), 0.5);
                     ai.look_at(mob, center);
                     if let Some(own) = mob.body()
-                        && (0..3).all(|i| {
-                            own.min[i] - 1.25 <= body.max[i] && own.max[i] + 1.25 >= body.min[i]
-                        })
+                        && projectile_in_eat_reach(own.min, own.max, body.min, body.max)
                     {
                         ai.stop(mob);
                         entities.with_entity(world, id, |e| e.discard());
@@ -1405,6 +1409,26 @@ mod tests {
         assert!(approaching_owner([8.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([8.1, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn projectile_capture_requires_overlap_on_all_axes() {
+        let own_min = [0.0; 3];
+        let own_max = [1.0; 3];
+        for axis in 0..3 {
+            let mut min = [0.0; 3];
+            let mut max = [1.0; 3];
+            min[axis] = 2.25;
+            max[axis] = 2.5;
+            assert!(!projectile_in_eat_reach(own_min, own_max, min, max));
+            min[axis] = 2.24;
+            assert!(projectile_in_eat_reach(own_min, own_max, min, max));
+            min[axis] = -1.5;
+            max[axis] = -1.25;
+            assert!(!projectile_in_eat_reach(own_min, own_max, min, max));
+            max[axis] = -1.24;
+            assert!(projectile_in_eat_reach(own_min, own_max, min, max));
+        }
     }
 
     #[test]
