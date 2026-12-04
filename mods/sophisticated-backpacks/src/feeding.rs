@@ -16,9 +16,6 @@ fn candidate(
     items.iter().enumerate().find_map(|(slot, stack)| {
         let raw = stack.as_deref()?;
         let id = item_id(raw)?;
-        if id == "minecraft:ominous_bottle" {
-            return None;
-        }
         let mut fields = stack_fields(raw)?;
         let count = stack_count(raw)?;
         fields.insert("count".into(), Value::Int(1));
@@ -559,6 +556,31 @@ mod tests {
             assert!(candidate(&items, 19, 19.95, 20., saved.feeding, inspect).is_none());
             assert!(candidate(&items, 20, 1., 20., saved.feeding, inspect).is_none());
         }
+    }
+
+    #[test]
+    fn ominous_bottle_food_requires_the_hurt_override() {
+        let items = [stack("minecraft:ominous_bottle", 2)];
+        let inspect = |_: &[u8]| {
+            Some(FoodInfo {
+                nutrition: 4,
+                saturation: 2.,
+                always_edible: false,
+            })
+        };
+        let policy = player_upgrades::Feeding {
+            level: player_upgrades::HungerLevel::Any,
+            immediate_when_hurt: true,
+        };
+        assert!(candidate(&items, 10, 20., 20., policy, inspect).is_none());
+        let (_, _, remaining) = candidate(&items, 19, 19., 20., policy, inspect).unwrap();
+        assert_eq!(stack_count(remaining.as_deref().unwrap()), Some(1));
+        assert!(candidate(&items, 20, 19., 20., policy, inspect).is_none());
+        let disabled = player_upgrades::Feeding {
+            immediate_when_hurt: false,
+            ..policy
+        };
+        assert!(candidate(&items, 10, 19., 20., disabled, inspect).is_none());
     }
 
     #[test]
