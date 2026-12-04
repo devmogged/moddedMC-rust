@@ -1,0 +1,25 @@
+# The two inner pump collars intersect the housing and end caps; their
+# released item model has four unresolved, fully occluded end faces.
+seed 12345
+area -5 96 -5 5 106 5
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 99 -5 5 99 5 minecraft:smooth_stone
+cmd fill -5 100 -5 5 106 5 minecraft:air
+client join
+client wait_resource_pack
+cmd give TestClient createaddition:electric_pump 1
+cmd clear TestClient createaddition:electric_pump 0
+expect Found 1 matching item
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":16}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"electric-pump-held","hide_hud":false}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"electric-pump-inventory","hide_hud":false}
+client assert_no_render_errors
+stop
