@@ -401,7 +401,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   support occlusion, currency orientation and size, and removal. The bot
   scenario verifies top/side switching, targeted currency replacement,
   rejection of off-tag currency clicks and restart cleanup; the value board
-  and actual appearance still need client checks.
+  still needs client checks. The [price-tag client scenario](../tests/client/create-logistics-price-tag.txt)
+  passed 60 steps including off-tag rejection, owner currency replacement,
+  unchanged held stack, and restart reconstruction of the side model and
+  diamond display. Inspected screenshots show the red cloth, diamond and gold
+  price item; the oversized carrier selection outline is still visible.
+  The [hotbar basket client fixture](../tests/client/create-logistics-shop-hotbar.txt)
+  reaches the shop but the host rejects the guarded transaction because the
+  isolated harness disables player-data saving (#1517). Retry with persisted
+  player data; verify creation, hotbar reuse, conservation and restart.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
