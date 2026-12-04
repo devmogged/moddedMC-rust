@@ -206,6 +206,8 @@ coordinator owns packaging and live scenario execution.
   Elytra likewise accept chest-slot decorations, retaining their damage and
   flight equipment components (ArmorComponents.java:11-22;
   ArmorDecorationItem.java:86-90).
+  Carved pumpkins accept head-slot decorations and support their removal
+  (ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
