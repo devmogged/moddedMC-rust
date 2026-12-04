@@ -21,8 +21,57 @@ use moddedmc_api::{
 const ID: &str = "create_enchantment_industry:experience_lantern";
 const XP: &str = "create_enchantment_industry:experience";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
-const CAPACITY: u32 = 1000;
-const RATE: u32 = 50;
+#[derive(Clone, Copy, Debug)]
+struct Settings {
+    capacity: u32,
+    rate: u32,
+    pull: bool,
+    radius: u32,
+    force: f64,
+}
+
+const DEFAULT: Settings = Settings {
+    capacity: 1000,
+    rate: 50,
+    pull: true,
+    radius: 10,
+    force: 0.075,
+};
+
+fn parse_settings(value: &serde_json::Value) -> Settings {
+    let integer = |key: &str, min, default| {
+        value[key]
+            .as_u64()
+            .filter(|&n| (min..=i32::MAX as u64).contains(&n))
+            .map_or(default, |n| n as u32)
+    };
+    Settings {
+        capacity: integer("experienceLanternFluidCapacity", 100, DEFAULT.capacity),
+        rate: integer("experienceLanternDrainRate", 1, DEFAULT.rate),
+        pull: value["experienceLanternPullToggle"]
+            .as_bool()
+            .unwrap_or(DEFAULT.pull),
+        radius: integer("experienceLanternPullRadius", 0, DEFAULT.radius),
+        force: value["experienceLanternPullForceMultiplier"]
+            .as_f64()
+            .filter(|n| (0.0..=0.5).contains(n))
+            .unwrap_or(DEFAULT.force),
+    }
+}
+
+fn settings() -> Settings {
+    if cfg!(test) {
+        return DEFAULT;
+    }
+    static SETTINGS: OnceLock<Settings> = OnceLock::new();
+    *SETTINGS.get_or_init(|| {
+        std::fs::read(moddedmc_api::data_dir().join("fluids.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(|value| parse_settings(&value))
+            .unwrap_or(DEFAULT)
+    })
+}
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
@@ -169,7 +218,7 @@ fn amount(data: &Tag) -> Option<u32> {
     let Value::Int(n) = fluid.get("amount")? else {
         return None;
     };
-    u32::try_from(*n).ok().filter(|n| *n <= CAPACITY)
+    u32::try_from(*n).ok().filter(|n| *n <= settings().capacity)
 }
 
 // The Fabric lantern delegates to Create's single-tank contained-fluid
@@ -178,6 +227,7 @@ fn tooltip(data: &Tag) -> Option<serde_json::Value> {
     use serde_json::json;
 
     let stored = amount(data)?;
+    let capacity = settings().capacity;
     let mut lines = vec![json!({"parts":[{
         "key":"create.gui.goggles.fluid_container", "fallback":"Fluid Container Info:", "color":0xffffff
     }]})];
@@ -185,7 +235,7 @@ fn tooltip(data: &Tag) -> Option<serde_json::Value> {
     if stored == 0 {
         lines.push(json!({"indent":1,"parts":[
             {"key":"create.gui.goggles.fluid_container.capacity","fallback":"Capacity: ","color":0xaaaaaa},
-            {"number":CAPACITY,"color":0xffaa00}, {"text":" ","color":0xffaa00}, mb(0xffaa00)
+            {"number":capacity,"color":0xffaa00}, {"text":" ","color":0xffaa00}, mb(0xffaa00)
         ]}));
     } else {
         lines.push(json!({"indent":1,"parts":[{
@@ -193,7 +243,7 @@ fn tooltip(data: &Tag) -> Option<serde_json::Value> {
         }]}));
         lines.push(json!({"indent":1,"parts":[
             {"number":stored,"color":0xffaa00}, {"text":" ","color":0xffaa00}, mb(0xffaa00),
-            {"text":" / ","color":0x555555}, {"number":CAPACITY,"color":0x555555},
+            {"text":" / ","color":0x555555}, {"number":capacity,"color":0x555555},
             {"text":" ","color":0x555555}, mb(0x555555)
         ]}));
     }
@@ -248,7 +298,13 @@ fn set_amount(data: &mut Tag, amount: u32) {
 }
 
 fn light(amount: u32) -> u32 {
-    amount * 15 / CAPACITY
+    light_for(amount, settings().capacity)
+}
+
+fn light_for(amount: u32, capacity: u32) -> u32 {
+    // The released Fabric tank computes light from its raw transfer units.
+    let raw = |mb| (u64::from(mb) * 81) as f32;
+    ((raw(amount) / raw(capacity) * 15.0) as u32).min(15)
 }
 
 fn load(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tag, u32)> {
@@ -289,6 +345,7 @@ fn drain(
     mobs: Mobs,
     effects: Effects,
 ) {
+    let settings = settings();
     let (min, max) = bounds(pos, 0.5);
     let ids = entities.entities_matching(world, min, max, 0, 0);
     for &id in &ids {
@@ -307,7 +364,9 @@ fn drain(
             let Some((old, mut data, stored)) = load(world, pos) else {
                 return;
             };
-            let moved = (balance as u32).min(RATE).min(CAPACITY - stored);
+            let moved = (balance as u32)
+                .min(settings.rate)
+                .min(settings.capacity - stored);
             if moved == 0 {
                 return;
             }
@@ -330,19 +389,20 @@ fn drain_orbs(
     mobs: Mobs,
     ids: &[i32],
 ) {
+    let capacity = settings().capacity;
     for &id in ids {
         let refund = entities.with_entity(world, id, |entity| {
             // The native snapshot is also the type predicate; Pumpkin's
             // resource name for a vanilla entity may omit the namespace.
             let expected = effects.experience_orb_snapshot(entity)?;
             let (old, mut data, stored) = load(world, pos)?;
-            if stored == CAPACITY {
+            if stored == capacity {
                 return None;
             }
             let position = entity.view()?.position;
             // Native orbs can represent multiple units. Debit their exact total,
             // preserving the unaccepted remainder even when a unit is split.
-            let moved = expected.total.min(u64::from(CAPACITY - stored)) as u32;
+            let moved = expected.total.min(u64::from(capacity - stored)) as u32;
             if moved == 0 || !effects.debit_experience_orb(entity, expected, u64::from(moved)) {
                 return None;
             }
@@ -365,7 +425,12 @@ fn drain_orbs(
     }
 }
 
-fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<[f64; 3]> {
+fn attraction(
+    center: [f64; 3],
+    position: [f64; 3],
+    motion: [f64; 3],
+    force: f64,
+) -> Option<[f64; 3]> {
     if motion.iter().map(|v| v * v).sum::<f64>() > 0.25 {
         return None;
     }
@@ -375,12 +440,13 @@ fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<
         return None;
     }
     Some(std::array::from_fn(|i| {
-        motion[i] + delta[i] * 0.075 / squared
+        motion[i] + delta[i] * force / squared
     }))
 }
 
 fn pull(world: World<'_>, pos: Pos, entities: Entities) {
-    let (min, max) = bounds(pos, 10.5);
+    let settings = settings();
+    let (min, max) = bounds(pos, 0.5 + f64::from(settings.radius));
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -395,7 +461,7 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
                 return;
             }
             let Some(view) = entity.view() else { return };
-            if let Some(motion) = attraction(center, view.position, view.motion) {
+            if let Some(motion) = attraction(center, view.position, view.motion, settings.force) {
                 entity.change(&abi::EntityChange {
                     mask: abi::SET_MOTION,
                     motion,
@@ -430,6 +496,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     let due = world.game_time().is_some_and(|t| t % 10 == 0);
+    let settings = settings();
     loaded.retain(|&pos| {
         let Some((old, data, stored)) = load(world, pos) else {
             return world
@@ -439,10 +506,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
             commit(world, pos, &old, &data, stored);
         }
-        if due && stored < CAPACITY {
+        if due && stored < settings.capacity {
             drain(world, pos, entities, xp, mobs, effects);
         }
-        pull(world, pos, entities);
+        if settings.pull {
+            pull(world, pos, entities);
+        }
         true
     });
 }
@@ -466,7 +535,7 @@ mod tests {
     fn goggles_report_capacity_and_live_amount_without_mutating_tank() {
         let mut tag = Tag::new();
         let empty = tooltip(&tag).unwrap();
-        assert_eq!(empty["lines"][1]["parts"][1]["number"], CAPACITY);
+        assert_eq!(empty["lines"][1]["parts"][1]["number"], DEFAULT.capacity);
         set_amount(&mut tag, 750);
         let before = tag.clone();
         let full = tooltip(&tag).unwrap();
@@ -475,7 +544,7 @@ mod tests {
             "Liquid Experience"
         );
         assert_eq!(full["lines"][2]["parts"][0]["number"], 750);
-        assert_eq!(full["lines"][2]["parts"][4]["number"], CAPACITY);
+        assert_eq!(full["lines"][2]["parts"][4]["number"], DEFAULT.capacity);
         assert_eq!(tag, before);
         set_amount(&mut tag, 1001);
         assert!(tooltip(&tag).is_none());
@@ -483,10 +552,46 @@ mod tests {
     #[test]
     fn pull_matches_inverse_distance_and_speed_limit() {
         assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.; 3]),
+            attraction([0.; 3], [2., 0., 0.], [0.; 3], DEFAULT.force),
             Some([-0.0375, 0., 0.])
         );
-        assert_eq!(attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.]), None);
-        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3]), None);
+        assert_eq!(
+            attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.], DEFAULT.force),
+            None
+        );
+        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3], DEFAULT.force), None);
+        assert_eq!(
+            attraction([0.; 3], [2., 0., 0.], [0.; 3], 0.25),
+            Some([-0.125, 0., 0.])
+        );
+    }
+    #[test]
+    fn released_settings_bounds_and_capacity_relative_light() {
+        let configured = parse_settings(&serde_json::json!({
+            "experienceLanternFluidCapacity": 2000,
+            "experienceLanternDrainRate": 7,
+            "experienceLanternPullToggle": false,
+            "experienceLanternPullRadius": 3,
+            "experienceLanternPullForceMultiplier": 0.25,
+        }));
+        assert_eq!(configured.capacity, 2000);
+        assert_eq!(configured.rate, 7);
+        assert!(!configured.pull);
+        assert_eq!(configured.radius, 3);
+        assert_eq!(configured.force, 0.25);
+        assert_eq!(
+            [0, 133, 134, 1000, 2000].map(|n| light_for(n, configured.capacity)),
+            [0, 0, 1, 7, 15]
+        );
+        let invalid = parse_settings(&serde_json::json!({
+            "experienceLanternFluidCapacity": 99,
+            "experienceLanternDrainRate": 0,
+            "experienceLanternPullRadius": -1,
+            "experienceLanternPullForceMultiplier": 0.6,
+        }));
+        assert_eq!(invalid.capacity, DEFAULT.capacity);
+        assert_eq!(invalid.rate, DEFAULT.rate);
+        assert_eq!(invalid.radius, DEFAULT.radius);
+        assert_eq!(invalid.force, DEFAULT.force);
     }
 }
