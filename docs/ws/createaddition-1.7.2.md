@@ -1501,6 +1501,24 @@ Real-client `createaddition-cake-eating.txt` v1 passes 78/78 steps using the
 retained held-wire package set: Create `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
 Additions `A871639B771E7BE6ABAB6C9C8C9304992092815639F826F4EB02FD4ED0AFCFC6`,
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
+Barbed wire actual-client regression: the v7 clear lane from
+(-4.5,100,-2.5) reaches z=2.421016 after 24 forward input ticks.
+Its next camera timed out after a restart. The isolation fixture
+`tests/client/createaddition-barbed-wire-contact-isolation.txt` moves the
+dry wire to that proven first-camera lane and checks the server coordinates
+and full health before input. V1 used the wrong retained server
+(SHA256 0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887)
+and the Additions registration was absent. V2 uses the cake-support
+artifacts above and server 28A1DC78..., with successful registration,
+join, exact camera and position probes. Client movement stops at
+z=-0.30000001192092896, the player collision boundary, with health still
+20f. Thus the contact/damage assertion fails. Reports
+`cache/ca-render-final/report-barbed-isolation-v1.json` and
+`cache/ca-render-final/report-barbed-isolation-v2.json`; v2 run
+`151a850de5672873b7c9545cb5f28151/run-000001a240e58c07-7a5099e6e5db41b09dffe629eb4d2042`.
+The result is handed to #1370 for exact position-specific non-solid
+carrier collision. No dry or wet client acceptance claim.
 Report `cache/ca-render-final/report-cake-eating-v1.json`, run
 `b319fef1566587e62db9a36cdd766a7d/run-000001a23f4f7610-ddc6125a48804c228f1493f0ec0756c2`.
 Actual survival placement, full-hunger rejection, hunger 0 -> 3 -> 6, first

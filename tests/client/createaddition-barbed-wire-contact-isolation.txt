@@ -1,0 +1,38 @@
+# Isolate the v5/v7 camera displacement from actual wire contact.
+# Start at the exact pose that passed the clear-lane control in v7.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd fill -5 100 0 -5 100 4 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute positioned -4.5 100 -2.5 if entity @a[name=TestClient,distance=..0.1]
+expect Test passed
+cmd data get entity TestClient Health
+expect following entity data: 20(\.0)?f$
+client-step 28 move {"direction":"forward","ticks":24}
+cmd execute positioned -4.5 100 0.35 if entity @a[name=TestClient,distance=..0.85]
+expect Test passed
+cmd data get entity TestClient Health
+expect following entity data: (1[02468]|[2468])(\.0)?f$
+client assert_sound {"id":"minecraft:entity.player.hurt_sweet_berry_bush","since_tick":0}
+client screenshot {"name":"isolated-dry-contact","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block -5 100 0 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false]
+expect Test passed
+client assert_no_render_errors
+stop
