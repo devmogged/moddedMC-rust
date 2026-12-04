@@ -1125,7 +1125,7 @@ unsafe extern "C" fn filtered_outline(
     }
 }
 
-pub(crate) unsafe extern "C" fn outline(
+pub unsafe extern "C" fn outline(
     raw: WorldRef,
     from: abi::Vec3,
     to: abi::Vec3,
@@ -2350,7 +2350,7 @@ unsafe extern "C" fn on_comparator_output(
     code::OK
 }
 
-pub(crate) unsafe extern "C" fn register_tooltip(
+pub unsafe extern "C" fn register_tooltip(
     reg: Reg,
     id: Str,
     read: moddedmc_api::block_tooltips::Read,
@@ -2358,8 +2358,8 @@ pub(crate) unsafe extern "C" fn register_tooltip(
     if reg.is_null() || id.len > 256 || RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
-    // SAFETY: the current mod's staging and identifier are borrowed for this call.
     let all = id.len == 0;
+    // SAFETY: the current mod's staging and identifier are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
     if !all && id.is_empty() {
         return code::INVALID_DEFINITION;
@@ -4981,7 +4981,7 @@ fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
 }
 
-pub(crate) fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
+pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
     let entry = content::state(state.as_u32())?;
     runtime_block(entry.block.id)?.tooltip
 }

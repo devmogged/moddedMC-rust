@@ -135,6 +135,7 @@ unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, data: Str) {
         output.invalid = true;
         return;
     }
+    // SAFETY: the provider lends the payload until this synchronous callback returns.
     output.bytes = Some(unsafe { data.bytes() }.to_vec());
 }
 
@@ -172,7 +173,7 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
             raw,
             abi::Vec3([from.x, from.y, from.z]),
             abi::Vec3([to.x, to.y, to.z]),
-            &mut hit,
+            &raw mut hit,
         )
     } || !hit.hit
     {
@@ -217,7 +218,7 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
     };
     // SAFETY: provider is the committed callback of the block owner. Context, NBT and sink are
     // borrowed only for this call. No world, cache, or equipment lock is held across dispatch.
-    if !unsafe { read(&context, sink) } || output.invalid {
+    if !unsafe { read(&raw const context, sink) } || output.invalid {
         return None;
     }
     let tooltip = Tooltip::decode(&output.bytes?)?;
@@ -376,8 +377,8 @@ mod tests {
         // SAFETY: output and payload are borrowed for these synchronous calls.
         unsafe {
             collect(ctx, 0, Str::from("{}"));
-            collect(ctx, 0, Str::from("{}"));
-        }
+            collect(ctx, 0, Str::from("{}"))
+        };
         assert!(output.invalid);
     }
 }
