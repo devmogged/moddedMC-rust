@@ -286,6 +286,8 @@ Potoo: the priority-1 non-scared temptation goal waits 100 ticks after stopping 
 
 Seal: the dive goal now samples up to 15 seafloor columns around each water position discovered from land, and just 15 columns around the seal when already swimming (SealAIDiveForItems.java:136–173). Regression coverage checks a diggable neighboring column and the underwater attempt limit. The host's non-solid block query still approximates the release's empty-block descent; live verification remains pending.
 
+Seal: the dig reward carries the first rolled stack back to the feeder and drops additional stacks at the dig site (SealAIDiveForItems.java:99–108). Failed host item spawns are retained for delivery; held-item presentation and live verification remain pending.
+
 Lobster: the delayed pinch and lobster attack sound occur on the fourth tick after initiating an attack, corresponding to attackProgress 3 and ATTACK_TICK 2. The sound plays even if the target has left range or disappeared; the second hit still requires a valid target within 1.3 blocks (EntityLobster.java:185–216; AMSoundRegistry.java:76). Regression coverage checks the single strike window and cooldown expiry. Goal callback cadence, randomized voice pitch, original audio and live verification remain pending.
 
 Triops feeding: successful hand feeding and consumption of edible dropped food emit the mob-sourced EAT game event (EntityTriops.java:283–315), alongside existing healing and sound feedback. Live verification remains pending.
