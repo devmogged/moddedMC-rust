@@ -254,8 +254,21 @@ pub fn register(
         if let Some(max_damage) = max_damage {
             components.insert("minecraft:max_damage".to_owned(), Value::Int(max_damage));
             components.insert("minecraft:damage".to_owned(), Value::Int(0));
+            components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
         } else if matches!(item.id, CREATIVE_MEAL | GENDER_WAND | VARIANT_BRUSH) {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
+            let description = match item.id {
+                CREATIVE_MEAL => "Right-click an untamed dragon to tame it instantly.",
+                GENDER_WAND => "Right-click a dragon to switch its gender.",
+                _ => "Right-click a dragon to cycle through its variants.",
+            };
+            components.insert(
+                "minecraft:lore".to_owned(),
+                Value::List(vec![
+                    Value::String("Creative Mode only".into()),
+                    Value::String(description.into()),
+                ]),
+            );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
         }
