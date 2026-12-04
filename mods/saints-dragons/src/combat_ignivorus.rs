@@ -1849,17 +1849,19 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     )
                 }
             });
+            if slam_interrupted(s.attack, || {
+                air::active(mob) || crate::flight::released_active(mob.id())
+            }) {
+                s.attack = None;
+                s.finish_ai_cooldown(Attack::Slam, now());
+                s.save(mob);
+                return false;
+            }
             if matches!(air_tick, air::Tick::Moved) {
                 s.save(mob);
                 return false;
             }
             if let Some(attack) = s.attack {
-                if attack == Attack::Slam && !view.on_ground {
-                    s.attack = None;
-                    s.finish_ai_cooldown(attack, now());
-                    s.save(mob);
-                    return false;
-                }
                 if attack == Attack::Fireball
                     && !advance_ai_fireball(world, mob, &mut s, view, target, observation.is_some())
                 {
@@ -2128,6 +2130,11 @@ fn bite_profile(rider_flight: Option<bool>, autonomous_flight: bool) -> (f64, f6
     } else {
         (6.0, 0.25, 0.08)
     }
+}
+
+// IgnivorusBodySlamAbility.java:86-90: interrupt on flight, not loss of ground contact.
+fn slam_interrupted(attack: Option<Attack>, flying: impl FnOnce() -> bool) -> bool {
+    attack == Some(Attack::Slam) && flying()
 }
 
 fn tick_attack(
@@ -3125,7 +3132,9 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             }
             return true;
         }
-        if a == Attack::Slam && !v.on_ground {
+        if slam_interrupted(Some(a), || {
+            crate::rider_flight::airborne(mob.id(), tick_count())
+        }) {
             finish_rider(world, mob, s);
             return true;
         }
@@ -3648,6 +3657,16 @@ mod tests {
             bite_targets(false, 42, || panic!("AI must not sweep")),
             vec![42]
         );
+    }
+
+    #[test]
+    fn body_slam_only_interrupts_when_flight_begins() {
+        assert!(!slam_interrupted(Some(Attack::Slam), || false));
+        assert!(slam_interrupted(Some(Attack::Slam), || true));
+        assert!(!slam_interrupted(Some(Attack::Bite), || panic!(
+            "not a slam"
+        )));
+        assert!(!slam_interrupted(None, || panic!("no active ability")));
     }
 
     #[test]

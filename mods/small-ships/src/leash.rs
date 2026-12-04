@@ -77,6 +77,10 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(&bytes).ok())
         .is_some_and(|nbt| nbt.get("id") == Some(&fastnbt::Value::String("minecraft:lead".into())));
     if !lead || ctx.stack.count() == 0 {
+        match crate::name_tag::rename(api, ctx, ship) {
+            UseResult::Pass => {}
+            result => return result,
+        }
         return match crate::damage::dye_sail(api, ctx, ship) {
             UseResult::Pass => crate::banner::fit(api, ctx, ship),
             result => result,

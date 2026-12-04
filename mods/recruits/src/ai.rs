@@ -615,17 +615,42 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
+// including before hiring, as long as hunger is at least 70.
+fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
+    if hunger >= 70 && health < maximum {
+        (1.0_f32 / 50.0).min(maximum - health)
+    } else {
+        0.0
+    }
+}
+
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => state.owner.is_some(),
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::STOP => {
             let _ = ai.set_target(world, mob, None);
             false
         }
         goal_phase::TICK => {
+            if state.hunger >= 70
+                && let Some(mobs) = MOBS.get()
+                && let Some((health, maximum)) = mobs.health(mob)
+            {
+                let amount = passive_heal_amount(state.hunger, health, maximum);
+                if amount > 0.0 {
+                    let _ = mobs.heal(mob, amount);
+                }
+            }
+            if state.owner.is_none() {
+                if ai.target(mob).is_some() {
+                    let _ = ai.set_target(world, mob, None);
+                }
+                return false;
+            }
             tick_face(*ai, mob);
             if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
@@ -645,12 +670,6 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 {
                     apply_morale_effects(mob, &next);
                 }
-            }
-            if tick_count().is_multiple_of(50)
-                && state.hunger >= 70
-                && let Some(mobs) = MOBS.get()
-            {
-                let _ = mobs.heal(mob, 1.);
             }
             if state.aggression == Aggression::Passive {
                 if ai.target(mob).is_some() {
@@ -872,6 +891,24 @@ fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
     ranged_attack || state.move_target.is_none()
 }
 
+// RecruitRangedCrossbowAttackGoal.java:249–267 permits an active move
+// only near its destination and against a target strictly within 32 blocks.
+fn crossbow_move_attack_allowed(state: &Recruit, position: [f64; 3], distance: f64) -> bool {
+    if state.class != Class::Crossbowman {
+        return true;
+    }
+    let Some(destination) = state.move_target else {
+        return true;
+    };
+    // Approximate Entity.getOnPos() using the block just below the feet.
+    let on_pos = [
+        position[0].floor(),
+        (position[1] - 0.2).floor(),
+        position[2].floor(),
+    ];
+    distance_squared(on_pos, destination.map(f64::from)) <= 15.0 && distance < 32.0
+}
+
 // RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
 fn bowman_retreat(
     state: &Recruit,
@@ -944,7 +981,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let ranged_attack = state.is_ranged_weapon()
         && distance >= crate::ranged::STOP_RANGE
         && distance * distance < crate::ranged::ABANDON_SQUARED;
-    if !combat_allowed(state, ranged_attack) {
+    if !combat_allowed(state, ranged_attack) || !crossbow_move_attack_allowed(state, pos, distance)
+    {
         return false;
     }
     let attack_distance = 2.5;
@@ -966,19 +1004,25 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
             if ranged_attack {
-                let owner = if state.class == Class::Bowman && state.order == Order::Follow {
-                    state.owner.and_then(|owner| owner_position(world, owner))
-                } else {
-                    None
-                };
-                if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
-                    let _ = ai.walk_to(mob, destination, 1.1);
-                } else if distance * distance >= crate::ranged::FAR_SQUARED
-                    && state.order != Order::HoldHere
-                {
-                    let _ = ai.walk_to(mob, enemy, 1.15);
-                } else {
-                    ai.stop(mob);
+                let moving_crossbow =
+                    state.class == Class::Crossbowman && state.move_target.is_some();
+                // The source crossbow goal owns LOOK only. Our combined
+                // fight goal owns MOVE too, so preserve the move navigation.
+                if !moving_crossbow {
+                    let owner = if state.class == Class::Bowman && state.order == Order::Follow {
+                        state.owner.and_then(|owner| owner_position(world, owner))
+                    } else {
+                        None
+                    };
+                    if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                        let _ = ai.walk_to(mob, destination, 1.1);
+                    } else if distance * distance >= crate::ranged::FAR_SQUARED
+                        && state.order != Order::HoldHere
+                    {
+                        let _ = ai.walk_to(mob, enemy, 1.15);
+                    } else {
+                        ai.stop(mob);
+                    }
                 }
                 let now = tick_count();
                 let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
@@ -1006,6 +1050,10 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
+                }
+                if moving_crossbow && let Some(next) = self::state(mob) {
+                    // A shot may have persisted ammo and weapon wear.
+                    move_to(phase, mob, &next);
                 }
             } else if distance > attack_distance {
                 clear_ranged_charge(mob.id());
@@ -1064,6 +1112,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// RecruitWanderGoal.java:31–55: a living target at squared distance 300
+// or greater prevents both starting and continuing the wander goal.
+fn wander_target_allowed(current: [f64; 3], target: Option<[f64; 3]>) -> bool {
+    target.is_none_or(|position| distance_squared(current, position) < 300.0)
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1090,6 +1144,19 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            let target = ai.target(mob).and_then(|id| {
+                ENTITIES.get()?.with_entity(world, id, |entity| {
+                    if entity.flags() & ENTITY_ALIVE == 0 {
+                        return None;
+                    }
+                    entity.view().map(|view| view.position)
+                })?
+            });
+            if !wander_target_allowed(current, target) {
+                return false;
+            }
+        }
         return match phase {
             goal_phase::CAN_START => tick_count().is_multiple_of(20),
             goal_phase::CONTINUE => true,
@@ -1230,7 +1297,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        if key == GUARD_TARGET && phase == goal_phase::TICK {
+        if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
             sync_level_attributes(mob, &state);
         }
     }
@@ -1248,6 +1315,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn passive_regeneration_heals_gradually_at_the_source_hunger_threshold() {
+        let recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.owner.is_none());
+        let mut health = 10.0;
+        for _ in 0..50 {
+            health += passive_heal_amount(recruit.hunger, health, 20.0);
+        }
+        assert!((health - 11.0).abs() < 0.0001);
+        assert!((passive_heal_amount(70, 10.0, 20.0) - 0.02).abs() < 0.0001);
+        assert!(passive_heal_amount(69, 10.0, 20.0).abs() < 0.0001);
+        assert!(passive_heal_amount(100, 20.0, 20.0).abs() < 0.0001);
+        assert!((passive_heal_amount(70, 19.99, 20.0) - 0.01).abs() < 0.0001);
+    }
 
     #[test]
     fn bowmen_retreat_from_close_targets_only_when_free_to_move() {
@@ -1449,6 +1531,26 @@ mod tests {
     }
 
     #[test]
+    fn crossbow_combat_respects_active_move_destination_and_target_range() {
+        let mut recruit = Recruit::new(Class::Crossbowman, [0., 64., 0.]);
+        assert!(crossbow_move_attack_allowed(&recruit, [20., 64.2, 0.], 40.));
+        recruit.move_to([0, 64, 0]);
+        // Squared block distance 14 is allowed, 16 is not.
+        assert!(crossbow_move_attack_allowed(
+            &recruit,
+            [3., 65.5, 2.],
+            31.99
+        ));
+        assert!(!crossbow_move_attack_allowed(&recruit, [4., 64.2, 0.], 10.));
+        assert!(!crossbow_move_attack_allowed(&recruit, [0., 64.2, 0.], 32.));
+        assert!(recruit.finish_move([0., 64., 0.]));
+        assert!(crossbow_move_attack_allowed(&recruit, [20., 64.2, 0.], 40.));
+        let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        bowman.move_to([0, 64, 0]);
+        assert!(crossbow_move_attack_allowed(&bowman, [20., 64.2, 0.], 40.));
+    }
+
+    #[test]
     fn hold_orders_correct_small_displacements_and_bound_melee_pursuit() {
         let home = [0., 64., 0.];
         let mut soldier = Recruit::new(Class::Recruit, home);
@@ -1466,6 +1568,15 @@ mod tests {
         assert!(within_melee_post(&soldier, [21., 64., 0.]));
         soldier.order = Order::Return;
         assert!(at_order_anchor(&soldier, [1., 64., 0.]));
+    }
+
+    #[test]
+    fn wandering_yields_to_distant_living_targets() {
+        let current = [0., 64., 0.];
+        assert!(wander_target_allowed(current, None));
+        assert!(wander_target_allowed(current, Some([10., 73., 10.])));
+        assert!(!wander_target_allowed(current, Some([10., 74., 10.])));
+        assert!(!wander_target_allowed(current, Some([18., 64., 0.])));
     }
 
     #[test]

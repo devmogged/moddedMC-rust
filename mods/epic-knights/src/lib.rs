@@ -441,13 +441,14 @@ fn weapon_attributes(
     level: u8,
 ) -> Vec<Value> {
     let (damage, speed) = weapon_stats(weapon, tier, level);
+    // MedievalWeaponItem.java:70-76 (10.18) registers all three modifiers,
+    // including an explicit zero bonus reach for short weapons.
     [
         ("attack_damage", damage),
         ("attack_speed", speed),
         ("entity_interaction_range", weapon.reach),
     ]
     .into_iter()
-    .filter(|(_, amount)| *amount != 0.0)
     .map(|(attribute, amount)| modifier(id, attribute, amount, "mainhand"))
     .collect()
 }
@@ -709,6 +710,22 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     components
 }
 
+fn bag_components() -> HashMap<String, Value> {
+    // MedievalBagItem.java:23-26,43-48; en_us.json:414 (10.18).
+    HashMap::from([
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+        ("minecraft:container".into(), Value::List(Vec::new())),
+        (
+            "minecraft:lore".into(),
+            Value::List(vec![map([
+                ("text", text("Right-click to get contents")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])]),
+        ),
+    ])
+}
+
 fn armor_color(path: &str) -> Option<i32> {
     Some(match path {
         "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate" => 0xf5f5f5,
@@ -915,10 +932,7 @@ impl Mod for EpicKnights {
             "medieval_bag",
             "Medieval Bag",
             "rabbit_hide",
-            HashMap::from([
-                ("minecraft:max_stack_size".into(), Value::Int(1)),
-                ("minecraft:container".into(), Value::List(Vec::new())),
-            ]),
+            bag_components(),
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
@@ -947,6 +961,21 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn medieval_bag_has_release_opening_hint() {
+        let components = bag_components();
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert_eq!(components["minecraft:container"], Value::List(Vec::new()));
+        assert_eq!(
+            components["minecraft:lore"],
+            Value::List(vec![map([
+                ("text", text("Right-click to get contents")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])])
+        );
+    }
 
     #[test]
     fn plain_hilt_and_pole_do_not_inherit_stick_fuel() {
@@ -1118,6 +1147,24 @@ mod tests {
                     text("magistuarmory:base_entity_interaction_range_id"),
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn zero_reach_modifier_survives_two_handed_penalty() {
+        let id = "magistuarmory:iron_bastardsword";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        let expected = map([
+            ("id", text("magistuarmory:base_entity_interaction_range_id")),
+            ("type", text("minecraft:entity_interaction_range")),
+            ("amount", Value::Double(0.0)),
+            ("operation", text("add_value")),
+            ("slot", text("mainhand")),
+        ]);
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            assert_eq!(attributes.len(), 3);
+            assert!(attributes.contains(&expected));
         }
     }
 

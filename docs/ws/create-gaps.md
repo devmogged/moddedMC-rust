@@ -580,7 +580,36 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `70-shop-hit-v1`): off-tag currency clicks do not change the price,
   exposed and occluded tags accept the correct hit, and checkout retains
   exact payment and stock conservation across restart. The released hold
-  gesture, quantity overlay and real-client appearance remain pending.
+  gesture and quantity overlay remain pending. The real-client price-tag
+  scenario passed all 60 steps with the diagnostic server SHA-256
+  `2AC95A4CE1250F315A6117F264A0566C05ADA5783B593A100CC0847BD094F98A`,
+  Create archive `EE1A44FF48655F9A80616E0FAF036A96FE2F4A2B67F63DAD5CB20CBFEA9D9D00`
+  and companion `B025220BF53C5B8558FBCEB23B5876BE216E3B6CD70CA7C2225440E87474F9AC`
+  (report under `cache/70-price-client-v6`). Owner-targeted currency changes,
+  off-tag rejection, held item conservation and restart reconstruction passed.
+  Screenshots confirm top and side price items and the diamond display; the
+  oversized carrier selection outline remains a visual gap. This run precedes
+  the hotbar basket changes.
+  The hotbar basket now reuses the selected list or the last list in the
+  hotbar, removes other copies in the same guarded transaction and preserves
+  the inventory on rejected additions. Fresh/restart
+  `create-logistics-shop-hotbar.txt` passed twice, including distinct duplicate
+  list preimages, selected-list precedence, last-slot precedence and rejected
+  out-of-stock additions (`run/70-shop-hotbar-v2/scenario.log`). The final
+  inventory retained one list with three purchases and two emeralds; the
+  source retained eight diamonds. Development archive SHA-256
+  `0323D71AE56D6660E8B986931E9B3874E345BFA2F2DAC064B78984CA127D991C`,
+  server `ECFF736CBA07F9BE8B2AA6CFB2F9491F477FA0D6A5B695EBFEDCDDE2E1E6D442`.
+  Rebased root workspace gate passed (20d19966b); the corresponding real-client
+  `create-logistics-shop-hotbar.txt` reached a valid cloth click on both the
+  diagnostic server and shared cached server, but the guarded compare rejected
+  it. The v4 HUD explicitly says "Shopping list changed; try again"; no
+  currency was lost. Both harness runs disable player-data saving, which the
+  host's durable block/player compare requires. Tracked by #1517; v5 report
+  under `cache/70-shop-hotbar-client-v5` uses Create archive SHA-256
+  `5E5E73E6D62AEE24E982CB39C22889E7AE2ECBA5FDAAE3343C9AD3C90232A874`
+  and the same shared server as above. No graphical basket or restart pass
+  until the harness persistence opt-in is available.
   Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
