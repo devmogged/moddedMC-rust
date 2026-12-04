@@ -41,6 +41,8 @@ struct State {
     cooldown: u32,
     mouth: u32,
     shoot: u32,
+    tempt_cooldown: u8,
+    follow_repath: u8,
     partner: Option<[u8; 16]>,
     display_ticks: u32,
     angle: f64,
@@ -65,6 +67,8 @@ impl Default for State {
             cooldown: 100,
             mouth: 0,
             shoot: 0,
+            tempt_cooldown: 0,
+            follow_repath: 0,
             partner: None,
             display_ticks: 0,
             angle: 0.,
@@ -102,9 +106,19 @@ impl State {
         };
         self.cooldown = self.cooldown.saturating_sub(1);
         self.mouth = self.mouth.saturating_sub(1);
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
     fn enter(&self, hurt: bool) -> bool {
         self.partner.is_none() && (hurt || self.swim <= -1000)
+    }
+    fn can_follow(&self, distance: f64, active_target: bool, continuing: bool) -> bool {
+        self.command == 1
+            && !active_target
+            && if continuing {
+                distance > 2.
+            } else {
+                distance >= 4.
+            }
     }
     fn leave(&self) -> bool {
         self.swim > 200 || self.partner.is_some()
@@ -600,6 +614,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if key == ATTACK {
             s.shoot = 0;
         }
+        if key == TEMPT {
+            s.tempt_cooldown = 100;
+        }
+        if key == FOLLOW {
+            s.follow_repath = 0;
+        }
         if matches!(key, WATER | WANDER) {
             s.destination = None;
         }
@@ -629,17 +649,25 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 let Some(other) = e.view() else { return false };
                 let d = items::distance(v.position, other.position);
                 if m.game_mode(e) == Some(3)
-                    || d < if phase == goal_phase::CAN_START {
-                        4.
-                    } else {
-                        2.
-                    }
+                    || !s.can_follow(d, ai.target(mob).is_some(), phase != goal_phase::CAN_START)
+                    || (phase == goal_phase::CONTINUE && !ai.navigating(mob))
                 {
                     return false;
                 }
+                if phase == goal_phase::START {
+                    s.follow_repath = 0;
+                    s.save(mob);
+                }
                 if tick {
                     ai.look_at(mob, other.position);
-                    ai.walk_to(mob, other.position, 1.3);
+                    s.follow_repath = s.follow_repath.saturating_sub(1);
+                    if s.follow_repath == 0 {
+                        s.follow_repath = 10;
+                        if mob.vehicle().is_none() {
+                            ai.walk_to(mob, other.position, 1.3);
+                        }
+                    }
+                    s.save(mob);
                 }
                 true
             })
@@ -668,7 +696,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         .raycast(eye, at, Some(mob.id()))
                         .is_some_and(|(block, _)| block.is_none());
                     let width = e.body().map_or(0.6, |b| b.max[0] - b.min[0]);
-                    if visible && d < 0.7 + width + 3. {
+                    let own_width = mob.body().map_or(0.7, |b| b.max[0] - b.min[0]);
+                    if visible && d < own_width + width + 3. {
                         ai.stop(mob);
                         ai.look_at(mob, at);
                         let dx = v.position[0] - other.position[0];
@@ -698,8 +727,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         TEMPT => {
+            if s.tempt_cooldown > 0 {
+                return false;
+            }
             let Some((_, at)) = items::nearest(world, mob, 10., |e| {
                 e.type_id() == "minecraft:player"
+                    && m.game_mode(e) != Some(3)
                     && [
                         e.player_selected_slot()
                             .and_then(|i| e.player_inventory_item(i)),
@@ -1133,6 +1166,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn follow_yields_to_combat_and_temptation_observes_cooldown() {
+        let mut s = State {
+            command: 1,
+            tempt_cooldown: 100,
+            ..Default::default()
+        };
+        assert!(s.can_follow(4., false, false));
+        assert!(!s.can_follow(3.99, false, false));
+        assert!(!s.can_follow(2., false, true));
+        assert!(s.can_follow(2.01, false, true));
+        assert!(!s.can_follow(30., true, false));
+        for _ in 0..99 {
+            s.timers(false);
+        }
+        assert_eq!(s.tempt_cooldown, 1);
+        s.timers(false);
+        assert_eq!(s.tempt_cooldown, 0);
+    }
+
     #[test]
     fn spawn_substrate() {
         assert!(substrate("minecraft:mud"));
