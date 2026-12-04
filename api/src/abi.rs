@@ -784,7 +784,12 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_ray), 328);
-        assert_eq!(size_of::<InteractionV1>(), 336);
+        assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
+        assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
+        assert_eq!(size_of::<InteractionV1>(), 352);
+        assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
+        assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
+        assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2577,7 +2582,32 @@ pub struct InteractionV1 {
     pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
     /// Global opt-in right-click ray before native block or item use.
     pub on_pre_use_ray: unsafe extern "C" fn(Reg, PreUseRayFn) -> i32,
+    /// Global player placement and destruction admission, including vanilla blocks.
+    pub on_global_block_permission: unsafe extern "C" fn(Reg, GlobalBlockPermissionFn) -> i32,
+    /// Filter affected explosion positions before block effects and fire.
+    pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
 }
+
+/// Borrowed synchronous, read-only placement or destruction decision.
+#[repr(C)]
+pub struct GlobalBlockPermissionContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub placing: bool,
+    pub creative: bool,
+    pub sneaking: bool,
+    pub creative_operator: bool,
+}
+
+/// False denies the action.
+pub type GlobalBlockPermissionFn =
+    unsafe extern "C" fn(*const GlobalBlockPermissionContext) -> bool;
+/// Positions and admission bytes are borrowed arrays of equal length. Set bytes to zero
+/// to remove positions; false denies all positions. Source may be null.
+pub type ExplosionBlocksFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, bool, *const Pos, *mut u8, usize) -> bool;
 
 /// True handles the click; false continues native dispatch.
 pub type PreUseRayFn = unsafe extern "C" fn(*const PreUseRayContext) -> bool;

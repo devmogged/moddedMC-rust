@@ -4,7 +4,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
     entities::{self, Entity, EntityChange},
-    interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUseResult, ItemUseStagePhase, UseOnBlock, UseResult},
     items::{self, Item},
     mobs,
     native_entity::{self, DamageEvent, Event, Phase},
@@ -225,8 +225,8 @@ fn place(world: World<'_>, player: Entity<'_>, bytes: &[u8]) -> bool {
         .is_ok_and(|data| super::gust::spawn_sized_actor(world, point, WIDTH, HEIGHT, true, &data))
 }
 
-pub fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    if ctx.phase == ItemUsePhase::Start
+pub fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
+    if ctx.phase == ItemUseStagePhase::Start
         && ctx.stack.count() > 0
         && let (Some(player), Some(bytes)) = (ctx.player, ctx.stack.read())
         && place(ctx.world, player, &bytes)

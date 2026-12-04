@@ -329,6 +329,63 @@ fn blessed(e: Entity<'_>) -> bool {
         .and_then(|fx| fx.has_effect(e, BLESSING))
         == Some(true)
 }
+
+fn rally_bounds([x, y, z]: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    // ServerEvents.java uses Z for the upper X bound; AABB normalizes both corners.
+    (
+        [(x - 32.).min(z + 32.), y - 32., z - 32.],
+        [(x - 32.).max(z + 32.), y + 32., z + 32.],
+    )
+}
+
+pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
+    let (Ok(m), Ok(e), Ok(ai), Some(p), Some(t)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        player.view(),
+        target.view(),
+    ) else {
+        return;
+    };
+    if !blessed(player)
+        || m.allied(target, player)
+        || m.kind(target) == Some(KIND)
+        || t.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) == 0
+    {
+        return;
+    }
+    let Some(uuid) = m.uuid(target) else {
+        return;
+    };
+    let (min, max) = rally_bounds(p.position);
+    for id in e.entities_matching(world, min, max, player.id(), 0) {
+        e.with_entity(world, id, |tiger| {
+            if m.kind(tiger) == Some(KIND)
+                && tiger.flags() & entities::ENTITY_ALIVE != 0
+                && !baby(tiger)
+            {
+                let mut state = State::load(tiger);
+                state.clear_combat();
+                state.target = Some((target.id(), uuid));
+                state.save(tiger);
+                ai.set_target(world, tiger, Some(target.id()));
+            }
+        });
+    }
+}
+
+#[test]
+fn blessing_rally_normalizes_release_search_box() {
+    assert_eq!(
+        rally_bounds([100., 64., 0.]),
+        ([32., 32., -32.], [68., 96., 32.])
+    );
+    assert_eq!(
+        rally_bounds([0., 64., 0.]),
+        ([-32., 32., -32.], [32., 96., 32.])
+    );
+}
 fn valid(m: mobs::Mobs, mob: Entity<'_>, t: Entity<'_>) -> bool {
     t.id() != mob.id()
         && t.is_attackable() == Some(true)

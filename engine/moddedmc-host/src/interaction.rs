@@ -84,6 +84,8 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_block_attack_start,
     on_pre_use_living: crate::content::on_pre_use_living,
     on_pre_use_ray,
+    on_global_block_permission,
+    on_explosion_blocks,
 };
 
 fn timed_use_matches(
@@ -135,6 +137,111 @@ pub struct PreActions {
     attack: Option<abi::PreAttackFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
+    global_block_permission: Option<abi::GlobalBlockPermissionFn>,
+    explosion_blocks: Option<abi::ExplosionBlocksFn>,
+}
+
+static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
+static EXPLOSION_BLOCK_FILTERS: Mutex<Vec<abi::ExplosionBlocksFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_global_block_permission(
+    reg: abi::Reg,
+    callback: abi::GlobalBlockPermissionFn,
+) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .global_block_permission;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_explosion_blocks(reg: abi::Reg, callback: abi::ExplosionBlocksFn) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .explosion_blocks;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+fn dispatch_global_block_permission(
+    world: &World,
+    player: &Player,
+    pos: BlockPos,
+    state: pumpkin_data::BlockStateId,
+    placing: bool,
+) -> bool {
+    let callbacks = crate::lock(&GLOBAL_BLOCK_PERMISSIONS).clone();
+    let entity: &dyn EntityBase = player;
+    let context = abi::GlobalBlockPermissionContext {
+        world: ptr::from_ref(world).cast(),
+        player: ptr::from_ref(&entity).cast(),
+        position: abi::Pos {
+            x: pos.0.x,
+            y: pos.0.y,
+            z: pos.0.z,
+        },
+        state: state.as_u32(),
+        placing,
+        creative: player.is_creative(),
+        sneaking: player.get_entity().is_sneaking(),
+        creative_operator: player.can_use_game_master_blocks(),
+    };
+    callbacks.iter().all(|callback| {
+        // SAFETY: context and handles remain borrowed for the synchronous decision.
+        unsafe { callback(&raw const context) }
+    })
+}
+
+fn dispatch_explosion_blocks(
+    world: &World,
+    source: Option<&dyn EntityBase>,
+    blocks: &mut Vec<BlockPos>,
+) {
+    let callbacks = crate::lock(&EXPLOSION_BLOCK_FILTERS).clone();
+    let creative_operator = source
+        .and_then(EntityBase::get_player)
+        .is_some_and(Player::can_use_game_master_blocks);
+    let source_raw = source
+        .as_ref()
+        .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast());
+    for callback in callbacks {
+        if blocks.is_empty() {
+            break;
+        }
+        let positions: Vec<_> = blocks
+            .iter()
+            .map(|pos| abi::Pos {
+                x: pos.0.x,
+                y: pos.0.y,
+                z: pos.0.z,
+            })
+            .collect();
+        let mut allowed = vec![1u8; positions.len()];
+        // SAFETY: the handles and both disjoint arrays are valid during the callback.
+        if !unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                source_raw,
+                creative_operator,
+                positions.as_ptr(),
+                allowed.as_mut_ptr(),
+                positions.len(),
+            )
+        } {
+            blocks.clear();
+            break;
+        }
+        let mut mask = allowed.into_iter();
+        blocks.retain(|_| mask.next() == Some(1));
+    }
 }
 
 static PRE_MINE_CALLBACKS: Mutex<Vec<abi::PreMineFn>> = Mutex::new(Vec::new());
@@ -241,6 +348,30 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    if let Some(callback) = actions.global_block_permission {
+        let mut callbacks = crate::lock(&GLOBAL_BLOCK_PERMISSIONS);
+        if callbacks.is_empty()
+            && !pumpkin_core::block::registry::install_global_player_block_permission_hook(
+                dispatch_global_block_permission,
+            )
+        {
+            tracing::error!("moddedmc: global block permission hook is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
+    if let Some(callback) = actions.explosion_blocks {
+        let mut callbacks = crate::lock(&EXPLOSION_BLOCK_FILTERS);
+        if callbacks.is_empty()
+            && !pumpkin_core::world::explosion::install_explosion_block_filter(
+                dispatch_explosion_blocks,
+            )
+        {
+            tracing::error!("moddedmc: explosion block filter is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
     if let Some(callback) = actions.pre_use_ray {
         let mut callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS);
         if callbacks.is_empty()

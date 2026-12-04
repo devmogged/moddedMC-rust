@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::World,
     effects::{self, EffectCategory, EffectInstance},
     entities::Entity,
-    interaction::{ItemUse, ItemUsePhase},
+    interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
 };
 use std::collections::HashMap;
@@ -122,11 +122,11 @@ fn repellent_tick(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
     true
 }
 
-fn repellent_duration(item: &str, phase: ItemUsePhase) -> Option<i32> {
-    (item == STEW && phase == ItemUsePhase::Finish).then_some(24000)
+fn repellent_duration(item: &str, phase: ItemUseStagePhase) -> Option<i32> {
+    (item == STEW && phase == ItemUseStagePhase::Finish).then_some(24000)
 }
 
-pub(super) fn finish_food(ctx: &ItemUse<'_>) {
+pub(super) fn finish_food(ctx: &ItemUse<'_, ItemUseStagePhase>) {
     if let Some(player) = ctx.player
         && let Some(duration) = repellent_duration(ctx.item, ctx.phase)
     {
@@ -196,10 +196,19 @@ mod tests {
             panic!("remainder")
         };
         assert_eq!(remainder["id"], Value::String("minecraft:bowl".into()));
-        assert_eq!(repellent_duration(STEW, ItemUsePhase::Start), None);
-        assert_eq!(repellent_duration(STEW, ItemUsePhase::Finish), Some(24000));
+        for phase in [
+            ItemUseStagePhase::Start,
+            ItemUseStagePhase::Tick,
+            ItemUseStagePhase::Release,
+        ] {
+            assert_eq!(repellent_duration(STEW, phase), None);
+        }
         assert_eq!(
-            repellent_duration("minecraft:bread", ItemUsePhase::Finish),
+            repellent_duration(STEW, ItemUseStagePhase::Finish),
+            Some(24000)
+        );
+        assert_eq!(
+            repellent_duration("minecraft:bread", ItemUseStagePhase::Finish),
             None
         );
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
