@@ -876,6 +876,16 @@ CI and live verification remain pending.
 default 100 percent). `ShipUpgrade.java:23,35,47,106-118` scales the 900/600/600
 tick installation times, rounding to whole ticks and allowing zero.
 Read-only dockyard quotes display the configured installation times in ticks.
-Removal timing, upgrade effects and paid job admission remain outstanding.
+Upgrade effects and paid job admission remain outstanding.
 Regression coverage checks rounding, zero, defaults and bounds;
+CI and live verification remain pending.
+
+### Dockyard upgrade removal time quotes
+
+`ShipUpgrade.java:23,35,47,115-118,148-151` scales one third of the
+base installation time and enforces a minimum of 20 ticks for removal.
+The read-only dockyard quotes now show those times using the same
+`shipUpgradeTimeModifier` setting, even when installation is instantaneous.
+Installed upgrade state, removal refunds and paid jobs remain outstanding.
+Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
