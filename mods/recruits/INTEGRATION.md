@@ -70,7 +70,8 @@ The source module contains:
   collider or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
-  recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
+  recruits navigate toward it at speed 1.05, retry every ten ticks relative
+  to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
   Other movement orders cancel the destination. See
   `CommandEvents.java:134–145,183–190`,
