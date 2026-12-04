@@ -98,9 +98,9 @@ fn launch_speed(class: Class, distance: f64) -> f64 {
     1.90 * (1. + modifier)
 }
 
-fn accuracy(morale: u8) -> f64 {
-    // BowmanEntity.java:181-183 and CrossbowWeapon.java:91-100.
-    f64::from((6. - 0.1_f32 * f32::from(morale)).max(0.))
+fn accuracy(morale: f32) -> f64 {
+    // BowmanEntity.java:174-178 and CrossbowWeapon.java:93-101.
+    f64::from((6. - 0.1_f32 * morale).max(0.))
 }
 
 // Small per-shot generator: independent samples for the source's integer elevation
@@ -143,7 +143,7 @@ fn aim(
     to: [f64; 3],
     distance: f64,
     height: f64,
-    morale: u8,
+    morale: f32,
     seed: &mut u64,
 ) -> Option<[f64; 3]> {
     let mut d = std::array::from_fn::<_, 3, _>(|i| to[i] - from[i]);
@@ -222,7 +222,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
         to,
         distance,
         reference[1] - origin[1],
-        state.morale,
+        state.morale_value(),
         &mut seed,
     ) else {
         return;
@@ -404,14 +404,23 @@ mod tests {
 
     #[test]
     fn source_launch_speed_and_elevation_differ_by_weapon() {
-        let bow = aim(Class::Bowman, [0.; 3], [12., 0., 0.], 144., 0., 100, &mut 0).unwrap();
+        let bow = aim(
+            Class::Bowman,
+            [0.; 3],
+            [12., 0., 0.],
+            144.,
+            0.,
+            100.,
+            &mut 0,
+        )
+        .unwrap();
         let crossbow = aim(
             Class::Crossbowman,
             [0.; 3],
             [12., 0., 0.],
             144.,
             0.,
-            100,
+            100.,
             &mut 0,
         )
         .unwrap();
@@ -421,15 +430,24 @@ mod tests {
         // slightly negative, while the bow angle is slightly positive.
         assert!((bow[1] / bow[0] - (144. / 47. - 3.) / 100.).abs() < 1e-9);
         assert!((crossbow[1] / crossbow[0] - (144. / 85. - 3.) / 100.).abs() < 1e-9);
-        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100, &mut 0).is_none());
+        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100., &mut 0).is_none());
         assert_eq!(bow_interval(44.), 40);
         assert_eq!(bow_interval(22.), 35);
-        assert_eq!(accuracy(0), 6.);
-        assert_eq!(accuracy(60), 0.);
+        assert_eq!(accuracy(0.), 6.);
+        assert_eq!(accuracy(60.), 0.);
         assert_eq!(height_factor(Class::Bowman, 2000.), 1.15);
         assert_eq!(height_factor(Class::Crossbowman, 2500.), 0.3);
         assert_eq!(launch_speed(Class::Bowman, 2500.), 1.9);
         assert!((launch_speed(Class::Nomad, 4001.) - 2.071).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ranged_accuracy_preserves_fractional_morale_after_reload() {
+        let mut recruit = Recruit::new(Class::Bowman, [0.; 3]);
+        recruit.morale = 60;
+        recruit.adjust_morale(-1);
+        let recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert!((accuracy(recruit.morale_value()) - 0.025).abs() < 1e-6);
     }
 
     #[test]

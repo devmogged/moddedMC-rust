@@ -648,6 +648,10 @@ impl Recruit {
         self.hunger_sixtieths = (next % 60) as u8;
     }
 
+    pub(crate) fn morale_value(&self) -> f32 {
+        f32::from(self.morale) + f32::from(self.morale_quarters) * 0.25
+    }
+
     pub(crate) fn adjust_morale(&mut self, quarters: i16) {
         let next =
             (i16::from(self.morale) * 4 + i16::from(self.morale_quarters) + quarters).clamp(0, 400);
