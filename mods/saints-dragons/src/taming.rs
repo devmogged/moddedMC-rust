@@ -771,6 +771,24 @@ fn grooming_regrowth_counts_loaded_ticks_and_survives_reload() {
     assert!(!state.tick_regrowth());
 }
 
+// Nulljaw.java:620-622 rejects its own rider before food or command handling.
+fn blocks_mounted_interaction(kind: Option<&str>, vehicle: Option<i32>, mob_id: i32) -> bool {
+    kind == Some("saintsdragons:nulljaw") && vehicle == Some(mob_id)
+}
+
+#[test]
+fn nulljaw_ignores_interactions_from_its_own_rider() {
+    let kind = Some("saintsdragons:nulljaw");
+    assert!(blocks_mounted_interaction(kind, Some(12), 12));
+    assert!(!blocks_mounted_interaction(kind, Some(13), 12));
+    assert!(!blocks_mounted_interaction(kind, None, 12));
+    assert!(!blocks_mounted_interaction(
+        Some("saintsdragons:stegonaut"),
+        Some(12),
+        12
+    ));
+}
+
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if click.mob.and_then(|mob| MOBS.get()?.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::interact(click);
@@ -815,6 +833,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     if matches!(item, BRUSH | GOLDEN_BRUSH) {
         return brush(click, item == GOLDEN_BRUSH);
+    }
+    if blocks_mounted_interaction(mobs.kind(mob), player.vehicle(), mob.id()) {
+        return UseResult::Pass;
     }
     if let Some(result) = crate::wild::sleep_refusal(click) {
         return result;
