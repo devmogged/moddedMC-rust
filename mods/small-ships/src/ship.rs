@@ -32,7 +32,6 @@ pub struct Profile {
     pub health: f32,
     pub speed: f64,
     pub turn: f64,
-    pub acceleration: f64,
     pub rotation_acceleration: f64,
     pub seats: usize,
     pub width: f32,
@@ -42,32 +41,21 @@ pub struct Profile {
 }
 
 pub fn profile(kind: usize) -> Option<Profile> {
-    let (
-        health,
-        speed,
-        turn,
-        acceleration,
-        rotation_acceleration,
-        seats,
-        width,
-        length,
-        cannons,
-        oars,
-    ) = match kind {
-        0 => (400., 27., 4., 0.010, 0.750, 11, 3., 5., 4, 0.),
-        1 => (500., 30., 3., 0.010, 0.600, 17, 4., 8., 6, 0.),
-        2 => (200., 35., 5., 0.010, 0.900, 12, 3., 7., 2, 0.85),
-        3 => (200., 32., 4.5, 0.010, 0.750, 12, 3., 6., 4, 0.),
-        4 => (200., 28., 5., 0.010, 0.750, 15, 3., 7., 0, 0.75),
-        5 => (250., 32., 4.75, 0.010, 0.750, 10, 3., 6., 4, 0.),
-        6 => (700., 25., 1.5, 0.007, 0.500, 34, 5., 10., 10, 0.),
-        _ => return None,
-    };
+    let (health, speed, turn, rotation_acceleration, seats, width, length, cannons, oars) =
+        match kind {
+            0 => (400., 27., 4., 0.750, 11, 3., 5., 4, 0.),
+            1 => (500., 30., 3., 0.600, 17, 4., 8., 6, 0.),
+            2 => (200., 35., 5., 0.900, 12, 3., 7., 2, 0.85),
+            3 => (200., 32., 4.5, 0.750, 12, 3., 6., 4, 0.),
+            4 => (200., 28., 5., 0.750, 15, 3., 7., 0, 0.75),
+            5 => (250., 32., 4.75, 0.750, 10, 3., 6., 4, 0.),
+            6 => (700., 25., 1.5, 0.500, 34, 5., 10., 10, 0.),
+            _ => return None,
+        };
     Some(Profile {
         health,
         speed: speed / 69.,
         turn: 1.8 + turn * 0.1,
-        acceleration,
         rotation_acceleration: rotation_acceleration / 8.,
         seats,
         width,
@@ -331,10 +319,11 @@ impl Ship {
         // Ship.java:1058-1084: accelerate toward a higher setpoint, ramp
         // into reverse, otherwise apply resistance toward zero (even at the
         // setpoint). Do not clamp the resistance step to the setpoint.
+        let acceleration = config.acceleration(self.kind);
         self.speed = if self.speed < target {
-            (self.speed + p.acceleration).min(target)
+            (self.speed + acceleration).min(target)
         } else if target < 0. {
-            (self.speed - p.acceleration).max(target)
+            (self.speed - acceleration).max(target)
         } else {
             (self.speed - 0.007 * 0.8).max(0.)
         };
@@ -493,6 +482,26 @@ mod tests {
         assert_eq!(ship.speed, 0.);
         ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
         assert!(ship.speed > 0.);
+    }
+
+    #[test]
+    fn configured_acceleration_applies_to_each_hull_in_both_directions() {
+        use crate::{config::Config, wind::Wind};
+        use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
+        let config: Config = serde_json::from_str(
+            r#"{"shipAttributeCogAcceleration":0.02,"shipAttributeGalleonAcceleration":0}"#,
+        )
+        .unwrap();
+        for (kind, expected) in [0.02, 0.01, 0.01, 0.01, 0.01, 0.01, 0.]
+            .into_iter()
+            .enumerate()
+        {
+            for (input, sign) in [(PLAYER_INPUT_FORWARD, 1.), (PLAYER_INPUT_BACKWARD, -1.)] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                ship.advance_with_cargo(Some(input), 0, 0., Wind::CALM, None, &config);
+                assert!((ship.speed - sign * expected).abs() < 1e-9);
+            }
+        }
     }
 
     #[test]

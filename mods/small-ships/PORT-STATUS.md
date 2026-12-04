@@ -660,6 +660,16 @@ collision with sustained ram impulses remain outstanding. Regression
 coverage checks the rotated reach and waterline; CI and live verification
 remain pending.
 
+### Configurable hull acceleration
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines a separate acceleration attribute for each hull (0–100).
+`Ship.java:850,890,1058-1084` uses that attribute directly in both
+propulsion ramps. Server JSON now accepts `shipAttribute{Hull}Acceleration`
+for all seven hulls, retaining 0.010 by default and 0.007 for the galleon.
+Regression coverage checks independent overrides, both directions, zero
+acceleration and invalid bounds; CI and live verification remain pending.
+
 ### Drakkar icebreaking
 
 `DrakkarEntity.java:20`, `abilities/IceBreakable.java:15-21` and
