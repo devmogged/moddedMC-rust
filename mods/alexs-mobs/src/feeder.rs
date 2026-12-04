@@ -242,6 +242,10 @@ fn number(state: &super::MobNbt, key: &str) -> i32 {
     }
 }
 
+fn next_loop_sound(tick: i32) -> (bool, i32) {
+    (tick == 0, if tick >= 27 { 0 } else { tick + 1 })
+}
+
 fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
     let [
         Some(Value::Int(x)),
@@ -482,6 +486,11 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let ready = number(&state, "SipCooldown") <= 0;
     let result = if key == COOLDOWNS {
         if phase == goal_phase::TICK {
+            let (play, next) = next_loop_sound(number(&state, "LoopSoundTick"));
+            if play {
+                super::desert::mob_sound(world, mob, "alexsmobs:hummingbird_loop", 0.33);
+            }
+            state.insert("LoopSoundTick".into(), Value::Int(next));
             for key in ["SipCooldown", "PollinateCooldown"] {
                 let n = number(&state, key);
                 if n > 0 {
@@ -773,15 +782,30 @@ mod tests {
         }
         assert!(!water_bottle(&stack));
     }
-}
-#[test]
-fn fourth_pollination_resets_counter_and_sets_cooldown() {
-    let mut state = super::MobNbt::new();
-    for i in 1..=3 {
-        assert!(!pollination_count(&mut state));
-        assert_eq!(number(&state, "CropsPollinated"), i);
+
+    #[test]
+    fn fourth_pollination_resets_counter_and_sets_cooldown() {
+        let mut state = super::super::MobNbt::new();
+        for i in 1..=3 {
+            assert!(!pollination_count(&mut state));
+            assert_eq!(number(&state, "CropsPollinated"), i);
+        }
+        assert!(pollination_count(&mut state));
+        assert_eq!(number(&state, "CropsPollinated"), 0);
+        assert_eq!(number(&state, "PollinateCooldown"), 200);
     }
-    assert!(pollination_count(&mut state));
-    assert_eq!(number(&state, "CropsPollinated"), 0);
-    assert_eq!(number(&state, "PollinateCooldown"), 200);
+
+    #[test]
+    fn hummingbird_loop_sound_repeats_every_twenty_eight_ticks() {
+        let mut tick = 0;
+        let mut sounds = Vec::new();
+        for age in 0..85 {
+            let (play, next) = next_loop_sound(tick);
+            if play {
+                sounds.push(age);
+            }
+            tick = next;
+        }
+        assert_eq!(sounds, vec![0, 28, 56, 84]);
+    }
 }

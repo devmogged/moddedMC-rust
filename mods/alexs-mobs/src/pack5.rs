@@ -33,6 +33,31 @@ pub const TOAD_FOLLOW: u64 = 5014;
 pub const HAWK_SIT: u64 = 5015;
 pub const HAWK_FOLLOW: u64 = 5016;
 
+fn toad_immune(damage: &str) -> bool {
+    matches!(
+        damage,
+        "minecraft:fall"
+            | "minecraft:drown"
+            | "minecraft:in_fire"
+            | "minecraft:on_fire"
+            | "minecraft:lava"
+            | "minecraft:hot_floor"
+    )
+}
+
+pub(super) fn toad_hurt(mob: Entity<'_>, damage: &str) -> bool {
+    if toad_immune(damage) {
+        return false;
+    }
+    if let Some(mut state) = pet(mob)
+        && state.command == 2
+    {
+        state.command = 0;
+        state.save(mob);
+    }
+    true
+}
+
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
 }
@@ -1847,6 +1872,15 @@ mod tests {
         assert_eq!(AttackState::decode(&state.encode()).victim, state.victim);
         state.clear();
         assert!(state.victim.is_none());
+    }
+
+    #[test]
+    fn toad_is_immune_to_falls_and_drowning_but_not_attacks() {
+        for damage in ["minecraft:fall", "minecraft:drown", "minecraft:lava"] {
+            assert!(toad_immune(damage));
+        }
+        assert!(!toad_immune("minecraft:mob_attack"));
+        assert!(!toad_immune("minecraft:arrow"));
     }
 
     #[test]
