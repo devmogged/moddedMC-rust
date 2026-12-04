@@ -1460,3 +1460,16 @@ Report `cache/ca-render-final/report-cage-v2.json`, run
 All three inspected screenshots show textured cages and colored heads;
 small gaps remain underneath the shared carrier (#1370). Scrolling flame
 geometry and viewer-local head tracking remain separate acceptance work.
+
+Rotating machinery real-client regression: `createaddition-rotating-machinery.txt`
+passed all 44 steps in `cache/ca-render-final/report-machines-v4.json` on the
+same Create/Additions and server artifacts as cage v2 above. Companion SHA-256
+`B025220BF53C5B8558FBCEB23B5876BE216E3B6CD70CA7C2225440E87474F9AC`.
+Both mill axes resolve the upper shaft model and change rendered rotation
+before and after restart; the render diagnostic list is empty. Run directory
+`b53020810fba877552f6969c0fac3f9b/run-000001a23e91f7f0-de4eb27736aa4c80bc400b227882e47d`.
+All three framebuffer screenshots were inspected: the four Additions machine
+bodies appear as black partial silhouettes, with gaps in the floor, while
+the Create creative motors are visible. The model-ID and rotation assertions
+therefore do not establish appearance parity. Keep the machine visual check
+open; the floor gaps are also tracked by #1370.

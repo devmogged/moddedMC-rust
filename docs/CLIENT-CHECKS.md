@@ -901,6 +901,12 @@ duplicate or lingering geometry after restart or removal. The fresh/restart
 scenario verifies display count, offset, orientation and powered motion;
 actual smooth rotation, light and processing particles remain client checks.
 
+[Real-client rotation scenario](../tests/client/createaddition-rotating-machinery.txt)
+passes 44/44 steps, including both mill axes, rendered rotation changes and
+restart. Screenshot inspection shows dark machine silhouettes and floor gaps
+despite zero render diagnostics; exact geometry, texture and lighting remain
+open. See the release ledger for the artifact identities and report.
+
 **[review]** Wire spool sound packets now pass the bot scenario for link, duplicate
 rejection, unlink and empty remover; compare xylophone pitch 1.0/0.5 and
 didgeridoo at volume 0.7 against the release, including the original
