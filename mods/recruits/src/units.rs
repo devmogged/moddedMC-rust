@@ -33,13 +33,17 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup>");
             return 0;
         };
         Some(color)
     } else {
         None
     };
+    if requested == "ungroup" && group.is_none() {
+        command.reply("Usage: /recruits group <color> ungroup");
+        return 0;
+    }
     let order = match requested {
         "face" => None,
         "follow" => Some(Order::Follow),
@@ -50,7 +54,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" => None,
+        | "move" | "ungroup" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -113,6 +117,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if requested == "ungroup" {
+                            clear_banner_group(&mut recruit);
+                            return Some((class, write_state(mob, &recruit)));
+                        }
                         if requested == "face" {
                             let Some(view) = mob.view() else {
                                 return Some((class, false));
@@ -765,6 +773,12 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group[14] ^= 0xA7;
     group[15] ^= color;
     group
+}
+
+// MessageApplyNoGroup.java:41-48 clears group membership without disbanding.
+fn clear_banner_group(recruit: &mut Recruit) {
+    recruit.group = None;
+    recruit.color = 0;
 }
 
 fn banner_color(id: &str) -> Option<u8> {
@@ -1673,6 +1687,24 @@ mod tests {
         assert_eq!(banner_color("minecraft:red_banner"), Some(14));
         assert_eq!(banner_color("minecraft:cyan_banner"), Some(9));
         assert_eq!(banner_color("minecraft:written_book"), None);
+    }
+
+    #[test]
+    fn clearing_banner_group_preserves_owner_and_order_across_reload() {
+        let owner = [7; 16];
+        let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
+        assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
+        recruit.group = Some(set_group(owner, 14));
+        recruit.color = 14;
+        recruit.move_to([4, 5, 6]);
+        let order = recruit.order;
+        clear_banner_group(&mut recruit);
+        let restored = Recruit::decode(&recruit.encode()).expect("valid ungrouped recruit");
+        assert_eq!(restored.owner, Some(owner));
+        assert_eq!(restored.group, None);
+        assert_eq!(restored.color, 0);
+        assert_eq!(restored.order, order);
+        assert_eq!(restored.move_target, Some([4, 5, 6]));
     }
 
     #[test]
