@@ -57,6 +57,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [ ] Finish reverse speed, hull health and hold capacity overrides, collision,
   upgrade effects, entity lists, remaining wind/vanilla-boat settings, the
   companion HUD/aim/camera, rig animation, shields, and banner rendering.
+  Server configuration reload now validates a full snapshot before publishing.
+  Hull max health and the three persisted upgrade flags affect attributes;
+  changing the maximum preserves accumulated damage. The released reverse
+  speed attribute is accepted, but the reference uses a fixed manoeuvring gear.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.

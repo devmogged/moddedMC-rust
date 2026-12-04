@@ -111,7 +111,7 @@ impl Repair {
     fn apply(self, ship: &mut Ship, amount: f32) -> Option<()> {
         match self {
             Self::Hull => {
-                let max = profile(ship.kind)?.health;
+                let max = ship.saved_hull_max();
                 let floor = max * (1. - 0.66_f32);
                 let damage = ship.hull_damage.unwrap_or(max - ship.health);
                 if damage <= floor {
@@ -487,7 +487,7 @@ fn hull_hit(ship: &mut Ship, amount: f32, sunken_ticks: u32, animation: u8) -> O
     if !amount.is_finite() || amount < 0. {
         return None;
     }
-    let max = profile(ship.kind)?.health;
+    let max = ship.saved_hull_max();
     let damage = ship.hull_damage.unwrap_or(max - ship.health) + amount;
     if !damage.is_finite() {
         return None;

@@ -50,6 +50,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 struct Interfaces {
+    lifecycle: moddedmc_api::lifecycle::Lifecycle,
     content: Content,
     entities: Entities,
     mobs: Mobs,
@@ -185,6 +186,7 @@ impl Mod for SmallShips {
         let actors = native_entity::require()?;
         actors.require_seats()?;
         let _ = API.set(Interfaces {
+            lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
             entities,
             mobs,
@@ -205,6 +207,7 @@ impl Mod for SmallShips {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
+        api.lifecycle.on_config_reload(registry, config::reload)?;
         for wood in WOODS {
             for kind in TYPES {
                 let id = format!("smallships:{wood}_{kind}");
@@ -692,6 +695,15 @@ fn actor_event(event: Event<'_>) -> bool {
     let Some(pr) = profile(ship.kind) else {
         return false;
     };
+    if matches!(event.phase, Phase::Loaded | Phase::Tick) && ship.refresh_hull(&config::get()) {
+        if !serde_json::to_vec(&ship).is_ok_and(|bytes| actor.set_data(&bytes)) {
+            return false;
+        }
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+            live.health = ship.health.max(0.);
+            live.wreck = ship.wreck;
+        }
+    }
     let mut helm = None;
     if matches!(event.phase, Phase::Tick) {
         banner::return_previous(api, event.world, actor.entity, &mut ship);
@@ -900,7 +912,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     cargo_fill,
                     wind::current(event.world),
                     water_color,
-                    config::get(),
+                    &config::get(),
                 );
                 (step.motion, step.intermediate_sail)
             };

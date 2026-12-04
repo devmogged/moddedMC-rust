@@ -138,10 +138,16 @@ pub struct Ship {
     #[serde(default)]
     obstacle_hold: i8,
     pub health: f32,
+    // Snapshot of the maximum used to derive saved remaining health.
+    // Pre-override saves use the released hull default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hull_max: Option<f32>,
     // The release accumulates damage rather than repeatedly subtracting HP.
     // Old saves contain only remaining health.
     #[serde(default)]
     pub hull_damage: Option<f32>,
+    #[serde(default)]
+    pub upgrades: [bool; 3],
     #[serde(default)]
     pub sail_health: Option<f32>,
     #[serde(default)]
@@ -164,6 +170,8 @@ pub struct ShipMotion {
 impl Ship {
     pub fn new(wood: usize, kind: usize, yaw: f32) -> Option<Self> {
         WOODS.get(wood)?;
+        profile(kind)?;
+        let max = crate::config::get().max_health(kind);
         Some(Self {
             wood,
             kind,
@@ -173,8 +181,10 @@ impl Ship {
             sail: 0,
             sail_cooldown: 0,
             obstacle_hold: 0,
-            health: profile(kind)?.health,
+            health: max,
+            hull_max: Some(max),
             hull_damage: Some(0.),
+            upgrades: [false; 3],
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,
             staff_banner: None,
@@ -192,19 +202,23 @@ impl Ship {
                 } else {
                     1. + 5. * f64::from(p.cannons)
                 };
-                self.health.is_finite()
-                    && self.health <= p.health
+                let max = self.saved_hull_max();
+                let upgrade_speed = if self.upgrades[1] { 15.53 } else { 1. };
+                let upgrade_rotation = if self.upgrades[2] { 15.53 } else { 1. };
+                (1. ..=155300.).contains(&max)
+                    && self.health.is_finite()
+                    && self.health <= max
                     && self.hull_damage.is_none_or(|damage| {
-                        damage.is_finite() && damage >= 0. && self.health == p.health - damage
+                        damage.is_finite() && damage >= 0. && self.health == max - damage
                     })
                     && (!self.wreck.afloat() || self.health >= 0.)
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
                     // The configured maximum is 100 km/h. Maximum biome and cargo
                     // factors are each six; the cannon bonus can add five times the mount count.
-                    && self.speed.abs() <= (100. / 69.) * 36. * max_cannon_factor + 0.1
+                    && self.speed.abs() <= (100. / 69.) * 36. * max_cannon_factor * upgrade_speed + 0.1
                     // SmallShipsConfig.java:106 and Ship.java:365-367 allow 100 * 0.1 + 1.8.
-                    && self.rudder.abs() <= 11.8
+                    && self.rudder.abs() <= 1.8 + 10. * upgrade_rotation
             })
             && self.yaw.is_finite()
             && self.sail <= 4
@@ -222,6 +236,47 @@ impl Ship {
 
     pub fn sail_color_name(&self) -> &'static str {
         SAIL_COLORS[usize::from(self.sail_color)]
+    }
+
+    pub fn saved_hull_max(&self) -> f32 {
+        self.hull_max
+            .unwrap_or_else(|| profile(self.kind).expect("validated hull").health)
+    }
+
+    pub fn upgrade_factor(&self, index: usize, config: &crate::config::Config) -> f64 {
+        if !config.ship_upgrade_enable || !self.upgrades[index] {
+            return 1.;
+        }
+        let percent = [
+            config.ship_upgrade_iron_scantlings_health,
+            config.ship_upgrade_cotton_sails_speed,
+            config.ship_upgrade_copper_plating_rotation,
+        ][index];
+        1. + percent / 100.
+    }
+
+    // Hull damage is absolute in the release. Recompute remaining health
+    // without healing damage when the base attributes or upgrades change.
+    pub fn refresh_hull(&mut self, config: &crate::config::Config) -> bool {
+        let old = self.saved_hull_max();
+        let max = config.max_health(self.kind) * self.upgrade_factor(0, config) as f32;
+        if old == max {
+            return false;
+        }
+        let damage = self.hull_damage.unwrap_or(old - self.health);
+        self.hull_max = Some(max);
+        self.hull_damage = Some(damage);
+        self.health = max - damage;
+        if self.health < 0. && self.wreck.afloat() {
+            self.wreck = Wreck::Sinking {
+                animation: 0,
+                ticks: 0,
+            };
+            self.speed = 0.;
+            self.rudder = 0.;
+            self.sail = 0;
+        }
+        true
     }
 
     pub fn toggle_sail(&mut self) {
@@ -311,7 +366,7 @@ impl Ship {
             self.sail = 0;
         }
         // Ship.java:356-358,843-848 converts the configured attribute before penalties.
-        let base_speed = config.max_speed_kmh(self.kind) / 69.;
+        let base_speed = config.max_speed_kmh(self.kind) / 69. * self.upgrade_factor(1, config);
         // Each mounted gun costs the configured percentage; galleons are exempt.
         let max_speed = if self.kind == 6 {
             base_speed
@@ -372,8 +427,9 @@ impl Ship {
         }
         self.rudder -= self.rudder.clamp(-0.0175, 0.0175);
         // Ship.java:370-371,849-851,893-907 converts the attribute to a per-tick step.
-        let rotation_step = config.rotation_acceleration(self.kind) / 8.;
-        let max_rotation = config.max_rotation_speed(self.kind);
+        let rotation_factor = self.upgrade_factor(2, config);
+        let rotation_step = config.rotation_acceleration(self.kind) / 8. * rotation_factor;
+        let max_rotation = 1.8 + (config.max_rotation_speed(self.kind) - 1.8) * rotation_factor;
         // Ship.java:896-905 only accelerates while below the directional cap.
         if keys & RIGHT != 0 && self.rudder < max_rotation {
             self.rudder = (self.rudder + rotation_step).min(max_rotation);
@@ -936,5 +992,25 @@ mod tests {
         assert_eq!(restored.sail, 1);
         ship.kind = 99;
         assert!(!ship.valid());
+    }
+
+    #[test]
+    fn hull_overrides_and_upgrades_preserve_absolute_damage() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.health -= 80.;
+        ship.hull_damage = Some(80.);
+        let mut config = crate::config::Config::default();
+        config.ship_attribute_cog_max_health = 600.;
+        ship.upgrades = [true; 3];
+        assert!(ship.refresh_hull(&config));
+        assert!((ship.health - 1120.).abs() < 1e-5);
+        assert!(ship.valid());
+        assert!((ship.upgrade_factor(1, &config) - 1.1).abs() < 1e-9);
+        assert!((ship.upgrade_factor(2, &config) - 1.2).abs() < 1e-9);
+        config.ship_upgrade_enable = false;
+        assert!(ship.refresh_hull(&config));
+        assert!((ship.health - 520.).abs() < 1e-5);
+        assert_eq!(ship.hull_damage, Some(80.));
+        assert!(ship.valid());
     }
 }
