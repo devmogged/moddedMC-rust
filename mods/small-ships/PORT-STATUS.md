@@ -817,3 +817,14 @@ Controlled cannon impact audio is unchanged. Custom damage types retain the
 previous indirect-source heuristic; datapack tag overrides require host tag
 access. Regression coverage checks the vanilla projectile keys, indirect
 explosions and fallback; CI and live verification remain pending.
+
+### Cannon friendly fire during dockyard work
+
+`Ship.java:734-740,760-770` excludes a ship under dockyard work from
+helmsman eligibility, and `AbstractCannonBall.java:269-273` checks alliance
+against that eligible helmsman. The port now skips the allied-helm veto
+while its existing service reservation locks the ship, as it already does
+for sinking and sunken hulls. Own-crew damage protection is unchanged.
+Regression coverage checks idle, vacant, working and wrecked hulls;
+CI and live verification remain pending. Paid job admission and NPC
+helmsmen remain outstanding.
