@@ -1,6 +1,7 @@
 # Probe a live chunk, then exact saved data across restart without loading it.
 mods target/fixtures/host-626/mods/saved_chunk_snapshot_probe.mmc
 start
+await 15 registered command /snapshot_changed_probe
 cmd forceload add 1600 1600
 await-cmd 60 ^Test passed$ && execute if loaded 1600 150 1600
 cmd setblock 1600 150 1600 minecraft:stone
@@ -16,8 +17,10 @@ await-cmd 60 ^Test passed$ && execute unless loaded 1600 150 1600
 cmd snapshot_saved_probe
 await 15 snapshot saved passed=true
 cmd save-all flush
+await 30 Saved the game
 stop
 start
+await 15 registered command /snapshot_changed_probe
 cmd snapshot_saved_probe
 await 15 snapshot saved passed=true
 cmd snapshot_missing_probe
