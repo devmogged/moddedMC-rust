@@ -12,6 +12,8 @@ Snapshot at the 2026-12-04 first-slice audit: 120 top-level sections and 462 lea
 
 Existing protocol-bot evidence is useful fixture material, not real-client PASS. No check is marked executed by this triage. Add passing tests/client paths and exact assertion/review scope only after a real-client run. Existing saved-world checks must use isolated fixture copies, never the owner's saves. The report-recording item is an administrative follow-through, not an extra scenario.
 
+Unverified oldest-check scenario drafts are preserved on the [pending coverage branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-oldest-checks-pending-1038-20261204). Their presence does not establish acceptance; each still needs execution, assertion review, and relevant screenshot inspection before being included as passing coverage.
+
 #### Capability inventory for parts A/B (#1036/#1037)
 
 The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chunks`, `screenshot`, `assert_model`, `assert_renderer`, `assert_render_state_changes`, `assert_no_render_errors`, `read_screen`, `slot_click`, `slot_drag`, `scroll`, `screen_key`, `type_text`, `assert_sound`, `assert_particle`, `frame_stats`, `jvm_stats` and `log_tail`. The harness adds `client-step`, `teleport`, `assert_result`, `world-file`, `restart` and reconnect orchestration. This is enough for the first five scenarios and the deliberate model regression. The following are the remaining protocol gaps or stronger observations needed by the wider checklist. Names below describe requirements, not new wire commands; additions must be agreed with A/B and documented before scenarios use them.
