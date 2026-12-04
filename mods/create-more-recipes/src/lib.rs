@@ -10,7 +10,8 @@ pub mod smithing_press;
 mod smithing_runtime;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
@@ -1001,12 +1002,17 @@ fn capture_spawner(context: &mut UseOnBlock<'_>) -> UseResult {
     } else if !context.creative {
         context.stack.shrink(1);
     }
-    capture_sound(context.world, center(context.position));
+    capture_effects(
+        context.world,
+        center(context.position),
+        context.player.map(|player| player.id()),
+    );
     UseResult::Success
 }
 
 fn capture_living(context: &mut UseMob<'_>) -> UseResult {
-    let (Some(_), Some(target), Some(held)) = (context.player, context.mob, context.stack.read())
+    let (Some(player), Some(target), Some(held)) =
+        (context.player, context.mob, context.stack.read())
     else {
         return UseResult::Pass;
     };
@@ -1056,29 +1062,75 @@ fn capture_living(context: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
     }
-    capture_sound(context.world, view.position);
+    capture_effects(context.world, view.position, Some(player.id()));
     UseResult::Consume
 }
 
-fn capture_sound(world: World<'_>, position: [f64; 3]) {
+fn capture_effects(world: World<'_>, position: [f64; 3], viewer: Option<i32>) {
     if let Some(effects) = EFFECTS.get() {
-        // The public sound ABI currently exposes neutral rather than hostile.
+        // Vanilla SoundSource.HOSTILE is 5 in the existing effects ABI.
+        const HOSTILE_SOUND: u8 = 5;
+        let sound_position = position.map(|coordinate| coordinate.floor() + 0.5);
         let _ = effects.play_sound(
             world,
-            position,
+            sound_position,
             "minecraft:entity.snow_golem.hurt",
-            effects::SOUND_NEUTRAL,
+            HOSTILE_SOUND,
             0.25,
             0.75,
         );
         let _ = effects.play_sound(
             world,
-            position,
+            sound_position,
             "minecraft:item.bucket.fill_powder_snow",
-            effects::SOUND_NEUTRAL,
+            HOSTILE_SOUND,
             0.5,
             0.75,
         );
+        // EmptyCoolerBlockItem.spawnCaptureEffects runs its particle loop only
+        // on the interacting client. Count zero sends one directed particle.
+        let Some(viewer) = viewer else {
+            return;
+        };
+        let mut random = SpoutRandom::new(RandomState::new().hash_one(viewer));
+        for _ in 0..40 {
+            let motion =
+                std::array::from_fn(|_| f64::from((random.next_float() - 0.5) * 2.0 * 0.125));
+            for particle in ["minecraft:item_snowball", "minecraft:snowflake"] {
+                let _ = effects.particles_with_options(
+                    world,
+                    particle,
+                    position,
+                    motion,
+                    1.0,
+                    0,
+                    ParticleOption::None,
+                    Some(viewer),
+                );
+            }
+            // Preserve the released code's world-origin X/Z smoke coordinates,
+            // rather than offsetting them by the captured entity position.
+            let horizontal = motion[0].hypot(motion[2]);
+            let circle = if horizontal < 1e-5 {
+                [0.0, position[1], 0.0]
+            } else {
+                [
+                    motion[0] / horizontal * 0.5,
+                    position[1],
+                    motion[2] / horizontal * 0.5,
+                ]
+            };
+            let _ = effects.particles_with_options(
+                world,
+                "minecraft:smoke",
+                circle,
+                [0.0, -0.125, 0.0],
+                1.0,
+                0,
+                ParticleOption::None,
+                Some(viewer),
+            );
+        }
     }
 }
 
