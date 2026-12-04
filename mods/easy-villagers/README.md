@@ -84,9 +84,11 @@ in input slot order and consumes one of each atomically
 
 ## Server configuration
 
-Optional `config/easy-villagers/easy-villagers.json` is loaded at registration
-(restart to change it). Missing keys use source defaults; invalid or unknown
-keys reject registration rather than silently changing gameplay.
+Optional `config/easy-villagers/easy-villagers.json` is loaded at registration.
+Use `/moddedmc reload` to apply a changed file without restarting. Missing keys
+use source defaults; invalid or unknown keys reject registration or leave the
+previous settings active on reload. Existing trader restock deadlines are
+preserved; new restock intervals use the new settings.
 
 ```json
 {

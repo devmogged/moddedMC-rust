@@ -53,6 +53,7 @@ struct Runtime {
     worldgen: Option<WorldgenLookup>,
     effects: moddedmc_api::effects::Effects,
     presentation: moddedmc_api::block_entity_presentation::Presentation,
+    lifecycle: moddedmc_api::lifecycle::Lifecycle,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -143,6 +144,7 @@ impl Mod for EasyVillagers {
             worldgen: worldgen_lookup::require().ok(),
             effects,
             presentation: moddedmc_api::block_entity_presentation::require()?,
+            lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -154,6 +156,9 @@ impl Mod for EasyVillagers {
             RegistrationError::InvalidDefinition
         })?;
         let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
+        runtime
+            .lifecycle
+            .on_config_reload(registry, config::reload)?;
         // This carrier can render on a stock client without redistributing
         // Easy Villagers' copyrighted item textures or requiring a client mod.
         let defaults = fastnbt::to_bytes(&HashMap::<String, Value>::from([
