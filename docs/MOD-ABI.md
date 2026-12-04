@@ -1042,8 +1042,8 @@ Require `WorldExtension::DimensionId` before using it.
 
 ### Automated block-item placement
 
-`moddedmc:block_world` v1 appends `place_block_item` at byte 616 (64-bit
-table size 624). Require `WorldExtension::PlaceBlockItem` at startup.
+`moddedmc:block_world` v1 appends `place_block_item` at byte 648 (64-bit
+prefix size 656). Require `WorldExtension::PlaceBlockItem` at startup.
 The Rust entry point is
 `World::place_block_item(pos, face, hit, yaw, pitch, stack)`.
 Supply exactly one item as named-root saved ItemStack NBT, including its
@@ -1068,7 +1068,7 @@ not claim crash-atomic settlement without a shared durable transaction.
 
 For a source inventory stored in one to eight registered content block
 entities, `WorldExtension::JournaledBlockItemPlacement` adds
-`place_block_item_journaled` at byte 624 (table size 632). Pass exact
+`place_block_item_journaled` at byte 656 (table size 664). Pass exact
 `multi_entity_cas::Participant` preimages and replacements accounting for
 one item; do not debit separately. Native placement checks select the
 destination state before the shared journal commits source and destination.
