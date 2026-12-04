@@ -1693,13 +1693,32 @@ fn tick_projectile(
                                     rand::random_range(0.8..1.2),
                                 );
                             }
-                            runtime.apis.mobs.hurt_from(
+                            let accepted = runtime.apis.mobs.hurt_from(
                                 target,
                                 actor.entity,
                                 owner,
                                 damage_type,
                                 projectile.impact_damage(speed),
-                            )
+                            );
+                            if accepted == Some(true)
+                                && projectile.ammunition == Ammunition::BallistaBolt
+                                && let Some(view) = target.view()
+                                && view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
+                                && let Some(motion) = bolt_knockback(
+                                    view.motion,
+                                    incoming,
+                                    target
+                                        .attribute_value("minecraft:knockback_resistance")
+                                        .unwrap_or(0.0),
+                                )
+                            {
+                                let _ = target.change(&moddedmc_api::abi::EntityChange {
+                                    mask: moddedmc_api::abi::SET_MOTION,
+                                    motion,
+                                    ..Default::default()
+                                });
+                            }
+                            accepted
                         })
                     })
                     .flatten()
@@ -1795,6 +1814,31 @@ fn tick_projectile(
         let _ = actor.set_data(&data);
     }
     true
+}
+
+// Release bolts have vanilla Punch I. Apply the inherited arrow impulse only
+// after an accepted living-entity hit, using the pre-impact horizontal heading.
+fn bolt_knockback(motion: [f64; 3], incoming: [f64; 3], resistance: f64) -> Option<[f64; 3]> {
+    let strength = 0.6 * (1.0 - resistance.clamp(0.0, 1.0));
+    let horizontal = incoming[0].hypot(incoming[2]);
+    if strength <= 0.0 || horizontal < 1e-4 {
+        return None;
+    }
+    Some([
+        motion[0] + incoming[0] / horizontal * strength,
+        motion[1] + 0.1,
+        motion[2] + incoming[2] / horizontal * strength,
+    ])
+}
+
+#[test]
+fn bolt_punch_respects_resistance_and_preserves_existing_motion() {
+    let motion = bolt_knockback([0.2, -0.1, 0.4], [3.0, -8.0, 4.0], 0.5).unwrap();
+    for (actual, expected) in motion.into_iter().zip([0.38, 0.0, 0.64]) {
+        assert!((actual - expected).abs() < 1e-9);
+    }
+    assert!(bolt_knockback([0.0; 3], [3.0, 0.0, 4.0], 1.0).is_none());
+    assert!(bolt_knockback([0.0; 3], [0.0, 4.0, 0.0], 0.0).is_none());
 }
 
 fn catapult_impact_sound(ammunition: Ammunition) -> Option<&'static str> {
