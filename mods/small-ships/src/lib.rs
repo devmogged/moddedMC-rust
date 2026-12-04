@@ -1456,6 +1456,17 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     },
                 );
                 if let Some(ProjectileContact::Miss(position)) = result {
+                    if let Some(before) = &before {
+                        cannon_tail_particles(
+                            shot.age,
+                            before.position,
+                            position,
+                            |particle, at, spread, speed, count| {
+                                api.effects
+                                    .particles(world, particle, at, spread, speed, count);
+                            },
+                        );
+                    }
                     shot.age += 1;
                     let in_water = water(world, position);
                     if first_water_entry(&mut shot.entered_water, in_water) {
@@ -1551,6 +1562,37 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
         if keep {
             SHOTS.lock().unwrap().insert(id, shot);
         }
+    }
+}
+
+// AbstractCannonBall.java:44,54,180-196,363-411: ship-fired rounds skip
+// counters 0 and 1, add a plume at 2 and 3, and trail through counter 7.
+fn cannon_tail_particles(
+    age: u16,
+    before: [f64; 3],
+    after: [f64; 3],
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    if !(2..=7).contains(&age) {
+        return;
+    }
+    let delta: [f64; 3] = std::array::from_fn(|i| after[i] - before[i]);
+    let flame_speed = (delta.iter().map(|d| d * d).sum::<f64>().sqrt() * 0.025) as f32;
+    for step in 1..=6 {
+        let fraction = f64::from(step) / 6.;
+        let at = std::array::from_fn(|i| before[i] + delta[i] * fraction);
+        if age <= 3 {
+            let plume_speed = if age == 2 {
+                0.
+            } else {
+                ((1. + fraction) / 2. * 0.08) as f32
+            };
+            emit("minecraft:poof", at, [0.; 3], plume_speed, 25);
+            // ModEntityTypesImpl.java:46-50: the ball is 0.25 blocks wide.
+            // Batched particles approximate the original directed velocities.
+            emit("minecraft:flame", at, [0.125; 3], flame_speed, 16);
+        }
+        emit("minecraft:poof", at, [0.; 3], 0., 1);
     }
 }
 
@@ -1684,6 +1726,40 @@ mod content_tests {
         assert!(!first_water_entry(&mut entered, false));
         assert!(!first_water_entry(&mut entered, true));
         assert!(entered);
+    }
+
+    #[test]
+    fn cannon_tail_respects_ship_delay_plume_window_and_interpolation() {
+        for age in 0..=9 {
+            let mut emitted = Vec::new();
+            cannon_tail_particles(
+                age,
+                [0., 64., 0.],
+                [6., 64., 0.],
+                |particle, at, spread, speed, count| {
+                    emitted.push((particle.to_owned(), at, spread, speed, count));
+                },
+            );
+            if !(2..=7).contains(&age) {
+                assert!(emitted.is_empty());
+                continue;
+            }
+            let stride = if age <= 3 { 3 } else { 1 };
+            assert_eq!(emitted.len(), 6 * stride);
+            for (i, batch) in emitted.chunks_exact(stride).enumerate() {
+                let trail = &batch[stride - 1];
+                assert_eq!(trail.0, "minecraft:poof");
+                assert!((trail.1[0] - (i + 1) as f64).abs() < 1e-9);
+                assert!(trail.3.abs() < 1e-6);
+                assert_eq!(trail.4, 1);
+                if age <= 3 {
+                    assert_eq!(batch[0].4, 25);
+                    assert_eq!(batch[1].0, "minecraft:flame");
+                    assert_eq!(batch[1].4, 16);
+                    assert!((batch[1].3 - 0.15).abs() < 1e-6);
+                }
+            }
+        }
     }
 
     #[test]

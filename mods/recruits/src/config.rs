@@ -7,9 +7,13 @@ struct Settings {
     require_arrows: bool,
     pause_needs_updates: bool,
     hire_costs: [Option<u16>; 6],
+    xp_threshold: Option<u32>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
 }
+
+const DEFAULT_XP_THRESHOLD: u32 = 250;
+pub(crate) const MAX_XP_THRESHOLD: u32 = 14_530;
 
 // RecruitsServerConfig.java:93–94,172–178: preserve the release's literal IDs.
 const DEFAULT_TARGET_BLACKLIST: [&str; 6] = [
@@ -88,6 +92,14 @@ fn parse(text: &str) -> Option<Settings> {
             settings.hire_costs[index] = Some(value.as_u64().filter(|cost| *cost <= 1453)? as u16);
         }
     }
+    // RecruitsServerConfig.java:148-154: restart-time XP threshold, 50..14530.
+    if let Some(value) = object.get("RecruitsMaxXpForLevelUp") {
+        settings.xp_threshold = Some(
+            value
+                .as_u64()
+                .filter(|xp| (50..=u64::from(MAX_XP_THRESHOLD)).contains(xp))? as u32,
+        );
+    }
     if let Some(value) = object.get("FoodBlackList") {
         settings.food_blacklist = Some(
             value
@@ -142,6 +154,13 @@ pub(crate) fn hire_cost(class: Class) -> u16 {
         || class.profile().hire_cost,
         |settings| settings.hire_cost(class),
     )
+}
+
+pub(crate) fn xp_threshold() -> u32 {
+    SETTINGS
+        .get()
+        .and_then(|settings| settings.xp_threshold)
+        .unwrap_or(DEFAULT_XP_THRESHOLD)
 }
 
 pub(crate) fn food_blacklisted(id: &str) -> bool {

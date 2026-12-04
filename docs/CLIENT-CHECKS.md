@@ -374,8 +374,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   requests; support links and dotted Display Link paths stay static. The
   fixed-capture real-client case is
   [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
-  and remains unrun. Current harness/server tick-freeze synchronization is
-  tracked under #1035, so no visual appearance pass is claimed.
+  and now asserts reciprocal links and the exact peak colors before capture.
+  All eight animated directional models and the animated PNG are present in
+  the generated pack; block PNG animation metadata is still missing (#1383).
+  Fresh/restart bot checks pass with exact tick stepping; the latest graphical
+  attempt was blocked by the occupied client slot, so no visual appearance pass
+  is claimed.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
@@ -941,6 +945,12 @@ passes 51/51 steps: survival linking, sound event, empty spool, restart and
 display cleanup. Inspected screenshots show the sagging wire and removal,
 but dark connectors, floor holes and visibly floating endpoints remain
 open (#1472, #1370). Other wire variants still require client acceptance.
+The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
+passes 56/56 steps with real spool input, quarter-turn settlement and
+restart. Four inspected frames show the wire before and after movement,
+but the mounted connector and wire geometry is absent and settled
+connectors remain dark or occluded. Actual moving geometry and attachment
+parity remain open.
 Held-spool preview uses targeted colored dust packets: select a connector
 with a filled spool, move and switch away/back, then finish or reject the
 link. Check the preview appears only to the holding player, follows the
