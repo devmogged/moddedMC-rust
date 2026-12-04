@@ -222,7 +222,7 @@ pub(crate) fn register(
             },
         )?;
     }
-    Ok(())
+    content.on_comparator_output(registry, &[REQUESTER], requester_comparator)
 }
 pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
     let mut map = HashMap::new();
@@ -640,6 +640,17 @@ fn text_field<'a>(fields: &'a Compound, key: &str) -> &'a str {
 fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
+
+fn requester_comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+    if !state(state_id).is_some_and(|s| s.block == REQUESTER) {
+        return 0;
+    }
+    snapshot(world, pos)
+        .filter(|(before, _, _)| before.state == state_id)
+        .map_or(0, |(_, _, fields)| {
+            15 * u8::from(bool_field(&fields, "Success"))
+        })
+}
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     keeper_hat::tick(world, time, events);
     packager::retry_stock_refunds(world);
@@ -729,9 +740,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                                 )
                             })
                         });
+                let output_changed = success != bool_field(&fields, "Success");
                 fields.insert("Success".into(), Value::Byte(i8::from(success)));
                 fields.insert("Powered".into(), Value::Byte(i8::from(powered)));
-                let _ = save(world, pos, &before, &fields);
+                if save(world, pos, &before, &fields) && output_changed {
+                    let _ = world.update_comparator_output(pos);
+                }
             }
         }
         if s.powered != (actual > 0) {

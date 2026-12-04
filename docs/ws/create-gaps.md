@@ -432,9 +432,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   parent and textures. The head follows the stationary burner facing; released
   head bob, heat-render override, dynamic tracking and lighting are not yet
   matched. Actual client appearance remains unverified.
+  The Redstone Requester exposes its saved success flag to native comparators
+  (#349), invalidating neighbors when the flag changes. The stock scenario checks
+  zero on strict shortage, 15 on success, persistence and normal comparator
+  replacement after restart, and zero on the falling edge, on archive SHA-256
+  `09E84A60997F6E731E46E7C56099CD553804F559B58A6588CD98F716BD7A1559`.
   Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory
-  identity and comparator success output (#349). Shop checkout is implemented below.
+  generic shared inventory identity and Packager/Port comparator output.
+  Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
