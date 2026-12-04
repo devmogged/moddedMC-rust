@@ -42,14 +42,25 @@ def registered_ids(profiles=None):
         families.update({name: name for name in special + ["corruptedroundshield", "longbow", "heavy_crossbow"]})
         for name in re.findall(r'id:\s*"([^"]+)"', armor):
             family = {"coif": "gambeson", "pantyhose": "gambeson", "face_helmet": "lamellar",
-                      "maximilian_helmet": "maximilian_helmet"}.get(name)
+                      "maximilian_helmet": "maximilian_helmet", "greathelm": "crusader",
+                      "rustedgreathelm": "rustedcrusader"}.get(name)
             if family is None:
                 family = re.sub(r"_(boots|leggings|chestplate|helmet|decoration)$", "", name)
             families[name] = family
+        aliases = {
+            "maximilian_helmet": "maximilianHelmet", "ceremonialarmet": "ceremonialArmet",
+            "rustedbarbute": "rustedBarbute", "rustedhalfarmor": "rustedHalfarmor",
+            "rustedchainmail": "rustedChainmail", "rustedkettlehat": "rustedKettlehat",
+            "rustednorman": "rustedNorman", "rustedcrusader": "rustedCrusader",
+            "xivcenturyknight": "xivCenturyKnight", "wingedhussar": "wingedHussarChestplate",
+            "grand_bascinet": "grandBascinet",
+        }
         def enabled(name, family):
             value = flags.get(name)
             if value not in ("true", "false"):
                 value = flags.get(family)
+            if value not in ("true", "false"):
+                value = flags.get(aliases.get(family, family))
             return value != "false"
         names.difference_update(name for name, family in families.items() if not enabled(name, family))
     return {"magistuarmory:" + name for name in names}

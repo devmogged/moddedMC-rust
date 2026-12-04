@@ -95,9 +95,20 @@ impl Profiles {
         if path == "medieval_bag" {
             return true;
         }
+        self.item_value(path, "enabled", true, |_| true)
+    }
+
+    fn item_value<T: FromStr + Copy>(
+        &self,
+        path: &str,
+        field: &str,
+        default: T,
+        valid: impl Fn(T) -> bool,
+    ) -> T {
         let family = item_family(path);
-        let enabled = self.value(family, "enabled", true, |_| true);
-        self.value(path, "enabled", enabled, |_| true)
+        let default = self.value(release_family(family), field, default, &valid);
+        let default = self.value(family, field, default, &valid);
+        self.value(path, field, default, valid)
     }
 
     fn weapon(&self, mut profile: Weapon) -> Weapon {
@@ -146,16 +157,16 @@ impl Profiles {
             "feet" => "boots",
             _ => return armor,
         };
-        armor.durability = self.value(
+        armor.durability = self.item_value(
             id,
             &format!("{slot}Durability"),
             armor.durability,
             |value| value > 0,
         );
-        armor.defense = self.value(id, &format!("{slot}Defense"), armor.defense, finite);
-        armor.toughness = self.value(id, "toughness", armor.toughness, finite);
-        armor.knockback = self.value(id, "knockbackResistance", armor.knockback, finite);
-        armor.enchant = self.value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
+        armor.defense = self.item_value(id, &format!("{slot}Defense"), armor.defense, finite);
+        armor.toughness = self.item_value(id, "toughness", armor.toughness, finite);
+        armor.knockback = self.item_value(id, "knockbackResistance", armor.knockback, finite);
+        armor.enchant = self.item_value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
         armor
     }
 }
@@ -177,6 +188,8 @@ fn item_family(path: &str) -> &str {
     match path {
         "coif" | "pantyhose" => "gambeson",
         "face_helmet" => "lamellar",
+        "greathelm" => "crusader",
+        "rustedgreathelm" => "rustedcrusader",
         "maximilian_helmet" => path,
         _ => [
             "_boots",
@@ -188,6 +201,24 @@ fn item_family(path: &str) -> &str {
         .into_iter()
         .find_map(|suffix| path.strip_suffix(suffix))
         .unwrap_or(path),
+    }
+}
+
+// ArmorTypes.java reads these camel-case names from ArmorConfig.java.
+fn release_family(family: &str) -> &str {
+    match family {
+        "maximilian_helmet" => "maximilianHelmet",
+        "ceremonialarmet" => "ceremonialArmet",
+        "rustedbarbute" => "rustedBarbute",
+        "rustedhalfarmor" => "rustedHalfarmor",
+        "rustedchainmail" => "rustedChainmail",
+        "rustedkettlehat" => "rustedKettlehat",
+        "rustednorman" => "rustedNorman",
+        "rustedcrusader" => "rustedCrusader",
+        "xivcenturyknight" => "xivCenturyKnight",
+        "wingedhussar" => "wingedHussarChestplate",
+        "grand_bascinet" => "grandBascinet",
+        _ => family,
     }
 }
 
@@ -344,6 +375,25 @@ pub fn load() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn armor_family_fields_and_release_aliases_apply_before_piece_overrides() {
+        let config = Profiles::parse(concat!(
+            "crusader.toughness=3\ncrusader.helmetDefense=6\n",
+            "greathelm.helmetDefense=7\ncrusader.bootsDurability=100\n",
+            "rustedCrusader.enabled=false\nmaximilianHelmet.enabled=false\n",
+            "rustedgreathelm.enabled=true\nwingedHussarChestplate.chestplateDefense=9",
+        ));
+        let armor = |id| config.armor(*crate::catalog::ARMOR.iter().find(|a| a.id == id).unwrap());
+        assert!((armor("greathelm").defense - 7.0).abs() < f32::EPSILON);
+        assert!((armor("crusader_chestplate").toughness - 3.0).abs() < f32::EPSILON);
+        assert_eq!(armor("crusader_boots").durability, 100);
+        assert!((armor("wingedhussar_chestplate").defense - 9.0).abs() < f32::EPSILON);
+        assert!(!config.item_enabled("rustedcrusader_boots"));
+        assert!(config.item_enabled("rustedgreathelm"));
+        assert!(!config.item_enabled("maximilian_helmet"));
+        assert!(config.item_enabled("maximilian_boots"));
+    }
 
     #[test]
     fn item_enablement_uses_release_families_and_exact_overrides() {
