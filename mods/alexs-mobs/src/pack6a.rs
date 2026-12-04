@@ -16,6 +16,48 @@ pub const SUNBIRD: &str = "alexsmobs:sunbird";
 pub const ENDERGRADE: &str = "alexsmobs:endergrade";
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
+const LOBSTER_VARIANT: &str = "alexsmobs:lobster_variant";
+const LOBSTER_VARIANTS: [&str; 6] = ["red", "blue", "yellow", "redblue", "black", "white"];
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LobsterVariant {
+    variant: u8,
+}
+
+fn lobster_variant(roll: u64) -> u8 {
+    let fraction = roll as f32 / (1 << 24) as f32;
+    if f64::from(fraction) <= 0.00001 {
+        5
+    } else if f64::from(fraction) <= 0.00002 {
+        4
+    } else if fraction <= 0.05 {
+        3
+    } else if fraction <= 0.1 {
+        2
+    } else if fraction <= 0.25 {
+        1
+    } else {
+        0
+    }
+}
+
+pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    let saved = mob
+        .data(LOBSTER_VARIANT)
+        .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
+        .filter(|s| usize::from(s.variant) < LOBSTER_VARIANTS.len());
+    let state = saved.unwrap_or_else(|| {
+        let state = LobsterVariant {
+            variant: lobster_variant(super::random(1 << 24)),
+        };
+        if let Ok(data) = fastnbt::to_bytes(&state) {
+            mob.set_data(LOBSTER_VARIANT, &data);
+        }
+        state
+    });
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(world, mob, "", LOBSTER_VARIANTS[usize::from(state.variant)]);
+    }
+}
 pub const SUNBIRD_TICK: u64 = 19;
 pub const ENDERGRADE_TICK: u64 = 15;
 const BLESSING: &str = "alexsmobs:sunbird_blessing";
@@ -186,6 +228,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    entities::require()?.require_extension(EntitiesExtension::Data)?;
+    mobs::require_lifecycle()?;
+    mobs::require_presentation()?;
+    effects::require()?.require_mob_sounds()?;
     tags::require()?;
     Ok(())
 }
@@ -227,6 +273,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        LOBSTER,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
+    )?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        LOBSTER,
+        "",
+        "alexsmobs:lobster_hurt",
+        "alexsmobs:lobster_hurt",
+        "",
+    )?;
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, ENDERGRADE, super::hurt_veto)?;
@@ -663,6 +724,30 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 mod fish_oil_tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn lobster_variant_roll_matches_java_boundaries_and_persists() {
+        for (roll, expected) in [
+            (0, 5),
+            (167, 5),
+            (168, 4),
+            (335, 4),
+            (336, 3),
+            (838860, 3),
+            (838861, 2),
+            (1677721, 2),
+            (1677722, 1),
+            (4194304, 1),
+            (4194305, 0),
+        ] {
+            assert_eq!(lobster_variant(roll), expected);
+        }
+        let state = LobsterVariant { variant: 5 };
+        let decoded: LobsterVariant =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(decoded.variant, 5);
+        assert_eq!(LOBSTER_VARIANTS[usize::from(decoded.variant)], "white");
+    }
 
     #[test]
     fn fish_oil_drinks_for_forty_ticks_and_returns_glass() {

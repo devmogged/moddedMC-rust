@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, ContentEvent, World, WorldExtension},
     effects,
     entities::{self, Entity},
+    equipment,
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
@@ -163,7 +164,8 @@ struct State {
     partner: Option<[u8; 16]>,
     driver: bool,
     destination: Option<[f64; 3]>,
-    item: Option<i32>,
+    item_target: Option<[u8; 16]>,
+    item_walk_cooldown: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -178,7 +180,8 @@ impl Default for State {
             partner: None,
             driver: false,
             destination: None,
-            item: None,
+            item_target: None,
+            item_walk_cooldown: 0,
         }
     }
 }
@@ -214,6 +217,15 @@ impl State {
         self.cooldown = 1200 + roll as u32;
         self.partner = None;
         self.driver = false;
+    }
+    fn item_walk_due(&mut self, roll: impl FnOnce() -> u64) -> bool {
+        if self.item_walk_cooldown > 0 {
+            self.item_walk_cooldown -= 1;
+            false
+        } else {
+            self.item_walk_cooldown = 30 + (roll() % 40) as u8;
+            true
+        }
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
@@ -252,10 +264,19 @@ fn air(w: World<'_>, p: Pos) -> bool {
             })
 }
 fn carrot(id: &str) -> bool {
-    id == "minecraft:carrot" || food_items::tagged("alexsmobs:triops_breedables", id)
+    food_items::tagged("alexsmobs:triops_breedables", id)
 }
 fn food(id: &str) -> bool {
     carrot(id) || id == "alexsmobs:mosquito_larva"
+}
+fn item_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|x| x - 8.5), at.map(|x| x + 9.5))
+}
+fn item_ready(age: Option<i32>, is_food: bool) -> bool {
+    age.is_some_and(|age| age > 10) && is_food
+}
+fn empty_main_hand(e: Entity<'_>) -> bool {
+    equipment::require().is_ok_and(|eq| eq.living_held_item(e, true).is_none())
 }
 fn feed(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &mut State, breed: bool) {
     m.heal(e, 5.);
@@ -409,29 +430,33 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 s.destination = site(w, pos(v.position), key);
                 s.destination.is_some()
             }
-            FOOD if !s.fed && random(10) == 0 => {
+            FOOD if !s.fed
+                && e.vehicle().is_none()
+                && empty_main_hand(e)
+                && (w
+                    .game_time()
+                    .is_some_and(|t| t.unsigned_abs().is_multiple_of(10))
+                    || random(10) == 0) =>
+            {
                 let mut best = None;
                 if let Ok(st) = stacks::require() {
-                    for id in es.entities_in(
-                        w,
-                        v.position.map(|x| x - 16.),
-                        v.position.map(|x| x + 16.),
-                        e.id(),
-                    ) {
-                        if let Some(Some(d)) = es.with_entity(w, id, |o| {
+                    let (min, max) = item_bounds(v.position);
+                    for id in es.entities_in(w, min, max, e.id()) {
+                        if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let b = st.entity_stack(o)?;
                             let id = food_items::item(&b)?;
-                            food(&id).then(|| {
-                                dist(v.position, o.view().map_or(v.position, |t| t.position))
-                            })
+                            let t = o.view()?;
+                            let uuid = m.uuid(o)?;
+                            item_ready(o.age(), food(&id))
+                                .then_some((dist(v.position, t.position), uuid))
                         }) && best.is_none_or(|(bd, _)| d < bd)
                         {
-                            best = Some((d, id));
+                            best = Some((d, uuid));
                         }
                     }
                 }
-                s.item = best.map(|(_, id)| id);
-                s.item.is_some()
+                s.item_target = best.map(|(_, uuid)| uuid);
+                s.item_target.is_some()
             }
             _ => false,
         },
@@ -444,7 +469,17 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                             .unwrap_or(false)
                     })
             }
-            FOOD => !s.fed && s.item.is_some(),
+            FOOD => {
+                ai.navigating(e)
+                    && s.item_target
+                        .and_then(|uuid| m.by_uuid(w, &uuid))
+                        .is_some_and(|id| {
+                            es.with_entity(w, id, |o| {
+                                stacks::require().is_ok_and(|st| st.entity_stack(o).is_some())
+                            })
+                            .unwrap_or(false)
+                        })
+            }
             LAY => s.pregnant && s.destination.is_some_and(|p| air(w, pos(p))),
             WATER => !wet(w, e) && s.destination.is_some(),
             BOTTOM => {
@@ -455,6 +490,17 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             _ => false,
         },
         goal_phase::START => {
+            if key == FOOD
+                && let Some(id) = s.item_target.and_then(|uuid| m.by_uuid(w, &uuid))
+            {
+                es.with_entity(w, id, |o| {
+                    if let Some(t) = o.view()
+                        && s.item_walk_due(|| random(40))
+                    {
+                        ai.walk_to(e, t.position, 1.);
+                    }
+                });
+            }
             if key == BREED
                 && let Some(id) = s.partner.and_then(|u| m.by_uuid(w, &u))
             {
@@ -486,31 +532,29 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                     });
                 }
             } else if key == FOOD {
-                if let (Some(id), Ok(st)) = (s.item, stacks::require()) {
+                if let (Some(id), Ok(st)) = (
+                    s.item_target.and_then(|uuid| m.by_uuid(w, &uuid)),
+                    stacks::require(),
+                ) {
                     let found = es
                         .with_entity(w, id, |o| {
                             let Some(t) = o.view() else { return false };
                             let Some(b) = st.entity_stack(o) else {
                                 return false;
                             };
-                            let Some(item) = food_items::item(&b) else {
-                                return false;
-                            };
-                            if !food(&item) {
-                                return false;
+                            if s.item_walk_due(|| random(40)) {
+                                ai.walk_to(e, t.position, 1.);
                             }
-                            ai.walk_to(e, t.position, 1.);
-                            if dist(v.position, t.position) < 1. {
-                                if st.take_one(o, &b).is_some() {
-                                    // Dropped edible food sets fed only off cooldown.
-                                    if stacks::require_inspection()
+                            if dist(v.position, t.position) < 2. && empty_main_hand(e) {
+                                // Dropped edible food sets fed only off cooldown.
+                                if st.take_one(o, &b).is_some()
+                                    && stacks::require_inspection()
                                         .ok()
                                         .and_then(|i| i.food(&b))
                                         .is_some()
-                                    {
-                                        let breed = s.cooldown == 0;
-                                        feed(w, m, e, &mut s, breed);
-                                    }
+                                {
+                                    let breed = s.cooldown == 0;
+                                    feed(w, m, e, &mut s, breed);
                                 }
                                 return false;
                             }
@@ -518,7 +562,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                         })
                         .unwrap_or(false);
                     if !found {
-                        s.item = None;
+                        s.item_target = None;
+                        ai.stop(e);
                     }
                 }
             } else if let Some(p) = s.destination {
@@ -556,7 +601,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 s.finish(random(3600));
             }
             if key == FOOD {
-                s.item = None;
+                s.item_target = None;
             }
             s.destination = None;
             ai.stop(e);
@@ -592,6 +637,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mob_ai::require_goal_control()?;
     stacks::require()?.require_pickup()?;
     stacks::require_inspection()?;
+    equipment::require()?.require_living_hands()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
@@ -712,6 +758,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dropped_food_uses_source_search_box_age_and_path_interval() {
+        let (min, max) = item_bounds([0.; 3]);
+        assert!(min.iter().all(|x| (x + 8.5).abs() < f64::EPSILON));
+        assert!(max.iter().all(|x| (x - 9.5).abs() < f64::EPSILON));
+        assert!(!item_ready(Some(10), true));
+        assert!(item_ready(Some(11), true));
+        assert!(!item_ready(Some(11), false));
+        let mut s = State::default();
+        assert!(s.item_walk_due(|| 39));
+        for _ in 0..69 {
+            assert!(!s.item_walk_due(|| panic!("path refresh is not due")));
+        }
+        assert!(s.item_walk_due(|| 0));
+        assert_eq!(s.item_walk_cooldown, 30);
+    }
     #[test]
     fn egg_timer_and_clutch_match_frogspawn_and_triops() {
         assert_eq!(hatch_delay(0), 3600);

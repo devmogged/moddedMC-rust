@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -41,7 +42,8 @@ struct State {
     scare: Option<i32>,
     scatter_destination: Option<[f64; 3]>,
     scatter_cooldown: u8,
-    item_target: Option<i32>,
+    item_target_uuid: Option<[u8; 16]>,
+    tempt_cooldown: u8,
     circle: u32,
     circle_limit: u32,
     circle_radius: f64,
@@ -60,7 +62,7 @@ impl State {
         mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
     }
     fn trust(&self) -> bool {
-        self.feed > 0 || self.sing > 0 || self.raccoon.is_some() || self.item_target.is_some()
+        self.feed > 0 || self.sing > 0 || self.raccoon.is_some() || self.item_target_uuid.is_some()
     }
     fn feed(&mut self, uuid: [u8; 16], direct: bool) {
         self.feeder = Some(uuid);
@@ -83,6 +85,7 @@ impl State {
         self.blue = self.blue.saturating_sub(1);
         self.prev_sing = self.sing;
         self.peck = self.peck.saturating_sub(1);
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
         (sound, highlight)
     }
     fn fly(&mut self, mob: Entity<'_>, enabled: bool) {
@@ -293,17 +296,42 @@ fn dropped_food(raw: &[u8]) -> bool {
     items::item(raw).is_some_and(|id| items::tagged(FOOD, &id))
         || stacks::require_inspection().is_ok_and(|i| i.food(raw).is_some())
 }
-fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
+fn item_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|v| v - 15.5), at.map(|v| v + 16.5))
+}
+fn item_ready(age: Option<i32>) -> bool {
+    age.is_some_and(|age| age > 40)
+}
+fn empty_main_hand(mob: Entity<'_>) -> bool {
+    equipment::require().is_ok_and(|eq| eq.living_held_item(mob, true).is_none())
+}
+fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<[u8; 16]> {
     let st = stacks::require().ok()?;
-    items::nearest(world, mob, 16., |e| {
-        e.view()
-            .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
-            && st.entity_stack(e).is_some_and(|raw| dropped_food(&raw))
-    })
+    let es = entities::require().ok()?;
+    let m = mobs::require().ok()?;
+    let at = mob.view()?.position;
+    let (min, max) = item_bounds(at);
+    es.entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter_map(|id| {
+            es.with_entity(world, id, |e| {
+                if !item_ready(e.age()) || !st.entity_stack(e).is_some_and(|raw| dropped_food(&raw))
+                {
+                    return None;
+                }
+                Some((m.uuid(e)?, items::distance(at, e.view()?.position)))
+            })
+            .flatten()
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(uuid, _)| uuid)
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    let m = mobs::require().ok()?;
     items::nearest(world, mob, 10., |e| {
         e.type_id() == "minecraft:player"
+            && living(e)
+            && m.game_mode(e) != Some(3)
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()
@@ -519,7 +547,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.scare = None;
                 s.scatter_destination = None;
             }
-            ITEMS => s.item_target = None,
+            ITEMS => s.item_target_uuid = None,
+            TEMPT => s.tempt_cooldown = 100,
             MELEE => {
                 s.circle_start();
                 if v.on_ground {
@@ -578,6 +607,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         TEMPT => {
+            if phase == goal_phase::CAN_START && s.tempt_cooldown > 0 {
+                return false;
+            }
             let at = tempting(world, mob);
             if checking {
                 return at.is_some();
@@ -634,18 +666,35 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if enemy.is_some() || mob.vehicle().is_some() {
                 return false;
             }
-            let candidate = dropped(world, mob);
-            if checking {
-                s.item_target = candidate.map(|(id, _)| id);
-                return s.save(mob) && s.item_target.is_some();
+            if phase == goal_phase::CAN_START {
+                if !empty_main_hand(mob) {
+                    return false;
+                }
+                s.item_target_uuid = dropped(world, mob);
+                return s.save(mob) && s.item_target_uuid.is_some();
+            }
+            let candidate = s
+                .item_target_uuid
+                .and_then(|uuid| m.by_uuid(world, &uuid))
+                .and_then(|id| {
+                    es.with_entity(world, id, |e| {
+                        stacks::require().ok()?.entity_stack(e)?;
+                        Some((id, e.view()?.position))
+                    })
+                    .flatten()
+                });
+            if phase == goal_phase::CONTINUE {
+                return candidate.is_some() && (s.flying || ai.navigating(mob));
             }
             if let Some((id, mut at)) = candidate {
                 let d = items::distance(v.position, at);
                 if d < 2. {
                     s.peck = 7;
                 }
-                if d < 1. {
-                    if let Ok(st) = stacks::require() {
+                if d < 1. && empty_main_hand(mob) {
+                    if phase == goal_phase::TICK
+                        && let Ok(st) = stacks::require()
+                    {
                         es.with_entity(world, id, |e| {
                             let Some(raw) = st.entity_stack(e) else {
                                 return;
@@ -665,7 +714,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                         s.sing = 40;
                                     }
                                 }
-                                s.item_target = None;
+                                s.item_target_uuid = None;
                             }
                         });
                     }
@@ -686,7 +735,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START {
                 if enemy.is_some()
                     || mob.vehicle().is_some()
-                    || s.item_target.is_some()
+                    || s.item_target_uuid.is_some()
                     || s.sing > 0
                     || (!s.flying && random(45) != 0)
                 {
@@ -814,6 +863,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     e.require_extension(entities::EntitiesExtension::WaterContact)?;
     e.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     stacks::require()?.require_pickup()?;
+    equipment::require()?.require_living_hands()?;
     stacks::require_inspection()?;
     tags::require()?;
     Ok(())
@@ -901,6 +951,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dropped_food_admission_uses_offset_cube_and_strict_age() {
+        let (min, max) = item_bounds([0., 64., 0.]);
+        for i in 0..3 {
+            assert!((max[i] - min[i] - 32.).abs() < 1e-9);
+        }
+        assert!((min[1] - 48.5).abs() < 1e-9);
+        assert!(!item_ready(Some(40)));
+        assert!(item_ready(Some(41)));
+        assert!(!item_ready(None));
+        let mut s = State {
+            tempt_cooldown: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            s.timers();
+        }
+        assert_eq!(s.tempt_cooldown, 0);
+    }
     #[test]
     fn idle_flight_checks_first_non_air_block_and_void_boundary() {
         let start = Pos { x: 0, y: 70, z: 0 };

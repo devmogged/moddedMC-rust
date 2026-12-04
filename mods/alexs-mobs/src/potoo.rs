@@ -40,6 +40,12 @@ impl Perch {
             self.block[2] as f64 + 0.5 + dz as f64 * 0.35,
         ]
     }
+    fn approach(self, position: [f64; 3], flying: bool) -> [f64; 3] {
+        let mut at = center(self.pos());
+        let close = (position[0] - at[0]).powi(2) + (position[2] - at[2]).powi(2) < 1.;
+        at[1] += if close || !flying { 1. } else { 2. };
+        at
+    }
 }
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -110,12 +116,12 @@ impl State {
         self.since_call = 0;
     }
     fn advance_mouth(&mut self) {
-        self.mouth = self.mouth.saturating_sub(1);
         self.mouth_progress = if self.mouth > 0 {
             (self.mouth_progress + 1).min(5)
         } else {
             self.mouth_progress.saturating_sub(1)
         };
+        self.mouth = self.mouth.saturating_sub(1);
         self.since_call = self.since_call.saturating_add(1);
     }
     fn delayed_light(&mut self, light: u8) -> u8 {
@@ -573,7 +579,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             let at = items::nearest(world, mob, 10., |e| {
-                e.type_id() == "minecraft:player" && holding(e, |id| items::tagged(FOOD, id))
+                e.type_id() == "minecraft:player"
+                    && live(e)
+                    && m.game_mode(e) != Some(3)
+                    && holding(e, |id| items::tagged(FOOD, id))
             })
             .map(|(_, p)| p);
             if check {
@@ -639,18 +648,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     s.fly(m, mob, false);
                     ai.stop(mob);
                 } else {
-                    let mut at = p.at();
                     if items::distance(v.position, center(p.pos())) > 10. {
                         s.fly(m, mob, true);
                     }
-                    if s.flying {
-                        if (v.position[0] - at[0]).hypot(v.position[2] - at[2]) >= 1. {
-                            at[1] += 1.;
-                        }
-                        steer(mob, at, 1.);
-                    } else if s.path_cooldown == 0 || !ai.navigating(mob) {
+                    let at = p.approach(v.position, s.flying);
+                    if s.path_cooldown == 0 {
                         ai.walk_to(mob, at, 1.);
                         s.path_cooldown = 30 + random(30) as u8;
+                    }
+                    if s.flying {
+                        steer(mob, at, 1.);
                     }
                     s.path_cooldown = s.path_cooldown.saturating_sub(1);
                 }
@@ -662,6 +669,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             if check {
                 return !s.sleeping;
+            }
+            if phase != goal_phase::TICK {
+                return false;
             }
             s.bite = s.bite.saturating_sub(1);
             s.fly(m, mob, true);
@@ -881,7 +891,27 @@ mod tests {
         s.advance_mouth();
         assert_eq!(s.mouth_progress, 5);
         s.advance_mouth();
+        assert_eq!(s.mouth_progress, 5);
+        assert_eq!(s.mouth, 0);
+        s.advance_mouth();
         assert_eq!(s.mouth_progress, 4);
+    }
+    #[test]
+    fn perch_approach_uses_block_center_and_flight_height() {
+        let p = Perch {
+            block: [1, 2, 3],
+            side: 0,
+        };
+        for (position, flying, expected_y) in [
+            ([1.5, 2., 3.5], true, 3.5),
+            ([2.5, 2., 3.5], true, 4.5),
+            ([2.5, 2., 3.5], false, 3.5),
+        ] {
+            let at = p.approach(position, flying);
+            for (actual, expected) in at.into_iter().zip([1.5, expected_y, 3.5]) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
     }
     #[test]
     fn perch_offset_and_cooldown() {
