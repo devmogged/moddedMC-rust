@@ -1918,6 +1918,14 @@ struct Hit {
     lift: f64,
     sword: bool,
     reset: bool,
+    nudge: f64,
+}
+
+impl Hit {
+    const fn with_nudge(mut self, strength: f64) -> Self {
+        self.nudge = strength;
+        self
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1945,6 +1953,7 @@ const fn hit(
         lift,
         sword,
         reset,
+        nudge: 0.0,
     }
 }
 
@@ -1967,7 +1976,7 @@ const BOXING: [Move; 5] = [
         duration: 20,
         hits: &[
             hit(5, 2.0, 2.55, 0.02, 0.0, false, true),
-            hit(13, 4.0, 2.95, 0.16, 0.04, false, true),
+            hit(13, 4.0, 2.95, 0.16, 0.04, false, true).with_nudge(1.0),
         ],
         cooldown: 5,
     },
@@ -1977,7 +1986,7 @@ const BOXING: [Move; 5] = [
         hits: &[
             hit(5, 1.8, 2.45, 0.0, 0.0, false, true),
             hit(11, 1.8, 2.45, 0.0, 0.0, false, true),
-            hit(19, 5.5, 3.05, 0.24, 0.06, false, true),
+            hit(19, 5.5, 3.05, 0.24, 0.06, false, true).with_nudge(0.55),
         ],
         cooldown: 5,
     },
@@ -1986,7 +1995,7 @@ const BOXING: [Move; 5] = [
         duration: 25,
         hits: &[
             hit(8, 4.0, 2.55, 0.015, 0.0, false, true),
-            hit(16, 6.0, 3.05, 0.12, 0.50, false, true),
+            hit(16, 6.0, 3.05, 0.12, 0.50, false, true).with_nudge(0.55),
         ],
         cooldown: 15,
     },
@@ -2010,7 +2019,7 @@ const SWORD: [Move; 6] = [
         duration: 20,
         hits: &[
             hit(5, 2.0, 2.55, 0.02, 0.0, false, true),
-            hit(13, 4.0, 3.50, 0.16, 0.04, true, true),
+            hit(13, 4.0, 3.50, 0.16, 0.04, true, true).with_nudge(1.25),
         ],
         cooldown: 20,
     },
@@ -2020,7 +2029,7 @@ const SWORD: [Move; 6] = [
         hits: &[
             hit(5, 1.8, 2.45, 0.0, 0.0, false, true),
             hit(11, 1.8, 2.45, 0.0, 0.0, false, true),
-            hit(19, 5.5, 3.60, 0.24, 0.06, true, true),
+            hit(19, 5.5, 3.60, 0.24, 0.06, true, true).with_nudge(0.80),
         ],
         cooldown: 20,
     },
@@ -2029,7 +2038,7 @@ const SWORD: [Move; 6] = [
         duration: 19,
         hits: &[
             hit(6, 4.0, 2.55, 0.015, 0.0, true, true),
-            hit(16, 6.0, 3.60, 0.12, 0.50, true, true),
+            hit(16, 6.0, 3.60, 0.12, 0.50, true, true).with_nudge(0.80),
         ],
         cooldown: 20,
     },
@@ -2037,9 +2046,9 @@ const SWORD: [Move; 6] = [
         clip: "sword_slash_stab_stab",
         duration: 27,
         hits: &[
-            hit(6, 4.5, 3.1, 0.10, 0.0, true, true),
-            hit(14, 3.5, 2.85, 0.02, 0.0, true, true),
-            hit(22, 3.5, 2.85, 0.12, 0.0, true, true),
+            hit(6, 4.5, 3.1, 0.10, 0.0, true, true).with_nudge(0.25),
+            hit(14, 3.5, 2.85, 0.02, 0.0, true, true).with_nudge(0.2),
+            hit(22, 3.5, 2.85, 0.12, 0.0, true, true).with_nudge(0.3),
         ],
         cooldown: 30,
     },
@@ -2050,13 +2059,13 @@ const DASH: [Move; 2] = [
     Move {
         clip: "orthodox_dash_forward_right_cross",
         duration: 20,
-        hits: &[hit(8, 5.0, 3.2, 0.28, 0.04, false, true)],
+        hits: &[hit(8, 5.0, 3.2, 0.28, 0.04, false, true).with_nudge(0.2)],
         cooldown: 30,
     },
     Move {
         clip: "sword_dash_forward_spin_slash",
         duration: 19,
-        hits: &[hit(13, 5.0, 3.2, 0.28, 0.04, true, true)],
+        hits: &[hit(13, 5.0, 3.2, 0.28, 0.04, true, true).with_nudge(0.2)],
         cooldown: 30,
     },
 ];
@@ -3597,14 +3606,7 @@ fn update_armor(world: World<'_>, ivy: Entity<'_>) {
     }
 }
 
-fn impact(
-    world: World<'_>,
-    ivy: Entity<'_>,
-    id: i32,
-    hit: Hit,
-    sword_damage: Option<f32>,
-    dash: bool,
-) {
+fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Option<f32>) {
     let (Some(ai), Some(mobs), Some(entities), Some(body), Some(from)) = (
         MOB_AI.get(),
         MOBS.get(),
@@ -3626,10 +3628,10 @@ fn impact(
         {
             return;
         }
-        if dash {
+        if hit.nudge > 0.0 {
             ivy.change(&EntityChange {
                 mask: SET_MOTION,
-                motion: forward_impulse(from.position, view.position, from.motion, 0.2, 0.02),
+                motion: forward_impulse(from.position, view.position, from.motion, hit.nudge, 0.02),
                 ..EntityChange::default()
             });
         }
@@ -3767,14 +3769,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             });
         }
         for &hit in action.hits.iter().filter(|hit| hit.tick == elapsed) {
-            impact(
-                world,
-                ivy,
-                id,
-                hit,
-                state.sword_damage,
-                sword_dash || action.clip == DASH[0].clip,
-            );
+            impact(world, ivy, id, hit, state.sword_damage);
         }
         if elapsed >= action.duration {
             state.move_ = None;
@@ -4276,6 +4271,29 @@ mod tests {
             forward_impulse(from, [3.0, 0.0, 0.0], [0.0; 3], 0.85, 0.03),
             [0.85, 0.03, 0.0]
         );
+    }
+
+    #[test]
+    fn combo_impact_nudges_follow_java_frames() {
+        for (action, expected) in [
+            (BOXING[2], &[(13, 1.0)][..]),
+            (BOXING[3], &[(19, 0.55)][..]),
+            (BOXING[4], &[(16, 0.55)][..]),
+            (SWORD[2], &[(13, 1.25)][..]),
+            (SWORD[3], &[(19, 0.80)][..]),
+            (SWORD[4], &[(16, 0.80)][..]),
+            (SWORD[5], &[(6, 0.25), (14, 0.2), (22, 0.3)][..]),
+            (DASH[0], &[(8, 0.2)][..]),
+            (DASH[1], &[(13, 0.2)][..]),
+        ] {
+            let actual: Vec<_> = action
+                .hits
+                .iter()
+                .filter(|hit| hit.nudge > 0.0)
+                .map(|hit| (hit.tick, hit.nudge))
+                .collect();
+            assert_eq!(actual.as_slice(), expected);
+        }
     }
 
     #[test]

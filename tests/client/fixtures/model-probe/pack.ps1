@@ -1,4 +1,4 @@
-# Pack a freshly built test DLL into three independent Windows x64 fixtures.
+# Pack a freshly built test DLL into independent Windows x64 fixtures.
 param([Parameter(Mandatory)] [string] $Library)
 $ErrorActionPreference = 'Stop'
 $libraryPath = (Resolve-Path -LiteralPath $Library).Path
@@ -31,7 +31,7 @@ function Write-Entry($zip, [string]$name, [string]$value) {
     } finally { $stream.Dispose() }
 }
 
-foreach ($variant in 'good', 'broken', 'missing-parent') {
+foreach ($variant in 'good', 'broken', 'missing-parent', 'mesh') {
     $folder = Join-Path $output $variant
     New-Item -ItemType Directory -Path $folder | Out-Null
     $zip = [IO.Compression.ZipFile]::Open((Join-Path $folder 'client_model_probe.mmc'), 'Create')
@@ -45,10 +45,20 @@ foreach ($variant in 'good', 'broken', 'missing-parent') {
         # own missing custom-asset placeholder.
         $block = switch ($variant) {
             'good' { $model }
+            'mesh' { $model }
             'broken' { '{' }
             'missing-parent' { '{"parent":"minecraft:block/moddedmc_testkit_absent_parent"}' }
         }
         Write-Entry $zip 'assets/client_model_probe/models/block/probe.json' $block
+        if ($variant -in 'good', 'mesh') {
+            Write-Entry $zip 'assets/client_model_probe/moddedmc/display_parts.json' '{"probe":"client_model_probe:item/probe"}'
+        }
+        if ($variant -eq 'mesh') {
+            # Two opposite-facing quads using a vanilla texture. The good variant
+            # retains the same carrier and item model but has no custom mesh.
+            $mesh = '{"version":1,"layers":[{"texture":"minecraft:textures/block/emerald_block.png","full_bright":true,"uv_scroll":[0.125,0.0625],"quads":[[[-0.5,-0.5,0,0,1],[0.5,-0.5,0,1,1],[0.5,0.5,0,1,0],[-0.5,0.5,0,0,0]],[[-0.5,0.5,0,0,0],[0.5,0.5,0,1,0],[0.5,-0.5,0,1,1],[-0.5,-0.5,0,0,1]]]}]}'
+            Write-Entry $zip 'assets/client_model_probe/moddedmc/meshes/moddedmc/parts/probe.json' $mesh
+        }
     } finally { $zip.Dispose() }
 }
 Write-Output $output

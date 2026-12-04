@@ -7,6 +7,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenProfile;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.inventory.*;
@@ -43,8 +46,8 @@ public final class Testkit implements FabricClientGameTest {
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
-        "assert_renderer", "entity_presentation", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes",
+        "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -227,27 +230,14 @@ public final class Testkit implements FabricClientGameTest {
         return new Vec3(number(pos.get(0)), number(pos.get(1)), number(pos.get(2)));
     }
     private JsonObject camera() {
-        return ctx.computeOnClient(mc -> {
-            if (mc.player == null) return new JsonObject();
-            var camera = mc.gameRenderer.mainCamera();
-            Vec3 pos = camera.position();
-            JsonObject result = Wire.object("pos", List.of(pos.x, pos.y, pos.z),
-                "yaw", camera.yRot(), "pitch", camera.xRot(), "target", null);
-            if (mc.hitResult != null && mc.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
-                var hit = mc.hitResult;
-                var location = hit.getLocation();
-                JsonObject target = Wire.object("type", hit.getType().name().toLowerCase(Locale.ROOT),
-                    "pos", List.of(location.x, location.y, location.z));
-                if (hit instanceof net.minecraft.world.phys.BlockHitResult block) {
-                    BlockPos p = block.getBlockPos();
-                    target.add("block_pos", Wire.GSON.toJsonTree(List.of(p.getX(), p.getY(), p.getZ())));
-                } else if (hit instanceof net.minecraft.world.phys.EntityHitResult entity) {
-                    target.addProperty("entity", entity.getEntity().getUUID().toString());
-                }
-                result.add("target", target);
-            }
-            return result;
-        });
+        return ctx.computeOnClient(Testkit::cameraObservation);
+    }
+    private static JsonObject cameraObservation(Minecraft mc) {
+        if (mc.player == null) return new JsonObject();
+        var camera = mc.gameRenderer.mainCamera();
+        Vec3 pos = camera.position();
+        return Wire.object("pos", List.of(pos.x, pos.y, pos.z),
+            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc));
     }
     private JsonObject playerPosition() {
         return ctx.computeOnClient(mc -> {
@@ -459,9 +449,22 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         if (a.has("pos") || a.has("yaw")) { look(a); waitTicks(r, 2); }
         boolean hideHud = bool(a, "hide_hud", false);
+        boolean hitboxes = bool(a, "show_hitboxes", false);
+        DebugScreenProfile profile = hitboxes ? ctx.computeOnClient(mc -> Arrays.stream(DebugScreenProfile.values())
+            .filter(mc.debugEntries::isUsingProfile).findFirst().orElse(null)) : null;
+        DebugScreenEntryStatus previous = hitboxes ? ctx.computeOnClient(mc -> {
+            if (mc.showOnlyReducedInfo())
+                throw blocked("PREREQUISITE", "Reduced debug information restricts hitboxes");
+            var old = mc.debugEntries.getStatus(DebugScreenEntries.ENTITY_HITBOXES);
+            mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.ALWAYS_ON);
+            return old;
+        }) : null;
         CaptureState.hideHud = hideHud;
+        CaptureState.showHitboxes = hitboxes;
         try {
             waitTicks(r, 2);
+            if (hitboxes && !ctx.computeOnClient(mc -> mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)))
+                throw blocked("PREREQUISITE", "Client debug hitboxes are not enabled");
             JsonObject terrain = bool(a, "wait_chunks", true) ? waitChunks(r) : Wire.object("skipped", true);
             check(r);
             if (!ctx.computeOnClient(mc -> mc.player != null && mc.player.isAlive()))
@@ -476,9 +479,16 @@ public final class Testkit implements FabricClientGameTest {
                 throw fail("ASSERTION", "Blank framebuffer: " + quality + " (retained " + name + ".png)");
             return Wire.object("path", runDir.relativize(path.toAbsolutePath()).toString().replace('\\','/'),
                 "width", png.getWidth(), "height", png.getHeight(), "camera", camera(),
-                "hide_hud", hideHud, "terrain", terrain, "pixel_deviation", quality.deviation(),
+                "hide_hud", hideHud, "show_hitboxes", hitboxes, "terrain", terrain, "pixel_deviation", quality.deviation(),
                 "bright_fraction", quality.brightFraction());
-        } finally { CaptureState.hideHud = false; }
+        } finally {
+            CaptureState.hideHud = false;
+            CaptureState.showHitboxes = false;
+            if (hitboxes) ctx.runOnClient(mc -> {
+                if (profile != null) mc.debugEntries.loadProfile(profile);
+                else mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, previous);
+            });
+        }
     }
     private JsonObject model(JsonObject a) {
         requireConnected();
@@ -570,6 +580,83 @@ public final class Testkit implements FabricClientGameTest {
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
             return Wire.object("model", model, "count", count, "sky_lights", lights);
         });
+    }
+
+    private JsonObject assertDisplayMesh(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        Vec3 v = position(a);
+        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
+            throw new IllegalArgumentException("Block coordinates must be integers");
+        BlockPos pos = BlockPos.containing(v);
+        Identifier model = Identifier.parse(Wire.string(a, "model"));
+        int count = Wire.integer(a, "count", 0, 512);
+        int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
+        JsonArray layers = a.has("layers") ? a.getAsJsonArray("layers") : null;
+        if (count == 0 ? layers != null || uvTicks != 0 :
+                layers == null || layers.isEmpty() || layers.size() > 32)
+            throw new IllegalArgumentException("Expected layers required for a present mesh");
+        if (layers != null) for (var value : layers) {
+            var layer = value.getAsJsonObject();
+            Wire.integer(layer, "quads", 1, 8192);
+            Identifier.parse(Wire.string(layer, "texture"));
+            if (!layer.has("full_bright") || !layer.get("full_bright").isJsonPrimitive()
+                    || !layer.get("full_bright").getAsJsonPrimitive().isBoolean())
+                throw new IllegalArgumentException("Expected layer full_bright boolean");
+        }
+        ctx.runOnClient(mc -> {
+            if (!DisplayMeshProbe.installed()) throw blocked("UNSUPPORTED", "Companion mesh submission probe unavailable");
+            if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            DisplayMeshProbe.start(pos, model);
+        });
+        try {
+            JsonObject before = null, observed = null;
+            while (before == null) {
+                checkActive(r);
+                observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
+                if (observed != null && meshMatches(observed, count, layers)) {
+                    before = observed;
+                } else {
+                    if (System.nanoTime() >= r.deadline())
+                        throw fail("ASSERTION", "Expected " + count + " submitted meshes with layers " + layers
+                            + "; observed " + observed);
+                    tick();
+                }
+            }
+            if (uvTicks == 0) return before;
+            for (int i = 0; i < uvTicks; i++) {
+                waitTicks(r, 1);
+                observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
+                if (observed != null && meshMatches(observed, count, layers)
+                        && DisplayMeshProbe.uvChanged(before, observed)) {
+                    return Wire.object("model", model.toString(), "count", count, "before", before,
+                        "after", observed, "observed_change", true);
+                }
+            }
+            throw fail("ASSERTION", "No UV change for the same submitted mesh across client ticks: "
+                + before + " -> " + observed);
+        } finally {
+            ctx.runOnClient(mc -> DisplayMeshProbe.stop());
+        }
+    }
+
+    static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
+        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
+            return false;
+        if (count == 0) return true;
+        for (var entry : observed.getAsJsonObject("meshes").entrySet()) {
+            var layers = entry.getValue().getAsJsonArray();
+            if (layers.size() != expectedLayers.size()) return false;
+            for (int i = 0; i < layers.size(); i++) {
+                var actual = layers.get(i).getAsJsonObject();
+                var expected = expectedLayers.get(i).getAsJsonObject();
+                for (var field : expected.entrySet())
+                    if (!field.getValue().equals(actual.get(field.getKey()))) return false;
+                if (actual.get("full_bright").getAsBoolean()
+                        && actual.get("packed_light").getAsInt() != 0xF000F0) return false;
+            }
+        }
+        return true;
     }
 
     private JsonObject assertFluidBoxes(JsonObject a) {
@@ -666,11 +753,7 @@ public final class Testkit implements FabricClientGameTest {
         String uuid = id == null ? UUID.fromString(Wire.string(args, "entity")).toString() : null;
         JsonObject expected = args.has("expected") ? args.getAsJsonObject("expected") : new JsonObject();
         JsonObject ranges = args.has("ranges") ? args.getAsJsonObject("ranges") : new JsonObject();
-        for (var entry : ranges.entrySet()) {
-            var range = entry.getValue().getAsJsonArray();
-            if (range.size() != 2 || number(range.get(0)) > number(range.get(1)))
-                throw new IllegalArgumentException("Expected inclusive numeric range");
-        }
+        validateRanges(ranges);
         JsonObject observed = null;
         try {
             boolean started = false;
@@ -699,6 +782,66 @@ public final class Testkit implements FabricClientGameTest {
                 + "; observed " + observed);
         } finally {
             ctx.runOnClient(mc -> EntityPresentationProbe.stop());
+        }
+    }
+
+    private JsonObject entityBounds(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        JsonElement key = a.get("entity");
+        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
+        Integer id = key.getAsJsonPrimitive().isNumber() ? Wire.integer(a, "entity", 0, Integer.MAX_VALUE) : null;
+        String uuid = id == null ? UUID.fromString(Wire.string(a, "entity")).toString() : null;
+        JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
+        JsonObject ranges = a.has("ranges") ? a.getAsJsonObject("ranges") : new JsonObject();
+        validateRanges(ranges);
+        JsonObject observed = null;
+        while (System.nanoTime() < r.deadline()) {
+            checkActive(r);
+            var sample = ctx.computeOnClient(mc -> {
+                if (mc.level == null) return null;
+                Entity entity = RenderProbes.entity(mc, uuid, id);
+                return entity == null || entity.isRemoved() ? null : SpatialProbes.bounds(mc, entity);
+            });
+            if (sample != null) {
+                observed = sample;
+                if (matchesPresentation(sample, expected, ranges)) return sample;
+            }
+            tick();
+        }
+        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
+    }
+
+    private JsonObject assertPick(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        JsonElement expected = a.get("expected");
+        if (expected == null || (!expected.isJsonObject() && !expected.isJsonNull()))
+            throw new IllegalArgumentException("Expected target object or null for a miss");
+        JsonObject ranges = a.has("ranges") ? a.getAsJsonObject("ranges") : new JsonObject();
+        validateRanges(ranges);
+        if (expected.isJsonNull() && !ranges.isEmpty()) throw new IllegalArgumentException("Miss has no numeric fields");
+        JsonObject observed = null;
+        int stable = 0;
+        while (System.nanoTime() < r.deadline()) {
+            checkActive(r);
+            observed = ctx.computeOnClient(mc -> SpatialProbes.hasPick(mc) ? cameraObservation(mc) : new JsonObject());
+            JsonElement target = observed.get("target");
+            boolean matches = target != null && (expected.isJsonNull() ? target.isJsonNull()
+                : target.isJsonObject() && matchesPresentation(target.getAsJsonObject(), expected.getAsJsonObject(), ranges));
+            stable = matches ? stable + 1 : 0;
+            if (stable >= 3) return observed;
+            tick();
+        }
+        throw fail("ASSERTION", "Pick did not match " + expected + " / " + ranges + "; observed " + observed);
+    }
+
+    private static void validateRanges(JsonObject ranges) {
+        for (var entry : ranges.entrySet()) {
+            var range = entry.getValue().getAsJsonArray();
+            if (range.size() != 2 || number(range.get(0)) > number(range.get(1)))
+                throw new IllegalArgumentException("Expected inclusive numeric range");
         }
     }
 
@@ -872,9 +1015,12 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
+            case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
+            case "entity_bounds" -> entityBounds(r);
+            case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
             case "assert_sound" -> assertEvent(r, "sound");
             case "assert_particle" -> assertEvent(r, "particle");

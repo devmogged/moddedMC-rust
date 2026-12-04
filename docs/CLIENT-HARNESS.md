@@ -103,7 +103,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
-| `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit |
+| `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
@@ -119,13 +119,16 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
 | `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
 | `scroll` | `amount` (signed double), optional `slot` or `screen_offset` (two GUI coordinates relative to screen center) | scrolls the targeted slot, active screen widget, or current pointer position |
-| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud` (default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
+| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud`, `show_hitboxes` (both default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
 | `assert_model` | `pos`, optional `expected` (resource ID), optional `expected_rgb` (0–16777215) and `tint_index` (default 0) | block/model identity, missing=false; query actual rendered model, not block registry existence; optionally assert its world-position tint |
 | `assert_item_tint` | `expected_rgb` (0–16777215) | resolve the held item into a GUI render state and assert that its recorded model colors include the RGB |
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
 | `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
+| `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; zero requires both mesh and matching carrier absence in a loaded chunk |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers and hidden parts |
+| `entity_bounds` | `entity` (UUID or runtime ID), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes |
+| `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
 | `assert_particle` | `id`, optional `since_tick` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine |
@@ -143,6 +146,24 @@ by B; wait_ticks measures the independent client tick clock. For a frozen
 server, B must arrange server advancement concurrently with inputs/observations
 that require server simulation; do not block both sides waiting for each other.
 Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
+
+`assert_display_mesh` observes only the companion's mesh submission in a
+completed world frame. It never forces a render or treats an item-model sprite
+as custom geometry. The result lists mesh entities by UUID, with ordered layers
+containing texture, quads, full_bright, packed_light and UV offsets. When
+`uv_ticks` is supplied, the result contains `before`, `after` and
+`observed_change`, requiring different client ticks and matching entity/layer
+identities. Run UV assertions in a bounded `live`/`freeze` window so the
+server's tick-freeze packet does not pause the display's animation clock.
+For count zero a matching carrier still present is a failure, even
+if off-screen or missing its custom mesh. An incompatible companion is BLOCKED.
+
+To exercise the probe independently of a port, build
+`tests/client/fixtures/model-probe/Cargo.toml`, pass the DLL to its
+`pack.ps1 -Library`, and run `tests/client/pack/active-display-mesh.txt`
+with the generated `mesh` directory as `--subject-mods`. The same scenario
+with the generated `good` directory must fail at the first positive mesh
+assertion after passing the ordinary item-model assertion.
 
 `entity_presentation` observes a living entity submitted by the normal world
 renderer and publishes only after that frame completes. It never invokes a
@@ -173,6 +194,22 @@ client model and native presentation interface, but does not exercise the
 port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
 separately. No released assets are committed with the fixture.
 
+`entity_bounds` observes a tracked entity's actual client AABB, dimensions,
+eye height and pick radius without moving or rendering it. `outline_bounds`
+is the world-space main box translated to the debug renderer's interpolated
+position; it does not describe additional multipart boxes. `assert_pick`
+uses the game's completed camera pick, including its actual hit point and
+distance from the eye position used for that pick. The face is null for an
+entity hit, and the whole target is null for a miss. Camera observations
+without a recorded matching pick leave distance null rather than estimating it.
+`pack/entity-bounds-vanilla.txt` covers the vanilla control, block face and
+miss; `pack/saints-dragons-carrier-bounds.txt` uses the actual native port
+with stable saved carrier UUIDs and tests both scales, growth and retracking.
+The geometry regression can use the no-`original-assets` package; its
+screenshots show vanilla carrier models and real debug outlines, not dragon
+model parity. The fallback pack's unrelated item-model warnings are tracked
+in #1936; run `assert_no_render_errors` separately for full-pack diagnostics.
+
 For deterministic captures, the harness's camera composite sends an exact
 server teleport to the specified **feet** coordinates and then calls the
 wire `camera` command. The client waits for first-person camera position
@@ -199,6 +236,9 @@ The saved PNG is checked for spatial RGB deviation and near-black coverage in
 its central region (deviation below 2 or bright fraction below 1% fails).
 Failed PNGs remain local for diagnosis. This is a blank-frame guard, not a
 visual-parity metric; intentionally uniform/dark scenes need other evidence.
+`show_hitboxes` temporarily enables the vanilla entity debug renderer for
+the capture, including its frame gizmos, and restores the previous debug
+profile or entry setting on exit. Reduced debug information blocks this option.
 `hide_hud` temporarily suppresses the HUD and first-person hand, retaining
 intentional menu screens. Isolated test clients disable toasts, tutorial,
 onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic

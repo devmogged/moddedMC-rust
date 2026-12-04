@@ -8,7 +8,10 @@ use std::{
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{
-        EntityBase, living::LivingEntity, mob::equipment::install_spawn_equipment_hook,
+        EntityBase,
+        living::LivingEntity,
+        mob::equipment::install_spawn_equipment_hook,
+        mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
     },
     plugin::{
@@ -49,6 +52,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_use_state,
     on_spawn_equipment,
     roll_spawn_equipment,
+    on_vanilla_spawn,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -73,6 +77,7 @@ pub enum Hook {
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     Spawn(abi::SpawnEquipmentFn),
+    VanillaSpawn(abi::VanillaSpawnFn),
 }
 
 #[derive(Default)]
@@ -81,6 +86,7 @@ struct Hooks {
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
+    vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -174,6 +180,93 @@ fn spawn_equipment(world: &World, base: &dyn EntityBase, roll: &mut dyn FnMut() 
     }
 }
 
+unsafe extern "C" fn on_vanilla_spawn(reg: Reg, kind: Str, callback: abi::VanillaSpawnFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for this call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(kind) = kind
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let key = kind.registry_key();
+    if staging
+        .equipment
+        .iter()
+        .any(|(kind, hook)| kind == key && matches!(hook, Hook::VanillaSpawn(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((key.to_owned(), Hook::VanillaSpawn(callback)));
+    code::OK
+}
+
+const fn spawn_reason(reason: EntitySpawnReason) -> u32 {
+    use abi::vanilla_spawn_reason as value;
+    match reason {
+        EntitySpawnReason::Natural => value::NATURAL,
+        EntitySpawnReason::ChunkGeneration => value::CHUNK_GENERATION,
+        EntitySpawnReason::Spawner => value::SPAWNER,
+        EntitySpawnReason::Structure => value::STRUCTURE,
+        EntitySpawnReason::Breeding => value::BREEDING,
+        EntitySpawnReason::MobSummoned => value::MOB_SUMMONED,
+        EntitySpawnReason::Jockey => value::JOCKEY,
+        EntitySpawnReason::Event => value::EVENT,
+        EntitySpawnReason::Conversion => value::CONVERSION,
+        EntitySpawnReason::Reinforcement => value::REINFORCEMENT,
+        EntitySpawnReason::Triggered => value::TRIGGERED,
+        EntitySpawnReason::Bucket => value::BUCKET,
+        EntitySpawnReason::SpawnItemUse => value::SPAWN_ITEM_USE,
+        EntitySpawnReason::Command => value::COMMAND,
+        EntitySpawnReason::Dispenser => value::DISPENSER,
+        EntitySpawnReason::Patrol => value::PATROL,
+        EntitySpawnReason::TrialSpawner => value::TRIAL_SPAWNER,
+        EntitySpawnReason::Load => value::LOAD,
+        EntitySpawnReason::DimensionTravel => value::DIMENSION_TRAVEL,
+    }
+}
+
+unsafe extern "C" fn next_spawn_random(ctx: *mut std::ffi::c_void) -> u64 {
+    // SAFETY: the context points to the borrowed RNG closure during the spawn callback.
+    unsafe { (*ctx.cast::<&mut dyn FnMut() -> u64>())() }
+}
+
+fn vanilla_spawn(
+    world: &World,
+    base: &dyn EntityBase,
+    reason: EntitySpawnReason,
+    mut random: &mut dyn FnMut() -> u64,
+) {
+    if crate::mobs::registered_kind(base).is_some() {
+        return;
+    }
+    let key = base.get_entity().entity_type.registry_key();
+    let callbacks = lock(&HOOKS)
+        .as_ref()
+        .and_then(|hooks| hooks.vanilla_spawn.get(key).cloned());
+    if let Some(callbacks) = callbacks {
+        for callback in callbacks {
+            crate::mob_ai::with_spawn_mob(base, || {
+                // SAFETY: the callback borrows the world, entity and RNG synchronously.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world).cast(),
+                        ptr::from_ref(&base).cast(),
+                        spawn_reason(reason),
+                        abi::SpawnRandom {
+                            ctx: ptr::from_mut(&mut random).cast(),
+                            next_u64: next_spawn_random,
+                        },
+                    );
+                }
+            });
+        }
+    }
+}
+
 unsafe extern "C" fn roll_spawn_equipment(
     raw_world: abi::WorldRef,
     raw: abi::EntityRef,
@@ -240,6 +333,15 @@ pub fn register(staged: Vec<(String, Hook)>) {
                     tracing::error!("moddedmc: spawn equipment hook already installed");
                 }
                 hooks.spawn.entry(item).or_default().push(callback);
+            }
+            Hook::VanillaSpawn(callback) => {
+                if !hooks.vanilla_spawn.contains_key(&item)
+                    && let Some(kind) = EntityType::from_name(&item)
+                    && !install_mob_spawn_hook(kind, vanilla_spawn)
+                {
+                    tracing::error!("moddedmc: vanilla spawn hook already installed for {item}");
+                }
+                hooks.vanilla_spawn.entry(item).or_default().push(callback);
             }
         }
     }

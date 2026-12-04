@@ -6,14 +6,16 @@ use std::{
 
 use moddedmc_api::{
     Command,
+    abi::Pos,
     commands::{Argument, Commands},
+    content::World,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{UseMob, UseResult},
     tick_count,
 };
 
 use crate::{
-    ENTITIES, MOBS, ai,
+    ENTITIES, MOB_AI, MOBS, ai,
     model::{CLASSES, Class, Recruit},
     units,
 };
@@ -126,6 +128,17 @@ impl Trader {
         }
     }
 
+    fn sleep_restock(&mut self, seed: u64) {
+        if self.restock > 540 {
+            return;
+        }
+        self.restock = 600;
+        for (i, (stock, max)) in self.stock.iter_mut().zip(self.maximum).enumerate() {
+            let count = 1 + (seed.wrapping_add(i as u64) % 3) as u8;
+            *stock = stock.saturating_add(count).min(max);
+        }
+    }
+
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&[self.kind, self.level, self.progress]);
         out.extend_from_slice(&self.restock.to_le_bytes());
@@ -207,12 +220,45 @@ fn initialize(mob: Entity<'_>, state: &mut Recruit) -> bool {
     true
 }
 
-pub(crate) fn tick(mob: Entity<'_>, mut state: Recruit) {
+fn try_sleep(world: World<'_>, mob: Entity<'_>) -> Option<bool> {
+    let mobs = MOBS.get()?;
+    let time = world.day_time()?;
+    if time.fixed_time
+        || !(13000..23000).contains(&time.ticks.rem_euclid(24000))
+        || MOB_AI.get()?.target(mob).is_some()
+        || mobs.mob_sleeping(mob)?
+    {
+        return Some(false);
+    }
+    let [x, y, z] = mob.view()?.position.map(|v| v.floor() as i32);
+    for dy in -1..=1 {
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                if mobs.start_bed_sleep(
+                    mob,
+                    Pos {
+                        x: x + dx,
+                        y: y + dy,
+                        z: z + dz,
+                    },
+                ) {
+                    return Some(true);
+                }
+            }
+        }
+    }
+    Some(false)
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     if !initialize(mob, &mut state) {
         return;
     }
     if let Some(trader) = state.noble.as_mut() {
         trader.advance();
+        if try_sleep(world, mob) == Some(true) {
+            trader.sleep_restock(tick_count());
+        }
     }
     if let Some(mobs) = MOBS.get() {
         let _ = mobs.set_state(mob, &state.encode());
@@ -454,5 +500,21 @@ mod tests {
         let trader = noble.noble.as_ref().unwrap();
         assert_eq!(trader.level, 2);
         assert_eq!(trader.progress, 0);
+    }
+
+    #[test]
+    fn sleep_restock_respects_cooldown_and_capacity() {
+        let mut trader = Trader::new(0);
+        let slot = index(Class::Recruit);
+        trader.stock[slot] = 0;
+        trader.sleep_restock(1);
+        assert_eq!(trader.stock[slot], 0);
+        trader.restock = 540;
+        trader.sleep_restock(1);
+        let restored = trader.stock[slot];
+        assert!((1..=3).contains(&restored));
+        assert!(restored <= trader.maximum[slot]);
+        trader.sleep_restock(2);
+        assert_eq!(trader.stock[slot], restored);
     }
 }

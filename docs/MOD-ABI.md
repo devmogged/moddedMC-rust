@@ -178,6 +178,9 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
+| `moddedmc:chunk_tickets` v1 | `acquire(owner, dimension, x, z, radius, ticking)` | Retain a square of full chunks, radius 0–8 inclusive, with optional ticking. Returns a nonzero opaque lease ID, or zero for invalid coordinates, owner, unavailable dimension or shutdown. Loading is asynchronous; independent overlapping leases are retained until all are released. |
+| | `release(owner, id)` / `count(owner)` | Release a matching owner lease (false for unknown ID or wrong owner); count outstanding leases for that owner. Owner is the mod ID. Leases are non-persistent and are cleared on server stop. Mods currently remain loaded until process exit. SDK: `chunks::require_tickets`, RAII `ChunkTicket`. |
+| `moddedmc:dimension_travel` v1 | `teleport(entity, dimension, position, yaw, pitch, ctx, completed)` | Submit an exact-dimension transfer, retaining the destination chunk while loading and moving the entity. Reject invalid coordinates, unavailable dimensions, shutdown or a root already riding another entity without invoking the callback. Accepted requests complete once with success or failure. Preserves IDs and mount links for non-player passenger trees, sets portal cooldown, and uses native world teleport for standalone players. Mounted trees containing players currently fail without moving the tree. SDK: `entities::require_dimension_travel`. |
 | `moddedmc:saved_chunk_snapshots` v1 | `request(dimension, positions, count, ctx, completed)` | Read 1–256 block positions in one chunk without tickets, generation, publication or block-entity activation. At most 16 requests globally; reject invalid dimension, coordinates, shutdown or saturation without callback. Accepted requests complete exactly once, in input order, on a server runtime thread. Each cell contains its position and status: 0 unknown (unavailable, malformed, unsupported or over budget), 1 missing chunk (absence is not proof of air), 2 present. Present cells contain canonical named-root block-state NBT (`Name`, `Properties`) and complete block-entity NBT if applicable (`id`, coordinates and data). Payloads are borrowed during completion; up to 2 MiB per entity and 4 MiB per batch. Live data supersedes saved data; queued saves are respected. Results are point-in-time observations, not mutation preconditions. SDK: `chunks::require_saved_snapshots()`. |
 | `moddedmc:commands` | `add(reg, name, description, op_level, nodes, count)` | Stage a root and its children during registration. The 1 to 128 child nodes name an earlier parent or the root. Nodes are literals, bounded integers or (with the appended extension) quotable strings and single/multiple entity/player selectors. Executable nodes pass a tag to `ModApi::command`. The permission is `<mod id>:command.<name>`, with a default operator level from 0 to 4. |
 | | `integer(source, name, out)` | Copy a parsed integer to the caller's output slot. False means the argument was absent. |
@@ -577,6 +580,8 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `make_persistent` | Prevent a mob from naturally despawning. Pumpkin saves the flag with the mob. |
 | | `add_spawn(reg, definition, check)` | Appended. Require `MobsExtension::NaturalSpawns`. Add a mob type the mod registered to the biome spawn pools (vanilla `MobSpawnSettings`) for a biome id or `#tag`: a `MobCategory` name, weight, group size and `spawn_location`. Updated hosts accept biome expressions such as `#tag&!#excluded\|minecraft:desert` (intersection, exclusion, alternatives), resolving current merged datapack tags. An optional `config/<mod-id>/spawns.json` maps registered mob IDs to overrides, e.g. `{"alexsmobs:roadrunner":{"weight":9,"min_count":1,"max_count":2}}`. Zero weight removes selection; single-entry mobs can override `biomes`. For multiple entries, `mob-id@0`, `mob-id@1`, etc. override individual entries by registration order. Specific keys take precedence; mob-wide keys cannot override the biome expression of a multi-entry mob. Missing fields and invalid entries/files use defaults. Snapshots refresh on datapack generation changes (`/reload` included); already selected groups may retain their size, but candidates are checked against current pools. The natural spawner and chunk generation pick from vanilla and mod entries by weight; the mod mob uses its carrier's size, mob cap and despawn rules, optionally its carrier's spawn rules too, then `check` with the position, biome, summed vanilla weight and whether it is chunk generation. Older hosts do not support expressions. |
 | | `award_advancement(player, advancement, criterion)` | Appended. Require `MobsExtension::Advancements`. Grant one criterion of an advancement, vanilla or from a mod's datapack, to a player, as vanilla `PlayerAdvancements.award` does; the advancement completes when its requirements are met. True when this call granted it. |
+| | `register_criterion_trigger(reg, id)`, `fire_criterion_trigger(player, id, payload)` | Appended. Require `MobsExtension::CriterionTriggers`. Register a unique non-vanilla resource ID during registration; fire it with a JSON object. Every condition key in the datapack must have an equal JSON value in the payload. Empty conditions match any payload. True means the event was accepted, even if no criterion was newly granted. |
+| | `death_source(mob)` | Appended. Require `MobsExtension::DeathSource`. Available during the synchronous `on_death` callback for that mob. Returns the lethal damage type registry ID and optional direct and causing entity IDs; these are distinct from historical kill credit. |
 | | `kill_credit(EntityRef) -> i32` | Appended at byte 184. Vanilla living entity kill credit, including the last attacker within the native timeout; -1 if absent. |
 | | `player_sleeping(EntityRef) -> i32` | Appended at byte 192. Vanilla player sleeping state: 1 asleep, 0 awake, -1 for a non-player. |
 | | `award_experience(WorldRef, Vec3, u32) -> bool` | Appended at byte 200. Spawn experience orbs at a finite position with a positive total value. |
@@ -619,6 +624,8 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `open_trades(mob, player, offers)` | Appended. Require `MobsExtension::Trading`. Open a villager carrier's vanilla trading screen for a player. Non-empty `offers`, vanilla's saved `Offers` compound as NBT, first replace the carrier's offers; the carrier then counts uses and saves them. False when the mob isn't a villager. |
 | | `villager_workstation(mob, block)`, `villager_ensure_offers(mob)`, `villager_advance_career(mob)`, `villager_cycle_offers(mob, player)` | Bytes 440, 448, 456 and 464. Require `MobsExtension::VillagerMerchant`. Resolve the default block state's native POI and held job site (air removes it); preserve experienced villagers and nitwits. Populate initial offers from the native trade registry, append the next career level when XP permits, or reroll the player's exact current merchant screen only at zero XP with no active offer. The native screen computes player reputation and Hero of the Village discounts. Mods own the workstation, restock and cycle configuration. All operations return false on invalid or ineligible entities. |
 | | `villager_saved_update(world, at, saved, workstation, advance, out)` | Byte 472; table size 480 bytes. Requires `MobsExtension::VillagerSavedMerchant`. Prepare a stored vanilla villager using native trade generation at a loaded station position without spawning it; empty workstation preserves the profession. Return updated named-root NBT, preserving unrelated saved fields and earlier offers. The caller commits the returned snapshot with its own station transaction. Native exploration-map offers may allocate map data in the supplied world. |
+| | `start_bed_sleep(mob, bed_head)`, `stop_bed_sleep(mob)`, `mob_sleeping(mob)` | Bytes 560, 568, 576; require `MobsExtension::BedSleep` (584-byte prefix). Start a living, unmounted non-player mob sleeping at the head of a loaded, intact, unoccupied bed within two blocks at night. Native bed occupancy, sleeping pose and position are updated together. Wake explicitly or on damage, daylight, bed loss or removal. State is transient. Query returns 1 asleep, 0 awake, -1 for a non-mob; SDK returns `None` for invalid/older hosts. |
+| | `on_villager_work(reg, callback)` | Byte 584; require `MobsExtension::VillagerWork` (592-byte prefix). Stage one observer per mod, committed only on successful registration. Receive borrowed world and villager after native job-site work and trade processing, outside the brain lock; the boolean is true only when offers actually restocked. |
 | `moddedmc:mob_ai` v1 | `add_goal(reg, definition)` | Stage a goal for a registered mod mob type: a key, a vanilla priority, `goal_control` bits (`MOVE`, `LOOK`, `JUMP`, `TARGET`) and a callback. Every mob of the type gets it as it joins a world, spawned or loaded. The callback is asked each tick with a `goal_phase` (`CAN_START`, `CONTINUE`, `START`, `STOP`, `TICK`), the world and the mob; only the answer to `CAN_START` and `CONTINUE` counts. Goals with `TARGET` run in the target selector. |
 | | `replace_goals(reg, kind)` | Mobs of the type drop their carrier's own goals and targets before getting the mod's. |
 | | `walk_to(mob, target, speed)`, `stop(mob)`, `navigating(mob)` | Path to a position at a multiple of the movement speed, drop the path, or ask whether one is being followed. |
@@ -635,7 +642,9 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
 | | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
 | | `add_vanilla_goal(reg, definition)` | Offset 152. Stage a managed goal on a vanilla mob type, including loaded mobs. It can replace a native goal of equal priority when the native goal can stop. Other managed goals keep their usual priority ordering. |
-| | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; table size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
+| | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; prefix size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
+| | `add_spawn_goal(mob, def)` | Offset 184. Attach a goal to the individual vanilla mob during its scoped spawn callback. Require `MobAi::require_spawn_goal()`. |
+| | `prepare_horse(horse, owner)` | Offset 192; table size 200 on 64-bit hosts. Require `MobAiExtension::MountedMobControl`. Tames and saddles a living adult horse for the UUID behind `owner` (`*const [u8; 16]`, nil for unowned; null fails); refuses a horse owned by someone else. On this extension, navigation, stop, navigation state and look requests on a controlling mob passenger drive its living mob vehicle through native controls. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -831,6 +840,31 @@ staged block; duplicate and unknown definitions are rejected. A true infinite
 burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
+
+The pre-world interface `moddedmc:projectile_world` v1 is a new named table
+(32 bytes on 64-bit hosts: size, register_dispense, prime_tnt,
+spawn_ownerless_controlled). Require it with `projectile_world::require()`.
+
+- `register_dispense(reg, item, callback)` binds one action to a content item
+  already staged by the calling mod. Duplicate or unknown items are rejected.
+  The synchronous callback receives the borrowed world, dispenser block
+  position, vanilla face ID (down/up/north/south/west/east = 0–5), and an
+  immutable canonical saved stack. Return the count consumed (0 means failure).
+  The engine checks the selected slot preimage and holds its inventory lock
+  through the callback and debit. Never read or mutate that dispenser's
+  inventory from the callback, directly or indirectly. A count exceeding the
+  available stack fails; callbacks must return a valid count after effects.
+  Failed callbacks play the dispenser fail sound; successful ones debit only
+  that slot and play the normal dispense effects. Unregistered items and
+  droppers retain native behavior.
+- `prime_tnt(world, position, fuse, igniter)` atomically replaces a loaded
+  TNT block with native primed TNT using a fuse of 1–32767 ticks (the native
+  saved fuse range). The igniter
+  is a loaded entity ID in that world or -1 for none. Native gamerule,
+  cancellation, sound, game event, motion, persistence and explosion paths apply.
+- `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
+  controlled projectile lease path without a shooter. Returns -1 on failure.
+  Owned spawn semantics are unchanged.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
@@ -1056,12 +1090,25 @@ and the handler receives the item id. Require the table with
   Require `Equipment::require_living_actions()` for the five operations.
 - `on_spawn_equipment(reg, kind, callback)` and
   `roll_spawn_equipment(world, entity, table, out)` (offsets 120 and 128,
-  table size 136 on 64-bit hosts): observe native mob equipment population
+  prefix size 136 on 64-bit hosts): observe native mob equipment population
   after default slots have been filled. The callback borrows the new mob and
   world, and receives a random sample in `[0, 1)`. Saved mobs skip the hook
   when loaded. The loot call uses the actual mob and position as selector
   context and emits the first nonempty saved stack at key zero. Require
   `Equipment::require_spawn_equipment()` at startup.
+- `on_vanilla_spawn(reg, kind, callback)` (offset 136, table size 144):
+  require `Equipment::require_vanilla_spawn()`. Stage a handler for a vanilla
+  mob ID, e.g. `minecraft:zombie`. After fresh publication, default equipment
+  and type goals are present; the handler receives the borrowed world, mob,
+  stable `vanilla_spawn_reason` code and native RNG. Draw as many values as
+  needed with `SpawnRandom::next_u64` or `next_f32`. Only registered types
+  dispatch, and saved entities do not reroll on load. Native goal control's
+  `add` accepts the current vanilla mob during this callback only.
+  `MobAiV1::add_spawn_goal` (offset 184, table size 192) attaches an individual
+  callback goal during the same scope; require `MobAi::require_spawn_goal()`.
+  Individual goals are transient, so persistent behavior must be restored by
+  type goals or other persisted state. The existing equipment and type-goal
+  registration hooks retain their semantics.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
@@ -1496,6 +1543,25 @@ an updated saved stack or an empty result when it breaks.
 `ItemStacksV1Pickup` (after ItemStacksV1Portable) appends dropped-item thrower UUID lookup and an atomic
 one-item removal conditioned on the exact observed saved stack.
 Require `ItemStacks::require_pickup` before using either operation.
+
+`moddedmc:ground_entities` v1 is a separate, size-checked table. Require it
+with `stacks::require_ground_entities()`. Query a loaded-world AABB for item
+entities (`orbs=false`) or experience orbs (`orbs=true`); the host returns
+entity IDs, which must be resolved anew with `Entities::with_entity`.
+Read positions, exact stack bytes and thrower UUIDs through the existing
+entity and stack interfaces. `pickup_delay` returns the full signed tick
+count, including the never-pickup sentinel 32767. `take_items` compares
+the full canonical stack image and removes the requested positive count
+under the stack lock; stale, excessive, removed and never-pickup sources
+are rejected. Positive finite delays require explicit opt-in. This operation
+is live-only; persistent destinations should use journaled transfers.
+For XP, use the existing `Effects::experience_orb_snapshot` and
+`Effects::debit_experience_orb` guarded value/count operations. Mods remain
+responsible for their own remote-movement policies.
+Register `GroundEntities::on_void` to receive a borrowed live item at the
+native void-removal threshold, before the stack-only loss veto. Returning
+true skips removal for that tick. No engine hook is installed without a
+successful registration; the callback may inspect the item or move it.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved

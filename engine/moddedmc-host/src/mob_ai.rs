@@ -160,6 +160,8 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     strafe,
     set_aggressive,
     can_see,
+    add_spawn_goal,
+    prepare_horse,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -239,6 +241,21 @@ fn target_veto(
 }
 
 use abi::native_goal_kind as native_goal;
+
+thread_local! {
+    static SPAWN_MOB: Cell<*const pumpkin_core::entity::Entity> = const { Cell::new(ptr::null()) };
+}
+
+pub fn with_spawn_mob<T>(base: &dyn EntityBase, callback: impl FnOnce() -> T) -> T {
+    let previous = SPAWN_MOB.replace(ptr::from_ref(base.get_entity()));
+    let result = callback();
+    SPAWN_MOB.set(previous);
+    result
+}
+
+fn is_spawn_mob(base: &dyn EntityBase) -> bool {
+    ptr::eq(SPAWN_MOB.get(), base.get_entity())
+}
 use pumpkin_core::entity::ai::{
     goal::{
         active_target::ActiveTargetGoal, escape_danger::EscapeDangerGoal,
@@ -262,7 +279,7 @@ unsafe extern "C" fn add_native_goal(
     let Some(mob) = (unsafe { mob(raw) }) else {
         return false;
     };
-    if mobs::registered_kind(mob).is_none() {
+    if !is_spawn_mob(mob) && mobs::registered_kind(mob).is_none() {
         return false;
     }
     let me = mob.get_mob_entity();
@@ -775,6 +792,36 @@ unsafe extern "C" fn add_vanilla_goal(reg: Reg, def: *const abi::GoalDefinition)
         callback: def.callback,
     });
     code::OK
+}
+
+unsafe extern "C" fn add_spawn_goal(raw: EntityRef, def: *const abi::GoalDefinition) -> bool {
+    // SAFETY: the callback lends the mob and definition for this call.
+    let (Some(mob), Some(def)) = (unsafe { mob(raw) }, unsafe { def.as_ref() }) else {
+        return false;
+    };
+    if !is_spawn_mob(mob) {
+        return false;
+    }
+    // SAFETY: the definition borrows its type name for this call.
+    if unsafe { def.kind.str() }.strip_prefix("minecraft:")
+        != Some(mob.get_entity().entity_type.registry_key())
+    {
+        return false;
+    }
+    let me = mob.get_mob_entity();
+    let goal = StagedGoal {
+        key: def.key,
+        priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
+        controls: def.controls,
+        callback: def.callback,
+    };
+    let selector = if goal.controls & goal_control::TARGET == 0 {
+        &me.goals_selector
+    } else {
+        &me.target_selector
+    };
+    selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+    true
 }
 
 impl VanillaTempt {
@@ -1645,6 +1692,57 @@ mod living_item_tests {
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
 
+#[derive(Clone)]
+struct DeathContext {
+    victim: i32,
+    damage_type: String,
+    direct: i32,
+    causing: i32,
+}
+
+thread_local! {
+    static DEATH_SOURCE: std::cell::RefCell<Option<DeathContext>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct RestoreDeathSource(Option<DeathContext>);
+
+impl Drop for RestoreDeathSource {
+    fn drop(&mut self) {
+        DEATH_SOURCE.replace(self.0.take());
+    }
+}
+
+pub unsafe extern "C" fn death_source(
+    raw: EntityRef,
+    direct: *mut i32,
+    causing: *mut i32,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: borrowed entity and caller-owned outputs.
+    let Some(entity) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(context) = DEATH_SOURCE.with_borrow(|context| {
+        context
+            .as_ref()
+            .filter(|context| context.victim == entity.get_entity().entity_id)
+            .cloned()
+    }) else {
+        return false;
+    };
+    if direct.is_null() || causing.is_null() {
+        return false;
+    }
+    // SAFETY: both outputs were checked non-null and the sink is borrowed for this call.
+    unsafe {
+        direct.write(context.direct);
+        causing.write(context.causing);
+        (out.put)(out.ctx, 0, Str::new(context.damage_type.as_bytes()));
+    };
+    true
+}
+
 impl EventRwHandler<EntityDeathEvent> for DeathHandler {
     fn handle<'a>(
         &'a self,
@@ -1664,6 +1762,15 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
+            let _restore =
+                RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
+                    DeathContext {
+                        victim: event.entity_id,
+                        damage_type: damage_type_name(server, &damage),
+                        direct: event.direct_entity_id.unwrap_or(-1),
+                        causing: event.causing_entity_id.unwrap_or(-1),
+                    }
+                })));
             // SAFETY: the world and mob outlive this synchronous callback. The
             // event is dispatched while the dying entity is still indexed.
             unsafe {
@@ -2196,11 +2303,10 @@ unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
     if !speed.is_finite() || speed <= 0.0 {
         return false;
     }
-    let position = mob.get_entity().pos.load();
-    mob.get_mob_entity()
-        .navigator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let steered = mob.get_mob_entity().steered();
+    let position = steered.mob_entity().living_entity.entity.pos.load();
+    steered
+        .navigator()
         .set_progress(NavigatorGoal::new(position, target, speed));
     true
 }
@@ -2208,23 +2314,13 @@ unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
 unsafe extern "C" fn stop(raw: EntityRef) {
     // SAFETY: the mob is live for the callback.
     if let Some(mob) = unsafe { mob(raw) } {
-        mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .stop();
+        mob.get_mob_entity().steered().navigator().stop();
     }
 }
 
 unsafe extern "C" fn navigating(raw: EntityRef) -> bool {
     // SAFETY: the mob is live for the callback.
-    unsafe { mob(raw) }.is_some_and(|mob| {
-        !mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_idle()
-    })
+    unsafe { mob(raw) }.is_some_and(|mob| !mob.get_mob_entity().steered().navigator().is_idle())
 }
 
 unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
@@ -2237,7 +2333,28 @@ unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .look_at(mob, at.x, at.y, at.z);
+    let steered = mob.get_mob_entity().steered();
+    if let Some(vehicle) = steered.vehicle().and_then(EntityBase::get_mob) {
+        vehicle
+            .get_mob_entity()
+            .look_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .look_at(vehicle, at.x, at.y, at.z);
+    }
     true
+}
+
+unsafe extern "C" fn prepare_horse(raw: EntityRef, owner: *const [u8; 16]) -> bool {
+    if owner.is_null() {
+        return false;
+    }
+    // SAFETY: the caller passes a readable UUID for this call.
+    let owner = uuid::Uuid::from_bytes(unsafe { *owner });
+    // SAFETY: the horse is live for the callback.
+    unsafe { mob(raw) }
+        .and_then(Mob::as_abstract_horse)
+        .is_some_and(|horse| horse.tame_and_saddle_for((!owner.is_nil()).then_some(owner)))
 }
 
 unsafe extern "C" fn strafe(raw: EntityRef, forward: f32, sideways: f32) -> bool {

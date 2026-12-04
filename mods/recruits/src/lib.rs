@@ -98,6 +98,7 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        mobs.require_extension(MobsExtension::BedSleep)?;
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
@@ -123,9 +124,11 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Raycast)?;
         content.require_extension(WorldExtension::Surface)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
+        ai.require_extension(MobAiExtension::MountedMobControl)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;

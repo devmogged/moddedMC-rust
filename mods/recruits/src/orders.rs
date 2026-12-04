@@ -284,6 +284,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                     let _ = mob.stop_riding();
                                     return true;
                                 }
+                                ai_api.stop(mob);
                                 return mob.stop_riding();
                             }
                             if index >= 5 {

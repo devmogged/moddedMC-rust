@@ -184,6 +184,12 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
             banner = Some((color.to_owned(), layers));
         } else {
             let kind = target(item)?;
+            if kind == Target::Surcoat
+                && !crate::config::general().all_surcoats
+                && !item.starts_with("magistuarmory:")
+            {
+                return None;
+            }
             if equipment.is_some() {
                 return None;
             }

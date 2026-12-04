@@ -173,6 +173,10 @@ fn current_lift(world: World<'_>, s: &State) -> Option<i32> {
     mobs::require().ok()?.by_uuid(world, &s.lifted?)
 }
 
+fn lift_resistance(living: bool, knockback_resistance: f64) -> f64 {
+    if living { knockback_resistance } else { 0. }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -224,7 +228,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         g.add(mob, native_goal_kind::LOOK_AROUND, 2, 1., "");
     }
     let target = ai.target(mob);
-    let mut lifted = current_lift(world, &s);
+    let lifted = current_lift(world, &s);
     if lifted.is_none() {
         s.lifted = None;
         if age % 15 == 0
@@ -251,13 +255,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     .flatten()
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((id, _, uuid)) = closest {
+            if let Some((_, _, uuid)) = closest {
                 s.lift(uuid);
-                lifted = Some(id);
             }
         }
         // shortcut: overlap polling substitutes for the Java doPush callback.
-        if lifted.is_none()
+        if s.lifted.is_none()
             && s.lifting >= 0
             && let Some(body) = mob.body()
         {
@@ -270,15 +273,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             ) {
                 let uuid = es
                     .with_entity(world, id, |e| {
-                        (m.kind(e) != Some(KIND)
-                            && e.view().is_some_and(|v| v.kind & abi::ENTITY_LIVING != 0))
-                        .then(|| m.uuid(e))
-                        .flatten()
+                        (m.kind(e) != Some(KIND)).then(|| m.uuid(e)).flatten()
                     })
                     .flatten();
                 if let Some(uuid) = uuid {
                     s.lift(uuid);
-                    lifted = Some(id);
                     break;
                 }
             }
@@ -289,12 +288,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         es.with_entity(world, id, |e| {
             if let Some(ev) = e.view() {
                 let item = ev.kind & abi::ENTITY_ITEM != 0;
-                let resist = if item {
-                    0.
-                } else {
+                let resist = lift_resistance(
+                    ev.kind & abi::ENTITY_LIVING != 0,
                     e.attribute_value("minecraft:knockback_resistance")
-                        .unwrap_or(0.)
-                };
+                        .unwrap_or(0.),
+                );
                 e.change(&EntityChange {
                     mask: entities::SET_MOTION,
                     motion: lift_motion(v.position, ev.position, s.lifting, item, resist),
@@ -320,6 +318,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     if s.shot_due()
+        && mob.flags() & entities::ENTITY_ALIVE != 0
         && let Some(id) = target.filter(|id| Some(*id) != lifted)
     {
         fire(world, mob, id, s.variant);
@@ -391,12 +390,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return target.is_some();
     }
-    if key != WANDER || target.is_some() {
+    if key != WANDER {
         return false;
     }
     match phase {
         goal_phase::CAN_START => {
-            if random(60) != 0 {
+            if random(60) != 0 || mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty()) {
                 return false;
             }
             s.destination = (0..10).find_map(|_| {
@@ -713,14 +712,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.add_spawn(reg, &Spawn { kind: KIND, biomes: "minecraft:desert|#minecraft:is_badlands|terralith:ancient_sands|terralith:desert_canyon|terralith:desert_spires|terralith:ashen_savanna|terralith:cave/desert_caves", category: SpawnCategory::Monster, weight:35,min_count:1,max_count:2,location:SpawnLocation::OnGround,carrier_rules:false }, super::spawn_rule)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(MELEE, 0), (WANDER, 1)] {
+    for (key, priority, controls) in [(MELEE, 0, 0), (WANDER, 1, goal_control::MOVE)] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE,
+                controls,
             },
         )?;
     }
@@ -748,6 +747,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_living_lifted_entities_resist_the_vortex() {
+        assert_eq!(lift_resistance(false, 1.), 0.);
+        assert_eq!(lift_resistance(true, 0.75), 0.75);
+        assert_eq!(lift_resistance(true, 0.), 0.);
+    }
     #[test]
     fn lift_respects_knockback_and_item_radius() {
         let living = lift_motion([0.; 3], [0.; 3], 20, false, 0.);

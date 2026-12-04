@@ -112,7 +112,121 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     set_ground_side_dismount,
     on_death_drops_journaled: crate::mob_ai::on_death_drops_journaled,
     compare_state_archive,
+    start_bed_sleep,
+    stop_bed_sleep,
+    mob_sleeping,
+    on_villager_work,
+    register_criterion_trigger,
+    fire_criterion_trigger,
+    death_source: crate::mob_ai::death_source,
 };
+
+static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_villager_work(reg: Reg, callback: abi::VillagerWorkFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { native::staging(reg) };
+    if staging.villager_work.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    staging.villager_work = Some(callback);
+    code::OK
+}
+
+pub fn register_villager_work(callback: Option<abi::VillagerWorkFn>) {
+    if let Some(callback) = callback {
+        let mut callbacks = VILLAGER_WORK.lock().unwrap_or_else(PoisonError::into_inner);
+        if callbacks.is_empty() {
+            pumpkin_core::entity::passive::villager::install_work_observer(villager_work);
+        }
+        callbacks.push(callback);
+    }
+}
+
+fn villager_work(villager: &dyn EntityBase, restocked: bool) {
+    let callbacks = VILLAGER_WORK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let world = villager.get_entity().world.load_full();
+    for callback in callbacks {
+        // SAFETY: borrowed world and entity live through the synchronous callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                ptr::from_ref(&villager).cast(),
+                restocked,
+            );
+        }
+    }
+}
+
+unsafe extern "C" fn start_bed_sleep(raw: EntityRef, bed: abi::Pos) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .is_some_and(|mob| {
+            mob.get_mob_entity()
+                .start_bed_sleep(crate::content::block_pos(bed))
+        })
+}
+
+unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    if !mob.get_mob_entity().is_bed_sleeping() {
+        return false;
+    }
+    base.cast_any()
+        .downcast_ref::<pumpkin_core::entity::passive::villager::VillagerEntity>()
+        .map_or_else(
+            || mob.get_mob_entity().stop_bed_sleep(),
+            |villager| {
+                villager.wake_up();
+                true
+            },
+        )
+}
+
+unsafe extern "C" fn mob_sleeping(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .map_or(-1, |mob| i32::from(mob.get_mob_entity().is_bed_sleeping()))
+}
+
+unsafe extern "C" fn register_criterion_trigger(reg: Reg, id: Str) -> i32 {
+    use pumpkin_core::entity::player::advancement::trigger::custom_trigger_registered;
+    // SAFETY: registration and string are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !crate::valid_id(id) {
+        return code::INVALID_DEFINITION;
+    }
+    if custom_trigger_registered(id) || staging.criterion_triggers.iter().any(|key| key == id) {
+        return code::DUPLICATE_ID;
+    }
+    staging.criterion_triggers.push(id.to_owned());
+    code::OK
+}
+
+unsafe extern "C" fn fire_criterion_trigger(raw: EntityRef, id: Str, payload: Str) -> bool {
+    // SAFETY: player and strings are borrowed for this call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    // SAFETY: the payload is borrowed for this call.
+    let Ok(payload) = serde_json::from_slice(unsafe { payload.bytes() }) else {
+        return false;
+    };
+    // SAFETY: the trigger id is borrowed for this call.
+    let id = unsafe { id.str() };
+    player.trigger_custom_criterion(id, &payload)
+}
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
     // SAFETY: registration and identifiers are borrowed for the call.

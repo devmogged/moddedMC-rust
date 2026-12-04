@@ -4,14 +4,105 @@
 //! binary, so a mod can store it in its block entity data as is.
 
 use std::mem::offset_of;
+use std::sync::OnceLock;
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, abi, content::World, entities::Entity, require_interface,
+    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
+    entities::Entity, guard, require_interface,
 };
 
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 pub use abi::{TextDisplay, TextDisplayHandle};
+
+#[derive(Clone, Copy)]
+pub struct GroundEntities(&'static abi::GroundEntitiesV1);
+
+type GroundVoid = fn(World<'_>, Entity<'_>) -> bool;
+static GROUND_VOID: OnceLock<GroundVoid> = OnceLock::new();
+
+unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> bool {
+    guard("ground item void", false, || {
+        let (Some(world), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(item),
+            GROUND_VOID.get(),
+        ) else {
+            return false;
+        };
+        callback(world, item)
+    })
+}
+
+pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
+    // SAFETY: this is the complete published version 1 table.
+    unsafe { require_interface(abi::GROUND_ENTITIES, 1) }.map(GroundEntities)
+}
+
+impl GroundEntities {
+    /// Observe a live item immediately before native void removal. Return true to veto.
+    pub fn on_void(
+        self,
+        reg: &mut Registry<'_>,
+        callback: GroundVoid,
+    ) -> Result<(), RegistrationError> {
+        GROUND_VOID
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration is borrowed and the trampoline is static.
+        RegistrationError::from_code(unsafe { (self.0.on_void)(reg.reg, ground_void) })
+    }
+
+    /// IDs of live item entities (or XP orbs when `orbs` is true) intersecting the box.
+    pub fn query(self, world: World<'_>, min: [f64; 3], max: [f64; 3], orbs: bool) -> Vec<i32> {
+        let mut ids = vec![0; 64];
+        loop {
+            // SAFETY: the world and writable array are borrowed for the call.
+            let count = unsafe {
+                (self.0.query)(
+                    world.raw(),
+                    abi::Vec3(min),
+                    abi::Vec3(max),
+                    orbs,
+                    ids.as_mut_ptr(),
+                    ids.len(),
+                )
+            };
+            if count <= ids.len() {
+                ids.truncate(count);
+                return ids;
+            }
+            ids.resize(count, 0);
+        }
+    }
+
+    /// Remaining pickup delay in ticks, including the never-pickup sentinel (32767).
+    pub fn pickup_delay(self, entity: Entity<'_>) -> Option<i32> {
+        let mut delay = 0;
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.pickup_delay)(entity.raw(), &raw mut delay) }.then_some(delay)
+    }
+
+    /// Debit an exact count from an unchanged item stack. This is a live operation,
+    /// not a durable cross-file transfer; use archive transfers for persistent storage.
+    pub fn take_items(
+        self,
+        entity: Entity<'_>,
+        expected: &[u8],
+        count: u32,
+        allow_finite_delay: bool,
+    ) -> bool {
+        // SAFETY: the entity and bytes are borrowed for the call.
+        unsafe {
+            (self.0.take_items)(
+                entity.raw(),
+                abi::Str::new(expected),
+                count,
+                allow_finite_delay,
+            )
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
