@@ -870,6 +870,17 @@ affordability and paid job admission remain outstanding.
 Regression coverage checks rounding, minimum cost, defaults and bounds;
 CI and live verification remain pending.
 
+### Creative discard cargo suppression
+
+`Ship.java:2352-2363,2503-2513` discards a ship struck by a crouching
+creative player without running the normal destruction drops. The port
+now suppresses the removal callback's cargo drops for this direct discard,
+while still cleaning up displays. The marker is transient and cleared if
+discard fails. Normal wreck destruction retains its entity-drops gamerule
+gate, including when an eligible wreck is struck by a creative player.
+Regression coverage checks the creative discard and ordinary destruction
+decisions; CI and live verification remain pending.
+
 ### Configurable dockyard upgrade installation time quotes
 
 `SmallShipsConfig.java:343-344` defines `shipUpgradeTimeModifier` (0–1000,
