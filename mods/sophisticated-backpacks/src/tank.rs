@@ -639,9 +639,17 @@ pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
 
 /// Process all tanks without requiring an open tank menu.
 pub(super) fn process_bag(bag: &mut Bag, now: u64) -> bool {
+    process_bag_except(bag, now, None)
+}
+
+pub(super) fn process_bag_except(bag: &mut Bag, now: u64, excluded: Option<usize>) -> bool {
     let cap = capacity(bag, &bag.upgrades);
     let mut changed = false;
-    for raw in bag.upgrades.iter_mut().flatten() {
+    for (index, raw) in bag.upgrades.iter_mut().enumerate() {
+        if excluded == Some(index) {
+            continue;
+        }
+        let Some(raw) = raw else { continue };
         let Some(mut state) = Tank::decode(raw) else {
             continue;
         };
@@ -679,7 +687,7 @@ pub(super) fn exchange_cursor(
     if ctx.link.is_some()
         || !ctx.owner.matches(entity)
         || !active(ctx)
-        || !has_bag(entity, ctx.root().0, ctx.root().1)
+        || !authorized_context(world, entity, ctx)
         || host.cursor.get(&player, kind, ctx.menu).as_deref() != Some(expected)
     {
         return false;
@@ -688,12 +696,19 @@ pub(super) fn exchange_cursor(
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.transfers.read(world, key)??;
         let mut store = Store::decode(&before)?;
-        if !active(ctx) || !store.valid_context(ctx) {
+        if !active(ctx) || !store.live_context(world, ctx) {
             return None;
         }
         let snapshot = host.transfers.snapshot(entity)?;
         if !same_stack(&Some(snapshot.cursor.clone()), &Some(expected.to_vec()))
-            || !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+            || if ctx.placed.is_some() {
+                snapshot
+                    .slots
+                    .iter()
+                    .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag))
+            } else {
+                !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+            }
         {
             return None;
         }
@@ -766,7 +781,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         if !host
             .entities
             .with_entity(world, ctx.owner.entity, |e| {
-                ctx.owner.matches(e) && has_bag(e, ctx.root().0, ctx.root().1)
+                ctx.owner.matches(e) && authorized_context(world, e, ctx)
             })
             .unwrap_or(false)
         {
@@ -778,7 +793,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let Some((before, mut state, cap)) = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let store = read(world)?;
-            if !active(ctx) || !store.valid_context(ctx) {
+            if !active(ctx) || !store.live_context(world, ctx) {
                 return None;
             }
             let bag = store.bags.get(&ctx.bag)?;
@@ -812,7 +827,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 let Some(mut store) = read(world) else {
                     return false;
                 };
-                if !active(ctx) || !store.valid_context(ctx) {
+                if !active(ctx) || !store.live_context(world, ctx) {
                     return false;
                 }
                 let Some(bag) = store.bags.get_mut(&ctx.bag) else {
@@ -1062,6 +1077,25 @@ mod tests {
             &tank.cursor_exchange(&empty, 1000),
             &Some(water)
         ));
+    }
+
+    #[test]
+    fn closed_processing_skips_the_open_tank_only() {
+        let mut bag = Bag::new(3);
+        let raw = marker(ID).unwrap();
+        let mut tank = Tank::default();
+        tank.slots[0] = Container::ExperienceBottle.stack(2);
+        bag.upgrades[0] = tank.encode(&raw);
+        bag.upgrades[1] = tank.encode(&raw);
+        let before = bag.upgrades[0].clone();
+        assert!(process_bag_except(&mut bag, 3, Some(0)));
+        assert_eq!(bag.upgrades[0], before);
+        assert_eq!(
+            Tank::decode(bag.upgrades[1].as_deref().unwrap())
+                .unwrap()
+                .amount,
+            160
+        );
     }
 
     #[test]

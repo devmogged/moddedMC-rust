@@ -225,10 +225,18 @@ pub(super) fn rate(bag: &Bag) -> u32 {
 // provider. Placed backpacks use the stationary energy service instead.
 /// Both item slots and the FE balance belong to the same upgrade record.
 pub(super) fn process_bag(bag: &mut Bag) -> bool {
+    process_bag_except(bag, None)
+}
+
+pub(super) fn process_bag_except(bag: &mut Bag, excluded: Option<usize>) -> bool {
     let cap = capacity(bag);
     let max_rate = rate(bag);
     let mut changed = false;
-    for raw in bag.upgrades.iter_mut().flatten() {
+    for (index, raw) in bag.upgrades.iter_mut().enumerate() {
+        if excluded == Some(index) {
+            continue;
+        }
+        let Some(raw) = raw else { continue };
         let Some(mut state) = Battery::decode(raw) else {
             continue;
         };
@@ -288,7 +296,7 @@ pub(super) fn tick(world: World<'_>) {
         if !host
             .entities
             .with_entity(world, ctx.owner.entity, |e| {
-                ctx.owner.matches(e) && has_bag(e, ctx.root().0, ctx.root().1)
+                ctx.owner.matches(e) && authorized_context(world, e, ctx)
             })
             .unwrap_or(false)
         {
@@ -300,7 +308,7 @@ pub(super) fn tick(world: World<'_>) {
         let Some((before, mut state, cap, max_rate)) = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let store = read(world)?;
-            if !active(ctx) || !store.valid_context(ctx) {
+            if !active(ctx) || !store.live_context(world, ctx) {
                 return None;
             }
             let bag = store.bags.get(&ctx.bag)?;
@@ -328,7 +336,7 @@ pub(super) fn tick(world: World<'_>) {
                 let Some(mut store) = read(world) else {
                     return false;
                 };
-                if !active(ctx) || !store.valid_context(ctx) {
+                if !active(ctx) || !store.live_context(world, ctx) {
                     return false;
                 }
                 let Some(bag) = store.bags.get_mut(&ctx.bag) else {

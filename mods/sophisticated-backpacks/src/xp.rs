@@ -394,7 +394,7 @@ fn accessible(
                 && entity
                     .as_player()
                     .is_some_and(|p| in_range(p.position(), placement.position))
-                && pump::loaded_placement(world, placement)
+                && pump::live_placement(world, store, id, placement)
         }
     }
 }
@@ -402,12 +402,28 @@ fn accessible(
 pub(super) fn exchange(
     world: World<'_>,
     entity: Entity<'_>,
-    id: u64,
-    tier: u8,
-    only: Option<usize>,
-    tag: Option<u64>,
+    ctx: Context,
+    slot: usize,
+    tag: u64,
 ) -> bool {
-    exchange_at(world, entity, id, tier, (only, tag), None, None).is_some()
+    let Some(store) = read(world) else {
+        return false;
+    };
+    if index(ctx.page) != Some(slot) || !active(ctx) || !store.live_context(world, ctx) {
+        return false;
+    }
+    let placement = ctx.placed.and_then(|_| store.placed.get(&ctx.bag));
+    exchange_at(
+        world,
+        entity,
+        ctx.bag,
+        ctx.carrier_tier(),
+        (Some(slot), Some(tag)),
+        placement,
+        None,
+        Some(ctx),
+    )
+    .is_some()
 }
 
 fn exchange_at(
@@ -418,6 +434,7 @@ fn exchange_at(
     manual: (Option<usize>, Option<u64>),
     placed: Option<&PlacedCarrier>,
     target: Option<(u64, usize)>,
+    manual_context: Option<Context>,
 ) -> Option<usize> {
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
@@ -432,6 +449,17 @@ fn exchange_at(
         let mut store = Store::decode(&before)?;
         if !accessible(world, entity, &store, id, tier, placed) {
             return None;
+        }
+        if tag.is_some() {
+            let ctx = manual_context?;
+            if !active(ctx) || !ctx.owner.matches(entity) || !store.live_context(world, ctx) {
+                return None;
+            }
+            let index = only?;
+            let expected = displayed_child(ctx, 0)?;
+            if !same_stack(store.bags.get(&id)?.upgrades.get(index)?, &expected) {
+                return None;
+            }
         }
         if tag.is_none() && ACTIVE.lock().ok()?.contains_key(&id) {
             return None;
@@ -469,6 +497,9 @@ fn exchange_at(
             if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
                 return false;
             }
+            if manual_context.is_some_and(|ctx| !active(ctx) || !store.live_context(world, ctx)) {
+                return false;
+            }
             write(world, &store)
         })
         .then_some(next)
@@ -494,7 +525,17 @@ fn tick_automatic(
         if repair {
             mend_at(world, entity, id, tier, placed, target).is_some()
         } else {
-            exchange_at(world, entity, id, tier, (None, None), placed, Some(target)).is_some()
+            exchange_at(
+                world,
+                entity,
+                id,
+                tier,
+                (None, None),
+                placed,
+                Some(target),
+                None,
+            )
+            .is_some()
         }
     });
 }
@@ -719,7 +760,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                             .any(|raw| Pump::decode(raw).is_some())
                     })
                 })
-                && pump::loaded_placement(world, p))
+                && pump::live_placement(world, &store, id, p))
             .then_some((id, tier, p))
         })
         .collect();
@@ -743,6 +784,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                             (None, None),
                             Some(placement),
                             Some(target),
+                            None,
                         )
                         .is_some()
                         && mend_at(world, entity, id, tier, Some(placement), target).is_some()

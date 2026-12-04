@@ -68,6 +68,10 @@ fn placed_page_supported(page: u8) -> bool {
         || processing::stone_index(page).is_some()
         || processing::smith_index(page).is_some()
         || processing::anvil_index(page).is_some()
+        || tank::index(page).is_some()
+        || battery::index(page).is_some()
+        || xp::index(page).is_some()
+        || pump::index(page).is_some()
 }
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
@@ -706,6 +710,12 @@ impl Store {
     }
     fn valid_context(&self, ctx: Context) -> bool {
         self.context_lockout(ctx).is_none()
+    }
+    fn live_context(&self, world: World<'_>, ctx: Context) -> bool {
+        self.valid_context(ctx)
+            && ctx.placed.is_none_or(|cell| {
+                placed_transfer::live_session(world, self, ctx.bag, ctx.carrier_tier(), cell)
+            })
     }
     fn recipe_bag_mut(&mut self, ctx: Context) -> Option<&mut Bag> {
         if !self.valid_context(ctx) {
@@ -3244,18 +3254,13 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if link.is_none()
-                    && placed.is_none()
-                    && raw.as_deref().and_then(tank::Tank::decode).is_some()
-                {
+                } else if link.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some() {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
                 } else if link.is_none()
-                    && placed.is_none()
                     && raw.as_deref().and_then(battery::Battery::decode).is_some()
                 {
                     control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
                 } else if link.is_none()
-                    && placed.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(xp::Pump::decode).is_some()
                 {
@@ -3265,7 +3270,6 @@ fn open(
                         "minecraft:experience_bottle",
                     );
                 } else if link.is_none()
-                    && placed.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
@@ -4051,7 +4055,7 @@ fn action(event: Action<'_>) {
         let Some(mut store) = read(event.world) else {
             return;
         };
-        if !store.valid_context(ctx) {
+        if !store.live_context(event.world, ctx) {
             return;
         }
         let Some(raw) = store
@@ -4103,15 +4107,8 @@ fn action(event: Action<'_>) {
         ) {
             host.entities
                 .with_entity(event.world, ctx.owner.entity, |entity| {
-                    if ctx.owner.matches(entity) && has_bag(entity, ctx.bag, ctx.tier) {
-                        xp::exchange(
-                            event.world,
-                            entity,
-                            ctx.bag,
-                            ctx.tier,
-                            Some(slot),
-                            Some(event.tag),
-                        );
+                    if ctx.owner.matches(entity) && authorized_context(event.world, entity, ctx) {
+                        xp::exchange(event.world, entity, ctx, slot, event.tag);
                     }
                 });
         } else {
@@ -4124,7 +4121,7 @@ fn action(event: Action<'_>) {
             let Some(mut store) = read(event.world) else {
                 return;
             };
-            if !store.valid_context(ctx) {
+            if !store.live_context(event.world, ctx) {
                 return;
             }
             let Some(raw) = store
@@ -5093,13 +5090,19 @@ fn tick_placed_processing(world: World<'_>, now: u64) {
     };
     let mut changed = false;
     for (id, placement) in store.placed.clone() {
-        if placement.dimension != dimension || !pump::loaded_placement(world, &placement) {
+        if placement.dimension != dimension || !pump::live_placement(world, &store, id, &placement)
+        {
             continue;
         }
+        let Ok(views) = ACTIVE.lock() else { return };
+        let active_page = views.get(&id).map(|view| view.context.page);
+        drop(views);
         let members = inception::members(&store, id);
         for member in inception::upgrade_bags(&members) {
             if let Some(bag) = store.bags.get_mut(&member) {
-                changed |= battery::process_bag(bag) | tank::process_bag(bag, now);
+                let page = (member == id).then_some(active_page).flatten();
+                changed |= battery::process_bag_except(bag, page.and_then(battery::index))
+                    | tank::process_bag_except(bag, now, page.and_then(tank::index));
                 if now.is_multiple_of(20) {
                     changed |= processing::smelting_tick(world, bag, 20);
                 }
@@ -6398,6 +6401,10 @@ mod tests {
             processing::SMITH_FIRST_PAGE,
             processing::ANVIL_FIRST_PAGE,
             processing::cooking_tab(crafting::CookingKind::Smelting).0,
+            tank::FIRST_PAGE,
+            battery::FIRST_PAGE,
+            xp::FIRST_PAGE,
+            pump::FIRST_PAGE,
         ] {
             assert!(restored.valid_context(Context { page, ..placed_ctx }));
         }

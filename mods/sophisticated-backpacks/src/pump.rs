@@ -140,7 +140,12 @@ pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> b
         && content::require().ok().and_then(|c| c.block_item(state[0])) == item_id(&placement.stack)
 }
 
-fn live_placement(world: World<'_>, store: &Store, id: u64, placement: &PlacedCarrier) -> bool {
+pub(super) fn live_placement(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    placement: &PlacedCarrier,
+) -> bool {
     let Some((_, tier)) = single_bag(&placement.stack) else {
         return false;
     };

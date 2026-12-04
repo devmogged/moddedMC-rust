@@ -176,7 +176,12 @@ Cursor acceptance follows the actual rendered ghost controls, including
 later alchemy pages and configured cooking rows. Count sorting uses the
 installed stack capacity (Core InventorySorter.java:172–190), with native
 item capacity queried on a single-item template. Other placed upgrade
-tabs and live verification remain.
+tabs and live verification remain. Placed tank, battery, fluid pump and XP
+pump menus now use the live placed-cell checks, including cursor transfers,
+manual XP exchange and pump settings. Closed placed processing skips the
+specific open tank or battery so it is not ticked twice. Tank cursor transfers
+use the existing player-cursor/archive journal; live cell admission is checked
+before that transaction, rather than included in its durable preimage.
 
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
