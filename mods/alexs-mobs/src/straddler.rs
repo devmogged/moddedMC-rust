@@ -15,6 +15,8 @@ pub const KIND: &str = "alexsmobs:straddler";
 pub const SHOOT: u64 = 63071;
 const BIOMES: &str = "minecraft:basalt_deltas|biomesoplenty:withered_abyss|incendium:volcanic_deltas|incendium:withered_forest";
 const SPEED: f64 = 0.3_f32 as f64;
+const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
+const TRAVEL_MODIFIER: &str = "alexsmobs:straddler_travel";
 
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -131,8 +133,9 @@ fn death(_: World<'_>, mob: Entity<'_>) {
         loot.select_default(mob, "alexsmobs:entities/straddler");
     }
 }
-fn speed(launch: bool, in_lava: bool) -> f64 {
-    SPEED * if launch { 0.5 } else { 1. } * if in_lava { 0.2_f32 as f64 } else { 1. }
+fn travel_modifier(launch: bool, in_lava: bool) -> Option<f64> {
+    let factor = if launch { 0.5 } else { 1. } * if in_lava { 0.2_f32 as f64 } else { 1. };
+    (launch || in_lava).then_some(factor - 1.)
 }
 fn float_motion(mut motion: [f64; 3], depth: f64) -> ([f64; 3], bool) {
     if depth > 0. && depth <= 0.5 {
@@ -173,12 +176,19 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     let p = pos(v.position);
     let in_lava = lava(world, p);
-    if let Ok(health) = mobs::require_health() {
-        health.set_attribute(
-            mob,
-            "minecraft:movement_speed",
-            speed(s.launch.is_some(), in_lava),
-        );
+    if let Ok(modifiers) = mobs::require_attribute_modifiers() {
+        if let Some(amount) = travel_modifier(s.launch.is_some(), in_lava) {
+            modifiers.set(
+                mob,
+                SPEED_ATTRIBUTE,
+                TRAVEL_MODIFIER,
+                amount,
+                mobs::AttributeOperation::AddMultipliedTotal,
+                false,
+            );
+        } else {
+            modifiers.remove(mob, SPEED_ATTRIBUTE, TRAVEL_MODIFIER);
+        }
     }
     if in_lava {
         // shortcut: the host exposes fluid blocks, not the native fluid surface height.
@@ -246,7 +256,7 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         let len = delta[0].hypot(delta[2]).max(0.001);
         let f = if s.backwards { -0.5 } else { 0.5 };
         let side = if s.clockwise { 0.5 } else { -0.5 };
-        let k = speed(s.launch.is_some(), lava(world, pos(v.position)));
+        let k = mob.attribute_value(SPEED_ATTRIBUTE).unwrap_or(SPEED);
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion: [
@@ -358,7 +368,7 @@ mod projectile_knockback_tests {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_health()?.require_attributes()?;
+    mobs::require_attribute_modifiers()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -456,10 +466,21 @@ mod tests {
         let v = aim([0., 0., 0.], [10., 1.1_f32 as f64, 0.]);
         assert!((v[0].hypot(v[1]) - 2.).abs() < 1e-9);
         assert!((v[1] / v[0] - 0.2).abs() < 1e-6);
-        assert!((speed(true, true) - 0.03).abs() < 1e-6);
         let (m, ground) = float_motion([1., -0.4, 2.], 0.25);
         assert!(ground && m[1].abs() < 1e-9);
         let (m, ground) = float_motion([1., -0.4, 2.], 1.5);
         assert!(!ground && (m[1] - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn travel_scaling_preserves_modified_movement_speed() {
+        let effective_speed = 0.6;
+        for (launch, lava, expected) in
+            [(true, false, 0.3), (false, true, 0.12), (true, true, 0.06)]
+        {
+            let amount = travel_modifier(launch, lava).unwrap();
+            assert!((effective_speed * (1. + amount) - expected).abs() < 1e-6);
+        }
+        assert!(travel_modifier(false, false).is_none());
     }
 }
