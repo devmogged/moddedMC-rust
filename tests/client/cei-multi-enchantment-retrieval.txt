@@ -1,0 +1,100 @@
+# Retrieve exact applied and stored enchantment maps through the real client.
+# No lightning or fuel: isolate the durable player/block exchange (#1261).
+seed 20261126
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -3 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 3 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd data merge block -3 149 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4},"minecraft:custom_data":{Marker:100}}}}
+cmd data merge block 0 149 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":6,"minecraft:unbreaking":4},"minecraft:custom_data":{Marker:101}}}}
+cmd data merge block 3 149 0 {HeldItem:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":6,"minecraft:mending":1},"minecraft:custom_data":{Marker:102}}}}
+client join
+client wait_resource_pack
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":18}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd clear TestClient
+client hotbar_select {"slot":0}
+# A single-enchantment transfer using the same ray must work first.
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd data get block -3 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect Marker: 100
+cmd clear TestClient minecraft:diamond_pickaxe
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":18}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"cei-multi-before"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd data get block 0 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect minecraft:efficiency: 6
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect minecraft:unbreaking: 4
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect Marker: 101
+client screenshot {"name":"cei-multi-applied-retrieved"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd data get block 0 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect minecraft:efficiency: 6
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect minecraft:unbreaking: 4
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect Marker: 101
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":18}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+cmd data get block 3 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+expect minecraft:efficiency: 6
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+expect minecraft:mending: 1
+cmd data get entity TestClient Inventory[{Slot:1b}].components
+expect Marker: 102
+client screenshot {"name":"cei-multi-stored-retrieved"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+cmd data get block 0 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get block 3 149 0 HeldItem
+expect Found no elements matching HeldItem
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+expect minecraft:efficiency: 6
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:stored_enchantments"
+expect minecraft:mending: 1
+cmd data get entity TestClient Inventory[{Slot:1b}].components
+expect Marker: 102
+client assert_no_render_errors
+stop
