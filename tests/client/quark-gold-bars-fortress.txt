@@ -1,0 +1,49 @@
+# Naturally generated fortress at chunk (67,16), not /place or setblock.
+seed 20261120
+area 0 -64 0 0 319 0
+properties gamemode=creative
+properties difficulty=peaceful
+properties view-distance=4
+properties simulation-distance=4
+world-file ../fixtures/quark-fortress-replacement/fortress-target/pack.mcmeta datapacks/fortress-target/pack.mcmeta
+world-file ../fixtures/quark-fortress-replacement/fortress-target/data/minecraft/worldgen/structure_set/nether_complexes.json datapacks/fortress-target/data/minecraft/worldgen/structure_set/nether_complexes.json
+start
+cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
+tick 120
+# Light the two previously validated corridor viewpoints, not the model probes.
+cmd execute in minecraft:the_nether run setblock 1061 63 354 minecraft:light[level=15]
+cmd execute in minecraft:the_nether run setblock 1061 59 358 minecraft:light[level=15]
+cmd execute in minecraft:the_nether run setblock 1050 56 365 minecraft:light[level=15]
+cmd execute in minecraft:the_nether run setblock 1046 52 365 minecraft:light[level=15]
+tick 20
+client join
+client wait_resource_pack
+cmd execute in minecraft:the_nether run tp TestClient 1060.5 62 354.5 0 12
+client wait_position {"pos":[1060.5,62,354.5],"tolerance":0.2,"timeout_ms":60000}
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_chunks
+client assert_model {"pos":[1060,68,352],"expected":"minecraft:block/nether_bricks"}
+client assert_model {"pos":[1058,64,352]}
+client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+client screenshot {"name":"natural-south-gold-bars","yaw":0,"pitch":12,"hide_hud":true}
+cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
+client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
+client wait_chunks
+client assert_model {"pos":[1052,56,364]}
+client assert_result {"pointer":"/block","equals":"minecraft:nether_brick_stairs"}
+client assert_model {"pos":[1052,57,362]}
+client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+client screenshot {"name":"natural-west-gold-bars","yaw":90,"pitch":12,"hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute in minecraft:the_nether run tp TestClient 1050.5 55 364.5 90 12
+client wait_position {"pos":[1050.5,55,364.5],"tolerance":0.2,"timeout_ms":60000}
+client wait_chunks
+client assert_model {"pos":[1052,57,362]}
+client assert_result {"pointer":"/block","equals":"quark:gold_bars"}
+client screenshot {"name":"natural-west-gold-bars-restart","yaw":90,"pitch":12,"hide_hud":true}
+client assert_no_render_errors
+stop

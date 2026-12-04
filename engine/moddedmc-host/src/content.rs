@@ -4585,6 +4585,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
+    crate::worldgen_structure_replacements::install()?;
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;

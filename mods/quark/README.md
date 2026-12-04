@@ -1075,6 +1075,25 @@ MMC `43346BE361DF65E8E94B5B5C2B624470CC85F762650949A4457D8EBD8EA2153F`,
 scenario `35D2F6BA7A0510E853609F5E74718C6F8917756C7D020BF81023F7EDCC347816`,
 log `1160F9C1945A61D65C22CD842E447AD683418740183BA1296F9C9DDC5114ABFE`.
 
+## Gold Bars and fortress generation (#835)
+
+Gold Bars use the five vanilla iron-bar state properties and released Quark
+recipe, loot and advancement data. The default-enabled Zeta structure rule
+replaces nether-brick fences only while the natural `minecraft:fortress`
+structure is being decorated, transferring compatible state properties.
+Set `{"generateInNetherFortress":false}` in `config/quark/gold-bars.json`
+before startup to disable generation without disabling the block or recipe.
+This does not retrofit existing terrain.
+
+The acceptance fixtures in `tests/fixtures/quark-fortress-replacement`
+use seed 20261120 and a placement-only datapack selecting start chunk
+(67,16). A second datapack uses the same generator but a different
+structure ID to check the scope. See the corresponding
+`tests/scenarios/quark-gold-bars-fortress*.txt` files and
+`tests/client/quark-gold-bars-fortress.txt`.
+These fixtures and the survival crafting/placement scenario require runtime
+verification; no acceptance result is claimed here.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

@@ -67,6 +67,7 @@ pub mod world;
 pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
+pub mod worldgen_structure_replacements;
 
 use std::{
     ffi::c_void,
