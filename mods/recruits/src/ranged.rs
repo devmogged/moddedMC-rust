@@ -28,6 +28,7 @@ struct Shot {
     velocity: [f64; 3],
     base_damage: f64,
     effects: Vec<ammo::Effect>,
+    burning: bool,
     age: u8,
 }
 
@@ -235,6 +236,10 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
         let _ = entities.with_entity(world, id, |arrow| arrow.discard());
         return;
     }
+    let burning = ammo::flame(state);
+    if burning {
+        let _ = entities.with_entity(world, id, |arrow| mobs.set_on_fire(arrow, 2000));
+    }
     flights()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -247,6 +252,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
             velocity,
             base_damage,
             effects: ammo::effects(state),
+            burning,
             age: 0,
         });
 }
@@ -257,7 +263,7 @@ fn ammunition_power(state: &Recruit) -> u32 {
         .map_or(0, |stack| enchantment_level(stack, "minecraft:power"))
 }
 
-fn enchantment_level(stack: &[u8], id: &str) -> u32 {
+pub(crate) fn enchantment_level(stack: &[u8], id: &str) -> u32 {
     use fastnbt::Value;
     let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
         return 0;
@@ -355,6 +361,9 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
                                 {
                                     ammo::apply(enemy, &shot.effects);
+                                    if shot.burning {
+                                        let _ = mobs.set_on_fire(enemy, 100);
+                                    }
                                 }
                                 (accepted
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)

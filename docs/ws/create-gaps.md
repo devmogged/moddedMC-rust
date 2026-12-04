@@ -489,8 +489,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `832AD7EFBC5224CBEBED1315E2EB9A05BA22F1A28ED9F542333D99FAEC4637DE`.
   Reset clears the selected slot's configuration and loaded reciprocal links,
   retaining its network identity and the other active slots. Bulk support
-  disconnection preserves ingredient connections and target amount. Unloaded
-  peer cleanup remains a separate gap.
+  disconnection preserves ingredient connections and target amount. Ingredient
+  and redstone/display links now reconcile every 40 ticks: loaded peers with a
+  missing or nonreciprocal panel are pruned, while links to unloaded peers are
+  retained. Support blocks reconcile their reverse links on load and while
+  loaded. Fresh/restart `create-logistics-factory-reconcile.txt` passed on
+  debug package SHA-256 `ED99372FF5BA147BCFD5AF035D4BD2F893D3ACCFA73963369D72AB26D3306D3C`
+  using the cached server `4b37bb0e192b` (`run/70-factory-reconcile-v4/scenario.log`):
+  stale ingredient and support references are removed, valid reciprocal links
+  survive restart, and stale support-side references are pruned on reload. The
+  fixture does not unload a peer chunk, so runtime retention of the unloaded
+  sentinel remains unverified.
   The relocation dialog moves a configured panel to an empty slot of an existing
   matching gauge on the same surface. It retains the exact filter, frequency,
   recipe settings and loaded reciprocal ingredient/support links, removes the
@@ -562,8 +571,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`:
   occlusion changes, exact currency replacement, restart reconstruction and
   removal cleanup. The generated resource pack contains both released models
-  and their texture. Exact value-box interaction, quantity overlay and real
-  client appearance remain pending. Creating a basket does not debit currency
+  and their texture. Currency selection and the managed quantity editor now
+  require the released value-box hit region, including facing and occlusion.
+  A four-facing unit test and the fresh/restart price-tag and shop scenarios
+  passed on debug package SHA-256
+  `C8FC98AFFAC18AD5AD4D5FA1BE2B93B693C136A08A51765FD896E8D37CF9F5B1`
+  with cached server `4b37bb0e192b` (runs `70-price-hit-v1` and
+  `70-shop-hit-v1`): off-tag currency clicks do not change the price,
+  exposed and occluded tags accept the correct hit, and checkout retains
+  exact payment and stock conservation across restart. The released hold
+  gesture, quantity overlay and real-client appearance remain pending.
+  Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
   and addressed strict stock dispatch. The player and register commit together;

@@ -282,6 +282,10 @@ Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after
 
 Maned wolf: the priority-3 non-scared temptation goal now waits 100 ticks after stopping before reacquiring either food tag (EntityManedWolf.java:63,89–99; vanilla TemptGoal.stop/canUse). The saved countdown preserves existing two-byte shake/dance state and approximates native selector timing with lifecycle ticks. Regression coverage checks legacy state and cooldown expiry; live verification remains pending.
 
+Potoo: the priority-1 non-scared temptation goal waits 100 ticks after stopping before it can reacquire breeding food (EntityPotoo.java:89–97; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates native selector timing and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; live verification remains pending.
+
 Seal: the dive goal now samples up to 15 seafloor columns around each water position discovered from land, and just 15 columns around the seal when already swimming (SealAIDiveForItems.java:136–173). Regression coverage checks a diggable neighboring column and the underwater attempt limit. The host's non-solid block query still approximates the release's empty-block descent; live verification remains pending.
 
 Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.
+
+Blobfish bottom swimming: the selected column's upward scan retains its endpoint even when it reaches a non-water block, leaving reachability to navigation as in AnimalAISwimBottom.java:25–37. Regression coverage checks shallow columns, the rise limit and the Y=1 descent boundary. Native path scoring and live verification remain pending.

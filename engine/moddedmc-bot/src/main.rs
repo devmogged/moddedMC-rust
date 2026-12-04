@@ -106,6 +106,7 @@ async fn main() -> Result<(), String> {
         bot.capture,
         Arc::clone(&actions),
         Arc::clone(&menus),
+        bot.name,
     ));
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -403,6 +404,7 @@ async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Re
     reason = "the bot reports to the scenario runner on stdout"
 )]
 #[expect(clippy::too_many_lines, reason = "single packet dispatch loop")]
+#[expect(clippy::too_many_arguments, reason = "owned connection state")]
 async fn pump(
     mut reader: pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder<
         BufReader<pumpkin_core::net::java::JavaReadHalf>,
@@ -413,6 +415,7 @@ async fn pump(
     mut capture: Option<capture::Capture>,
     actions: Arc<Mutex<actions::State>>,
     menus: Arc<Mutex<MenuState>>,
+    name: String,
 ) {
     let keep_alive_id = CKeepAlive::to_id(CURRENT_MC_VERSION);
     let position_id = CPlayerPosition::to_id(CURRENT_MC_VERSION);
@@ -533,6 +536,8 @@ async fn pump(
                 && let Ok(audio) = serde_json::from_slice::<serde_json::Value>(payload)
             {
                 println!("[bot] entity audio: {audio}");
+            } else if channel == Some("moddedmc:private_mesh") {
+                println!("[bot] private mesh for {name} ({} bytes)", payload.len());
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {

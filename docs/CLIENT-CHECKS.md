@@ -392,15 +392,16 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Check the corresponding indicators and wall/ceiling interactions on the client.
 - **[review]** Place a table cloth and add four different display items; remove them in reverse
   order. Program another cloth at a stocked ticker, place it near the ticker,
-  and click with a currency item as its owner. Sneak-use empty-handed to edit
+  and click the price tag with a currency item as its owner. Sneak-use the tag empty-handed to edit
   the price, change the quantity, swap currency and check the quantity persists.
   A second player must not be able to change the price. Check the shopping
   list with an empty hand and restart. The managed dialog is an interim
   interaction. The top/side price-tag models and currency item now project
   from the released poses. Verify all four facings, adjacent cloth and solid
   support occlusion, currency orientation and size, and removal. The bot
-  scenario verifies top/side switching, currency replacement and restart
-  cleanup; the value board and actual appearance still need client checks.
+  scenario verifies top/side switching, targeted currency replacement,
+  rejection of off-tag currency clicks and restart cleanup; the value board
+  and actual appearance still need client checks.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
@@ -871,6 +872,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - **[review]** Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
+
+**[review]** Liquid burner: [real-client scenario](../tests/client/createaddition-liquid-burner.txt)
+places inert, kindled and superheated burners, verifies the cage and projected
+parts, observes normal/soul/smoke particles and repeats after restart. After
+#1384 and #1487 all 46 steps pass with zero render diagnostics; the inspected
+screenshots show textured cages and colored heads. Shared carrier shape gaps
+(#1370), scrolling flame geometry and viewer-local tracking remain open.
 
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
 - **[review]** Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.

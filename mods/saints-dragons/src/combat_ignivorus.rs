@@ -2636,6 +2636,18 @@ fn rider_ability_blocked(s: &State, a: Attack) -> bool {
             ))
 }
 
+// IgnivorusRoarAbility.java:153-171: flight permits only a cosmetic roar;
+// otherwise the dragon must be grounded for action.
+fn rider_roar_mode(flying: bool, grounded: impl FnOnce() -> bool) -> Option<bool> {
+    if flying {
+        Some(true)
+    } else if grounded() {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 fn mounted_melee(phase_two: bool, secondary: bool, flying: bool) -> Attack {
     match (phase_two, secondary, flying) {
         (_, _, true) | (false, false, false) => Attack::Bite,
@@ -2664,8 +2676,17 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     let Some(v) = mob.view() else {
         return false;
     };
-    if a == Attack::Roar && crate::eggs::is_juvenile(mob) {
-        return false;
+    if a == Attack::Roar {
+        if crate::eggs::is_juvenile(mob) {
+            return false;
+        }
+        let Some(cosmetic) = rider_roar_mode(
+            crate::rider_flight::airborne(mob.id(), tick_count()),
+            || abilities::grounded_for_action(world, mob, false),
+        ) else {
+            return false;
+        };
+        s.roar_cosmetic = cosmetic;
     }
     if matches!(a, Attack::Wing | Attack::Stomp) && (!s.phase_two || !v.on_ground) {
         return false;
@@ -2704,9 +2725,6 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         s.right = !s.right;
     }
     s.hit.clear();
-    if a == Attack::Roar {
-        s.roar_cosmetic = !v.on_ground;
-    }
     if a == Attack::Skyfall {
         skyfall::begin(world, mob, s, v);
     }
@@ -3728,6 +3746,16 @@ mod tests {
         s.attack = Some(Attack::Leap);
         assert!(custom_action_blocked(&s, "saintsdragons:flex"));
         assert_eq!(rider_cooldown(Attack::Leap), 0);
+    }
+
+    #[test]
+    fn mounted_roar_distinguishes_flight_from_unsupported_falling() {
+        assert_eq!(rider_roar_mode(false, || true), Some(false));
+        assert_eq!(rider_roar_mode(false, || false), None);
+        assert_eq!(
+            rider_roar_mode(true, || panic!("flight needs no ground probe")),
+            Some(true)
+        );
     }
 
     #[test]
