@@ -49,7 +49,7 @@ const DEFAULT: General = General {
 static GENERAL: OnceLock<General> = OnceLock::new();
 static PROFILES: OnceLock<Profiles> = OnceLock::new();
 
-const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n";
+const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n# pike.enabled=false\n# iron_pike.enabled=true\n# chainmail.enabled=false\n# heavy_crossbow.enabled=false\n";
 
 #[derive(Default)]
 struct Profiles(HashMap<String, HashMap<String, String>>);
@@ -90,39 +90,73 @@ impl Profiles {
             .unwrap_or(default)
     }
 
+    fn item_enabled(&self, path: &str) -> bool {
+        // The bag is required by the stack-preserving crafting finishers.
+        if path == "medieval_bag" {
+            return true;
+        }
+        self.item_value(path, "enabled", true, |_| true)
+    }
+
+    fn item_value<T: FromStr + Copy>(
+        &self,
+        path: &str,
+        field: &str,
+        default: T,
+        valid: impl Fn(T) -> bool,
+    ) -> T {
+        let family = item_family(path);
+        let default = self.value(release_family(family), field, default, &valid);
+        let default = self.value(family, field, default, &valid);
+        self.value(path, field, default, valid)
+    }
+
+    fn family_value<T: FromStr + Copy>(
+        &self,
+        id: &str,
+        field: &str,
+        default: T,
+        valid: impl Fn(T) -> bool,
+    ) -> T {
+        let default = self.value(release_family(id), field, default, &valid);
+        self.value(id, field, default, valid)
+    }
+
     fn weapon(&self, mut profile: Weapon) -> Weapon {
         let id = profile.id;
         let finite = |value: f32| value.is_finite() && value >= 0.0;
-        profile.base = self.value(id, "baseAttackDamage", profile.base, finite);
-        profile.rate = self.value(id, "baseAttackSpeed", profile.rate, |value| {
+        profile.base = self.family_value(id, "baseAttackDamage", profile.base, finite);
+        profile.rate = self.family_value(id, "baseAttackSpeed", profile.rate, |value| {
             value.is_finite() && value > 0.0
         });
-        profile.reach = self.value(id, "bonusAttackReach", profile.reach, finite);
-        profile.size = self.value(id, "sizeFactor", profile.size, finite);
-        profile.weight = self.value(id, "weight", profile.weight, finite);
-        profile.armor_piercing = self.value(id, "armorPiercing", profile.armor_piercing, |value| {
-            value <= 100
-        });
-        profile.two_handed = self.value(id, "twoHanded", profile.two_handed, |value| value <= 2);
-        let can_block = self.value(id, "canBlock", profile.block_limit > 0.0, |_| true);
+        profile.reach = self.family_value(id, "bonusAttackReach", profile.reach, finite);
+        profile.size = self.family_value(id, "sizeFactor", profile.size, finite);
+        profile.weight = self.family_value(id, "weight", profile.weight, finite);
+        profile.armor_piercing =
+            self.family_value(id, "armorPiercing", profile.armor_piercing, |value| {
+                value <= 100
+            });
+        profile.two_handed =
+            self.family_value(id, "twoHanded", profile.two_handed, |value| value <= 2);
+        let can_block = self.family_value(id, "canBlock", profile.block_limit > 0.0, |_| true);
         profile.block_limit = if can_block {
-            self.value(id, "maxBlockDamage", profile.block_limit, finite)
+            self.family_value(id, "maxBlockDamage", profile.block_limit, finite)
         } else {
             0.0
         };
-        profile.flamebladed = self.value(id, "isFlamebladed", profile.flamebladed, |_| true);
-        profile.halberd = self.value(id, "isHalberd", profile.halberd, |_| true);
+        profile.flamebladed = self.family_value(id, "isFlamebladed", profile.flamebladed, |_| true);
+        profile.halberd = self.family_value(id, "isHalberd", profile.halberd, |_| true);
         profile
     }
 
     fn shield(&self, mut profile: Shield) -> Shield {
         let id = profile.id;
         let finite = |value: f32| value.is_finite() && value >= 0.0;
-        profile.base = self.value(id, "baseDurability", profile.base, |value| value > 0);
-        profile.factor = self.value(id, "materialFactor", profile.factor, finite);
-        profile.base_weight = self.value(id, "weight", profile.base_weight, finite);
+        profile.base = self.family_value(id, "baseDurability", profile.base, |value| value > 0);
+        profile.factor = self.family_value(id, "materialFactor", profile.factor, finite);
+        profile.base_weight = self.family_value(id, "weight", profile.base_weight, finite);
         profile.base_block_damage =
-            self.value(id, "maxBlockDamage", profile.base_block_damage, finite);
+            self.family_value(id, "maxBlockDamage", profile.base_block_damage, finite);
         profile
     }
 
@@ -136,18 +170,103 @@ impl Profiles {
             "feet" => "boots",
             _ => return armor,
         };
-        armor.durability = self.value(
+        armor.durability = self.item_value(
             id,
             &format!("{slot}Durability"),
             armor.durability,
             |value| value > 0,
         );
-        armor.defense = self.value(id, &format!("{slot}Defense"), armor.defense, finite);
-        armor.toughness = self.value(id, "toughness", armor.toughness, finite);
-        armor.knockback = self.value(id, "knockbackResistance", armor.knockback, finite);
-        armor.enchant = self.value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
+        armor.defense = self.item_value(id, &format!("{slot}Defense"), armor.defense, finite);
+        armor.toughness = self.item_value(id, "toughness", armor.toughness, finite);
+        armor.knockback = self.item_value(id, "knockbackResistance", armor.knockback, finite);
+        armor.enchant = self.item_value(id, "enchantmentValue", armor.enchant, |value| value >= 0);
         armor
     }
+}
+
+// The Java registration helpers select a weapon/shield type before selecting
+// the material, and an armor type before selecting the equipment slot.
+fn item_family(path: &str) -> &str {
+    use crate::catalog::{ARMOR, SHIELDS, TIERS, WEAPONS};
+    if let Some((tier, kind)) = path.split_once('_')
+        && TIERS.iter().any(|entry| entry.id == tier)
+        && (WEAPONS.iter().any(|entry| entry.id == kind)
+            || SHIELDS.iter().any(|entry| entry.id == kind))
+    {
+        return kind;
+    }
+    if !ARMOR.iter().any(|armor| armor.id == path) {
+        return path;
+    }
+    match path {
+        "coif" | "pantyhose" => "gambeson",
+        "face_helmet" => "lamellar",
+        "greathelm" => "crusader",
+        "rustedgreathelm" => "rustedcrusader",
+        "maximilian_helmet" => path,
+        _ => [
+            "_boots",
+            "_leggings",
+            "_chestplate",
+            "_helmet",
+            "_decoration",
+        ]
+        .into_iter()
+        .find_map(|suffix| path.strip_suffix(suffix))
+        .unwrap_or(path),
+    }
+}
+
+// Java's configuration map keys differ from several registry paths.
+fn release_family(family: &str) -> &str {
+    match family {
+        "stylet" => "stiletto",
+        "shortsword" => "shortSword",
+        "chivalrylance" => "giantLance",
+        "bastardsword" => "bastardSword",
+        "flamebladedsword" => "flameBladedSword",
+        "lochaberaxe" => "lochaberAxe",
+        "concavehalberd" => "concaveEdgedHalberd",
+        "heavymace" => "heavyMace",
+        "heavywarhammer" => "heavyWarHammer",
+        "lucernhammer" => "lucerneHammer",
+        "morgenstern" => "morningstar",
+        "chainmorgenstern" => "flail",
+        "blacksmith_hammer" => "blacksmithHammer",
+        "barbedclub" => "barbedClub",
+        "noble_sword" => "nobleSword",
+        "rusted_bastardsword" => "rustedBastardSword",
+        "rusted_heavymace" => "rustedHeavyMace",
+        "messer_sword" => "messerSword",
+        "heatershield" => "heaterShield",
+        "ellipticalshield" => "ellipticalShield",
+        "roundshield" => "roundShield",
+        "pavese" => "pavise",
+        "kiteshield" => "kiteShield",
+        "corruptedroundshield" => "corruptedRoundShield",
+        "heavy_crossbow" => "heavyCrossbow",
+        "maximilian_helmet" => "maximilianHelmet",
+        "ceremonialarmet" => "ceremonialArmet",
+        "rustedbarbute" => "rustedBarbute",
+        "rustedhalfarmor" => "rustedHalfarmor",
+        "rustedchainmail" => "rustedChainmail",
+        "rustedkettlehat" => "rustedKettlehat",
+        "rustednorman" => "rustedNorman",
+        "rustedcrusader" => "rustedCrusader",
+        "xivcenturyknight" => "xivCenturyKnight",
+        "wingedhussar" => "wingedHussarChestplate",
+        "grand_bascinet" => "grandBascinet",
+        _ => family,
+    }
+}
+
+pub fn item_enabled(item: &str) -> bool {
+    let Some(path) = item.strip_prefix("magistuarmory:") else {
+        return true;
+    };
+    PROFILES
+        .get()
+        .is_none_or(|config| config.item_enabled(path))
 }
 
 pub fn weapon(profile: Weapon) -> Weapon {
@@ -167,7 +286,7 @@ pub fn shield(profile: Shield) -> Shield {
 pub fn shield_repairable(id: &str) -> bool {
     PROFILES
         .get()
-        .is_none_or(|config| config.value(id, "repairable", true, |_| true))
+        .is_none_or(|config| config.family_value(id, "repairable", true, |_| true))
 }
 
 pub fn armor(profile: Armor) -> Armor {
@@ -181,9 +300,9 @@ pub fn ranged(id: &str, durability: i32, pull_ticks: i32, speed: f32) -> (i32, i
         return (durability, pull_ticks, speed);
     };
     (
-        config.value(id, "durability", durability, |value| value > 0),
-        config.value(id, "pullTime", pull_ticks, |value| value > 0),
-        config.value(id, "projectileSpeed", speed, |value| {
+        config.family_value(id, "durability", durability, |value| value > 0),
+        config.family_value(id, "pullTime", pull_ticks, |value| value > 0),
+        config.family_value(id, "projectileSpeed", speed, |value| {
             value.is_finite() && value > 0.0
         }),
     )
@@ -294,6 +413,83 @@ pub fn load() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_weapon_and_shield_keys_apply_to_registration_and_stats() {
+        let config = Profiles::parse(concat!(
+            "stiletto.enabled=false\niron_stylet.enabled=true\n",
+            "giantLance.baseAttackDamage=8\npavise.weight=3\n",
+            "heavyCrossbow.enabled=false\ncorruptedRoundShield.enabled=false\n",
+        ));
+        assert!(!config.item_enabled("wood_stylet"));
+        assert!(config.item_enabled("iron_stylet"));
+        assert!(!config.item_enabled("heavy_crossbow"));
+        assert!(!config.item_enabled("corruptedroundshield"));
+        let lance = *crate::catalog::WEAPONS
+            .iter()
+            .find(|w| w.id == "chivalrylance")
+            .unwrap();
+        let pavise = *crate::catalog::SHIELDS
+            .iter()
+            .find(|s| s.id == "pavese")
+            .unwrap();
+        assert!((config.weapon(lance).base - 8.0).abs() < f32::EPSILON);
+        assert!((config.shield(pavise).base_weight - 3.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn armor_family_fields_and_release_aliases_apply_before_piece_overrides() {
+        let config = Profiles::parse(concat!(
+            "crusader.toughness=3\ncrusader.helmetDefense=6\n",
+            "greathelm.helmetDefense=7\ncrusader.bootsDurability=100\n",
+            "rustedCrusader.enabled=false\nmaximilianHelmet.enabled=false\n",
+            "rustedgreathelm.enabled=true\nwingedHussarChestplate.chestplateDefense=9",
+        ));
+        let armor = |id| config.armor(*crate::catalog::ARMOR.iter().find(|a| a.id == id).unwrap());
+        assert!((armor("greathelm").defense - 7.0).abs() < f32::EPSILON);
+        assert!((armor("crusader_chestplate").toughness - 3.0).abs() < f32::EPSILON);
+        assert_eq!(armor("crusader_boots").durability, 100);
+        assert!((armor("wingedhussar_chestplate").defense - 9.0).abs() < f32::EPSILON);
+        assert!(!config.item_enabled("rustedcrusader_boots"));
+        assert!(config.item_enabled("rustedgreathelm"));
+        assert!(!config.item_enabled("maximilian_helmet"));
+        assert!(config.item_enabled("maximilian_boots"));
+    }
+
+    #[test]
+    fn item_enablement_uses_release_families_and_exact_overrides() {
+        let config = Profiles::parse(concat!(
+            "pike.enabled=false\niron_pike.enabled=true\n",
+            "pavese.enabled=false\nchainmail.enabled=false\n",
+            "gambeson.enabled=false\nlamellar.enabled=false\n",
+            "maximilian.enabled=false\nheavy_crossbow.enabled=false\n",
+            "steel_pike.enabled=invalid\n",
+        ));
+        for path in [
+            "wood_pike",
+            "steel_pike",
+            "iron_pavese",
+            "chainmail_helmet",
+            "chainmail_boots",
+            "coif",
+            "pantyhose",
+            "face_helmet",
+            "maximilian_boots",
+            "heavy_crossbow",
+        ] {
+            assert!(!config.item_enabled(path), "{path}");
+        }
+        for path in [
+            "iron_pike",
+            "iron_rondache",
+            "rustedchainmail_helmet",
+            "maximilian_helmet",
+            "armet",
+            "longbow",
+        ] {
+            assert!(config.item_enabled(path), "{path}");
+        }
+    }
 
     #[test]
     fn profile_overrides_preserve_unspecified_fields_and_reject_invalid_numbers() {

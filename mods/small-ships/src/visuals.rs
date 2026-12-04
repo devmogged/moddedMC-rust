@@ -44,8 +44,8 @@ pub struct Mount {
 }
 
 impl Appearance {
-    fn new(ship: &Ship, fills: [f64; 4], mount: Mount) -> Self {
-        let fill = cargo::fill_fraction(ship.kind, fills);
+    fn new(ship: &Ship, fills: &[f64], mount: Mount) -> Self {
+        let fill = cargo::fill_fraction(fills);
         Self {
             kind: ship.kind,
             wood: ship.wood,
@@ -190,7 +190,7 @@ impl LiveRig {
         mount: Mount,
         ship: &Ship,
         position: [f64; 3],
-        fills: [f64; 4],
+        fills: &[f64],
     ) -> bool {
         let Some(displays) = DISPLAYS.get().filter(|_| available()) else {
             return false;
@@ -278,7 +278,7 @@ mod tests {
         ship.sail = 3;
         let appearance = Appearance::new(
             &ship,
-            [0.6, 0.6, 0., 0.],
+            &[0.6, 0.6],
             Mount {
                 id: 42,
                 uuid: [0x12; 16],
@@ -307,7 +307,7 @@ mod tests {
         // Sailable.java:104-110 and SailDamage.java:82-86.
         ship.sail_color = 14;
         ship.sail_health = Some(25.);
-        let dyed = Appearance::new(&ship, [0.; 4], appearance.mount);
+        let dyed = Appearance::new(&ship, &[0.; 2], appearance.mount);
         assert!(dyed != appearance);
         let stack: HashMap<String, Value> = fastnbt::from_bytes(&dyed.stack(true)).unwrap();
         let Value::Compound(components) = &stack["components"] else {

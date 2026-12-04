@@ -1969,3 +1969,55 @@ Report `cache/ca-render-final/report-burner-flame-strict-v3.json`, run
 compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v3/`.
 Rebased onto `4bdb21d5c` with unchanged Create/Additions, API, engine and
 burner scenario sources relative to `53d477994`. No new states.
+
+Handheld diamond grit sandpaper: `tests/client/createaddition-sandpaper.txt`
+passed 60/60 actual-client steps, with saved player inventory enabled. Early
+release returns one raw quartz without damage; full use converts it and
+advances damage from 1022 to 1023. Restart retains the damage and one
+polished quartz; the last use produces the second quartz and breaks the tool.
+All three screenshots inspected: held diamond grit and raw quartz textures,
+the first polished quartz in the hotbar, and an empty hand with two polished
+quartz after breakage. No render diagnostics. Active polishing animation and
+deployer client presentation are not proven by these still frames.
+V1 stopped at the first held-use reply deadline during an 18.5-second
+server tick stall. V2 adds an empty-hand input warm-up and explicit 60-second
+held-use deadlines without changing the inventory assertions.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`,
+retained compatible server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`,
+harness `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`.
+Report `cache/ca-render-final/report-sandpaper-client-v2.json`, run
+`8681b05dec4499b7a690df8efa38dd8e/run-000001a242e95fb1-e4234be0c91d419c80baf9ed8a4cd082`;
+compact evidence `cache/ca-render-final/evidence/sandpaper-client-v2/`.
+The newer shared goggles service was not part of these artifacts.
+
+Stationary accumulator goggles (shared service #1932, closing #563):
+the exact 1.7.2 `addToGoggleTooltip` and `Util.format` implementations
+were inspected in the release JAR. The Additions provider reads the
+canonical live controller and emits the released labels, colors, indentation,
+and K/M/G energy formatting. Scoped tests passed 105/105, strict Clippy
+and a fresh Additions dev-library build passed. The real-client scenario
+`tests/client/createaddition-accumulator-goggles.txt` passed 63/63 steps,
+including controller/member agreement, 1,250 FE live update, unequipped
+absence, reconnect, split, and exact 2,000,000 FE/capacity in each of three
+survivors. All three screenshots inspected: 7.5M/8.0M, 1.3K/8.0M and
+2.0M/2.0M with correct cyan values and goggles icon. Dark block carriers
+remain #1472; configured capacity and moving-contraption readouts are open.
+Create SHA256 `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+fresh Additions `5F57A9284ABCD5B7BE590725716EEC9B9D119D581DE5C3BB56E48EA4EAAD489B`,
+server `9FD4E46A07C37DCCF5351FD39D2327E2A09801D009CD98289C725E6F623AF21D`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-accumulator-goggles-v3.json`, run
+`49d9841176201b2377c04132c2652417/run-000001a243139a4a-81b0b0696b004f1f9aac6f2e9cd4688e`;
+compact evidence `cache/ca-render-final/evidence/accumulator-goggles-v3/`.
+The first headless split run returned two inconsistent early reads; the
+same saved world reopened with the correct 2,000,000 FE at all three
+positions, and the pre-provider control passed. This does not establish
+the cause of the initial failure. The stronger client regression checks
+all survivors, not just the displayed member.
+The strengthened headless scenario explicitly awaits loaded chunks after
+restart and polls the exact energy value at each coordinate. Its fresh v2
+run passed all checks (`run/ca-accumulator-goggles-settled-v2/scenario.log`).
+The diagnostic v1 polling run matched the values at all three positions in
+the raw log but failed its regex because it omitted coordinate commas;
+the committed checks correct that test error.

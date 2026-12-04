@@ -248,6 +248,26 @@ pub fn use_tool(click: &UseMob<'_>, item: &str) -> UseResult {
     UseResult::Success
 }
 
+pub(crate) fn change_gender(mob: Entity<'_>, female: bool) -> bool {
+    let mut appearance = Appearance::load(mob);
+    appearance.female = female;
+    let saved = appearance.save(mob);
+    if saved {
+        visuals::invalidate_appearance(mob.id());
+    }
+    saved
+}
+
+pub(crate) fn change_variant(mob: Entity<'_>, species: &str, id: &str) -> bool {
+    let mut appearance = Appearance::load(mob);
+    appearance.set_variant_id(species, id);
+    let saved = appearance.save(mob);
+    if saved {
+        visuals::invalidate_appearance(mob.id());
+    }
+    saved
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Appearance, spawn_variant};

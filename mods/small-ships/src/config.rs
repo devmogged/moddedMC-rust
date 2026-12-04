@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::sync::{Arc, LazyLock, RwLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -19,6 +19,23 @@ pub struct Config {
     pub wind_transition_time: u32,
     pub wind_rain_min_strength: f64,
     pub wind_storm_min_strength: f64,
+    pub wind_max_speed_influence: f64,
+    pub ship_general_paddling_modifier: f64,
+    pub ship_general_do_item_drop: bool,
+    pub ship_general_collision_damage: f64,
+    pub ship_general_collision_knock_back: bool,
+    pub mount_black_list: Vec<String>,
+    pub driver_entities: Vec<String>,
+    pub dockyard_buildable_ships: Vec<String>,
+    pub vanilla_boat_slowdown_enable: bool,
+    pub vanilla_boat_speed_factor: f64,
+    pub ship_container_cog_container_size: usize,
+    pub ship_container_brigg_container_size: usize,
+    pub ship_container_galley_container_size: usize,
+    pub ship_container_dhow_container_size: usize,
+    pub ship_container_drakkar_container_size: usize,
+    pub ship_container_caravel_container_size: usize,
+    pub ship_container_galleon_container_size: usize,
     pub ship_general_sail_cooldown: u16,
     pub ship_general_cannon_damage: f32,
     pub ship_general_cannon_destruction: f32,
@@ -34,6 +51,24 @@ pub struct Config {
     pub ship_upgrade_cost_modifier: f64,
     pub ship_upgrade_time_modifier: f64,
     pub ship_upgrade_refund_modifier: f64,
+    pub ship_upgrade_enable: bool,
+    pub ship_upgrade_iron_scantlings_health: f64,
+    pub ship_upgrade_cotton_sails_speed: f64,
+    pub ship_upgrade_copper_plating_rotation: f64,
+    pub ship_attribute_cog_max_health: f32,
+    pub ship_attribute_cog_max_reverse_speed: f64,
+    pub ship_attribute_brigg_max_health: f32,
+    pub ship_attribute_brigg_max_reverse_speed: f64,
+    pub ship_attribute_galley_max_health: f32,
+    pub ship_attribute_galley_max_reverse_speed: f64,
+    pub ship_attribute_dhow_max_health: f32,
+    pub ship_attribute_dhow_max_reverse_speed: f64,
+    pub ship_attribute_drakkar_max_health: f32,
+    pub ship_attribute_drakkar_max_reverse_speed: f64,
+    pub ship_attribute_caravel_max_health: f32,
+    pub ship_attribute_caravel_max_reverse_speed: f64,
+    pub ship_attribute_galleon_max_health: f32,
+    pub ship_attribute_galleon_max_reverse_speed: f64,
     pub ship_attribute_cog_acceleration: f64,
     pub ship_attribute_brigg_acceleration: f64,
     pub ship_attribute_galley_acceleration: f64,
@@ -86,6 +121,33 @@ impl Default for Config {
             wind_transition_time: 45,
             wind_rain_min_strength: 0.4,
             wind_storm_min_strength: 0.7,
+            wind_max_speed_influence: 0.33,
+            ship_general_paddling_modifier: 35.,
+            ship_general_do_item_drop: true,
+            ship_general_collision_damage: 7.5,
+            ship_general_collision_knock_back: true,
+            mount_black_list: [
+                "minecraft:ender_dragon",
+                "minecraft:wither",
+                "minecraft:ghast",
+                "minecraft:warden",
+                "minecraft:ravager",
+                "alexmobs:cachalot_whale",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+            driver_entities: vec!["recruits:captain".into()],
+            dockyard_buildable_ships: Vec::new(),
+            vanilla_boat_slowdown_enable: true,
+            vanilla_boat_speed_factor: 0.25,
+            ship_container_cog_container_size: 108,
+            ship_container_brigg_container_size: 162,
+            ship_container_galley_container_size: 54,
+            ship_container_dhow_container_size: 135,
+            ship_container_drakkar_container_size: 54,
+            ship_container_caravel_container_size: 81,
+            ship_container_galleon_container_size: 216,
             ship_general_sail_cooldown: 30,
             ship_general_cannon_damage: 25.,
             ship_general_cannon_destruction: 1.,
@@ -105,6 +167,32 @@ impl Default for Config {
             ship_upgrade_time_modifier: 100.,
             // SmallShipsConfig.java:347-348.
             ship_upgrade_refund_modifier: 30.,
+            ship_upgrade_enable: true,
+            ship_upgrade_iron_scantlings_health: 100.,
+            ship_upgrade_cotton_sails_speed: 10.,
+            ship_upgrade_copper_plating_rotation: 20.,
+            ship_attribute_cog_max_health: crate::ship::profile(0).expect("built-in hull").health,
+            ship_attribute_cog_max_reverse_speed: 0.1,
+            ship_attribute_brigg_max_health: crate::ship::profile(1).expect("built-in hull").health,
+            ship_attribute_brigg_max_reverse_speed: 0.1,
+            ship_attribute_galley_max_health: crate::ship::profile(2)
+                .expect("built-in hull")
+                .health,
+            ship_attribute_galley_max_reverse_speed: 0.1,
+            ship_attribute_dhow_max_health: crate::ship::profile(3).expect("built-in hull").health,
+            ship_attribute_dhow_max_reverse_speed: 0.1,
+            ship_attribute_drakkar_max_health: crate::ship::profile(4)
+                .expect("built-in hull")
+                .health,
+            ship_attribute_drakkar_max_reverse_speed: 0.1,
+            ship_attribute_caravel_max_health: crate::ship::profile(5)
+                .expect("built-in hull")
+                .health,
+            ship_attribute_caravel_max_reverse_speed: 0.1,
+            ship_attribute_galleon_max_health: crate::ship::profile(6)
+                .expect("built-in hull")
+                .health,
+            ship_attribute_galleon_max_reverse_speed: 0.1,
             ship_attribute_cog_acceleration: 0.010,
             ship_attribute_brigg_acceleration: 0.010,
             ship_attribute_galley_acceleration: 0.010,
@@ -144,6 +232,11 @@ impl Default for Config {
     }
 }
 
+fn entity_id_matches(configured: &str, actual: &str) -> bool {
+    configured == actual
+        || (!actual.contains(':') && configured.strip_prefix("minecraft:") == Some(actual))
+}
+
 impl Config {
     fn valid(&self) -> bool {
         self.wind_change_interval_min > 0
@@ -152,6 +245,11 @@ impl Config {
             && self.wind_transition_time <= i32::MAX as u32 / 20
             && (0. ..=1.).contains(&self.wind_rain_min_strength)
             && (0. ..=1.).contains(&self.wind_storm_min_strength)
+            && (0. ..=1.).contains(&self.wind_max_speed_influence)
+            && (-500. ..=500.).contains(&self.ship_general_paddling_modifier)
+            && (0. ..=100.).contains(&self.ship_general_collision_damage)
+            && (0.05..=1.).contains(&self.vanilla_boat_speed_factor)
+            && (0..7).all(|kind| crate::cargo::capacity_layout(self.hold_capacity(kind)).is_some())
             && self.ship_general_sail_cooldown <= 1000
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
             && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
@@ -166,13 +264,80 @@ impl Config {
             && (1. ..=1000.).contains(&self.ship_upgrade_cost_modifier)
             && (0. ..=1000.).contains(&self.ship_upgrade_time_modifier)
             && (0. ..=100.).contains(&self.ship_upgrade_refund_modifier)
+            && (0. ..=1453.).contains(&self.ship_upgrade_iron_scantlings_health)
+            && (0. ..=1453.).contains(&self.ship_upgrade_cotton_sails_speed)
+            && (0. ..=1453.).contains(&self.ship_upgrade_copper_plating_rotation)
+            && (0..7).all(|kind| (1. ..=10000.).contains(&self.max_health(kind)))
+            && (0..7).all(|kind| (0. ..=100.).contains(&self.max_reverse_speed(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_rotation_attribute(kind)))
     }
 
+    pub fn hold_capacity(&self, kind: usize) -> usize {
+        [
+            self.ship_container_cog_container_size,
+            self.ship_container_brigg_container_size,
+            self.ship_container_galley_container_size,
+            self.ship_container_dhow_container_size,
+            self.ship_container_drakkar_container_size,
+            self.ship_container_caravel_container_size,
+            self.ship_container_galleon_container_size,
+        ][kind]
+    }
+
+    pub fn buildable(&self, kind: usize) -> bool {
+        crate::ship::TYPES.get(kind).is_some_and(|name| {
+            self.dockyard_buildable_ships.is_empty()
+                || self
+                    .dockyard_buildable_ships
+                    .contains(&format!("smallships:{name}"))
+        })
+    }
+
+    pub fn can_drive(&self, player: bool, id: &str) -> bool {
+        player
+            || self
+                .driver_entities
+                .iter()
+                .any(|entry| entity_id_matches(entry, id))
+    }
+
+    pub fn may_board(&self, id: &str) -> bool {
+        !self
+            .mount_black_list
+            .iter()
+            .any(|entry| entity_id_matches(entry, id))
+    }
+
     // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.
+    pub fn max_health(&self, kind: usize) -> f32 {
+        [
+            self.ship_attribute_cog_max_health,
+            self.ship_attribute_brigg_max_health,
+            self.ship_attribute_galley_max_health,
+            self.ship_attribute_dhow_max_health,
+            self.ship_attribute_drakkar_max_health,
+            self.ship_attribute_caravel_max_health,
+            self.ship_attribute_galleon_max_health,
+        ][kind]
+    }
+
+    // The released controlShip uses a fixed manoeuvring gear rather than
+    // this legacy attribute. Preserve and validate the configuration field.
+    fn max_reverse_speed(&self, kind: usize) -> f64 {
+        [
+            self.ship_attribute_cog_max_reverse_speed,
+            self.ship_attribute_brigg_max_reverse_speed,
+            self.ship_attribute_galley_max_reverse_speed,
+            self.ship_attribute_dhow_max_reverse_speed,
+            self.ship_attribute_drakkar_max_reverse_speed,
+            self.ship_attribute_caravel_max_reverse_speed,
+            self.ship_attribute_galleon_max_reverse_speed,
+        ][kind]
+    }
+
     pub fn acceleration(&self, kind: usize) -> f64 {
         match kind {
             0 => self.ship_attribute_cog_acceleration,
@@ -275,34 +440,58 @@ impl Config {
     }
 }
 
-static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: LazyLock<RwLock<Arc<Config>>> =
+    LazyLock::new(|| RwLock::new(Arc::new(Config::default())));
 
-pub fn get() -> &'static Config {
-    CONFIG.get_or_init(Config::default)
+pub fn get() -> Arc<Config> {
+    CONFIG
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 pub fn load() {
+    let _ = reload();
+}
+
+pub fn reload() -> bool {
     let path = moddedmc_api::data_dir().join("server.json");
     let config = match std::fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<Config>(&text) {
             Ok(config) if config.valid() => config,
             _ => {
-                moddedmc_api::warn("Small Ships: invalid server.json; using released defaults");
-                Config::default()
+                moddedmc_api::warn(
+                    "Small Ships: invalid server.json; keeping previous configuration",
+                );
+                return false;
             }
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Config::default(),
         Err(error) => {
             moddedmc_api::warn(&format!("Small Ships: cannot read server.json: {error}"));
-            Config::default()
+            return false;
         }
     };
-    let _ = CONFIG.set(config);
+    *CONFIG
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(config);
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boarding_policy_uses_exact_namespaced_ids() {
+        let config = Config::default();
+        assert!(!config.may_board("warden"));
+        assert!(!config.may_board("minecraft:warden"));
+        assert!(config.may_board("othermod:warden"));
+        assert!(config.can_drive(false, "recruits:captain"));
+        assert!(!config.can_drive(false, "minecraft:captain"));
+        assert!(config.can_drive(true, "minecraft:player"));
+    }
 
     #[test]
     fn partial_configuration_and_validation() {

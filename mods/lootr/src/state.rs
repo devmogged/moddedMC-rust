@@ -374,6 +374,28 @@ impl Archive {
             .any(|record| record.container == container)
     }
 
+    /// Actual opener membership is independent of the visual marker.
+    pub(crate) fn has_owner_claim(&self, container: &str, uuid: [u8; 16]) -> bool {
+        let owner = owner_key(uuid);
+        self.records
+            .iter()
+            .any(|record| record.container == container && record.owner == owner)
+    }
+
+    pub(crate) fn opener_ids<'a>(&'a self, container: &'a str) -> impl Iterator<Item = &'a str> {
+        self.records
+            .iter()
+            .filter(move |r| r.container == container)
+            .map(|r| r.owner.as_str())
+    }
+
+    pub(crate) fn owner_record(&self, container: &str, uuid: [u8; 16]) -> Option<&Record> {
+        let owner = owner_key(uuid);
+        self.records
+            .iter()
+            .find(|r| r.container == container && r.owner == owner)
+    }
+
     pub(crate) fn set_schedule(
         &mut self,
         container: &str,
@@ -400,6 +422,7 @@ impl Archive {
         now: i64,
         table: Option<&str>,
         ticking: bool,
+        structures: crate::lifecycle::StructureMatches,
     ) -> Option<crate::lifecycle::Action> {
         use crate::lifecycle::Action;
         let site = self.bindings.get(container)?.clone();
@@ -419,7 +442,7 @@ impl Archive {
             }
         }
         if !ticking || self.records.iter().any(|r| r.container == container) {
-            schedule.begin(config, now, table, &site.dimension, ticking);
+            schedule.begin(config, now, table, &site.dimension, ticking, structures);
         }
         self.set_schedule(container, schedule);
         Some(action)
@@ -1176,7 +1199,14 @@ mod tests {
         };
         assert!(archive.bind_site(CHEST, &site));
         assert_eq!(
-            archive.advance_lifecycle(CHEST, &config, 100, None, false),
+            archive.advance_lifecycle(
+                CHEST,
+                &config,
+                100,
+                None,
+                false,
+                crate::lifecycle::StructureMatches::default()
+            ),
             Some(Action::None)
         );
         let id = archive
@@ -1188,19 +1218,40 @@ mod tests {
             fastnbt::from_bytes(&fastnbt::to_bytes(&archive).unwrap()).unwrap();
         assert!(restored.validate());
         assert_eq!(
-            restored.advance_lifecycle(CHEST, &config, 120, None, true),
+            restored.advance_lifecycle(
+                CHEST,
+                &config,
+                120,
+                None,
+                true,
+                crate::lifecycle::StructureMatches::default()
+            ),
             Some(Action::Refresh)
         );
         assert!(restored.get(id, [1; 16]).is_none());
         assert_eq!(restored.schedule(CHEST).unwrap().decay_at, Some(160));
         assert_eq!(restored.schedule(CHEST).unwrap().refresh_at, None);
         assert_eq!(
-            restored.advance_lifecycle(CHEST, &config, 121, None, true),
+            restored.advance_lifecycle(
+                CHEST,
+                &config,
+                121,
+                None,
+                true,
+                crate::lifecycle::StructureMatches::default()
+            ),
             Some(Action::None)
         );
         assert_eq!(restored.schedule(CHEST).unwrap().refresh_at, None);
         assert_eq!(
-            restored.advance_lifecycle(CHEST, &config, 130, None, false),
+            restored.advance_lifecycle(
+                CHEST,
+                &config,
+                130,
+                None,
+                false,
+                crate::lifecycle::StructureMatches::default()
+            ),
             Some(Action::None)
         );
         assert_eq!(restored.schedule(CHEST).unwrap().refresh_at, Some(150));
@@ -1209,7 +1260,14 @@ mod tests {
             .unwrap();
         assert!(next > id);
         assert_eq!(
-            restored.advance_lifecycle(CHEST, &config, 160, None, false),
+            restored.advance_lifecycle(
+                CHEST,
+                &config,
+                160,
+                None,
+                false,
+                crate::lifecycle::StructureMatches::default()
+            ),
             Some(Action::Decay)
         );
         assert!(restored.get(next, [1; 16]).is_some());

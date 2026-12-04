@@ -2131,12 +2131,9 @@ impl Pack {
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
-        let pool = [
-            &Block::NOTE_BLOCK,
-            &Block::TARGET,
-            &Block::BEEHIVE,
-            &Block::BEE_NEST,
-        ];
+        let pool: HashSet<_> = crate::content::full_cube_carriers()
+            .map(|(carrier, _)| carrier)
+            .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut liquids = Vec::new();
         for block in blocks
@@ -2147,8 +2144,7 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
-                let carrier = entry.carrier.vanilla_view().to_block();
-                if !pool.contains(&carrier) {
+                if !pool.contains(&entry.carrier) {
                     continue;
                 }
                 if pumpkin_data::content::fluid_at_state(state.id).is_some() {

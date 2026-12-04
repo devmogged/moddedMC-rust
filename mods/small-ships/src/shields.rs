@@ -8,9 +8,9 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
-const KEY: &str = "smallships:shields";
-const DRAKKAR: usize = 4;
-const CAPACITY: usize = 10;
+pub(crate) const KEY: &str = "smallships:shields";
+pub(crate) const DRAKKAR: usize = 4;
+pub(crate) const CAPACITY: usize = 10;
 
 type Stack = HashMap<String, fastnbt::Value>;
 
@@ -20,7 +20,7 @@ fn is_shield(tag: &Stack) -> bool {
 }
 
 // Shieldable.java:153-154 mounts a single copy even if the held stack is larger.
-fn single_shield(mut tag: Stack) -> Option<Stack> {
+pub(crate) fn single_shield(mut tag: Stack) -> Option<Stack> {
     if !matches!(tag.get("count"), Some(fastnbt::Value::Int(count)) if *count > 0) {
         return None;
     }
@@ -31,11 +31,27 @@ fn single_shield(mut tag: Stack) -> Option<Stack> {
 #[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Shields {
     slots: Vec<Stack>,
+    #[serde(default)]
+    anchors: Vec<u8>,
 }
 
 fn decode(bytes: &[u8]) -> Option<Shields> {
-    let shields: Shields = fastnbt::from_bytes(bytes).ok()?;
-    (shields.slots.len() <= CAPACITY && shields.slots.iter().all(is_shield)).then_some(shields)
+    let mut shields: Shields = fastnbt::from_bytes(bytes).ok()?;
+    if shields.anchors.is_empty() && shields.slots.len() <= CAPACITY {
+        shields.anchors = (0..shields.slots.len() as u8).collect();
+    }
+    let mut mask = 0u16;
+    (shields.slots.len() <= CAPACITY
+        && shields.slots.iter().all(is_shield)
+        && shields.anchors.len() == shields.slots.len()
+        && shields.anchors.iter().all(|&anchor| {
+            if usize::from(anchor) >= CAPACITY || mask & (1 << anchor) != 0 {
+                return false;
+            }
+            mask |= 1 << anchor;
+            true
+        }))
+    .then_some(shields)
 }
 
 fn load(actor: Entity<'_>) -> Option<Shields> {
@@ -43,6 +59,39 @@ fn load(actor: Entity<'_>) -> Option<Shields> {
         None => Some(Shields::default()),
         Some(bytes) => decode(&bytes),
     }
+}
+
+pub(crate) fn mask(actor: Entity<'_>) -> Option<u16> {
+    Some(
+        load(actor)?
+            .anchors
+            .iter()
+            .fold(0, |mask, &slot| mask | (1 << slot)),
+    )
+}
+
+/// Plan one exact anchor edit and return the removed stack, without writing.
+type ShieldChange = (Vec<u8>, Option<Vec<u8>>);
+
+pub(crate) fn change(actor: Entity<'_>, anchor: u8, fitted: Option<Stack>) -> Option<ShieldChange> {
+    if usize::from(anchor) >= CAPACITY {
+        return None;
+    }
+    let mut shields = load(actor)?;
+    let occupied = shields.anchors.iter().position(|&slot| slot == anchor);
+    let returned = match (occupied, fitted) {
+        (None, Some(stack)) if is_shield(&stack) => {
+            shields.anchors.push(anchor);
+            shields.slots.push(stack);
+            None
+        }
+        (Some(index), None) => {
+            shields.anchors.remove(index);
+            Some(fastnbt::to_bytes(&shields.slots.remove(index)).ok()?)
+        }
+        _ => return None,
+    };
+    Some((fastnbt::to_bytes(&shields).ok()?, returned))
 }
 
 // Shieldable.java:119-137; SmallShipsConfig.java:290-291.
@@ -113,6 +162,10 @@ fn mount(
     }
     // Shieldable.java:148-158 mounts the first vacant slot and consumes one
     // shield in survival. Retain the mounted copy's NBT.
+    let Some(anchor) = (0..CAPACITY as u8).find(|slot| !shields.anchors.contains(slot)) else {
+        return UseResult::Fail;
+    };
+    shields.anchors.push(anchor);
     shields.slots.push(stack);
     if !fastnbt::to_bytes(&shields).is_ok_and(|bytes| actor.set_data(KEY, &bytes)) {
         return UseResult::Fail;
@@ -194,16 +247,29 @@ mod tests {
         ]);
         let full = Shields {
             slots: vec![shield.clone(); CAPACITY],
+            anchors: (0..CAPACITY as u8).collect(),
         };
         assert_eq!(decode(&fastnbt::to_bytes(&full).unwrap()), Some(full));
+        let sparse = Shields {
+            slots: vec![shield.clone(), shield.clone()],
+            anchors: vec![2, 9],
+        };
+        assert_eq!(decode(&fastnbt::to_bytes(&sparse).unwrap()), Some(sparse));
+        let duplicate = Shields {
+            slots: vec![shield.clone(), shield.clone()],
+            anchors: vec![2, 2],
+        };
+        assert!(decode(&fastnbt::to_bytes(&duplicate).unwrap()).is_none());
         let overfilled = Shields {
             slots: vec![shield.clone(); CAPACITY + 1],
+            anchors: Vec::new(),
         };
         assert!(decode(&fastnbt::to_bytes(&overfilled).unwrap()).is_none());
         let mut invalid = shield;
         invalid.insert("count".into(), fastnbt::Value::Int(2));
         let malformed = Shields {
             slots: vec![invalid],
+            anchors: Vec::new(),
         };
         assert!(decode(&fastnbt::to_bytes(&malformed).unwrap()).is_none());
         assert!(decode(b"null").is_none());
