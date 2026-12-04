@@ -942,6 +942,8 @@ Issue #196 remaining differences against 0.9.88: Volitans still uses vanilla clo
 
 Ignivorus mounted roar now requires explicit flight or grounded-for-action support. Flight permits the cosmetic roar without magma waves; falling without flight or ground support rejects the ability (`IgnivorusRoarAbility.java:96-109,153-171`, issue #196). Unit regression coverage; CI pending.
 
+Ignivorus fireball display and collision animation now share the release's three-tick minimum charge display, 25/50-tick tier transitions, and frozen charge tier during the 15-tick release (`IgnivorusFireballAbility.java:173-197`). Unit regression coverage; CI and live client verification pending.
+
 Issue #196: Volitans rider and AI breath sections capture their configured water/poison damage, poison duration and poison level at emission. Zero damage skips the attack while water push and eligible poison effects remain independent; zero duration or poison level disables the effect. Java: `VolitansBreathStream.java:44-51,75-93`, `Volitans.java:2129-2136`. Unit regression coverage; CI and live verification pending.
 
 Varasuchus rider combat and movement are ported.
