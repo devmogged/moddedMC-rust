@@ -1,0 +1,70 @@
+# Fabric 2.5.4: use the ghost filter with a real client and observe the
+# exact 125 mB enchanted-book operation after a restart at insufficient fuel.
+seed 20261126
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:depot
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-19}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode creative TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate.id
+expect minecraft:enchanted_book
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:124}}}]}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Client Book"}},PickupDelay:32767s}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:book"
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 124$
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/display/printer/0"}
+client screenshot {"name":"cei-printer-insufficient","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 151 0 PrintingTemplate.id
+expect minecraft:enchanted_book
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 124$
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect minecraft:enchanted_book
+cmd data get block 0 149 0 HeldItem.Item.components
+expect minecraft:efficiency: 2
+cmd data get block 0 149 0 HeldItem.Item.components
+expect minecraft:mending: 1
+cmd data get block 0 149 0 HeldItem.Item.components
+expect Client Book
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client screenshot {"name":"cei-printer-completed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 HeldItem.Item.id
+expect minecraft:enchanted_book
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client assert_no_render_errors
+stop

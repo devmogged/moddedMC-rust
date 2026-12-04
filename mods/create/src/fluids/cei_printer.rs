@@ -9,7 +9,7 @@ use moddedmc_api::{
 
 use super::{flow_runtime::EndpointKind, smart_tank, tank::TankInventory};
 
-pub(super) const CAPACITY: u32 = 4000;
+pub(super) use super::cei_printer_capacity::get as capacity;
 const FACES: u8 = 0b11_1110; // up, north, south, west, east
 
 pub(super) fn accessible(face: u8) -> bool {
@@ -29,7 +29,7 @@ pub(super) fn states(content: Content) -> impl Iterator<Item = (u32, EndpointKin
 }
 
 pub(super) fn load(world: World<'_>, pos: Pos) -> Option<TankInventory> {
-    smart_tank::load(&smart_tank::read(world, pos)?, CAPACITY)
+    smart_tank::load(&smart_tank::read(world, pos)?, capacity())
 }
 
 pub(super) struct Transfer {
@@ -45,7 +45,7 @@ impl Transfer {
             return None;
         }
         let data = fastnbt::from_bytes(&old.nbt).ok()?;
-        let tank = smart_tank::load(&data, CAPACITY)?;
+        let tank = smart_tank::load(&data, capacity())?;
         Some((Self { pos, old, data }, tank))
     }
 

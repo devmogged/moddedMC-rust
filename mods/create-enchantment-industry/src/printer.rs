@@ -10,11 +10,12 @@ use moddedmc_api::{
     services::create_transport::{self, Offer, Proposal, Transport},
 };
 
+use crate::printer_config::{self, Settings, capacity};
+
 const ID: &str = "create_enchantment_industry:printer";
 const XP: &str = "create_enchantment_industry:experience";
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const COST: i32 = 10;
-const CAPACITY: i32 = 4000;
 const NAME: &str = "minecraft:custom_name";
 const ENCHANTMENTS: &str = "minecraft:stored_enchantments";
 const WRITTEN_BOOK: &str = "minecraft:written_book_content";
@@ -151,6 +152,10 @@ fn item_is(stack: &Tag, id: &str) -> bool {
 
 // The released defaults have empty custom-cost and denylist maps.
 fn book_cost(template: &Tag) -> Option<i32> {
+    book_cost_with(template, printer_config::get())
+}
+
+fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
     if !item_is(template, "minecraft:enchanted_book") {
         return None;
     }
@@ -162,6 +167,7 @@ fn book_cost(template: &Tag) -> Option<i32> {
             return None;
         };
         let entry = crate::effective_enchantments::get(&registry, id)?;
+        let mut enchantment_cost = 0i32;
         for l in 1..=*level {
             let min = crate::effective_enchantments::minimum_cost(entry, l);
             let xp = match min {
@@ -170,10 +176,14 @@ fn book_cost(template: &Tag) -> Option<i32> {
                 0..=14 => min.checked_mul(2)?.checked_add(7)?,
                 _ => return None,
             };
-            total = total.checked_add(xp)?;
-            if total > CAPACITY {
-                return None;
-            }
+            enchantment_cost = enchantment_cost.checked_add(xp)?;
+        }
+        // The released fallback multiplies and truncates each enchantment's
+        // complete cost, not every level and not the sum of all enchantments.
+        let scaled = (f64::from(enchantment_cost) * settings.enchantment_cost_multiplier) as i32;
+        total = total.checked_add(scaled)?;
+        if total > settings.capacity {
+            return None;
         }
     }
     (total > 0).then_some(total)
@@ -266,6 +276,10 @@ fn set_package_address(components: &mut Tag, address: &str) -> Option<()> {
 }
 
 fn written_book(template: &Tag) -> Option<(i32, Tag)> {
+    written_book_with(template, printer_config::get())
+}
+
+fn written_book_with(template: &Tag, settings: Settings) -> Option<(i32, Tag)> {
     if !item_is(template, "minecraft:written_book") {
         return None;
     }
@@ -275,7 +289,7 @@ fn written_book(template: &Tag) -> Option<(i32, Tag)> {
     };
     // The released data map costs 10 mB black dye per page.
     let cost = i32::try_from(pages.len()).ok()?.checked_mul(10)?;
-    if !(1..=CAPACITY).contains(&cost) {
+    if !(1..=settings.capacity).contains(&cost) {
         return None;
     }
     let generation = match content.get("generation") {
@@ -283,8 +297,7 @@ fn written_book(template: &Tag) -> Option<(i32, Tag)> {
         None => 0,
         _ => return None,
     };
-    // CEIFluidsConfig.printingGenerationChange defaults to -3.
-    let generation = generation.saturating_sub(3).max(0);
+    let generation = generation.saturating_add(settings.generation_change).max(0);
     if generation > 2 {
         return None;
     }
@@ -593,7 +606,7 @@ fn amount(fluid: &Tag) -> Option<i32> {
     let Value::Int(n) = fluid.get("amount")? else {
         return None;
     };
-    (1..=CAPACITY).contains(n).then_some(*n)
+    (1..=capacity()).contains(n).then_some(*n)
 }
 
 fn debit(data: &mut Tag, expected: &Tag) -> Option<()> {
@@ -687,7 +700,7 @@ fn process(offer: Offer<'_>) -> Proposal {
         && active.get("RequiredItemCount") == Some(&Value::Int(1))
         && matches!(
             active.get("RequiredFluidAmount"),
-            Some(Value::Long(1..=4000))
+            Some(Value::Long(n)) if (1..=i64::from(capacity())).contains(n)
         )
         && let Some(Value::Int(ticks @ 5..=50)) = data.get(TICKS).cloned()
     {
@@ -855,6 +868,15 @@ mod tests {
         ]);
         // Efficiency I: 9, II: 29, Mending I: 87.
         assert_eq!(book_cost(&template), Some(125));
+        let mut settings = printer_config::get();
+        settings.enchantment_cost_multiplier = 1.25;
+        // Truncate 38 * 1.25 and 87 * 1.25 separately: 47 + 108.
+        assert_eq!(book_cost_with(&template, settings), Some(155));
+        settings.enchantment_cost_multiplier = 40.0;
+        settings.capacity = 6000;
+        assert_eq!(book_cost_with(&template, settings), Some(5000));
+        settings.capacity = 4000;
+        assert_eq!(book_cost_with(&template, settings), None);
         let input = Tag::from([
             ("id".into(), Value::String("minecraft:book".into())),
             ("count".into(), Value::Int(3)),
@@ -932,6 +954,14 @@ mod tests {
             Tag::from([(NAME.into(), Value::String("Input".into()))]),
         );
         assert!(template_valid(&template));
+        let mut settings = printer_config::get();
+        settings.generation_change = 1;
+        assert!(written_book_with(&template, settings).is_none());
+        settings.generation_change = -1;
+        assert_eq!(
+            written_book_with(&template, settings).unwrap().1["generation"],
+            Value::Int(1)
+        );
         assert!(output(&template, &input, XP).is_none());
         assert!(plan(&machine(&template, BLACK_DYE, 19), &input).is_none());
         let mut data = machine(&template, BLACK_DYE, 21);
