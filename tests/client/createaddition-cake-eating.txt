@@ -1,0 +1,83 @@
+# Survival placement, full-hunger rejection, eating, candle and restart.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":30}
+client-step 30 wait_ticks {"ticks":30}
+cmd item replace entity TestClient hotbar.0 with createaddition:chocolate_cake
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,99.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 1 createaddition:chocolate_cake[bites=0]
+expect Test passed
+cmd clear TestClient createaddition:chocolate_cake 0
+expect No items were found
+client look_at {"pos":[0.5,100.25,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 1 createaddition:chocolate_cake[bites=0]
+expect Test passed
+cmd data get entity TestClient foodLevel
+expect following entity data: 20$
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 200
+cmd data get entity TestClient foodLevel
+expect following entity data: 0$
+cmd effect clear TestClient minecraft:hunger
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 1 createaddition:chocolate_cake[bites=1]
+expect Test passed
+cmd data get entity TestClient foodLevel
+expect following entity data: 3$
+cmd data get entity TestClient foodSaturationLevel
+expect following entity data: 1\.8.*f$
+client-step 15 wait_ticks {"ticks":15}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
+client screenshot {"name":"chocolate-cake-eaten","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with createaddition:honey_cake
+client look_at {"pos":[2.5,99.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 100 1 createaddition:honey_cake[bites=0]
+expect Test passed
+client look_at {"pos":[2.5,100.25,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 100 1 createaddition:honey_cake[bites=1]
+expect Test passed
+cmd data get entity TestClient foodLevel
+expect following entity data: 6$
+client-step 15 wait_ticks {"ticks":15}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/honey_cake/1"}
+client screenshot {"name":"honey-cake-eaten","hide_hud":false}
+cmd setblock 4 100 1 createaddition:honey_cake[bites=0]
+client camera {"pos":[4.5,100,-1.5],"yaw":0,"pitch":30}
+cmd item replace entity TestClient hotbar.0 with minecraft:red_candle
+client look_at {"pos":[4.5,100.25,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 100 1 minecraft:red_candle_cake[lit=false]
+expect Test passed
+cmd clear TestClient minecraft:red_candle 0
+expect No items were found
+client screenshot {"name":"candle-cake","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,100,-3.5],"yaw":0,"pitch":20}
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 1 createaddition:chocolate_cake[bites=1] if block 2 100 1 createaddition:honey_cake[bites=1] if block 4 100 1 minecraft:red_candle_cake[lit=false]
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/honey_cake/1"}
+client screenshot {"name":"cakes-restarted","hide_hud":true}
+client assert_no_render_errors
+stop
