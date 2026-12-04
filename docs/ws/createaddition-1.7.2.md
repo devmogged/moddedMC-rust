@@ -1815,3 +1815,22 @@ persist; dark connectors, floor gaps, oversized outlines and floating
 attachment remain #1472/#1370. Report
 `cache/ca-render-final/report-wire-variants-v3.json`, run
 `8d8b9a07c1073729057efb2e2da7d7be/run-000001a24204f56a-cce2671f9b0a4b20b56ecf784a04bee9`.
+
+Cake spout client acceptance: `createaddition-cake-spout.txt` v4 passed
+111/111 on retained Create package SHA256
+`92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `044106F61ED0FFFFE7C5195CE56371C7D0442A23B5DA488ED8087A23D5FB178A`,
+server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`.
+Both real survival depot insertions succeed; 499 mB remains unchanged,
+and after restart each 501 mB tank loses exactly 500 mB to produce its
+matching cake. After a second restart both cakes can be recovered by
+empty-hand use, with one of each in the inventory and empty depots.
+V1/v2 failed initial insertion, v3 failed pickup after restart, v4
+synchronizes the empty hotbar and waits for the reconnected client.
+All four frames inspected: spout bodies are dark (#1472); the active
+and completed frames were misframed after reconnect, while the final
+hotbar shows both flavored cake icons. Nozzle/flow presentation remains
+open. V5 attempted the camera correction but the graphical slot was
+occupied; the committed scenario is the tested v4. Report
+`cache/ca-render-final/report-cake-spout-v4.json`; archived evidence
+`cache/ca-render-final/evidence/cake-spout-v4/`.

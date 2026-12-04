@@ -269,13 +269,14 @@ impl Flight {
         if self.touched_water {
             damage *= energy;
         }
+        let config = crate::config::get();
         if shooter_is_mob {
-            damage *= crate::config::get().mob_damage_multiplier;
+            damage *= config.mob_damage_multiplier;
         }
         if self.pellets > 1 {
             damage /= f64::from(self.pellets);
         } else if headshot {
-            damage *= crate::config::get().headshot_damage_multiplier;
+            damage *= config.headshot_damage_multiplier;
         }
         Some(damage)
     }

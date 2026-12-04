@@ -1110,6 +1110,9 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             pack3::gorilla_hurt(world, mob, amount);
             true
         }
+        Some("alexsmobs:capuchin_monkey") => {
+            pack3_capuchin::hurt_allowed(world, mob, damage, amount)
+        }
         Some(jerboa::JERBOA | pack6a::ENDERGRADE | shoebill::KIND) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
         Some(pack6a::SUNBIRD) => !matches!(
@@ -1131,10 +1134,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
                 | "minecraft:hot_floor"
                 | "minecraft:campfire"
         ),
-        Some(pack5::TOAD) => !matches!(
-            damage,
-            "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
-        ),
+        Some(pack5::TOAD) => pack5::toad_hurt(mob, damage),
         _ => allow_hurt(world, mob, damage, amount),
     }
 }

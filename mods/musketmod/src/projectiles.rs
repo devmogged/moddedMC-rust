@@ -645,13 +645,14 @@ fn damage_multiplier(
     target: Entity<'_>,
 ) -> Option<f32> {
     let victim = target.view()?;
+    let config = crate::config::get();
     let Some(owner) = owner else {
         return admitted_damage(
             None,
             victim.kind & ENTITY_PLAYER != 0,
             false,
-            crate::config::get().pvp_damage_multiplier as f32,
-            crate::config::get().mob_damage_multiplier as f32,
+            config.pvp_damage_multiplier as f32,
+            config.mob_damage_multiplier as f32,
         );
     };
     let shooter = owner.view()?;
@@ -667,8 +668,8 @@ fn damage_multiplier(
         Some(shooter_is_player),
         victim.kind & ENTITY_PLAYER != 0,
         allowed,
-        crate::config::get().pvp_damage_multiplier as f32,
-        crate::config::get().mob_damage_multiplier as f32,
+        config.pvp_damage_multiplier as f32,
+        config.mob_damage_multiplier as f32,
     )
 }
 

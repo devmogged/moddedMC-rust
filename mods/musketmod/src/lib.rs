@@ -24,6 +24,7 @@ use moddedmc_api::{
         self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
     },
     items::{self, Item, ItemDefaults, Items},
+    lifecycle::{self, Lifecycle},
 };
 
 static ITEMS: OnceLock<Items> = OnceLock::new();
@@ -31,6 +32,7 @@ static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static LOOT: OnceLock<ContainerLoot> = OnceLock::new();
 static ENCHANTMENTS: OnceLock<Enchantments> = OnceLock::new();
+static LIFECYCLE: OnceLock<Lifecycle> = OnceLock::new();
 
 const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("musket", "Musket", 250, 16, true),
@@ -110,6 +112,7 @@ struct MusketMod;
 impl Mod for MusketMod {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        let _ = LIFECYCLE.set(lifecycle::require()?.require_config_reload()?);
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let enchantments = enchantments::require()?;
@@ -128,6 +131,10 @@ impl Mod for MusketMod {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        LIFECYCLE
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_config_reload(registry, config::reload)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let defaults = *DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, name, _, _, _) in GUNS {

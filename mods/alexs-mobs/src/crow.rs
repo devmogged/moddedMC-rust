@@ -14,20 +14,22 @@ use moddedmc_api::{
     mob_ai, mobs, stacks, tags,
 };
 
-fn food(id: &str) -> bool {
-    items::edible(id)
-        || items::tagged("alexsmobs:crow_foodstuffs", id)
-        || items::tagged("alexsmobs:crow_tameables", id)
-        || matches!(
-            id,
-            "minecraft:pumpkin_seeds"
-                | "minecraft:wheat_seeds"
-                | "minecraft:melon_seeds"
-                | "minecraft:beetroot_seeds"
-        )
+fn food_with(
+    stack: &[u8],
+    edible: impl FnOnce(&[u8]) -> bool,
+    tagged: impl FnOnce(&str) -> bool,
+) -> bool {
+    edible(stack) || items::item(stack).is_some_and(|id| tagged(&id))
 }
-fn may_pick_up(owned: bool, id: &str) -> bool {
-    owned || food(id)
+fn food(stack: &[u8]) -> bool {
+    food_with(
+        stack,
+        |b| stacks::require_inspection().is_ok_and(|i| i.food(b).is_some()),
+        |id| items::tagged("alexsmobs:crow_foodstuffs", id),
+    )
+}
+fn may_pick_up(owned: bool, stack: &[u8]) -> bool {
+    owned || food(stack)
 }
 fn eat_due(ticks: i32, owned: bool, wounded: bool) -> bool {
     ticks > 60 && (!owned || wounded)
@@ -60,7 +62,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.ticks,
             s.owner.is_some(),
             mobs.health(mob).is_some_and(|(h, m)| h < m),
-        ) && s.item().is_some_and(|id| food(&id))
+        ) && food(&s.stack)
         {
             mobs.heal(mob, 4.);
             super::desert::mob_sound(world, mob, "minecraft:entity.parrot.eat", 1.);
@@ -96,7 +98,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.rest == 2 {
         ai.stop(mob);
     } else if (s.stack.is_empty()
-        && items::pickup(world, mob, &mut s, 16., 1., |id| may_pick_up(owned, id)))
+        && items::pickup_stack(world, mob, &mut s, 16., 1., |b| may_pick_up(owned, b)))
         || (s.rest == 1 && items::follow(world, mob, s.owner, 4.))
     {
     } else if s.rest == 3
@@ -151,10 +153,10 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     if s.owner.is_none() || s.owner != mobs.uuid(player) {
         return UseResult::Pass;
     }
-    let stack = click
-        .stack
-        .read()
-        .and_then(|b| fastnbt::from_bytes::<MobNbt>(&b).ok());
+    let raw_stack = click.stack.read();
+    let stack = raw_stack
+        .as_deref()
+        .and_then(|b| fastnbt::from_bytes::<MobNbt>(b).ok());
     let id = stack.as_ref().and_then(|b| match b.get("id") {
         Some(Value::String(s)) => Some(s.as_str()),
         _ => None,
@@ -170,7 +172,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         };
     }
     s.rest = (s.rest + 1) % 4;
-    if id.is_some_and(food)
+    if raw_stack.as_deref().is_some_and(food)
         && let Some(mut stack) = stack
     {
         stack.insert("count".into(), Value::Int(1));
@@ -195,10 +197,22 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 mod tests {
     use super::*;
     #[test]
-    fn wild_crow_only_takes_food_and_tamed_crow_takes_shiny_items() {
-        assert!(may_pick_up(false, "minecraft:pumpkin_seeds"));
-        assert!(!may_pick_up(false, "minecraft:diamond"));
-        assert!(may_pick_up(true, "minecraft:diamond"));
+    fn crow_recognizes_native_food_components_and_tagged_food() {
+        let stack = |id: &str| {
+            fastnbt::to_bytes(&MobNbt::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+            .unwrap()
+        };
+        let custom = stack("example:custom_food");
+        let edible = |b: &[u8]| b == custom.as_slice();
+        let tagged = |id: &str| id == "minecraft:pumpkin_seeds";
+        assert!(food_with(&custom, edible, tagged));
+        assert!(food_with(&stack("minecraft:pumpkin_seeds"), edible, tagged));
+        let diamond = stack("minecraft:diamond");
+        assert!(!food_with(&diamond, edible, tagged));
+        assert!(may_pick_up(true, &diamond));
     }
     #[test]
     fn source_meal_window_and_healing_gate() {
