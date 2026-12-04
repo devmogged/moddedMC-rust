@@ -1,0 +1,54 @@
+# Isolate Capacity in the offer pool while using the real enchantment definition.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+world-file ../fixtures/create-capacity/pack.mcmeta datapacks/capacity-offers/pack.mcmeta
+world-file ../fixtures/create-capacity/in_enchanting_table.json datapacks/capacity-offers/data/minecraft/tags/enchantment/in_enchanting_table.json
+properties save-player-data=true
+start
+cmd datapack enable "file/capacity-offers" last
+cmd difficulty peaceful
+cmd fill 2 149 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+cmd fill 3 150 3 7 150 3 minecraft:bookshelf
+cmd fill 3 150 7 7 150 7 minecraft:bookshelf
+cmd fill 3 150 4 3 150 6 minecraft:bookshelf
+cmd fill 7 150 4 7 150 6 minecraft:bookshelf
+cmd setblock 5 150 7 minecraft:air
+cmd setblock 5 150 5 minecraft:enchanting_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd experience add TestClient 40 levels
+cmd item replace entity TestClient hotbar.0 with create:copper_backtank
+cmd item replace entity TestClient hotbar.1 with minecraft:lapis_lazuli 3
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":24}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.EnchantmentScreen"}
+client-step 5 slot_click {"slot":29,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/enchantment_offers/2/id","equals":"create:capacity"}
+client assert_result {"pointer":"/enchantment_offers/2/cost","equals":30}
+client screenshot {"name":"capacity-table"}
+client-step 10 screen_click {"dx":15,"dy":-22}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: [12]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: [12]$
+client assert_no_render_errors
+stop

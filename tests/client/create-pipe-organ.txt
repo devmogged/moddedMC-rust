@@ -1,0 +1,78 @@
+# Twelve whistles in three sizes make eleven notes until the last one is extended.
+seed 12345
+area 1 147 1 12 162 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 2 149 2 10 160 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient weapon.mainhand with create:fluid_tank
+client camera {"pos":[6.5,150,2.3],"yaw":0,"pitch":21.1}
+client wait_chunks
+client camera {"pos":[6.5,150,2.3],"yaw":0,"pitch":21.1}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,6]}
+client-step 8 use {"ticks":3}
+cmd execute if block 6 150 6 create:fluid_tank if data block 6 150 6 Owner
+expect ^Test passed
+cmd fill 6 150 6 8 151 8 create:fluid_tank keep
+tick 20
+cmd setblock 6 151 5 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 7 151 5 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 7 152 5 create:steam_whistle_extension[shape=single,size=small]
+cmd setblock 8 151 5 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 8 152 5 create:steam_whistle_extension[shape=double,size=small]
+cmd setblock 5 151 6 create:steam_whistle[facing=east,powered=false,size=small,wall=true]
+cmd setblock 5 152 6 create:steam_whistle_extension[shape=double_connected,size=small]
+cmd setblock 5 153 6 create:steam_whistle_extension[shape=single,size=small]
+cmd setblock 6 151 9 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 7 151 9 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 7 152 9 create:steam_whistle_extension[shape=single,size=medium]
+cmd setblock 8 151 9 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 8 152 9 create:steam_whistle_extension[shape=double,size=medium]
+cmd setblock 9 151 6 create:steam_whistle[facing=west,powered=false,size=medium,wall=true]
+cmd setblock 9 152 6 create:steam_whistle_extension[shape=double_connected,size=medium]
+cmd setblock 9 153 6 create:steam_whistle_extension[shape=single,size=medium]
+cmd setblock 5 151 7 create:steam_whistle[facing=east,powered=false,size=large,wall=true]
+cmd setblock 5 151 8 create:steam_whistle[facing=east,powered=false,size=large,wall=true]
+cmd setblock 5 152 8 create:steam_whistle_extension[shape=single,size=large]
+cmd setblock 9 151 7 create:steam_whistle[facing=west,powered=false,size=large,wall=true]
+cmd setblock 9 152 7 create:steam_whistle_extension[shape=double,size=large]
+cmd setblock 9 151 8 create:steam_whistle[facing=west,powered=false,size=large,wall=true]
+cmd setblock 9 152 8 create:steam_whistle_extension[shape=double,size=large]
+tick 30
+cmd data get block 6 150 6 Boiler.Whistles
+expect block data: 12$
+cmd data get block 9 151 8 Pitch
+expect block data: 2$
+cmd execute if entity @a[name=TestClient,advancements={create:pipe_organ=false}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd data get block 9 151 8 Pitch
+expect block data: 2$
+cmd item replace entity TestClient weapon.mainhand with create:steam_whistle
+cmd setblock 10 151 8 minecraft:smooth_stone
+client camera {"pos":[10.8,152,8.5],"yaw":90,"pitch":38}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,8]}
+client-step 8 use {"ticks":3}
+cmd data get block 9 151 8 Pitch
+expect block data: 3$
+cmd execute if entity @a[name=TestClient,advancements={create:pipe_organ=true}]
+expect ^Test passed
+cmd setblock 10 151 11 minecraft:smooth_stone
+client camera {"pos":[10.5,152,11.5],"yaw":140,"pitch":25}
+client screenshot {"name":"pipe-organ","hide_hud":true}
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:pipe_organ"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_no_render_errors
+stop

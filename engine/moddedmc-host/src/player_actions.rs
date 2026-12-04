@@ -713,7 +713,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             let player = &event.player;
             let player_id = player.entity_id();
             if let [VERSION, PRE_USE_GESTURE, active @ (0 | 1)] = event.data.as_ref() {
-                if crate::interaction::pre_use_ray_enabled()
+                if crate::interaction::use_gestures_enabled()
                     && let pumpkin_core::net::ClientPlatform::Java(client) = player.client.as_ref()
                 {
                     client.set_pre_use_gesture(*active != 0);

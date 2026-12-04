@@ -21,6 +21,7 @@ pub const FACES: [[i32; 3]; 6] = [
     [1, 0, 0],
 ];
 const DOWN: u8 = 0;
+const UP: u8 = 1;
 const NORTH: u8 = 2;
 
 /// `CKinetics.maxRotationSpeed` default.
@@ -142,6 +143,7 @@ pub enum Kind {
     Pulley(u8),
     Elevator(u8),
     Millstone,
+    Backtank,
     Wheel(u8),
     Belt(Belt),
 }
@@ -298,6 +300,7 @@ impl Kind {
             Self::Elevator(facing) => crate::elevator::shaft_axis(facing),
             Self::Turntable
             | Self::Millstone
+            | Self::Backtank
             | Self::Mixer
             | Self::Arm(_)
             | Self::ChainConveyor => 1,
@@ -335,6 +338,7 @@ impl Kind {
             Self::Saw(block) if block.horizontal() => block.facing ^ 1 == face,
             Self::Gearbox(axis) => face_axis(face) != axis,
             Self::Turntable | Self::Millstone => face == DOWN,
+            Self::Backtank => face == UP,
             Self::Belt(belt) => face_axis(face) == self.axis() && belt.has_pulley(),
             _ => face_axis(face) == self.axis(),
         }
@@ -374,6 +378,7 @@ impl Kind {
             | Self::Turntable
             | Self::Deployer { .. }
             | Self::Millstone
+            | Self::Backtank
             | Self::Bearing(_)
             | Self::Drill(_)
             | Self::Saw(_)
@@ -821,6 +826,7 @@ pub struct Kinetics {
     pub(crate) steam_engines: HashMap<Pos, crate::steam_engine::Engine>,
     pub(crate) steam_displays: HashMap<Pos, crate::steam_engine::SteamDisplays>,
     pub(crate) steam_whistles: HashMap<Pos, crate::steam_whistle::Whistle>,
+    pub(crate) backtanks: crate::backtank::Runtime,
     pub chutes: crate::chute::Chutes,
     pub funnels: crate::funnel::Funnels,
     pub(crate) tunnels: HashMap<Pos, crate::belt_tunnel::Tunnel>,

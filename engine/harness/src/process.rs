@@ -676,6 +676,10 @@ fn configure(
     let simulation = get("simulation-distance", "3");
     let protection = get("spawn-protection", "0");
     let players = get("max-players", "20");
+    let persist_player_data = get(
+        "save-player-data",
+        if persist_player_data { "true" } else { "false" },
+    );
     let files = if vanilla {
         vec![
             ("eula.txt", "eula=true\n".into()),

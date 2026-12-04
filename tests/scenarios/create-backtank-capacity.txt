@@ -1,0 +1,39 @@
+# Capacity is resolved before a placed tank reads its stack patch, and survives restart and wrench recovery.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 104 1030.2 180 0
+await-cmd 20 ^Test passed && execute if loaded 1026 103 1026
+cmd fill 1023 103 1023 1031 108 1032 minecraft:air
+cmd fill 1023 103 1023 1031 103 1032 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":1494,Marker:44},minecraft:enchantments={"create:capacity":2}]
+await 8 Replaced a slot
+bot place 1026 103 1026 up
+await-cmd 12 block data: 1494$ && data get block 1026 104 1026 Air
+await-cmd 8 block data: 2$ && data get block 1026 104 1026 CapacityEnchantment
+cmd setblock 1026 105 1026 create:creative_motor[facing=down]
+cmd kinetics 1026 105 1026 128
+await-cmd 18 block data: 1500$ && data get block 1026 104 1026 Air
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 15 block data: 1500$ && data get block 1026 104 1026 Air
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot
+bot input sneak
+wait 0.5
+bot use 1026 104 1026 south
+bot input none
+await-cmd 12 ^Test passed && execute if block 1026 104 1026 minecraft:air
+await-cmd 8 entity data: 1500$ && data get entity tester Inventory[{id:"create:copper_backtank"}].components."minecraft:custom_data"."create:banktank_air"
+await-cmd 8 entity data: 44$ && data get entity tester Inventory[{id:"create:copper_backtank"}].components."minecraft:custom_data".Marker
+await-cmd 8 entity data: 2$ && data get entity tester Inventory[{id:"create:copper_backtank"}].components."minecraft:enchantments"."create:capacity"
+reject (?i)panicked|trapped|\[bot\] error
+stop

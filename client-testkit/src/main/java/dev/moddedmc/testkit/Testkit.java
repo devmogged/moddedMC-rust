@@ -12,6 +12,8 @@ import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.inventory.*;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.*;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
@@ -19,11 +21,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import net.minecraft.world.phys.Vec3;
@@ -37,7 +41,7 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
-        "close_screen", "read_screen", "screen_key", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
+        "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
         "jvm_stats", "log_tail", "shutdown");
@@ -336,8 +340,14 @@ public final class Testkit implements FabricClientGameTest {
                 var menu = container.getMenu();
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 for (var slot : menu.slots) {
-                    JsonObject item = stack(slot.getItem());
+                    ItemStack value = slot.getItem();
+                    JsonObject item = stack(value);
+                    if (barSlot == slot.index) {
+                        item.add("bar", Wire.object("visible", value.isBarVisible(),
+                            "width", value.getBarWidth(), "color", value.getBarColor()));
+                    }
                     item.addProperty("index", slot.index);
                     item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index
                         ? Screen.getTooltipFromItem(mc, slot.getItem()).stream().map(c -> c.getString()).toList() : null));
@@ -346,6 +356,17 @@ public final class Testkit implements FabricClientGameTest {
                 info.addProperty("container_id", menu.containerId);
                 info.add("slots", slots);
                 info.add("cursor", stack(menu.getCarried()));
+                if (menu instanceof EnchantmentMenu enchanting) {
+                    var registry = mc.player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+                    var offers = new JsonArray();
+                    for (int i = 0; i < enchanting.costs.length; i++) {
+                        var id = registry.get(enchanting.enchantClue[i])
+                            .map(holder -> holder.key().identifier().toString()).orElse(null);
+                        offers.add(Wire.object("cost", enchanting.costs[i], "id", id,
+                            "level", enchanting.levelClue[i]));
+                    }
+                    info.add("enchantment_offers", offers);
+                }
             }
             return info;
         });
@@ -696,6 +717,20 @@ public final class Testkit implements FabricClientGameTest {
                 });
                 if (count != text.codePointCount(0, text.length())) throw fail("ASSERTION", "Screen declined text input");
                 yield Wire.object("characters", count);
+            }
+            case "screen_click" -> {
+                boolean handled = ctx.computeOnClient(mc -> {
+                    Screen screen = mc.gui.screen();
+                    if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
+                    int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
+                    var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                    boolean accepted = screen.mouseClicked(event, false);
+                    screen.mouseReleased(event);
+                    return accepted;
+                });
+                waitTicks(r, 1);
+                yield Wire.object("handled", handled);
             }
             case "slot_click" -> slotClick(r);
             case "slot_drag" -> slotDrag(r);

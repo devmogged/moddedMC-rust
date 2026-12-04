@@ -142,8 +142,9 @@ static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new(
 static BLOCK_ATTACK_START_CALLBACKS: Mutex<Vec<abi::BlockAttackStartFn>> = Mutex::new(Vec::new());
 static PRE_USE_RAY_CALLBACKS: Mutex<Vec<abi::PreUseRayFn>> = Mutex::new(Vec::new());
 
-pub fn pre_use_ray_enabled() -> bool {
-    !crate::lock(&PRE_USE_RAY_CALLBACKS).is_empty()
+pub fn use_gestures_enabled() -> bool {
+    pumpkin_data::content::has_equippable_block_items()
+        || !crate::lock(&PRE_USE_RAY_CALLBACKS).is_empty()
 }
 
 unsafe extern "C" fn on_pre_use_ray(reg: abi::Reg, callback: abi::PreUseRayFn) -> i32 {

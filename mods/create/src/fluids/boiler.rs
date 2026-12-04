@@ -1,7 +1,7 @@
 //! BoilerData's server-side water sampling and output limits.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{BuildHasher, RandomState},
 };
 
@@ -12,7 +12,9 @@ use moddedmc_api::{
 };
 
 use super::{boiler_gauge::Gauges, runtime::is_tank, tank::TankInventory, tank_runtime};
-use crate::{CONTENT, EFFECTS, TAGS, addon_heat, belt_tunnel::read, offset};
+use crate::{
+    CONTENT, EFFECTS, StateIds, TAGS, addon_heat, belt_tunnel::read, offset, steam_whistle,
+};
 
 const SAMPLE_RATE: u8 = 5;
 const SAMPLE_COUNT: usize = 10;
@@ -34,6 +36,7 @@ pub(super) struct Boiler {
     until_sample: u8,
     placer: Option<[u8; 16]>,
     awarded_max_level: bool,
+    awarded_pipe_organ: bool,
     attachments: Attachments,
     gauges: Gauges,
 }
@@ -152,6 +155,27 @@ impl Boiler {
             .unwrap_or_default();
         boiler.placer = crate::advancements::owner(&tag);
         boiler
+    }
+
+    fn check_pipe_organ(&mut self, world: World<'_>, states: &StateIds) {
+        const REQUIRED_PITCHES: usize = 12;
+        let Some(placer) = self.placer else {
+            return;
+        };
+        if self.awarded_pipe_organ || self.attachments.whistles.len() < REQUIRED_PITCHES {
+            return;
+        }
+        let mut pitches = HashSet::with_capacity(REQUIRED_PITCHES);
+        for &pos in &self.attachments.whistles {
+            if let Some(pitch) = steam_whistle::pitch_id(world, states, pos) {
+                pitches.insert(pitch);
+                if pitches.len() == REQUIRED_PITCHES {
+                    self.awarded_pipe_organ =
+                        crate::advancements::award(world, placer, "create:pipe_organ");
+                    break;
+                }
+            }
+        }
     }
 
     fn from_tag(tag: &fastnbt::Value) -> Option<Self> {
@@ -309,6 +333,12 @@ impl Boilers {
             .is_some_and(|boiler| boiler.engines > 0 || boiler.whistles > 0)
     }
 
+    pub(crate) fn check_pipe_organ(&mut self, world: World<'_>, states: &StateIds, owner: Pos) {
+        if let Some(boiler) = self.loaded.get_mut(&owner) {
+            boiler.check_pipe_organ(world, states);
+        }
+    }
+
     pub(crate) fn queue_exhaust(&mut self, owner: Pos, side: u8, engine: Pos) {
         self.exhaust
             .entry((owner, side))
@@ -355,6 +385,7 @@ impl Boilers {
     pub(crate) fn tick(
         &mut self,
         world: World<'_>,
+        states: &StateIds,
         controllers: &mut Controllers,
         can_still_attach: impl Fn(Pos, Pos, Attachment) -> bool,
         time: u64,
@@ -415,6 +446,9 @@ impl Boilers {
             boiler.sample();
             if moved || before != boiler.stats() {
                 boiler.write(world, owner);
+            }
+            if (before.0, before.1) != (boiler.engines, boiler.whistles) {
+                boiler.check_pipe_organ(world, states);
             }
             let volume = tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK;
             let (size, water) = boiler.limits(volume);

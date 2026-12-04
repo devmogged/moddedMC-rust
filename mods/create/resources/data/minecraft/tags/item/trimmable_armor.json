@@ -1,0 +1,7 @@
+{
+  "remove": [
+    "create:copper_backtank",
+    "create:netherite_backtank"
+  ],
+  "values": []
+}

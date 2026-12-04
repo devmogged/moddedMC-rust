@@ -1,0 +1,73 @@
+# An actual placement, charging effects, and pickup with a saved custom stack.
+seed 12345
+area 2 147 2 9 158 9
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 2 149 2 9 158 9 minecraft:air
+cmd fill 2 149 2 9 149 9 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient weapon.mainhand with create:copper_backtank[minecraft:custom_data={"create:banktank_air":894,Marker:42}]
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":28.4}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 150 5 create:copper_backtank[facing=south,waterlogged=false] if data block 5 150 5 Owner
+expect ^Test passed
+cmd data get block 5 150 5 Air
+expect block data: 894$
+cmd data get entity TestClient equipment
+expect entity data: \{\}$
+client assert_model {"pos":[5,150,5]}
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":14}
+tick 10
+client screenshot {"name":"copper-backtank-unpowered","hide_hud":true}
+cmd setblock 5 151 5 create:creative_motor[facing=down]
+tick 10
+cmd kinetics 5 151 5 128
+client-step 35 assert_sound {"id":"create:confirm"}
+client assert_particle {"id":"minecraft:spit"}
+cmd data get block 5 150 5 Air
+expect block data: 900$
+cmd execute if entity @a[name=TestClient,advancements={create:backtank=true}]
+expect ^Test passed
+client screenshot {"name":"copper-backtank-pressurized","hide_hud":true}
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":22}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 150 5 minecraft:air
+expect ^Test passed
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 900$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "create:copper_backtank"$
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 900$
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data".Marker
+expect entity data: 42$
+# The placement gesture ended. A later right-click in open air equips normally.
+cmd item replace entity TestClient armor.chest with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":71}]
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":-45}
+client assert_result {"pointer":"/target","equals":null}
+client-step 16 use {"ticks":8}
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "create:netherite_backtank"$
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 71$
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect Found no elements matching
+client assert_no_render_errors
+stop

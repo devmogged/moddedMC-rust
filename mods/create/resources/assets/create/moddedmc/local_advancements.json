@@ -1,6 +1,7 @@
 [
   "andesite_alloy",
   "andesite_casing",
+  "backtank",
   "belt",
   "burner",
   "chute",
@@ -14,6 +15,7 @@
   "hose_pulley_lava",
   "mechanical_mixer",
   "mechanical_press",
+  "pipe_organ",
   "root",
   "saw_processing",
   "spout",

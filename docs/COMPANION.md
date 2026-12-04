@@ -57,7 +57,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000002` | Player actions. No extra configuration bytes; the companion requests the versioned key catalog in play. See [the ABI and wire format](MOD-ABI.md#player-actions-moddedmcplayer_actions-v1). |
 | `0x00000004` | Moving block use. No extra configuration bytes. The companion uses the verified trapdoor catalog and the player-action session in play. |
 | `0x00000008` | ZIP assets. Follow the header with 20 raw SHA-1 bytes tying the companion catalogs to the vanilla ZIP offer. Mutually exclusive with hashed assets. |
-| `0x00000010` | Global pre-use ray. No extra configuration bytes. Only advertised when a native mod subscribes. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries only prevent duplicate dispatch and native fallback after handling. |
+| `0x00000010` | Global pre-use ray. No extra configuration bytes. Advertised when a native mod subscribes or registers an equippable block item. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries prevent duplicate dispatch and native fallback after a handler or a successful equippable block placement consumes the click. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -343,6 +343,19 @@ An optional `glow` is a separate emissive texture. `glide` and `flap` identify
 animation clips, `flap_sound` identifies the entity-bound boost sound used to
 trigger the flap on its wearer, and `dive` maps bone names to rotation
 deltas in degrees. Flight animations require the complete set and fall-flying.
+A chest item can use `item_parts` without geometry. It may also define
+`textures` for its outer chest armor and `inner_texture` for a thinner chest
+layer under it. The chest stack's equippable component must declare an asset ID
+so vanilla includes it in the render state.
+Put `minecraft:air` in its three unused slots. Each part references a pack
+item model from `display_parts.json` and accepts an `offset` in blocks,
+`yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
+rotation around the model's X axis. Parts follow the humanoid's pose.
+
+An optional `air_bar` object displays the remaining air on the item stack.
+It reads `data_key` from the stack's custom data and uses the `base` capacity
+plus `per_level` for each level of `enchantment`. `color` is an RGB integer.
+
 The host collects these referenced resources into the generated pack. Missing
 geometry or GeckoLib leaves the vanilla armor layer intact.
 

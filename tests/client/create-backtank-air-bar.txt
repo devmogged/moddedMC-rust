@@ -1,0 +1,27 @@
+# The official client reports the released air bar even on empty and fully charged tanks.
+seed 12345
+area -4 147 -4 4 154 4
+gamerules deterministic
+start
+cmd fill -4 149 -4 4 154 4 minecraft:air
+cmd fill -4 149 -4 4 149 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:copper_backtank
+cmd item replace entity TestClient hotbar.1 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":450}]
+cmd item replace entity TestClient hotbar.2 with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":900}]
+cmd item replace entity TestClient hotbar.3 with minecraft:paper
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":0,"color":15724527}}
+client read_screen {"bar_slot":37}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":7,"color":15724527}}
+client read_screen {"bar_slot":38}
+client assert_result {"pointer":"/slots/38/bar","equals":{"visible":true,"width":13,"color":15724527}}
+client read_screen {"bar_slot":39}
+client assert_result {"pointer":"/slots/39/bar/visible","equals":false}
+client screenshot {"name":"backtank-air-inventory"}
+client close_screen
+client assert_no_render_errors
+stop
