@@ -578,9 +578,7 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
 // no item-fluid capability. Never infer an exclusion for an opaque container.
 fn fluid_void_mode(upgrades: &[Stack], fluid: &str) -> Option<filters::VoidMode> {
     use filters::{Kind, VoidMode};
-    if bucket_for_fluid(fluid).is_none() {
-        return None;
-    }
+    bucket_for_fluid(fluid)?;
     let modes = upgrades.iter().flatten().filter_map(|raw| {
         if filters::kind(raw)?.0 != Kind::Void {
             return None;
