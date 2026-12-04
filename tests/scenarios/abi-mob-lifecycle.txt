@@ -12,9 +12,12 @@ cmd tp tester 1025.5 105 1027.5
 bot cmd abi_lifecycle_spawn
 await 15 abi_mob_lifecycle spawned
 await 15 abi_mob_lifecycle travel
+await 15 abi_mob_lifecycle suppressed moving input
 await 15 abi_mob_lifecycle tick 2
 cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_lifecycle:probe"}}},limit=1] add lifecycle_probe
 await 15 Added tag
+wait 2
+await-cmd 5 ^Test passed && execute positioned 1025.5 105 1025.5 if entity @e[tag=lifecycle_probe,distance=..0.5]
 cmd data merge entity @e[tag=lifecycle_probe,limit=1] {Age:-24000,CustomName:"LifecycleProbe"}
 await 15 abi_mob_lifecycle tick 3
 cmd data merge entity @e[tag=lifecycle_probe,limit=1] {Age:0,EggLayTime:1}

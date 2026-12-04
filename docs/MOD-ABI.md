@@ -1122,6 +1122,10 @@ to receive typed world and entity handles in callbacks.
   and friction. Returning no replacement preserves the carrier's travel.
   This also permits zero input while an animal is stationary, without freezing
   its physics. Entities with arbitrary callbacks use conservative tick reach.
+  Mobs without either callback bypass its dispatch via the corresponding
+  native per-entity flag; they do not look up the registered kind on each tick.
+  A mod can keep a countdown in its mob state and publish a visual pose through
+  `mob_presentation` without reserving MOVE/LOOK goal controls.
 - `carrier_behavior::EGG_LAYING`, `FLUTTER` and `CURL` independently disable
   native egg laying, wing flutter/slow falling and armadillo shell rolling,
   respectively. They do not suppress the carrier's other goals or lifecycle.
