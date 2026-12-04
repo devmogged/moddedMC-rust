@@ -1,6 +1,7 @@
 //! Create stock frequencies, live inventory summaries and addressed requests.
 //! Links contribute from all loaded dimensions without forcing chunk loads.
 mod keeper_hat;
+mod seated_keeper;
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_inventory::{count, with_count},
@@ -20,6 +21,7 @@ use moddedmc_api::{
     },
     interaction::{BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock},
 };
+pub(crate) use seated_keeper::use_seated_keeper;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet, hash_map::RandomState},
@@ -870,22 +872,32 @@ pub(crate) fn use_blaze_keeper(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
         let (before, fields) = ticker_snapshot(ctx.world, pos)?;
         Some((pos, before, fields))
     })?;
-    let freq = frequency(&fields)?;
-    if !network::may_interact(ctx.world, freq, player) {
-        ctx.action_bar("Stock network locked");
-        return Some(BlockUseResult::Success);
+    interact_keeper(ctx.world, pos, player, &before, &fields)?;
+    Some(BlockUseResult::Success)
+}
+
+fn interact_keeper(
+    world: World<'_>,
+    pos: Pos,
+    player: moddedmc_api::entities::Entity<'_>,
+    before: &EntitySnapshot,
+    fields: &Compound,
+) -> Option<()> {
+    let freq = frequency(fields)?;
+    if !network::may_interact(world, freq, player) {
+        player.as_player()?.action_bar("Stock network locked");
+        return Some(());
     }
     let held = player
         .player_selected_slot()
         .and_then(|slot| player.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
     if let Some(item) = held.filter(|item| item_id(item) == Some(crate::logistics_shop::LIST)) {
-        let _ =
-            crate::logistics_checkout::enqueue_keeper(ctx.world, pos, player, &before, freq, item);
+        let _ = crate::logistics_checkout::enqueue_keeper(world, pos, player, before, freq, item);
     } else if let Some(player) = player.as_player() {
-        open(&player, ctx.world, pos, &before, &fields, None);
+        open(&player, world, pos, before, fields, None);
     }
-    Some(BlockUseResult::Success)
+    Some(())
 }
 pub(crate) fn shop_ticker(world: World<'_>, pos: Pos) -> Option<Frequency> {
     let (_, state, fields) = snapshot(world, pos)?;

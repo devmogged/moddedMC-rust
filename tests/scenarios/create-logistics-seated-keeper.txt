@@ -1,0 +1,61 @@
+# A real seated living entity opens exactly one adjacent Stock Ticker.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3124.5 104 3124.5
+wait 3
+cmd fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd setblock 3120 100 3120 minecraft:chest
+cmd setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block 3120 100 3120 container.0 with minecraft:diamond 12
+cmd setblock 3125 100 3124 create:red_seat
+cmd setblock 3124 100 3124 create:stock_ticker[facing=south]
+wait 1
+cmd data merge block 3120 101 3121 {Freq:[I;10,20,30,40]}
+cmd data merge block 3124 100 3124 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd summon minecraft:pig 3125.5 102 3124.5
+await-cmd 8 ^Test passed && execute as @e[type=minecraft:pig,x=3125.5,y=100,z=3124.5,distance=..2] on vehicle if entity @s[type=minecraft:item_display]
+cmd gamemode survival tester
+cmd tp tester 3125.5 100 3126.5 180 0
+wait 1
+# Two adjacent stations are ambiguous; leave the normal pig interaction intact.
+cmd setblock 3126 100 3124 create:stock_ticker[facing=south]
+cmd item replace entity tester hotbar.0 with minecraft:carrot 2
+bot hotbar 0
+wait 0.5
+bot use-entity minecraft:pig 3125.5 100 3124.5 main
+wait 0.5
+cmd data get entity tester Inventory
+await 5 count: 1, id: "minecraft:carrot"
+cmd setblock 3126 100 3124 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use-entity minecraft:pig 3125.5 100 3124.5 main
+await 5 dialog button: minecraft:diamond x 12
+bot click-label minecraft:diamond x 12 [request 0]
+await 5 dialog button: Back to stock
+bot click-label +1
+wait 0.5
+bot click-label Back to stock
+await 5 dialog button: Send request
+bot click-label Send request
+await 5 Stock order confirmed
+await-cmd 8 block data:.*count: 11.*minecraft:diamond && data get block 3120 100 3120 Items
+cmd save-all flush
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3125.5 100 3126.5 180 0
+wait 2
+await-cmd 8 ^Test passed && execute as @e[type=minecraft:pig,x=3125.5,y=100,z=3124.5,distance=..2] on vehicle if entity @s[type=minecraft:item_display]
+bot use-entity minecraft:pig 3125.5 100 3124.5 main
+await 5 dialog button: minecraft:diamond x 11
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

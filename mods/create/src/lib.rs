@@ -319,6 +319,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction.require_extension(InteractionExtension::PreLivingUse)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -601,6 +602,7 @@ impl Mod for Create {
         logistics_package_entity::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
+        interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
         interaction.on_player_destroyed(registry, toolbox::player_destroyed)?;
