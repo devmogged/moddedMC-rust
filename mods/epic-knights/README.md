@@ -54,6 +54,9 @@ coordinator owns packaging and live scenario execution.
   Hilts and poles retain their stick models but use a neutral paper carrier
   so they do not inherit vanilla stick cooking fuel; both are plain
   ingredients in the release (ModItems.java:233-234).
+  The five iron-ingot-model steel ingredients likewise use paper carriers to
+  avoid inheriting the vanilla iron armor-trim material component; they are
+  plain items in the release (ModItems.java:227,230-231,235,238).
   Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
   an inert paper carrier to avoid exposing string's tripwire placement to
   stock clients, retaining the string item model.
@@ -99,6 +102,13 @@ coordinator owns packaging and live scenario execution.
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
   with standard crafting recipes imported when available. Decoration rendering is pending.
+  Dyeable armor retains its release default color component. The eleven
+  ordinary dyeable humanoid armor pieces display the blue italic dyeability
+  hint; jousting armor retains only its movement warning
+  (DyeableMedievalArmorItem.java:38-41; JoustingItem.java:38-41; en_us.json:424).
+  Standalone decorations have their original IDs and one-item stack limits,
+  with standard crafting recipes imported when available. Decoration rendering
+  is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.

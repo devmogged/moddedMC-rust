@@ -19,10 +19,7 @@ wait 0.5
 bot look 90 -75
 wait 0.5
 bot use 2600 103 2600 down
-wait 0.5
-cmd kinetics 2600 102 2600
-wait 0.5
-expect create:deployer\[axis_along_first=true,facing=down\].*Speed=16\b
+await-cmd 12 create:deployer\[axis_along_first=true,facing=down\].*Speed=16\b && kinetics 2600 102 2600
 cmd clear tester create:deployer 0
 wait 0.5
 expect No items were found

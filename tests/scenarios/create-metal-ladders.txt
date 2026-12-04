@@ -40,10 +40,15 @@ cmd execute if block 1026 108 1027 create:brass_ladder[facing=north,waterlogged=
 await 5 Test passed
 cmd clear tester create:brass_ladder 0
 await 5 No items were found on player tester
+# Freeze the deliberately unpowered fixture with its powered property set.
+cmd tick freeze
+await 5 The game is frozen
 cmd setblock 1028 105 1026 minecraft:waxed_exposed_copper_trapdoor[facing=east,half=top,open=false,powered=true,waterlogged=false] strict
 wait 0.25
 bot expect block 1028 105 1026 minecraft:exposed_copper_trapdoor[facing=east,half=top,open=false,powered=true,waterlogged=false]
 await 5 \[bot\] expect block ok 1028 105 1026
+cmd tick unfreeze
+await 5 The game is running normally
 
 cmd save-all flush
 await 10 Saved the game

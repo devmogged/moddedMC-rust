@@ -416,15 +416,42 @@ pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
             0,
         );
     }
-    // shortcut: block-state particle options aren't available in EffectsV1.
-    effects.particles(
-        world,
-        "minecraft:poof",
-        [at[0], at[1] + 0.05, at[2]],
-        [2.0 + power * 2.0, 0.25, 2.0 + power * 2.0],
-        (0.22 + power * 0.15) as f32,
-        35 + (power * 35.0) as u32,
-    );
+    if let Some(content) = crate::CONTENT.get()
+        && let Some((position, state)) = dive_ground_sample(at, |pos| {
+            let mut state = [UNLOADED_STATE];
+            if !world.read(&[pos], &mut state) {
+                return None;
+            }
+            rend_ground_block(&content.describe_state(state[0])?).then_some(state[0])
+        })
+    {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            position,
+            [2.0 + power * 2.0, 0.25, 2.0 + power * 2.0],
+            (0.22 + power * 0.15) as f32,
+            35 + (power * 35.0) as u32,
+            ParticleOption::Block(state),
+            None,
+        );
+    }
+}
+
+// RaevyxDiveImpactAbility.java:194-207: sample just below the feet,
+// fall back one block for air/liquid, and emit at the selected block's top.
+fn dive_ground_sample(
+    at: [f64; 3],
+    mut sample: impl FnMut(Pos) -> Option<u32>,
+) -> Option<([f64; 3], u32)> {
+    let mut pos = flight::cell([at[0], at[1] - 0.1, at[2]]);
+    for _ in 0..2 {
+        if let Some(state) = sample(pos) {
+            return Some(([at[0], f64::from(pos.y) + 1.05, at[2]], state));
+        }
+        pos.y -= 1;
+    }
+    None
 }
 
 fn dive_dust_count(power: f64) -> u32 {
@@ -564,6 +591,20 @@ mod tests {
         assert_eq!(dive_dust_count(0.0), 18);
         assert_eq!(dive_dust_count(0.5), 27);
         assert_eq!(dive_dust_count(1.0), 36);
+    }
+
+    #[test]
+    fn dive_ground_debris_uses_first_valid_ground_and_its_height() {
+        let at = [2.5, 64.0, -3.5];
+        for (ground_y, expected_y) in [(63, 64.05), (62, 63.05)] {
+            let (position, state) =
+                dive_ground_sample(at, |pos| (pos.y == ground_y).then_some(42)).unwrap();
+            assert_eq!(state, 42);
+            for (actual, expected) in position.into_iter().zip([2.5, expected_y, -3.5]) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        assert!(dive_ground_sample(at, |pos| (pos.y == 61).then_some(42)).is_none());
     }
 
     #[test]

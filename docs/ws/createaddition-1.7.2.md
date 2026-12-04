@@ -1460,3 +1460,39 @@ Report `cache/ca-render-final/report-cage-v2.json`, run
 All three inspected screenshots show textured cages and colored heads;
 small gaps remain underneath the shared carrier (#1370). Scrolling flame
 geometry and viewer-local head tracking remain separate acceptance work.
+
+Rotating machinery real-client regression: `createaddition-rotating-machinery.txt`
+passed all 44 steps in `cache/ca-render-final/report-machines-v4.json` on the
+same Create/Additions and server artifacts as cage v2 above. Companion SHA-256
+`B025220BF53C5B8558FBCEB23B5876BE216E3B6CD70CA7C2225440E87474F9AC`.
+Both mill axes resolve the upper shaft model and change rendered rotation
+before and after restart; the render diagnostic list is empty. Run directory
+`b53020810fba877552f6969c0fac3f9b/run-000001a23e91f7f0-de4eb27736aa4c80bc400b227882e47d`.
+All three framebuffer screenshots were inspected: the four Additions machine
+bodies appear as black partial silhouettes, with gaps in the floor, while
+the Create creative motors are visible. The model-ID and rotation assertions
+therefore do not establish appearance parity. Keep the machine visual check
+open; the generic dark overflow presentation is tracked by #1472 and
+the carrier shape problem by #1370.
+
+Copper wire real-client regression: `createaddition-wire-link.txt` passed
+all 51 steps on the same package/server hashes above. Actual survival
+use selects the first connector, links the second, returns one empty spool,
+and emits the linking sound. The wire model and graph persist after restart;
+removing the endpoint removes all matching wire displays. Report
+`cache/ca-render-final/report-wire-v1.json`, run
+`90ef67f36d89cc9af6603bf4f3f38d89/run-000001a23ea2549b-92fea2a0042d4fc5b4ea9764f52e43d4`.
+All four screenshots show the expected sagging copper wire after linking
+and restart and its absence after removal. Connectors remain dark, the
+floor underneath is occluded, and the wire ends visibly float above the
+connector bodies. Renderer diagnostics are empty; visual attachment and
+lighting parity remain open (#1472, #1370). No additional block states.
+
+Cake bite models: `createaddition-cake-models.txt` passes 62/62 steps on
+the same retained cage v2 artifacts, including all fourteen model IDs
+before and after restart and zero render diagnostics. Report
+`cache/ca-render-final/report-cake-v3.json`, run
+`da6bc2ccb90b3e7af936148005656cbb/run-000001a23ea98a98-d2e67c81d4144fba80b732c49c05cff6`.
+Both inspected screenshots show textured chocolate and honey cakes with
+all seven distinct slice widths; floor holes remain under the overflow
+carriers (#1472, #1370). Eating and spout presentation are separate checks.
