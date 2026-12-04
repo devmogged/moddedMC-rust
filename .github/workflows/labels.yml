@@ -15,6 +15,7 @@ jobs:
   sync:
     name: Sync labels
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
@@ -36,12 +37,15 @@ jobs:
               ["area:tests", "c5def5", "Scenarios, benchmarks, the test bot (tests/, engine/moddedmc-bot)."],
               ["area:docs", "c5def5", "Documentation."],
               ["area:ci", "c5def5", "GitHub workflows and repository automation."],
-              ["size:XS", "0e8a16", "0-9 changed lines."],
-              ["size:S", "5ebd3e", "10-29 changed lines."],
-              ["size:M", "fbca04", "30-99 changed lines."],
-              ["size:L", "fe7d37", "100-499 changed lines."],
-              ["size:XL", "d93f0b", "500-999 changed lines."],
-              ["size:XXL", "b60205", "1,000+ changed lines."],
+              ["agent-context-increase", "5319e7", "Maintainer accepts growth of agent instruction files."],
+              ["preview", "1d76db", "Build a downloadable server and mods for this PR."],
+              ["perf", "006b75", "Measure boot time versus main for this PR."],
+              ["size:XS", "0e8a16", "0-9 effective changed lines (tests and lock files excluded in mixed PRs)."],
+              ["size:S", "5ebd3e", "10-29 effective changed lines (tests and lock files excluded in mixed PRs)."],
+              ["size:M", "fbca04", "30-99 effective changed lines (tests and lock files excluded in mixed PRs)."],
+              ["size:L", "fe7d37", "100-499 effective changed lines (tests and lock files excluded in mixed PRs)."],
+              ["size:XL", "d93f0b", "500-999 effective changed lines (tests and lock files excluded in mixed PRs)."],
+              ["size:XXL", "b60205", "1,000+ effective changed lines (tests and lock files excluded in mixed PRs)."],
             ];
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
             for (const [name, color, description] of labels) {
