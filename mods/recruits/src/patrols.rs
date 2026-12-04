@@ -111,7 +111,7 @@ impl Patrol {
             return None;
         }
         let mut route = Vec::with_capacity(count);
-        for chunk in raw[7..].chunks_exact(12) {
+        for chunk in raw[7..].as_chunks::<12>().0 {
             let mut point = [0; 3];
             for (i, coordinate) in point.iter_mut().enumerate() {
                 *coordinate = i32::from_le_bytes(chunk[i * 4..i * 4 + 4].try_into().ok()?);
