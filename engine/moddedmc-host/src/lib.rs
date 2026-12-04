@@ -59,6 +59,7 @@ mod services;
 mod stacks;
 mod stats;
 mod tags;
+mod text_localization;
 mod trade_compost;
 mod worldgen_features;
 mod worldgen_groups;
