@@ -675,6 +675,16 @@ struct RiderRuntime {
     movement: ridden::Movement,
     key_pitch: bool,
 }
+impl RiderRuntime {
+    fn clear_burrow_input(&mut self) {
+        self.primary = None;
+        self.tertiary = None;
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+        self.key_pitch = false;
+    }
+}
 struct Dash {
     direction: usize,
     start: u64,
@@ -2780,6 +2790,19 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
     let pressed = phase == ACTION_PRESSED;
     let released = phase == ACTION_RELEASED;
     let active = rt.rider.action.as_ref().map(|a| a.kind);
+    if active == Some(Attack::Burrow) {
+        rt.rider.clear_burrow_input();
+        if pressed
+            && action == "saintsdragons:ability_secondary"
+            && let Some(a) = rt.rider.action.as_mut()
+            && a.exit.is_none()
+            && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
+        {
+            a.released = true;
+        }
+        with_runtime(mob, |s| *s = rt);
+        return;
+    }
     let locked = rt
         .rider
         .action
@@ -2801,9 +2824,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         "saintsdragons:descend" => {
             rt.rider.descend = !released && tick_count() >= rt.rider.takeoff_block
         }
-        "saintsdragons:accelerate" => {
-            rt.rider.accelerate = !released && active != Some(Attack::Burrow)
-        }
+        "saintsdragons:accelerate" => rt.rider.accelerate = !released,
         "moddedmc:mounted_use" if released || !locked => rt.rider.key_pitch = !released,
         "saintsdragons:ability_primary" if pressed && !locked => {
             rt.rider.primary = Some(Instant::now());
@@ -2839,23 +2860,15 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
             }
             rt.rider.tertiary = None;
         }
-        "saintsdragons:ability_secondary" if pressed => {
-            if let Some(a) = rt.rider.action.as_mut().filter(|a| {
-                a.kind == Attack::Burrow
-                    && a.exit.is_none()
-                    && tick_count().saturating_sub(a.start) >= 14
-            }) {
-                a.released = true;
-            } else if !locked {
-                let kind = if medium(world, view) == Medium::Ground && !rt.rider.movement.aerial() {
-                    Attack::Burrow
-                } else {
-                    Attack::Ultimate
-                };
-                start_rider(world, mob, &mut rt, kind, view);
-            }
+        "saintsdragons:ability_secondary" if pressed && !locked => {
+            let kind = if medium(world, view) == Medium::Ground && !rt.rider.movement.aerial() {
+                Attack::Burrow
+            } else {
+                Attack::Ultimate
+            };
+            start_rider(world, mob, &mut rt, kind, view);
         }
-        "saintsdragons:toggle_melee" if pressed && !locked && active != Some(Attack::Burrow) => {
+        "saintsdragons:toggle_melee" if pressed && !locked => {
             if let Some(a) = rt
                 .rider
                 .action
@@ -2955,9 +2968,12 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
     }
     if matches!(kind, Attack::Burrow | Attack::Flex) && m != Medium::Ground
         || kind == Attack::Burrow
-            && mob
-                .water_contact()
-                .is_some_and(|(wet, eyes, _)| wet || eyes)
+            && (rt.rider.movement.aerial()
+                || rt.rider.dash_active(tick_count())
+                || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                || mob
+                    .water_contact()
+                    .is_some_and(|(wet, eyes, _)| wet || eyes))
         || kind == Attack::Flex
             && (rt.rider.movement.aerial()
                 || rt.rider.dash_active(tick_count())
@@ -2990,7 +3006,9 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         Attack::Ultimate => (12045, "slamming", 1.6),
         Attack::Flex => (65, "flex_roar", 1.6),
     };
-    if kind == Attack::Roar {
+    if kind == Attack::Burrow {
+        rt.rider.clear_burrow_input();
+    } else if kind == Attack::Roar {
         block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
     } else if kind == Attack::Ultimate {
         rt.rider.ascend = false;
@@ -5032,6 +5050,22 @@ mod tests {
             burrow_pursuit_exit(false, false, 0.0, 4.0, Some(9.0), 50),
             (false, true)
         );
+    }
+
+    #[test]
+    fn burrow_clears_latched_rider_abilities_and_flight_input() {
+        let mut rider = RiderRuntime {
+            primary: Some(Instant::now()),
+            tertiary: Some(10),
+            ascend: true,
+            descend: true,
+            accelerate: true,
+            key_pitch: true,
+            ..Default::default()
+        };
+        rider.clear_burrow_input();
+        assert!(rider.primary.is_none() && rider.tertiary.is_none());
+        assert!(!rider.ascend && !rider.descend && !rider.accelerate && !rider.key_pitch);
     }
 
     #[test]
