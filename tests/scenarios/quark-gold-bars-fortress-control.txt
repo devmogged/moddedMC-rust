@@ -1,0 +1,18 @@
+# Same seed, structure type, placement and geometry, but a different registry ID.
+# Seed is picked up by scenario.ps1 from the header. The datapack only changes placement.
+# -Seed 20261120; fresh world; known start chunk (67,16).
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-fortress-replacement/fortress-control fortress-control
+start
+expect registered content block quark:gold_bars \(32 states\)
+cmd datapack enable "file/fortress-control" last
+await 30 Loaded datapack 'fortress-control'|already enabled
+stop
+start
+cmd datapack list enabled
+await 30 fortress-control
+cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
+await 30 force loaded|force-loaded|marked for force loading|marked as force loaded
+await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 minecraft:nether_brick_fence[north=true,south=true,waterlogged=false] if block 1052 57 362 minecraft:nether_brick_fence[east=true,west=true,waterlogged=false] if block 1060 63 352 minecraft:nether_brick_stairs if block 1052 61 364 minecraft:nether_bricks
+reject (?i)panicked|failed to register|carrier slots exhausted|some content pack assets are missing
+stop

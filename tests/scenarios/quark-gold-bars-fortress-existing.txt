@@ -1,0 +1,6 @@
+# Reuse the saved disabled-scenario run directory (-Keep); replace its config
+# with {"generateInNetherFortress":true} before running. No -Fresh.
+start
+cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
+await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 minecraft:nether_brick_fence[north=true,south=true,waterlogged=false] if block 1052 57 362 minecraft:nether_brick_fence[east=true,west=true,waterlogged=false] if block 1060 63 352 minecraft:nether_brick_stairs if block 1052 61 364 minecraft:nether_bricks
+stop

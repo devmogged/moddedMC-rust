@@ -6026,6 +6026,24 @@ pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
+/// State-only substitutions during natural generation of a named structure.
+pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";
+
+#[repr(C)]
+pub struct WorldgenStructureReplacementsV1 {
+    pub size: usize,
+    /// All identifiers are namespaced. Empty properties match all source
+    /// states; otherwise comma-separated key=value pairs constrain the match.
+    /// Compatible source properties are transferred to the target default.
+    pub register: unsafe extern "C" fn(
+        reg: Reg,
+        structure: Str,
+        source: Str,
+        properties: Str,
+        target: Str,
+    ) -> i32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct WorldgenSource {
