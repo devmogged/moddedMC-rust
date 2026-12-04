@@ -884,7 +884,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-fn hire_currency() -> &'static str {
+pub(crate) fn hire_currency() -> &'static str {
     crate::config::hire_currency(|id| {
         STACKS
             .get()

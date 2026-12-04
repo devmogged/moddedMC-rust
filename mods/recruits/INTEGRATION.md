@@ -530,3 +530,36 @@ Do not report any tests run until their actual output is inspected.
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
 error outputs to prime rather than assuming absent gates are code failures.
+
+## Territory claims (Recruits 1.15.2)
+
+- `RecruitsClaimManager` and `RecruitsClaimSaveData`: the registered `claims`
+  archive stores claim geometry, owner, team, flags, health and next ID.
+  Commands read the current archive; corrupt saved data is not overwritten.
+  Purchases compare its preimage and complete currency stacks in one durable
+  player/archive transaction. Rejected transactions leave both unchanged.
+- `MessageUpdateClaim` and `MessageDeleteClaim`: stock command equivalents
+  use server-side position and UUID, reject overlap and non-owner edits, and
+  preserve the 5x5 geometry, faction buffer and configured expansion limit.
+  Create/extend/remove target the player's current chunk. Scoreboard teams
+  substitute for factions; unteamed players have a UUID-scoped personal team.
+  Faction-leader authorization, membership changes and ownership transfer
+  require the Recruits faction system.
+- `ClaimEvents`: global mining-start and right-click ray callbacks enforce
+  player breaking and common interactive block checks. The mod-owned block
+  permission callback enforces final placement/destruction for Recruits
+  blocks only. Vanilla block tags and known container IDs identify interactive
+  targets. A creative operator cannot bypass these hooks because the callback
+  exposes no operator permission level. Global final vanilla break/place
+  cancellation, arbitrary container detection, non-player placement and
+  explosion cancellation remain blocked on host interfaces. Ray interception
+  can also handle a hit resolved from an air-use packet.
+- Siege detection, attacker/defender classification, party continuity, conquest,
+  villager scoreboard takeover and hide/meet brain transitions in
+  `ClaimEvents.java` require faction relations and native villager brain
+  operations. Their config and claim health are persisted/parsed as applicable;
+  no siege simulation is registered.
+- Regression tests cover claim geometry and costs, archive serialization and
+  corrupt-data rejection, multi-stack currency debit and action permissions.
+  CI must validate compilation and execution; the live restart and protection
+  behavior has not been exercised in this worktree.
