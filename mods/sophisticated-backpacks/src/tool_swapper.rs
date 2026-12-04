@@ -82,10 +82,19 @@ fn installed(bag: &Bag) -> Option<filters::Filter> {
 
 fn installed_swappers(
     store: &Store,
-    members: impl Iterator<Item = u64>,
-) -> Vec<(u64, filters::Filter)> {
-    members
-        .filter_map(|id| Some((id, installed(store.bags.get(&id)?)?)))
+    members: &[u64],
+    nested_inventory: bool,
+) -> Vec<(u64, filters::Filter, Vec<u64>)> {
+    inception::upgrade_bags(members)
+        .filter_map(|id| {
+            let filter = installed(store.bags.get(&id)?)?;
+            let sources = if nested_inventory && inception::inventories_enabled() {
+                inception::ordered(store, id, members, true)
+            } else {
+                vec![id]
+            };
+            Some((id, filter, sources))
+        })
         .collect()
 }
 
@@ -213,20 +222,10 @@ fn run(
         {
             continue;
         }
-        let members = if nested_inventory {
-            inception::held_members(&store, canonical, &snapshot)
-        } else {
-            vec![canonical]
-        };
-        for (upgrade_id, filter) in installed_swappers(&store, inception::upgrade_bags(&members)) {
+        let members = inception::held_members(&store, canonical, &snapshot);
+        for (upgrade_id, filter, sources) in installed_swappers(&store, &members, nested_inventory)
+        {
             let bag = &store.bags[&upgrade_id];
-            // Backpacks ToolSwapperUpgradeWrapper.java:207–217 and
-            // InceptionInventoryHandler.java:45–54 use ordered inventories.
-            let sources = if nested_inventory && inception::inventories_enabled() {
-                inception::ordered(&store, upgrade_id, &members, true)
-            } else {
-                vec![upgrade_id]
-            };
             let mut inventory = Vec::new();
             let candidates = if sources.len() > 1 {
                 for source in &sources {
@@ -470,19 +469,42 @@ mod tests {
         child.upgrades[0] = marker(ID);
         store.bags.insert(2, child);
         let members = inception::members(&store, 1);
-        let selected = installed_swappers(&store, inception::upgrade_bags(&members));
+        let selected = installed_swappers(&store, &members, true);
         assert_eq!(
-            selected.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            selected.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
             vec![2]
         );
-        assert!(installed_swappers(&store, members.iter().copied().take(1)).is_empty());
+        assert!(installed_swappers(&store, &members[..1], true).is_empty());
         assert_eq!(inception::ordered(&store, 2, &members, true), vec![2]);
         store.bags.get_mut(&1).unwrap().upgrades[1] = marker(ID);
-        let selected = installed_swappers(&store, inception::upgrade_bags(&members));
+        let selected = installed_swappers(&store, &members, true);
         assert_eq!(
-            selected.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            selected.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
             vec![1, 2]
         );
+    }
+
+    #[test]
+    fn mining_swappers_include_children_but_use_only_their_own_storage() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = marker(INCEPTION);
+        root.upgrades[1] = marker(ID);
+        root.items[2] = with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2);
+        store.bags.insert(1, root);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker(ID);
+        store.bags.insert(2, child);
+        let members = inception::members(&store, 1);
+        let routes = installed_swappers(&store, &members, false);
+        assert_eq!(
+            routes
+                .into_iter()
+                .map(|(id, _, sources)| (id, sources))
+                .collect::<Vec<_>>(),
+            vec![(1, vec![1]), (2, vec![2])]
+        );
+        assert_eq!(installed_swappers(&store, &members[..1], false).len(), 1);
     }
 
     #[test]
