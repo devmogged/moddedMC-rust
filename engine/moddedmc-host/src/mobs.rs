@@ -1399,7 +1399,8 @@ unsafe extern "C" fn native_monster_class(raw: EntityRef, out: *mut bool) -> boo
     ) else {
         return false;
     };
-    *out = mob.is_monster_class();
+    *out = pumpkin_core::entity::ai::target_match::TargetMatch::Monster
+        .matches(mob.get_entity().entity_type);
     true
 }
 

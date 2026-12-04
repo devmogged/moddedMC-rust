@@ -162,6 +162,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     can_see,
     add_spawn_goal,
     prepare_horse,
+    add_vanilla_avoid,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -684,6 +685,7 @@ pub struct TypeAi {
     goals: Vec<StagedGoal>,
     navigation: Vec<NavigationGoal>,
     vanilla_tempt: Vec<VanillaTempt>,
+    vanilla_avoid: Vec<VanillaAvoid>,
     breeding: Option<(u8, f64)>,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
@@ -698,6 +700,51 @@ pub struct TypeAi {
     death_tick: Option<abi::MobDeathTickFn>,
     death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
+}
+
+#[derive(Clone)]
+struct VanillaAvoid {
+    avoid_kind: String,
+    priority: u8,
+    target_selector: bool,
+    distance: f64,
+    slow_speed: f64,
+    fast_speed: f64,
+}
+
+unsafe extern "C" fn add_vanilla_avoid(reg: Reg, def: *const abi::VanillaAvoidDefinition) -> i32 {
+    // SAFETY: the registration and definition are borrowed for this call.
+    let (staging, Some(def)) = (unsafe { native::staging(reg) }, unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: both strings are borrowed by the caller's definition.
+    let (kind, avoid_kind) = unsafe { (def.kind.str(), def.avoid_kind.str()) };
+    let Some(kind) = vanilla_tempt_kind(kind, def.slow_speed) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !def.distance.is_finite()
+        || !(0.0..=128.0).contains(&def.distance)
+        || def.distance == 0.0
+        || !def.fast_speed.is_finite()
+        || def.fast_speed <= 0.0
+        || !mobs::known(&staging.mobs, avoid_kind)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default()
+        .vanilla_avoid
+        .push(VanillaAvoid {
+            avoid_kind: avoid_kind.to_owned(),
+            priority: def.priority,
+            target_selector: def.target_selector,
+            distance: def.distance,
+            slow_speed: def.slow_speed,
+            fast_speed: def.fast_speed,
+        });
+    code::OK
 }
 
 #[derive(Clone, Copy)]
@@ -1792,6 +1839,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.goals.extend(ai.goals);
         entry.navigation.extend(ai.navigation);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
+        entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.breeding = entry.breeding.or(ai.breeding);
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
@@ -2046,7 +2094,7 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
-        let (temptations, goals) = {
+        let (temptations, goals, avoidance) = {
             let mut types = types();
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
@@ -2056,11 +2104,31 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 .iter_mut()
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
                 .collect();
-            (temptations, ai.goals.clone())
+            (temptations, ai.goals.clone(), ai.vanilla_avoid.clone())
         };
         let me = mob.get_mob_entity();
         for (priority, goal) in temptations {
             me.goals_selector.add_managed_goal(priority, Box::new(goal));
+        }
+        for avoid in avoidance {
+            use pumpkin_core::entity::ai::{
+                goal::avoid_entity::AvoidEntityGoal, target_match::TargetMatch,
+            };
+            let selector = if avoid.target_selector {
+                &me.target_selector
+            } else {
+                &me.goals_selector
+            };
+            let goal = AvoidEntityGoal::new(
+                TargetMatch::Mob,
+                avoid.distance,
+                avoid.slow_speed,
+                avoid.fast_speed,
+            )
+            .matching_logical(avoid.avoid_kind, |candidate, kind| {
+                mobs::registered_kind(candidate) == Some(kind)
+            });
+            selector.add_managed_goal(avoid.priority, Box::new(goal));
         }
         for goal in goals {
             let selector = if goal.controls & goal_control::TARGET == 0 {

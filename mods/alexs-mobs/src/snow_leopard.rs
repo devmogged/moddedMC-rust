@@ -35,6 +35,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Attackable)?;
     mobs::require_presentation()?;
     mobs::require_loot()?.require_killer_looting_bonus()?;
+    mob_ai::require()?.require_vanilla_avoid()?;
     effects::require()?.require_mob_sounds()?;
     stacks::require()?.require_pickup()?;
     tags::require()?;
@@ -77,6 +78,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     let ai = mob_ai::require().map_err(missing)?;
+    ai.add_vanilla_avoid(
+        reg,
+        &mob_ai::VanillaAvoid {
+            kind: "minecraft:creeper",
+            avoid_kind: KIND,
+            priority: 3,
+            target_selector: true,
+            distance: 6.0,
+            slow_speed: 1.0,
+            fast_speed: 1.2,
+        },
+    )?;
     ai.replace_goals(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     for (key, priority, controls) in [

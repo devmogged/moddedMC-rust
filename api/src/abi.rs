@@ -5449,6 +5449,19 @@ pub struct MobAiV1 {
     pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
     /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
     pub prepare_horse: unsafe extern "C" fn(EntityRef, *const [u8; 16]) -> bool,
+    /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
+    pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+}
+
+#[repr(C)]
+pub struct VanillaAvoidDefinition {
+    pub kind: Str,
+    pub avoid_kind: Str,
+    pub priority: u8,
+    pub target_selector: bool,
+    pub distance: f64,
+    pub slow_speed: f64,
+    pub fast_speed: f64,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5503,7 +5516,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
         assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
-        assert_eq!(size_of::<MobAiV1>(), 200);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 200);
+        assert_eq!(size_of::<MobAiV1>(), 208);
+        assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
+        assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
