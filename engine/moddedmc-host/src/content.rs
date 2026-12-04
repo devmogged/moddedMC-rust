@@ -4092,7 +4092,7 @@ fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
 
 /// Reserved full-cube wire states, also used by the companion's shape catalog.
 /// Keep the order stable: changing it would shift existing carrier identities.
-pub(crate) fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
+pub fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
     // Keep each note and instrument and each hive's facing and visible honey.
     let notes = reserve_variants(&Block::NOTE_BLOCK, "powered", &["true"], "false");
     let target = Block::TARGET.default_state.id;
