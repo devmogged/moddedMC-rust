@@ -61,7 +61,7 @@ impl ChunkTickets {
         // SAFETY: both strings are borrowed for this call.
         let id =
             unsafe { (self.table.acquire)(s(self.owner), s(dimension), x, z, radius, ticking) };
-        (id != 0).then_some(ChunkTicket { tickets: self, id })
+        (id != 0).then(|| ChunkTicket { tickets: self, id })
     }
 
     pub fn count(self) -> usize {

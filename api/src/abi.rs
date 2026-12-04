@@ -356,6 +356,16 @@ pub struct ChunkTicketsV1 {
     pub count: unsafe extern "C" fn(Str) -> usize,
 }
 
+pub const DIMENSION_TRAVEL: &str = "moddedmc:dimension_travel";
+
+#[repr(C)]
+pub struct DimensionTravelV1 {
+    pub size: usize,
+    /// Submit a dimension transfer. Accepted requests complete exactly once.
+    pub teleport:
+        unsafe extern "C" fn(EntityRef, Str, Vec3, f32, f32, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -617,6 +627,8 @@ mod layout {
         assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
         assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
         assert_eq!(size_of::<ChunkTicketsV1>(), 32);
+        assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
+        assert_eq!(size_of::<DimensionTravelV1>(), 16);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
