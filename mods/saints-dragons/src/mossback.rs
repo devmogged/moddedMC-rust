@@ -90,6 +90,16 @@ pub fn baby(mob: Entity<'_>) -> bool {
     }
 }
 
+fn age_attribute_values(baby: bool) -> [(&'static str, f64); 3] {
+    [
+        ("minecraft:max_health", if baby { 1.0 } else { 10.0 }),
+        // Mossback.applyAgeAttributes resets base armor for both ages.
+        ("minecraft:armor", 0.0),
+        // The wolf carrier's native baby dimensions are already half size.
+        ("minecraft:scale", 1.0),
+    ]
+}
+
 fn age_attributes(mob: Entity<'_>, baby: bool, heal: bool) -> bool {
     let (Some(health), Some(mobs)) = (MOB_HEALTH.get(), MOBS.get()) else {
         return false;
@@ -98,10 +108,11 @@ fn age_attributes(mob: Entity<'_>, baby: bool, heal: bool) -> bool {
     let Some((current, _)) = mobs.health(mob) else {
         return false;
     };
-    health.set_attribute(mob, "minecraft:max_health", f64::from(maximum))
-        // The wolf carrier's native baby dimensions are already half size.
-        && health.set_attribute(mob, "minecraft:scale", 1.0)
-        && (!heal && current <= maximum || health.set(mob, if heal { maximum } else { current.min(maximum) }))
+    age_attribute_values(baby)
+        .into_iter()
+        .all(|(id, value)| health.set_attribute(mob, id, value))
+        && (!heal && current <= maximum
+            || health.set(mob, if heal { maximum } else { current.min(maximum) }))
 }
 
 fn sync_age(mob: Entity<'_>, s: &mut State) -> bool {
@@ -457,6 +468,18 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn age_attributes_restore_unarmored_mossback() {
+        for baby in [true, false] {
+            let attributes = age_attribute_values(baby);
+            let (_, armor) = attributes
+                .into_iter()
+                .find(|(id, _)| *id == "minecraft:armor")
+                .expect("age changes must restore base armor");
+            assert!(armor.abs() < f64::EPSILON);
+        }
+    }
 
     #[test]
     fn mossback_throw_uses_player_sound_channel() {
