@@ -23,6 +23,7 @@ const STENCH: &str = "alexsmobs:maned_wolf_stench_foods";
 struct State {
     shake: u8,
     dance: u8,
+    tempt_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -30,18 +31,31 @@ impl State {
             .ok()
             .and_then(|m| m.state(mob))
             .unwrap_or_default();
-        match bytes.as_slice() {
-            [shake, dance] => Self {
+        Self::decode(&bytes)
+    }
+    fn decode(bytes: &[u8]) -> Self {
+        match bytes {
+            [shake, dance] | [shake, dance, _] => Self {
                 shake: (*shake).min(129),
                 dance: (*dance).min(5),
+                tempt_cooldown: bytes.get(2).copied().unwrap_or(0).min(100),
             },
             _ => Self::default(),
         }
     }
     fn save(&self, mob: Entity<'_>) {
         if let Ok(m) = mobs::require() {
-            m.set_state(mob, &[self.shake, self.dance]);
+            m.set_state(mob, &[self.shake, self.dance, self.tempt_cooldown]);
         }
+    }
+    fn stop_temptation(&mut self) {
+        self.tempt_cooldown = 100;
+    }
+    fn temptation_ready(&self) -> bool {
+        self.tempt_cooldown == 0
+    }
+    fn tick_temptation(&mut self) {
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
     fn start_shake(&mut self, roll: u8) -> bool {
         if self.shake != 0 {
@@ -154,6 +168,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         ai.stop(mob);
+        if key == TEMPT {
+            let mut s = State::load(mob);
+            s.stop_temptation();
+            s.save(mob);
+        }
         return false;
     }
     let mut s = State::load(mob);
@@ -181,7 +200,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         };
     }
     let selected = match key {
-        TEMPT => tempting(world, mob),
+        TEMPT if s.temptation_ready() => tempting(world, mob),
         ITEMS if s.shake == 0 => {
             if phase == goal_phase::CAN_START
                 && world.game_time().is_some_and(|t| t % 10 != 0)
@@ -310,6 +329,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let mut s = State::load(mob);
     let old = s;
+    s.tick_temptation();
     let [x, y, z] = v.position;
     let pos = Pos {
         x: x.floor() as i32,
@@ -450,6 +470,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_cooldown_preserves_legacy_state_and_expires() {
+        let mut s = State::decode(&[110, 3]);
+        assert_eq!((s.shake, s.dance, s.tempt_cooldown), (110, 3, 0));
+        assert!(s.temptation_ready());
+        s.stop_temptation();
+        let mut s = State::decode(&[s.shake, s.dance, s.tempt_cooldown]);
+        for remaining in (1..=100).rev() {
+            assert_eq!(s.tempt_cooldown, remaining);
+            assert!(!s.temptation_ready());
+            s.tick_temptation();
+        }
+        assert_eq!(s.tempt_cooldown, 0);
+        assert!(s.temptation_ready());
+        s.tick_temptation();
+        assert_eq!(s.tempt_cooldown, 0);
+        assert_eq!((s.shake, s.dance), (110, 3));
+    }
     #[test]
     fn shake_duration_and_attraction_interval() {
         for roll in 0..30 {

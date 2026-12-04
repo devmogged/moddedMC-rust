@@ -280,4 +280,6 @@ Skunk: the avoidance goal uses the released far speed 1.3 and near speed 1.1 (En
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
 
+Maned wolf: the priority-3 non-scared temptation goal now waits 100 ticks after stopping before reacquiring either food tag (EntityManedWolf.java:63,89–99; vanilla TemptGoal.stop/canUse). The saved countdown preserves existing two-byte shake/dance state and approximates native selector timing with lifecycle ticks. Regression coverage checks legacy state and cooldown expiry; live verification remains pending.
+
 Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.
