@@ -188,6 +188,7 @@ pub struct Staging<'a> {
     mobs: Vec<mobs::Registration>,
     villager_work: Option<abi::VillagerWorkFn>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
+    criterion_triggers: Vec<String>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
@@ -649,6 +650,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         mobs,
         villager_work,
         ai,
+        criterion_triggers,
         target_veto,
         saved_keys,
         player_death_callback,
@@ -697,6 +699,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mobs: Vec::new(),
             villager_work: None,
             mob_ai: std::collections::BTreeMap::new(),
+            criterion_triggers: Vec::new(),
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
@@ -744,6 +747,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mobs,
             staging.villager_work,
             staging.mob_ai,
+            staging.criterion_triggers,
             staging.target_veto,
             staging.saved_keys,
             staging.player_death,
@@ -817,6 +821,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mobs::register(module.id, mobs);
     mobs::register_villager_work(villager_work);
     mob_ai::register(ai);
+    for id in criterion_triggers {
+        let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
+    }
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);

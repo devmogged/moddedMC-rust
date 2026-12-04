@@ -1692,6 +1692,56 @@ mod living_item_tests {
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
 
+#[derive(Clone)]
+struct DeathContext {
+    victim: i32,
+    damage_type: String,
+    direct: i32,
+    causing: i32,
+}
+
+thread_local! {
+    static DEATH_SOURCE: std::cell::RefCell<Option<DeathContext>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct RestoreDeathSource(Option<DeathContext>);
+
+impl Drop for RestoreDeathSource {
+    fn drop(&mut self) {
+        DEATH_SOURCE.replace(self.0.take());
+    }
+}
+
+pub unsafe extern "C" fn death_source(
+    raw: EntityRef,
+    direct: *mut i32,
+    causing: *mut i32,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: borrowed entity and caller-owned outputs.
+    let Some(entity) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(context) = DEATH_SOURCE.with_borrow(|context| {
+        context
+            .as_ref()
+            .filter(|context| context.victim == entity.get_entity().entity_id)
+            .cloned()
+    }) else {
+        return false;
+    };
+    if direct.is_null() || causing.is_null() {
+        return false;
+    }
+    unsafe {
+        direct.write(context.direct);
+        causing.write(context.causing);
+        (out.put)(out.ctx, 0, Str::new(context.damage_type.as_bytes()));
+    }
+    true
+}
+
 impl EventRwHandler<EntityDeathEvent> for DeathHandler {
     fn handle<'a>(
         &'a self,
@@ -1711,6 +1761,15 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
+            let _restore =
+                RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
+                    DeathContext {
+                        victim: event.entity_id,
+                        damage_type: damage_type_name(server, &damage),
+                        direct: event.direct_entity_id.unwrap_or(-1),
+                        causing: event.causing_entity_id.unwrap_or(-1),
+                    }
+                })));
             // SAFETY: the world and mob outlive this synchronous callback. The
             // event is dispatched while the dying entity is still indexed.
             unsafe {

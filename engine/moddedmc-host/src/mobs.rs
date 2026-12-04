@@ -116,6 +116,9 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     stop_bed_sleep,
     mob_sleeping,
     on_villager_work,
+    register_criterion_trigger,
+    fire_criterion_trigger,
+    death_source: crate::mob_ai::death_source,
 };
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
@@ -195,6 +198,31 @@ unsafe extern "C" fn mob_sleeping(raw: EntityRef) -> i32 {
     unsafe { entity(raw) }
         .and_then(EntityBase::get_mob)
         .map_or(-1, |mob| i32::from(mob.get_mob_entity().is_bed_sleeping()))
+}
+
+unsafe extern "C" fn register_criterion_trigger(reg: Reg, id: Str) -> i32 {
+    use pumpkin_core::entity::player::advancement::trigger::custom_trigger_registered;
+    // SAFETY: registration and string are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !crate::valid_id(id) {
+        return code::INVALID_DEFINITION;
+    }
+    if custom_trigger_registered(id) || staging.criterion_triggers.iter().any(|key| key == id) {
+        return code::DUPLICATE_ID;
+    }
+    staging.criterion_triggers.push(id.to_owned());
+    code::OK
+}
+
+unsafe extern "C" fn fire_criterion_trigger(raw: EntityRef, id: Str, payload: Str) -> bool {
+    // SAFETY: player and strings are borrowed for this call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    let Ok(payload) = serde_json::from_slice(unsafe { payload.bytes() }) else {
+        return false;
+    };
+    player.trigger_custom_criterion(unsafe { id.str() }, &payload)
 }
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {

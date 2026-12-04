@@ -4878,6 +4878,13 @@ pub struct MobsV1 {
     pub mob_sleeping: unsafe extern "C" fn(EntityRef) -> i32,
     /// Observe native villager work; true means offers were restocked.
     pub on_villager_work: unsafe extern "C" fn(Reg, VillagerWorkFn) -> i32,
+    /// Register a custom criterion trigger during mod registration.
+    pub register_criterion_trigger: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Fire a registered custom trigger with a JSON object payload.
+    pub fire_criterion_trigger: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+    /// Read the lethal source during this mob's death callback. IDs of absent
+    /// entities are -1; the damage type is written into the sink.
+    pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -5293,8 +5300,20 @@ mod mobs_layout {
             offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, register_criterion_trigger),
             offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, fire_criterion_trigger),
+            offset_of!(MobsV1, register_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, death_source),
+            offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, death_source) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
