@@ -70,6 +70,14 @@ impl Bounds {
         head.min.0[1] = (self.max.0[1] - width).max(self.min.0[1]);
         Some(head)
     }
+
+    /// BulletEntity.java:347-353 uses AABB.clip, which requires an entry
+    /// face strictly between the ray endpoints.
+    pub fn clips_head(self, segment: Segment) -> bool {
+        self.head_zone()
+            .and_then(|head| head.clip(segment))
+            .is_some_and(|fraction| fraction > 0.0 && fraction < 1.0)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -118,12 +126,7 @@ pub fn nearest_entity_hit<'a>(
         if block_time.is_some_and(|block| fraction >= block) {
             continue;
         }
-        let headshot = pellet_count == 1
-            && target.headshotable
-            && bounds
-                .head_zone()
-                .and_then(|zone| zone.clip(segment))
-                .is_some();
+        let headshot = pellet_count == 1 && target.headshotable && bounds.clips_head(segment);
         let candidate = EntityHit {
             stable_id: target.stable_id,
             fraction,
@@ -303,6 +306,30 @@ mod tests {
             to: Vec3([12.0, 0.25, 0.0]),
         };
         assert!(!nearest_entity_hit(low, None, [entity], 1).unwrap().headshot);
+    }
+
+    #[test]
+    fn headshots_require_entering_the_head_between_ray_endpoints() {
+        let bounds = target("player", 3.0).current_bounds;
+        let inside = Vec3([3.0, 1.65, 0.0]);
+        let outside = Vec3([0.0, 1.65, 0.0]);
+        let face = Vec3([bounds.min.0[0], 1.65, 0.0]);
+        assert!(bounds.clips_head(Segment {
+            from: outside,
+            to: inside,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: inside,
+            to: outside,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: outside,
+            to: face,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: face,
+            to: inside,
+        }));
     }
 
     #[test]
