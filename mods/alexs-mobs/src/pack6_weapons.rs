@@ -488,6 +488,10 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     };
     let creative = m.game_mode(player) == Some(1);
+    // ItemPocketSand.use awards the statistic even when no ammunition is found.
+    if sand {
+        let _ = m.award_stat(player, "minecraft:used", SAND, 1);
+    }
     let reload_needed = if sand {
         false
     } else {
@@ -538,9 +542,8 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     if reload_needed {
-        if !blood {
-            player.player_item_ready(req.item, 20);
-        }
+        // A fresh use reloads without a cooldown. The 20-tick cooldown in
+        // Java applies only when a held-use burst exhausts its ammunition.
         return;
     }
     let spawned = if sand {
