@@ -1,0 +1,72 @@
+# CMR hand swaps follow effective smithing recipes, including datapack reloads.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+datapack tests/fixtures/cmr-smithing-roles cmr-smithing-roles
+start
+cmd difficulty peaceful
+cmd datapack disable "file/cmr-smithing-roles"
+wait 2
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 1032.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 cmr:smithing_press[facing=east]
+cmd setblock 1030 102 1026 create:creative_motor[facing=east]
+await-cmd 15 block data: 16(?:\.0)?f$ && data get block 1031 102 1026 CreateKinetics.Speed
+cmd kinetics 1030 102 1026 128
+await-cmd 10 block data: 128(?:\.0)?f$ && data get block 1031 102 1026 CreateKinetics.Speed
+# Non-vanilla template must be rejected before the recipe becomes effective.
+cmd item replace entity tester hotbar.0 with minecraft:paper 2
+bot hotbar 0
+wait 1
+bot use 1031 102 1026 up
+await-cmd 5 Found 2 matching item && clear tester minecraft:paper 0
+await-cmd 5 Found no elements matching && data get block 1031 102 1026 Template.Items[0]
+cmd datapack enable "file/cmr-smithing-roles" last
+wait 3
+# Same stack, live recipe now admits it; incorrect face still refuses.
+bot use 1031 102 1026 east
+await-cmd 5 Found 2 matching item && clear tester minecraft:paper 0
+await-cmd 5 Found no elements matching && data get block 1031 102 1026 Addition.Items[0]
+bot use 1031 102 1026 up
+await-cmd 5 block data: "minecraft:paper" && data get block 1031 102 1026 Template.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Template.Items[0].count
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+wait 1
+bot use 1031 102 1026 east
+await-cmd 5 block data: "minecraft:stick" && data get block 1031 102 1026 Addition.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Addition.Items[0].count
+cmd item replace entity tester hotbar.0 with minecraft:iron_sword[minecraft:custom_data={Marker:169}]
+wait 1
+bot use 1031 100 1026 up
+await-cmd 15 block data: "minecraft:diamond_sword" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 169$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Template.Items[0].count
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Addition.Items[0].count
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 block data: "minecraft:diamond_sword" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 169$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Template.Items[0].count
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Addition.Items[0].count
+# Reload removes the custom admission, but leaves stored inputs retrievable.
+cmd datapack disable "file/cmr-smithing-roles"
+wait 3
+cmd item replace entity tester hotbar.0 with minecraft:paper 2
+wait 1
+bot use 1031 102 1026 up
+await-cmd 5 Found 2 matching item && clear tester minecraft:paper 0
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Template.Items[0].count
+cmd clear tester
+bot use 1031 102 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:paper 0
+await-cmd 5 Found no elements matching && data get block 1031 102 1026 Template.Items[0]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
