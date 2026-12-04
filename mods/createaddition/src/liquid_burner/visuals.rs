@@ -1,6 +1,6 @@
 //! Stationary projection of the released LiquidBlazeBurnerRenderer parts.
-//! The original viewer-local look and flame animation are client work; these
-//! transient displays carry the discrete head, hat, goggles and animated rods.
+//! Transient displays carry the discrete head, hat, goggles, animated rods
+//! and locally scrolling flame. Viewer-local head tracking remains client work.
 use super::{Heat, Spec};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
@@ -101,6 +101,32 @@ fn rod_models(heat: Heat) -> [Option<&'static str>; 2] {
     }
 }
 
+fn flame_model(heat: Heat, active: bool) -> Option<&'static str> {
+    if !active {
+        return None;
+    }
+    match heat {
+        Heat::Fading => Some("flame_fading"),
+        Heat::Kindled => Some("flame_kindled"),
+        Heat::Seething => Some("flame_seething"),
+        _ => None,
+    }
+}
+
+fn flame_pose(pos: Pos, spec: Spec) -> ItemDisplay {
+    ItemDisplay {
+        position: [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        ],
+        rotation: yaw(spec.facing, false),
+        scale: 1.,
+        context: 0,
+        interpolation: 1,
+    }
+}
+
 fn bob_angle(pos: Pos, tick: u64) -> f64 {
     // Java offsets the local render clock by an entity hash. A stable position
     // phase avoids synchronizing all native burners and survives reload.
@@ -192,7 +218,7 @@ impl Part {
 }
 
 #[derive(Default)]
-struct Visual([Part; 5]);
+struct Visual([Part; 6]);
 impl Visual {
     fn clear(&mut self, world: World<'_>, displays: Displays) {
         for part in &mut self.0 {
@@ -226,6 +252,7 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
             }),
             rods[0],
             rods[1],
+            flame_model(spec.heat, active),
         ];
         for (index, model) in parts.into_iter().enumerate() {
             if let Some(model) = model {
@@ -236,8 +263,10 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
                     model,
                     if index < 3 {
                         pose(pos, spec, active, tick, index)
-                    } else {
+                    } else if index < 5 {
                         rod_pose(pos, active, tick, index == 3)
+                    } else {
+                        flame_pose(pos, spec)
                     },
                 );
             } else {
@@ -257,6 +286,30 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flame_is_only_present_beneath_a_valid_machine_when_heated() {
+        assert_eq!(flame_model(Heat::None, true), None);
+        assert_eq!(flame_model(Heat::Smouldering, true), None);
+        for (heat, name) in [
+            (Heat::Fading, "flame_fading"),
+            (Heat::Kindled, "flame_kindled"),
+            (Heat::Seething, "flame_seething"),
+        ] {
+            assert_eq!(flame_model(heat, false), None);
+            assert_eq!(flame_model(heat, true), Some(name));
+        }
+        let p = Pos {
+            x: 3,
+            y: 100,
+            z: -2,
+        };
+        let spec = Spec {
+            heat: Heat::Kindled,
+            facing: 2,
+        };
+        assert_eq!(flame_pose(p, spec).position, [3.5, 100.5, -1.5]);
+        assert_eq!(flame_pose(p, spec).rotation, yaw(2, false));
+    }
     #[test]
     fn released_discrete_head_selection_and_offsets() {
         assert_eq!(part_model(Heat::Smouldering, false), "inert");
