@@ -2,7 +2,7 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
-    content,
+    content, fluid_world,
     services::fluid_handlers,
 };
 
@@ -13,6 +13,7 @@ impl Mod for Fixture {
         commands::require()?;
         content::require()?.require_extension(content::WorldExtension::Survival)?;
         fluid_handlers::require()?;
+        fluid_world::require_registration()?;
         Ok(())
     }
 
@@ -22,7 +23,7 @@ impl Mod for Fixture {
             ("y", -2048, 2047),
             ("z", -30000000, 30000000),
             ("face", 0, 6),
-            ("op", 0, 6),
+            ("op", 0, 7),
             ("amount", 0, 100000),
         ];
         let nodes: Vec<_> = nodes
@@ -61,7 +62,31 @@ impl Mod for Fixture {
             return 0;
         };
         let handlers = fluid_handlers::require().unwrap();
-        if op == 6 {
+        if op == 7 {
+            let registry = fluid_world::require_registration().unwrap();
+            for (source, flowing, bucket) in [
+                (
+                    "createaddition:seed_oil",
+                    "createaddition:flowing_seed_oil",
+                    "createaddition:seed_oil_bucket",
+                ),
+                (
+                    "createaddition:bioethanol",
+                    "createaddition:flowing_bioethanol",
+                    "createaddition:bioethanol_bucket",
+                ),
+            ] {
+                let expected = fluid_world::FluidIdentity {
+                    source: source.into(),
+                    flowing: flowing.into(),
+                    bucket: bucket.into(),
+                };
+                let valid = registry.by_fluid(source).as_ref() == Some(&expected)
+                    && registry.by_fluid(flowing).as_ref() == Some(&expected)
+                    && registry.by_bucket(bucket).as_ref() == Some(&expected);
+                command.reply(&format!("fixture fluid {source} identity={valid}"));
+            }
+        } else if op == 6 {
             let mut state = [content::UNLOADED_STATE];
             let item = world
                 .read(&[pos], &mut state)

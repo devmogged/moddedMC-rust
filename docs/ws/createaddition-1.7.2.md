@@ -1524,3 +1524,28 @@ The four inspected screenshots show the stationary wire before capture,
 only the slime body visible while mounted, and the wire restored after
 settlement/restart with dark or partially occluded connectors. Moving
 wire and connector geometry and exact stationary attachment remain open.
+
+Released fluid identities: both source/flowing IDs and their single-stack
+bucket items now use the shared #406 registration interface independently of
+world-fluid blocks. Fresh/restart `ws4-createaddition-fluid-identities.txt`
+verified source, flowing and bucket lookups for both fluids, survival use on
+two liquid burners, normal/superheated transitions, empty bucket refunds,
+and persisted bioethanol and heat states. No added states (378/400).
+Log `run/ca-fluid-identities-v1/scenario.log`, base `6ade88e63`,
+Create SHA256 `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
+Additions `B5D48B15484A2074FF4A4EEBBFD7B7A91F1F6C77154AEA58D745A5B4115F642D`,
+fixture `7A5EAEF6C53B860C5F95B0E547C7B3039EDC5956EC11268CD058BEDE7A3ACB15`,
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
+Real-client `createaddition-fluid-buckets.txt` v3 passes all 25 steps using
+the same packages and retained server
+`0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`.
+Report `cache/ca-render-final/report-fluid-buckets-v3.json`, run
+`e5d7503acfd3829be0f51633b6201bd8/run-000001a23f2200b7-e94c4692a45a4722b6f00a0bc04aa9e7`.
+Inspected all three screenshots: greenish seed oil and golden biofuel bucket
+sprites and names are distinct in hand; inventory shows four unstacked buckets.
+No render diagnostics. V1 stopped on a console plural mismatch; V2 blocked
+on client startup during concurrent compilation; V3 used the retained
+working server after the build completed. Rebased root gate printed
+`check: passed` at `ddb1880db`. World placement and fluid flow are not
+implemented: the two 16-level blocks would bring the state budget to 410/400.
