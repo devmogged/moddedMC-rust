@@ -162,6 +162,17 @@ selected (including outlines/translucency); `invisible`,
 triangles; a layer may decide to emit no geometry. Custom hidden model parts
 are reported in `hidden_parts`. The probe samples one requested entity only.
 
+The `pack/entity-presentation-timeline.txt` regression isolates animation
+timing from mob AI. Build `tests/client/fixtures/entity-presentation/Cargo.toml`
+in the worktree's target directory with `cargo build --locked --manifest-path`
+and pass the resulting `entity_presentation_probe.dll` as `-Library` to the
+fixture's `pack.ps1`. Pass a locally packaged Alex's Mobs 1.22.9 MMC containing
+the native rattlesnake model and texture as `-AssetPack`. The script prints an
+isolated mods directory for `--subject-mods`. This fixture uses the actual
+client model and native presentation interface, but does not exercise the
+port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
+separately. No released assets are committed with the fixture.
+
 For deterministic captures, the harness's camera composite sends an exact
 server teleport to the specified **feet** coordinates and then calls the
 wire `camera` command. The client waits for first-person camera position
