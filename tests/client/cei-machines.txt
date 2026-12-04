@@ -26,9 +26,12 @@ client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":12}
 client-step 40 wait_ticks {"ticks":40}
 client wait_chunks
 client screenshot {"name":"cei-cold-machines","hide_hud":true}
-client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/0"}
-client assert_model {"pos":[0,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_forger/0"}
-client assert_model {"pos":[3,149,2],"expected":"create_enchantment_industry:moddedmc/display/classic_blaze_enchanter/0"}
+client assert_model {"pos":[-3,149,2],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_model {"pos":[0,149,2],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_model {"pos":[3,149,2],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
 client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":20}
 client screenshot {"name":"cei-processing-machines","hide_hud":true}
 client assert_model {"pos":[-3,149,5],"expected":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0"}
@@ -44,7 +47,8 @@ expect Test passed
 client camera {"pos":[-2.5,149,-1.5],"yaw":0,"pitch":18}
 client-step 20 wait_ticks {"ticks":20}
 client screenshot {"name":"cei-seething-enchanter","hide_hud":true}
-client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/3"}
+client assert_model {"pos":[-3,149,2],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
 client disconnect
 restart
 client reconnect
@@ -56,6 +60,7 @@ expect block data: 250
 client camera {"pos":[-2.5,149,-1.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 client screenshot {"name":"cei-seething-enchanter-restarted","hide_hud":true}
-client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/3"}
+client assert_model {"pos":[-3,149,2],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
 client assert_no_render_errors
 stop
