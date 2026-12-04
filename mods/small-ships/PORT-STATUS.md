@@ -932,3 +932,13 @@ old heading if that path is clear; an admitted turn survives a subsequent
 translation stop. Exact swept rotation and partial displacement remain
 outstanding. Regression coverage checks accepted and rejected turns in
 both drive directions; CI and live verification remain pending.
+
+### Sail dyeing on wrecks
+
+`Ship.java:1196-1198,1225-1238` and `Sailable.java:104-111` allow
+changing the sail color on a sinking or sunken ship when its interactions
+are unlocked. The port now admits those states through the same saved
+actor and held-dye transaction as an afloat ship. The dockyard lock,
+same-color rejection and survival dye consumption remain in effect.
+Regression coverage checks afloat, sinking and sunken states and unchanged
+colors; CI and live verification remain pending.
