@@ -890,6 +890,7 @@ screenshots show textured cages and colored heads. Shared carrier shape gaps
 (#1370), scrolling flame geometry and viewer-local tracking remain open.
 
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
+  [Cake model scenario](../tests/client/createaddition-cake-models.txt) passes 62/62 steps, including all fourteen textured bite models before and after restart. Inspected screenshots still show floor occlusion (#1472); eating and spout presentation remain open.
 - **[review]** Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.
 
 **[review]** Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.
@@ -900,6 +901,12 @@ four pixels above the first and turns in the opposite direction, without
 duplicate or lingering geometry after restart or removal. The fresh/restart
 scenario verifies display count, offset, orientation and powered motion;
 actual smooth rotation, light and processing particles remain client checks.
+
+[Real-client rotation scenario](../tests/client/createaddition-rotating-machinery.txt)
+passes 44/44 steps, including both mill axes, rendered rotation changes and
+restart. Screenshot inspection shows dark machine silhouettes and floor gaps
+despite zero render diagnostics; exact geometry, texture and lighting remain
+open. See the release ledger for the artifact identities and report.
 
 **[review]** Wire spool sound packets now pass the bot scenario for link, duplicate
 rejection, unlink and empty remover; compare xylophone pitch 1.0/0.5 and
@@ -929,6 +936,17 @@ between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
 the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
 model IDs, stable counts and cleanup, not actual graphical appearance.
+The [copper wire real-client scenario](../tests/client/createaddition-wire-link.txt)
+passes 51/51 steps: survival linking, sound event, empty spool, restart and
+display cleanup. Inspected screenshots show the sagging wire and removal,
+but dark connectors, floor holes and visibly floating endpoints remain
+open (#1472, #1370). Other wire variants still require client acceptance.
+The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
+passes 56/56 steps with real spool input, quarter-turn settlement and
+restart. Four inspected frames show the wire before and after movement,
+but the mounted connector and wire geometry is absent and settled
+connectors remain dark or occluded. Actual moving geometry and attachment
+parity remain open.
 Held-spool preview uses targeted colored dust packets: select a connector
 with a filled spool, move and switch away/back, then finish or reject the
 link. Check the preview appears only to the holding player, follows the

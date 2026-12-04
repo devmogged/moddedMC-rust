@@ -1,0 +1,66 @@
+# All fourteen released cake bite models, before and after restart.
+seed 20261126
+area -10 96 -10 10 109 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -10 99 -10 10 99 10 minecraft:smooth_stone
+cmd fill -10 100 -10 10 109 10 minecraft:air
+cmd setblock -6 100 1 createaddition:chocolate_cake[bites=0]
+cmd setblock -4 100 1 createaddition:chocolate_cake[bites=1]
+cmd setblock -2 100 1 createaddition:chocolate_cake[bites=2]
+cmd setblock 0 100 1 createaddition:chocolate_cake[bites=3]
+cmd setblock 2 100 1 createaddition:chocolate_cake[bites=4]
+cmd setblock 4 100 1 createaddition:chocolate_cake[bites=5]
+cmd setblock 6 100 1 createaddition:chocolate_cake[bites=6]
+cmd setblock -6 100 4 createaddition:honey_cake[bites=0]
+cmd setblock -4 100 4 createaddition:honey_cake[bites=1]
+cmd setblock -2 100 4 createaddition:honey_cake[bites=2]
+cmd setblock 0 100 4 createaddition:honey_cake[bites=3]
+cmd setblock 2 100 4 createaddition:honey_cake[bites=4]
+cmd setblock 4 100 4 createaddition:honey_cake[bites=5]
+cmd setblock 6 100 4 createaddition:honey_cake[bites=6]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-7.5],"yaw":0,"pitch":9}
+client-step 30 wait_ticks {"ticks":30}
+client screenshot {"name":"cake-bite-models","hide_hud":true}
+client assert_model {"pos":[-6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/0"}
+client assert_model {"pos":[-4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
+client assert_model {"pos":[-2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/2"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/3"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/4"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/5"}
+client assert_model {"pos":[6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/6"}
+client assert_model {"pos":[-6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/0"}
+client assert_model {"pos":[-4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/1"}
+client assert_model {"pos":[-2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/2"}
+client assert_model {"pos":[0,100,4],"expected":"createaddition:moddedmc/display/honey_cake/3"}
+client assert_model {"pos":[2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/4"}
+client assert_model {"pos":[4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/5"}
+client assert_model {"pos":[6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/6"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-7.5],"yaw":0,"pitch":9}
+client-step 30 wait_ticks {"ticks":30}
+client screenshot {"name":"cake-bite-models-restart","hide_hud":true}
+client assert_model {"pos":[-6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/0"}
+client assert_model {"pos":[-4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/1"}
+client assert_model {"pos":[-2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/2"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/3"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/4"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/5"}
+client assert_model {"pos":[6,100,1],"expected":"createaddition:moddedmc/display/chocolate_cake/6"}
+client assert_model {"pos":[-6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/0"}
+client assert_model {"pos":[-4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/1"}
+client assert_model {"pos":[-2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/2"}
+client assert_model {"pos":[0,100,4],"expected":"createaddition:moddedmc/display/honey_cake/3"}
+client assert_model {"pos":[2,100,4],"expected":"createaddition:moddedmc/display/honey_cake/4"}
+client assert_model {"pos":[4,100,4],"expected":"createaddition:moddedmc/display/honey_cake/5"}
+client assert_model {"pos":[6,100,4],"expected":"createaddition:moddedmc/display/honey_cake/6"}
+client assert_no_render_errors
+stop

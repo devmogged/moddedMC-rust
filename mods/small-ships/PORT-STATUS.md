@@ -497,6 +497,21 @@ Unit fixtures cover default and configured mitigation, immunity, increased
 damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
+### Cruising wake particles
+
+`Ship.java:444-445,2293-2299` emits wakes in water above 0.085 blocks
+per tick in either direction. The seven hull implementations use two
+layouts: `CogEntity.java:139-168`, `DhowEntity.java:134-163`,
+`CaravelEntity.java:130-159`, and `BriggEntity.java:111-138`,
+`GalleyEntity.java:106-133`, `DrakkarEntity.java:120-147`,
+`GalleonEntity.java:147-174`. The port emits the release's dolphin,
+splash and bubble positions and counts, including the distinct bow and
+stern offsets and random longitudinal jitter. It uses the stock server
+particle interface and the existing sampled waterline instead of vanilla
+boat immersion; pitch and client-local particle settings remain approximate.
+Regression coverage checks all seven layouts, reverse cruising, the speed
+boundary and dry hulls. CI and real-client verification remain pending.
+
 ### Staff banners
 
 `Bannerable.java:23-45` persists the full staff-banner stack, consumes one
@@ -719,6 +734,17 @@ turn cap, zero acceleration, independent hull settings and invalid bounds.
 Configurable maximum rotation speed remains outstanding; CI and live
 verification remain pending.
 
+### Configurable hull maximum speed
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines a separate maximum speed for each hull (0–100 km/h).
+`Ship.java:356-358,843-878` converts that attribute before applying cargo,
+cannon, biome, sail and oar propulsion rules. Server JSON now accepts
+`shipAttribute{Hull}MaxSpeed` for all seven hulls, retaining released defaults.
+Saved speed validation allows the maximum configured speed and existing
+modifier bounds. Regression coverage checks independent overrides, zero
+speed and invalid bounds; CI and live verification remain pending.
+
 ### Cargo destruction gamerule
 
 `Ship.java:2508-2510` gates both cargo and mounted cannon drops on the
@@ -727,3 +753,15 @@ cargo as the existing wreck cannon path. Disabled or unavailable gamerules
 produce no cargo drops; ordinary unload never queries the rule or drops
 items. Regression coverage checks the removal and unload decisions;
 CI and live verification remain pending.
+
+### Cannon muzzle trail
+
+`AbstractCannonBall.java:44,54,180-196,363-411` delays the ship-fired
+trail by two projectile ticks, interpolates six points per movement,
+adds the dense poof/flame plume on counters two and three, and stops
+after counter seven. Controlled rounds now emit those batches along
+unobstructed movement, using the release ball width
+(`ModEntityTypesImpl.java:46-50`) for flame spread. Batched velocities
+approximate the original client-local particle motion; impact effects
+remain separate. Regression coverage checks timing, counts and spacing;
+CI and real-client verification remain pending.

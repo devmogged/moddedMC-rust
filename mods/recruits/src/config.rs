@@ -9,7 +9,18 @@ struct Settings {
     starving: bool,
     hire_costs: [Option<u16>; 6],
     food_blacklist: Option<Vec<String>>,
+    target_blacklist: Option<Vec<String>>,
 }
+
+// RecruitsServerConfig.java:93–94,172–178: preserve the release's literal IDs.
+const DEFAULT_TARGET_BLACKLIST: [&str; 6] = [
+    "minecraft:creeper",
+    "minecraft:ghast",
+    "minecraft:enderman",
+    "minecraft:zombified_piglin",
+    "corpse:corpse",
+    "minecraft:armorstand",
+];
 
 // RecruitsServerConfig.java:95–96,180–186: replaceable, restart-time list.
 const DEFAULT_FOOD_BLACKLIST: [&str; 3] = [
@@ -30,6 +41,16 @@ const HIRE_COST_KEYS: [(Class, &str); 6] = [
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 impl Settings {
+    fn target_blacklisted(&self, id: &str) -> bool {
+        let matches_id = |entry: &str| {
+            entry == id || (!id.contains(':') && entry.strip_prefix("minecraft:") == Some(id))
+        };
+        self.target_blacklist.as_ref().map_or_else(
+            || DEFAULT_TARGET_BLACKLIST.iter().copied().any(matches_id),
+            |list| list.iter().any(|entry| matches_id(entry)),
+        )
+    }
+
     fn food_blacklisted(&self, id: &str) -> bool {
         self.food_blacklist.as_ref().map_or_else(
             || DEFAULT_FOOD_BLACKLIST.contains(&id),
@@ -75,6 +96,15 @@ fn parse(text: &str) -> Option<Settings> {
     }
     if let Some(value) = object.get("FoodBlackList") {
         settings.food_blacklist = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
+    if let Some(value) = object.get("TargetBlackList") {
+        settings.target_blacklist = Some(
             value
                 .as_array()?
                 .iter()
@@ -131,6 +161,13 @@ pub(crate) fn food_blacklisted(id: &str) -> bool {
     )
 }
 
+pub(crate) fn target_blacklisted(id: &str) -> bool {
+    SETTINGS.get().map_or_else(
+        || Settings::default().target_blacklisted(id),
+        |settings| settings.target_blacklisted(id),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +197,28 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
         noble.hunger = 0;
         assert_eq!(noble.starvation_damage(enabled.starving), None);
+    }
+
+    #[test]
+    fn target_blacklist_replaces_defaults_and_matches_entity_ids() {
+        let defaults = parse("{}").unwrap();
+        for id in DEFAULT_TARGET_BLACKLIST {
+            assert!(defaults.target_blacklisted(id));
+        }
+        assert!(defaults.target_blacklisted("creeper"));
+        assert!(!defaults.target_blacklisted("other:creeper"));
+        assert!(!defaults.target_blacklisted("minecraft:zombie"));
+        let custom =
+            parse(r#"{"TargetBlackList":["minecraft:zombie","recruits:recruit"]}"#).unwrap();
+        assert!(custom.target_blacklisted("zombie"));
+        assert!(custom.target_blacklisted("recruits:recruit"));
+        assert!(!custom.target_blacklisted("minecraft:creeper"));
+        assert!(
+            !parse(r#"{"TargetBlackList":[]}"#)
+                .unwrap()
+                .target_blacklisted("creeper")
+        );
+        assert!(parse(r#"{"TargetBlackList":[42]}"#).is_none());
     }
 
     #[test]
