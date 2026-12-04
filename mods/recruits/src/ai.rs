@@ -389,9 +389,13 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
 }
 
 fn hostile(id: &str) -> bool {
+    // AbstractRecruitEntity.java:1935-1950 (Recruits 1.15.2):
+    // neutral recruits recognize vanilla Enemy implementations as monsters.
     matches!(
         id.strip_prefix("minecraft:").unwrap_or(id),
         "zombie"
+            | "zombie_villager"
+            | "giant"
             | "husk"
             | "drowned"
             | "skeleton"
@@ -403,6 +407,7 @@ fn hostile(id: &str) -> bool {
             | "pillager"
             | "vindicator"
             | "evoker"
+            | "illusioner"
             | "ravager"
             | "witch"
             | "phantom"
@@ -1538,6 +1543,15 @@ mod tests {
             );
         }
         assert!(!hostile("other:zombie"));
+    }
+
+    #[test]
+    fn hostile_classification_includes_missing_undead_and_illager_types() {
+        for id in ["zombie_villager", "giant", "illusioner"] {
+            assert!(hostile(id));
+            assert!(hostile(&format!("minecraft:{id}")));
+            assert!(!hostile(&format!("other:{id}")));
+        }
     }
 
     #[test]
