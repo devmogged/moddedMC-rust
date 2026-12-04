@@ -3246,7 +3246,9 @@ fn open(
         control(49, JUKEBOX_PLAY, "minecraft:music_disc_cat");
         control(51, JUKEBOX_STOP, "minecraft:barrier");
         if let Some(state) = &jukebox_state
-            && state.discs.len() > 1
+            && jukebox_index
+                .and_then(|index| bag.upgrades.get(index)?.as_deref())
+                .is_some_and(jukebox::advanced)
         {
             control(48, JUKEBOX_PREVIOUS, "minecraft:spectral_arrow");
             control(50, JUKEBOX_NEXT, "minecraft:arrow");
@@ -5384,6 +5386,7 @@ impl Mod for Backpacks {
         processing::configure();
         magnet::configure();
         battery::configure();
+        jukebox::configure();
         stack_effects::configure();
         Ok(())
     }

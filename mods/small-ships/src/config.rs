@@ -35,6 +35,13 @@ pub struct Config {
     pub ship_attribute_drakkar_acceleration: f64,
     pub ship_attribute_caravel_acceleration: f64,
     pub ship_attribute_galleon_acceleration: f64,
+    pub ship_attribute_cog_rotation_acceleration: f64,
+    pub ship_attribute_brigg_rotation_acceleration: f64,
+    pub ship_attribute_galley_rotation_acceleration: f64,
+    pub ship_attribute_dhow_rotation_acceleration: f64,
+    pub ship_attribute_drakkar_rotation_acceleration: f64,
+    pub ship_attribute_caravel_rotation_acceleration: f64,
+    pub ship_attribute_galleon_rotation_acceleration: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -77,6 +84,13 @@ impl Default for Config {
             ship_attribute_drakkar_acceleration: 0.010,
             ship_attribute_caravel_acceleration: 0.010,
             ship_attribute_galleon_acceleration: 0.007,
+            ship_attribute_cog_rotation_acceleration: 0.750,
+            ship_attribute_brigg_rotation_acceleration: 0.600,
+            ship_attribute_galley_rotation_acceleration: 0.900,
+            ship_attribute_dhow_rotation_acceleration: 0.750,
+            ship_attribute_drakkar_rotation_acceleration: 0.750,
+            ship_attribute_caravel_rotation_acceleration: 0.750,
+            ship_attribute_galleon_rotation_acceleration: 0.500,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -113,6 +127,7 @@ impl Config {
             && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
+            && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
     }
 
     // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.
@@ -140,6 +155,20 @@ impl Config {
             4 => self.ship_attribute_drakkar_max_speed,
             5 => self.ship_attribute_caravel_max_speed,
             6 => self.ship_attribute_galleon_max_speed,
+            _ => 0.,
+        }
+    }
+
+    // SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560.
+    pub fn rotation_acceleration(&self, kind: usize) -> f64 {
+        match kind {
+            0 => self.ship_attribute_cog_rotation_acceleration,
+            1 => self.ship_attribute_brigg_rotation_acceleration,
+            2 => self.ship_attribute_galley_rotation_acceleration,
+            3 => self.ship_attribute_dhow_rotation_acceleration,
+            4 => self.ship_attribute_drakkar_rotation_acceleration,
+            5 => self.ship_attribute_caravel_rotation_acceleration,
+            6 => self.ship_attribute_galleon_rotation_acceleration,
             _ => 0.,
         }
     }
@@ -242,6 +271,8 @@ mod tests {
             r#"{"shipAttributeGalleonAcceleration":101}"#,
             r#"{"shipAttributeCogMaxSpeed":-1}"#,
             r#"{"shipAttributeGalleonMaxSpeed":101}"#,
+            r#"{"shipAttributeCogRotationAcceleration":-0.01}"#,
+            r#"{"shipAttributeGalleonRotationAcceleration":101}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }

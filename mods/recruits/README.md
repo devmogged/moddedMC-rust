@@ -57,7 +57,8 @@ Passive**. Other stock-client shortcuts:
 Only the saved owning player can change an already hired recruit. Soldiers
 follow owner positions through loaded UUID lookup using the source's squared
 distance thresholds (9 to start, 7 to stop) and movement multiplier (1.05).
-Protect uses deterministic formation offsets as a compatibility approximation.
+Protect moves at speed 1.15 when farther than ten blocks from the owner,
+using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Bowman, Crossbowman and Nomad
@@ -65,6 +66,9 @@ launch **controlled ballistic arrow entities** with gravity, drag, swept
 collision and shooter-attributed damage. Terrain or a friendly entity stops
 the arrow; unloaded terrain ends the flight without damage. Needs/morale advance in loaded-time
 intervals; starving soldiers are not killed under the pinned default setting.
+Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
+and restart to disable periodic hunger and morale updates. Combat and direct
+feeding still change needs.
 
 The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use
