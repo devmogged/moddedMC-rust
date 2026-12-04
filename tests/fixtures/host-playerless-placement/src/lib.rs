@@ -4,6 +4,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, abi,
     content::{self, Content, World, WorldExtension, loaded_worlds},
+    entities::{self, EntitiesExtension},
 };
 
 struct Fixture;
@@ -231,6 +232,7 @@ fn check(world: World<'_>, api: Content, tag: u64) -> bool {
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?.require_extension(WorldExtension::PlaceBlockItem)?;
+        entities::require()?.require_extension(EntitiesExtension::Players)?;
         loaded_worlds::require().map(|_| ())
     }
 
@@ -248,11 +250,27 @@ impl Mod for Fixture {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
-        let (Ok(api), Ok(worlds)) = (content::require(), loaded_worlds::require()) else {
+        let (Ok(api), Ok(worlds), Ok(entities)) = (
+            content::require(),
+            loaded_worlds::require(),
+            entities::require(),
+        ) else {
             return 0;
         };
         let passed = worlds
-            .with_world("minecraft:overworld", |world| check(world, api, tag))
+            .with_world("minecraft:overworld", |world| {
+                let mut before = entities.players(world);
+                before.sort_unstable();
+                let passed = check(world, api, tag);
+                let mut after = entities.players(world);
+                after.sort_unstable();
+                let roster_ok = before == after;
+                moddedmc_api::info(&format!(
+                    "playerless placement roster unchanged={roster_ok} players={}",
+                    before.len()
+                ));
+                passed && roster_ok
+            })
             .unwrap_or(false);
         moddedmc_api::info(&format!(
             "playerless placement probe tag={tag} passed={passed}"

@@ -10,5 +10,8 @@ Build the standalone probe through the worktree build gate with its own target:
 Run the matching server scenario and graphical client scenario using the
 same server and probe artifact. Check exact state, item components, survival,
 waterlogging, same-block merge, obstruction, no neighboring fallback, invalid
-arguments and unloaded and out-of-border rejection. The client must show
-the placed blocks in the world and no render errors.
+arguments and unloaded and out-of-border rejection. The door must create both
+halves, an obstructed door must leave both cells untouched, and the named chest
+must retain its exact custom name after restart. The player roster must remain
+unchanged (zero in the console scenario, one in the graphical scenario).
+The client must show the placed blocks in the world and no render errors.
