@@ -365,6 +365,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `1D0BF8E3C483814BB8CA584FDBD0352B76721EBBCAEB3FD54734108EF860E807`:
   exact decoration, one retained item, head-slot equip, restart and display
   cleanup. Shared hover overlay (#563) and actual worn model remain pending.
+  The dedicated `tests/client/create-logistics-frogport-goggles.txt` fixture
+  exercises actual decoration and equip input, retained item, gold sound,
+  inventory preview, decorated head reconstruction and removal. It does not
+  rely on player saves for the port restart check. Client execution and worn
+  model screenshot inspection are pending.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
