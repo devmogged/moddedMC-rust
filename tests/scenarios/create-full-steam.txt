@@ -1,0 +1,75 @@
+# Full Steam needs 72 tanks, 180 mB/t of water and nine superheated burners.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1024.5 104 1026.5
+wait 4
+cmd fill 1023 103 1023 1031 118 1031 minecraft:air
+cmd fill 1023 103 1023 1031 103 1031 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:fluid_tank
+wait 0.5
+bot place 1026 103 1026 up
+await-cmd 12 ^Test passed && execute if data block 1026 104 1026 Owner
+cmd fill 1026 104 1026 1028 111 1028 create:fluid_tank keep
+cmd setblock 1025 106 1027 create:steam_engine[face=wall,facing=west,waterlogged=false]
+cmd setblock 1023 106 1027 create:shaft[axis=z,waterlogged=false]
+cmd fill 1026 103 1026 1028 103 1028 create:blaze_burner[blaze=seething,facing=south]
+cmd data merge block 1026 103 1026 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1026 103 1027 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1026 103 1028 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1027 103 1026 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1027 103 1027 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1027 103 1028 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1028 103 1026 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1028 103 1027 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 1028 103 1028 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd fill 1026 112 1026 1026 114 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd fill 1028 112 1028 1028 114 1028 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1026 113 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1028 113 1028 create:mechanical_pump[facing=down,waterlogged=false]
+cmd fill 1026 115 1026 1026 116 1026 create:fluid_tank
+cmd fill 1028 115 1028 1028 116 1028 create:fluid_tank
+cmd setblock 1024 111 1025 create:creative_motor[facing=up]
+cmd setblock 1024 112 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1024 113 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1025 113 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1030 111 1029 create:creative_motor[facing=up]
+cmd setblock 1030 112 1029 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1030 113 1029 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1029 113 1028 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 create:creative_motor.*Speed= && kinetics 1024 111 1025
+await-cmd 12 create:creative_motor.*Speed= && kinetics 1030 111 1029
+cmd kinetics 1024 111 1025 0
+cmd kinetics 1030 111 1029 0
+await-cmd 12 block data: 18$ && data get block 1026 104 1026 Boiler.ActiveHeat
+await-cmd 12 block data: 2$ && data get block 1026 115 1026 Height
+await-cmd 12 block data: 2$ && data get block 1028 115 1028 Height
+cmd data merge block 1026 115 1026 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+await-cmd 6 Tank\(minecraft:water 16000/16000 mB\) && fluidpipe 1026 115 1026
+cmd kinetics 1024 111 1025 128
+await-cmd 12 block data: 128(?:\.0)?f$ && data get block 1026 104 1026 Boiler.Supply
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine_maxed=false}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 create:creative_motor.*Speed= && kinetics 1030 111 1029
+await-cmd 12 ^Test passed && execute if data block 1026 104 1026 Owner
+cmd kinetics 1024 111 1025 0
+cmd data merge block 1026 115 1026 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+cmd data merge block 1028 115 1028 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+await-cmd 6 Tank\(minecraft:water 16000/16000 mB\) && fluidpipe 1028 115 1028
+cmd kinetics 1024 111 1025 128
+cmd kinetics 1030 111 1029 128
+await-cmd 12 block data: 256(?:\.0)?f$ && data get block 1026 104 1026 Boiler.Supply
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine_maxed=true}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine_maxed=true}]
+stop

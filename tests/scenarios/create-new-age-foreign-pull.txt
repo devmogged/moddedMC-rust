@@ -10,16 +10,22 @@ cmd gamemode creative tester
 cmd tp tester 3154.5 301 3153.5
 await-cmd 30 ^Test passed && execute if loaded 3147 300 3147 if loaded 3166 307 3164
 cmd fill 3147 300 3147 3166 300 3164 minecraft:stone
+# Remote chunk generation can delay the console queue even after the loaded probe.
+await 90 ^Successfully filled 360 block\(s\)$
 cmd fill 3147 301 3147 3166 307 3164 minecraft:air
+await 30 ^(?:No blocks were filled|Successfully filled [0-9]+ block\(s\))$
 cmd fill 3150 301 3154 3151 301 3155 createaddition:modular_accumulator
-await-cmd 10 block data: 8000000$ && data get block 3150 301 3154 EnergyCapacity
-await-cmd 5 block data: \[I; 3150, 301, 3154\]$ && data get block 3151 301 3155 Controller
+await 30 ^Successfully filled 4 block\(s\)$
+await-cmd 30 block data: 8000000$ && data get block 3150 301 3154 EnergyCapacity
+await-cmd 15 block data: \[I; 3150, 301, 3154\]$ && data get block 3151 301 3155 Controller
 cmd data merge block 3150 301 3154 {EnergyContent:{energy:5000}}
 cmd setblock 3152 301 3154 create_new_age:electrical_connector[facing=east,mode=inert]
 cmd setblock 3152 301 3155 create_new_age:electrical_connector[facing=east,mode=inert]
 cmd setblock 3156 301 3154 create_new_age:street_light[light_level=0,mode=inert]
 cmd data merge block 3156 301 3154 {ScrollValue:0,energy:9000L}
+await 30 ^Modified block data of 3156, 301, 3154$
 cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+await 30 Replaced a slot on tester with \[Copper Wire\]
 bot hotbar 0
 wait 1
 bot use 3152 301 3154
@@ -27,6 +33,7 @@ await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slo
 bot use 3152 301 3155
 await-cmd 5 block data: "COPPER"$ && data get block 3152 301 3154 connections[0].wire
 cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+await 30 Replaced a slot on tester with \[Copper Wire\]
 wait 0.5
 bot use 3152 301 3154
 await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
@@ -36,6 +43,7 @@ wait 1
 await-cmd 5 block data: 5000$ && data get block 3150 301 3154 EnergyContent.energy
 await-cmd 5 block data: 9000L$ && data get block 3156 301 3154 energy
 cmd item replace entity tester hotbar.0 with create:wrench
+await 30 Replaced a slot on tester with \[Wrench\]
 wait 0.5
 bot use 3152 301 3154 up
 await-cmd 5 ^Test passed && execute if block 3152 301 3154 create_new_age:electrical_connector[facing=east,mode=pull]

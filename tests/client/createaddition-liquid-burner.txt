@@ -1,0 +1,52 @@
+# Full Create + Additions: cage, normal/soul head and rods, ambient particles.
+# The full pack overflows stock block carriers. Its generated display item
+# definitions for heat states 4, 12 and 16 resolve to the same cage model.
+seed 12345
+area -8 96 -8 9 112 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2 100 1 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 4 100 1 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+tick 2
+cmd data merge block 2 100 1 {isCreative:1b,Goggles:1b}
+cmd data merge block 4 100 1 {isCreative:1b,Goggles:1b}
+cmd setblock 2 100 1 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
+cmd setblock 4 100 1 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+cmd setblock 4 101 1 create:basin
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"liquid-burner-heat-states","hide_hud":true}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/liquid_blaze_burner/4"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/display/liquid_blaze_burner/12"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/liquid_blaze_burner/16"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/inert"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/idle"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/super_active"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/rods_small"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/super_rods_large"}
+client-step 60 assert_particle {"id":"minecraft:flame","timeout_ms":12000}
+client-step 60 assert_particle {"id":"minecraft:soul_fire_flame","timeout_ms":12000}
+client-step 60 assert_particle {"id":"minecraft:large_smoke","timeout_ms":12000}
+client screenshot {"name":"liquid-burner-particles","hide_hud":true}
+client frame_stats {"frames":60}
+client jvm_stats
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"liquid-burner-restart","hide_hud":true}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/liquid_blaze_burner/4"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/idle"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/liquid_burner/super_active"}
+client assert_no_render_errors
+stop

@@ -150,6 +150,23 @@ is read-only with respect to the server. Refresh after datapack reloads.
 
 ### Version 1 tables
 
+`moddedmc:private_mesh` v1 provides a 2-pointer table with
+`show(world, player_id, key, texture, origin, argb, ttl, first_person_only, quads, count)`.
+It replaces a single viewer's named lease without creating any world entity.
+Use a mod-namespaced key and a namespaced resource-pack `textures/...png` ID.
+The origin is three world-space doubles; each 80-byte quad contains four
+vertices of five floats (origin-relative x/y/z, u/v), with consistent winding.
+Coordinates and UVs must be finite and within ±256, the origin must be within
+256 blocks of the recipient, and at most 128 quads may be sent per update.
+TTL is 1–40 client ticks; zero with no quads clears the key. The companion
+retains at most eight concurrent leases, clears them on disconnect/level change,
+and rejects packets for a different dimension, even if delivered after a transfer.
+It suppresses first-person-only geometry in third person. Geometry is fullbright
+and translucent with the supplied ARGB tint; no gameplay or collision is implied.
+A true host return means a packet was sent to the named loaded player, not that
+the client accepted or rendered it. SDK: `private_mesh::require()`,
+`PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:lightning` | `dimension_flags(world)` | Effective dimension flags: bit 0 skylight, bit 1 ceiling. |
@@ -321,6 +338,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `tnt_explosion(world, center, power, fire)` | Byte 416. Dispatch a source-less TNT-style explosion with optional vanilla fire placement, honoring the TNT drop decay gamerule and explosion events. Finite coordinates, loaded center, and power in (0, 64] required; invalid inputs return false (bounded synchronous work). True means dispatched, not necessarily uncancelled. Require `WorldExtension::TntExplosion`; SDK returns `Option<bool>`. |
 | | `fall_block(world, pos, expected)` | Byte 424. Convert an exact loaded, unsupported block to a native falling entity; normal entity-change events, gravity, landing, drops and save/load apply. Rejects stale states, unloaded source/support, air, liquid, vanilla block entities and custom blocks with nonempty saved data. Empty custom storage wrappers are supported. Returns the spawned entity ID or -1. Require `WorldExtension::FallingBlock`; SDK returns `Option<i32>`. |
 | | `filtered_outline(world, from, to, tag, out)` | Byte 432. Trace the empty-context block outline, ignoring fluids, entities and blocks outside the named block tag (vanilla plus datapacks). Vanilla interaction shapes override the face only. On a hit or miss, returns the exact location, block position, face (0–5), hit/inside flags and whether the returned position is tagged. Segments are limited to 256 blocks; invalid inputs, unknown tags and unloaded in-height cells fail without writing. Require `WorldExtension::FilteredOutline`; SDK returns `Option<abi::OutlineHit>`. |
+| | `outline(world, from, to, out)` | Byte 608. Same trace and bounds as `filtered_outline`, without the tag filter. Stops at the first block outline, including noncolliding blocks; ignores fluids and entities. The `tagged` field is always false. Require `WorldExtension::Outline`; SDK `World::outline` returns `Option<abi::OutlineHit>`. This uses the empty selection context, not a player-specific shape context. |
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
 | | `mob_explosion_from(world, source, center, power, fire)` | Byte 448. Normal native resistance, exposure, damage, knockback, source attribution and MOB explosion gamerules (mob griefing and mob explosion drop decay). Finite coordinates, loaded center, live same-world source and power in (0, 64] required. True means dispatched, not necessarily uncancelled. Require `WorldExtension::MobExplosion`. |
 | | `bonemeal(world, pos, expected)` | Byte 456. Verify the loaded state at the position, then invoke native block fertilization and its plugin events without requiring an item stack. False for unavailable/stale state or rejected target; true means native bonemeal accepted, not necessarily that the block changed. Require `WorldExtension::Bonemeal`. |
@@ -1981,6 +1999,34 @@ live mounted body; redstone at the stationary end prevents transfer. Transfer
 is capped at 5,000 FE per call, supports simulation without mutation, and
 changes the captured controller NBT rather than creating a second store.
 
+### Create contraption hooks v1
+
+`moddedmc_api::services::create_contraption` exposes
+`create:contraption_hooks`. Require it during start and declare exact native
+block-entity IDs during registration, with one transform/settlement dispatcher
+pair per add-on. Registration opts the block into movement and captured NBT;
+Create retains ownership of the captured state and compound. Existing special
+mounted energy, tank and vault storage contracts retain precedence.
+
+The pure transform gets the original runtime state, coordinate-free native NBT,
+destination and rotation (X/Y/Z = 0/1/2, right-handed quarter turns 0–3).
+Return the same block's valid runtime state and a complete replacement compound
+(at most 64 KiB, including the NBT root),
+or reject the placement. No world mutation, Create reentry or retained borrows.
+The provider copies and validates the output before placing anything, then
+places with UPDATE_MOVED and restores native NBT under the usual rollback path.
+No new runtime states are allocated for transient rotation.
+
+After the entire body's placement and NBT restoration succeed, each registered
+block receives one synchronous settlement notification, with its destination
+and the complete destination position list (excluding the controller).
+Callbacks can rebuild their own graph from the restored world and distinguish
+internal from external links; they must not reenter Create. There is no
+notification on rejected proposals or rolled-back placement. This is an
+in-process placement contract, not a crash-atomic transaction. Add-ons must
+ignore moved-removal destruction callbacks and rebuild caches from authoritative
+NBT on load.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
@@ -2452,3 +2498,31 @@ Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered
 1.25 blocks above the block origin; omitting the field hides the item.
+
+## Text localization (`moddedmc:text_localization` v1)
+
+The size-prefixed table exposes `resolve(component_json, sink) -> bool`
+(offset 8, size 16 on 64-bit hosts). In Rust, require it during startup
+with `text_localization::require()` and call `resolve(&str)` during
+gameplay after mod resources have loaded. The return is owned UTF-8 plain
+text; an empty valid component succeeds, while invalid input returns
+`None`. The ABI emits exactly one value at sink key zero on success and
+none on failure.
+
+The resolver uses server English (`en_us`), including the vanilla language
+table and shipped `assets/*/lang/en_us.json` from accepted native mods.
+Mod keys take precedence over vanilla; among shipped files, the first
+accepted asset root wins, with namespaces visited in sorted order.
+Translations support sequential `%s`, one-based positional `%2$s`, repeated
+arguments, `%%`, nested components, literal text and ordered `extra` children.
+Missing keys use the explicit fallback or original key; malformed format
+strings are displayed literally. Style and event metadata do not affect
+the returned text and are never executed.
+
+The input is limited to 16 KiB of JSON, 32 component levels, 1024 component
+nodes, 64 KiB of UTF-8 output and 1 MiB of cumulative emitted text during
+resolution. Oversized or malformed components and contextual content
+(selectors, scores, NBT, keybinds and sprites) fail without partial output.
+This interface performs no world reads, commands, network operations or
+client-language negotiation. Consumer-specific display length constraints
+remain with the mod.

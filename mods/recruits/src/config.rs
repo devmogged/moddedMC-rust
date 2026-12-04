@@ -1,34 +1,81 @@
 use std::sync::OnceLock;
 
-static REQUIRE_ARROWS: OnceLock<bool> = OnceLock::new();
+use crate::model::Class;
+
+#[derive(Default)]
+struct Settings {
+    require_arrows: bool,
+    hire_costs: [Option<u16>; 6],
+}
+
+const HIRE_COST_KEYS: [(Class, &str); 6] = [
+    (Class::Recruit, "RecruitCost"),
+    (Class::Bowman, "BowmanCost"),
+    (Class::Crossbowman, "CrossbowmanCost"),
+    (Class::Shieldman, "ShieldmanCost"),
+    (Class::Horseman, "HorsemanCost"),
+    (Class::Nomad, "NomadCost"),
+];
+
+static SETTINGS: OnceLock<Settings> = OnceLock::new();
+
+impl Settings {
+    fn hire_cost(&self, class: Class) -> u16 {
+        HIRE_COST_KEYS
+            .iter()
+            .position(|(candidate, _)| *candidate == class)
+            .and_then(|index| self.hire_costs[index])
+            .unwrap_or_else(|| class.profile().hire_cost)
+    }
+}
 
 // RecruitsServerConfig.java:300-311 defaults to unlimited ammunition.
-fn parse(text: &str) -> Option<bool> {
+fn parse(text: &str) -> Option<Settings> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
-    match value.as_object()?.get("RangedRecruitsNeedArrowsToShoot") {
-        Some(value) => value.as_bool(),
-        None => Some(false),
+    let object = value.as_object()?;
+    let mut settings = Settings {
+        require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
+            Some(value) => value.as_bool()?,
+            None => false,
+        },
+        ..Settings::default()
+    };
+    // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
+    for (index, (_, key)) in HIRE_COST_KEYS.iter().enumerate() {
+        if let Some(value) = object.get(*key) {
+            settings.hire_costs[index] = Some(value.as_u64().filter(|cost| *cost <= 1453)? as u16);
+        }
     }
+    Some(settings)
 }
 
 pub(crate) fn load() {
     let path = moddedmc_api::data_dir().join("server.json");
     let value = match std::fs::read_to_string(path) {
         Ok(text) => parse(&text).unwrap_or_else(|| {
-            moddedmc_api::warn("Recruits: invalid server.json; using unlimited arrows");
-            false
+            moddedmc_api::warn("Recruits: invalid server.json; using defaults");
+            Settings::default()
         }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(error) => {
             moddedmc_api::warn(&format!("Recruits: cannot read server.json: {error}"));
-            false
+            Settings::default()
         }
     };
-    let _ = REQUIRE_ARROWS.set(value);
+    let _ = SETTINGS.set(value);
 }
 
 pub(crate) fn require_arrows() -> bool {
-    REQUIRE_ARROWS.get().copied().unwrap_or(false)
+    SETTINGS
+        .get()
+        .is_some_and(|settings| settings.require_arrows)
+}
+
+pub(crate) fn hire_cost(class: Class) -> u16 {
+    SETTINGS.get().map_or_else(
+        || class.profile().hire_cost,
+        |settings| settings.hire_cost(class),
+    )
 }
 
 #[cfg(test)]
@@ -37,11 +84,37 @@ mod tests {
 
     #[test]
     fn unlimited_by_default_and_opt_in_is_boolean() {
-        assert_eq!(parse("{}"), Some(false));
-        assert_eq!(
-            parse(r#"{"RangedRecruitsNeedArrowsToShoot":true}"#),
-            Some(true)
+        assert!(!parse("{}").unwrap().require_arrows);
+        assert!(
+            parse(r#"{"RangedRecruitsNeedArrowsToShoot":true}"#)
+                .unwrap()
+                .require_arrows
         );
-        assert_eq!(parse(r#"{"RangedRecruitsNeedArrowsToShoot":"true"}"#), None);
+        assert!(parse(r#"{"RangedRecruitsNeedArrowsToShoot":"true"}"#).is_none());
+    }
+
+    #[test]
+    fn hire_costs_use_pinned_defaults_and_accept_bounded_overrides() {
+        let defaults = parse("{}").unwrap();
+        for (class, _) in HIRE_COST_KEYS {
+            assert_eq!(defaults.hire_cost(class), class.profile().hire_cost);
+        }
+        let settings = parse(r#"{"RecruitCost":0,"BowmanCost":17,"CrossbowmanCost":1453,"ShieldmanCost":12,"HorsemanCost":23,"NomadCost":29,"RangedRecruitsNeedArrowsToShoot":true}"#).unwrap();
+        for ((class, _), expected) in HIRE_COST_KEYS.into_iter().zip([0, 17, 1453, 12, 23, 29]) {
+            assert_eq!(settings.hire_cost(class), expected);
+        }
+        assert_eq!(
+            settings.hire_cost(Class::Captain),
+            Class::Captain.profile().hire_cost
+        );
+        assert!(settings.require_arrows);
+        for invalid in [
+            r#"{"RecruitCost":-1}"#,
+            r#"{"RecruitCost":1454}"#,
+            r#"{"RecruitCost":1.5}"#,
+            r#"{"RecruitCost":"4"}"#,
+        ] {
+            assert!(parse(invalid).is_none());
+        }
     }
 }
