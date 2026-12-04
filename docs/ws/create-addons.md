@@ -42,8 +42,9 @@ W1 liquid burner visuals: transient released head/hat/goggles parts select
 the live heat and basin/tank pose, and rebuild without duplication after
 restart. Native scenario and generated resource pack audit pass. The cage
 now has a 38-face conversion of the released OBJ, and all three heat-state
-cage display IDs resolve in the real client. Full client rendering remains
-open: #1173 atlas/particle and carrier lighting issues prevent full acceptance.
+cage display IDs resolve in the real client. After #1384 and #1487 the
+46-step client scenario passes, including restart and render diagnostics.
+Shared carrier shape gaps (#1370), scrolling flames and local tracking remain.
 The two rod groups
 now use converted release cuboids and heat textures with the source bobbing
 offsets. Fresh/restart scenario verifies animated position, heat changes and

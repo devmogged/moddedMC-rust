@@ -1421,6 +1421,7 @@ Report `cache/ca-render-final/report-pump-v1.json`, run
 Both inspected screenshots show the textured pump in hand and in the
 hotbar; the renderer reported zero missing/failed asset warnings or errors.
 No additional block states or gameplay changes.
+
 Liquid burner cage: the exact Create 6.0.10 `blaze_cage.obj` SHA-256
 `EE15560BE369D21289943A051F67ADBAFCD58E2FEAF12EE5DC235464437D48F5`
 converts to 38 planar elements with original rectangular faces, winding,
@@ -1446,3 +1447,16 @@ missing from the block atlas. Report and screenshot under
 The remaining probes, particle assertions and client restart were not run.
 Reported exact diagnostics to #1173 comment 7386892455. Full visual parity,
 flame mesh and viewer-local head tracking remain open.
+
+After #1384 and #1487, the fresh cage packages from `2388697fb` passed
+all 46 real-client scenario steps, including all cage, head and rod model
+probes, normal/soul/smoke particles, resource-pack reload, restart and
+zero render diagnostics. Create SHA-256
+`EB660540B1D3EFC9DE88B962B4C1AE6CE8134A92FCC9394646945C2162BD31B9`;
+Additions `2528C0D01F46649E2DA19BA77E91530718E3E500229B3A055631A1703A959EEF`;
+server `0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`.
+Report `cache/ca-render-final/report-cage-v2.json`, run
+`2097f9b89c1de54fe48f8738e7dead7c/run-000001a23e66a92a-7b296912e8c4422bbfaa13ab3e7c0305`.
+All three inspected screenshots show textured cages and colored heads;
+small gaps remain underneath the shared carrier (#1370). Scrolling flame
+geometry and viewer-local head tracking remain separate acceptance work.

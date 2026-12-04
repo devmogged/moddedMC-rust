@@ -874,10 +874,10 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 **[review]** Liquid burner: [real-client scenario](../tests/client/createaddition-liquid-burner.txt)
 places inert, kindled and superheated burners, verifies the cage and projected
-parts, observes normal/soul/smoke particles and repeats after restart. First
-executed run passed three cage and two head model probes; the super-active
-head lacked a particle sprite and the screenshot showed magenta hats and floor
-gaps. Shared rendering issue #1173 remains open; full visual acceptance is not claimed.
+parts, observes normal/soul/smoke particles and repeats after restart. After
+#1384 and #1487 all 46 steps pass with zero render diagnostics; the inspected
+screenshots show textured cages and colored heads. Shared carrier shape gaps
+(#1370), scrolling flame geometry and viewer-local tracking remain open.
 
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
 - **[review]** Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.
