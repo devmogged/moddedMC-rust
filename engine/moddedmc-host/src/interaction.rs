@@ -200,7 +200,7 @@ fn dispatch_pre_use_ray(
     };
     callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
-        unsafe { callback(&context) }
+        unsafe { callback(&raw const context) }
     })
 }
 
