@@ -85,6 +85,7 @@ collision and shooter-attributed damage. Terrain or a friendly entity stops
 the arrow; unloaded terrain ends the flight without damage. Bowmen and
 crossbowmen following an owner more than ten blocks away continue following
 while shooting (RecruitRangedCrossbowAttackGoal.java:275–282).
+Wandering crossbowmen fire at distant targets without advancing toward them.
 Needs/morale advance in loaded-time
 intervals; starving soldiers take no starvation damage by default. Set
 `RecruitsStarving` to `true` in `server.json` to enable 0.25 native

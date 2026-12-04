@@ -407,6 +407,11 @@ Do not report any tests run until their actual output is inspected.
   ticking the move order while reloading or shooting, using freshly saved
   state after any shot. This approximates the source's LOOK-only combat goal
   and getOnPos block lookup (`RecruitRangedCrossbowAttackGoal.java:36,55,249–267`).
+  Wandering crossbowmen do not pursue distant targets while shooting: the
+  upstream wander branch requests navigation to the crossbowman itself at
+  squared distance 3500 or greater (RecruitRangedCrossbowAttackGoal.java:
+  95–99,292–295, recruits-upstream). The port stops navigation instead of
+  requesting a path to its own position; follow orders and firing are unchanged.
   Bowmen use their own move-order limits: squared block distance to the
   destination at most 150 and squared target distance strictly below 320
   (`RecruitRangedBowAttackGoal.java:40,160–177`). They likewise continue the
