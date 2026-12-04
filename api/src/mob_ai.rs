@@ -209,6 +209,8 @@ pub enum MobAiExtension {
     VanillaTempt,
     NavigationGoals,
     RandomSwimming,
+    /// Add goals to native mobs and use their movement, aggression and sensing.
+    VanillaGoals,
 }
 
 #[derive(Clone, Copy)]
@@ -355,6 +357,10 @@ impl MobAi {
             MobAiExtension::RandomSwimming => (
                 std::mem::offset_of!(abi::MobAiV1, add_random_swimming),
                 "moddedmc:mob_ai.add_random_swimming",
+            ),
+            MobAiExtension::VanillaGoals => (
+                std::mem::offset_of!(abi::MobAiV1, can_see),
+                "moddedmc:mob_ai.vanilla_goals",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -586,6 +592,61 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add_goal).read())(reg.reg, &def)
         })
+    }
+
+    /// Add a goal to a vanilla type, taking precedence over native goals of equal priority.
+    pub fn add_vanilla_goal(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &Goal<'_>,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_goal))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if HANDLER.get().is_none() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let def = abi::GoalDefinition {
+            kind: s(goal.kind),
+            key: goal.key,
+            priority: goal.priority,
+            controls: goal.controls,
+            callback: self::goal,
+        };
+        // SAFETY: the table field is size checked and registration and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_goal).read())(reg.reg, &def)
+        })
+    }
+
+    pub fn strafe(self, mob: Entity<'_>, forward: f32, sideways: f32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, strafe)) else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).strafe).read())(mob.raw(), forward, sideways) }
+    }
+
+    pub fn set_aggressive(self, mob: Entity<'_>, aggressive: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_aggressive))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).set_aggressive).read())(mob.raw(), aggressive) }
+    }
+
+    pub fn can_see(self, mob: Entity<'_>, target: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, can_see)) else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and both entities are borrowed.
+        unsafe { ((&raw const (*api).can_see).read())(mob.raw(), target.raw()) }
     }
 
     /// Mobs of `kind` drop their carrier's own goals and targets.

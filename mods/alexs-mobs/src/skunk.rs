@@ -34,8 +34,16 @@ struct State {
     fleeing: Option<[f64; 3]>,
     threat: Option<i32>,
     panic_stamp: Option<i32>,
+    tempt_delay: u16,
 }
 impl State {
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
+    }
     fn load(e: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -136,6 +144,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
         e.type_id() == "minecraft:player"
+            && e.flags() & entities::ENTITY_ALIVE != 0
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
@@ -301,6 +310,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if key == SPRAY {
             s.actual = 0;
         }
+        if key == TEMPT {
+            s.tempt_delay = 100;
+        }
         if matches!(key, PANIC | AVOID) {
             s.fleeing = None;
             s.threat = None;
@@ -361,6 +373,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         };
     }
     if key == TEMPT {
+        if phase == goal_phase::CAN_START && !s.can_tempt() {
+            s.save(mob);
+            return false;
+        }
         let Some((_, at)) = tempting(world, mob) else {
             return false;
         };
@@ -540,6 +556,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_waits_for_one_hundred_admission_checks() {
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn avoidance_uses_release_far_and_near_speeds() {
         assert!((avoid_speed(Some(6.99)) - 1.1).abs() < 1e-9);

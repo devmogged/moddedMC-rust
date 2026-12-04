@@ -1444,6 +1444,10 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
     ai::clear(mob.id());
+    let state = read_state(mob).map(|mut state| {
+        crate::shield::death_inventory(mob, &mut state);
+        state
+    });
     if !death_inventory_drops_enabled(
         crate::MOBS
             .get()
@@ -1451,7 +1455,7 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
     ) {
         return;
     }
-    let Some(state) = read_state(mob) else {
+    let Some(state) = state else {
         return;
     };
     let Some(origin) = state.original_villager.as_deref() else {

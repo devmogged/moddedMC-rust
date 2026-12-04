@@ -198,11 +198,17 @@ pub fn use_tool(click: &UseMob<'_>, item: &str) -> UseResult {
     let Some(kind) = mobs.kind(mob) else {
         return UseResult::Pass;
     };
-    let Some(variants) = kind.strip_prefix("saintsdragons:").and_then(variants) else {
+    let Some(species) = kind
+        .strip_prefix("saintsdragons:")
+        .filter(|name| variants(name).is_some())
+    else {
         return UseResult::Pass;
     };
     if !click.creative {
         mobs.message(player, "This tool requires Creative mode.", true);
+        return UseResult::Fail;
+    }
+    if mobs.health(mob).is_none_or(|(health, _)| health <= 0.0) {
         return UseResult::Fail;
     }
 
@@ -216,16 +222,22 @@ pub fn use_tool(click: &UseMob<'_>, item: &str) -> UseResult {
         }
         .to_owned()
     } else {
-        let next = variants
-            .get(usize::from(appearance.variant))
-            .map_or(0, |_| {
-                (usize::from(appearance.variant) + 1) % variants.len()
-            });
-        appearance.variant = next as u8;
-        appearance.custom_variant = None;
+        let current = appearance.custom_variant.clone().unwrap_or_else(|| {
+            let legacy = variants(species)
+                .and_then(|entries| entries.get(usize::from(appearance.variant)))
+                .copied()
+                .unwrap_or("default");
+            format!("saintsdragons:{legacy}")
+        });
+        let Some(next) = crate::dragon_variants::next_variant(species, &current) else {
+            return UseResult::Fail;
+        };
+        appearance.set_variant_id(species, &next);
         format!(
             "Dragon variant set to {}.",
-            variants[next].replace('_', " ")
+            next.strip_prefix("saintsdragons:")
+                .unwrap_or(&next)
+                .replace('_', " ")
         )
     };
     if !appearance.save(mob) {

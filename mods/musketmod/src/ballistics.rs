@@ -3,7 +3,7 @@
 //! The live projectile callback uses these rules with host-provided swept hits.
 //! Never apply `hit_damage` without checking target permissions.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 pub const GRAVITY: f64 = 0.05;
 pub const AIR_FRICTION: f64 = 0.99;
@@ -140,7 +140,15 @@ pub fn spread(aim: Vec3, stddev_degrees: f64, seed: &mut u64) -> Option<Vec3> {
     }
     let gauss = (-2.0 * random_unit(seed).max(f64::MIN_POSITIVE).ln()).sqrt()
         * (TAU * random_unit(seed)).cos();
-    let error = gauss.abs().min(4.0) * stddev_degrees * PI / 180.0;
+    angular_error(aim, gauss.abs().min(4.0) * stddev_degrees, seed)
+}
+
+pub(crate) fn uniform_spread(aim: Vec3, max_degrees: f64, seed: &mut u64) -> Option<Vec3> {
+    angular_error(aim.normalized()?, max_degrees * random_unit(seed), seed)
+}
+
+fn angular_error(aim: Vec3, degrees: f64, seed: &mut u64) -> Option<Vec3> {
+    let error = degrees.to_radians();
     let azimuth = TAU * random_unit(seed);
     let xz = Vec3([-aim.0[2], 0.0, aim.0[0]]);
     let normal = if let Some(n) = xz.normalized() {

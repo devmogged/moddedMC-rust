@@ -154,6 +154,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 None,
                 None,
             )?;
+        } else {
+            mobs::require_lifecycle().map_err(missing)?.configure(
+                reg,
+                kind,
+                0,
+                Some(super::pack5::lifecycle_tick),
+                Some(super::pack5::lifecycle_travel),
+            )?;
         }
         // One entry avoids double weighting overlapping biome alternatives.
         mobs.add_spawn(
@@ -198,15 +206,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 },
             )?;
         }
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind,
-                key: PRESENTATION,
-                priority: 0,
-                controls: 0,
-            },
-        )?;
+        if kind == ROADRUNNER {
+            ai.add_goal(
+                reg,
+                &Goal {
+                    kind,
+                    key: PRESENTATION,
+                    priority: 0,
+                    controls: 0,
+                },
+            )?;
+        }
     }
     ai.add_goal(
         reg,
@@ -223,7 +233,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             kind: RATTLESNAKE,
             key: CURL,
             priority: 2,
-            controls: goal_control::MOVE | goal_control::LOOK,
+            controls: 0,
         },
     )?;
     for kind in [
@@ -523,53 +533,74 @@ impl State {
     }
 }
 
-// Warning keeps the snake curled; after the threat leaves it remains curled
-// for the rest of the selected interval. No target survives goal stop/start.
+// EntityRattlesnake has independent curled/rattling flags and a tick counter.
+// Preserve the old mode byte for saved-state inspection and presentation.
 #[derive(Clone, Copy, Default)]
 struct CurlState {
     mode: u8,
-    until: i64,
+    elapsed: i64,
     target: Option<i32>,
     duration: u32,
+    rattling: bool,
 }
 
 const CURLED: u8 = 1;
 const WARNING: u8 = 2;
 
 impl CurlState {
-    fn warn(&mut self, target: i32, now: i64) {
-        self.duration = if self.duration == 0 {
-            75
+    fn set_curled(&mut self, curled: bool) {
+        self.mode = if !curled {
+            0
+        } else if self.rattling {
+            WARNING
         } else {
-            self.duration
+            CURLED
         };
-        self.mode = WARNING;
-        self.target = Some(target);
-        self.until = now + i64::from(self.duration);
     }
 
-    fn idle(&mut self, now: i64, duration: u32) {
-        self.duration = duration;
-        self.mode = CURLED;
+    fn set_rattling(&mut self, rattling: bool) {
+        self.rattling = rattling;
+        self.set_curled(self.mode != 0);
+    }
+
+    fn warn(&mut self) {
+        self.set_rattling(true);
+        self.set_curled(true);
+        self.elapsed = 0;
+    }
+
+    fn stop_warning(&mut self) {
         self.target = None;
-        self.until = now + i64::from(duration);
+        self.set_rattling(false);
     }
 
-    fn update_warning(&mut self, now: i64, threat_present: bool) {
-        if self.mode != WARNING {
-            return;
+    fn tick(&mut self, has_target: bool) {
+        if self.mode != 0 && !self.rattling {
+            self.elapsed += 1;
+            let limit = if self.duration == 0 {
+                75
+            } else {
+                self.duration
+            };
+            if self.elapsed > i64::from(limit) {
+                self.set_curled(false);
+                self.elapsed = 0;
+                self.duration = 75 + random(50) as u32;
+            }
         }
-        if threat_present {
-            self.until = now + i64::from(self.duration);
-        } else {
-            self.mode = CURLED;
-            self.target = None;
+        if has_target {
+            self.set_curled(false);
+        } else if self.rattling {
+            self.set_curled(true);
+        } else if self.mode == 0 && random(500) == 0 {
+            self.duration = 300 + random(250) as u32;
+            self.set_curled(true);
         }
     }
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if !matches!(bytes.len(), 20 | 24 | 37 | 54 | 56 | 67) {
+        if !matches!(bytes.len(), 20 | 24 | 37 | 54 | 56 | 67 | 68) {
             return Self::default();
         }
         Self {
@@ -589,9 +620,12 @@ impl State {
             meep: bytes.get(36) == Some(&1),
             curl: CurlState {
                 mode: bytes.get(37).copied().unwrap_or(0),
-                until: bytes
-                    .get(38..46)
-                    .map_or(0, |v| i64::from_le_bytes(v.try_into().unwrap())),
+                // Old layouts stored an absolute game-time deadline here.
+                elapsed: if bytes.len() == 68 {
+                    i64::from_le_bytes(bytes[38..46].try_into().unwrap()).clamp(0, 550)
+                } else {
+                    0
+                },
                 target: bytes
                     .get(46..50)
                     .map(|v| i32::from_le_bytes(v.try_into().unwrap()))
@@ -599,6 +633,11 @@ impl State {
                 duration: bytes
                     .get(50..54)
                     .map_or(0, |v| u32::from_le_bytes(v.try_into().unwrap())),
+                rattling: if bytes.len() == 68 {
+                    bytes[67] == 1
+                } else {
+                    bytes.get(37) == Some(&WARNING) || bytes.get(55) == Some(&1)
+                },
             },
             rattle_ticks: bytes.get(54).copied().filter(|n| *n <= 50).unwrap_or(0),
             short_target: bytes.get(55) == Some(&1),
@@ -615,8 +654,8 @@ impl State {
                 .map_or(0, |v| u16::from_le_bytes(v.try_into().unwrap())),
         }
     }
-    fn encode(self) -> [u8; 67] {
-        let mut bytes = [0; 67];
+    fn encode(self) -> [u8; 68] {
+        let mut bytes = [0; 68];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
@@ -625,7 +664,7 @@ impl State {
         bytes[32..36].copy_from_slice(&self.juvenile_ticks.to_le_bytes());
         bytes[36] = u8::from(self.meep);
         bytes[37] = self.curl.mode;
-        bytes[38..46].copy_from_slice(&self.curl.until.to_le_bytes());
+        bytes[38..46].copy_from_slice(&self.curl.elapsed.to_le_bytes());
         bytes[46..50].copy_from_slice(&self.curl.target.unwrap_or(-1).to_le_bytes());
         bytes[50..54].copy_from_slice(&self.curl.duration.to_le_bytes());
         bytes[54] = self.rattle_ticks;
@@ -634,6 +673,7 @@ impl State {
         bytes[60..64].copy_from_slice(&self.pending_hit.unwrap_or(-1).to_le_bytes());
         bytes[64] = u8::from(self.retaliating);
         bytes[65..67].copy_from_slice(&self.unseen.to_le_bytes());
+        bytes[67] = u8::from(self.curl.rattling);
         bytes
     }
 }
@@ -910,75 +950,91 @@ fn curl_goal(
     mobs: mobs::Mobs,
     ai: mob_ai::MobAi,
 ) -> bool {
-    let Some(now) = world.game_time() else {
-        return false;
-    };
     let mut state = read_state(mobs, mob);
     match phase {
         goal_phase::CAN_START => {
-            if ai.target(mob).is_some() {
+            let restored = state
+                .curl
+                .target
+                .filter(|id| warning_position(world, mob, *id).is_some());
+            let Some(target) = restored.or_else(|| {
+                (random(20) == 0)
+                    .then(|| nearest_warning(world, mob))
+                    .flatten()
+            }) else {
                 return false;
-            }
-            if random(20) == 0
-                && let Some(target) = nearest_warning(world, mob)
-            {
-                state.curl.warn(target, now);
-            } else if random(250) == 0 {
-                // The Java idle roll is 1/500 per tick; this selector starts
-                // goals every other tick.
-                state.curl.idle(now, 300 + random(250) as u32);
-            } else {
-                return false;
-            }
+            };
+            state.curl.target = Some(target);
             mobs.set_state(mob, &state.encode());
             true
         }
         goal_phase::CONTINUE => {
             ai.target(mob).is_none()
-                && state.curl.mode != 0
-                && (now < state.curl.until
-                    || state
-                        .curl
-                        .target
-                        .and_then(|id| warning_position(world, mob, id))
-                        .is_some())
-        }
-        goal_phase::START => {
-            ai.stop(mob);
-            false
+                && state
+                    .curl
+                    .target
+                    .and_then(|id| warning_position(world, mob, id))
+                    .is_some()
         }
         goal_phase::TICK => {
-            let threat = state
+            if let Some(position) = state
                 .curl
                 .target
-                .and_then(|id| warning_position(world, mob, id));
-            state.curl.update_warning(now, threat.is_some());
-            if let Some(position) = threat {
-                ai.look_at(mob, position);
-            } else if now % 2 == 0
-                && random(20) == 0
-                && let Some(target) = nearest_warning(world, mob)
+                .and_then(|id| warning_position(world, mob, id))
             {
-                state.curl.warn(target, now);
+                state.curl.warn();
+                ai.look_at(mob, position);
+                mobs.set_state(mob, &state.encode());
             }
-            if state.curl.mode == WARNING {
-                rattle_tick(world, mob, &mut state);
-            }
-            mobs.set_state(mob, &state.encode());
             false
         }
         goal_phase::STOP => {
-            if now >= state.curl.until {
-                state.curl.duration = 75 + random(50) as u32;
-            }
-            state.curl.mode = 0;
-            state.curl.target = None;
-            state.curl.until = 0;
+            state.curl.stop_warning();
             mobs.set_state(mob, &state.encode());
             false
         }
         _ => false,
     }
+}
+
+pub(super) fn snake_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(ai), Some(now)) = (mobs::require(), mob_ai::require(), world.game_time())
+    else {
+        return;
+    };
+    let mut state = read_state(mobs, mob);
+    let before = state.encode();
+    let target = ai.target(mob);
+    // Warning goals are transient on load; do not retain a vanished predator.
+    if let Some(id) = state.curl.target
+        && warning_position(world, mob, id).is_none()
+    {
+        state.curl.stop_warning();
+    }
+    state.curl.tick(target.is_some());
+    if state.curl.rattling {
+        rattle_tick(world, mob, &mut state);
+    }
+    let after = state.encode();
+    if before != after {
+        mobs.set_state(mob, &after);
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let (pose, variant) = visual_state(RATTLESNAKE, state, now);
+        presentation.set(world, mob, pose, variant);
+    }
+}
+
+pub(super) fn snake_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let mobs = mobs::require().ok()?;
+    if !mob.view()?.on_ground || read_state(mobs, mob).curl.mode == 0 {
+        return None;
+    }
+    let ai = mob_ai::require().ok()?;
+    if ai.navigating(mob) {
+        ai.stop(mob);
+    }
+    Some([0.; 3])
 }
 
 fn target_goal(
@@ -1047,6 +1103,10 @@ fn target_goal(
         if target.is_some() && ai.set_target(world, mob, target) {
             state.short_target = key == PLAYER_TARGET;
             state.retaliating = key == RETALIATION_TARGET;
+            if kind == RATTLESNAKE && state.short_target {
+                state.curl.set_curled(false);
+                state.curl.set_rattling(true);
+            }
             if let Some(hit) = hit {
                 state.last_hit = hit;
                 if kind == ROADRUNNER
@@ -1171,10 +1231,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let mut state = read_state(mobs, mob);
     let dist = distance_sq(view.position, position);
-    if kind == RATTLESNAKE && state.short_target {
-        rattle_tick(world, mob, &mut state);
-        mobs.set_state(mob, &state.encode());
-    }
     let (reach, delay, cooldown, speed) = if kind == ROADRUNNER {
         (1.3_f64, 3, 20, 1.)
     } else {
@@ -1389,9 +1445,10 @@ mod tests {
             meep: true,
             curl: CurlState {
                 mode: WARNING,
-                until: 400,
+                elapsed: 0,
                 target: Some(7),
                 duration: 75,
+                rattling: true,
             },
             rattle_ticks: 23,
             short_target: true,
@@ -1401,6 +1458,12 @@ mod tests {
             unseen: 50,
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
+        let mut old = state.encode();
+        old[38..46].copy_from_slice(&400_i64.to_le_bytes());
+        let migrated = State::decode(&old[..67]);
+        assert_eq!(migrated.curl.elapsed, 0);
+        assert!(migrated.curl.rattling);
+        assert_eq!(migrated.curl.mode, WARNING);
         let legacy = State::decode(&state.encode()[..20]);
         assert_eq!(legacy.feathers, 47999);
         assert_eq!(legacy.attack_at, 123);
@@ -1535,16 +1598,34 @@ mod tests {
 
     #[test]
     fn rattlesnake_warning_keeps_curl_until_threat_leaves() {
-        let mut curl = CurlState::default();
-        curl.warn(7, 100);
+        let mut curl = CurlState {
+            target: Some(7),
+            ..CurlState::default()
+        };
+        curl.warn();
         assert_eq!(curl.mode, WARNING);
-        assert_eq!(curl.until, 175);
-        curl.update_warning(150, true);
-        assert_eq!(curl.until, 225);
-        curl.update_warning(151, false);
+        for _ in 0..100 {
+            curl.tick(false);
+        }
+        assert_eq!(curl.elapsed, 0);
+        curl.stop_warning();
         assert_eq!(curl.mode, CURLED);
         assert_eq!(curl.target, None);
-        assert_eq!(curl.until, 225);
+        for _ in 0..75 {
+            curl.tick(false);
+        }
+        assert_eq!(curl.mode, CURLED);
+        assert_eq!(curl.elapsed, 75);
+        curl.tick(true);
+        assert_eq!(curl.mode, 0);
+        assert_eq!(curl.elapsed, 0);
+        assert!((75..125).contains(&curl.duration));
+        curl.set_rattling(true);
+        curl.tick(true);
+        assert_eq!(curl.mode, 0);
+        assert!(curl.rattling);
+        curl.tick(false);
+        assert_eq!(curl.mode, WARNING);
         assert!(warnable(Some(ROADRUNNER), None));
         assert!(warnable(None, Some(0)));
         assert!(warnable(None, Some(2)));

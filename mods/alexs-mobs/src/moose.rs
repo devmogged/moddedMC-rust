@@ -16,6 +16,7 @@ pub const KIND: &str = "alexsmobs:moose";
 pub const TARGET: u64 = 640204;
 pub const MELEE: u64 = 640205;
 pub const JOSTLE: u64 = 640206;
+pub const TEMPT: u64 = 0x4d4f_4f01;
 const FOOD: &str = "alexsmobs:moose_breedables";
 const DAY: u32 = 24000;
 // DefaultBiomes.java:259-277. Modern snowy tags and explicit stock equivalents.
@@ -38,6 +39,7 @@ struct State {
     partner: Option<Identity>,
     jostle_ticks: u32,
     direction: bool,
+    tempt_cooldown: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -55,10 +57,17 @@ impl Default for State {
             partner: None,
             jostle_ticks: 0,
             direction: false,
+            tempt_cooldown: 0,
         }
     }
 }
 impl State {
+    fn stop_temptation(&mut self) {
+        self.tempt_cooldown = 100;
+    }
+    fn advance_temptation(&mut self) {
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
+    }
     fn load(mob: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -353,7 +362,7 @@ fn end_jostle(world: World<'_>, mob: Entity<'_>, s: &mut State, finished: bool) 
     }
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | MELEE | JOSTLE)
+    matches!(key, TARGET | MELEE | JOSTLE | TEMPT)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
@@ -372,6 +381,44 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if key == JOSTLE {
             end_jostle(world, mob, &mut s, false);
             s.save(mob);
+        }
+        if key == TEMPT {
+            s.stop_temptation();
+            s.save(mob);
+        }
+        return false;
+    }
+    if key == TEMPT {
+        if phase == goal_phase::CAN_START && s.tempt_cooldown > 0 {
+            return false;
+        }
+        let Ok(m) = mobs::require() else {
+            return false;
+        };
+        let Some((_, at)) = pack2_items::nearest(world, mob, 10., |e| {
+            e.type_id() == "minecraft:player"
+                && e.flags() & entities::ENTITY_ALIVE != 0
+                && m.game_mode(e) != Some(3)
+                && [e.player_selected_slot(), Some(40)]
+                    .into_iter()
+                    .flatten()
+                    .any(|slot| {
+                        e.player_inventory_item(slot)
+                            .is_some_and(|id| pack2_items::tagged(FOOD, &id))
+                    })
+        }) else {
+            return false;
+        };
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            return true;
+        }
+        if phase == goal_phase::TICK {
+            ai.look_at(mob, at);
+            if pack2_items::distance(v.position, at) < 2.5 {
+                ai.stop(mob);
+            } else {
+                ai.walk_to(mob, at, 1.1);
+            }
         }
         return false;
     }
@@ -533,6 +580,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         g.remove(mob, native::ESCAPE_DANGER, Some(3));
     }
     s.cooldown = s.cooldown.saturating_sub(1);
+    s.advance_temptation();
     if s.advance_antlers(if s.antler_ticks <= 1 {
         random(3) as u32
     } else {
@@ -716,6 +764,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::IncomingDamage)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     mobs::require_loot()?.require_select_default()?;
     stacks::require()?.require_damage()?;
     effects::require()?.require_mob_sounds()?;
@@ -768,6 +817,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         // TARGET would put this in the host's separate target selector.
         // Retaliation independently cancels jostling, as in EntityMoose.tick.
         (JOSTLE, 2, goal_control::MOVE | goal_control::LOOK),
+        (TEMPT, 7, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             reg,
@@ -804,6 +854,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stopped_temptation_waits_one_hundred_ticks() {
+        let mut s: State = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.tempt_cooldown, 0);
+        s.stop_temptation();
+        for expected in (1..=100).rev() {
+            assert_eq!(s.tempt_cooldown, expected);
+            s.advance_temptation();
+        }
+        s.advance_temptation();
+        assert_eq!(s.tempt_cooldown, 0);
+    }
     #[test]
     fn jostling_only_requires_new_partners_to_be_animation_free() {
         let mut s = State::default();

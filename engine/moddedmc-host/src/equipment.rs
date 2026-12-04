@@ -7,16 +7,27 @@ use std::{
 
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
-    entity::{EntityBase, living::LivingEntity, player::Player},
+    entity::{
+        EntityBase, living::LivingEntity, mob::equipment::install_spawn_equipment_hook,
+        player::Player,
+    },
     plugin::{
         BoxFuture, Cancellable, EventRwHandler,
         api::events::entity::entity_damage::EntityDamageEvent,
     },
     server::Server,
+    world::{
+        World,
+        loot::{LootContextParameters, generate_loot_from_handle},
+    },
 };
 use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::entity::EntityType;
+use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::tag::Taggable;
 use pumpkin_nbt::Nbt;
+use pumpkin_util::Hand;
 
 use crate::{lock, native};
 
@@ -31,6 +42,13 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     stack_prevents_armor_change,
     living_held_item,
     living_held_stack,
+    set_living_equipment,
+    start_living_use,
+    stop_living_use,
+    swing_living_arm,
+    living_use_state,
+    on_spawn_equipment,
+    roll_spawn_equipment,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -54,6 +72,7 @@ pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
+    Spawn(abi::SpawnEquipmentFn),
 }
 
 #[derive(Default)]
@@ -61,6 +80,7 @@ struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
+    spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -107,6 +127,96 @@ unsafe extern "C" fn on_successful_weapon_hit(
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
 }
 
+unsafe extern "C" fn on_spawn_equipment(
+    reg: Reg,
+    kind: Str,
+    callback: abi::SpawnEquipmentFn,
+) -> i32 {
+    // SAFETY: the host owns staging and the type ID is borrowed for this call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(kind) = kind
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let key = kind.registry_key();
+    if staging
+        .equipment
+        .iter()
+        .any(|(kind, hook)| kind == key && matches!(hook, Hook::Spawn(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((key.to_owned(), Hook::Spawn(callback)));
+    code::OK
+}
+
+fn spawn_equipment(world: &World, base: &dyn EntityBase, roll: &mut dyn FnMut() -> f32) {
+    let key = base.get_entity().entity_type.registry_key();
+    let callbacks = lock(&HOOKS)
+        .as_ref()
+        .and_then(|hooks| hooks.spawn.get(key).cloned());
+    if let Some(callbacks) = callbacks {
+        for callback in callbacks {
+            // SAFETY: the world and mob are borrowed until the synchronous callback returns.
+            unsafe {
+                callback(
+                    ptr::from_ref(world).cast(),
+                    ptr::from_ref(&base).cast(),
+                    roll(),
+                );
+            }
+        }
+    }
+}
+
+unsafe extern "C" fn roll_spawn_equipment(
+    raw_world: abi::WorldRef,
+    raw: abi::EntityRef,
+    key: Str,
+    sink: abi::Sink,
+) -> bool {
+    if !(1..=256).contains(&key.len) {
+        return false;
+    }
+    // SAFETY: the world and entity are borrowed for the active callback.
+    let (Some(world), Some(base)) = (unsafe { crate::content::world(raw_world) }, unsafe {
+        crate::content::entity(raw)
+    }) else {
+        return false;
+    };
+    if base.get_mob().is_none() || !ptr::eq(world, base.get_entity().world.load().as_ref()) {
+        return false;
+    }
+    // SAFETY: the mod borrows the table key for this call.
+    let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
+        return false;
+    };
+    let params = LootContextParameters {
+        world: Some(world),
+        position: Some(base.get_entity().pos.load()),
+        this_entity: Some(base),
+        world_time: world.get_time_of_day() as u64,
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        ..Default::default()
+    };
+    let Some(saved) = generate_loot_from_handle(&table, 0, &params)
+        .into_iter()
+        .find_map(|stack| stack.to_nbt())
+    else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    // SAFETY: the bytes are live for the synchronous sink call.
+    unsafe { (sink.put)(sink.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
 /// Commit a mod's staged hooks after its registration succeeded.
 pub fn register(staged: Vec<(String, Hook)>) {
     if staged.is_empty() {
@@ -116,12 +226,22 @@ pub fn register(staged: Vec<(String, Hook)>) {
     let hooks = hooks.get_or_insert_default();
     for (item, hook) in staged {
         match hook {
-            Hook::Worn(callback) => hooks.worn.insert(item, callback).is_some(),
-            Hook::Weapon(callback) => hooks.weapon.insert(item, callback).is_some(),
-            Hook::SuccessfulWeapon(callback) => {
-                hooks.successful_weapon.insert(item, callback).is_some()
+            Hook::Worn(callback) => {
+                hooks.worn.insert(item, callback);
             }
-        };
+            Hook::Weapon(callback) => {
+                hooks.weapon.insert(item, callback);
+            }
+            Hook::SuccessfulWeapon(callback) => {
+                hooks.successful_weapon.insert(item, callback);
+            }
+            Hook::Spawn(callback) => {
+                if hooks.spawn.is_empty() && !install_spawn_equipment_hook(spawn_equipment) {
+                    tracing::error!("moddedmc: spawn equipment hook already installed");
+                }
+                hooks.spawn.entry(item).or_default().push(callback);
+            }
+        }
     }
 }
 
@@ -272,6 +392,142 @@ unsafe extern "C" fn living_held_stack(
     // SAFETY: the bytes live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
+}
+
+fn non_player_living(base: &dyn EntityBase) -> Option<&LivingEntity> {
+    if base.get_player().is_some() || !base.get_entity().is_alive() {
+        return None;
+    }
+    base.get_living_entity()
+}
+
+fn active_hand(living: &LivingEntity) -> Option<Hand> {
+    *lock(&living.active_hand)
+}
+
+unsafe extern "C" fn set_living_equipment(
+    raw: abi::EntityRef,
+    slot: i32,
+    stack: Str,
+    suppress_drop: bool,
+) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(base) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let (Some(living), Some(slot)) = (
+        non_player_living(base),
+        EquipmentSlot::from_slot_index(slot),
+    ) else {
+        return false;
+    };
+    let stack = if stack.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        let Some(stack) = crate::stacks::read_stack(stack)
+            .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+        else {
+            return false;
+        };
+        stack
+    };
+    let _mutation = base.get_entity().checkpoint_mutation();
+    let selected = match active_hand(living) {
+        Some(Hand::Right) => *slot == EquipmentSlot::MAIN_HAND,
+        Some(Hand::Left) => *slot == EquipmentSlot::OFF_HAND,
+        None => false,
+    };
+    if selected {
+        let mut active = lock(&living.item_in_use);
+        if stack.is_empty()
+            || active
+                .as_ref()
+                .is_some_and(|item| item.item.id != stack.item.id)
+        {
+            drop(active);
+            living.clear_active_hand();
+        } else {
+            *active = Some(stack.clone());
+        }
+    }
+    if suppress_drop {
+        lock(&living.equipment_drop_chances).insert(slot.clone(), 0.0);
+    }
+    let previous = lock(&living.entity_equipment).put(slot, stack.clone());
+    if previous.item_count != stack.item_count || !previous.are_items_and_components_equal(&stack) {
+        living.send_equipment_changes(&[(slot.clone(), stack)]);
+    }
+    true
+}
+
+unsafe extern "C" fn start_living_use(raw: abi::EntityRef, main_hand: bool, ticks: i32) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(base) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let (Some(living), Some(stack)) = (non_player_living(base), held_stack(base, main_hand)) else {
+        return false;
+    };
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    let native_ticks = match stack.item.id {
+        id if id == Item::BOW.id => pumpkin_core::item::items::bow::BowItem::USE_DURATION,
+        id if id == Item::CROSSBOW.id => i32::MAX,
+        _ => stack.get_max_use_time(),
+    };
+    // Shield delay is measured against the item's native duration.
+    let duration = if ticks == 0
+        || stack
+            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+            .is_some()
+    {
+        native_ticks
+    } else {
+        ticks
+    };
+    if ticks < 0 || duration <= 0 {
+        return false;
+    }
+    if let Some(active) = active_hand(living) {
+        return active == hand;
+    }
+    living.set_active_hand(hand, stack, duration);
+    true
+}
+
+unsafe extern "C" fn stop_living_use(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(living) = (unsafe { crate::content::entity(raw) }).and_then(non_player_living) else {
+        return false;
+    };
+    if active_hand(living).is_some() {
+        living.clear_active_hand();
+    }
+    true
+}
+
+unsafe extern "C" fn swing_living_arm(raw: abi::EntityRef, main_hand: bool) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(living) = (unsafe { crate::content::entity(raw) }).and_then(non_player_living) else {
+        return false;
+    };
+    if main_hand {
+        living.swing_hand();
+    } else {
+        living.swing_off_hand();
+    }
+    true
+}
+
+unsafe extern "C" fn living_use_state(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(living) =
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_living_entity)
+    else {
+        return -1;
+    };
+    active_hand(living).map_or(0, |hand| {
+        (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
+    })
 }
 
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.

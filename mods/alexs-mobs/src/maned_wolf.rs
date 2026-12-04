@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
@@ -24,6 +25,8 @@ struct State {
     shake: u8,
     dance: u8,
     tempt_cooldown: u8,
+    item_target: Option<[u8; 16]>,
+    item_walk_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -35,17 +38,31 @@ impl State {
     }
     fn decode(bytes: &[u8]) -> Self {
         match bytes {
-            [shake, dance] | [shake, dance, _] => Self {
+            [shake, dance, rest @ ..] => Self {
                 shake: (*shake).min(129),
                 dance: (*dance).min(5),
-                tempt_cooldown: bytes.get(2).copied().unwrap_or(0).min(100),
+                tempt_cooldown: rest.first().copied().unwrap_or(0).min(100),
+                item_walk_cooldown: rest.get(1).copied().unwrap_or(0).min(69),
+                item_target: rest
+                    .get(2..18)
+                    .and_then(|b| b.try_into().ok())
+                    .filter(|id| *id != [0; 16]),
             },
             _ => Self::default(),
         }
     }
     fn save(&self, mob: Entity<'_>) {
         if let Ok(m) = mobs::require() {
-            m.set_state(mob, &[self.shake, self.dance, self.tempt_cooldown]);
+            let mut bytes = vec![
+                self.shake,
+                self.dance,
+                self.tempt_cooldown,
+                self.item_walk_cooldown,
+            ];
+            if let Some(target) = self.item_target {
+                bytes.extend_from_slice(&target);
+            }
+            m.set_state(mob, &bytes);
         }
     }
     fn stop_temptation(&mut self) {
@@ -78,6 +95,18 @@ impl State {
             self.dance.saturating_sub(1)
         };
     }
+    fn item_walk_due(&mut self, roll: impl FnOnce() -> u64) -> bool {
+        if self.item_walk_cooldown > 0 {
+            self.item_walk_cooldown -= 1;
+            false
+        } else {
+            self.item_walk_cooldown = 30 + (roll() % 40) as u8;
+            true
+        }
+    }
+}
+fn empty_main_hand(mob: Entity<'_>) -> bool {
+    equipment::require().is_ok_and(|eq| eq.living_held_item(mob, true).is_none())
 }
 fn stench(id: &str) -> bool {
     items::tagged(STENCH, id)
@@ -123,7 +152,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     if stench(&id) {
         let mut s = State::load(mob);
-        if !s.start_shake(random(30) as u8) {
+        if !empty_main_hand(mob) || !s.start_shake(random(30) as u8) {
             return UseResult::Pass;
         }
         if !click.creative {
@@ -176,6 +205,68 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
         })
         .min_by(|a, b| items::distance(at, a.1).total_cmp(&items::distance(at, b.1)))
 }
+fn item_goal(world: World<'_>, mob: Entity<'_>, phase: u32, s: &mut State) -> bool {
+    let (Ok(ai), Ok(m), Ok(es), Ok(st), Some(v)) = (
+        mob_ai::require(),
+        mobs::require(),
+        entities::require(),
+        stacks::require(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::CAN_START {
+        if s.shake != 0
+            || mob.vehicle().is_some()
+            || !empty_main_hand(mob)
+            || (world
+                .game_time()
+                .is_some_and(|t| !t.unsigned_abs().is_multiple_of(10))
+                && random(10) != 0)
+        {
+            return false;
+        }
+        s.item_target = dropped(world, mob)
+            .and_then(|(id, _)| es.with_entity(world, id, |e| m.uuid(e)).flatten());
+        s.save(mob);
+        return s.item_target.is_some();
+    }
+    let Some(id) = s.item_target.and_then(|uuid| m.by_uuid(world, &uuid)) else {
+        return false;
+    };
+    if phase == goal_phase::CONTINUE {
+        return ai.navigating(mob)
+            && es
+                .with_entity(world, id, |e| st.entity_stack(e).is_some())
+                .unwrap_or(false);
+    }
+    if matches!(phase, goal_phase::START | goal_phase::TICK) {
+        es.with_entity(world, id, |e| {
+            let Some(at) = e.view().map(|v| v.position) else {
+                return;
+            };
+            if s.item_walk_due(|| random(40)) {
+                ai.walk_to(mob, at, 1.);
+            }
+            if phase == goal_phase::TICK
+                && items::distance(v.position, at).powi(2) < 2.
+                && empty_main_hand(mob)
+                && let Some(b) = st.entity_stack(e)
+                && let Some(item) = items::item(&b)
+                && st.take_one(e, &b).is_some()
+            {
+                eat_effect(world, mob, &item);
+                if stench(&item) {
+                    s.start_shake(random(30) as u8);
+                }
+                s.item_target = None;
+                ai.stop(mob);
+            }
+        });
+        s.save(mob);
+    }
+    false
+}
 pub fn owns(key: u64) -> bool {
     matches!(key, TEMPT | ITEMS | WANDER)
 }
@@ -189,10 +280,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let mut s = State::load(mob);
             s.stop_temptation();
             s.save(mob);
+        } else if key == ITEMS {
+            let mut s = State::load(mob);
+            s.item_target = None;
+            s.save(mob);
         }
         return false;
     }
     let mut s = State::load(mob);
+    if key == ITEMS {
+        return item_goal(world, mob, phase, &mut s);
+    }
     if s.dance > 0 {
         return false;
     }
@@ -216,50 +314,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    let selected = match key {
-        TEMPT if s.temptation_ready() => tempting(world, mob),
-        ITEMS if s.shake == 0 => {
-            if phase == goal_phase::CAN_START
-                && world.game_time().is_some_and(|t| t % 10 != 0)
-                && random(10) != 0
-            {
-                return false;
-            }
-            dropped(world, mob)
-        }
-        _ => None,
-    };
-    let Some((id, at)) = selected else {
+    let Some((_, at)) = s.temptation_ready().then(|| tempting(world, mob)).flatten() else {
         return false;
     };
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
             let distance = items::distance(v.position, at);
-            if key == TEMPT {
-                ai.look_at(mob, at);
-                if distance < 2.5 {
-                    ai.stop(mob);
-                } else {
-                    ai.walk_to(mob, at, 1.1);
-                }
-            } else if distance * distance >= 2. {
-                ai.walk_to(mob, at, 1.);
-            } else if let (Ok(es), Ok(st)) = (entities::require(), stacks::require()) {
-                es.with_entity(world, id, |e| {
-                    if let Some(b) = st.entity_stack(e)
-                        && let Some(item) = items::item(&b)
-                        && food(&item)
-                        && st.take_one(e, &b).is_some()
-                    {
-                        eat_effect(world, mob, &item);
-                        if stench(&item) {
-                            s.start_shake(random(30) as u8);
-                            s.save(mob);
-                        }
-                        ai.stop(mob);
-                    }
-                });
+            ai.look_at(mob, at);
+            if distance < 2.5 {
+                ai.stop(mob);
+            } else {
+                ai.walk_to(mob, at, 1.1);
             }
             false
         }
@@ -403,6 +469,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_particle_options()?;
     stacks::require()?.require_pickup()?;
+    equipment::require()?.require_living_hands()?;
     tags::require()?;
     Ok(())
 }
@@ -487,6 +554,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn item_path_refresh_preserves_selected_uuid_and_callback_interval() {
+        let mut s = State::decode(&[0, 0]);
+        s.item_target = Some([42; 16]);
+        assert!(s.item_walk_due(|| 39));
+        for _ in 0..69 {
+            assert!(!s.item_walk_due(|| panic!("path refresh is not due")));
+            assert_eq!(s.item_target, Some([42; 16]));
+        }
+        assert!(s.item_walk_due(|| 0));
+        assert_eq!(s.item_walk_cooldown, 30);
+    }
     #[test]
     fn dropped_food_search_covers_offset_cube_corners() {
         let at = [10., 64., -10.];

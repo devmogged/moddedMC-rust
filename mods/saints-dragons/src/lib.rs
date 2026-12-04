@@ -222,6 +222,7 @@ impl Mod for SaintsDragons {
         equipment.require_successful_weapon_hit()?;
         let _ = EQUIPMENT.set(equipment);
         let _ = FISH_BUCKETS.set(mobs::require_fish_buckets()?);
+        mobs::require_spawn_eggs()?;
         if cfg!(feature = "original-assets") {
             let _ = STRUCTURE_MOBS.set(mobs::require_structure_mobs()?);
         }
@@ -479,6 +480,7 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
+        roster::register_native_eggs(registry)?;
         hitboxes::register(registry)?;
         for kind in ["saintsdragons:volitans", mossback::KIND] {
             EFFECTS

@@ -120,6 +120,7 @@ impl Mod for MusketMod {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
+        mob_guns::runtime::start()?;
         let loot = container_loot::require()?;
         loot.require_tables()?;
         let _ = LOOT.set(loot);
@@ -184,6 +185,7 @@ impl Mod for MusketMod {
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_item_use_stages(registry, use_item)?;
         projectiles::register(registry)?;
+        mob_guns::runtime::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .register_tables(registry, loot::tables)?;
