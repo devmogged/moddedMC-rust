@@ -306,6 +306,7 @@ fn place_block_item_inner(
         return false;
     }
     let (Some(world), Some(face), Some(stack)) = (
+        // SAFETY: the ABI caller supplies a borrowed live world for this call.
         unsafe { world(raw) }.and_then(shared),
         BlockDirection::all().get(usize::from(face)).copied(),
         crate::stacks::read_stack(stack),

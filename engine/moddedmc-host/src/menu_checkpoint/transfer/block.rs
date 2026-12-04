@@ -280,7 +280,7 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1 = abi::MultiEntityCasV1 {
     compare: compare_entities,
 };
 
-pub(crate) fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
+pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
         return None;
     }
@@ -464,7 +464,7 @@ pub fn settle_content_entities(
 /// Settle a native-selected plain cell and the caller's exact source debit
 /// together. The placement pipeline is responsible for validating and
 /// publishing the selected native state; this function never selects a state.
-pub(crate) fn settle_placement(
+pub fn settle_placement(
     world: &World,
     cells: &[ContentEntitySettlement],
     position: BlockPos,
@@ -590,12 +590,31 @@ impl CellStorage<'_> {
     ) -> Result<(Arc<World>, SyncChunk), ReplayError> {
         let world = world_for(self.server, self.root, dimension)?;
         let chunk_pos = pos.chunk_position();
-        if !world.is_in_build_limit(pos) || world.level.is_chunk_loaded(&chunk_pos) {
+        if !world.is_in_build_limit(pos) {
+            tracing::error!(
+                "transfer recovery cell {pos:?} in {dimension} is outside the build limit"
+            );
+            return Err(ReplayError::Unavailable);
+        }
+        if world.level.is_chunk_loaded(&chunk_pos) {
+            tracing::error!(
+                "transfer recovery cell {pos:?} in {dimension} has already been activated"
+            );
             return Err(ReplayError::Unavailable);
         }
         let chunk = wait(self.server, world.level.fetch_saved_chunk(chunk_pos))
-            .map_err(|_| ReplayError::Unavailable)?
-            .ok_or(ReplayError::Unavailable)?;
+            .map_err(|err| {
+                tracing::error!(
+                    "transfer recovery cannot read {chunk_pos:?} in {dimension}: {err}"
+                );
+                ReplayError::Unavailable
+            })?
+            .ok_or_else(|| {
+                tracing::error!(
+                    "transfer recovery cannot find saved chunk {chunk_pos:?} in {dimension}"
+                );
+                ReplayError::Unavailable
+            })?;
         Ok((world, chunk))
     }
 }
@@ -662,7 +681,10 @@ impl Storage for CellStorage<'_> {
             self.server,
             world.level.write_chunk_durable(chunk_pos, chunk),
         )
-        .map_err(|_| ReplayError::Unavailable)
+        .map_err(|err| {
+            tracing::error!("transfer recovery cannot persist {chunk_pos:?} in {dimension}: {err}");
+            ReplayError::Unavailable
+        })
     }
 }
 
