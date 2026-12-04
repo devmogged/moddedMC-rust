@@ -11,6 +11,7 @@ client-step 60 wait_chunks
 cmd setblock 1600 150 1600 minecraft:stone
 cmd setblock 1601 150 1600 minecraft:chest[facing=north,type=single,waterlogged=false]
 cmd item replace block 1601 150 1600 container.0 with minecraft:diamond 3
+cmd setblock 1602 150 1600 minecraft:stone
 cmd setblock 1602 150 1600 minecraft:air
 client open_screen {"screen":"chat"}
 client type_text {"text":"/snapshot_live_probe"}
@@ -20,7 +21,7 @@ cmd tp @a 0.5 151 0.5
 client-step 60 wait_chunks
 cmd forceload remove 1600 1600
 # Let the normal unload-save path run; the harness owns explicit saves.
-client-step 200 wait_ticks {"ticks":200}
+client-step 200 wait_ticks {"ticks":200,"timeout_ms":30000}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/snapshot_saved_probe"}
 client-step 20 screen_key {"key":"enter"}
