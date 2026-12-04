@@ -38,7 +38,7 @@ type GroupKey = (Uuid, Uuid);
 struct Brain {
     last_hurt: Option<i32>,
     next_scan: u64,
-    group: Option<GroupKey>,
+    group: Option<(GroupKey, Uuid)>,
     formation_leader: Option<Uuid>,
     bite: Option<Bite>,
     ready: u64,
@@ -246,8 +246,8 @@ struct Run {
 
 #[derive(Default)]
 struct Group {
-    members: Vec<i32>,
-    runs: HashMap<i32, Run>,
+    members: Vec<Uuid>,
+    runs: HashMap<Uuid, Run>,
     next_membership_refresh: u64,
     next_attack: u64,
     next_slot: usize,
@@ -275,8 +275,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let now = moddedmc_api::tick_count();
     let run = brain
         .group
-        .and_then(|key| state.groups.get(&key))
-        .and_then(|group| group.runs.get(&mob.id()));
+        .and_then(|(key, uuid)| state.groups.get(&key)?.runs.get(&uuid));
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
@@ -691,11 +690,11 @@ fn visible(world: World<'_>, from: Point, to: Point) -> bool {
 }
 
 fn leave(s: &mut State, id: i32) {
-    if let Some(key) = s.brains.entry(id).or_default().group.take()
+    if let Some((key, uuid)) = s.brains.entry(id).or_default().group.take()
         && let Some(group) = s.groups.get_mut(&key)
     {
-        group.members.retain(|&member| member != id);
-        if group.runs.remove(&id).is_some() && group.runs.is_empty() {
+        group.members.retain(|&member| member != uuid);
+        if group.runs.remove(&uuid).is_some() && group.runs.is_empty() {
             group.next_attack = tick_count() + 32 + group.members.len().max(1) as u64 * 5;
         }
         if group.members.is_empty() {
@@ -704,10 +703,10 @@ fn leave(s: &mut State, id: i32) {
     }
 }
 
-fn assign(s: &mut State, id: i32, key: GroupKey, now: u64) {
-    if s.brains.entry(id).or_default().group != Some(key) {
+fn assign(s: &mut State, id: i32, uuid: Uuid, key: GroupKey, now: u64) {
+    if s.brains.entry(id).or_default().group != Some((key, uuid)) {
         leave(s, id);
-        s.brains.entry(id).or_default().group = Some(key);
+        s.brains.entry(id).or_default().group = Some((key, uuid));
     }
     s.groups.entry(key).or_insert_with(|| Group {
         next_attack: now + 20,
@@ -724,8 +723,8 @@ fn formation_members(
     target_body: moddedmc_api::entities::EntityBody,
     leader: Uuid,
     own_uuid: Uuid,
-) -> Vec<(Uuid, i32)> {
-    let mut candidates = vec![(own_uuid, mob.id())];
+) -> Vec<Uuid> {
+    let mut candidates = vec![own_uuid];
     let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
         return candidates;
     };
@@ -751,7 +750,7 @@ fn formation_members(
             .then(|| mobs.uuid(e))
             .flatten()
         }) {
-            candidates.push((uuid, id));
+            candidates.push(uuid);
         }
     }
     candidates
@@ -895,11 +894,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 impl Group {
-    fn refresh_members(&mut self, mut candidates: Vec<(Uuid, i32)>, now: u64) {
+    fn refresh_members(&mut self, mut candidates: Vec<Uuid>, now: u64) {
         candidates.sort_unstable();
         candidates.dedup();
         let was_empty = self.members.is_empty();
-        self.members = candidates.into_iter().take(4).map(|(_, id)| id).collect();
+        self.members = candidates.into_iter().take(4).collect();
         self.runs.retain(|id, _| self.members.contains(id));
         self.next_membership_refresh = now + 10;
         if was_empty && self.members.len() == 1 {
@@ -909,7 +908,7 @@ impl Group {
 
     fn directive(
         &mut self,
-        id: i32,
+        id: Uuid,
         now: u64,
         at: Point,
         center: Point,
@@ -1436,9 +1435,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let refresh = state(|s| {
                 s.groups
                     .retain(|_, g| now.saturating_sub(g.seen) <= 200 || g.seen == 0);
-                assign(s, mob.id(), key, now);
+                assign(s, mob.id(), own_uuid, key, now);
                 let group = s.groups.get(&key).expect("assigned group");
-                now >= group.next_membership_refresh || !group.members.contains(&mob.id())
+                now >= group.next_membership_refresh || !group.members.contains(&own_uuid)
             });
             let candidates =
                 refresh.then(|| formation_members(world, mob, id, body, leader, own_uuid));
@@ -1448,7 +1447,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     group.refresh_members(candidates, now);
                 }
                 let angle = now as f64 * 0.035 * if reverse { -1.0 } else { 1.0 };
-                group.directive(mob.id(), now, view.position, center, angle)
+                group.directive(own_uuid, now, view.position, center, angle)
             });
             let own_width = mob.body().map_or(WIDTH, |b| b.max[0] - b.min[0]);
             if may_bite
@@ -1461,7 +1460,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if let Some(run) = s
                         .groups
                         .get_mut(&key)
-                        .and_then(|g| g.runs.get_mut(&mob.id()))
+                        .and_then(|g| g.runs.get_mut(&own_uuid))
                     {
                         run.bite = Some(now);
                     }
@@ -1769,54 +1768,54 @@ mod tests {
             next_attack: 120,
             ..Group::default()
         };
-        group.refresh_members(
-            vec![
-                ([4; 16], 1),
-                ([2; 16], 8),
-                ([1; 16], 9),
-                ([5; 16], 3),
-                ([3; 16], 4),
-            ],
-            100,
-        );
-        assert_eq!(group.members, [9, 8, 4, 1]);
+        group.refresh_members(vec![[4; 16], [2; 16], [1; 16], [5; 16], [3; 16]], 100);
+        assert_eq!(group.members, [[1; 16], [2; 16], [3; 16], [4; 16]]);
         assert_eq!(group.next_membership_refresh, 110);
         assert_eq!(
-            group.directive(9, 119, [0.0; 3], [0.0; 3], 0.0).0,
+            group.directive([1; 16], 119, [0.0; 3], [0.0; 3], 0.0).0,
             Phase::Orbit
         );
-        group.directive(9, 120, [0.0; 3], [0.0; 3], 0.0);
-        assert!(group.runs.contains_key(&9));
-        group.refresh_members(vec![([2; 16], 8)], 130);
-        assert!(!group.runs.contains_key(&9));
+        group.directive([1; 16], 120, [0.0; 3], [0.0; 3], 0.0);
+        assert!(group.runs.contains_key(&[1; 16]));
+        group.refresh_members(vec![[2; 16]], 130);
+        assert!(!group.runs.contains_key(&[1; 16]));
         let mut solo = Group {
             next_attack: 150,
             ..Group::default()
         };
-        solo.refresh_members(vec![([1; 16], 9)], 130);
+        solo.refresh_members(vec![[1; 16]], 130);
         assert_eq!(solo.next_attack, 130);
     }
 
     #[test]
     fn pincer_is_staggered_and_committed_bite_exits() {
         let mut group = Group {
-            members: vec![1, 2, 3, 4],
+            members: vec![[1; 16], [2; 16], [3; 16], [4; 16]],
             ..Group::default()
         };
         let center = [0.0; 3];
         assert_eq!(
-            group.directive(1, 10, [10.0, 3.5, 0.0], center, 0.0).0,
+            group
+                .directive([1; 16], 10, [10.0, 3.5, 0.0], center, 0.0)
+                .0,
             Phase::Dive
         );
         assert_eq!(
-            group.directive(3, 15, [-10.0, 3.5, 0.0], center, 0.0).0,
+            group
+                .directive([3; 16], 15, [-10.0, 3.5, 0.0], center, 0.0)
+                .0,
             Phase::Orbit
         );
         assert_eq!(
-            group.directive(3, 16, [-10.0, 3.5, 0.0], center, 0.0).0,
+            group
+                .directive([3; 16], 16, [-10.0, 3.5, 0.0], center, 0.0)
+                .0,
             Phase::Dive
         );
-        group.runs.get_mut(&1).unwrap().bite = Some(11);
-        assert_eq!(group.directive(1, 18, center, center, 0.0).0, Phase::Egress);
+        group.runs.get_mut(&[1; 16]).unwrap().bite = Some(11);
+        assert_eq!(
+            group.directive([1; 16], 18, center, center, 0.0).0,
+            Phase::Egress
+        );
     }
 }
