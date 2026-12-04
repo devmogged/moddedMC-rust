@@ -1110,6 +1110,17 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     };
     let (enabled, triggers) = super::config::warped_mosco_transformation();
     let hit = |e: Entity<'_>| {
+        if e.flags() & entities::ENTITY_ALIVE == 0
+            || effects::require().is_ok_and(|fx| {
+                fx.effect_instance(e, super::pack6_food::REPELLENT)
+                    .is_some()
+            })
+            || e.view()
+                .is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
+            || matches!(m.game_mode(e), Some(1 | 3))
+        {
+            return None;
+        }
         let kind = m.kind(e).unwrap_or_else(|| e.type_id());
         let mungus = enabled && kind == super::mungus::KIND && super::mungus::mosco_ready(e);
         transformation_hit(mungus, &triggers, kind)
@@ -1226,6 +1237,9 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                 } else {
                     mosquito_fly(mob, v.position, v.position);
                 }
+            } else {
+                ai.set_target(world, mob, None);
+                ai.stop(mob);
             }
         });
     } else {

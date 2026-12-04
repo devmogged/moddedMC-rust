@@ -1423,6 +1423,7 @@ fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
         )]),
         "alexsmobs:tarantula_hawk_elytra" => compound([
             ("minecraft:max_damage", Value::Int(800)),
+            ("minecraft:glider", compound([])),
             ("minecraft:rarity", text("uncommon")),
             (
                 "minecraft:enchantable",
@@ -1793,6 +1794,10 @@ mod tests {
             panic!("expected components");
         };
         assert_eq!(components["minecraft:max_damage"], Value::Int(800));
+        assert_eq!(
+            components["minecraft:glider"],
+            Value::Compound(Default::default())
+        );
         let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
             panic!("expected modifiers");
         };
