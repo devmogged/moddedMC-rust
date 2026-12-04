@@ -187,8 +187,12 @@ Do not report any tests run until their actual output is inspected.
    enchantment effects without relinquishing mod-controlled flight. Add **mounted
    entity/rider movement** for horsemen and siege operation. Controlled arrows
    and friendly interception use the existing host interfaces.
-3. Expose **host player/faction/party permissions** before permitting PvP and
-   source raid diplomacy; currently player targets are rejected.
+3. Expose **host-wide player damage and faction/party permissions** to
+   enforce treaties on player-to-player damage and declare war on player
+   victims. Recruit target acquisition, melee/controlled arrow damage and
+   incoming recruit damage now consult Recruits' persisted faction policy.
+   Native scoreboard team presentation and merchant embargo enforcement
+   still require host support.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
@@ -201,7 +205,7 @@ Do not report any tests run until their actual output is inspected.
    to be crash-atomic.
 6. Add **army-wide ownership and population ledger** across unloaded chunks,
    dimensions and reconnections for max 100 units/account, squad groups,
-   diplomacy and UI commands. Nearby loaded UUID queries alone are incomplete.
+   and UI commands. Nearby loaded UUID queries alone are incomplete.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -349,8 +353,12 @@ Do not report any tests run until their actual output is inspected.
   The port enforces both, including when a controlled arrow hits an entity
   other than its intended target. Ordinary unaffiliated villager cover remains
   a stricter policy than the release's team-based impact permission.
-  Foreign-unit raid-only targeting and unconditional player protection remain
-  deliberate restrictions until faction diplomacy is available.
+  Faction policy now applies to owned recruits and eligible survival/adventure
+  players. Neutral seeks enemy factions or retaliates; Aggressive and Raid
+  can also seek neutral units. Allied factions, friendly-fire settings and
+  mutual treaties protect against acquisition and controlled arrow impacts.
+  Incoming recruit damage uses the damage-source hook, including player
+  attacks. Significant allowed hits on recruits declare mutual war.
 - `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
   rejects spectators. Ordinary follow eligibility is checked at ten-tick
   intervals, staggered by entity ID in two-tick slots for Pumpkin's

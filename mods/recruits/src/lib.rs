@@ -112,10 +112,12 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Raycast)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
+        ai.require_extension(MobAiExtension::DamageSource)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
         effects.require_effect_flags()?;
+        effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
         units::initialize()?;

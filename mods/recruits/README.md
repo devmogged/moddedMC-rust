@@ -132,11 +132,48 @@ Use `/recruits formation-tight line` or `/recruits group red formation-tight lin
 to assemble a formation at half the normal spacing; all named layouts support
 this variant.
 
+## Factions, diplomacy and treaties
+
+Use the stock server command `/recruits-faction` in place of the Java mod's
+faction screens and packets:
+
+- `create <id>`, `join <id>`, `invite <player>`, `leave`,
+  `kick <member>`, `promote <member>`, `list`, `status`.
+  Join requests and invitations require consent from both sides; a leader
+  leaving disbands the faction. Leaders can promote another member first.
+- `rename <name>`, `unit-color <0-15>`, `team-color <0-15>`,
+  `banner` (hold a banner), `friendly-fire <true|false>` (when server
+  override is disabled). Appearance is stored, not rendered by a scoreboard.
+- `relation <id> <ally|neutral|enemy>`, `diplomacy`,
+  `treaty-offer <id> <hours>`, `treaty-accept <id>`, `treaty-reject <id>`.
+  Relations are directional; accepted treaties reset both directions to
+  neutral and prevent combat in both directions until real-time expiry.
+- `embargo <player>`, `unembargo <player>` store the trade restriction;
+  enforcing it in villager merchant screens is not yet supported.
+
+Faction creation costs 10 recruitment currency by default and a faction
+holds at most five players (including the leader). Set
+`FactionCreationCost`, `MaxPlayersInFaction` (0 means unlimited),
+`ShouldFactionManagingBeAllowed`, `ShouldFactionEditingBeAllowed`,
+`GlobalTeamSetting` and `GlobalTeamFriendlyFireSetting` in the mod's
+configuration. NPC caps are recorded by `MaxNPCsInFaction`,
+`MaxRecruitsForPlayer` and `unit-limit <number>`, but are not enforced
+without an unloaded-entity ownership ledger.
+
+Owned recruits respect same-owner/group protection, allied factions, friendly
+fire settings and treaties. Neutral recruits seek enemy factions or defend
+their owner; Aggressive and Raid can also seek neutral owned recruits and
+players. Passive recruits never seek targets. Creative and spectator players
+are excluded. Player targets also require host PvP/team permission and a
+loaded owner in the same world. A significant
+allowed hit on a recruit (projected health below 75%) declares mutual war.
+Global player-to-player treaty protection is not yet available.
+
 ## Implementation boundaries
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
-horsemen, inventory/equipment screens, shields, siege devices, diplomacy,
-army affiliations, raids, payroll, recruitment camps and NPC social behavior.
+horsemen, inventory/equipment screens, shields, siege devices, army
+affiliations, raids, payroll, recruitment camps and NPC social behavior.
 The current module provides a foundation and a **playable but partial**
 combat/recruitment subset. Bowman, Crossbowman and Nomad have ballistic
 projectiles and friendly interception. Unlimited ammunition matches the

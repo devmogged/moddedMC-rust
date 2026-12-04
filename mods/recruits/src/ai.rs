@@ -1,8 +1,8 @@
 //! Native recruit AI goals, shared by all 12 registered recruit classes.
 //! Ownership and orders are saved per mob; runtime goal memory is transient.
-//! Attack filtering excludes player, owner, all friendly recruits and passive
-//! mobs. The original NeoForge target selector and formation code are far
-//! larger; host capabilities are described in INTEGRATION.md.
+//! Attack filtering consults the save-global faction and treaty policy.
+//! The original NeoForge target selector and formation code are far larger;
+//! host capabilities are described in INTEGRATION.md.
 
 use std::{
     collections::HashMap,
@@ -18,7 +18,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ENTITIES, MOB_AI, MOBS,
+    EFFECTS, ENTITIES, MOB_AI, MOBS,
+    factions::{self, Factions, Relation},
     model::{Aggression, Class, Order, Recruit},
 };
 
@@ -337,18 +338,60 @@ fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     })?
 }
 
-fn can_attack_recruit(state: &Recruit, other: &Recruit) -> bool {
-    // RecruitEvents.canAttackRecruit protects the same owner and the same
-    // explicit group. Keep the conservative foreign-unit raid-only policy
-    // until faction diplomacy is available.
-    state.aggression == Aggression::Raid
-        && state.owner.is_some()
-        && other.owner.is_some()
-        && other.owner != state.owner
+fn may_target_owner(
+    state: &Recruit,
+    target: [u8; 16],
+    factions: &Factions,
+    now: u64,
+    retaliating: bool,
+) -> bool {
+    let Some(owner) = state.owner else {
+        return false;
+    };
+    let rules = crate::config::faction_rules();
+    if state.aggression == Aggression::Passive
+        || !factions.can_harm(
+            owner,
+            target,
+            now,
+            rules.global_team.then_some(rules.friendly_fire),
+        )
+    {
+        return false;
+    }
+    // Neutral targets enemy factions and retaliates against attackers. Aggressive
+    // and Raid also target neutral players/recruits; allies and treaties remain safe.
+    retaliating
+        || state.aggression != Aggression::Neutral
+        || factions.player_relation(owner, target) == Relation::Enemy
+}
+
+fn can_attack_recruit(
+    state: &Recruit,
+    other: &Recruit,
+    factions: &Factions,
+    now: u64,
+    retaliating: bool,
+) -> bool {
+    other
+        .owner
+        .is_some_and(|owner| may_target_owner(state, owner, factions, now, retaliating))
         && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
+    // Existing targets and projectile impacts must still pass diplomacy even
+    // if they were acquired while defending the owner.
+    target_allowed(state, world, id, true, &std::cell::OnceCell::new())
+}
+
+fn target_allowed(
+    state: &Recruit,
+    world: World<'_>,
+    id: i32,
+    retaliating: bool,
+    snapshot: &std::cell::OnceCell<Option<Factions>>,
+) -> bool {
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return false;
     }
@@ -378,15 +421,50 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
                 if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))
                     && other.class == recruit
                 {
-                    return can_attack_recruit(state, &other);
+                    return snapshot
+                        .get_or_init(|| factions::load(world))
+                        .as_ref()
+                        .is_some_and(|factions| {
+                            can_attack_recruit(
+                                state,
+                                &other,
+                                factions,
+                                factions::now_seconds(),
+                                retaliating,
+                            )
+                        });
                 }
                 // Unowned and broken-state recruits are never considered enemy.
                 return false;
             }
-            if enemy.type_id().contains("player") {
-                // Generic player-vs-player faction/permission decisions require
-                // host combat and party permissions, so NPCs cannot harm players.
-                return false;
+            if matches!(enemy.type_id(), "minecraft:player" | "player") {
+                if !matches!(mobs.game_mode(enemy), Some(0 | 2))
+                    || enemy.is_attackable() == Some(false)
+                    || !state
+                        .owner
+                        .and_then(|owner| mobs.by_uuid(world, &owner))
+                        .is_some_and(|owner| {
+                            EFFECTS
+                                .get()
+                                .is_some_and(|effects| effects.can_harm_player(world, owner, id))
+                        })
+                {
+                    return false;
+                }
+                return mobs.uuid(enemy).is_some_and(|uuid| {
+                    snapshot
+                        .get_or_init(|| factions::load(world))
+                        .as_ref()
+                        .is_some_and(|factions| {
+                            may_target_owner(
+                                state,
+                                uuid,
+                                factions,
+                                factions::now_seconds(),
+                                retaliating,
+                            )
+                        })
+                });
             }
             hostile(enemy.type_id())
         })
@@ -605,8 +683,9 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return None;
     }
+    let factions = std::cell::OnceCell::new();
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && can_attack(state, world, attacker)
+        && target_allowed(state, world, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
@@ -617,7 +696,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         && let Some(attacker) = entities
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
-        && can_attack(state, world, attacker)
+        && target_allowed(state, world, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
@@ -642,7 +721,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
-        .filter(|id| can_attack(state, world, *id))
+        .filter(|id| target_allowed(state, world, *id, false, &factions))
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
@@ -1937,17 +2016,23 @@ mod tests {
         shooter.aggression = Aggression::Raid;
         shooter.group = Some([3; 16]);
         let mut other = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(!can_attack_recruit(&shooter, &other));
+        let factions = Factions::default();
+        assert!(!can_attack_recruit(&shooter, &other, &factions, 0, false));
         other.owner = shooter.owner;
         other.group = Some([4; 16]);
-        assert!(!can_attack_recruit(&shooter, &other));
+        assert!(!can_attack_recruit(&shooter, &other, &factions, 0, false));
         other.owner = Some([2; 16]);
         other.group = shooter.group;
-        assert!(!can_attack_recruit(&shooter, &other));
+        assert!(!can_attack_recruit(&shooter, &other, &factions, 0, false));
         other.group = Some([4; 16]);
-        assert!(can_attack_recruit(&shooter, &other));
+        assert!(can_attack_recruit(&shooter, &other, &factions, 0, false));
+        shooter.aggression = Aggression::Neutral;
+        assert!(!can_attack_recruit(&shooter, &other, &factions, 0, false));
+        assert!(can_attack_recruit(&shooter, &other, &factions, 0, true));
+        shooter.aggression = Aggression::Aggressive;
+        assert!(can_attack_recruit(&shooter, &other, &factions, 0, false));
         shooter.aggression = Aggression::Passive;
-        assert!(!can_attack_recruit(&shooter, &other));
+        assert!(!can_attack_recruit(&shooter, &other, &factions, 0, true));
     }
 
     #[test]

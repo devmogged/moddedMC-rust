@@ -38,11 +38,40 @@ pub struct Faction {
     pub team_color: u8,
     pub banner: Vec<u8>,
     pub max_npcs_per_player: Option<u32>,
+    #[serde(default)]
+    pub friendly_fire: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Relation {
+    #[default]
+    Neutral,
+    Ally,
+    Enemy,
+}
+
+impl Relation {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "neutral" => Some(Self::Neutral),
+            "ally" => Some(Self::Ally),
+            "enemy" => Some(Self::Enemy),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Factions {
     pub teams: BTreeMap<String, Faction>,
+    #[serde(default)]
+    pub relations: BTreeMap<String, BTreeMap<String, Relation>>,
+    #[serde(default)]
+    pub treaties: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub treaty_offers: BTreeMap<String, BTreeMap<String, u32>>,
+    #[serde(default)]
+    pub embargoes: BTreeMap<String, Vec<PlayerId>>,
 }
 
 impl Factions {
@@ -79,6 +108,7 @@ impl Factions {
                 team_color: 15,
                 banner: vec![],
                 max_npcs_per_player: None,
+                friendly_fire: false,
             },
         );
         self.clear_pending(leader);
@@ -147,7 +177,7 @@ impl Factions {
         if self.team_of(member.uuid).is_some() {
             return Err("Player already belongs to a faction");
         }
-        let team = &mut self.teams.get_mut(&id).ok_or("Unknown faction")?;
+        let team = self.teams.get_mut(&id).ok_or("Unknown faction")?;
         if max != 0 && team.members.len() >= max as usize {
             return Err("Faction is full");
         }
@@ -173,6 +203,17 @@ impl Factions {
             .to_owned();
         if self.teams[&id].leader == player {
             self.teams.remove(&id);
+            self.relations.remove(&id);
+            self.relations.values_mut().for_each(|relations| {
+                relations.remove(&id);
+            });
+            self.treaty_offers.remove(&id);
+            self.treaty_offers.values_mut().for_each(|offers| {
+                offers.remove(&id);
+            });
+            self.treaties
+                .retain(|key, _| !key.split('|').any(|part| part == id));
+            self.embargoes.remove(&id);
         } else if let Some(team) = self.teams.get_mut(&id) {
             team.members.retain(|member| member.uuid != player);
         }
@@ -198,6 +239,183 @@ impl Factions {
         }
         Ok(())
     }
+
+    pub fn relation(&self, from: &str, to: &str) -> Relation {
+        self.relations
+            .get(from)
+            .and_then(|relations| relations.get(to))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn pair(&self, leader: PlayerId, other: &str) -> Result<String, &'static str> {
+        let id = self.leader_team(leader)?;
+        if id == other || !self.teams.contains_key(other) {
+            return Err("Choose a different existing faction");
+        }
+        Ok(id)
+    }
+
+    fn set_relation(
+        &mut self,
+        leader: PlayerId,
+        other: &str,
+        relation: Relation,
+    ) -> Result<(), &'static str> {
+        let id = self.pair(leader, other)?;
+        self.relations
+            .entry(id)
+            .or_default()
+            .insert(other.to_owned(), relation);
+        Ok(())
+    }
+
+    pub fn treaty_active(&self, a: &str, b: &str, now: u64) -> bool {
+        self.treaties
+            .get(&treaty_key(a, b))
+            .is_some_and(|expiry| *expiry > now)
+    }
+
+    fn offer(&mut self, leader: PlayerId, other: &str, hours: u32) -> Result<(), &'static str> {
+        let id = self.pair(leader, other)?;
+        if hours == 0 {
+            return Err("Treaty duration must be positive");
+        }
+        self.treaty_offers
+            .entry(id)
+            .or_default()
+            .insert(other.to_owned(), hours);
+        Ok(())
+    }
+
+    fn answer(
+        &mut self,
+        leader: PlayerId,
+        from: &str,
+        accept: bool,
+        now: u64,
+    ) -> Result<(), &'static str> {
+        let id = self.pair(leader, from)?;
+        let hours = self
+            .treaty_offers
+            .get_mut(from)
+            .and_then(|offers| offers.remove(&id))
+            .ok_or("No pending treaty offer")?;
+        if accept {
+            self.relations
+                .entry(from.to_owned())
+                .or_default()
+                .insert(id.clone(), Relation::Neutral);
+            self.relations
+                .entry(id.clone())
+                .or_default()
+                .insert(from.to_owned(), Relation::Neutral);
+            self.treaties.insert(
+                treaty_key(&id, from),
+                now.saturating_add(u64::from(hours) * 3_600),
+            );
+            if let Some(offers) = self.treaty_offers.get_mut(&id) {
+                offers.remove(from);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn embargoed(&self, faction: &str, player: PlayerId) -> bool {
+        self.embargoes
+            .get(faction)
+            .is_some_and(|players| players.contains(&player))
+    }
+
+    fn set_embargo(
+        &mut self,
+        leader: PlayerId,
+        player: PlayerId,
+        enabled: bool,
+    ) -> Result<(), &'static str> {
+        let id = self.leader_team(leader)?;
+        let players = self.embargoes.entry(id).or_default();
+        if enabled && !players.contains(&player) {
+            players.push(player);
+        }
+        if !enabled {
+            players.retain(|entry| *entry != player);
+        }
+        Ok(())
+    }
+
+    /// Recruitment combat policy follows directed diplomacy; treaties protect both sides.
+    pub fn can_harm(
+        &self,
+        attacker: PlayerId,
+        target: PlayerId,
+        now: u64,
+        friendly_fire: Option<bool>,
+    ) -> bool {
+        if attacker == target {
+            return false;
+        }
+        self.can_harm_team(attacker, target, now, friendly_fire)
+    }
+
+    pub(crate) fn can_harm_team(
+        &self,
+        attacker: PlayerId,
+        target: PlayerId,
+        now: u64,
+        friendly_fire: Option<bool>,
+    ) -> bool {
+        let (Some(a), Some(b)) = (self.team_of(attacker), self.team_of(target)) else {
+            return true;
+        };
+        if a == b {
+            return friendly_fire.unwrap_or(self.teams[a].friendly_fire);
+        }
+        self.relation(a, b) != Relation::Ally && !self.treaty_active(a, b, now)
+    }
+
+    pub fn player_relation(&self, attacker: PlayerId, target: PlayerId) -> Relation {
+        match (self.team_of(attacker), self.team_of(target)) {
+            (Some(a), Some(b)) => self.relation(a, b),
+            _ => Relation::Neutral,
+        }
+    }
+
+    fn declare_war(&mut self, attacker: PlayerId, target: PlayerId, now: u64) -> bool {
+        let (Some(a), Some(b)) = (self.team_of(attacker), self.team_of(target)) else {
+            return false;
+        };
+        if a == b || self.treaty_active(a, b, now) || self.relation(a, b) == Relation::Ally {
+            return false;
+        }
+        if self.relation(a, b) == Relation::Enemy && self.relation(b, a) == Relation::Enemy {
+            return false;
+        }
+        let (a, b) = (a.to_owned(), b.to_owned());
+        self.relations
+            .entry(a.clone())
+            .or_default()
+            .insert(b.clone(), Relation::Enemy);
+        self.relations
+            .entry(b)
+            .or_default()
+            .insert(a, Relation::Enemy);
+        true
+    }
+}
+
+fn treaty_key(a: &str, b: &str) -> String {
+    if a < b {
+        format!("{a}|{b}")
+    } else {
+        format!("{b}|{a}")
+    }
+}
+
+pub(crate) fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
 }
 
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
@@ -223,6 +441,28 @@ pub(crate) fn register(
         ("promote", Some(("member", Argument::String))),
         ("list", None),
         ("status", None),
+        ("rename", Some(("value", Argument::String))),
+        (
+            "unit-color",
+            Some(("number", Argument::Integer { min: 0, max: 15 })),
+        ),
+        (
+            "team-color",
+            Some(("number", Argument::Integer { min: 0, max: 15 })),
+        ),
+        ("banner", None),
+        ("relation", Some(("faction", Argument::String))),
+        ("treaty-offer", Some(("faction", Argument::String))),
+        ("treaty-accept", Some(("faction", Argument::String))),
+        ("treaty-reject", Some(("faction", Argument::String))),
+        ("diplomacy", None),
+        ("embargo", Some(("player", Argument::Player))),
+        ("unembargo", Some(("player", Argument::Player))),
+        (
+            "unit-limit",
+            Some(("number", Argument::Integer { min: 0, max: 1453 })),
+        ),
+        ("friendly-fire", Some(("value", Argument::String))),
     ]
     .into_iter()
     .enumerate()
@@ -236,12 +476,25 @@ pub(crate) fn register(
             tag: arg.is_none().then_some(tag),
         });
         if let Some((name, argument)) = arg {
+            let extra = match index {
+                12 => Some(("value", Argument::String)),
+                13 => Some(("number", Argument::Integer { min: 1, max: 8760 })),
+                _ => None,
+            };
             nodes.push(Node {
                 parent: Some(parent),
                 name,
                 argument,
-                tag: Some(tag),
+                tag: extra.is_none().then_some(tag),
             });
+            if let Some((name, argument)) = extra {
+                nodes.push(Node {
+                    parent: Some(parent + 1),
+                    name,
+                    argument,
+                    tag: Some(tag),
+                });
+            }
         }
     }
     commands.add(
@@ -267,6 +520,20 @@ pub fn load(world: World<'_>) -> Option<Factions> {
 /// Stable faction ID for claims and other Recruits systems.
 pub fn faction_of(world: World<'_>, player: PlayerId) -> Option<String> {
     load(world)?.team_of(player).map(str::to_owned)
+}
+
+pub(crate) fn declare_war(world: World<'_>, attacker: PlayerId, target: PlayerId) {
+    let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
+        return;
+    };
+    let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
+        return;
+    };
+    if state.declare_war(attacker, target, now_seconds())
+        && let Ok(bytes) = serde_json::to_vec(&state)
+    {
+        let _ = data.write(&world, *key, &bytes);
+    }
 }
 
 fn pay_and_save(
@@ -340,8 +607,10 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
     let arg = commands
         .string(&cmd, "faction")
         .or_else(|| commands.string(&cmd, "member"));
+    let value = commands.string(&cmd, "value");
+    let number = commands.integer(&cmd, "number");
     let mut target = None;
-    if tag == BASE + 2 {
+    if matches!(tag - BASE, 2 | 17 | 18) {
         if !commands.select(&cmd, "player", Argument::Player, |_, entity, name| {
             target = mobs.uuid(entity).map(|uuid| Member {
                 uuid,
@@ -358,6 +627,8 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
             let key = *KEY.get().ok_or("Faction storage unavailable")?;
             let raw = data.read(&world, key);
             let mut state = decode(raw.as_deref())?;
+            let now = now_seconds();
+            state.treaties.retain(|_, expiry| *expiry > now);
             let uuid = mobs.uuid(entity).ok_or("Could not resolve player UUID")?;
             let member = Member {
                 uuid,
@@ -408,7 +679,7 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
                     let id = state.team_of(uuid).ok_or("You have no faction")?;
                     let team = &state.teams[id];
                     return Ok(format!(
-                        "{}: members [{}]; requests [{}]",
+                        "{}: members [{}]; requests [{}]; leader {}; unit color {}; team color {}; configured unit limits: faction {}, member {} (not enforced)",
                         team.display_name,
                         team.members
                             .iter()
@@ -419,8 +690,64 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
                             .iter()
                             .map(|member| member.name.as_str())
                             .collect::<Vec<_>>()
-                            .join(", ")
+                            .join(", "),
+                        team.members.iter().find(|member| member.uuid == team.leader).map_or("unknown", |member| member.name.as_str()),
+                        team.unit_color,
+                        team.team_color,
+                        rules.max_npcs,
+                        team.max_npcs_per_player.unwrap_or(rules.max_player_npcs),
                     ));
+                }
+                8..=11 | 19 | 20 => {
+                    if !rules.edit { return Err("Faction editing is disabled"); }
+                    let id = state.leader_team(uuid)?;
+                    let team = state.teams.get_mut(&id).ok_or("Unknown faction")?;
+                    match tag - BASE {
+                        8 => {
+                            let name = value.as_deref().filter(|name| !name.trim().is_empty() && name.chars().count() <= 32).ok_or("Invalid display name")?;
+                            team.display_name = name.to_owned();
+                        }
+                        9 => team.unit_color = number.ok_or("Missing unit color")? as u8,
+                        10 => team.team_color = number.ok_or("Missing team color")? as u8,
+                        11 => {
+                            let banner = entity.player_selected_slot().and_then(|slot| entity.player_inventory_stack(slot)).ok_or("Hold a banner")?;
+                            if !crate::model::item_id(&banner).is_some_and(|id| id.starts_with("minecraft:") && id.ends_with("_banner")) { return Err("Hold a banner"); }
+                            team.banner = banner;
+                        }
+                        19 => team.max_npcs_per_player = Some(number.ok_or("Missing unit limit")? as u32),
+                        20 => {
+                            if rules.global_team { return Err("Friendly fire is controlled by server config"); }
+                            team.friendly_fire = match value.as_deref() { Some("true") => true, Some("false") => false, _ => return Err("Use true or false") };
+                        }
+                        _ => unreachable!(),
+                    }
+                    "Faction settings updated"
+                }
+                12 => {
+                    state.set_relation(uuid, arg.as_deref().ok_or("Missing faction")?, value.as_deref().and_then(Relation::parse).ok_or("Use ally, neutral or enemy")?)?;
+                    "Diplomatic relation updated"
+                }
+                13 => {
+                    state.offer(uuid, arg.as_deref().ok_or("Missing faction")?, number.ok_or("Missing duration")? as u32)?;
+                    "Treaty offered"
+                }
+                14 | 15 => {
+                    state.answer(uuid, arg.as_deref().ok_or("Missing faction")?, tag == BASE + 14, now)?;
+                    if tag == BASE + 14 { "Treaty accepted" } else { "Treaty rejected" }
+                }
+                16 => {
+                    let id = state.team_of(uuid).ok_or("You have no faction")?;
+                    let mut lines = Vec::new();
+                    for other in state.teams.keys().filter(|other| other.as_str() != id) {
+                        let remaining = state.treaties.get(&treaty_key(id, other)).copied().unwrap_or_default().saturating_sub(now);
+                        let offer = state.treaty_offers.get(other).and_then(|offers| offers.get(id));
+                        lines.push(format!("{other}: {:?}; treaty {remaining}s; incoming offer {offer:?}h", state.relation(id, other)));
+                    }
+                    return Ok(if lines.is_empty() { "No other factions".to_owned() } else { lines.join("\n") });
+                }
+                17 | 18 => {
+                    state.set_embargo(uuid, target.ok_or("Player unavailable")?.uuid, tag == BASE + 17)?;
+                    "Embargo updated"
                 }
                 _ => return Err("Unknown faction command"),
             };
@@ -478,5 +805,49 @@ mod tests {
         );
         state.leave([2; 16]).unwrap();
         assert!(state.teams.is_empty());
+    }
+
+    #[test]
+    fn friendly_fire_override_and_same_owner_are_distinct() {
+        let mut state = Factions::default();
+        state.create("red", member(1)).unwrap();
+        state.add("red", member(2), 5).unwrap();
+        assert!(!state.can_harm([1; 16], [2; 16], 0, None));
+        assert!(state.can_harm([1; 16], [2; 16], 0, Some(true)));
+        assert!(!state.can_harm([1; 16], [1; 16], 0, Some(true)));
+        assert!(state.can_harm_team([1; 16], [1; 16], 0, Some(true)));
+    }
+
+    #[test]
+    fn directional_diplomacy_and_mutual_treaties_expire_without_restoring_war() {
+        let mut state = Factions::default();
+        state.create("red", member(1)).unwrap();
+        state.create("blue", member(2)).unwrap();
+        state.set_relation([1; 16], "blue", Relation::Ally).unwrap();
+        assert!(!state.can_harm([1; 16], [2; 16], 0, None));
+        assert!(state.can_harm([2; 16], [1; 16], 0, None));
+        state.set_relation([2; 16], "red", Relation::Enemy).unwrap();
+        assert!(state.answer([2; 16], "red", true, 100).is_err());
+        state.offer([1; 16], "blue", 1).unwrap();
+        state.answer([2; 16], "red", true, 100).unwrap();
+        assert_eq!(state.relation("red", "blue"), Relation::Neutral);
+        assert_eq!(state.relation("blue", "red"), Relation::Neutral);
+        assert!(!state.can_harm([1; 16], [2; 16], 3699, None));
+        assert!(!state.can_harm([2; 16], [1; 16], 3699, None));
+        assert!(!state.declare_war([1; 16], [2; 16], 3699));
+        assert!(state.can_harm([2; 16], [1; 16], 3700, None));
+        assert!(state.declare_war([1; 16], [2; 16], 3700));
+        assert_eq!(state.relation("red", "blue"), Relation::Enemy);
+        assert_eq!(state.relation("blue", "red"), Relation::Enemy);
+        state.set_embargo([1; 16], [2; 16], true).unwrap();
+        assert!(state.embargoed("red", [2; 16]));
+        assert_eq!(
+            decode(Some(&serde_json::to_vec(&state).unwrap())).unwrap(),
+            state
+        );
+        state.leave([1; 16]).unwrap();
+        state.create("red", member(3)).unwrap();
+        assert!(!state.treaty_active("red", "blue", 100));
+        assert!(!state.embargoed("red", [2; 16]));
     }
 }

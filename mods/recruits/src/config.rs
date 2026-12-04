@@ -21,6 +21,11 @@ pub(crate) struct FactionRules {
     pub creation_cost: u32,
     pub max_players: u32,
     pub manage: bool,
+    pub edit: bool,
+    pub global_team: bool,
+    pub friendly_fire: bool,
+    pub max_npcs: u32,
+    pub max_player_npcs: u32,
 }
 
 impl Default for FactionRules {
@@ -29,6 +34,11 @@ impl Default for FactionRules {
             creation_cost: 10,
             max_players: 5,
             manage: true,
+            edit: true,
+            global_team: true,
+            friendly_fire: false,
+            max_npcs: 500,
+            max_player_npcs: 100,
         }
     }
 }
@@ -132,6 +142,11 @@ fn parse(text: &str) -> Option<Settings> {
     for (key, target) in [
         ("FactionCreationCost", &mut settings.factions.creation_cost),
         ("MaxPlayersInFaction", &mut settings.factions.max_players),
+        ("MaxNPCsInFaction", &mut settings.factions.max_npcs),
+        (
+            "MaxRecruitsForPlayer",
+            &mut settings.factions.max_player_npcs,
+        ),
     ] {
         if let Some(value) = object.get(key) {
             *target = value.as_u64().filter(|n| *n <= 1453)? as u32;
@@ -139,6 +154,21 @@ fn parse(text: &str) -> Option<Settings> {
     }
     if let Some(value) = object.get("ShouldFactionManagingBeAllowed") {
         settings.factions.manage = value.as_bool()?;
+    }
+    if settings.factions.max_player_npcs == 0 {
+        return None;
+    }
+    for (key, target) in [
+        ("ShouldFactionEditingBeAllowed", &mut settings.factions.edit),
+        ("GlobalTeamSetting", &mut settings.factions.global_team),
+        (
+            "GlobalTeamFriendlyFireSetting",
+            &mut settings.factions.friendly_fire,
+        ),
+    ] {
+        if let Some(value) = object.get(key) {
+            *target = value.as_bool()?;
+        }
     }
     if let Some(value) = object.get("RecruitCurrency") {
         let id = value.as_str()?;
@@ -267,6 +297,21 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn faction_config_defaults_and_overrides() {
+        let defaults = parse("{}").unwrap().factions;
+        assert_eq!(defaults.creation_cost, 10);
+        assert_eq!(defaults.max_players, 5);
+        assert_eq!(defaults.max_npcs, 500);
+        assert!(!defaults.friendly_fire);
+        let custom = parse(r#"{"FactionCreationCost":0,"MaxPlayersInFaction":8,"GlobalTeamFriendlyFireSetting":true,"ShouldFactionEditingBeAllowed":false}"#).unwrap().factions;
+        assert_eq!(custom.creation_cost, 0);
+        assert_eq!(custom.max_players, 8);
+        assert!(custom.friendly_fire);
+        assert!(!custom.edit);
+        assert!(parse(r#"{"MaxPlayersInFaction":1454}"#).is_none());
+    }
 
     #[test]
     fn starvation_is_opt_in_and_requires_exactly_zero_hunger() {
