@@ -308,6 +308,10 @@ Blobfish bottom swimming: the selected column's upward scan retains its endpoint
 
 Comb jelly: new swimming destinations require source water at both the sampled block and the block above (EntityCombJelly.java:165–169). Flowing water remains valid for the separate water-contact and spawn checks. Regression coverage checks both levels of the column and unavailable fluid data. Exact submerged fluid height, raycast hit position, horizontal collision and live verification remain approximate or pending.
 
+Bunfungus area attacks: belly and slam eligibility follow the released exclusion tag without a hardcoded creeper veto (EntityBunfungus.java:225–240). Creepers remain excluded by the default tag and from ordinary prey selection, but datapacks can allow them to take splash damage. Regression coverage checks tag overrides, direct targets and non-monster bystanders. Native monster classification, knockback and live verification remain provisional.
+
 Catfish lantern fascination: each horizontal search ring visits offsets in the release's alternating positive/negative order, choosing the first visible tagged block (EntityCatfish.java:677–701). Regression coverage checks ring order and competing destinations. Native raycast and carrier navigation remain approximate; live verification is pending.
 
 Devil's hole pupfish moss feeding: search rings now follow the release's alternating positive/negative offset order, preserving the bottom-to-top search and selecting the first visible tagged block (EntityDevilsHolePupfish.java:547–562). Regression coverage checks competing destinations and the first complete ring. Native raycast and carrier navigation remain approximate; live verification is pending.
+
+Anteater slash: animation tick seven uses the current attack attribute and the strict sum of both entity widths plus two blocks for impact reach (EntityAnteater.java:80–81,328–339). Regression coverage checks modified damage, resized attackers and the reach boundary. Full native attack effects and live verification remain pending.
