@@ -600,6 +600,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   source retained eight diamonds. Development archive SHA-256
   `0323D71AE56D6660E8B986931E9B3874E345BFA2F2DAC064B78984CA127D991C`,
   server `ECFF736CBA07F9BE8B2AA6CFB2F9491F477FA0D6A5B695EBFEDCDDE2E1E6D442`.
+  Rebased root workspace gate passed (20d19966b); the corresponding real-client
+  `create-logistics-shop-hotbar.txt` reached a valid cloth click on both the
+  diagnostic server and shared cached server, but the guarded compare rejected
+  it. The v4 HUD explicitly says "Shopping list changed; try again"; no
+  currency was lost. Both harness runs disable player-data saving, which the
+  host's durable block/player compare requires. Tracked by #1517; v5 report
+  under `cache/70-shop-hotbar-client-v5` uses Create archive SHA-256
+  `5E5E73E6D62AEE24E982CB39C22889E7AE2ECBA5FDAAE3343C9AD3C90232A874`
+  and the same shared server as above. No graphical basket or restart pass
+  until the harness persistence opt-in is available.
   Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
