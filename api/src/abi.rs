@@ -5261,6 +5261,8 @@ pub struct MobAiV1 {
     pub set_aggressive: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Ask the native mob's sensing cache whether the loaded target is visible.
     pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Tame and saddle a living adult horse for the given owner UUID.
+    pub prepare_horse: unsafe extern "C" fn(EntityRef, [u8; 16]) -> bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5313,7 +5315,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, strafe), 160);
         assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
-        assert_eq!(size_of::<MobAiV1>(), 184);
+        assert_eq!(offset_of!(MobAiV1, prepare_horse), 184);
+        assert_eq!(size_of::<MobAiV1>(), 192);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);

@@ -160,6 +160,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     strafe,
     set_aggressive,
     can_see,
+    prepare_horse,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -2131,11 +2132,9 @@ unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
     if !speed.is_finite() || speed <= 0.0 {
         return false;
     }
-    let position = mob.get_entity().pos.load();
-    mob.get_mob_entity()
-        .navigator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let steered = mob.get_mob_entity().steered();
+    let position = steered.mob_entity().living_entity.entity.pos.load();
+    steered.navigator()
         .set_progress(NavigatorGoal::new(position, target, speed));
     true
 }
@@ -2144,9 +2143,8 @@ unsafe extern "C" fn stop(raw: EntityRef) {
     // SAFETY: the mob is live for the callback.
     if let Some(mob) = unsafe { mob(raw) } {
         mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .steered()
+            .navigator()
             .stop();
     }
 }
@@ -2155,9 +2153,8 @@ unsafe extern "C" fn navigating(raw: EntityRef) -> bool {
     // SAFETY: the mob is live for the callback.
     unsafe { mob(raw) }.is_some_and(|mob| {
         !mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .steered()
+            .navigator()
             .is_idle()
     })
 }
@@ -2172,7 +2169,22 @@ unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .look_at(mob, at.x, at.y, at.z);
+    let steered = mob.get_mob_entity().steered();
+    if let Some(vehicle) = steered.vehicle().and_then(EntityBase::get_mob) {
+        vehicle.get_mob_entity()
+            .look_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .look_at(vehicle, at.x, at.y, at.z);
+    }
     true
+}
+
+unsafe extern "C" fn prepare_horse(raw: EntityRef, owner: [u8; 16]) -> bool {
+    // SAFETY: the horse is live for the callback.
+    unsafe { mob(raw) }
+        .and_then(Mob::as_abstract_horse)
+        .is_some_and(|horse| horse.tame_and_saddle_for(uuid::Uuid::from_bytes(owner)))
 }
 
 unsafe extern "C" fn strafe(raw: EntityRef, forward: f32, sideways: f32) -> bool {
