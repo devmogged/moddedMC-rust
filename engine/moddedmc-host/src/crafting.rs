@@ -676,6 +676,7 @@ fn discovery_fields(
     manager: &DatapackManager,
 ) -> Option<Vec<(u64, Vec<u8>)>> {
     let revision = provider.recipe_revision();
+    let datapack_generation = manager.generation();
     let blocked = provider.blocked_vanilla_recipes();
     let dynamic = provider.get_dynamic_recipes();
     let recipes = RECIPES_CRAFTING
@@ -760,7 +761,7 @@ fn discovery_fields(
         let Some(result) = result else {
             continue;
         };
-        if provider.recipe_revision() != revision {
+        if provider.recipe_revision() != revision || manager.generation() != datapack_generation {
             return None;
         }
         let mut fields = vec![
@@ -833,7 +834,7 @@ unsafe extern "C" fn discover_recipe(
         {
             // Same item with distinct components has no unambiguous gauge
             // identity. Equivalent duplicate representatives can be collapsed.
-            if saved_stack(&previous.stack) != saved_stack(&stack) {
+            if !previous.stack.are_items_and_components_equal(&stack) {
                 return false;
             }
             continue;
