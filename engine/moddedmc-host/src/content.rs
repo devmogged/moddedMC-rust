@@ -3249,11 +3249,20 @@ unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     code::OK
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
+struct NativeFluid {
+    block: String,
+    still_texture: String,
+    flow_texture: String,
+    properties: abi::NativeFluidProperties,
+}
+
+#[derive(Debug)]
 struct FluidIdentity {
     source: String,
     flowing: String,
     bucket: String,
+    native: Option<NativeFluid>,
 }
 
 impl FluidIdentity {
@@ -3271,6 +3280,7 @@ impl FluidIdentity {
             source: source.into(),
             flowing: flowing.into(),
             bucket: bucket.into(),
+            native: None,
         })
     }
 
@@ -3312,34 +3322,201 @@ pub unsafe extern "C" fn register_fluid_pair(
     let Some(pair) = FluidIdentity::new(source, flowing, bucket) else {
         return code::INVALID_DEFINITION;
     };
+    let index = match fluid_pair_item(staging, &pair) {
+        Ok(index) => index,
+        Err(code) => return code,
+    };
+    staging.content_items[index].fluid_pair = Some(pair);
+    code::OK
+}
+
+fn fluid_pair_item(staging: &crate::Staging<'_>, pair: &FluidIdentity) -> Result<usize, i32> {
     let pending = lock(&PENDING);
     if staging
         .content_items
         .iter()
         .chain(pending.items.iter().map(|(_, item)| item))
         .filter_map(|item| item.fluid_pair.as_ref())
-        .any(|other| other.conflicts(&pair))
+        .any(|other| other.conflicts(pair))
     {
-        return code::DUPLICATE_ID;
+        return Err(code::DUPLICATE_ID);
     }
-    let Some(item) = staging
+    staging
         .content_items
-        .iter_mut()
-        .find(|item| item.id == bucket)
-    else {
+        .iter()
+        .position(|item| item.id == pair.bucket)
+        .ok_or(code::INVALID_DEFINITION)
+}
+
+pub unsafe extern "C" fn register_native_fluid(
+    reg: Reg,
+    def: *const abi::NativeFluidDefinition,
+) -> i32 {
+    // SAFETY: the registrar and complete definition are borrowed for the call.
+    let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
         return code::INVALID_DEFINITION;
     };
+    // SAFETY: all strings belong to the live definition.
+    let (source, flowing, block, bucket, still, flow) = unsafe {
+        (
+            def.source.str(),
+            def.flowing.str(),
+            def.block.str(),
+            def.bucket.str(),
+            def.still_texture.str(),
+            def.flow_texture.str(),
+        )
+    };
+    let Some(mut pair) = FluidIdentity::new(source, flowing, bucket) else {
+        return code::INVALID_DEFINITION;
+    };
+    let properties = def.properties;
+    if !crate::valid_id(block)
+        || !content_pack::valid_model(block)
+        || block.split_once(':').map(|(namespace, _)| namespace)
+            != bucket.split_once(':').map(|(namespace, _)| namespace)
+        || ![still, flow]
+            .into_iter()
+            .all(|texture| !texture.is_empty() && content_pack::valid_model(texture))
+        || !properties.blast_resistance.is_finite()
+        || properties.blast_resistance < 0.0
+        || properties.tint_rgb > 0xffffff
+        || properties.tick_delay == 0
+        || !(1..=8).contains(&properties.level_decrease)
+        || properties.slope_find_distance > content::MAX_REGISTERED_SLOPE_DISTANCE
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let index = match fluid_pair_item(staging, &pair) {
+        Ok(index) => index,
+        Err(code) => return code,
+    };
+    let item = &staging.content_items[index];
+    if item.bucket_mob.is_some() || item.max_damage.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the previous staging borrow ended and all block definition data is live.
+    let result = unsafe { stage_liquid_block(reg, block, properties) };
+    if result != code::OK {
+        return result;
+    }
+    pair.native = Some(NativeFluid {
+        block: block.into(),
+        still_texture: still.into(),
+        flow_texture: flow.into(),
+        properties,
+    });
+    // SAFETY: the liquid block was staged without changing the item array.
+    let item = &mut unsafe { native::staging(reg) }.content_items[index];
+    item.carrier = &Item::WATER_BUCKET;
+    item.components
+        .retain(|(kind, _)| *kind != DataComponent::MaxStackSize);
+    item.components.push((
+        DataComponent::MaxStackSize,
+        Box::new(MaxStackSizeImpl { size: 1 }),
+    ));
     item.fluid_pair = Some(pair);
     code::OK
+}
+
+unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluidProperties) -> i32 {
+    let selectors = std::array::from_fn::<_, 16, _>(|level| format!("level={level}"));
+    let templates = selectors
+        .each_ref()
+        .map(|selector| format!("minecraft:water[{selector}]"));
+    let models = std::array::from_fn::<_, 16, _>(|level| content_pack::fluid_model(block, level));
+    let states = std::array::from_fn::<_, 16, _>(|level| abi::StateDefinition {
+        properties: selectors[level].as_str().into(),
+        physical: templates[level].as_str().into(),
+        model: models[level].as_str().into(),
+        rotating_model: abi::Str::EMPTY,
+        x: 0,
+        y: 0,
+        orientation: [0.0, 0.0, 0.0, 1.0],
+        shape: ptr::null(),
+        shape_count: 0,
+    });
+    let definition = abi::ContentBlockDefinition {
+        id: block.into(),
+        display_name: block.into(),
+        entity: abi::Str::EMPTY,
+        item_model: abi::Str::EMPTY,
+        states: states.as_ptr(),
+        count: states.len(),
+        on_place: None,
+    };
+    // SAFETY: all parts of this definition live for the staging call.
+    let result = unsafe { add_block(reg, &raw const definition) };
+    if result != code::OK {
+        return result;
+    }
+    // SAFETY: add_block just staged the liquid block in this same registration.
+    let Some(block) = (unsafe { native::staging(reg) }).content.last_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    block.entity.clear();
+    block.default_entity = false;
+    block.item_alias = Some(String::new());
+    let template = Block::WATER.default_state;
+    block.physics = Some(content::BlockPhysics {
+        hardness: template.hardness,
+        blast_resistance: properties.blast_resistance,
+        tool_required: false,
+        sound_type: template.sound_type,
+    });
+    block.model_tints.insert(
+        0,
+        content_pack::ModelTint {
+            kind: 0,
+            rgb: properties.tint_rgb,
+            item_rgb: properties.tint_rgb,
+            position_noise: None,
+        },
+    );
+    for state in &mut block.states {
+        state.visual.glass_render = Some(1);
+        state.outline_shape = Some(Vec::new());
+    }
+    code::OK
+}
+
+pub unsafe extern "C" fn native_fluid_definition(
+    id: Str,
+    properties: *mut abi::NativeFluidProperties,
+    out: Sink,
+) -> bool {
+    if properties.is_null() {
+        return false;
+    }
+    // SAFETY: the fluid name is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(native) = fluid_identity_by(id, false).and_then(|pair| pair.native.as_ref()) else {
+        return false;
+    };
+    // SAFETY: the caller supplies a writable properties record for this call.
+    unsafe { properties.write(native.properties) };
+    for (key, value) in [
+        (0, &native.block),
+        (1, &native.still_texture),
+        (2, &native.flow_texture),
+    ] {
+        // SAFETY: the sink and string are borrowed for this synchronous call.
+        unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
+    }
+    true
+}
+
+fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
+    FLUID_IDENTITIES
+        .get()?
+        .iter()
+        .find(|pair| pair.matches(id, by_bucket))
 }
 
 pub unsafe extern "C" fn fluid_identity(id: Str, by_bucket: bool, out: Sink) -> bool {
     // SAFETY: the identifier is borrowed for this call.
     let id = unsafe { id.str() };
-    let Some(pair) = FLUID_IDENTITIES
-        .get()
-        .and_then(|pairs| pairs.iter().find(|pair| pair.matches(id, by_bucket)))
-    else {
+    let Some(pair) = fluid_identity_by(id, by_bucket) else {
         return false;
     };
     for (key, value) in [(0, &pair.source), (1, &pair.flowing), (2, &pair.bucket)] {
@@ -4105,7 +4282,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         definitions.push(BlockDefinition {
             name: block.id.clone(),
             display_name: block.name.clone(),
-            entity: Some(block.entity.clone()),
+            entity: (!block.entity.is_empty()).then(|| block.entity.clone()),
             item_carrier: &Item::PAPER,
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
@@ -4139,12 +4316,14 @@ fn open_registry(
     path: &Path,
     blocks: &mut [(usize, Registration)],
     items: &[ItemDefinition],
+    fluids: &[content::FluidDefinition],
 ) -> io::Result<content::Registry> {
     let definitions = block_definitions(blocks)?;
-    let mut registry = content::Registry::open_with_properties(
+    let mut registry = content::Registry::open_with_fluids(
         &path.join("moddedmc/registry.dat"),
         &definitions,
         items,
+        fluids,
         |name, state_index| {
             let index = blocks
                 .binary_search_by(|(_, block)| block.id.as_str().cmp(name))
@@ -4286,12 +4465,31 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
         .collect();
-    let fluid_identities = items
+    let fluid_identities: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| item.fluid_pair.take())
         .collect();
     let (item_definitions, item_assets) = split_items(items);
-    let registry = open_registry(path, &mut blocks, &item_definitions)?;
+    let fluids: Vec<_> = fluid_identities
+        .iter()
+        .filter_map(|pair| {
+            let native = pair.native.as_ref()?;
+            let props = native.properties;
+            Some(content::FluidDefinition {
+                source: pair.source.clone(),
+                flowing: pair.flowing.clone(),
+                block: native.block.clone(),
+                bucket: pair.bucket.clone(),
+                flow: pumpkin_data::fluid::FluidFlow {
+                    tick_delay: props.tick_delay,
+                    drop_off: props.level_decrease,
+                    slope_find_distance: props.slope_find_distance,
+                },
+                source_conversion: props.source_conversion,
+            })
+        })
+        .collect();
+    let registry = open_registry(path, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
     }
@@ -4378,9 +4576,6 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
-    if FLUID_IDENTITIES.set(fluid_identities).is_err() {
-        return Err(io::Error::other("fluid identities already installed"));
-    }
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
@@ -4393,7 +4588,19 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         &mut config.resource_pack.java,
         &assets,
         &item_assets,
+        &fluid_identities
+            .iter()
+            .filter_map(|pair| pair.native.as_ref())
+            .map(|native| content_pack::FluidAssets {
+                block: &native.block,
+                still: &native.still_texture,
+                flow: &native.flow_texture,
+            })
+            .collect::<Vec<_>>(),
     )?;
+    if FLUID_IDENTITIES.set(fluid_identities).is_err() {
+        return Err(io::Error::other("fluid identities already installed"));
+    }
     install_runtime(runtime)
 }
 

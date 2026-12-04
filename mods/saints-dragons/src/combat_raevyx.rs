@@ -2444,6 +2444,21 @@ fn segment_hits(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> b
     segment_entry(from, to, min, max).is_some()
 }
 
+// RaevyxBeamAbility uses AABB.clip followed by endpoint containment.
+// A clip at either segment endpoint is not an interior entry; a contained
+// endpoint instead uses the beam origin for knockback.
+fn beam_target_entry(
+    from: [f64; 3],
+    to: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+) -> Option<[f64; 3]> {
+    let contains = |point: [f64; 3]| (0..3).all(|i| point[i] >= min[i] && point[i] < max[i]);
+    segment_entry(from, to, min, max)
+        .filter(|hit| *hit != from && *hit != to)
+        .or_else(|| (contains(from) || contains(to)).then_some(from))
+}
+
 fn beam_push(position: [f64; 3], hit: [f64; 3]) -> [f64; 3] {
     let delta = flight::offset(position, hit);
     let len = flight::length_squared(delta).sqrt();
@@ -2480,7 +2495,7 @@ fn beam_hit(
         return None;
     }
     let body = target.body()?;
-    let hit = segment_entry(
+    let hit = beam_target_entry(
         from,
         to,
         body.min.map(|x| x - radius),
@@ -4559,6 +4574,22 @@ mod tests {
         for (actual, expected) in push.into_iter().zip([0.0, 0.08, 0.15]) {
             assert!((actual - expected).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn beam_endpoint_overlap_uses_origin_and_excludes_max_face() {
+        let min = [0.0, -1.0, -1.0];
+        let max = [2.0, 1.0, 1.0];
+        let from = [-3.0, 0.0, 0.0];
+        let hit = beam_target_entry(from, [0.0, 0.0, 0.0], min, max).unwrap();
+        for (actual, expected) in hit.into_iter().zip(from) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert!(beam_target_entry([3.0, 0.0, 0.0], [2.0, 0.0, 0.0], min, max).is_none());
+        let hit = beam_target_entry(from, [3.0, 0.0, 0.0], min, max).unwrap();
+        assert!(hit[0].abs() < 1e-9);
+        let hit = beam_target_entry([1.0, 0.0, 0.0], [3.0, 0.0, 0.0], min, max).unwrap();
+        assert!((hit[0] - 1.0).abs() < 1e-9);
     }
 
     #[test]
