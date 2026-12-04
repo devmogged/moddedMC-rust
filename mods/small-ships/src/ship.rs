@@ -263,7 +263,11 @@ impl Ship {
         self.obstacle_hold -= self.obstacle_hold.signum();
     }
 
-    pub fn stop_against_obstacle(&mut self) {
+    // Ship.java:2193-2194 ignores contacts below this speed in either direction.
+    pub fn stop_against_obstacle(&mut self) -> bool {
+        if self.speed.abs() < 0.0001 {
+            return false;
+        }
         if self.speed > 0. {
             self.obstacle_hold = 10;
         } else if self.speed < 0. {
@@ -271,6 +275,7 @@ impl Ship {
         }
         self.speed = 0.;
         self.rudder = 0.;
+        true
     }
 
     #[cfg(test)]
@@ -520,6 +525,25 @@ mod tests {
         assert_eq!(ship.speed, 0.);
         ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
         assert!(ship.speed > 0.);
+    }
+
+    #[test]
+    fn obstacle_contact_ignores_negligible_speed_in_both_directions() {
+        for direction in [-1., 1.] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.speed = direction * 0.00005;
+            ship.rudder = 0.5;
+            assert!(!ship.stop_against_obstacle());
+            assert_eq!(ship.obstacle_hold, 0);
+            assert!((ship.speed - direction * 0.00005).abs() < 1e-9);
+            assert!((ship.rudder - 0.5).abs() < 1e-9);
+
+            ship.speed = direction * 0.0001;
+            assert!(ship.stop_against_obstacle());
+            assert_eq!(ship.obstacle_hold, direction as i8 * 10);
+            assert!(ship.speed.abs() < 1e-9);
+            assert!(ship.rudder.abs() < 1e-9);
+        }
     }
 
     #[test]
