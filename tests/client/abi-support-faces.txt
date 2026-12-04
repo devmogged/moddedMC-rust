@@ -8,14 +8,15 @@ cmd difficulty peaceful
 cmd gamerule minecraft:random_tick_speed 0
 cmd time set noon
 cmd weather clear
-cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
-cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd fill -5 149 -5 7 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 7 155 5 minecraft:air
 cmd setblock 0 150 0 minecraft:stone
 cmd setblock 1 150 0 minecraft:farmland[moisture=0]
 cmd setblock 2 150 0 minecraft:snow[layers=1]
 cmd setblock 3 150 0 minecraft:stone_slab[type=bottom]
 cmd setblock 4 150 0 abi_support:farmland
 cmd setblock 5 150 0 minecraft:shulker_box[facing=up]
+cmd setblock 6 150 0 minecraft:oak_fence_gate[facing=north,in_wall=false,open=false,powered=false]
 cmd setblock 0 150 2 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}

@@ -68,9 +68,18 @@ impl Mod for Fixture {
                     _ => vec![cube(1.)],
                 };
                 let expected = !open || face == 0;
-                world.support_face_shape(pos(5), face) == Some(geometry)
-                    && world.center_support(pos(5), face) == Some(expected)
-                    && world.can_support_center(pos(5), face) == Some(expected)
+                let actual = world.support_face_shape(pos(5), face);
+                let center = world.center_support(pos(5), face);
+                let guarded = world.can_support_center(pos(5), face);
+                let ok = actual == Some(geometry.clone())
+                    && center == Some(expected)
+                    && guarded == Some(expected);
+                if !ok {
+                    moddedmc_api::error(&format!(
+                        "abi_support shulker mismatch open={open} face={face}: expected {geometry:?}/{expected}, got {actual:?}/{center:?}/{guarded:?}"
+                    ));
+                }
+                ok
             });
             moddedmc_api::info(&format!("abi_support shulker open={open} passed={passed}"));
             return i32::from(passed);
@@ -95,15 +104,49 @@ impl Mod for Fixture {
                     1 => vec![cube(1.)],
                     _ => vec![cube(height)],
                 };
-                let ok = world.center_support(p, face) == Some(expected)
-                    && world.can_support_center(p, face) == Some(expected)
-                    && world.face_sturdy(p, face) == (full & (1 << face) != 0)
-                    && world.support_face_shape(p, face) == Some(face_boxes);
+                let center = world.center_support(p, face);
+                let guarded = world.can_support_center(p, face);
+                let sturdy = world.face_sturdy(p, face);
+                let actual = world.support_face_shape(p, face);
+                let ok = center == Some(expected)
+                    && guarded == Some(expected)
+                    && sturdy == (full & (1 << face) != 0)
+                    && actual == Some(face_boxes.clone());
                 if !ok {
-                    moddedmc_api::error(&format!("abi_support mismatch x={x} face={face}"));
+                    moddedmc_api::error(&format!(
+                        "abi_support mismatch x={x} face={face}: expected {face_boxes:?}/{expected}, got {actual:?}/{center:?}/{guarded:?}/full={sturdy}"
+                    ));
                 }
                 passed &= ok;
             }
+        }
+        // Vanilla closed north-facing fence gate: support reaches above the
+        // block and is not its collision box. Its bottom-center tag is guarded.
+        for face in 0..6 {
+            let expected = match face {
+                1 => vec![CollisionBox {
+                    min: [0., 0., 0.375],
+                    max: [1., 1., 0.625],
+                }],
+                4 | 5 => vec![CollisionBox {
+                    min: [0., 0.3125, 0.375],
+                    max: [1., 1.5, 0.625],
+                }],
+                _ => Vec::new(),
+            };
+            let actual = world.support_face_shape(pos(6), face);
+            let center = world.center_support(pos(6), face);
+            let guarded = world.can_support_center(pos(6), face);
+            let ok = actual == Some(expected.clone())
+                && center == Some(face == 1)
+                && guarded == Some(face == 1)
+                && !world.face_sturdy(pos(6), face);
+            if !ok {
+                moddedmc_api::error(&format!(
+                    "abi_support gate mismatch face={face}: expected {expected:?}, got {actual:?}/{center:?}/{guarded:?}"
+                ));
+            }
+            passed &= ok;
         }
         let distant = pos(20_000);
         passed &= world.center_support(distant, 1).is_none()
