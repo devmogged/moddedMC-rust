@@ -1,0 +1,46 @@
+# Actual companion client wrench input, value board, clipboard copy and reload.
+seed 576
+area -6 145 -6 6 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create_new_age:street_light[light_level=0,mode=inert]
+cmd data merge block 0 149 0 {ScrollValue:7}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":31.6}
+client-step 40 wait_ticks {"ticks":40}
+client look_at {"pos":[0.5,149.5625,0.78125]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+cmd item replace entity TestClient hotbar.1 with create:clipboard
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Light level"}
+client screenshot {"name":"new-age-light-settings"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 149 0 ScrollValue
+expect block data: 0$
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+expect following entity data: 0$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 ScrollValue
+expect block data: 0$
+client assert_no_render_errors
+stop
