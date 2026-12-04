@@ -3400,6 +3400,7 @@ fn compare_block(
     edits: &[Edit],
     staged: &crate::interaction::TransactionAccess,
 ) -> Option<()> {
+    tracing::debug!(slots = edits.len(), "player block compare requested");
     let block = actor_block_edit(block)?;
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
@@ -3493,6 +3494,8 @@ fn compare_block(
         });
     if result.is_none() {
         tracing::debug!(stage, "player block compare rejected");
+    } else {
+        tracing::debug!("player block compare applied");
     }
     result
 }
