@@ -1841,8 +1841,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         let previous_level = next.level;
                         let kill_level = victim.is_some_and(|id| next.reward_kill(id));
                         let swing_level = next.reward_melee_attempt();
-                        let _ = crate::units::wear_main_hand(&mut next);
+                        let broken = crate::units::wear_main_hand(&mut next)
+                            .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
+                            if broken {
+                                crate::units::play_break_sound(world, mob);
+                            }
                             if next.morale < 100
                                 || state.morale < 100
                                 || victim.is_some()

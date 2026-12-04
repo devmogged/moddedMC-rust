@@ -192,10 +192,18 @@ but ownerless attacks on players remain unavailable through the host PvP policy.
 Reserved food survives reload and is consumed
 at the source hunger/injury thresholds; this fallback omits the eating animation
 and food remainder effects. Chest/entity resupply remains unavailable.
+Sneak-right-click an owned recruit with compatible equipment while its
+matching slot is occupied to store one spare. Normal right-click replaces
+the equipment as before. Spares and food share nine reserve slots (at most
+eight food items). A broken weapon, armor piece or shield selects a
+compatible spare using vanilla weapon/armor values and wear; spare stacks
+survive reload and drop with the inventory.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
 maximum recruit XP level (default 20, allowed range 10–1453).
 Actual level advances play the vanilla level-up and villager celebration sounds;
 repeated XP thresholds at the cap do not play them.
+Permitted player kills grant 50 XP and ten morale, including the base kill
+reward. Breaking mod-owned weapons and armor plays the vanilla item-break sound.
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
 their existing hunger and morale. Loaded unhired recruits also lose hunger
 and recover morale when healthy or saturated, without ownership-based morale

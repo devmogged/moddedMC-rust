@@ -417,15 +417,93 @@ fn wear_slot(
 
 // AbstractRecruitEntity.java:1747-1760; BowmanEntity.java:195;
 // CrossbowWeapon.java:159. One durability point per attack.
-pub(crate) fn wear_main_hand(state: &mut Recruit) -> Option<bool> {
+pub(crate) fn wear_main_hand(state: &mut Recruit) -> Option<(bool, bool)> {
     let stacks = STACKS.get()?;
-    wear_slot(&mut state.equipment[0], |bytes| stacks.damage(bytes, 1))
+    wear_and_reequip(state, 0, |bytes| stacks.damage(bytes, 1))
+}
+
+/// A broken item releases its slot before selecting a compatible spare.
+/// Keep the full saved stack and remove exactly the one that was equipped.
+fn wear_and_reequip(
+    state: &mut Recruit,
+    slot: usize,
+    damage: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> Option<(bool, bool)> {
+    let changed = wear_slot(&mut state.equipment[slot], damage)?;
+    let broken = changed && state.equipment[slot].is_none();
+    if broken {
+        reequip_spare(state, slot);
+    }
+    Some((changed, broken))
+}
+
+pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
+    if state.equipment[slot].is_some() {
+        return false;
+    }
+    let mut best: Option<usize> = None;
+    for (index, item) in state.spare_equipment.iter().enumerate() {
+        if spare_slot(state.class, item) == Some(slot)
+            && best.is_none_or(|old| preferred_spare(slot, item, &state.spare_equipment[old]))
+        {
+            best = Some(index);
+        }
+    }
+    let Some(index) = best else {
+        return false;
+    };
+    state.equipment[slot] = Some(state.spare_equipment.remove(index));
+    true
+}
+
+// AbstractInventoryEntity.canReplaceCurrentItem: prefer armor defense then
+// toughness, compare melee weapons by attack damage, and use the less worn
+// stack for identical items. Do not discard the other candidates.
+fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
+    let (Some(next), Some(old)) = (item_id(candidate), item_id(current)) else {
+        return false;
+    };
+    let damage = |bytes: &[u8]| {
+        fastnbt::from_bytes::<Nbt>(bytes)
+            .ok()
+            .and_then(|fields| match fields.get("components") {
+                Some(Value::Compound(components)) => match components.get("minecraft:damage") {
+                    Some(Value::Int(damage)) => Some(*damage),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap_or(0)
+    };
+    if slot >= 2 {
+        let next_stats = crate::model::armor_piece(&next, slot);
+        let old_stats = crate::model::armor_piece(&old, slot);
+        if next_stats != old_stats {
+            return next_stats > old_stats;
+        }
+    } else if slot == 0 {
+        let next_sword = next.ends_with("_sword");
+        let old_sword = old.ends_with("_sword");
+        let next_axe = next.ends_with("_axe");
+        let old_axe = old.ends_with("_axe");
+        if next_sword && !old_sword && !old_axe {
+            return true;
+        }
+        if (next_sword && (old_sword || old_axe)) || (next_axe && old_axe) {
+            let next_damage = Recruit::weapon_damage_for(&next);
+            let old_damage = Recruit::weapon_damage_for(&old);
+            if next_damage != old_damage {
+                return next_damage > old_damage;
+            }
+        }
+    }
+    next == old && damage(candidate) < damage(current)
 }
 
 // AbstractRecruitEntity.java:1685-1744 overrides the vanilla amount with one
 // durability point for each armor piece, regardless of damage magnitude.
 pub(crate) fn wear_armor(
-    _world: World<'_>,
+    world: World<'_>,
     mob: Entity<'_>,
     damage_type: &str,
     amount: f32,
@@ -442,6 +520,7 @@ pub(crate) fn wear_armor(
     // The accepted-damage callback excludes refused hits.
     let morale_changed = state.record_hurt();
     let mut armor_changed = false;
+    let mut armor_broken = false;
     if let (Some(tags), Some(stacks)) = (TAGS.get(), STACKS.get())
         && !tags.contains("damage_type", "minecraft:bypasses_armor", damage_type)
     {
@@ -449,20 +528,27 @@ pub(crate) fn wear_armor(
             .into_iter()
             .enumerate()
         {
-            let slot = &mut state.equipment[index + 2];
-            if !slot
+            if !state.equipment[index + 2]
                 .as_deref()
                 .and_then(item_id)
                 .is_some_and(|id| tags.contains("item", &format!("minecraft:{tag}"), &id))
             {
                 continue;
             }
-            armor_changed |= wear_slot(slot, |bytes| stacks.damage(bytes, 1)).unwrap_or(false);
+            if let Some((changed, broken)) =
+                wear_and_reequip(&mut state, index + 2, |bytes| stacks.damage(bytes, 1))
+            {
+                armor_changed |= changed;
+                armor_broken |= broken;
+            }
         }
     }
     if (morale_changed || armor_changed) && write_state(mob, &state) {
         if armor_changed {
             let _ = sync_equipment_attributes(mob, &state);
+        }
+        if armor_broken {
+            play_break_sound(world, mob);
         }
         if morale_changed {
             ai::apply_morale_effects(mob, &state);
@@ -547,6 +633,37 @@ fn mainhand_allowed(class: Class, id: &str) -> bool {
     }
 }
 
+fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
+    let id = item_id(item)?;
+    let slot = equipment_slot(&id, item)?;
+    if (slot == 0 && !mainhand_allowed(class, &id))
+        || (slot == 1 && id != "minecraft:shield")
+        || (matches!(class, Class::Bowman | Class::Crossbowman)
+            && (id.ends_with("_sword") || id == "minecraft:shield"))
+        || (class == Class::Bowman && id == "minecraft:crossbow")
+        || (matches!(class, Class::Captain | Class::PatrolLeader)
+            && matches!(id.as_str(), "minecraft:bow" | "minecraft:crossbow"))
+    {
+        return None;
+    }
+    Some(slot)
+}
+
+pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
+    if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view()) {
+        let seed = moddedmc_api::tick_count() ^ (mob.id() as u64);
+        let pitch = 0.8 + (seed % 401) as f32 / 1000.0;
+        let _ = effects.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.item.break",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            0.8,
+            pitch,
+        );
+    }
+}
+
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -614,6 +731,25 @@ fn equip(
         notify(Some(player), "This item cannot be equipped safely");
         return UseResult::Fail;
     };
+    // Sneak-use gear already occupying its intended slot to supply a spare.
+    // A regular click still explicitly replaces equipment.
+    if ctx.sneaking
+        && state.equipment[slot].is_some()
+        && spare_slot(state.class, &item) == Some(slot)
+    {
+        if !state.stock_equipment(item) {
+            notify(Some(player), "Recruit equipment reserve is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(1);
+        }
+        notify(Some(player), &format!("Stored spare {id}"));
+        return UseResult::Success;
+    }
     let previous = state.equipment[slot].clone();
     state.equipment[slot] = Some(item);
     if !sync_equipment_attributes(mob, &state) {
@@ -832,6 +968,7 @@ fn disband_with_faction(
                 .flatten()
                 .chain(state.arrow_stack().iter())
                 .chain(state.food_reserve.iter())
+                .chain(state.spare_equipment.iter())
             {
                 if stacks
                     .spawn(world, position, [0., 0.18, 0.], item)
@@ -1618,6 +1755,7 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
                 .flatten()
                 .chain(state.arrow_stack().iter())
                 .chain(state.food_reserve.iter())
+                .chain(state.spare_equipment.iter())
             {
                 let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
             }
@@ -1659,6 +1797,7 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
         .flatten()
         .chain(state.arrow_stack().iter())
         .chain(state.food_reserve.iter())
+        .chain(state.spare_equipment.iter())
     {
         if stacks
             .spawn(world, view.position, [0., 0.18, 0.], item)
@@ -2116,6 +2255,35 @@ mod tests {
         assert_eq!(wear_slot(&mut slot, |_| Some(Vec::new())), Some(true));
         assert_eq!(slot, None);
         assert_eq!(wear_slot(&mut slot, |_| panic!("empty slot")), Some(false));
+    }
+
+    #[test]
+    fn spare_equipment_survives_reload_and_is_only_consumed_on_matching_break() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        let sword = item("minecraft:iron_sword", 1);
+        let weaker = item("minecraft:wooden_sword", 1);
+        let boots = item("minecraft:iron_boots", 1);
+        assert!(unit.stock_equipment(boots.clone()));
+        assert!(unit.stock_equipment(weaker.clone()));
+        assert!(unit.stock_equipment(sword.clone()));
+        assert_eq!(unit.stock_food(item("minecraft:bread", 1), 9), 6);
+        assert!(!unit.stock_equipment(sword.clone()));
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(wear_and_reequip(&mut unit, 0, |_| None), None);
+        assert_eq!(
+            unit.spare_equipment,
+            [boots.clone(), weaker.clone(), sword.clone()]
+        );
+        assert_eq!(
+            wear_and_reequip(&mut unit, 0, |_| Some(Vec::new())),
+            Some((true, true))
+        );
+        assert_eq!(unit.equipment[0], Some(sword));
+        assert_eq!(unit.spare_equipment, [boots.clone(), weaker.clone()]);
+        assert!(reequip_spare(&mut unit, 2));
+        assert_eq!(unit.equipment[2], Some(boots));
+        assert_eq!(unit.spare_equipment, [weaker]);
+        assert_eq!(Recruit::decode(&unit.encode()), Some(unit));
     }
     use crate::model::CLASSES;
 

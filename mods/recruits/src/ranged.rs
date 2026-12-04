@@ -307,7 +307,7 @@ fn fire_at(
     let Some(consumed) = ammo::debit(&mut next, crate::config::require_arrows(), infinity) else {
         return;
     };
-    let Some(worn) = crate::units::wear_main_hand(&mut next) else {
+    let Some((worn, broken)) = crate::units::wear_main_hand(&mut next) else {
         return;
     };
     let base_damage = base_damage(state.class, difficulty, ammunition_power(state), &mut seed);
@@ -335,6 +335,9 @@ fn fire_at(
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
         let _ = entities.with_entity(world, id, |arrow| arrow.discard());
         return;
+    }
+    if broken {
+        crate::units::play_break_sound(world, shooter);
     }
     if state.class == Class::Bowman
         && let Some(effects) = EFFECTS.get()

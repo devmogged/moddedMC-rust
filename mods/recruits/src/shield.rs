@@ -127,6 +127,9 @@ fn persist(mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
     if state.equipment[1] != shield {
         let mut updated = state.clone();
         updated.equipment[1].clone_from(&shield);
+        if shield.is_none() {
+            crate::units::reequip_spare(&mut updated, 1);
+        }
         if !MOBS
             .get()
             .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))

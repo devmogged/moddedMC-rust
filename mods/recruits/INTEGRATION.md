@@ -289,7 +289,7 @@ Do not report any tests run until their actual output is inspected.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source
-  bonuses for raiders, withers and ender dragons. Reaching the configured
+  bonuses for raiders, players, withers and ender dragons. Reaching the configured
   `RecruitsMaxXpForLevelUp` threshold (250 by default, integer 50–14530 in
   `server.json`, restart required) resets the
   counter, raises the level up to 20, restores five morale and heals ten
@@ -318,8 +318,8 @@ Do not report any tests run until their actual output is inspected.
   price using the same saved-state formula. They can be hired again after
   reload (AbstractRecruitEntity.java:860–889,1646–1661;
   MessageDisband.java:37). Worksite conscripts still restore their original
-  villager as a stock-client compatibility rule. Faction membership remains
-  unported. Actual level advances from melee or arrow rewards play the vanilla
+  villager as a stock-client compatibility rule. Unpaid dismissal may retain
+  the former faction. Actual level advances from melee or arrow rewards play the vanilla
   player level-up and villager celebration sounds one block above the recruit,
   at volume 1 and independently sampled pitches from 0.8 to 1.2
   (upstream AbstractRecruitEntity.java:875–887,1660–1665).
@@ -538,10 +538,20 @@ Do not report any tests run until their actual output is inspected.
   destination at most 150 and squared target distance strictly below 320
   (`RecruitRangedBowAttackGoal.java:40,160–177`). They likewise continue the
   active move while shooting; retreat navigation is deferred until arrival.
-- Equipment records encode full stack NBT, not just armor values; their six
-  slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
-  item with a damage component can be returned intact after reloading.
+- Equipment records encode full stack NBT, not just armor values. Sneak-use
+  of gear when its matching slot is occupied supplies a backup; normal use
+  still replaces equipment explicitly. The nine shared reserve slots retain
+  at most eight food items, and deposits check the 64 KiB state budget.
+  Record v19 preserves spare gear alongside earlier trailers. Weapons and
+  armor broken by mod-owned durability select a compatible spare using
+  the source's vanilla weapon/armor priorities and same-item wear, and
+  play the item-break sound (AbstractRecruitEntity.java:1685–1760); native
+  shield breakage also restores a compatible spare on the following tick.
+  Saved spares are included in death and conscript-dismissal drops. This
+  approximates source inventory selection; automatic upgrades based on
+  native stack attributes, arbitrary spare inventory contents and native
+  equipment synchronization remain unavailable. The crash scenario verifies
+  an equipped item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
   emerald deduction and armor 6 before `save-all flush`. It immediately

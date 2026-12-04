@@ -353,6 +353,8 @@ pub struct Recruit {
     pub(crate) payment_credit: u16,
     /// Eight reserve food slots, independent of equipped weapons and shields.
     pub(crate) food_reserve: Vec<Vec<u8>>,
+    /// Owner-supplied backup equipment in the nine non-equipment slots.
+    pub(crate) spare_equipment: Vec<Vec<u8>>,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
@@ -435,6 +437,7 @@ impl Recruit {
             payment_ticks: 0,
             payment_credit: 0,
             food_reserve: Vec::new(),
+            spare_equipment: Vec::new(),
             color: 0,
             equipment,
             arrows: if crate::config::require_arrows()
@@ -461,9 +464,13 @@ impl Recruit {
         let Some(id) = self.equipment[0].as_deref().and_then(item_id) else {
             return 0.0;
         };
+        Self::weapon_damage_for(&id)
+    }
+
+    pub(crate) fn weapon_damage_for(id: &str) -> f32 {
         // Default vanilla main-hand attack-damage modifiers, excluding the
         // player's own base attack damage. Bows have no melee modifier.
-        match id.as_str() {
+        match id {
             "minecraft:wooden_sword" | "minecraft:golden_sword" => 3.0,
             "minecraft:stone_sword" | "minecraft:copper_sword" => 4.0,
             "minecraft:iron_sword" => 5.0,
@@ -685,6 +692,7 @@ impl Recruit {
     pub fn reward_kill(&mut self, victim: &str) -> bool {
         self.kills = self.kills.saturating_add(1);
         let (xp, morale): (u32, u8) = match victim.strip_prefix("minecraft:").unwrap_or(victim) {
+            "player" => (50, 10),
             "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => (10, 3),
             "wither" => (104, 10),
             "ender_dragon" => (1004, 50),
@@ -861,10 +869,31 @@ impl Recruit {
         if item.is_empty() || item.len() > MAX_EQUIPMENT_ITEM_BYTES {
             return 0;
         }
-        let accepted = count.min(8usize.saturating_sub(self.food_reserve.len()) as u32);
+        let slots = count.min(
+            8usize
+                .saturating_sub(self.food_reserve.len())
+                .min(9usize.saturating_sub(self.food_reserve.len() + self.spare_equipment.len()))
+                as u32,
+        );
+        // Leave space for the other bounded record trailers (e.g. a new
+        // movement order or retained faction) before taking any player items.
+        let room = (moddedmc_api::mobs::MAX_STATE - 512).saturating_sub(self.encode().len() + 3);
+        let accepted = slots.min((room / (item.len() + 2)) as u32);
         self.food_reserve
             .extend((0..accepted).map(|_| item.clone()));
         accepted
+    }
+
+    pub(crate) fn stock_equipment(&mut self, item: Vec<u8>) -> bool {
+        if item.is_empty()
+            || item.len() > MAX_EQUIPMENT_ITEM_BYTES
+            || self.food_reserve.len() + self.spare_equipment.len() >= 9
+            || self.encode().len() + item.len() + 5 > moddedmc_api::mobs::MAX_STATE - 512
+        {
+            return false;
+        }
+        self.spare_equipment.push(item);
+        true
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
@@ -1017,14 +1046,49 @@ impl Recruit {
             bytes.push(faction.len() as u8);
             bytes[2] = 18;
         }
+        if !self.spare_equipment.is_empty() {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            for item in &self.spare_equipment {
+                bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
+                bytes.extend_from_slice(item);
+            }
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 19;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=18) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=19) {
             return None;
         }
-        let (raw, outer, retained_faction) = if raw[2] == 18 {
+        let mut spare_equipment = Vec::new();
+        let (raw, outer_version) = if raw[2] == 19 {
+            let end = raw.len().checked_sub(2)?;
+            let length = usize::from(u16::from_le_bytes(raw[end..].try_into().ok()?));
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, mut items) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 6..=18) || items.is_empty() {
+                return None;
+            }
+            while !items.is_empty() {
+                let length = usize::from(u16::from_le_bytes(items.get(..2)?.try_into().ok()?));
+                if length == 0 || length > MAX_EQUIPMENT_ITEM_BYTES || spare_equipment.len() == 9 {
+                    return None;
+                }
+                let item = items.get(2..2 + length)?;
+                item_id(item)?;
+                spare_equipment.push(item.to_vec());
+                items = &items[2 + length..];
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let (raw, outer, retained_faction) = if outer_version == 18 {
             let (&length, rest) = raw.split_last()?;
             let start = rest.len().checked_sub(usize::from(length) + 1)?;
             let (base, trailer) = rest.split_at(start);
@@ -1045,7 +1109,7 @@ impl Recruit {
                 Some(std::str::from_utf8(name).ok()?.to_owned()),
             )
         } else {
-            (raw, raw[2], None)
+            (raw, outer_version, None)
         };
         let mut food_reserve = Vec::new();
         let (raw, version) = if outer == 17 {
@@ -1071,6 +1135,9 @@ impl Recruit {
         } else {
             (raw, outer)
         };
+        if spare_equipment.len() + food_reserve.len() > 9 {
+            return None;
+        }
         let (raw, payment_version, payment_ticks, payment_credit) = if version == 16 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(7)?);
             let version = trailer[0];
@@ -1338,6 +1405,7 @@ impl Recruit {
             payment_ticks,
             payment_credit,
             food_reserve,
+            spare_equipment,
             color,
             equipment,
             arrows,
@@ -1354,20 +1422,34 @@ impl Recruit {
     }
 }
 
-fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
-    let (head, chest, legs, feet, toughness) = if id.contains("netherite") {
+pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
+    // Do not infer armor from arbitrary custom item names or skulls.
+    let Some(id) = id.strip_prefix("minecraft:") else {
+        return (0.0, 0.0);
+    };
+    let suffix = match slot {
+        2 => "_boots",
+        3 => "_leggings",
+        4 => "_chestplate",
+        5 => "_helmet",
+        _ => return (0.0, 0.0),
+    };
+    let Some(material) = id.strip_suffix(suffix) else {
+        return (0.0, 0.0);
+    };
+    let (head, chest, legs, feet, toughness) = if material == "netherite" {
         (3.0, 8.0, 6.0, 3.0, 3.0)
-    } else if id.contains("diamond") {
+    } else if material == "diamond" {
         (3.0, 8.0, 6.0, 3.0, 2.0)
-    } else if id.contains("iron") {
+    } else if material == "iron" {
         (2.0, 6.0, 5.0, 2.0, 0.0)
-    } else if id.contains("chainmail") {
+    } else if material == "chainmail" {
         (2.0, 5.0, 4.0, 1.0, 0.0)
-    } else if id.contains("golden") {
+    } else if material == "golden" {
         (2.0, 5.0, 3.0, 1.0, 0.0)
-    } else if id.contains("leather") {
+    } else if material == "leather" {
         (1.0, 3.0, 2.0, 1.0, 0.0)
-    } else if id == "minecraft:turtle_helmet" {
+    } else if material == "turtle" {
         (2.0, 0.0, 0.0, 0.0, 0.0)
     } else {
         (0.0, 0.0, 0.0, 0.0, 0.0)
@@ -1709,6 +1791,14 @@ mod tests {
             assert_eq!((unit.morale, unit.morale_quarters), expected);
             assert_eq!(unit.xp, 54);
         }
+    }
+
+    #[test]
+    fn permitted_player_kills_grant_the_source_bonus() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.morale = 30;
+        assert!(!unit.reward_kill("minecraft:player"));
+        assert_eq!((unit.xp, unit.morale, unit.kills), (50, 40, 1));
     }
 
     #[test]
