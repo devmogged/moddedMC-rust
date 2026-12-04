@@ -20,8 +20,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   persists bounded mission payloads, the optional move target and countdown.
   Scouts scan a loaded 200-block box every 1,200 ticks, report visible players
   and aggregate troops by owner/team, and exclude friendly owners/groups/teams.
-  Neutral faction hostility is not yet available on this branch; reports use
-  Aggressive/Raid only. Messenger missions wait ten seconds, use loaded safe
+  Reports share combat's faction, treaty and aggression policy, including
+  Neutral enemy factions, and use faction names for player reports. Forced
+  chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
   landing columns and then path to the recipient, deliver chat once and return
   to owner or saved origin. Arrival uses seven blocks (source squared-distance
   threshold 60); timeout and cancellation return without delivery. Active

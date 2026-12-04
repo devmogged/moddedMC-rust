@@ -389,7 +389,7 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
     target_allowed(state, world, id, true, &std::cell::OnceCell::new())
 }
 
-fn target_allowed(
+pub(crate) fn target_allowed(
     state: &Recruit,
     world: World<'_>,
     id: i32,
@@ -2079,6 +2079,51 @@ mod tests {
         assert!(can_attack_recruit(&shooter, &other, &factions, 0, false));
         shooter.aggression = Aggression::Passive;
         assert!(!can_attack_recruit(&shooter, &other, &factions, 0, true));
+    }
+
+    #[test]
+    fn neutral_scout_filters_diplomacy_and_active_messengers() {
+        let mut scout = Recruit::new(Class::Scout, [0.; 3]);
+        assert!(scout.hire([1; 16], [0.; 3]));
+        scout.aggression = Aggression::Neutral;
+        let mut messenger = Recruit::new(Class::Messenger, [0.; 3]);
+        assert!(messenger.hire([2; 16], [0.; 3]));
+        let mut factions = Factions::default();
+        for (id, uuid) in [("red", [1; 16]), ("blue", [2; 16])] {
+            factions.teams.insert(
+                id.into(),
+                factions::Faction {
+                    id: id.into(),
+                    display_name: id.into(),
+                    leader: uuid,
+                    members: vec![factions::Member {
+                        uuid,
+                        name: id.into(),
+                    }],
+                    invitations: vec![],
+                    requests: vec![],
+                    unit_color: 0,
+                    team_color: 0,
+                    banner: vec![],
+                    max_npcs_per_player: None,
+                    friendly_fire: false,
+                },
+            );
+        }
+        assert!(!can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        factions
+            .relations
+            .entry("red".into())
+            .or_default()
+            .insert("blue".into(), Relation::Enemy);
+        assert!(can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        messenger.mission = Some(crate::special::Mission::Messenger {
+            recipient: [1; 16],
+            text: "Hello".into(),
+            seconds: 300,
+            returning: false,
+        });
+        assert!(!can_attack_recruit(&scout, &messenger, &factions, 0, false));
     }
 
     #[test]

@@ -67,8 +67,10 @@ entity registry; the native port does not activate these unfinished classes.
 
 Owned Scouts can start or stop one-minute scouting reports with
 `/recruits scout <recruit> start` and `/recruits scout <recruit> stop`.
-Set Aggressive or Raid first; reports include visible loaded foreign players
-and troops within a 200-block search box, direction and distance.
+Neutral scouts report enemy factions; Aggressive and Raid scouts also report
+neutral targets, subject to faction and treaty protections. Reports include
+visible loaded players and troops within a 200-block search box, faction,
+direction and distance. Passive scouts do not report targets.
 
 Use `/recruits messenger <recruit> send <player> "message"` to deliver a
 private chat message to another player in the current dimension and return.

@@ -213,12 +213,10 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
     let Some(owner_id) = mobs.by_uuid(world, &owner) else {
         return;
     };
-    let owner_team = entities
-        .with_entity(world, owner_id, |e| mobs.team(e))
-        .flatten();
-    if !matches!(state.aggression, Aggression::Aggressive | Aggression::Raid) {
+    if state.aggression == Aggression::Passive {
         return;
     }
+    let factions = std::cell::OnceCell::new();
     let center = view.position;
     let eye = [center[0], center[1] + 1.5, center[2]];
     let mut players = BTreeMap::new();
@@ -230,6 +228,9 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
         mob.id(),
         0,
     ) {
+        if !ai::target_allowed(state, world, id, false, &factions) {
+            continue;
+        }
         let _ = entities.with_entity(world, id, |e| {
             if e.flags() & ENTITY_ALIVE == 0 || mobs.uuid(e) == Some(owner) {
                 return;
@@ -239,10 +240,13 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
             if !is_player && other.is_none() {
                 return;
             }
-            let team = mobs.team(e);
-            if owner_team.is_some() && owner_team == team {
-                return;
-            }
+            let target_owner = if is_player {
+                mobs.uuid(e)
+            } else {
+                other.as_ref().and_then(|r| r.owner)
+            };
+            let team = target_owner
+                .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned));
             if other.as_ref().is_some_and(|r| {
                 r.owner == Some(owner) || (state.group.is_some() && state.group == r.group)
             }) {
@@ -262,7 +266,7 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
                 if let Some(uuid) = mobs.uuid(e) {
                     players.insert(
                         uuid,
-                        (e.display_name().unwrap_or_else(|| "Player".into()), p),
+                        (e.display_name().unwrap_or_else(|| "Player".into()), team, p),
                     );
                 }
             } else if let Some(other) = other {
@@ -277,16 +281,27 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
         });
     }
     let _ = entities.with_entity(world, owner_id, |recipient| {
-        for (uuid, (name, p)) in &players {
+        for (uuid, (name, team, p)) in &players {
             let count: u32 = troops
                 .iter()
                 .filter(|((owner, _), _)| *owner == Some(*uuid))
                 .map(|(_, (n, _))| *n)
                 .sum();
+            let label = team.as_ref().map_or_else(
+                || name.clone(),
+                |team| {
+                    let display = factions
+                        .get()
+                        .and_then(Option::as_ref)
+                        .and_then(|f| f.teams.get(team))
+                        .map_or(team.as_str(), |f| f.display_name.as_str());
+                    format!("{name} ({display})")
+                },
+            );
             let _ = mobs.message(
                 recipient,
                 &format!(
-                    "Scout: {name}, {count} recruits, {:.0} blocks {}",
+                    "Scout: {label}, {count} recruits, {:.0} blocks {}",
                     distance(center, *p),
                     direction(center, *p)
                 ),
