@@ -21,6 +21,9 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":18}
 client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
+client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
 cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false]
 expect ^Test passed$
 client screenshot {"name":"logistics-comparators-empty","hide_hud":true}
@@ -39,11 +42,15 @@ expect following block data:.*Depot.*count: 11.*minecraft:emerald
 client screenshot {"name":"logistics-comparators-occupied","hide_hud":true}
 client disconnect
 restart
+cmd time set noon
+cmd weather clear
 client reconnect
 client wait_resource_pack
 client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":18}
 client wait_chunks
-tick 20
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
+client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
 cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true]
 expect ^Test passed$
 client screenshot {"name":"logistics-comparators-restart","hide_hud":true}
