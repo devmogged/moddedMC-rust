@@ -1,12 +1,12 @@
 ﻿# Remaining host requirements
 
-The current host already provides owned controlled projectile spawn, swept collision, direct/causing entity damage, item stack wear, fluid contact, collider raycast, block destruction and additive chest loot. The native port uses these without ABI changes.
+The current host provides owned controlled projectile spawn, swept collision, direct/causing entity damage, item stack wear, fluid contact, collider raycast, block destruction, additive chest loot, native mob equipment and gun goals.
 
 Remaining generic operations:
 - Full-inventory atomic cartridge transfer with the borrowed held gun's state. PR #1193 supplies elapsed use and original hand validation, but the ordinary item-use callback only writes back the two held stacks; the journaled item-use exchange requires an archive participant.
 - Precise previous hitbox/impact context, permission-aware block mutation and durable projectile state. PR #1205 supplies fluid height and shape clipping, now used for initial bounding-box water contact and swept water and lava entry. Tagged block destruction uses a second collider ray to the reported impact; native TNT priming still needs an operation.
 - Pillager charging and holding poses need client presentation for the gun items.
-- Cartridge dispensing: register behavior for a specific native item, with dispenser position/facing, world RNG and atomic selected-slot consumption on successful firing. The controlled projectile spawn currently rejects missing owners; dispenser shots need ownerless controlled projectiles and damage attribution without fabricating a living owner. The existing projectile impact path applies the mob multiplier and native team admission to non-player owners, but native mob firing is not wired yet.
+- Cartridge dispensing: register behavior for a specific native item, with dispenser position/facing, world RNG and atomic selected-slot consumption on successful firing. The controlled projectile spawn currently rejects missing owners; dispenser shots need ownerless controlled projectiles and damage attribution without fabricating a living owner.
 - Client scope/model/sound effects where vanilla carriers are insufficient; timed reload cues now use stock sounds, but the original audio and cocking animation still need client support.
 
 See PORT-STATUS.md for what is wired today.
