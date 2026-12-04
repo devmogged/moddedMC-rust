@@ -78,12 +78,12 @@ expect Brushing raised the dragon.s happiness
 cmd data get entity tester Inventory[{Slot:-106b}].components
 wait 0.5
 expect minecraft:damage: 1, minecraft:max_damage: 256
+cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush[minecraft:unbreakable={},minecraft:damage=1]
+wait 0.5
 bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect Brushing raised the dragon.s happiness
-cmd data get entity tester Inventory[{Slot:-106b}].components
-wait 0.5
-expect minecraft:damage: 2, minecraft:max_damage: 256
+await-cmd 10 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
 wait 0.5
 bot quit

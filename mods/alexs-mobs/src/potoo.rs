@@ -317,14 +317,27 @@ fn steer(e: Entity<'_>, at: [f64; 3], speed: f64) {
         ..Default::default()
     });
 }
-fn slide(e: Entity<'_>, perch: Perch) {
+fn perch_slide_motion(
+    position: [f64; 3],
+    velocity: [f64; 3],
+    perch: Perch,
+    recovery_bottom: Option<f64>,
+) -> [f64; 3] {
+    let at = perch.at();
+    let d = items::distance(position, at);
+    let factor = if d > 1. { 0.25 / d } else { 0.1 };
+    let mut motion = std::array::from_fn(|i| velocity[i] + (at[i] - position[i]) * factor);
+    if recovery_bottom.is_some_and(|bottom| bottom < f64::from(perch.block[1] as f32 + 1.2)) {
+        motion[1] += f64::from(0.2_f32);
+    }
+    motion
+}
+fn slide(e: Entity<'_>, perch: Perch, recovering: bool) {
     let Some(v) = e.view() else {
         return;
     };
-    let at = perch.at();
-    let d = items::distance(v.position, at);
-    let factor = if d > 1. { 0.25 / d } else { 0.1 };
-    let motion = std::array::from_fn(|i| v.motion[i] + (at[i] - v.position[i]) * factor);
+    let recovery_bottom = recovering.then(|| e.body().map_or(v.position[1], |b| b.min[1]));
+    let motion = perch_slide_motion(v.position, v.motion, perch, recovery_bottom);
     let p = center(perch.pos());
     let yaw = -(p[0] - v.position[0])
         .atan2(p[2] - v.position[2])
@@ -482,7 +495,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             && tagged(world, perch.pos(), PERCHES)
             && items::distance(v.position, center(perch.pos())) <= 1.5
         {
-            slide(mob, perch);
+            slide(mob, perch, false);
         } else {
             s.perching = false;
         }
@@ -614,7 +627,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     if s.perch_ticks > 10 && items::distance(v.position, p.at()).powi(2) > 2.3 {
                         s.perching = false;
                     } else if items::distance(v.position, p.at()) > 1. {
-                        slide(mob, p);
+                        slide(mob, p, true);
                     }
                 } else if pos([v.position[0], v.position[1] - 0.1, v.position[2]]) == p.pos() {
                     mob.change(&abi::EntityChange {
@@ -887,6 +900,24 @@ mod tests {
         s.leave_perch(1199);
         assert_eq!(s.perch_cooldown, 1319);
         assert!(!s.perching && !s.sleeping);
+    }
+    #[test]
+    fn perch_recovery_lifts_birds_below_the_perch_height() {
+        let perch = Perch {
+            block: [1, 2, 3],
+            side: 0,
+        };
+        let position = [1.5, 2., 1.9];
+        let velocity = [0.1, -0.1, 0.2];
+        let normal = perch_slide_motion(position, velocity, perch, None);
+        let recovery = perch_slide_motion(position, velocity, perch, Some(position[1]));
+        let threshold = f64::from(perch.block[1] as f32 + 1.2);
+        let at_height = perch_slide_motion(position, velocity, perch, Some(threshold));
+        for axis in [0, 2] {
+            assert!((recovery[axis] - normal[axis]).abs() < 1e-9);
+        }
+        assert!((recovery[1] - normal[1] - 0.2).abs() < 1e-7);
+        assert!((at_height[1] - normal[1]).abs() < 1e-9);
     }
     #[test]
     fn flight_acceleration_and_braking() {

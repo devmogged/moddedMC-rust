@@ -1570,7 +1570,26 @@ pub struct BlockWorldV1 {
     /// First unfiltered empty-context block outline, ignoring fluids and entities.
     /// False for invalid inputs or unloaded cells; writes hit or miss on success.
     pub outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
+    /// Snapshot a loaded entity's identity and one namespaced opaque metadata value.
+    /// An empty sink value denotes absence; nonempty values are bounded bytes.
+    pub native_block_metadata_snapshot:
+        unsafe extern "C" fn(WorldRef, Pos, Str, Str, *mut u32, *mut u64, Sink) -> bool,
+    /// Replace or remove metadata if the state, live identity and value still match.
+    /// Empty expected/replacement values mean absent/delete respectively.
+    pub compare_native_block_metadata:
+        unsafe extern "C" fn(WorldRef, Pos, u32, u64, Str, Str, Str, Str) -> bool,
+    /// Snapshot one raw and filtered sign row (sink keys 0 and 1), on either face.
+    pub native_sign_line_snapshot:
+        unsafe extern "C" fn(WorldRef, Pos, bool, u8, *mut u32, *mut u64, Sink) -> bool,
+    /// Compare the live sign identity and exact raw/filtered row, then write literal text.
+    pub compare_native_sign_line:
+        unsafe extern "C" fn(WorldRef, Pos, u32, u64, bool, u8, Str, Str, Str) -> bool,
 }
+
+/// Maximum opaque metadata value, excluding its namespace and key.
+pub const MAX_BLOCK_ENTITY_METADATA_BYTES: usize = 16 * 1024;
+/// Maximum serialized sign row used for a conditional preimage.
+pub const MAX_SIGN_LINE_COMPONENT_BYTES: usize = 64 * 1024;
 
 /// Inclusive integer block bounds of a structure start or piece.
 #[repr(C)]
@@ -1702,7 +1721,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, outline) + size_of::<usize>()
+            offset_of!(BlockWorldV1, compare_native_sign_line) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1725,6 +1744,13 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
         assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
         assert_eq!(offset_of!(BlockWorldV1, outline), 608);
+        assert_eq!(
+            offset_of!(BlockWorldV1, native_block_metadata_snapshot),
+            616
+        );
+        assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
+        assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
+        assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

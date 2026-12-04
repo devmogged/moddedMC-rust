@@ -1318,6 +1318,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // AbstractRecruitEntity.java:1420-1430 wears the weapon
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
+                        let previous_level = next.level;
                         let kill_level = victim.is_some_and(|id| next.reward_kill(id));
                         let swing_level = next.reward_melee_attempt();
                         let _ = crate::units::wear_main_hand(&mut next);
@@ -1332,6 +1333,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             if kill_level || swing_level {
                                 sync_level_attributes(mob, &next);
                                 let _ = mobs.heal(mob, 10.);
+                                crate::ranged::play_level_up_sound(
+                                    world,
+                                    mob,
+                                    previous_level,
+                                    next.level,
+                                );
                             }
                         }
                     }
