@@ -523,6 +523,18 @@ fn run_pumps(slots: Vec<(u64, usize)>, mut step: impl FnMut((u64, usize), bool) 
     }
 }
 
+// A placed wrapper visits every nearby player before the next wrapper ticks.
+// Keep the existing per-player stop on a failed guarded commit.
+fn run_placed_pumps(
+    slots: Vec<(u64, usize)>,
+    mut players: Vec<i32>,
+    mut step: impl FnMut((u64, usize), i32) -> bool,
+) {
+    for target in slots {
+        players.retain(|&player| step(target, player));
+    }
+}
+
 // Vanilla Mending repairs two durability per point, including half a point
 // for odd damage. Preserve sub-durability fluid rather than wasting it.
 fn mend_amount(bag: &mut Bag, damage: u32, max_points: u32) -> u32 {
@@ -716,16 +728,27 @@ pub(super) fn tick_placed(world: World<'_>) {
     }
     let players = host.entities.players(world);
     for (id, tier, placement) in candidates {
-        for &player in &players {
-            host.entities.with_entity(world, player, |entity| {
-                if entity
-                    .as_player()
-                    .is_some_and(|p| in_range(p.position(), placement.position))
-                {
-                    tick_automatic(world, entity, id, tier, Some(placement));
-                }
-            });
-        }
+        let slots = pump_slots(&store, &inception::members(&store, id));
+        run_placed_pumps(slots, players.clone(), |target, player| {
+            host.entities
+                .with_entity(world, player, |entity| {
+                    entity
+                        .as_player()
+                        .is_some_and(|p| in_range(p.position(), placement.position))
+                        && exchange_at(
+                            world,
+                            entity,
+                            id,
+                            tier,
+                            (None, None),
+                            Some(placement),
+                            Some(target),
+                        )
+                        .is_some()
+                        && mend_at(world, entity, id, tier, Some(placement), target).is_some()
+                })
+                .unwrap_or(false)
+        });
     }
 }
 
@@ -946,6 +969,40 @@ mod tests {
         });
         assert_eq!(repaired, 10);
         assert_eq!(balance, 160);
+        let tank = tank::Tank::decode(store.bags[&1].upgrades[2].as_deref().unwrap()).unwrap();
+        assert_eq!(tank.amount, 0);
+    }
+
+    #[test]
+    fn placed_pumps_visit_both_players_before_the_next_pump() {
+        let mut bag = Bag::new(3);
+        let raw = marker(ID).unwrap();
+        bag.upgrades[0] = Pump::default().encode(&raw);
+        bag.upgrades[1] = Pump {
+            direction: Direction::Output,
+            level: 20,
+            ..Pump::default()
+        }
+        .encode(&raw);
+        bag.upgrades[2] = marker(tank::ID);
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+        let mut balances = [200, 200];
+        run_placed_pumps(
+            pump_slots(&store, &[1]),
+            vec![0, 1],
+            |(id, slot), player| {
+                let balance = &mut balances[player as usize];
+                if let Some((delta, _)) =
+                    plan_next_exchange(&mut store, &[1], id, Some(slot), *balance, None, 0)
+                {
+                    *balance += delta;
+                }
+                true
+            },
+        );
+        assert!(balances[0] > 200);
+        assert_eq!(balances.iter().sum::<i32>(), 400);
         let tank = tank::Tank::decode(store.bags[&1].upgrades[2].as_deref().unwrap()).unwrap();
         assert_eq!(tank.amount, 0);
     }
