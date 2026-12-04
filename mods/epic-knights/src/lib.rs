@@ -729,6 +729,28 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     components
 }
 
+fn standalone_decoration_components(path: &str) -> HashMap<String, Value> {
+    let mut components = HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+    if let Some(color) = heraldry::decoration_default_color(path) {
+        components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+    }
+    // ArmorDecorationItem.java:99-104 and en_us.json:425-426 (10.18).
+    let hint = match heraldry::decoration_slot(path) {
+        Some("head") => "Used for attaching to a helmet",
+        Some("chest") => "Used for attaching to a chestplate",
+        _ => return components,
+    };
+    components.insert(
+        "minecraft:lore".into(),
+        Value::List(vec![map([
+            ("text", text(hint)),
+            ("color", text("blue")),
+            ("italic", Value::Byte(1)),
+        ])]),
+    );
+    components
+}
+
 fn bag_components() -> HashMap<String, Value> {
     // MedievalBagItem.java:23-26,43-48; en_us.json:414 (10.18).
     HashMap::from([
@@ -920,12 +942,13 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
-            let mut components =
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
-            if let Some(color) = heraldry::decoration_default_color(path) {
-                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
-            }
-            register_equipment(reg, path, &label(path), "paper", components)?;
+            register_equipment(
+                reg,
+                path,
+                &label(path),
+                "paper",
+                standalone_decoration_components(path),
+            )?;
         }
         for path in heraldry::PATTERN_ITEMS {
             let pattern = path
@@ -980,6 +1003,28 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn standalone_decorations_display_release_attachment_hint() {
+        for path in catalog::DECORATIONS {
+            let hint = match *path {
+                "hood_decoration" | "ecranche_decoration" | "rondel_decoration" => {
+                    "Used for attaching to a chestplate"
+                }
+                _ => "Used for attaching to a helmet",
+            };
+            let components = standalone_decoration_components(path);
+            assert_eq!(
+                components["minecraft:lore"],
+                Value::List(vec![map([
+                    ("text", text(hint)),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(1)),
+                ])])
+            );
+            assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        }
+    }
 
     #[test]
     fn medieval_bag_has_release_opening_hint() {
