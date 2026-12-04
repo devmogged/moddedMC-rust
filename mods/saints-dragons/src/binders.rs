@@ -367,7 +367,8 @@ fn capture_stack(
     if stack.count() != 1 {
         return None;
     }
-    let owner = MOBS.get()?.uuid(player)?;
+    let mobs = MOBS.get()?;
+    let owner = mobs.uuid(player)?;
     let original = stack.read()?;
     let mut item: Compound = fastnbt::from_bytes(&original).ok()?;
     let components = nested(&mut item, "components")?;
@@ -381,17 +382,11 @@ fn capture_stack(
         return Some(UseResult::Fail);
     };
     let saved: Compound = fastnbt::from_bytes(&bytes).ok()?;
-    let name = match saved.get("CustomName") {
-        Some(Value::String(name)) => name.clone(),
-        Some(Value::Compound(display)) => match display.get("text") {
-            Some(Value::String(name)) => name.clone(),
-            _ => binder.name.to_owned(),
-        },
-        _ => binder.name.to_owned(),
-    };
+    let name = mobs.name(mob).unwrap_or_else(|| binder.name.to_owned());
     custom.insert("BoundDragonUUID".into(), saved.get("UUID")?.clone());
     custom.insert("BoundDragonName".into(), Value::String(name.clone()));
     custom.insert("BoundOwnerUUID".into(), uuid(owner));
+    set_bound_names(custom, mobs.name(player), saved.get("CustomName").cloned());
     custom.insert("IsBound".into(), Value::Byte(1));
     custom.insert(binder.field.into(), Value::Compound(saved));
     components.insert(
@@ -511,6 +506,25 @@ struct Release {
     name: String,
 }
 
+fn set_bound_names(custom: &mut Compound, owner_name: Option<String>, dragon_name: Option<Value>) {
+    custom.remove("BoundOwnerName");
+    custom.remove("BoundCustomName");
+    if let Some(name) = owner_name {
+        custom.insert("BoundOwnerName".into(), Value::String(name));
+    }
+    // Preserve the native text component, including formatting, without flattening it.
+    if let Some(name) = dragon_name {
+        custom.insert("BoundCustomName".into(), name);
+    }
+}
+
+fn clear_bound_names(custom: &mut Compound, saved: &mut Compound) {
+    custom.remove("BoundOwnerName");
+    if let Some(name) = custom.remove("BoundCustomName") {
+        saved.insert("CustomName".into(), name);
+    }
+}
+
 fn release_stacks(
     stack: &Stack<'_>,
     binder: &Binder,
@@ -548,6 +562,7 @@ fn release_stacks(
         _ => binder.name.to_owned(),
     };
     saved.remove("NoGravity");
+    clear_bound_names(custom, &mut saved);
     for key in ["BoundDragonUUID", "BoundOwnerUUID", "IsBound"] {
         custom.remove(key);
     }
@@ -565,8 +580,30 @@ fn release_stacks(
 }
 
 #[cfg(test)]
-mod destruction_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn all_binders_preserve_styled_names_and_clear_capture_metadata() {
+        let name = Value::Compound(Compound::from([
+            ("text".into(), Value::String("Storm".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        for binder in BINDERS {
+            let mut custom = Compound::new();
+            let mut saved = Compound::new();
+            set_bound_names(&mut custom, Some("Owner".into()), Some(name.clone()));
+            assert_eq!(
+                custom.get("BoundOwnerName"),
+                Some(&Value::String("Owner".into()))
+            );
+            let mut custom: Compound =
+                fastnbt::from_bytes(&fastnbt::to_bytes(&custom).unwrap()).unwrap();
+            clear_bound_names(&mut custom, &mut saved);
+            assert_eq!(saved.get("CustomName"), Some(&name), "{}", binder.item);
+            assert!(custom.is_empty());
+        }
+    }
 
     #[test]
     fn only_nulljaw_binder_rejects_juvenile_age() {
