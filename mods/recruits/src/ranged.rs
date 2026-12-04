@@ -119,6 +119,43 @@ fn bow_shot_pitch(random: f32) -> f32 {
     1.0 / (random * 0.4 + 0.8)
 }
 
+// AbstractRecruitEntity.java:875-887,1660-1665: no celebration at the level cap.
+fn level_up_pitch(previous: u16, current: u16, random: f32) -> Option<f32> {
+    (current > previous).then_some(0.8 + 0.4 * random)
+}
+
+pub(crate) fn play_level_up_sound(
+    world: World<'_>,
+    recruit: Entity<'_>,
+    previous: u16,
+    current: u16,
+) {
+    let (Some(effects), Some(view)) = (EFFECTS.get(), recruit.view()) else {
+        return;
+    };
+    let mut position = view.position;
+    position[1] += 1.0;
+    let mut seed =
+        moddedmc_api::tick_count().wrapping_mul(0x9e3779b97f4a7c15) ^ recruit.id() as u64;
+    // The stock carrier always looks like a villager (upstream default).
+    for sound in [
+        "minecraft:entity.player.levelup",
+        "minecraft:entity.villager.celebrate",
+    ] {
+        let Some(pitch) = level_up_pitch(previous, current, sample(&mut seed) as f32) else {
+            return;
+        };
+        let _ = effects.play_sound(
+            world,
+            position,
+            sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            pitch,
+        );
+    }
+}
+
 // BowmanEntity.java:163-166,199-201; NomadEntity.java:113-115;
 // CrossbowWeapon.java:58-60. Full draw supplies power 1 to getMobArrow.
 // Vanilla mob-arrow base and impact rounding follow Pumpkin's abstract arrow.
@@ -414,12 +451,19 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             })
                             .flatten();
                         if let Some(victim) = victim {
+                            let previous_level = state.level;
                             let level_reward = state.reward_kill(victim);
                             if mobs.set_state(shooter, &state.encode()) {
                                 crate::ai::apply_morale_effects(shooter, &state);
                                 if level_reward {
                                     crate::ai::sync_level_attributes(shooter, &state);
                                     let _ = mobs.heal(shooter, 10.);
+                                    play_level_up_sound(
+                                        world,
+                                        shooter,
+                                        previous_level,
+                                        state.level,
+                                    );
                                 }
                             }
                         }
@@ -444,6 +488,15 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn level_up_sound_requires_an_actual_level_advance() {
+        assert!(level_up_pitch(20, 20, 0.5).is_none());
+        assert!(level_up_pitch(20, 10, 0.5).is_none());
+        for (random, expected) in [(0.0, 0.8), (0.5, 1.0), (1.0, 1.2)] {
+            assert!((level_up_pitch(19, 20, random).unwrap() - expected).abs() < 0.0001);
+        }
+    }
 
     #[test]
     fn bow_shot_pitch_matches_source_randomization() {

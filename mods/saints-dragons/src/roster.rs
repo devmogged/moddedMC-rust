@@ -1121,7 +1121,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if name == "varasuchus" {
             crate::wild::tick_state(world, mob);
         }
-        crate::hunger::tick(world, mob, species.speed, None, name);
+        crate::hunger::tick(world, mob, name);
         species.apply_flight_happiness(mob);
     }
     if crate::hunger::DRAGONS.contains(&name) {

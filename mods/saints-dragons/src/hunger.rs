@@ -185,8 +185,8 @@ fn ridden_by_player(world: World<'_>, mob: Entity<'_>, species: &str) -> bool {
 }
 
 /// Hunger decay and starvation for every dragon, and happiness decay and its slowdown for a
-/// tamed one. `speed` is the species' base ground speed and `flying` its base flying speed.
-pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, species: &str) {
+/// tamed one.
+pub fn tick(world: World<'_>, mob: Entity<'_>, species: &str) {
     let mut state = Hunger::load(mob);
     let before = state.hunger;
     let enabled = crate::config::gameplay("hungerDecayEnabled");
@@ -222,9 +222,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, 
     });
     if refresh {
         // An untamed dragon runs at full speed (`clearSpeedModifiers`).
-        let flying = flying
-            .map(|base| crate::dragon_config::attribute(species, "minecraft:flying_speed", base));
-        apply_speed(mob, happiness.unwrap_or(100), speed, flying);
+        apply_speed(mob, happiness.unwrap_or(100), species == "cindervane");
     }
     state.save(mob);
     // Varasuchus's abilities apply hunger directly to the live attack attribute.
@@ -256,23 +254,49 @@ fn apply_melee(mob: Entity<'_>, damage: f64) {
     }
 }
 
-fn apply_speed(mob: Entity<'_>, happiness: u8, speed: f64, flying: Option<f64>) {
-    let Some(health) = crate::MOB_HEALTH.get() else {
+fn speed_modifier(happiness: u8) -> Option<f64> {
+    let multiplier = speed_multiplier(happiness);
+    (multiplier < 0.999).then_some(multiplier - 1.0)
+}
+
+fn apply_speed(mob: Entity<'_>, happiness: u8, cindervane: bool) {
+    let Some(modifiers) = crate::ATTRIBUTE_MODIFIERS.get() else {
         return;
     };
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     let applied = applied.get_or_insert_default();
-    let last = applied.insert(mob.id(), happiness);
-    // A dragon seen for the first time at full happiness already has its base speed.
-    if last.map_or(happiness == 100, |last| {
-        speed_multiplier(last) == speed_multiplier(happiness)
-    }) {
+    let amount = speed_modifier(happiness);
+    if applied
+        .get(&mob.id())
+        .is_some_and(|&last| speed_modifier(last) == amount)
+    {
         return;
     }
-    let multiplier = speed_multiplier(happiness);
-    health.set_attribute(mob, "minecraft:movement_speed", speed * multiplier);
-    if let Some(flying) = flying {
-        health.set_attribute(mob, "minecraft:flying_speed", flying * multiplier);
+    // DragonHappinessComponent.updateSpeedModifiers uses MULTIPLY_TOTAL,
+    // preserving the configured base and other attribute modifiers.
+    let apply = |attribute: &str, id: &str| {
+        if let Some(amount) = amount {
+            modifiers.set(
+                mob,
+                attribute,
+                id,
+                amount,
+                moddedmc_api::mobs::AttributeOperation::AddMultipliedTotal,
+                true,
+            )
+        } else {
+            modifiers.remove(mob, attribute, id);
+            true
+        }
+    };
+    let ground = apply(
+        "minecraft:movement_speed",
+        "saintsdragons:happiness_slow_ground",
+    );
+    // Other flying dragons are handled by Species::apply_flight_happiness.
+    let flight = !cindervane || apply("minecraft:flying_speed", "saintsdragons:happiness_slow_fly");
+    if ground && flight {
+        applied.insert(mob.id(), happiness);
     }
 }
 
@@ -416,6 +440,16 @@ mod tests {
         assert_eq!(speed_multiplier(100), 1.0);
         assert_eq!(speed_multiplier(45), 0.75);
         assert_eq!(speed_multiplier(10), 0.5);
+    }
+
+    #[test]
+    fn happiness_slowdown_is_a_removable_total_multiplier() {
+        assert_eq!(speed_modifier(100), None);
+        assert_eq!(speed_modifier(60), None);
+        let amount = speed_modifier(45).unwrap();
+        assert!((amount + 0.25).abs() < 1e-6);
+        let configured_speed = 0.8;
+        assert!((configured_speed * (1.0 + amount) - 0.6).abs() < 1e-6);
     }
 
     #[test]
