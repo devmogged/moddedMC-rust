@@ -1764,7 +1764,13 @@ impl World<'_> {
         WorldExtension::PlaceBlockItem.available(self.api)
             && unsafe {
                 ((&raw const (*self.api.ptr).place_block_item).read())(
-                    self.raw, pos, face, abi::Vec3(hit), yaw, pitch, abi::Str::new(stack),
+                    self.raw,
+                    pos,
+                    face,
+                    abi::Vec3(hit),
+                    yaw,
+                    pitch,
+                    abi::Str::new(stack),
                 )
             }
     }

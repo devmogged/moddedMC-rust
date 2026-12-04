@@ -1716,8 +1716,7 @@ pub struct BlockWorldV1 {
     /// Place one exact block item at this loaded cell using a non-connected actor.
     /// Face uses the vanilla packet direction; hit is relative to the cell.
     /// Does not debit an inventory; returns false when placement is rejected.
-    pub place_block_item:
-        unsafe extern "C" fn(WorldRef, Pos, u8, Vec3, f32, f32, Str) -> bool,
+    pub place_block_item: unsafe extern "C" fn(WorldRef, Pos, u8, Vec3, f32, f32, Str) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.

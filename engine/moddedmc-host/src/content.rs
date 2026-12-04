@@ -257,7 +257,8 @@ unsafe extern "C" fn place_block_item(
     pitch: f32,
     stack: Str,
 ) -> bool {
-    if !yaw.is_finite() || !pitch.is_finite()
+    if !yaw.is_finite()
+        || !pitch.is_finite()
         || !(-90.0..=90.0).contains(&pitch)
         || hit.0.iter().any(|value| !(0.0..=1.0).contains(value))
     {
@@ -282,7 +283,9 @@ unsafe extern "C" fn place_block_item(
         is_against_world_border: false,
         sequence: pumpkin_protocol::codec::var_int::VarInt(0),
     };
-    world.block_registry.place_block_at(&world, &stack, &packet, face, yaw, pitch)
+    world
+        .block_registry
+        .place_block_at(&world, &stack, &packet, face, yaw, pitch)
 }
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
