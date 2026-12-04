@@ -815,6 +815,54 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     false
 }
 
+/// Returns true if payroll removed the entity or its owner.
+pub(crate) fn tick_payment(world: World<'_>, mob: Entity<'_>, mut state: Recruit) -> bool {
+    let rules = crate::config::payment();
+    let Some(owner) = state.owner.filter(|_| rules.enabled) else {
+        return false;
+    };
+    let result = state.advance_payment(rules);
+    let mut removed = false;
+    let saved = if result == Some(false) {
+        match rules.action {
+            crate::config::NoPaymentAction::MoraleLoss => {
+                state.unpaid_morale_loss();
+                let saved = write_state(mob, &state);
+                if saved {
+                    ai::apply_morale_effects(mob, &state);
+                }
+                saved
+            }
+            // Faction affiliation currently derives from the owner, so the
+            // independent team retention variant needs a separate team ledger.
+            crate::config::NoPaymentAction::Disband
+            | crate::config::NoPaymentAction::DisbandKeepTeam => {
+                removed = disband(world, mob, &state);
+                removed
+            }
+            crate::config::NoPaymentAction::Despawn => {
+                removed = mob.discard();
+                if removed {
+                    ai::clear(mob.id());
+                }
+                removed
+            }
+        }
+    } else {
+        write_state(mob, &state)
+    };
+    if saved
+        && result == Some(false)
+        && let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+        && let Some(id) = mobs.by_uuid(world, &owner)
+    {
+        let _ = entities.with_entity(world, id, |player| {
+            notify(Some(player), "Recruit did not receive its wages");
+        });
+    }
+    removed
+}
+
 /// Convert one real nearby adult villager into a persistent owned soldier.
 /// Cost and original NBT are transferred with the spawn state. All callbacks
 /// are synchronous on the server; a future durable host journal is required
@@ -1260,6 +1308,35 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
+    // Prepay from the held configured currency. Do not erase custom item
+    // components while converting the stack into a payroll balance.
+    if crate::config::payment().enabled
+        && ctx.sneaking
+        && held.as_deref() == Some(hire_currency())
+        && let Some(bytes) = ctx.stack.read()
+        && let Ok(fields) = fastnbt::from_bytes::<Nbt>(&bytes)
+        && fields.get("components").is_none_or(
+            |value| matches!(value, Value::Compound(components) if components.is_empty()),
+        )
+    {
+        let accepted = state.prepay(ctx.stack.count());
+        if accepted == 0 {
+            notify(Some(player), "Recruit wage balance is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(accepted);
+        }
+        notify(
+            Some(player),
+            &format!("Recruit wage balance: {}", state.payment_credit),
+        );
+        return UseResult::Success;
+    }
+
     if state.class == Class::Messenger
         && ctx.sneaking
         && held.as_deref().is_some_and(|id| {
@@ -1366,7 +1443,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Soldier fed and healed");
             return UseResult::Success;
         }
-        if id == "minecraft:emerald" {
+        if !crate::config::payment().enabled && id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
             state.adjust_morale(80);
             if !write_state(mob, &state) {

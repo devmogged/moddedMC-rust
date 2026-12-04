@@ -5,6 +5,7 @@ use crate::model::Class;
 #[derive(Default)]
 struct Settings {
     factions: FactionRules,
+    payment: PaymentRules,
     require_arrows: bool,
     disable_cavalry_horses: bool,
     pause_needs_updates: bool,
@@ -20,6 +21,39 @@ struct Settings {
     mount_whitelist: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoPaymentAction {
+    MoraleLoss,
+    Disband,
+    DisbandKeepTeam,
+    Despawn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PaymentRules {
+    pub enabled: bool,
+    pub interval_ticks: u32,
+    pub amount: u16,
+    pub action: NoPaymentAction,
+}
+
+impl Default for PaymentRules {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interval_ticks: 15 * 1200,
+            amount: 1,
+            action: NoPaymentAction::MoraleLoss,
+        }
+    }
+}
+
+pub(crate) fn payment() -> PaymentRules {
+    SETTINGS
+        .get()
+        .map_or_else(PaymentRules::default, |s| s.payment)
 }
 
 #[derive(Clone, Copy)]
@@ -259,6 +293,25 @@ fn parse(text: &str) -> Option<Settings> {
             format!("minecraft:{id}")
         });
     }
+    if let Some(value) = object.get("RecruitsPayment") {
+        settings.payment.enabled = value.as_bool()?;
+    }
+    if let Some(value) = object.get("RecruitsPaymentInterval") {
+        settings.payment.interval_ticks =
+            value.as_u64().filter(|n| (1..=1453).contains(n))? as u32 * 1200;
+    }
+    if let Some(value) = object.get("RecruitsPaymentAmount") {
+        settings.payment.amount = value.as_u64().filter(|n| (1..=1453).contains(n))? as u16;
+    }
+    if let Some(value) = object.get("RecruitsNoPaymentAction") {
+        settings.payment.action = match value.as_str()?.to_ascii_uppercase().as_str() {
+            "MORALE_LOSS" => NoPaymentAction::MoraleLoss,
+            "DISBAND" => NoPaymentAction::Disband,
+            "DISBAND_KEEP_TEAM" => NoPaymentAction::DisbandKeepTeam,
+            "DESPAWN" => NoPaymentAction::Despawn,
+            _ => return None,
+        };
+    }
     // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
     for (index, (_, key)) in HIRE_COST_KEYS.iter().enumerate() {
         if let Some(value) = object.get(*key) {
@@ -461,6 +514,23 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn payroll_config_uses_source_defaults_and_validates_bounds() {
+        assert_eq!(parse("{}").unwrap().payment, PaymentRules::default());
+        let settings = parse(r#"{"RecruitsPayment":true,"RecruitsPaymentInterval":2,"RecruitsPaymentAmount":3,"RecruitsNoPaymentAction":"DESPAWN"}"#).unwrap();
+        assert_eq!(
+            settings.payment,
+            PaymentRules {
+                enabled: true,
+                interval_ticks: 2400,
+                amount: 3,
+                action: NoPaymentAction::Despawn,
+            }
+        );
+        assert!(parse(r#"{"RecruitsPaymentInterval":0}"#).is_none());
+        assert!(parse(r#"{"RecruitsPaymentAmount":1454}"#).is_none());
+    }
 
     #[test]
     fn custom_equipment_sets_pad_empty_slots_and_nobles_share_shieldman_config() {

@@ -404,6 +404,14 @@ Do not report any tests run until their actual output is inspected.
   replacing effects already present. Explicit melee damage still uses the
   port's morale multiplier; native effect application is not exact damage
   calculation parity. Inventory eating remains a separate gap.
+- Payment follows the source's configurable loaded-time interval, configured
+  currency and wage amount, independently of periodic hunger/morale updates
+  (AbstractRecruitEntity.java:222–228,2305–2355). The stock interaction
+  deposits plain currency as prepaid credit; elapsed time and credit survive
+  reloads. Credit is denominated in wage units, not withdrawable stacks.
+  Unpaid wages trigger 30% morale loss, dismissal or discard. Retention of
+  faction membership on dismissal and automatic container/entity resupply
+  still need native inventory and faction support.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).

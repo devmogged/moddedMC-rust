@@ -137,7 +137,8 @@ Passive**. Other stock-client shortcuts:
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
 | Bread or cooked beef | Feed the soldier and heal up to four health points |
-| Emerald | Pay upkeep and restore morale |
+| Emerald | Restore morale when periodic payment is disabled |
+| Sneak + configured recruitment currency | Prepay wages when periodic payment is enabled |
 
 Only the saved owning player can change an already hired recruit. Soldiers
 follow owner positions through loaded UUID lookup using the source's squared
@@ -176,6 +177,14 @@ starvation damage each loaded hunger interval at exactly zero hunger.
 Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
+Periodic wages are disabled by default. Set `RecruitsPayment` to true,
+`RecruitsPaymentInterval` (minutes, default 15), `RecruitsPaymentAmount`
+(default 1) and `RecruitsNoPaymentAction` (default `MORALE_LOSS`) in
+`server.json`. Both numeric settings allow 1–1453. Sneak-right-click an
+owned recruit with plain `RecruitCurrency` to deposit prepaid wages.
+Unpaid soldiers lose 30% of morale, are dismissed, or despawn according to
+the setting. `DISBAND_KEEP_TEAM` currently dismisses without retaining an
+independent faction membership. Chest/entity resupply remains unavailable.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
 maximum recruit XP level (default 20, allowed range 10–1453).
 Actual level advances play the vanilla level-up and villager celebration sounds;

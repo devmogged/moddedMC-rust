@@ -2132,6 +2132,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let result = guard(phase, world, mob, &state);
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
+                && state.owner.is_some()
+                && crate::config::payment().enabled
+                && let Some(current) = self::state(mob)
+                && crate::units::tick_payment(world, mob, current)
+            {
+                return false;
+            }
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
                 && state.mission.is_some()
                 && let Some(current) = self::state(mob)
             {

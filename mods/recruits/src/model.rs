@@ -347,6 +347,8 @@ pub struct Recruit {
     morale_quarters: u8,
     pub cost: u16,
     pub upkeep_ticks: u32,
+    pub(crate) payment_ticks: u32,
+    pub(crate) payment_credit: u16,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
@@ -425,6 +427,8 @@ impl Recruit {
             morale_quarters: 0,
             cost: crate::config::hire_cost(class),
             upkeep_ticks: 0,
+            payment_ticks: 0,
+            payment_credit: 0,
             color: 0,
             equipment,
             arrows: if crate::config::require_arrows()
@@ -563,6 +567,7 @@ impl Recruit {
         self.anchor = at;
         // AbstractRecruitEntity.java:1305-1344 preserves morale on hiring.
         self.upkeep_ticks = 0;
+        self.payment_ticks = 0;
         true
     }
 
@@ -584,6 +589,7 @@ impl Recruit {
         self.aggression = Aggression::Neutral;
         self.move_target = None;
         self.upkeep_ticks = 0;
+        self.payment_ticks = 0;
         true
     }
 
@@ -765,6 +771,36 @@ impl Recruit {
         previous != (self.hunger, self.hunger_sixtieths, self.upkeep_ticks)
     }
 
+    /// Prepaid wages substitute for the unavailable native recruit inventory.
+    /// Only loaded, owned recruits accrue payroll time.
+    pub(crate) fn advance_payment(&mut self, rules: crate::config::PaymentRules) -> Option<bool> {
+        if !rules.enabled || self.owner.is_none() {
+            return None;
+        }
+        self.payment_ticks = self.payment_ticks.saturating_add(20);
+        if self.payment_ticks < rules.interval_ticks {
+            return None;
+        }
+        self.payment_ticks = 0;
+        if self.payment_credit >= rules.amount {
+            self.payment_credit -= rules.amount;
+            Some(true)
+        } else {
+            Some(false)
+        }
+    }
+
+    pub(crate) fn prepay(&mut self, count: u32) -> u32 {
+        let accepted = count.min(u32::from(1453 - self.payment_credit));
+        self.payment_credit += accepted as u16;
+        accepted
+    }
+
+    pub(crate) fn unpaid_morale_loss(&mut self) {
+        let current = i16::from(self.morale) * 4 + i16::from(self.morale_quarters);
+        self.adjust_morale(current * 7 / 10 - current);
+    }
+
     // AbstractRecruitEntity.java:1559–1581: nobles are exempt and the
     // configured starvation hit occurs only after hunger reaches exact zero.
     pub(crate) fn starvation_damage(&self, enabled: bool) -> Option<f32> {
@@ -932,14 +968,33 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 15;
         }
+        if self.payment_ticks != 0 || self.payment_credit != 0 {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&self.payment_ticks.to_le_bytes());
+            bytes.extend_from_slice(&self.payment_credit.to_le_bytes());
+            bytes[2] = 16;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=15) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=16) {
             return None;
         }
-        let force_shield = raw[2] == 15;
+        let (raw, payment_version, payment_ticks, payment_credit) = if raw[2] == 16 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(7)?);
+            let version = trailer[0];
+            let ticks = u32::from_le_bytes(trailer[1..5].try_into().ok()?);
+            let credit = u16::from_le_bytes(trailer[5..7].try_into().ok()?);
+            if base.len() < 85 || !matches!(version, 6..=15) || ticks > 1453 * 1200 || credit > 1453
+            {
+                return None;
+            }
+            (base, version, ticks, credit)
+        } else {
+            (raw, raw[2], 0, 0)
+        };
+        let force_shield = payment_version == 15;
         let (raw, outer_version) = if force_shield {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 6..=14) {
@@ -947,7 +1002,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, payment_version)
         };
         let had_horse = outer_version == 14;
         let (raw, wire_version) = if had_horse {
@@ -1186,6 +1241,8 @@ impl Recruit {
             morale_quarters,
             cost,
             upkeep_ticks,
+            payment_ticks,
+            payment_credit,
             color,
             equipment,
             arrows,
@@ -1233,6 +1290,32 @@ fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn payroll_preserves_credit_and_elapsed_time_and_penalizes_only_when_due() {
+        let rules = crate::config::PaymentRules {
+            enabled: true,
+            interval_ticks: 40,
+            amount: 2,
+            ..Default::default()
+        };
+        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
+        assert_eq!(recruit.advance_payment(rules), None);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.had_horse = true;
+        recruit.force_shield = true;
+        assert_eq!(recruit.prepay(3), 3);
+        assert_eq!(recruit.advance_payment(rules), None);
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(recruit.had_horse && recruit.force_shield);
+        assert_eq!(recruit.advance_payment(rules), Some(true));
+        assert_eq!(recruit.payment_credit, 1);
+        assert_eq!(recruit.advance_payment(rules), None);
+        assert_eq!(recruit.advance_payment(rules), Some(false));
+        recruit.unpaid_morale_loss();
+        assert_eq!(recruit.morale, 35);
+        assert_eq!(recruit.payment_credit, 1);
+    }
 
     #[test]
     fn forced_shield_order_survives_reload_and_ownership_changes_clear_it() {
