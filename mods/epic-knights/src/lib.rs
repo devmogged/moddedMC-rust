@@ -698,13 +698,25 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
             ]),
         );
     }
-    if let Some(color) = armor_color(armor.id) {
+    let dye_color = armor_color(armor.id);
+    if let Some(color) = dye_color {
         components.insert("minecraft:dyed_color".into(), Value::Int(color));
     }
+    // JoustingItem.java:38-41 overrides the dyeable armor tooltip entirely.
     if (36..=39).any(|slot| jousting_armor(slot, &id)) {
         components.insert(
             "minecraft:lore".into(),
             Value::List(vec![penalty_lore_line("Slow movement speed")]),
+        );
+    } else if dye_color.is_some() && !armor.id.ends_with("_decoration") {
+        // DyeableMedievalArmorItem.java:38-41; en_us.json:424 (10.18).
+        components.insert(
+            "minecraft:lore".into(),
+            Value::List(vec![map([
+                ("text", text("Can be dyed in any color")),
+                ("color", text("blue")),
+                ("italic", Value::Byte(1)),
+            ])]),
         );
     }
     components
