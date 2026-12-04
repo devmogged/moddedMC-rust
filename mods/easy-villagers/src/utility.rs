@@ -631,7 +631,12 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager) else {
         return false;
     };
-    if !matches!(fields.get("Xp"), None | Some(Value::Int(0))) {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return false;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
@@ -3250,6 +3255,13 @@ mod tests {
             Some(&Value::String("minecraft:farmer".into()))
         );
         assert!(!fields.contains_key("Offers"));
+        let mut negative_xp_fields: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
+        negative_xp_fields.insert("Xp".into(), Value::Int(-1));
+        let mut negative_xp = fastnbt::to_bytes(&negative_xp_fields).unwrap();
+        assert!(assign_workstation(&mut negative_xp, "minecraft:composter"));
+        let reassigned: Compound = fastnbt::from_bytes(&negative_xp).unwrap();
+        assert!(!reassigned.contains_key("Offers"));
+        assert!(farmer_profession(&negative_xp));
         let mut experienced: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         experienced.insert("Xp".into(), Value::Int(120));
         let mut experienced = fastnbt::to_bytes(&experienced).unwrap();
