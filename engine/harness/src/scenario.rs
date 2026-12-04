@@ -699,6 +699,25 @@ mod client_tests {
     use super::{Action, parse, parse_client};
 
     #[test]
+    fn player_persistence_is_a_boolean_property() {
+        let source = |properties: &str| {
+            format!("area 0 149 0 1 155 1\n{properties}\nstart\nprobe time query gametime\nstop\n")
+        };
+        for value in ["true", "false"] {
+            let text = source(&format!("properties save-player-data={value}"));
+            assert!(parse_client(&text).is_ok_and(|s| s.properties["save-player-data"] == value));
+            assert!(parse(&text).is_ok_and(|s| s.properties["save-player-data"] == value));
+        }
+        assert!(parse_client(&source("properties save-player-data=yes")).is_err());
+        assert!(
+            parse_client(&source(
+                "properties save-player-data=true\nproperties save-player-data=false"
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
     fn live_windows_are_explicit_bounded_and_balanced() {
         let source = |body: &str| {
             format!("area 0 -64 0 0 319 0\nstart\n{body}\nprobe time query gametime\nstop\n")
