@@ -1534,7 +1534,7 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             },
                         );
                     }
-                    shot.age += 1;
+                    shot.age = shot.age.saturating_add(1);
                     let in_water = water(world, position);
                     cannon_water_particles(
                         position,
@@ -1555,7 +1555,11 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             rand::random_range(0.8..1.2),
                         );
                     }
-                    if !shot.ammo.expired(shot.age) {
+                    // Past the old lifetime limit, keep dry rounds only
+                    // while their position still has a loaded collision cell.
+                    if !shot.ammo.expired(shot.age, in_water)
+                        && (shot.age < 202 || world.collision_shape(block_pos(position)).is_some())
+                    {
                         shot.velocity = next_velocity(shot.velocity, in_water);
                         return true;
                     }
