@@ -218,6 +218,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(super::GAZELLE) => super::gazelle_interact(click),
         Some(super::jerboa::JERBOA) => super::jerboa::interact(click),
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),
@@ -266,7 +267,9 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::tusklin::KIND) => super::tusklin::interact(click),
         Some(super::laviathan::KIND) => super::laviathan::interact(click),
         Some(super::froststalker::KIND) => super::froststalker::interact(click),
-        Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
+        Some("alexsmobs:fly" | "alexsmobs:cockroach" | super::insects::ANT) => {
+            super::insects::interact(click)
+        }
         _ => super::pack3::use_mob(click),
     }
 }

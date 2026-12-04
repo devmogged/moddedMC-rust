@@ -144,14 +144,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
-    for (key, priority) in [(WATER, 1), (AVOID, 1), (MELEE, 2), (DEEP, 3)] {
+    for (key, priority, controls) in [
+        (WATER, 1, goal_control::MOVE),
+        (AVOID, 1, goal_control::MOVE),
+        (MELEE, 2, 0),
+        (DEEP, 3, goal_control::MOVE),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE,
+                controls,
             },
         )?;
     }
@@ -234,7 +239,11 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State, wet: bool) {
                     return None;
                 }
                 let kind = m.kind(e).unwrap_or_else(|| e.type_id());
-                let priority = if guardian && kind == "minecraft:guardian" {
+                let priority = if guardian
+                    && kind == "minecraft:guardian"
+                    && g.target_predicates(mob, id) & abi::native_target_predicate::LINE_OF_SIGHT
+                        != 0
+                {
                     0
                 } else if prey
                     && tags::require().is_ok_and(|t| t.contains("entity_type", PREY, kind))
@@ -300,11 +309,24 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             m.heal(mob, 2.);
         }
     }
+    let mut motion = v.motion;
     if wet {
-        let mut motion = v.motion.map(|axis| axis * 0.9);
+        motion = motion.map(|axis| axis * 0.9);
         if ai.target(mob).is_none() {
             motion[1] = v.motion[1] * 0.6;
         }
+    }
+    let submerged = wet
+        && mob.body().is_some_and(|body| {
+            water(
+                world,
+                pos([v.position[0], body.max[1] - 0.001, v.position[2]]),
+            )
+        });
+    if !v.on_ground && !submerged {
+        motion[1] -= 0.1;
+    }
+    if wet || (!v.on_ground && !submerged) {
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion,
@@ -470,6 +492,9 @@ fn whale_position(world: World<'_>, id: i32) -> Option<[f64; 3]> {
 fn flee_speed(distance: f64) -> f64 {
     if distance < 20. { 1.9 } else { 1.3 }
 }
+fn can_start_avoid(wet: bool, horizontal_collision: bool) -> bool {
+    wet && !horizontal_collision
+}
 pub fn owns(key: u64) -> bool {
     matches!(key, WATER | AVOID | MELEE | DEEP)
 }
@@ -483,7 +508,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         AVOID => match phase {
             goal_phase::CAN_START => {
-                if !wet {
+                if !can_start_avoid(wet, mob.horizontal_collision() == Some(true)) {
                     return false;
                 }
                 if s.delay > 0 {
@@ -499,10 +524,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return s.avoid.is_some();
             }
             goal_phase::CONTINUE => {
-                return s
-                    .avoid
-                    .and_then(|id| whale_position(world, id))
-                    .is_some_and(|at| dist(v.position, at) < 60.);
+                return mob.horizontal_collision() != Some(true)
+                    && s.avoid
+                        .and_then(|id| whale_position(world, id))
+                        .is_some_and(|at| dist(v.position, at) < 60.);
             }
             goal_phase::START | goal_phase::TICK => {
                 if let Some(at) = s.avoid.and_then(|id| whale_position(world, id)) {
@@ -555,7 +580,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.destination = if key == WATER && !wet {
                     find_water(world, p)
                 } else if key == DEEP
-                    && wet
+                    && (wet
+                        || world.fluid_id(p).is_some_and(|f| {
+                            matches!(f.as_str(), "minecraft:lava" | "minecraft:flowing_lava")
+                        }))
+                    && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
                     && (target(world, mob).is_none() || s.grab)
                     && (!ai.navigating(mob) || super::random(30) == 0)
                 {
@@ -589,6 +618,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn whale_avoidance_requires_water_and_no_horizontal_collision() {
+        assert!(can_start_avoid(true, false));
+        assert!(!can_start_avoid(true, true));
+        assert!(!can_start_avoid(false, false));
+    }
     #[test]
     fn grab_timing_matches_java() {
         assert!(!strike(20));
