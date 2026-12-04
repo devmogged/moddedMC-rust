@@ -1849,11 +1849,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     super::pack3_pouch::require()?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
+    content::require()?.require_extension(content::WorldExtension::BlockSolid)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::CollisionBox)?;
     entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     entities::require()?.require_extension(EntitiesExtension::NativeMotion)?;
