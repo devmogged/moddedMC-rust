@@ -102,6 +102,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `reconnect` | none | repeat last successful join, same offline name |
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
+| `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
@@ -124,6 +125,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_item_tint` | `expected_rgb` (0–16777215) | resolve the held item into a GUI render state and assert that its recorded model colors include the RGB |
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
 | `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
+| `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; zero requires both mesh and matching carrier absence in a loaded chunk |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers and hidden parts |
 | `entity_bounds` | `entity` (UUID or runtime ID), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes |
@@ -145,6 +147,24 @@ by B; wait_ticks measures the independent client tick clock. For a frozen
 server, B must arrange server advancement concurrently with inputs/observations
 that require server simulation; do not block both sides waiting for each other.
 Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
+
+`assert_display_mesh` observes only the companion's mesh submission in a
+completed world frame. It never forces a render or treats an item-model sprite
+as custom geometry. The result lists mesh entities by UUID, with ordered layers
+containing texture, quads, full_bright, packed_light and UV offsets. When
+`uv_ticks` is supplied, the result contains `before`, `after` and
+`observed_change`, requiring different client ticks and matching entity/layer
+identities. Run UV assertions in a bounded `live`/`freeze` window so the
+server's tick-freeze packet does not pause the display's animation clock.
+For count zero a matching carrier still present is a failure, even
+if off-screen or missing its custom mesh. An incompatible companion is BLOCKED.
+
+To exercise the probe independently of a port, build
+`tests/client/fixtures/model-probe/Cargo.toml`, pass the DLL to its
+`pack.ps1 -Library`, and run `tests/client/pack/active-display-mesh.txt`
+with the generated `mesh` directory as `--subject-mods`. The same scenario
+with the generated `good` directory must fail at the first positive mesh
+assertion after passing the ordinary item-model assertion.
 
 `entity_presentation` observes a living entity submitted by the normal world
 renderer and publishes only after that frame completes. It never invokes a

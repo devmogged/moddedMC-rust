@@ -237,13 +237,22 @@ impl Station {
 
     /// The source's common trader tick advances babies even when there are no
     /// ingredients. Keep age, restock and automatic trade in the same CAS.
-    fn tick(&mut self, now: i64, pos: Pos, max_count: impl Fn(&[u8]) -> Option<u32>) -> bool {
+    fn tick(
+        &mut self,
+        now: i64,
+        pos: Pos,
+        max_count: impl Fn(&[u8]) -> Option<u32>,
+        world: Option<World<'_>>,
+    ) -> bool {
         if now < 0 || self.machine.villager.is_empty() {
             return false;
         }
         let settings = crate::config::get();
         let mut changed =
             crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
+        if let Some(world) = world {
+            changed |= crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
+        }
         // TraderTileentityBase.java:152 requires the deadline to have passed.
         if self.can_restock() && now > self.next_restock {
             let _ = self.machine.restock();
@@ -251,7 +260,16 @@ impl Station {
             changed = true;
         }
         if (now as u64 % settings.auto_trader_cooldown) < settings.auto_step() {
-            changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+            changed |= self
+                .machine
+                .trade_with_limits(
+                    max_count,
+                    false,
+                    None,
+                    None,
+                    world.map(|world| (world, pos)),
+                )
+                .is_ok();
         }
         changed
     }
@@ -278,8 +296,10 @@ impl Station {
             return false;
         }
         self.workstation = Some(item.into());
-        if !self.machine.villager.is_empty() {
-            let _ = crate::utility::assign_workstation(&mut self.machine.villager, item);
+        if !self.machine.villager.is_empty()
+            && crate::utility::assign_workstation(&mut self.machine.villager, item)
+        {
+            self.machine.selected = 0;
         }
         self.next_restock = 0;
         true
@@ -427,6 +447,11 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ctx.action_bar("Auto Trader has no space for this item");
             return BlockUseResult::Success;
         }
+        crate::trading::ensure_native_offers(
+            ctx.world,
+            ctx.position,
+            &mut station.machine.villager,
+        );
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
@@ -538,12 +563,17 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             );
         }
         let previous_restock = station.next_restock;
-        if !station.tick(now, pos, |saved| {
-            runtime
-                .stacks
-                .and_then(|stacks| stacks.info(saved))
-                .map(|info| info.max_count)
-        }) {
+        if !station.tick(
+            now,
+            pos,
+            |saved| {
+                runtime
+                    .stacks
+                    .and_then(|stacks| stacks.info(saved))
+                    .map(|info| info.max_count)
+            },
+            Some(world),
+        ) {
             continue;
         }
         if let Some(bytes) = station.write(pos)
@@ -796,9 +826,9 @@ mod tests {
         station.next_restock = 1200;
         let mut station = Station::read(&station.write(pos).unwrap()).unwrap();
         assert!(station.can_restock());
-        assert!(!station.tick(1200, pos, |_| Some(64)));
+        assert!(!station.tick(1200, pos, |_| Some(64), None));
         assert_eq!(station.next_restock, 1200);
-        assert!(station.tick(1220, pos, |_| Some(64)));
+        assert!(station.tick(1220, pos, |_| Some(64), None));
         assert!(station.next_restock > 1220);
     }
 
@@ -807,12 +837,12 @@ mod tests {
         let pos = Pos { x: 8, y: 64, z: -3 };
         let mut station = Station::read(&empty()).unwrap();
         station.machine.villager = crate::capsule::tests::sample();
-        assert!(station.tick(20, pos, |_| Some(64)));
+        assert!(station.tick(20, pos, |_| Some(64), None));
         let saved = station.write(pos).unwrap();
         let mut station = Station::read(&saved).unwrap();
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
         assert_eq!(fields.get("Age"), Some(&Value::Int(-2380)));
-        assert!(station.tick(40, pos, |_| Some(64)));
+        assert!(station.tick(40, pos, |_| Some(64), None));
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
         assert_eq!(fields.get("Age"), Some(&Value::Int(-2360)));
         assert!(station.machine.output.iter().all(Option::is_none));

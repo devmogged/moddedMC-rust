@@ -335,10 +335,15 @@ pub(super) fn fire_with(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    play_shot_sound(item, flame, |sound, source, volume, pitch| {
-        host.effects
-            .play_sound(world, view.position, sound, source, volume, pitch);
-    });
+    play_shot_sound(
+        item,
+        flame,
+        sound_category(view.kind),
+        |sound, source, volume, pitch| {
+            host.effects
+                .play_sound(world, view.position, sound, source, volume, pitch);
+        },
+    );
     // A zero-count vanilla particle packet uses its offset as a velocity
     // vector (scaled by speed), rather than spawning a Gaussian cloud.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
@@ -348,15 +353,20 @@ pub(super) fn fire_with(
     Some(())
 }
 
-fn play_shot_sound(item: &str, flame: bool, play: impl FnOnce(&str, u8, f32, f32)) {
-    // GunItem.java:170: player sound at volume 3.5 and pitch 1.
+fn sound_category(kind: u8) -> u8 {
+    // The only non-player gun users are hostile skeletons and pillagers.
+    if kind & ENTITY_PLAYER != 0 { 7 } else { 5 }
+}
+
+fn play_shot_sound(item: &str, flame: bool, category: u8, play: impl FnOnce(&str, u8, f32, f32)) {
+    // GunItem.java:170,287: shooter sound at volume 3.5 and pitch 1.
     let sound = match item.trim_start_matches("musketmod:") {
         "blunderbuss" if flame => "musketmod:blunderbuss_fire_flame",
         "blunderbuss" => "musketmod:blunderbuss_fire",
         "pistol" => "musketmod:pistol_fire",
         _ => "musketmod:musket_fire",
     };
-    play(sound, 7, 3.5, 1.0);
+    play(sound, category, 3.5, 1.0);
 }
 
 fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
@@ -370,8 +380,14 @@ fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        host.effects
-            .play_sound(world, view.position, reload_sound_id(cue), 7, 0.8, 1.0);
+        host.effects.play_sound(
+            world,
+            view.position,
+            reload_sound_id(cue),
+            sound_category(view.kind),
+            0.8,
+            1.0,
+        );
     }
 }
 
@@ -895,13 +911,20 @@ mod tests {
             ("blunderbuss", false, "blunderbuss_fire"),
             ("blunderbuss", true, "blunderbuss_fire_flame"),
         ] {
-            play_shot_sound(item, flame, |sound, source, volume, pitch| {
-                assert_eq!(sound, format!("musketmod:{expected}"));
-                assert!(aliases[expected].is_object());
-                assert_eq!(source, 7);
-                assert!((volume - 3.5).abs() < f32::EPSILON);
-                assert!((pitch - 1.0).abs() < f32::EPSILON);
-            });
+            for (kind, category) in [(ENTITY_PLAYER, 7), (0, 5)] {
+                play_shot_sound(
+                    item,
+                    flame,
+                    sound_category(kind),
+                    |sound, source, volume, pitch| {
+                        assert_eq!(sound, format!("musketmod:{expected}"));
+                        assert!(aliases[expected].is_object());
+                        assert_eq!(source, category);
+                        assert!((volume - 3.5).abs() < f32::EPSILON);
+                        assert!((pitch - 1.0).abs() < f32::EPSILON);
+                    },
+                );
+            }
         }
         for (cue, expected) in [
             (crate::ReloadCue::Insert, "musket_load0"),

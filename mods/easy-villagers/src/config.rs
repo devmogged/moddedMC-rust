@@ -2,7 +2,7 @@
 use serde::Deserialize;
 use std::{
     path::Path,
-    sync::{LazyLock, OnceLock},
+    sync::{Arc, LazyLock, RwLock},
 };
 
 #[derive(Debug, Deserialize)]
@@ -19,6 +19,7 @@ pub(crate) struct Settings {
     pub auto_trader_restock_max_time: i64,
     pub auto_trader_cooldown: u64,
     pub incubator_speed: i32,
+    pub trade_cycling: bool,
     pub universal_reputation: bool,
     pub villager_sound_amount: u64,
     pub villager_inventory_sounds: bool,
@@ -38,6 +39,7 @@ impl Default for Settings {
             auto_trader_restock_max_time: 3600,
             auto_trader_cooldown: 20,
             incubator_speed: 2,
+            trade_cycling: true,
             universal_reputation: true,
             villager_sound_amount: 20,
             villager_inventory_sounds: true,
@@ -96,11 +98,25 @@ pub(crate) fn restock_delay(seed: u64, min: i64, max: i64) -> i64 {
     min + (seed % (max - min).max(1) as u64) as i64
 }
 
-static SETTINGS: OnceLock<Settings> = OnceLock::new();
-static DEFAULTS: LazyLock<Settings> = LazyLock::new(Settings::default);
+static SETTINGS: LazyLock<RwLock<Arc<Settings>>> =
+    LazyLock::new(|| RwLock::new(Arc::new(Settings::default())));
 
-pub(crate) fn get() -> &'static Settings {
-    SETTINGS.get().unwrap_or(&DEFAULTS)
+pub(crate) fn get() -> Arc<Settings> {
+    SETTINGS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+fn publish(
+    current: &RwLock<Arc<Settings>>,
+    candidate: Result<Settings, String>,
+) -> Result<(), String> {
+    let candidate = Arc::new(candidate?);
+    *current
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = candidate;
+    Ok(())
 }
 
 pub(crate) fn load(dir: &Path) -> Result<(), String> {
@@ -110,14 +126,40 @@ pub(crate) fn load(dir: &Path) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(e) => Err(e.to_string()),
     }
-    .map_err(|e| format!("{}: {e}", path.display()))?;
-    let _ = SETTINGS.set(settings);
-    Ok(())
+    .map_err(|e| format!("{}: {e}", path.display()));
+    publish(&SETTINGS, settings)
+}
+
+pub(crate) fn reload() -> bool {
+    if let Err(error) = load(moddedmc_api::data_dir()) {
+        moddedmc_api::warn(&format!(
+            "Easy Villagers: keeping previous configuration: {error}"
+        ));
+        return false;
+    }
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_keeps_previous_settings_if_candidate_is_invalid() {
+        let live = RwLock::new(Arc::new(Settings::default()));
+        let before = live.read().unwrap().clone();
+        publish(
+            &live,
+            Settings::parse(r#"{"farm_speed":3,"trade_cycling":false}"#),
+        )
+        .unwrap();
+        let applied = live.read().unwrap().clone();
+        assert_eq!(applied.farm_speed, 3);
+        assert!(!applied.trade_cycling);
+        assert_eq!(before.farm_speed, 10);
+        assert!(publish(&live, Settings::parse(r#"{"farm_speed":0}"#)).is_err());
+        assert!(Arc::ptr_eq(&applied, &live.read().unwrap()));
+    }
 
     #[test]
     fn settings_defaults_validation_and_periods() {
@@ -130,6 +172,12 @@ mod tests {
         assert_eq!(s.converting_time, 6000);
         assert_eq!(Settings::default().auto_step(), 20);
         assert!(Settings::default().villager_inventory_sounds);
+        assert!(Settings::default().trade_cycling);
+        assert!(
+            !Settings::parse(r#"{"trade_cycling":false}"#)
+                .unwrap()
+                .trade_cycling
+        );
         assert!(
             !Settings::parse(r#"{"villager_inventory_sounds":false}"#)
                 .unwrap()

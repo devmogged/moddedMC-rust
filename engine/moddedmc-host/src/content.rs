@@ -1125,7 +1125,7 @@ unsafe extern "C" fn filtered_outline(
     }
 }
 
-unsafe extern "C" fn outline(
+pub unsafe extern "C" fn outline(
     raw: WorldRef,
     from: abi::Vec3,
     to: abi::Vec3,
@@ -1531,6 +1531,7 @@ pub struct Registration {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
+    tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
     allows_sneak_use: bool,
@@ -1595,6 +1596,7 @@ struct RuntimeBlock {
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
+    tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -2090,6 +2092,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         native_placement: None,
         random_tick: None,
         comparator_output: None,
+        tooltip: None,
         item_input: None,
         item_insert_plan: None,
         item_extract_plan: None,
@@ -2344,6 +2347,38 @@ unsafe extern "C" fn on_comparator_output(
         return code::DUPLICATE_ID;
     }
     block.comparator_output = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn register_tooltip(
+    reg: Reg,
+    id: Str,
+    read: moddedmc_api::block_tooltips::Read,
+) -> i32 {
+    if reg.is_null() || id.len > 256 || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    let all = id.len == 0;
+    // SAFETY: the current mod's staging and identifier are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !all && id.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
+    let matches = |block: &Registration| id.is_empty() || block.id == id;
+    if !staging.content.iter().any(matches) {
+        return code::INVALID_DEFINITION;
+    }
+    if staging
+        .content
+        .iter()
+        .filter(|block| matches(block))
+        .any(|block| block.tooltip.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    for block in staging.content.iter_mut().filter(|block| matches(block)) {
+        block.tooltip = Some(read);
+    }
     code::OK
 }
 
@@ -4625,6 +4660,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
                 comparator_output: block.comparator_output,
+                tooltip: block.tooltip,
                 item_input: block.item_input,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
@@ -4948,6 +4984,11 @@ pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::It
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
+}
+
+pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
+    let entry = content::state(state.as_u32())?;
+    runtime_block(entry.block.id)?.tooltip
 }
 
 fn survival_callback(block: BlockId) -> Option<abi::ContentCanSurvive> {
@@ -9534,6 +9575,7 @@ mod tests {
             item_output_view: None,
             random_tick: None,
             comparator_output: None,
+            tooltip: None,
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
@@ -9887,6 +9929,7 @@ mod tests {
                     item_output_view: None,
                     random_tick: None,
                     comparator_output: None,
+                    tooltip: None,
                     physics: None,
                     landing_damage_multiplier: None,
                     allows_sneak_use: false,

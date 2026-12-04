@@ -605,13 +605,18 @@ fn convert_farmer(villager: &mut Vec<u8>) {
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
         return;
     };
-    if data.get("profession") == Some(&Value::String("minecraft:nitwit".into())) {
+    if matches!(
+        data.get("profession"),
+        Some(Value::String(id)) if id == "minecraft:nitwit" || id == "minecraft:farmer"
+    ) {
         return;
     }
     data.insert(
         "profession".into(),
         Value::String("minecraft:farmer".into()),
     );
+    // A profession change invalidates the old profession's merchant offers.
+    fields.remove("Offers");
     if let Ok(bytes) = fastnbt::to_bytes(&fields) {
         *villager = bytes;
     }
@@ -626,7 +631,12 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager) else {
         return false;
     };
-    if !matches!(fields.get("Xp"), None | Some(Value::Int(0))) {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return false;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
@@ -636,9 +646,11 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
         return false;
     }
     if data.get("profession") == Some(&Value::String(profession.into())) {
-        return true;
+        return false;
     }
     data.insert("profession".into(), Value::String(profession.into()));
+    // A novice changing jobs must not keep offers from its old profession.
+    fields.remove("Offers");
     let Ok(saved) = fastnbt::to_bytes(&fields) else {
         return false;
     };
@@ -1086,6 +1098,23 @@ fn random_seed(pos: Pos, salt: i64) -> u64 {
     )
 }
 
+// The source emits five hearts uniformly within the block immediately above
+// the breeder. A separate seed per particle and axis avoids identical offsets.
+fn breeder_hearts(pos: Pos, now: i64) -> [[f64; 3]; 5] {
+    let seed = random_seed(pos, now);
+    std::array::from_fn(|particle| {
+        let offset = |axis: usize| {
+            let sample = scramble(seed.wrapping_add((particle * 3 + axis + 1) as u64));
+            (sample >> 11) as f64 / ((1u64 << 53) as f64)
+        };
+        [
+            f64::from(pos.x) + offset(0),
+            f64::from(pos.y) + 1.0 + offset(1),
+            f64::from(pos.z) + offset(2),
+        ]
+    })
+}
+
 fn villager_type(biome: &str) -> &'static str {
     if biome.contains("desert") || biome.contains("badlands") {
         "minecraft:desert"
@@ -1493,8 +1522,10 @@ impl Machine {
                 if crate::station::workstation_profession(&id).is_some()
                     && self.workstation.is_none() =>
             {
-                if let Some(villager) = self.villagers[0].as_mut() {
-                    let _ = assign_workstation(villager, &id);
+                if let Some(villager) = self.villagers[0].as_mut()
+                    && assign_workstation(villager, &id)
+                {
+                    self.selected = 0;
                 }
                 self.workstation = Some(id);
                 1
@@ -1943,6 +1974,9 @@ impl Machine {
     fn trade_once(
         &mut self,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
+        world: World<'_>,
+        pos: Pos,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         self.trade_once_with_limits(
             |saved| {
@@ -1953,6 +1987,8 @@ impl Machine {
                     .map(|info| info.max_count)
             },
             player,
+            hero_amplifier,
+            Some((world, pos)),
         )
     }
 
@@ -1960,6 +1996,8 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
+        native: Option<(World<'_>, Pos)>,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         let Some(villager) = self.villagers[0].as_ref() else {
             return Err(crate::trading::TradeError::InvalidVillager);
@@ -1983,11 +2021,7 @@ impl Machine {
             output: self.output.clone(),
             selected: self.selected,
         };
-        let result = if let Some(player) = player {
-            machine.trade_once_manual_for_player_with_limits(max_count, player)?
-        } else {
-            machine.trade_once_manual_with_limits(max_count)?
-        };
+        let result = machine.trade_with_limits(max_count, true, player, hero_amplifier, native)?;
         self.villagers[0] = Some(machine.villager);
         self.input = machine.input;
         self.output = machine.output;
@@ -2135,14 +2169,19 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         };
         let harvest = WorldHarvest { world, runtime };
-        if machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
+        let initialized = kind == Kind::Trader
+            && machine.villagers[0]
+                .as_mut()
+                .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
+        if (machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
             RUNTIME.get().is_some_and(|runtime| {
                 runtime
                     .entities
                     .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
                     == Some(true)
             })
-        }) && let Some(saved) = machine.write(pos)
+        }) || initialized)
+            && let Some(saved) = machine.write(pos)
             && world.compare_entity(pos, &snapshot, &saved)
         {
             if kind == Kind::Farmer && previous_crop != machine.crop_age {
@@ -2151,6 +2190,11 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             match kind {
                 Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
                     crate::sound::play(world, pos, crate::sound::CELEBRATE);
+                    for at in breeder_hearts(pos, now) {
+                        runtime
+                            .effects
+                            .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
+                    }
                 }
                 Kind::Farmer if previous_crop > machine.crop_age => {
                     crate::sound::play(world, pos, crate::sound::FARMER);
@@ -2295,6 +2339,34 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(saved) = ctx.stack.read() else {
             return BlockUseResult::Fail;
         };
+        // Recovery compass stands in for the Java merchant screen's reroll
+        // button; a normal clock still selects an existing offer.
+        if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:recovery_compass")
+        {
+            if !crate::config::get().trade_cycling
+                || machine.input.iter().any(Option::is_some)
+                || machine.output.iter().any(Option::is_some)
+            {
+                ctx.action_bar("Trader: trade cycling disabled or inventory not empty");
+                return BlockUseResult::Success;
+            }
+            let Some(updated) = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::reroll_native_offers(ctx.world, ctx.position, villager)
+            }) else {
+                ctx.action_bar("Trader: only untraded adult merchants can reroll");
+                return BlockUseResult::Success;
+            };
+            machine.villagers[0] = Some(updated);
+            machine.selected = 0;
+            let Some(next) = machine.write(ctx.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+                return BlockUseResult::Fail;
+            }
+            ctx.action_bar("Trader: rerolled offers");
+            return BlockUseResult::Success;
+        }
         if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:clock") {
             let count = machine.offer_count();
             if count == 0 {
@@ -2322,6 +2394,11 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if accepted == 0 {
             ctx.action_bar("This station cannot accept that item");
             return BlockUseResult::Success;
+        }
+        if kind == Kind::Trader
+            && let Some(villager) = machine.villagers[0].as_mut()
+        {
+            crate::trading::ensure_native_offers(ctx.world, ctx.position, villager);
         }
         let Some(next) = machine.write(ctx.position) else {
             return BlockUseResult::Fail;
@@ -2378,7 +2455,14 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let player_uuid = ctx
             .player
             .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
-        if let Ok(result) = machine.trade_once(player_uuid) {
+        let hero_amplifier = ctx.player.and_then(|player| {
+            runtime
+                .effects
+                .effect_instance(player, "minecraft:hero_of_the_village")
+                .map(|effect| effect.amplifier)
+        });
+        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position)
+        {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -2908,6 +2992,18 @@ mod tests {
     }
 
     #[test]
+    fn breeder_hearts_match_source_volume() {
+        let positions = breeder_hearts(POS, 1200);
+        assert_eq!(positions.len(), 5);
+        for (index, [x, y, z]) in positions.iter().copied().enumerate() {
+            assert!((f64::from(POS.x)..f64::from(POS.x) + 1.0).contains(&x));
+            assert!((f64::from(POS.y) + 1.0..f64::from(POS.y) + 2.0).contains(&y));
+            assert!((f64::from(POS.z)..f64::from(POS.z) + 1.0).contains(&z));
+            assert!(!positions[..index].contains(&[x, y, z]));
+        }
+    }
+
+    #[test]
     fn all_machine_families_roundtrip_and_reject_foreign_versions() {
         for kind in Kind::all() {
             let mut machine = saved(kind);
@@ -3134,7 +3230,7 @@ mod tests {
 
     #[test]
     fn workstation_before_villager_assigns_novice_but_preserves_experienced_career() {
-        let mut novice: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let mut novice: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         novice.insert("Xp".into(), Value::Int(0));
         if let Some(Value::Compound(data)) = novice.get_mut("VillagerData") {
             data.insert("profession".into(), Value::String("minecraft:none".into()));
@@ -3158,7 +3254,15 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:farmer".into()))
         );
-        let mut experienced: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        assert!(!fields.contains_key("Offers"));
+        let mut negative_xp_fields: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
+        negative_xp_fields.insert("Xp".into(), Value::Int(-1));
+        let mut negative_xp = fastnbt::to_bytes(&negative_xp_fields).unwrap();
+        assert!(assign_workstation(&mut negative_xp, "minecraft:composter"));
+        let reassigned: Compound = fastnbt::from_bytes(&negative_xp).unwrap();
+        assert!(!reassigned.contains_key("Offers"));
+        assert!(farmer_profession(&negative_xp));
+        let mut experienced: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         experienced.insert("Xp".into(), Value::Int(120));
         let mut experienced = fastnbt::to_bytes(&experienced).unwrap();
         assert!(!assign_workstation(&mut experienced, "minecraft:composter"));
@@ -3170,6 +3274,7 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:librarian".into()))
         );
+        assert!(fields.contains_key("Offers"));
     }
 
     #[test]
@@ -3486,13 +3591,14 @@ mod tests {
 
     #[test]
     fn farmer_assigns_profession_for_nonpositive_xp_except_nitwits() {
-        for (xp, profession, expected) in [
-            (-1, "minecraft:librarian", "minecraft:farmer"),
-            (0, "minecraft:librarian", "minecraft:farmer"),
-            (1, "minecraft:librarian", "minecraft:librarian"),
-            (-1, "minecraft:nitwit", "minecraft:nitwit"),
+        for (xp, profession, expected, keeps_offers) in [
+            (-1, "minecraft:librarian", "minecraft:farmer", false),
+            (0, "minecraft:librarian", "minecraft:farmer", false),
+            (1, "minecraft:librarian", "minecraft:librarian", true),
+            (-1, "minecraft:nitwit", "minecraft:nitwit", true),
+            (0, "minecraft:farmer", "minecraft:farmer", true),
         ] {
-            let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+            let mut villager: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
             villager.insert("Xp".into(), Value::Int(xp));
             let Some(Value::Compound(data)) = villager.get_mut("VillagerData") else {
                 panic!("missing villager data");
@@ -3510,6 +3616,7 @@ mod tests {
                 data.get("profession"),
                 Some(&Value::String(expected.into()))
             );
+            assert_eq!(fields.contains_key("Offers"), keeps_offers);
         }
     }
 
@@ -3672,7 +3779,7 @@ mod tests {
         assert_eq!(trader.receive(&payment, 64), 8);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None)
+                .trade_once_with_limits(|_| Some(64), None, None, None)
                 .unwrap()
                 .uses,
             1
@@ -3685,7 +3792,7 @@ mod tests {
         assert!(trader.progress > 1220);
         assert_eq!(
             trader
-                .trade_once_with_limits(|_| Some(64), None)
+                .trade_once_with_limits(|_| Some(64), None, None, None)
                 .unwrap()
                 .uses,
             1
@@ -3709,7 +3816,9 @@ mod tests {
         );
         let original = trader.write(POS).unwrap();
         let mut reloaded = Machine::read(Kind::Trader, &original).unwrap();
-        let trade = reloaded.trade_once_with_limits(|_| Some(64), None).unwrap();
+        let trade = reloaded
+            .trade_once_with_limits(|_| Some(64), None, None, None)
+            .unwrap();
         assert_eq!(trade.index, 1);
         assert_eq!(trade.xp, 7);
         assert!(reloaded.input.iter().all(Option::is_none));

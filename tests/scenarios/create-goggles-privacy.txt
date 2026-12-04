@@ -1,0 +1,47 @@
+# Two independent viewers of native/add-on machines. An unequipped observer receives no lease.
+mods target/mods/create.mmc target/mods/abi_tooltip.mmc
+start
+cmd difficulty peaceful
+botstart viewer
+await 20 \[bot\] joined as viewer
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamemode creative viewer
+cmd gamemode creative observer
+cmd tp viewer 0.5 149 0.5
+cmd tp observer 4.5 149 0.5
+await-cmd 30 Test passed && execute if loaded 0 149 2 if loaded 4 149 2
+cmd fill -2 148 -2 6 148 4 minecraft:stone
+cmd fill -2 149 -2 6 153 4 minecraft:air
+cmd setblock 0 149 2 abi_tooltip:machine
+cmd setblock 4 149 2 abi_tooltip:machine
+cmd data merge block 0 149 2 {Value:42}
+cmd data merge block 4 149 2 {Value:73}
+botselect viewer
+bot look 0 35
+botselect observer
+bot look 0 35
+wait 1
+reject \[bot\] block tooltip for
+cmd item replace entity viewer armor.head with create:goggles
+wait 2
+reject \[bot\] block tooltip for observer
+expect \[bot\] block tooltip for viewer: .*"target":\[0,149,2\].*"number":42
+cmd item replace entity observer armor.head with create:goggles
+wait 2
+reject \[bot\] block tooltip for viewer: .*"target":\[4,149,2\]
+reject \[bot\] block tooltip for observer: .*"target":\[0,149,2\]
+expect \[bot\] block tooltip for observer: .*"target":\[4,149,2\].*"number":73
+cmd item replace entity viewer armor.head with minecraft:air
+wait 2
+reject \[bot\] block tooltip for observer: .*"ttl":0
+expect \[bot\] block tooltip for viewer: .*"ttl":0
+cmd data merge block 4 149 2 {Value:99}
+wait 2
+reject \[bot\] block tooltip for viewer
+expect \[bot\] block tooltip for observer: .*"target":\[4,149,2\].*"number":99
+cmd setblock 4 149 2 minecraft:air
+wait 1
+expect \[bot\] block tooltip for observer: .*"ttl":0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -20,18 +20,25 @@ pub enum Difficulty {
 impl GunMob {
     /// The source rolls a named loot table only after the chance succeeds.
     /// The host must evaluate the actual table, including datapack overrides.
-    pub fn spawn_weapon_table(self, difficulty: Difficulty, roll: f32) -> Option<&'static str> {
+    pub fn spawn_weapon_table(
+        self,
+        difficulty: Difficulty,
+        roll: impl FnOnce() -> f32,
+    ) -> Option<&'static str> {
+        // AbstractSkeletonMixin checks difficulty before drawing from the mob RNG.
+        if self == Self::Skeleton && difficulty == Difficulty::Easy {
+            return None;
+        }
+        let roll = roll();
         if !(0.0..1.0).contains(&roll) {
             return None;
         }
+        let config = crate::config::get();
         match self {
-            Self::Pillager if f64::from(roll) < crate::config::get().pistol_pillager_chance => {
+            Self::Pillager if roll < config.pistol_pillager_chance as f32 => {
                 Some("musketmod:pillager_weapon")
             }
-            Self::Skeleton
-                if difficulty != Difficulty::Easy
-                    && f64::from(roll) < crate::config::get().musket_skeleton_chance =>
-            {
+            Self::Skeleton if roll < config.musket_skeleton_chance as f32 => {
                 Some("musketmod:skeleton_weapon")
             }
             _ => None,
@@ -130,6 +137,15 @@ impl Goal {
         }
     }
 
+    pub fn on_ready(&mut self, hard: bool, delay_roll: u8) {
+        match self.mob {
+            GunMob::Pillager => self.attack_delay = 20 + u16::from(delay_roll % 20),
+            GunMob::Skeleton => {
+                self.attack_delay = self.attack_delay.max(if hard { 20 } else { 40 });
+            }
+        }
+    }
+
     /// Called only while the native goal has a live target and a usable gun.
     /// The native goal owns look control, navigation, stack mutation and firing.
     pub fn tick(&mut self, input: Tick) -> Decision {
@@ -137,12 +153,7 @@ impl Goal {
         let loading = input.using_item && !release_use;
         let ready = input.ready || release_use;
         if release_use {
-            match self.mob {
-                GunMob::Pillager => self.attack_delay = 20 + u16::from(input.ready_delay_roll % 20),
-                GunMob::Skeleton => {
-                    self.attack_delay = self.attack_delay.max(if input.hard { 20 } else { 40 });
-                }
-            }
+            self.on_ready(input.hard, input.ready_delay_roll);
         }
         if input.visible != (self.see_time > 0) {
             self.see_time = 0;
@@ -257,23 +268,23 @@ mod tests {
     #[test]
     fn equipment_chances_and_easy_skeleton_exclusion() {
         assert_eq!(
-            GunMob::Pillager.spawn_weapon_table(Difficulty::Easy, 0.199),
+            GunMob::Pillager.spawn_weapon_table(Difficulty::Easy, || 0.199),
             Some("musketmod:pillager_weapon")
         );
         assert_eq!(
-            GunMob::Pillager.spawn_weapon_table(Difficulty::Hard, 0.2),
+            GunMob::Pillager.spawn_weapon_table(Difficulty::Hard, || 0.2),
             None
         );
         assert_eq!(
-            GunMob::Skeleton.spawn_weapon_table(Difficulty::Normal, 0.049),
+            GunMob::Skeleton.spawn_weapon_table(Difficulty::Normal, || 0.049),
             Some("musketmod:skeleton_weapon")
         );
         assert_eq!(
-            GunMob::Skeleton.spawn_weapon_table(Difficulty::Hard, 0.05),
+            GunMob::Skeleton.spawn_weapon_table(Difficulty::Hard, || 0.05),
             None
         );
         assert_eq!(
-            GunMob::Skeleton.spawn_weapon_table(Difficulty::Easy, 0.0),
+            GunMob::Skeleton.spawn_weapon_table(Difficulty::Easy, || panic!("Easy must not draw")),
             None
         );
     }
@@ -356,5 +367,18 @@ mod tests {
         let ordinary = aim(crate::ballistics::profile("musket").unwrap());
         let scoped = aim(crate::ballistics::profile("musket_with_scope").unwrap());
         assert!(ordinary.0[1] > scoped.0[1] && scoped.0[1] > 0.0);
+    }
+
+    #[test]
+    fn skeleton_ready_delay_is_applied_even_before_a_target_returns() {
+        let mut goal = Goal::new(GunMob::Skeleton);
+        goal.on_ready(true, 0);
+        for _ in 0..20 {
+            assert_eq!(goal.tick(tick(true, false)).action, GunAction::None);
+        }
+        assert!(matches!(
+            goal.tick(tick(true, false)).action,
+            GunAction::Fire { .. }
+        ));
     }
 }

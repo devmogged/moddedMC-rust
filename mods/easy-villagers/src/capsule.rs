@@ -228,10 +228,46 @@ pub fn restore_payload(mob: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
     Ok(Cow::Owned(updated))
 }
 
+/// The source dispenser faces the released villager along its output direction.
+/// Keep all other saved state and run the same equipment checks as hand release.
+pub fn dispenser_payload(mob: &[u8], facing: u8) -> Result<Vec<u8>, Error> {
+    let yaw = match facing {
+        0 | 1 => 270.0,
+        2 => 180.0,
+        3 => 0.0,
+        4 => 90.0,
+        5 => 270.0,
+        _ => return Err(Error::Corrupt),
+    };
+    let restored = restore_payload(mob)?;
+    let mut fields = parse(&restored)?;
+    fields.insert(
+        "Rotation".into(),
+        Value::List(vec![Value::Float(yaw), Value::Float(0.0)]),
+    );
+    let payload = fastnbt::to_bytes(&fields).map_err(|_| Error::Corrupt)?;
+    validate_mob(&payload)?;
+    Ok(payload)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use fastnbt::IntArray;
+
+    #[test]
+    fn dispenser_changes_only_rotation_and_preserves_identity() {
+        let original = sample();
+        let mut expected = parse(&original).unwrap();
+        expected.insert(
+            "Rotation".into(),
+            Value::List(vec![Value::Float(90.0), Value::Float(0.0)]),
+        );
+        let payload = dispenser_payload(&original, 4).unwrap();
+        assert_eq!(parse(&payload).unwrap(), expected);
+        assert_eq!(validate_mob(&payload), validate_mob(&original));
+        assert_eq!(dispenser_payload(&original, 6), Err(Error::Corrupt));
+    }
 
     pub fn sample() -> Vec<u8> {
         let offer = Value::Compound(Compound::from([

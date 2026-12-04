@@ -538,6 +538,10 @@ async fn pump(
                 println!("[bot] entity audio: {audio}");
             } else if channel == Some("moddedmc:private_mesh") {
                 println!("[bot] private mesh for {name} ({} bytes)", payload.len());
+            } else if channel == Some("moddedmc:block_tooltip")
+                && let Ok(tooltip) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] block tooltip for {name}: {tooltip}");
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {

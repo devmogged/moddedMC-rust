@@ -703,6 +703,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         pack5::ANACONDA_MELEE
             | pack5::ANACONDA_BREED
             | pack5::ANACONDA_PREY
+            | pack5::ANACONDA_PLAYER
             | pack5::ANACONDA_RETALIATION
             | pack5::TOAD_TONGUE
             | pack5::TOAD_PREY
@@ -715,6 +716,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::TOAD_FOLLOW
             | pack5::HAWK_SIT
             | pack5::HAWK_FOLLOW
+            | pack5::HAWK_MELEE
+            | pack5::HAWK_PREY
+            | pack5::HAWK_RETALIATION
+            | pack5::HAWK_BREED
+            | pack5::HAWK_ROAM
+            | pack5::HAWK_FLEE
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -1065,7 +1072,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
-        Some(centipede::KIND) => damage != "minecraft:in_wall",
+        Some(centipede::KIND | pack5::ANACONDA) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
@@ -1105,6 +1112,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
         Some(froststalker::KIND) => froststalker::hurt_allowed(mob, damage, amount),
         Some(tiger::KIND) => damage != "minecraft:fall",
+        Some(pack5::HAWK) => pack5::hawk_hurt(mob, damage),
         Some(bunfungus::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
@@ -1188,6 +1196,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::Arthropod)?;
         entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
         desert::require()?;
@@ -1647,6 +1656,9 @@ mod tests {
             terrapin::TEMPT,
             terrapin::WANDER,
             terrapin::MATE,
+            terrapin::LAY_EGG,
+            terrapin::LAND_WANDER,
+            terrapin::BREATHE,
             devils_hole_pupfish::WATER,
             devils_hole_pupfish::MOSS,
             devils_hole_pupfish::CHASE,
@@ -1668,6 +1680,7 @@ mod tests {
             farseer::FLY,
             farseer::TARGET,
             underminer::MINE,
+            underminer::WANDER,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,

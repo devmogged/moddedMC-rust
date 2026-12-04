@@ -12,6 +12,8 @@ Snapshot at the 2026-12-04 first-slice audit: 120 top-level sections and 462 lea
 
 Existing protocol-bot evidence is useful fixture material, not real-client PASS. No check is marked executed by this triage. Add passing tests/client paths and exact assertion/review scope only after a real-client run. Existing saved-world checks must use isolated fixture copies, never the owner's saves. The report-recording item is an administrative follow-through, not an extra scenario.
 
+Unverified oldest-check scenario drafts are preserved on the [pending coverage branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-oldest-checks-pending-1038-20261204). Their presence does not establish acceptance; each still needs execution, assertion review, and relevant screenshot inspection before being included as passing coverage.
+
 #### Capability inventory for parts A/B (#1036/#1037)
 
 The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chunks`, `screenshot`, `assert_model`, `assert_renderer`, `assert_render_state_changes`, `assert_no_render_errors`, `read_screen`, `slot_click`, `slot_drag`, `scroll`, `screen_key`, `type_text`, `assert_sound`, `assert_particle`, `frame_stats`, `jvm_stats` and `log_tail`. The harness adds `client-step`, `teleport`, `assert_result`, `world-file`, `restart` and reconnect orchestration. This is enough for the first five scenarios and the deliberate model regression. The following are the remaining protocol gaps or stronger observations needed by the wider checklist. Names below describe requirements, not new wire commands; additions must be agreed with A/B and documented before scenarios use them.
@@ -77,7 +79,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 ## Quark compressed blocks (issue #270; pending manual execution)
 
 - **[review]** Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
-- **[review]** Craft one charcoal block from nine charcoal, then uncompress it. Expect the same nine charcoal and no extra item. Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart.
+- **[auto]** Placed-model and restart subset: [compressed-models](../tests/client/quark/compressed-models.txt) passed 81/81 real-client steps, with 40 exact non-missing model assertions (19 Quark blocks and a vanilla coal control, before and after restart), six baked quads per block, and no render errors. Both terrain-ready, HUD-free screenshots were inspected: all four rows of five textured blocks are visible before and after restart; lighting differs slightly. This verifies placed models, not inventory models, release UV parity, mining or crafting. Report: `cache/client-runs/w8-current-main-compressed-20261204-v3/3da85fe4d19a52d3c4247097cccce38b/run-000001a242933686-ab09c1b86e84435889c3dbc5a5cf13dd/report.json`. Pinned server SHA-256 `9545BF971CE730008A0F5AB15029DFE7398E606B8A369C6E4B17970A7502B457`, harness `75C85800728C528A9861847D0E7BF346FCBB5A2F808B11D016B935F9C80304AF`, Quark archive `FA8B591DBF52848BEA8258D306D0A8DFCB5890EC8D148A5F01163E25FD393B23`, release asset jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B`. Input manifest beside the run root; branch source HEAD at run start `67adce2e3` plus the scenario camera correction.
+- **[auto]** [Charcoal compression](../tests/client/quark/compressed-crafting.txt) passed all 104 real-client steps: nine charcoal in the crafting grid produced one Charcoal Block, then the same crafted block produced nine charcoal. Exact client grid/cursor/hotbar counts and server inventory queries confirmed conservation. Both crafting screenshots were reviewed and no render errors were reported. This is the representative recipe subset, not an inventory-model comparison for all 19 blocks.
+- **[review]** Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart. The unverified placement and eleven vertical-plank crafting drafts remain on `feat/client-checks-followup-1038`; do not count them as passes.
 - **[review]** Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. The live properties scenario also verifies all three fuel times, guaranteed composting and rejected items, persistent fire, lava ignition, and adjacent propagated light. Check the furnace/composter UI, actual flame rendering, glowberry/blaze appearance and sounds on the official client. Per-block module configuration remains pending.
 
 ## Quark vertical planks (issue #270; pending manual execution)
@@ -92,11 +96,16 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 
 ## Quark vanilla stone families (issue #270; pending manual execution)
 
-- **[review]** Craft granite, diorite and andesite bricks, their slabs, stairs, walls, chiseled blocks and pillars. Use both raw and polished inputs in a stonecutter and confirm the released outputs and quantities. Place pillars on each axis; place slabs on top/bottom faces, merge wet halves, and verify two drops. Compare stair straight/inner/outer corners, upside-down shapes, mixed vanilla connections, and wall posts, low/tall arms and pane connections against Quark 4.1-489. Check waterlogging, collision, textures, UV rotations, map colors, sounds and restart. The bot validates representative crafting, three-axis placement, slab/stair/wall behavior, drops and stock-protocol wall display presence; official-client model rendering and stonecutter selection remain pending.
+- **[review]** Craft granite, diorite and andesite bricks, their slabs, stairs, walls, chiseled blocks and pillars. Use both raw and polished inputs in a stonecutter and confirm the released outputs and quantities. Place pillars on each axis; place slabs on top/bottom faces, merge wet halves, and verify two drops. Compare stair straight/inner/outer corners, upside-down shapes, mixed vanilla connections, and wall posts, low/tall arms and pane connections against Quark 4.1-489. Check waterlogging, collision, textures, UV rotations, map colors, sounds and restart. The bot validates representative crafting, three-axis placement, slab/stair/wall behavior, drops and stock-protocol wall display presence; stonecutter selection and remaining interaction/appearance checks are pending.
+- **[auto]** Native model/state and restart subset: [vanilla-stone-families](../tests/client/quark/vanilla-stone-families.txt) passed all 278 steps on real Java 26.3 with engine tree `4b37bb0e192b`, Quark pack SHA-256 `7AE38E195E9E095C3FBC667BB372BCFEED0AA4A3BD77EE37665E612E4024E3DD` and the released 4.1-489 asset jar. All 12 screenshots reviewed: textured bricks, chiseled blocks, three pillar axes, bottom/top/double slabs, stairs and connected wall models remain visible after restart. The lighting changes after restart and water spreads across the shape row, so this is not a pixel baseline or a claim of complete original-client parity. Report: `cache/client-runs/w8-stone-display-assets-4b37-v3-report.json` in W8's worktree; fixture uses console provisioning, not survival placement.
+
+- Reconnect regression (#1951): the byte-identical stone-family scenario passed 278/278 again with companion fix `92094bb39`, warm reconnect 3.115 s and initial join 11.057 s. All 12 captures reviewed; textured models persisted, with the same lighting and water limitations above. Server SHA-256 `7F8CE28172BE764AD70E0577F0FB0DF01A29490D05E3462B9C0509B7508AF216`, harness `9FF237AC10C2ED2A84D058617CE17B6A7CE4DF165396E2C462220A3DF13F40E9`, Quark `7641C9EF1C53DE2F7A010B9D1C42DCD6E39B21A44625FBD33CFA9C53A11D9DA4`, companion `E3DE228311B82890C69AD089F84E9F705C8B0B6E95636EEA4F6FBCD2DB3FFD6E`, release assets as above. Report: `cache/client-runs/w8-current-main-reconnect-1951-vanilla-stone-v4/392e291d270278a2d93525812f1b3e10/run-000001a242c58c3d-b865dcc5380f4d61af21c99bf88fc467/report.json`. Server intentionally held constant to isolate the companion fix.
 
 ## Quark calcite and dripstone (issue #270; pending manual execution)
 
 - **[review]** Craft the polished blocks from the vanilla raw material and craft their bricks, chiseled blocks and pillars. Check the raw, polished and brick slabs and stairs, and raw/brick walls. Compare stonecutter choices with Quark 4.1-489, raw double-slab textures with vanilla calcite/dripstone, and the original mining speed, sound and map colors. Place and merge slabs, waterlog stairs, connect walls to vanilla neighbors, and place pillars horizontally and vertically. Restart and confirm their states and models persist. Representative crafting, shape behavior and restart passed via the protocol bot; real-client visuals and stonecutter UI remain pending.
+
+- **[auto]** [calcite-dripstone](../tests/client/quark/calcite-dripstone.txt) passed all 317 real-client steps on engine `4b37bb0e192b`, using the same Quark 4.1-489 fixture and asset jar as the preceding stone-family run. Exact model/state assertions and restart passed. All 12 screenshots reviewed: bricks, pillars, half slabs, stairs and walls visibly retain their textures; raw calcite and dripstone double slabs appear near-black despite correct model IDs and particle sprites, before and after restart (#1388). Appearance acceptance therefore remains incomplete. Report: `cache/client-runs/w8-calcite-dry-camera-4b37-v2-report.json` in W8's worktree. Stonecutter UI, placement, mining, sounds and source comparison remain separate checks.
 
 ## Quark limestone, jasper and shale (issue #270; pending manual execution)
 
@@ -620,7 +629,11 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 ## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
 - **[review]** Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
-- **[review]** Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+- **[review]** Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint and ambient particles remain missing. The equipped goggles text is covered by [the real-client goggles scenario](../tests/client/create-goggles.txt).
+
+## Create Engineer's Goggles ([issue #563](https://github.com/devmogged/moddedMC-rust/issues/563))
+
+- **[auto]** Equip and remove goggles, inspect a generator, basin, fluid tank, analog lever, boiler and an independent add-on block, change live values and sneaking state, and verify clearing on target removal, expiry and disconnect. [Real-client scenario](../tests/client/create-goggles.txt) passed 92/92, including reconnect and clean render diagnostics; inspected generator, basin, independent machine and unequipped captures. [Two-viewer server scenario](../tests/scenarios/create-goggles-privacy.txt) passed owner registration, isolated values and individual clearing. Add-ons own their individual providers through the shared ABI. Exact evidence is on [#563](https://github.com/devmogged/moddedMC-rust/issues/563).
 
 ## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
@@ -647,12 +660,16 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 - **[review]** Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. Dye a loaded toolbox red in survival: the dye count, facing, contents and compartment filters must survive recoloring and restart. The bot verifies these data paths and the basic menu and hopper restart paths. With an empty selected hotbar slot, sneak-use the toolbox and select a filtered compartment in the stock-client equip menu: the slot should replenish to half a stack, return surplus, pause beyond 10 blocks, resume after restart, and disconnect on incompatible replacement. [Scenario](../tests/scenarios/create-toolbox-restock.txt) Choose another hotbar slot with an incompatible stack; expect relocation into existing filtered compartments and then the non-hotbar inventory, and explicit disconnect to return the tracked stack to the toolbox. [Scenario](../tests/scenarios/create-toolbox-unequip.txt) Mine a loaded named toolbox with a nearby equipped player; the bound items return and exactly one portable toolbox retains the inventory, filters, UUID and name, including replacement after restart. [Scenario](../tests/scenarios/create-toolbox-portable.txt) Store two differently worn tools of the same type and two differently tagged belt connectors in shared compartments, retaining all stack components. Check tool wear while equipped and return, nested toolbox/shulker rejection, and restart. [Scenario](../tests/scenarios/create-toolbox-compat.txt) Clear an empty compartment using the equip dialog, then refill it with the former item: disconnected hotbar slots must not reclaim the new contents, including after restart. [Scenario](../tests/scenarios/create-toolbox-filter-reset.txt) Mount a named, filtered toolbox on a piston harvester and verify the harvested drops fill its compatible compartment. Rotate a waterlogged toolbox on a bearing, restart while mounted, disassemble and check facing, water left at the original position, exact items, filters, UUID and name. Both server scenarios pass; real-client moving appearance, mounted extraction interfaces, binding edge cases, immediate attack pickup, non-player loot payloads, radial keybind UI, open-menu behavior (host #362) and animations remain incomplete. [Harvester scenario](../tests/scenarios/create-mounted-toolbox.txt) [Bearing scenario](../tests/scenarios/create-bearing-mounted-toolbox.txt)
 
-The first-five real-client inventory slice is intended to verify a deposit and withdrawal
-through the toolbox menu, compartment/hotbar/cursor counts, server item
-conservation and menu dismissal: [pending client scenario](https://github.com/devmogged/moddedMC-rust/blob/feat/client-first-scenarios-pending-1038/tests/client/create/toolbox-inventory.txt).
-The initial client run failed the deposit assertion after both clicks left the
-inventory and cursor unchanged. Retest with the player persistence prerequisite
-in #1517; do not relax the assertion.
+The [real-client Toolbox inventory scenario](../tests/client/create/toolbox-inventory.txt)
+passed all 52 steps with `save-player-data=true` (the durable transaction prerequisite
+in #1517). Five iron ingots entered compartment zero, the player hotbar and cursor
+were empty, and the server entity count was five. Withdrawal restored precisely five
+ingots to the hotbar and emptied the compartment and cursor; server inventory and
+screen dismissal assertions passed. The reviewed screenshot showed the five ingots
+in the stock menu. The fresh Create package resolved the earlier missing factory
+connection models (#1383), and the unchanged global render-error assertion passed.
+Restart/filter persistence, released toolbox appearance and other interactions are
+not covered by this scenario.
 The release equip radial and filtered-slot selection remain outside this slice;
 the current port still uses the documented server-menu fallback in
 `mods/create/src/toolbox.rs`.
@@ -934,7 +951,19 @@ places inert, kindled and superheated burners, verifies the cage and projected
 parts, observes normal/soul/smoke particles and repeats after restart. After
 #1384 and #1487 all 46 steps pass with zero render diagnostics; the inspected
 screenshots show textured cages and colored heads. Shared carrier shape gaps
-(#1370), scrolling flame geometry and viewer-local tracking remain open.
+(#1370) and viewer-local tracking remain open.
+
+**[auto]** Liquid burner scrolling flame: compare the 24-quad full-bright
+flame beneath a basin or fluid tank at fading, kindled and seething heat
+with the original release. Observe changing UVs over client ticks, normal
+versus soul textures, absence without a valid machine above, and restoration
+after restart. [Real-client scenario](../tests/client/createaddition-burner-flame.txt)
+passes 102/102 with the #1259 active-frame probe: seven positive observations
+of exactly one submitted 24-quad mesh, release texture, full-bright packed
+light and UV motion on the same UUID across client ticks; four observations
+of zero meshes and carriers after deactivation/removal. Six inspected frames
+show the colored burners and restoration after restart. Carrier floor gaps
+and viewer-local head tracking remain separate issues.
 
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
   [Cake model scenario](../tests/client/createaddition-cake-models.txt) passes 62/62 steps, including all fourteen textured bite models before and after restart. [Survival cake scenario](../tests/client/createaddition-cake-eating.txt) passes 78/78 steps: actual placement consumes the item, full hunger rejects a bite, both flavors restore three food points per bite (first bite 1.8 saturation), candle conversion consumes the candle, and both bitten cakes and candle cake survive restart. All four screenshots inspected; dark models before restart, floor occlusion and oversized selection outlines remain (#1472/#1370). Spout presentation remains open.
@@ -1068,11 +1097,17 @@ charging feedback and final result against a matching Java installation.
 Headless tests establish both stages, FE debit and restart behavior; actual
 client tooltips, JEI/recipe presentation and audio are still pending.
 
-**[review]** Also compare diamond grit sandpaper handheld and deployer animation, release
-and final-use breakage; biomass storage block appearance and furnace duration;
-barbed wire horizontal/vertical and wet/dry placement, contact damage and
-movement multipliers. Handheld sandpaper restart was verified with the full
-packages; the remaining checks are pending.
+**[auto]** [Handheld diamond grit sandpaper](../tests/client/createaddition-sandpaper.txt):
+60/60 real-client steps passed: interrupted use returns the unpolished item
+without wear, completed use advances damage 1022 to 1023, and the final use
+after reconnect breaks the sandpaper and leaves exactly two polished quartz.
+Three inspected screenshots show both held textures, the first polished item,
+and the empty hand after breakage. No render diagnostics.
+
+**[review]** Compare the active handheld and deployer polishing animations;
+biomass storage block appearance and furnace duration; barbed wire
+horizontal/vertical and wet/dry placement, contact damage and movement
+multipliers. These presentation and contact checks remain pending.
 
 **[review]** Material parity: compare wet/dry barbed-wire mining and correct-tool drops,
 portable interface and liquid burner mining/sounds, and filled-map colors
@@ -1085,6 +1120,8 @@ and mining feedback remain client checks.
 downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement
 sounds; native fresh/restart tests verify four-item debit and FE conservation.
+
+**[passed]** Stationary accumulator goggles: [client scenario](../tests/client/createaddition-accumulator-goggles.txt) passed 63/63 steps on the released assets and shared goggles service. Controller and member show the same live stored FE and capacity, including a changed balance, reconnect and split. Each of the three split survivors holds exactly 2,000,000 FE with the matching capacity. Unequipped viewers see no tooltip. Three screenshots inspected; dark block carriers remain tracked separately (#1472). Configured and moving-contraption readouts remain to be checked.
 
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
@@ -1333,7 +1370,8 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Refined Storage Wrench: rotate an Exporter north to south to west, retaining its diamond filter. A fallback card denying BUILD prevents rotation before and after restart; removing the restriction permits west to east. [Scenario](../tests/scenarios/refinedstorage-wrench.txt). Check stock-client item model and orientation; vertical display roll, dismantling and original sound remain pending.
 - **[review]** Refined Storage Exporter Autocrafting Upgrade: install one upgrade and a regulator for nine planks. A disabled Autocrafter with three logs and a four-plank pattern must have exactly one persistent twelve-output task before and after restart. Enable it and verify twelve planks in digital storage and no repeat task. [Scenario](../tests/scenarios/refinedstorage-exporter-autocrafting.txt). Actual delivery of digital crafting output to the physical destination and graphical upgrade status remain pending.
 - **[review]** Refined Storage directional connections: place an Importer on the west face of a block; its operating direction points east into that block. Place a Grid while facing a controller and check its screen points towards the player. A Wireless Transmitter attaches only through its support, and two adjacent controllers separated by an Importer's operating face remain independent. The server scenario verifies placement, network isolation, rejection of a cable joining both controllers, and persistence after restart; check the visible orientation in a real client (vertical screen roll is not yet represented).
-- **[auto]** Refined Storage player storage transactions: in survival, install eight disks into one drive and verify each disappears from the held slot. A ninth must stay in hand. With an empty hand, sneak-use the drive and verify one disk returns to the inventory. Fill the inventory while a Grid or Drive menu is open, click a stored item or disk, and verify the refusal leaves the displayed storage unchanged. Free one slot and retry; the item must arrive directly, with disk contents preserved across restart. These are protocol-bot and server-NBT checks; check inventory synchronization and the refusal message in a real client.
+- **[auto]** Refined Storage player storage transactions: in survival, install eight disks into one drive and verify each disappears from the held slot. A ninth must stay in hand. With an empty hand, sneak-use the drive and verify one disk returns to the inventory. Fill the inventory while a Grid or Drive menu is open, click a stored item or disk, and verify the refusal leaves the displayed storage unchanged. Free one slot and retry; the item must arrive directly, with disk contents preserved across restart. These are protocol-bot and server-NBT checks; the capacity and refusal-message cases still need real-client execution.
+- **[auto]** The [real-client Grid transaction and restart regression](../tests/client/refinedstorage/grid-transfer.txt) for #1433 passed 80/80 steps on Java 26.3: persistent player transactions enabled, one held 1k disk installed and consumed, ten diamonds deposited, exact disk NBT retained across restart, the restarted Grid showed ten diamonds, and a native menu click returned exactly ten to the player's hotbar while emptying the disk. All three screenshots were inspected; the success action bar, Grid contents and returned inventory stack are visible. The invalid vanilla barrel item-model reference was corrected; no render diagnostics remained. Released Refined Storage models and menu layout are still outstanding, not established by this scenario.
 - **[review]** Refined Storage device upgrades: install a custom-named Speed Upgrade in an Importer and Exporter, Silk Touch in a Destructor, and Range plus Creative Range in a Wireless Transmitter. Open each device and check its upgrade slots. Fill the inventory and attempt to remove an upgrade; it must remain installed until a slot is free. Restart and remove the remaining upgrades, preserving their components. Verify the transmitter reaches beyond its ordinary range with the creative upgrade, then loses that access on removal. Mine the transmitter in survival and check the remaining range upgrade drops. The protocol and NBT checks cover installed stacks and item conservation; official-client menu, icon, and tooltip appearance are pending.
 - **[review]** Refined Storage digital storage configuration: open a Disk Drive or Storage Block, copy a damaged sword into a ghost filter, and verify the cursor stack is retained. Toggle fuzzy matching, insertion and extraction priorities, access mode, redstone mode and allow-list overflow voiding. Check the slot tooltips and actual routing through the Grid, including visibility of insert-only storage and unchanged inventory on refusal. Restart and confirm the saved choices. Protocol scenarios cover routing, cursor contents, redstone, direct deposits and restart; check the stock-client presentation manually.
 - **[review]** Refined Storage digital fluid filters: in a Drive and Fluid Storage Block, set a water bucket as an item ghost, then switch slot 50 to the fluid alternative and add it in another slot. Confirm only the fluid ghost allows water storage in allow-list mode, neither ghost consumes the real bucket, and clearing the fluid ghost after restart redirects water to the other eligible storage. Inspect the fluid and legacy labels in the official client. [Protocol scenario](../tests/scenarios/refinedstorage-digital-fluid-filter.txt).

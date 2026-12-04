@@ -42,7 +42,7 @@ pub struct Image {
 }
 
 fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
-    (a.is_empty() && b.is_empty()) || (!a.is_empty() && !b.is_empty() && a.are_equal(b))
+    crate::player_transactions::same(a, b)
 }
 
 /// The archive callback must see a conservation-checked trial, including the
@@ -104,7 +104,7 @@ fn same_weighted_items<'a>(
         }
         if let Some((_, total)) = counts
             .iter_mut()
-            .find(|(other, _)| identity.are_items_and_components_equal(other))
+            .find(|(other, _)| same_stack(&identity, other))
         {
             *total = total.checked_add(count)?;
         } else {
@@ -1250,6 +1250,65 @@ mod tests {
         damaged[HEADER] ^= 1;
         assert!(Image::decode(player, &damaged).is_none());
         assert!(Image::decode(player, &damaged[..damaged.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn journal_preserves_unordered_applied_and_stored_enchantments() {
+        use pumpkin_data::{
+            Enchantment,
+            data_component_impl::{EnchantmentsImpl, StoredEnchantmentsImpl},
+        };
+        use std::borrow::Cow;
+
+        let player = Uuid::new_v4();
+        let mut inventory = image(player);
+        for (slot, stored) in [(0, false), (2, true)] {
+            let make_stack = |levels: Vec<_>| {
+                let mut stack = if stored {
+                    let mut stack = ItemStack::new(1, &Item::ENCHANTED_BOOK);
+                    stack.set_data_component(StoredEnchantmentsImpl {
+                        enchantment: Cow::Owned(levels),
+                    });
+                    stack
+                } else {
+                    let mut stack = ItemStack::new(1, &Item::DIAMOND_PICKAXE);
+                    stack.set_data_component(EnchantmentsImpl {
+                        enchantment: Cow::Owned(levels),
+                    });
+                    stack
+                };
+                stack.set_custom_data("test", "marker", NbtTag::Int(101));
+                stack
+            };
+            let efficiency = &Enchantment::EFFICIENCY;
+            let silk_touch = &Enchantment::SILK_TOUCH;
+            let original = make_stack(vec![(efficiency, 6), (silk_touch, 1)]);
+            let reordered = make_stack(vec![(silk_touch, 1), (efficiency, 6)]);
+            let changed = make_stack(vec![(silk_touch, 1), (efficiency, 5)]);
+            let missing = make_stack(vec![(efficiency, 6)]);
+            assert!(same_stack(&original, &reordered));
+            assert!(same_items(
+                std::iter::once(&original),
+                std::iter::once(&reordered)
+            ));
+            assert!(!same_stack(&original, &changed));
+            assert!(!same_stack(&original, &missing));
+            assert!(!same_items(
+                std::iter::once(&original),
+                std::iter::once(&changed)
+            ));
+            assert!(!same_stack(&original, &reordered.copy_with_count(2)));
+            let mut wrong_marker = reordered;
+            wrong_marker.set_custom_data("test", "marker", NbtTag::Int(102));
+            assert!(!same_stack(&original, &wrong_marker));
+            inventory.slots[slot] = original;
+        }
+        let bytes = inventory.encode().unwrap();
+        let restored = Image::decode(player, &bytes).unwrap();
+        assert_eq!(restored.encode().unwrap(), bytes);
+        let mut nbt = NbtCompound::new();
+        restored.write_nbt(&mut nbt).unwrap();
+        assert!(inventory.matches_nbt(&nbt));
     }
 
     #[test]

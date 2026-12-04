@@ -58,7 +58,7 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let Some(variant) = variants::VARIANTS.get((offset / 2) as usize).copied() else {
         return 0;
     };
-    if offset % 2 == 0 {
+    if offset.is_multiple_of(2) {
         commands.failure(
             command,
             "Supply an explicit loot table; random table discovery is unavailable.",

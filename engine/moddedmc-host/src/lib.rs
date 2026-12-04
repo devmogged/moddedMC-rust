@@ -13,6 +13,7 @@ mod beam_wires;
 mod block_displays;
 mod block_entity_presentation;
 mod block_output;
+mod block_tooltips;
 mod companion;
 mod console;
 mod container_loot;

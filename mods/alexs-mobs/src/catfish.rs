@@ -119,6 +119,17 @@ impl State {
         self.spit = 10;
         self.eat_cooldown = 60 + (roll % 60) as u8;
     }
+    fn start_lantern_chill(&mut self, roll: u64) {
+        // Java ends the goal when the post-incremented counter exceeds its maximum.
+        self.chill = 11 + (roll % 20) as u8;
+    }
+    fn chill_at_lantern(&mut self) -> bool {
+        if self.chill == 0 {
+            return false;
+        }
+        self.chill -= 1;
+        true
+    }
 }
 fn choose_size(medium: u64, large: u64, eligible: bool) -> usize {
     if large < 10 && eligible {
@@ -333,6 +344,9 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
         }
         if let Some(q) = pickle {
             if s.spit == 0 {
+                if let Ok(fx) = effects::require() {
+                    fx.emit_game_event(world, "minecraft:eat", v.position, Some(e.id()));
+                }
                 sound(world, v.position, &s, "minecraft:entity.player.burp");
             }
             if let Ok(ai) = mob_ai::require() {
@@ -486,6 +500,9 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
         m.make_persistent(fish);
     }
     if let Some(v) = fish.view() {
+        if let Ok(fx) = effects::require() {
+            fx.emit_game_event(world, "minecraft:eat", v.position, Some(fish.id()));
+        }
         sound(world, v.position, s, "minecraft:entity.generic.eat");
     }
 }
@@ -671,7 +688,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                 })
         }
         (LANTERN, goal_phase::START) => {
-            s.chill = 10 + random(20) as u8;
+            s.start_lantern_chill(random(20));
             false
         }
         (LANTERN, goal_phase::TICK) => {
@@ -680,10 +697,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                 ai.walk_to(e, at, 1.);
                 if distance(v.position, at).powi(2) < 1. + dimensions(s.size)[0] * 0.6 {
                     pull(e, at);
-                    if s.chill == 0 {
+                    if !s.chill_at_lantern() {
                         s.lantern = None;
-                    } else {
-                        s.chill -= 1;
                     }
                 }
             }
@@ -952,6 +967,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_game_events()?;
     tags::require()?;
     stacks::require()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
@@ -1052,6 +1068,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lantern_chill_ends_after_java_post_increment_boundary() {
+        for roll in [0, 19] {
+            let mut s = State::default();
+            s.start_lantern_chill(roll);
+            for _ in 0..=10 + roll {
+                assert!(s.chill_at_lantern());
+            }
+            assert!(!s.chill_at_lantern());
+        }
+    }
     #[test]
     fn lantern_search_visits_positive_offsets_before_negative_ones() {
         assert_eq!(lantern_offsets(0).collect::<Vec<_>>(), vec![(0, 0)]);
