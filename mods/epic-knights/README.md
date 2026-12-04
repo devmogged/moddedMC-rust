@@ -252,9 +252,15 @@ coordinator owns packaging and live scenario execution.
   piglins and wither skeletons receive the release's default equipment pools
   on Hard difficulty. Each slot rolls separately, with half chance for
   shields; duplicate entries retain their weighting and missed rolls preserve
-  native gear. This uses the native spawn-equipment callback instead of
-  rerolling equipment when an existing entity loads. The six independent rolls
-  use the mod RNG; custom equipment pools and live verification remain pending.
+  native gear. The reason-aware vanilla spawn callback skips saved mobs
+  and dimension transfers, and supplies the world RNG for every draw.
+  The generated `mobs_equipment.txt` accepts custom pools. Each line is
+  `mob[,mob] dimension[,dimension] chance | head | chest | legs | feet | main | off`.
+  Use full vanilla mob IDs, `*` for all dimensions or the default chance,
+  and space-separated item IDs in each slot. Unqualified items refer to
+  Epic Knights. Duplicate entries increase weight; empty slots are allowed.
+  One matching pool is selected uniformly per spawn. Restart to apply edits.
+  Live verification remains pending.
 - The native mod data directory's `general.txt` is created with the release
   defaults on first startup. It accepts the original general option names as
   key=value lines: monster equipment enablement, hard-only restriction, default
