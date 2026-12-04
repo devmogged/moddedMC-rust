@@ -25,6 +25,7 @@ mod routes;
 pub mod shield;
 mod special;
 pub mod units;
+mod villages;
 
 use std::sync::OnceLock;
 
@@ -241,6 +242,7 @@ impl Mod for Recruits {
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
             claim_commands::tick(world, time);
+            villages::tick(world);
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;

@@ -346,6 +346,24 @@ Do not report any tests run until their actual output is inspected.
   state. Naval captain control, mounted cavalry, civilian caravan logistics,
   village reputation, group tactics and supplies remain incomplete.
 
+- `villages.rs` ports the automatic conversion paths in VillagerEvents.java
+  and VillagerBecomeNobleGoal.java. It scans loaded entities near players
+  once per second, deduplicates overlapping player areas, and uses serialized
+  villager profession/age and explicit golem PlayerCreated data. Unemployed
+  adults qualify after a UUID-staggered 1200–1799-tick delay, with seven
+  villagers and no noble in a 100-block box. Timers restart on unload/restart.
+  Natural golems are replaced by one weighted defender (or removed when
+  more than one nearby recruit exists). The v20 record persists village-guard
+  status and hiring clears it; guards defend against hostile mobs only.
+  Spawn-first removal uses UUID/passenger checks and synchronous rollback;
+  the host still lacks a durable replacement transaction. Noble inventories
+  are preserved as death-salvage snapshots, not active native inventories.
+  Native custom professions, POI/home/meeting memories, village reputation
+  player attacks and exact entity-tick coverage need host hooks. The pinned
+  upstream tree contains no recruitment camp structures, loot or generation
+  implementation to port; do not invent camp assets. The existing manual
+  worksite and noble-trade paths remain available.
+
 - The optional pillager spawner has its own timer and weighted group
   composition. Spawn checks avoid nearby loaded villagers as a proxy for
   village POIs and restrict spawning to the vanilla overworld. Native mobs

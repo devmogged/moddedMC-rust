@@ -371,6 +371,8 @@ pub struct Recruit {
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
     pub(crate) had_horse: bool,
     pub(crate) force_shield: bool,
+    /// Naturally spawned, unowned village defender.
+    pub(crate) village_guard: bool,
 }
 
 impl Recruit {
@@ -457,6 +459,7 @@ impl Recruit {
             target_order: None,
             had_horse: false,
             force_shield: false,
+            village_guard: false,
         }
     }
 
@@ -568,6 +571,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.village_guard = false;
         self.retained_faction = None;
         self.force_shield = false;
         self.patrol = None;
@@ -1057,15 +1061,29 @@ impl Recruit {
             bytes.extend_from_slice(&length.to_le_bytes());
             bytes[2] = 19;
         }
+        if self.village_guard {
+            bytes.push(bytes[2]);
+            bytes[2] = 20;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=19) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=20) {
             return None;
         }
+        let village_guard = raw[2] == 20;
+        let (raw, version) = if village_guard {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 6..=19) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
         let mut spare_equipment = Vec::new();
-        let (raw, outer_version) = if raw[2] == 19 {
+        let (raw, outer_version) = if version == 19 {
             let end = raw.len().checked_sub(2)?;
             let length = usize::from(u16::from_le_bytes(raw[end..].try_into().ok()?));
             let start = end.checked_sub(length)?;
@@ -1086,7 +1104,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, version)
         };
         let (raw, outer, retained_faction) = if outer_version == 18 {
             let (&length, rest) = raw.split_last()?;
@@ -1218,6 +1236,15 @@ impl Recruit {
             _ => return None,
         };
         if owner.is_some() && retained_faction.is_some() {
+            return None;
+        }
+        if village_guard
+            && (owner.is_some()
+                || !matches!(
+                    class,
+                    Class::Recruit | Class::Shieldman | Class::Bowman | Class::Crossbowman
+                ))
+        {
             return None;
         }
         let group = match raw[21] {
@@ -1418,6 +1445,7 @@ impl Recruit {
             target_order,
             had_horse,
             force_shield,
+            village_guard,
         })
     }
 }

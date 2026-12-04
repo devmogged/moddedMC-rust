@@ -525,7 +525,10 @@ pub(crate) fn target_allowed(
     snapshot: &std::cell::OnceCell<Option<Factions>>,
 ) -> bool {
     if state.aggression == Aggression::Passive
-        || (state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none())
+        || (state.owner.is_none()
+            && state.patrol.is_none()
+            && state.retained_faction.is_none()
+            && !state.village_guard)
     {
         return false;
     }
@@ -815,7 +818,10 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     // An owned recruit defends its captain and self when harmed, even in the
     // neutral state. Passive units never retaliate or seek targets.
     if state.aggression == Aggression::Passive
-        || (state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none())
+        || (state.owner.is_none()
+            && state.patrol.is_none()
+            && state.retained_faction.is_none()
+            && !state.village_guard)
     {
         return None;
     }
@@ -987,7 +993,11 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                 }
             }
-            if state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none() {
+            if state.owner.is_none()
+                && state.patrol.is_none()
+                && state.retained_faction.is_none()
+                && !state.village_guard
+            {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }

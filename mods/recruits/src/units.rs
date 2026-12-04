@@ -826,7 +826,7 @@ fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
         .is_some_and(|mobs| mobs.set_state(mob, &state.encode()))
 }
 
-fn is_villager_type(id: &str) -> bool {
+pub(crate) fn is_villager_type(id: &str) -> bool {
     // The host exposes Pumpkin's resource name, which omits the vanilla namespace.
     matches!(id, "villager" | "minecraft:villager")
 }
@@ -845,7 +845,7 @@ fn inherited_villager_name(
     Some(serde_json::json!({ "text": name }).to_string())
 }
 
-fn is_adult_villager(data: &[u8]) -> bool {
+pub(crate) fn is_adult_villager(data: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Nbt>(data) else {
         return false;
     };
@@ -1198,7 +1198,11 @@ fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
     }
 }
 
-fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> Option<i32> {
+pub(crate) fn spawn_hired(
+    world: World<'_>,
+    state: &Recruit,
+    custom_name: Option<&str>,
+) -> Option<i32> {
     let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
     let id = mobs.spawn(world, state.class.profile().id, state.anchor)?;
     let initialized = entities
@@ -1214,6 +1218,62 @@ fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> 
         return None;
     }
     Some(id)
+}
+
+pub(crate) fn natural_snapshot(mob: Entity<'_>) -> Option<Vec<u8>> {
+    let mobs = MOBS.get()?;
+    if mobs.kind(mob).is_some()
+        || mob.flags() & ENTITY_ALIVE == 0
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+    {
+        return None;
+    }
+    let snapshot = STORAGE.get()?.save(mob)?;
+    (snapshot.len() <= 60_000).then_some(snapshot)
+}
+
+/// The same spawn-first/rollback path as manual worksite conversion. Keep
+/// the original villager inventory in the death salvage snapshot.
+pub(crate) fn spawn_natural_replacement(
+    world: World<'_>,
+    source_id: i32,
+    source_uuid: [u8; 16],
+    mut state: Recruit,
+    snapshot: Vec<u8>,
+    villager: bool,
+) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    let name = if villager {
+        let name = entities
+            .with_entity(world, source_id, |mob| {
+                inherited_villager_name(&snapshot, || mob.display_name())
+            })
+            .flatten();
+        state.original_villager = Some(snapshot);
+        name
+    } else {
+        None
+    };
+    let Some(new_id) = spawn_hired(world, &state, name.as_deref()) else {
+        return false;
+    };
+    let removed = entities
+        .with_entity(world, source_id, |mob| {
+            mobs.uuid(mob) == Some(source_uuid)
+                && mobs.kind(mob).is_none()
+                && mob.flags() & ENTITY_ALIVE != 0
+                && mob.vehicle().is_none()
+                && mobs.passengers(mob).is_empty()
+                && mob.discard()
+        })
+        .unwrap_or(false);
+    if !removed {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+    }
+    removed
 }
 
 pub(crate) fn spawn_noble_hire(

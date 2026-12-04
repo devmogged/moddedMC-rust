@@ -11,6 +11,8 @@ struct Settings {
     pause_needs_updates: bool,
     starving: bool,
     noble_without_villagers: bool,
+    disable_noble_spawns: bool,
+    disable_golem_override: bool,
     hire_costs: [Option<u16>; 6],
     hire_currency: Option<String>,
     xp_threshold: Option<u32>,
@@ -252,6 +254,14 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        disable_noble_spawns: match object.get("NobleVillagerSpawns") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        disable_golem_override: match object.get("OverrideIronGolemSpawn") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -430,6 +440,14 @@ pub(crate) fn noble_needs_villagers() -> bool {
     !SETTINGS
         .get()
         .is_some_and(|settings| settings.noble_without_villagers)
+}
+
+pub(crate) fn noble_spawns() -> bool {
+    !SETTINGS.get().is_some_and(|s| s.disable_noble_spawns)
+}
+
+pub(crate) fn golem_override() -> bool {
+    !SETTINGS.get().is_some_and(|s| s.disable_golem_override)
 }
 
 pub(crate) fn update_hunger_and_morale() -> bool {

@@ -25,7 +25,8 @@ const GRAVITY: f64 = 0.05;
 struct Shot {
     id: i32,
     shooter: i32,
-    owner: [u8; 16],
+    shooter_uuid: [u8; 16],
+    owner: Option<[u8; 16]>,
     velocity: [f64; 3],
     base_damage: f64,
     effects: Vec<ammo::Effect>,
@@ -278,15 +279,24 @@ fn fire_at(
     reference: [f64; 3],
     strategic: bool,
 ) {
-    let (Some(mobs), Some(entities), Some(dimension), Some(owner), Some(view)) = (
+    let (Some(mobs), Some(entities), Some(dimension), Some(view)) = (
         MOBS.get(),
         ENTITIES.get(),
         world.dimension_id(),
-        state.owner,
         shooter.view(),
     ) else {
         return;
     };
+    let Some(shooter_uuid) = mobs.uuid(shooter) else {
+        return;
+    };
+    if state.owner.is_none()
+        && state.patrol.is_none()
+        && state.retained_faction.is_none()
+        && !state.village_guard
+    {
+        return;
+    }
     let origin = view.position;
     let mut from = origin;
     from[1] += shooter.eye_height().unwrap_or(1.62) - 0.1;
@@ -363,7 +373,8 @@ fn fire_at(
         .push(Shot {
             id,
             shooter: shooter.id(),
-            owner,
+            shooter_uuid,
+            owner: state.owner,
             velocity,
             base_damage,
             effects: ammo::effects(state),
@@ -484,7 +495,9 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         let Some(mut state) = ai::state(shooter) else {
                             return;
                         };
-                        if state.owner != Some(shot.owner) || !ai::can_attack(&state, world, target)
+                        if mobs.uuid(shooter) != Some(shot.shooter_uuid)
+                            || state.owner != shot.owner
+                            || !ai::can_attack(&state, world, target)
                         {
                             return;
                         }

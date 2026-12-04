@@ -104,6 +104,17 @@ stock, level and restock countdown persist on restart.
 Horsemen and Nomads retain their infantry/ranged fallback behavior; their
 native saddled mounts and mounted attack goals are not yet ported. Nomads
 are mounted archers in the pinned source, with no separate camp-building goal.
+
+Village conversion runs near loaded players. By default, an adult unemployed
+villager can become a noble after about 60–90 seconds when at least seven
+villagers and no existing noble are within 100 blocks. Its custom name and
+original inventory snapshot are preserved. Naturally spawned iron golems
+can instead become village defenders (or be removed when more than one
+recruit is already nearby); player-built golems are excluded. Defenders
+stay near their spawn, attack monsters, and become ordinary recruits if hired.
+Disable these mechanisms separately with `NobleVillagerSpawns` and
+`OverrideIronGolemSpawn` in server.json. Native villager reputation-based
+player targeting and custom profession/POI assignment remain unavailable.
 Siege Engineers retain generic recruit behavior until the siege-weapon mod
 and controller integration are available.
 
