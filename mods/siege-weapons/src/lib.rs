@@ -865,8 +865,10 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some((mut hit, _)) = placement_position(ctx.position, ctx.hit) else {
         return UseResult::Fail;
     };
-    if matches!(ctx.item, CATAPULT_ITEM | BALLISTA_ITEM)
-        && let Some(mut eye) = player.view().map(|view| view.position)
+    if matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+    ) && let Some(mut eye) = player.view().map(|view| view.position)
         && let Some(height) = player.eye_height()
     {
         eye[1] += height;
@@ -1203,8 +1205,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.item == BALLISTA_BOLT {
         return vehicle_interactions::load_mounted_bolt(ctx, runtime);
     }
-    if matches!(ctx.item, CATAPULT_ITEM | BALLISTA_ITEM)
-        && let Some(player) = ctx.player
+    if matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+    ) && let Some(player) = ctx.player
         && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
         && place_vehicle(
             runtime,
