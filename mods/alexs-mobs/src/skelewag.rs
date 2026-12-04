@@ -121,13 +121,16 @@ fn water(world: World<'_>, p: Pos) -> bool {
     )
 }
 fn wet(world: World<'_>, e: Entity<'_>) -> bool {
-    e.water_contact().map_or_else(
-        || e.view().is_some_and(|v| water(world, pos(v.position))),
-        |v| in_water_or_bubble(v.0, v.2),
-    )
+    in_water_or_bubble(e.water_contact(), || {
+        e.view().is_some_and(|v| water(world, pos(v.position)))
+    })
 }
-fn in_water_or_bubble(water: bool, bubble: bool) -> bool {
-    water || bubble
+fn in_water_or_bubble(
+    contact: Option<(bool, bool, bool)>,
+    at_water: impl FnOnce() -> bool,
+) -> bool {
+    // The SDK's third bit is lava, not bubble columns.
+    contact.is_some_and(|(water, _, _)| water) || at_water()
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
@@ -501,11 +504,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let in_water = wet(world, e);
     let eligible = match key {
         WATER => !in_water && v.on_ground,
-        SWIM => {
-            (in_water || e.water_contact().is_some_and(|v| v.2))
-                && enemy.is_none()
-                && m.passengers(e).is_empty()
-        }
+        SWIM => in_water && enemy.is_none() && m.passengers(e).is_empty(),
         _ => false,
     };
     match phase {
@@ -629,9 +628,9 @@ mod tests {
     use super::*;
     #[test]
     fn bubble_columns_count_as_water_for_land_flopping() {
-        assert!(in_water_or_bubble(true, false));
-        assert!(in_water_or_bubble(false, true));
-        assert!(!in_water_or_bubble(false, false));
+        assert!(in_water_or_bubble(Some((true, false, false)), || false));
+        assert!(in_water_or_bubble(Some((false, false, false)), || true));
+        assert!(!in_water_or_bubble(Some((false, false, true)), || false));
     }
     #[test]
     fn charge_forces_stab_and_preserves_animation() {
