@@ -994,7 +994,8 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 return false;
             }
             tick_face(*ai, mob);
-            if state.aggression == Aggression::Passive
+            if (state.route.is_some() && crate::routes::retreat_if_needed(world, mob))
+                || state.aggression == Aggression::Passive
                 || matches!(
                     state.mission,
                     Some(crate::special::Mission::Messenger { .. })
@@ -1607,6 +1608,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     if phase == goal_phase::START {
         clear_cavalry_charge(mob.id());
         clear_melee_pathing(mob.id());
+    }
+    if state.route.as_ref().is_some_and(|route| route.retreating()) {
+        return false;
     }
     let Some(target) = ai.target(mob) else {
         return false;

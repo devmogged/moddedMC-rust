@@ -20,6 +20,7 @@ use crate::{
 const FIRST: u64 = 1200;
 const MAX_POINTS: usize = 512;
 const MAX_ROUTES: usize = 32;
+const SHARE_POINTS: usize = 3;
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static EDIT: Mutex<()> = Mutex::new(());
@@ -36,6 +37,7 @@ pub(crate) struct ActiveRoute {
     points: Vec<Waypoint>,
     index: usize,
     remaining: u16,
+    retreating: bool,
 }
 
 impl ActiveRoute {
@@ -55,6 +57,7 @@ impl ActiveRoute {
             points,
             index,
             remaining: 0,
+            retreating: false,
         })
     }
 
@@ -64,6 +67,11 @@ impl ActiveRoute {
     }
 
     fn arrive(&mut self) {
+        if self.retreating {
+            self.index = self.index.saturating_sub(1);
+            self.remaining = 0;
+            return;
+        }
         if self.remaining == 0 {
             self.remaining = self.points[self.index].wait;
         } else {
@@ -75,7 +83,8 @@ impl ActiveRoute {
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&(self.index as u16).to_le_bytes());
+        let index = self.index as u16 | if self.retreating { 0x8000 } else { 0 };
+        out.extend_from_slice(&index.to_le_bytes());
         out.extend_from_slice(&self.remaining.to_le_bytes());
         for point in &self.points {
             for coordinate in point.position {
@@ -86,7 +95,9 @@ impl ActiveRoute {
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
-        let index = usize::from(u16::from_le_bytes(raw.get(..2)?.try_into().ok()?));
+        let encoded_index = u16::from_le_bytes(raw.get(..2)?.try_into().ok()?);
+        let retreating = encoded_index & 0x8000 != 0;
+        let index = usize::from(encoded_index & 0x7fff);
         let remaining = u16::from_le_bytes(raw.get(2..4)?.try_into().ok()?);
         let (chunks, remainder) = raw.get(4..)?.as_chunks::<14>();
         if !remainder.is_empty() || chunks.len() > MAX_POINTS || index >= chunks.len() {
@@ -114,8 +125,51 @@ impl ActiveRoute {
             points,
             index,
             remaining,
+            retreating,
         })
     }
+
+    pub(crate) fn retreating(&self) -> bool {
+        self.retreating
+    }
+}
+
+// AbstractLeaderEntity.hurt: retreat below a quarter of maximum health.
+// Read the latest state because the guard may have just saved food/morale.
+pub(crate) fn retreat_if_needed(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(mobs), Some(ai), Some(mut state)) = (MOBS.get(), MOB_AI.get(), ai::state(mob)) else {
+        return false;
+    };
+    let Some(route) = state.route.as_mut() else {
+        return false;
+    };
+    if route.retreating {
+        return true;
+    }
+    if !mobs
+        .health(mob)
+        .is_some_and(|(health, max)| health > 0.0 && health < max * 0.25)
+    {
+        return false;
+    }
+    route.retreating = true;
+    route.remaining = 0;
+    if !mobs.set_state(mob, &state.encode()) {
+        return false;
+    }
+    let _ = ai.set_target(world, mob, None);
+    if let (Some(owner), Some(entities)) = (state.owner, ENTITIES.get())
+        && let Some(id) = mobs.by_uuid(world, &owner)
+    {
+        let _ = entities.with_entity(world, id, |player| {
+            mobs.message(
+                player,
+                "Your patrol leader is retreating to the first waypoint",
+                false,
+            )
+        });
+    }
+    true
 }
 
 pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -154,7 +208,20 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         if phase == goal_phase::TICK {
             let mut updated = state.clone();
             if let Some(route) = updated.route.as_mut() {
-                route.arrive();
+                if route.retreating && route.index == 0 {
+                    // Without a native upkeep chest, wait at base until
+                    // healed or explicitly reassigned rather than cycle back
+                    // into the fight on the very next tick.
+                    if !mobs
+                        .health(mob)
+                        .is_some_and(|(health, max)| health >= max * 0.25)
+                    {
+                        return false;
+                    }
+                    route.retreating = false;
+                } else {
+                    route.arrive();
+                }
             }
             let _ = mobs.set_state(mob, &updated.encode());
         }
@@ -183,6 +250,22 @@ fn valid_point(point: &Waypoint) -> bool {
 }
 
 impl Routes {
+    fn transfer(&mut self, owner: [u8; 16], name: &str, recipient: [u8; 16]) -> bool {
+        let Some(route) = self.get(owner, name).cloned() else {
+            return false;
+        };
+        if !route.points.iter().all(valid_point)
+            || route.points.len() > MAX_POINTS
+            || !self.create(recipient, name)
+        {
+            return false;
+        }
+        if let Some(copy) = self.get_mut(recipient, name) {
+            copy.points = route.points;
+        }
+        true
+    }
+
     fn get(&self, owner: [u8; 16], name: &str) -> Option<&Route> {
         self.routes
             .iter()
@@ -229,6 +312,52 @@ impl Routes {
 }
 
 impl Route {
+    fn import(&mut self, start: usize, encoded: &str) -> bool {
+        // The starting index prevents accidental duplicate or out-of-order imports.
+        if start != self.points.len() || encoded.len() > 128 {
+            return false;
+        }
+        let points: Option<Vec<_>> = encoded
+            .split(';')
+            .map(|part| {
+                let mut fields = part.split(',');
+                let point = Waypoint {
+                    position: [
+                        fields.next()?.parse().ok()?,
+                        fields.next()?.parse().ok()?,
+                        fields.next()?.parse().ok()?,
+                    ],
+                    wait: fields.next()?.parse().ok()?,
+                };
+                (fields.next().is_none() && valid_point(&point)).then_some(point)
+            })
+            .collect();
+        let Some(points) = points else { return false };
+        if points.is_empty() || points.len() > SHARE_POINTS || start + points.len() > MAX_POINTS {
+            return false;
+        }
+        self.points.extend(points);
+        true
+    }
+
+    fn export(&self, start: usize) -> Option<String> {
+        let points = self.points.get(start..)?;
+        if points.is_empty() {
+            return None;
+        }
+        Some(
+            points
+                .iter()
+                .take(SHARE_POINTS)
+                .map(|point| {
+                    let [x, y, z] = point.position;
+                    format!("{x},{y},{z},{}", point.wait)
+                })
+                .collect::<Vec<_>>()
+                .join(";"),
+        )
+    }
+
     fn add(&mut self, point: Waypoint) -> bool {
         if self.points.len() >= MAX_POINTS || !valid_point(&point) {
             return false;
@@ -286,6 +415,9 @@ pub(crate) fn register(
         ("remove", &["name", "index"][..]),
         ("assign", &["name", "recruit"][..]),
         ("clear", &["recruit"][..]),
+        ("transfer", &["name", "recipient"][..]),
+        ("export", &["name", "index"][..]),
+        ("import", &["name", "index", "data"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -314,6 +446,7 @@ pub(crate) fn register(
                     max: MAX_POINTS as i32,
                 },
                 "recruit" => Argument::Entity,
+                "recipient" => Argument::Player,
                 _ => Argument::String,
             };
             nodes.push(Node {
@@ -329,7 +462,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 10).contains(&tag)
+    (FIRST..FIRST + 13).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -340,9 +473,17 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let name = commands.string(&command, "name").unwrap_or_default();
     let mut selected = None;
-    if tag >= FIRST + 8
+    if matches!(tag - FIRST, 8 | 9)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
+        })
+    {
+        return 0;
+    }
+    let mut recipient = None;
+    if tag == FIRST + 10
+        && !commands.select(&command, "recipient", Argument::Player, |_, entity, _| {
+            recipient = mobs.uuid(entity);
         })
     {
         return 0;
@@ -419,6 +560,26 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     };
                     return Some(assign(world, sender, owner, selected?, Some(route)));
                 }
+                10 => recipient.is_some_and(|recipient| routes.transfer(owner, &name, recipient)),
+                11 => {
+                    let Some(data) = routes
+                        .get(owner, &name)
+                        .and_then(|route| route.export(index?))
+                    else {
+                        return Some(Err("Unknown owned route or waypoint"));
+                    };
+                    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+                    command.reply(&format!(
+                        "/recruits route import \"{escaped}\" {} \"{data}\"",
+                        index? + 1
+                    ));
+                    return Some(Ok(()));
+                }
+                12 => routes.get_mut(owner, &name).is_some_and(|route| {
+                    index
+                        .zip(commands.string(&command, "data"))
+                        .is_some_and(|(start, data)| route.import(start, &data))
+                }),
                 _ => false,
             };
             if !changed {
@@ -435,9 +596,10 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 => {}
+                0 | 4 | 11 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
+                10 => command.reply("Route copied to recipient"),
                 _ => command.reply("Route saved"),
             }
             1
@@ -515,6 +677,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn route_transfer_and_paged_import_preserve_waypoints_without_overwrite() {
+        let mut routes = Routes::default();
+        let owner = [1; 16];
+        let other = [2; 16];
+        assert!(routes.create(owner, "north"));
+        let route = routes.get_mut(owner, "north").unwrap();
+        assert!(route.import(0, "1,64,-2,3;2,65,9,0;7,63,8,20"));
+        assert!(!route.import(0, "1,64,-2,3"));
+        assert!(!route.import(3, "1,64,-2,3;bad"));
+        assert!(route.import(3, "-4,60,8,65535"));
+        let first = route.export(0).unwrap();
+        let last = route.export(3).unwrap();
+        assert!(routes.transfer(owner, "north", other));
+        assert!(!routes.transfer(owner, "north", other));
+        assert!(routes.create(other, "copy"));
+        let copy = routes.get_mut(other, "copy").unwrap();
+        assert!(copy.import(0, &first));
+        assert!(copy.import(3, &last));
+        assert_eq!(
+            routes.get(owner, "north").unwrap().points,
+            routes.get(other, "copy").unwrap().points
+        );
+        assert_eq!(
+            routes.get(owner, "north").unwrap().points,
+            routes.get(other, "north").unwrap().points
+        );
+    }
+
+    #[test]
     fn owner_scoped_route_edits_roundtrip_with_order_and_waits() {
         let mut routes = Routes::default();
         let owner = [1; 16];
@@ -580,5 +771,35 @@ mod tests {
         assert_eq!(route.index, 1);
         leader.cycle_order([19., 64., 0.]);
         assert!(leader.route.is_none());
+    }
+
+    #[test]
+    fn retreat_reverses_route_and_survives_state_reload() {
+        let points = vec![
+            Waypoint {
+                position: [0, 64, 0],
+                wait: 5,
+            },
+            Waypoint {
+                position: [10, 64, 0],
+                wait: 2,
+            },
+            Waypoint {
+                position: [20, 64, 0],
+                wait: 0,
+            },
+        ];
+        let mut route = ActiveRoute::new(points, [20., 64., 0.]).unwrap();
+        route.retreating = true;
+        route.arrive();
+        let mut raw = Vec::new();
+        route.encode(&mut raw);
+        let mut route = ActiveRoute::decode(&raw).unwrap();
+        assert!(route.retreating());
+        assert_eq!(route.index, 1);
+        route.arrive();
+        route.arrive();
+        assert_eq!(route.index, 0);
+        assert_eq!(route.remaining, 0);
     }
 }

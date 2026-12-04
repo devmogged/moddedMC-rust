@@ -671,9 +671,12 @@ error outputs to prime rather than assuming absent gates are code failures.
   `authored_routes` world archive. Chat commands create, inspect, rename,
   delete, append, replace and remove waypoints, with one-based indices,
   the upstream 512-point limit and bounded names and wait seconds.
-- The source map editor, route import/export and client packets are not
-  exposed by the stock command interface. The route archive rejects malformed
-  JSON instead of overwriting it. CI must exercise the route edit roundtrip.
+- `MessageTransferRoute` / `MessageToClientReceiveRoute`: an online player's
+  route can be copied to another owner's archive without overwriting a route.
+  Paged chat export/import preserves coordinates, waits and order in chunks of
+  three points; each import must match the destination's next index, so a replay
+  is rejected. The archive rejects malformed JSON instead of overwriting it.
+  The client-side editor, NBT route files and item/map presentation are unavailable.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
@@ -681,6 +684,12 @@ error outputs to prime rather than assuming absent gates are code failures.
   The existing MOVE patrol goal handles pathing and lets combat interrupt it.
   Waits advance on loaded one-second ticks while within squared distance five.
   Ordinary movement orders, transfers and dismissal cancel the route.
+  `AbstractLeaderEntity.hurt` triggers retreat below one quarter health;
+  the leader now reverses its route, drops combat targets, and persists its
+  retreat flag in the unused high bit of the encoded index. At waypoint zero
+  it waits for health recovery rather than immediately cycling back into
+  combat. Commander-directed squad resupply, chest transfers, and enemy-army
+  strength assessment still require host inventory and squad integration.
   Unloaded surfaces pause navigation; captain sailing, companion army control
   and the original map rendering are separate gaps.
 
