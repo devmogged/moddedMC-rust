@@ -414,9 +414,9 @@ unsafe extern "C" fn acquire_ticket(
     radius: u8,
     ticking: bool,
 ) -> u64 {
+    const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
     // SAFETY: the IDs are borrowed only during this call.
     let (owner, dimension) = unsafe { (owner.str(), dimension.str()) };
-    const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
     if !crate::valid_mod_id(owner)
         || radius > 8
         || x.unsigned_abs() > LIMIT

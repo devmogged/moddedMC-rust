@@ -4532,6 +4532,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.fluid_pair.take())
         .collect();
+    #[expect(
+        clippy::needless_collect,
+        reason = "items moves into split_items before registry ids resolve"
+    )]
     let dispenser_actions: Vec<_> = items
         .iter()
         .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))

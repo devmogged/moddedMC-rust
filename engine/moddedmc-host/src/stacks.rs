@@ -168,13 +168,19 @@ unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) ->
 
 pub fn register_item_void(callback: Option<abi::GroundVoidFn>) {
     if let Some(callback) = callback {
-        ITEM_VOID.lock().unwrap_or_else(PoisonError::into_inner).push(callback);
+        ITEM_VOID
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
         let _ = pumpkin_core::entity::item::install_item_void_hook(item_void);
     }
 }
 
 fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
-    let callbacks = ITEM_VOID.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let callbacks = ITEM_VOID
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let entity: &dyn EntityBase = item;
     callbacks.into_iter().any(|callback| {
         // SAFETY: the world and entity are borrowed for this synchronous callback.

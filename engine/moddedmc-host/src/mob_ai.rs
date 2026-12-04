@@ -1734,11 +1734,12 @@ pub unsafe extern "C" fn death_source(
     if direct.is_null() || causing.is_null() {
         return false;
     }
+    // SAFETY: both outputs were checked non-null and the sink is borrowed for this call.
     unsafe {
         direct.write(context.direct);
         causing.write(context.causing);
         (out.put)(out.ctx, 0, Str::new(context.damage_type.as_bytes()));
-    }
+    };
     true
 }
 

@@ -219,10 +219,13 @@ unsafe extern "C" fn fire_criterion_trigger(raw: EntityRef, id: Str, payload: St
     let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
         return false;
     };
+    // SAFETY: the payload is borrowed for this call.
     let Ok(payload) = serde_json::from_slice(unsafe { payload.bytes() }) else {
         return false;
     };
-    player.trigger_custom_criterion(unsafe { id.str() }, &payload)
+    // SAFETY: the trigger id is borrowed for this call.
+    let id = unsafe { id.str() };
+    player.trigger_custom_criterion(id, &payload)
 }
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
