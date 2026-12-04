@@ -301,6 +301,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:orca_die",
         "",
     )?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        ENDERGRADE,
+        "",
+        "alexsmobs:endergrade_hurt",
+        "alexsmobs:endergrade_hurt",
+        "",
+    )?;
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, ENDERGRADE, super::hurt_veto)?;
@@ -545,11 +553,42 @@ fn oiled(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
 
 // EntityEndergrade.isNoGravity and checkFallDamage are unconditional, even
 // when the animal is idle or being ridden.
-pub fn endergrade_tick(grade: Entity<'_>) {
+pub fn endergrade_tick(world: World<'_>, grade: Entity<'_>) {
     if let Ok(mobs) = mobs::require() {
         mobs.set_no_gravity(grade, true);
     }
     grade.reset_fall_distance();
+    if let Some(view) = grade.view()
+        && let Some(velocity) = endergrade_trail(view.motion, view.body_yaw)
+        && let Some(body) = grade.body()
+        && let Ok(effects) = effects::require()
+    {
+        let offset = |axis: usize| {
+            (body.max[axis] - body.min[axis])
+                * (super::random(1 << 24) as f64 / (1 << 24) as f64 - 0.5)
+        };
+        // A zero particle count sends one particle with the specified velocity.
+        effects.particles(
+            world,
+            "minecraft:end_rod",
+            [
+                view.position[0] + offset(0),
+                view.position[1] + 0.3,
+                view.position[2] + offset(2),
+            ],
+            velocity,
+            1.0,
+            0,
+        );
+    }
+}
+
+fn endergrade_trail(motion: [f64; 3], body_yaw: f32) -> Option<[f64; 3]> {
+    if motion.iter().map(|v| v * v).sum::<f64>() <= f64::from(0.005_f32) {
+        return None;
+    }
+    let angle = f64::from(body_yaw.to_radians());
+    Some([0.2 * angle.sin(), 0.0, -0.2 * angle.cos()])
 }
 
 // EffectSunbird.applyEffectTick. The host exposes player elytra flight but
@@ -712,6 +751,15 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 mod fish_oil_tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn endergrade_trail_only_appears_in_motion_and_follows_body_yaw() {
+        assert_eq!(endergrade_trail([0.07, 0., 0.], 90.), None);
+        assert_eq!(endergrade_trail([0.08, 0., 0.], 0.), Some([0., 0., -0.2]));
+        let velocity = endergrade_trail([0., 0.08, 0.], 90.).unwrap();
+        assert!((velocity[0] - 0.2).abs() < 1e-6);
+        assert!(velocity[2].abs() < 1e-6);
+    }
 
     #[test]
     fn lobster_variant_roll_matches_java_boundaries_and_persists() {
