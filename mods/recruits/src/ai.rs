@@ -891,6 +891,24 @@ fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
     ranged_attack || state.move_target.is_none()
 }
 
+// RecruitRangedCrossbowAttackGoal.java:249–267 permits an active move
+// only near its destination and against a target strictly within 32 blocks.
+fn crossbow_move_attack_allowed(state: &Recruit, position: [f64; 3], distance: f64) -> bool {
+    if state.class != Class::Crossbowman {
+        return true;
+    }
+    let Some(destination) = state.move_target else {
+        return true;
+    };
+    // Approximate Entity.getOnPos() using the block just below the feet.
+    let on_pos = [
+        position[0].floor(),
+        (position[1] - 0.2).floor(),
+        position[2].floor(),
+    ];
+    distance_squared(on_pos, destination.map(f64::from)) <= 15.0 && distance < 32.0
+}
+
 // RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
 fn bowman_retreat(
     state: &Recruit,
@@ -963,7 +981,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let ranged_attack = state.is_ranged_weapon()
         && distance >= crate::ranged::STOP_RANGE
         && distance * distance < crate::ranged::ABANDON_SQUARED;
-    if !combat_allowed(state, ranged_attack) {
+    if !combat_allowed(state, ranged_attack) || !crossbow_move_attack_allowed(state, pos, distance)
+    {
         return false;
     }
     let attack_distance = 2.5;
@@ -985,19 +1004,25 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
             if ranged_attack {
-                let owner = if state.class == Class::Bowman && state.order == Order::Follow {
-                    state.owner.and_then(|owner| owner_position(world, owner))
-                } else {
-                    None
-                };
-                if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
-                    let _ = ai.walk_to(mob, destination, 1.1);
-                } else if distance * distance >= crate::ranged::FAR_SQUARED
-                    && state.order != Order::HoldHere
-                {
-                    let _ = ai.walk_to(mob, enemy, 1.15);
-                } else {
-                    ai.stop(mob);
+                let moving_crossbow =
+                    state.class == Class::Crossbowman && state.move_target.is_some();
+                // The source crossbow goal owns LOOK only. Our combined
+                // fight goal owns MOVE too, so preserve the move navigation.
+                if !moving_crossbow {
+                    let owner = if state.class == Class::Bowman && state.order == Order::Follow {
+                        state.owner.and_then(|owner| owner_position(world, owner))
+                    } else {
+                        None
+                    };
+                    if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                        let _ = ai.walk_to(mob, destination, 1.1);
+                    } else if distance * distance >= crate::ranged::FAR_SQUARED
+                        && state.order != Order::HoldHere
+                    {
+                        let _ = ai.walk_to(mob, enemy, 1.15);
+                    } else {
+                        ai.stop(mob);
+                    }
                 }
                 let now = tick_count();
                 let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
@@ -1025,6 +1050,10 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
+                }
+                if moving_crossbow && let Some(next) = self::state(mob) {
+                    // A shot may have persisted ammo and weapon wear.
+                    move_to(phase, mob, &next);
                 }
             } else if distance > attack_distance {
                 clear_ranged_charge(mob.id());
@@ -1480,6 +1509,26 @@ mod tests {
         assert!(!combat_allowed(&recruit, false));
         assert!(recruit.finish_move([20., 64., 0.]));
         assert!(combat_allowed(&recruit, false));
+    }
+
+    #[test]
+    fn crossbow_combat_respects_active_move_destination_and_target_range() {
+        let mut recruit = Recruit::new(Class::Crossbowman, [0., 64., 0.]);
+        assert!(crossbow_move_attack_allowed(&recruit, [20., 64.2, 0.], 40.));
+        recruit.move_to([0, 64, 0]);
+        // Squared block distance 14 is allowed, 16 is not.
+        assert!(crossbow_move_attack_allowed(
+            &recruit,
+            [3., 65.5, 2.],
+            31.99
+        ));
+        assert!(!crossbow_move_attack_allowed(&recruit, [4., 64.2, 0.], 10.));
+        assert!(!crossbow_move_attack_allowed(&recruit, [0., 64.2, 0.], 32.));
+        assert!(recruit.finish_move([0., 64., 0.]));
+        assert!(crossbow_move_attack_allowed(&recruit, [20., 64.2, 0.], 40.));
+        let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        bowman.move_to([0, 64, 0]);
+        assert!(crossbow_move_attack_allowed(&bowman, [20., 64.2, 0.], 40.));
     }
 
     #[test]

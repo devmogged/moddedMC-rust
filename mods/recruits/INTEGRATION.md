@@ -311,8 +311,13 @@ Do not report any tests run until their actual output is inspected.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared
-  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
-  eligibility is unchanged.
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Crossbowmen
+  additionally defer combat during an active move unless the squared block
+  distance to the destination is at most 15 and the target is strictly
+  within 32 blocks. Near the destination, their combined fight goal continues
+  ticking the move order while reloading or shooting, using freshly saved
+  state after any shot. This approximates the source's LOOK-only combat goal
+  and getOnPos block lookup (`RecruitRangedCrossbowAttackGoal.java:36,55,249–267`).
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
