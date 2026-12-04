@@ -60,13 +60,15 @@ impl State {
         self.flowers.push(flower.to_owned());
         Some(self.flowers.len() > 6 || (self.flowers.len() > 3 && roll == 0))
     }
-    fn shoot_step(&mut self, target: bool, roll: u64) -> bool {
+    fn shoot_step(&mut self, can_start: bool, roll: u64) -> bool {
         self.cooldown = self.cooldown.saturating_sub(1);
         if self.shooting > 0 {
             self.shooting -= 1;
-            return self.shooting == 0 && target;
+            // The attack goal gates setup by range, but the entity tick releases
+            // a charged shot at its current target even beyond that range.
+            return self.shooting == 0;
         }
-        if target && self.cooldown == 0 {
+        if can_start && self.cooldown == 0 {
             self.shooting = 5;
             self.cooldown = 10 + roll as u8;
         }
@@ -903,6 +905,19 @@ mod tests {
         }
         assert!(s.shoot_step(true, 0));
         assert_eq!(s.cooldown, 14);
+        assert!(!s.shoot_step(false, 0));
+    }
+    #[test]
+    fn charged_shot_releases_after_target_leaves_start_range() {
+        let mut s = State::default();
+        assert!(!s.shoot_step(false, 0));
+        assert_eq!(s.shooting, 0);
+        assert!(!s.shoot_step(true, 0));
+        for _ in 0..4 {
+            assert!(!s.shoot_step(false, 0));
+        }
+        assert!(s.shoot_step(false, 0));
+        assert_eq!(s.shooting, 0);
         assert!(!s.shoot_step(false, 0));
     }
     #[test]
