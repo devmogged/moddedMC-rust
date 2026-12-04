@@ -111,6 +111,13 @@ Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.
 Unknown items fall back to emeralds.
 
+The six source `*StartEquipments` configuration keys accept lists of
+equipment sets (main hand, offhand, feet, legs, chest, head). Empty slots
+are represented by empty strings; unknown item IDs are skipped. Nobles
+share the Shieldman configuration. `MountWhitelist` replaces the source
+default mount list; the legacy boat ID also matches current wood-specific
+boats and rafts.
+
 The six tables have stock-client fallback shaped crafting recipes in
 `resources/data/recruits/recipe/`. The pinned source sells these tables
 through custom villager merchant trades (8, 10, 15, 20, 30, 30 emeralds,

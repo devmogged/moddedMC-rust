@@ -403,6 +403,9 @@ impl Recruit {
         };
         equipment[0] = main_hand.and_then(stack);
         equipment[1] = off_hand.and_then(stack);
+        if let Some(configured) = crate::config::starting_equipment(class, seed.rotate_right(13)) {
+            equipment = configured;
+        }
         Self {
             class,
             owner: None,

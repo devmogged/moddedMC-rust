@@ -984,11 +984,13 @@ pub(crate) fn spawn_noble_hire(
 }
 
 pub(crate) fn hire_currency() -> &'static str {
-    crate::config::hire_currency(|id| {
-        STACKS
-            .get()
-            .is_some_and(|stacks| stacks.registry_id(id).is_some())
-    })
+    crate::config::hire_currency(registered_item)
+}
+
+pub(crate) fn registered_item(id: &str) -> bool {
+    STACKS
+        .get()
+        .is_some_and(|stacks| stacks.registry_id(id).is_some())
 }
 
 pub(crate) fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {

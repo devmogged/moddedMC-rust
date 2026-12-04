@@ -16,6 +16,8 @@ struct Settings {
     max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
+    start_equipment: [Option<Vec<[String; 6]>>; 6],
+    mount_whitelist: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -85,9 +87,74 @@ const HIRE_COST_KEYS: [(Class, &str); 6] = [
     (Class::Nomad, "NomadCost"),
 ];
 
+const EQUIPMENT_KEYS: [(Class, &str); 6] = [
+    (Class::Recruit, "RecruitStartEquipments"),
+    (Class::Bowman, "BowmanStartEquipments"),
+    (Class::Crossbowman, "CrossbowmanStartEquipments"),
+    (Class::Shieldman, "ShieldmanStartEquipments"),
+    (Class::Horseman, "HorsemanStartEquipments"),
+    (Class::Nomad, "NomadStartEquipments"),
+];
+
+const DEFAULT_MOUNTS: [&str; 14] = [
+    "minecraft:camel",
+    "minecraft:mule",
+    "minecraft:donkey",
+    "minecraft:horse",
+    "minecraft:llama",
+    "minecraft:pig",
+    "minecraft:boat",
+    "minecraft:minecart",
+    "smallships:cog",
+    "smallships:brigg",
+    "smallships:galley",
+    "smallships:drakkar",
+    "siegeweapons:catapult",
+    "siegeweapons:ballista",
+];
+
+fn mount_matches(id: &str, kind: &str) -> bool {
+    let id = id.strip_prefix("minecraft:").unwrap_or(id);
+    let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
+    id == kind
+        || (id == "boat"
+            && [
+                "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry",
+                "pale_oak", "bamboo",
+            ]
+            .into_iter()
+            .any(|wood| {
+                kind.strip_prefix(wood)
+                    .is_some_and(|suffix| matches!(suffix, "_boat" | "_raft"))
+            }))
+}
+
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 impl Settings {
+    fn equipment_set(&self, class: Class, seed: u64) -> Option<&[String; 6]> {
+        let class = if class == Class::Noble {
+            Class::Shieldman
+        } else {
+            class
+        };
+        let index = EQUIPMENT_KEYS
+            .iter()
+            .position(|(candidate, _)| *candidate == class)?;
+        let sets = self.start_equipment[index].as_ref()?;
+        if sets.is_empty() {
+            return None;
+        }
+        sets.get((seed % sets.len() as u64) as usize)
+    }
+
+    fn mount_allowed(&self, kind: &str) -> bool {
+        self.mount_whitelist.as_ref().map_or_else(
+            || DEFAULT_MOUNTS.iter().any(|id| mount_matches(id, kind)),
+            |list| list.iter().any(|id| mount_matches(id, kind)),
+        )
+    }
+
     fn target_blacklisted(&self, id: &str) -> bool {
         let matches_id = |entry: &str| {
             entry == id || (!id.contains(':') && entry.strip_prefix("minecraft:") == Some(id))
@@ -198,6 +265,37 @@ fn parse(text: &str) -> Option<Settings> {
             settings.hire_costs[index] = Some(value.as_u64().filter(|cost| *cost <= 1453)? as u16);
         }
     }
+    for (index, (_, key)) in EQUIPMENT_KEYS.iter().enumerate() {
+        if let Some(value) = object.get(*key) {
+            let sets = value
+                .as_array()?
+                .iter()
+                .map(|value| {
+                    let slots = value.as_array()?;
+                    let mut set: [String; 6] = Default::default();
+                    for (slot, value) in set.iter_mut().zip(slots) {
+                        let id = value.as_str()?;
+                        *slot = if id.is_empty() || id.contains(':') {
+                            id.to_owned()
+                        } else {
+                            format!("minecraft:{id}")
+                        };
+                    }
+                    Some(set)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            settings.start_equipment[index] = Some(sets);
+        }
+    }
+    if let Some(value) = object.get("MountWhitelist") {
+        settings.mount_whitelist = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
     // RecruitsServerConfig.java:148-154: restart-time XP threshold, 50..14530.
     if let Some(value) = object.get("RecruitsMaxXpForLevelUp") {
         settings.xp_threshold = Some(
@@ -294,6 +392,34 @@ pub(crate) fn hire_cost(class: Class) -> u16 {
     )
 }
 
+pub(crate) fn starting_equipment(class: Class, seed: u64) -> Option<[Option<Vec<u8>>; 6]> {
+    let settings = SETTINGS.get()?;
+    let class = if class == Class::Noble {
+        Class::Shieldman
+    } else {
+        class
+    };
+    let index = EQUIPMENT_KEYS
+        .iter()
+        .position(|(candidate, _)| *candidate == class)?;
+    settings.start_equipment[index].as_ref()?;
+    let set = settings.equipment_set(class, seed);
+    Some(std::array::from_fn(|index| {
+        let id = &set?[index];
+        if id.is_empty() || !crate::units::registered_item(id) {
+            return None;
+        }
+        crate::model::stack(id)
+    }))
+}
+
+pub(crate) fn mount_allowed(kind: &str) -> bool {
+    SETTINGS.get().map_or_else(
+        || DEFAULT_MOUNTS.iter().any(|id| mount_matches(id, kind)),
+        |settings| settings.mount_allowed(kind),
+    )
+}
+
 pub(crate) fn hire_currency(is_registered: impl FnOnce(&str) -> bool) -> &'static str {
     SETTINGS.get().map_or(DEFAULT_HIRE_CURRENCY, |settings| {
         settings.hire_currency(is_registered)
@@ -335,6 +461,40 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_equipment_sets_pad_empty_slots_and_nobles_share_shieldman_config() {
+        let settings = parse(r#"{"ShieldmanStartEquipments":[["iron_sword","minecraft:shield"],["","", "iron_boots"]],"MountWhitelist":[]}"#).unwrap();
+        let first = settings.equipment_set(Class::Noble, 0).unwrap();
+        assert_eq!(first[0], "minecraft:iron_sword");
+        assert_eq!(first[1], "minecraft:shield");
+        assert!(first[2].is_empty());
+        assert_eq!(
+            settings.equipment_set(Class::Shieldman, 1).unwrap()[2],
+            "minecraft:iron_boots"
+        );
+        assert_eq!(settings.mount_whitelist, Some(vec![]));
+        assert!(parse(r#"{"RecruitStartEquipments":[[12]]}"#).is_none());
+    }
+
+    #[test]
+    fn mount_whitelist_replaces_defaults_and_maps_legacy_boat_id() {
+        let defaults = parse("{}").unwrap();
+        assert!(defaults.mount_allowed("minecraft:oak_boat"));
+        assert!(defaults.mount_allowed("bamboo_raft"));
+        assert!(!defaults.mount_allowed("minecraft:skeleton_horse"));
+        assert!(!defaults.mount_allowed("other:oak_boat"));
+        let custom =
+            parse(r#"{"MountWhitelist":["minecraft:skeleton_horse","smallships:cog"]}"#).unwrap();
+        assert!(custom.mount_allowed("skeleton_horse"));
+        assert!(custom.mount_allowed("smallships:cog"));
+        assert!(!custom.mount_allowed("minecraft:horse"));
+        assert!(
+            !parse(r#"{"MountWhitelist":[]}"#)
+                .unwrap()
+                .mount_allowed("horse")
+        );
+    }
 
     #[test]
     fn noble_villager_requirement_defaults_on() {

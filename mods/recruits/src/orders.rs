@@ -124,28 +124,7 @@ pub(crate) fn can_fire(state: &Recruit) -> bool {
 }
 
 fn eligible_mount(kind: &str) -> bool {
-    let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
-    matches!(
-        kind,
-        "horse"
-            | "donkey"
-            | "mule"
-            | "skeleton_horse"
-            | "zombie_horse"
-            | "camel"
-            | "llama"
-            | "pig"
-            | "minecart"
-            | "boat"
-    ) || [
-        "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak",
-        "bamboo",
-    ]
-    .into_iter()
-    .any(|wood| {
-        kind.strip_prefix(wood)
-            .is_some_and(|suffix| matches!(suffix, "_boat" | "_raft"))
-    })
+    crate::config::mount_allowed(kind)
 }
 
 pub(crate) fn mount_position(
