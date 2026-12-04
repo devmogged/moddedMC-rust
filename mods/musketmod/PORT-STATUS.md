@@ -31,6 +31,7 @@ Do not commit or redistribute the staged archive. Audible client verification of
 
 Remaining parity:
 - Legacy configurations are upgraded to version 4 at startup, replacing only the three obsolete source defaults. Live reload of settings still requires a host reload hook.
+- Bullets whose owner is no longer loaded use the carrier itself as the causing entity and the non-player damage multiplier, including deferred pellet damage. New ownerless dispenser shots still require a host spawn operation.
 - Full-inventory atomic cartridge debit remains unavailable; partial reloads preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`. Client cocking animation remains incomplete.
 - Projectile damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission. The shared impact path now also applies the configured mob multiplier for non-player owners against either player or non-player targets (`BulletEntity.java:308-343`, 1.5.4). Live mob firing still requires host support.
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.

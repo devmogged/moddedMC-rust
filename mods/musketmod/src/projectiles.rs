@@ -304,8 +304,8 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 
 fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
     for hit in combined_pellets(hits).into_values() {
-        host.entities.with_entity(world, hit.owner, |owner| {
-            host.entities.with_entity(world, hit.carrier, |carrier| {
+        host.entities.with_entity(world, hit.carrier, |carrier| {
+            with_damage_owner(host, world, hit.owner, carrier, |owner, _| {
                 host.entities.with_entity(world, hit.target, |target| {
                     host.mobs.reset_hurt_cooldown(target);
                     damage_and_ignite(
@@ -399,9 +399,10 @@ fn step(
         }
         ProjectileStep::Entity(_) => {
             if let Some((target_id, multiplier)) = target {
-                host.entities.with_entity(world, b.owner, |owner| {
+                with_damage_owner(host, world, b.owner, carrier, |owner, has_owner| {
                     host.entities.with_entity(world, target_id, |target| {
-                        let Some(damage_multiplier) = damage_multiplier(host, world, owner, target)
+                        let Some(damage_multiplier) =
+                            damage_multiplier(host, world, has_owner.then_some(owner), target)
                         else {
                             return;
                         };
@@ -570,13 +571,40 @@ fn apply_fluid_entry(
     true
 }
 
+/// The source uses the bullet itself as the attacker when its owner is absent.
+fn with_damage_owner(
+    host: &Host,
+    world: World<'_>,
+    id: i32,
+    carrier: Entity<'_>,
+    mut visit: impl FnMut(Entity<'_>, bool),
+) {
+    if host
+        .entities
+        .with_entity(world, id, |owner| visit(owner, true))
+        .is_none()
+    {
+        visit(carrier, false);
+    }
+}
+
 fn damage_multiplier(
     host: &Host,
     world: World<'_>,
-    owner: Entity<'_>,
+    owner: Option<Entity<'_>>,
     target: Entity<'_>,
 ) -> Option<f32> {
-    let (shooter, victim) = (owner.view()?, target.view()?);
+    let victim = target.view()?;
+    let Some(owner) = owner else {
+        return admitted_damage(
+            None,
+            victim.kind & ENTITY_PLAYER != 0,
+            false,
+            crate::config::get().pvp_damage_multiplier as f32,
+            crate::config::get().mob_damage_multiplier as f32,
+        );
+    };
+    let shooter = owner.view()?;
     let shooter_is_player = shooter.kind & ENTITY_PLAYER != 0;
     let pvp = shooter_is_player && victim.kind & ENTITY_PLAYER != 0;
     let allowed = if pvp {
@@ -586,7 +614,7 @@ fn damage_multiplier(
             .teams_allow_damage(world, owner.id(), target.id())
     };
     admitted_damage(
-        shooter_is_player,
+        Some(shooter_is_player),
         victim.kind & ENTITY_PLAYER != 0,
         allowed,
         crate::config::get().pvp_damage_multiplier as f32,
@@ -595,13 +623,13 @@ fn damage_multiplier(
 }
 
 fn admitted_damage(
-    shooter_is_player: bool,
+    shooter_is_player: Option<bool>,
     target_is_player: bool,
     allowed: bool,
     pvp_multiplier: f32,
     mob_multiplier: f32,
 ) -> Option<f32> {
-    allowed.then_some(if !shooter_is_player {
+    (allowed || shooter_is_player.is_none()).then_some(if shooter_is_player != Some(true) {
         mob_multiplier
     } else if target_is_player {
         pvp_multiplier
@@ -801,9 +829,13 @@ mod tests {
             (false, true, 0.25),
             (false, false, 0.25),
         ] {
-            assert!(admitted_damage(shooter, target, false, 0.75, 0.25).is_none());
-            let actual = admitted_damage(shooter, target, true, 0.75, 0.25).unwrap();
+            assert!(admitted_damage(Some(shooter), target, false, 0.75, 0.25).is_none());
+            let actual = admitted_damage(Some(shooter), target, true, 0.75, 0.25).unwrap();
             assert!((actual - expected).abs() < 1e-6);
+        }
+        for target in [true, false] {
+            let actual = admitted_damage(None, target, false, 0.75, 0.25).unwrap();
+            assert!((actual - 0.25).abs() < 1e-6);
         }
     }
     #[test]
