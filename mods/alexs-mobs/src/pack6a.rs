@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_phase},
+    mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
@@ -58,8 +58,6 @@ pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
         presentation.set(world, mob, "", LOBSTER_VARIANTS[usize::from(state.variant)]);
     }
 }
-pub const SUNBIRD_TICK: u64 = 19;
-pub const ENDERGRADE_TICK: u64 = 15;
 const BLESSING: &str = "alexsmobs:sunbird_blessing";
 const CURSE: &str = "alexsmobs:sunbird_curse";
 const MIGHT: &str = "alexsmobs:orcas_might";
@@ -273,13 +271,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
-    mobs::require_lifecycle().map_err(missing)?.configure(
-        reg,
-        LOBSTER,
-        0,
-        Some(super::pack5::lifecycle_tick),
-        None,
-    )?;
+    let lifecycle = mobs::require_lifecycle().map_err(missing)?;
+    for kind in [LOBSTER, SUNBIRD, ENDERGRADE] {
+        lifecycle.configure(reg, kind, 0, Some(super::pack5::lifecycle_tick), None)?;
+    }
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         LOBSTER,
@@ -291,24 +286,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, ENDERGRADE, super::hurt_veto)?;
-    mob_ai::require().map_err(missing)?.add_goal(
-        reg,
-        &Goal {
-            kind: ENDERGRADE,
-            key: ENDERGRADE_TICK,
-            priority: 0,
-            controls: 0,
-        },
-    )?;
-    mob_ai::require().map_err(missing)?.add_goal(
-        reg,
-        &Goal {
-            kind: SUNBIRD,
-            key: SUNBIRD_TICK,
-            priority: 0,
-            controls: 0,
-        },
-    )?;
     let effects = effects::require().map_err(missing)?;
     effects.register_custom_effect(reg, OILED, EffectCategory::Beneficial, 0xffe89c, &[], oiled)?;
     items::require_defaults().map_err(missing)?.add_item(
@@ -550,14 +527,11 @@ fn oiled(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
 
 // EntityEndergrade.isNoGravity and checkFallDamage are unconditional, even
 // when the animal is idle or being ridden.
-pub fn endergrade_tick(phase: u32, grade: Entity<'_>) -> bool {
-    if phase == goal_phase::TICK {
-        if let Ok(mobs) = mobs::require() {
-            mobs.set_no_gravity(grade, true);
-        }
-        grade.reset_fall_distance();
+pub fn endergrade_tick(grade: Entity<'_>) {
+    if let Ok(mobs) = mobs::require() {
+        mobs.set_no_gravity(grade, true);
     }
-    true
+    grade.reset_fall_distance();
 }
 
 // EffectSunbird.applyEffectTick. The host exposes player elytra flight but
@@ -615,10 +589,7 @@ pub fn sunbird_hurt(world: World<'_>) {
 
 // EntitySunbird.tick: 100-tick scans, 20-tick charge, then 7 pulses over
 // 31 ticks. Store progress per entity rather than global transient state.
-pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
-    if phase != goal_phase::TICK {
-        return true;
-    }
+pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
     let (Ok(mobs), Ok(entities), Ok(effects), Ok(tags), Some(body), Some(age)) = (
         mobs::require(),
         entities::require(),
@@ -627,7 +598,7 @@ pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
         bird.body(),
         bird.age(),
     ) else {
-        return true;
+        return;
     };
     mobs.set_no_gravity(bird, true);
     let mut state = mobs
@@ -670,14 +641,13 @@ pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
         if scan && state[0] == 0 && target {
             state[0] = 1;
             mobs.set_state(bird, &state);
-            return true;
+            return;
         }
     }
     if state[0] != 0 {
         state[0] = if state[0] == 50 { 0 } else { state[0] + 1 };
     }
     mobs.set_state(bird, &state);
-    true
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {

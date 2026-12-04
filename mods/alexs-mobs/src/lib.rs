@@ -680,12 +680,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if pack6a_combat::owns(key) {
         return pack6a_combat::goal(phase, key, world, mob);
     }
-    if key == pack6a::SUNBIRD_TICK {
-        return pack6a::sunbird_goal(phase, world, mob);
-    }
-    if key == pack6a::ENDERGRADE_TICK {
-        return pack6a::endergrade_tick(phase, mob);
-    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -1543,8 +1537,6 @@ mod tests {
             pack3_capuchin_combat::MELEE,
             pack3_defense::DEFEND,
             pack3_defense::ASSIST,
-            pack6a::SUNBIRD_TICK,
-            pack6a::ENDERGRADE_TICK,
             pack6a_combat::TARGET,
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,

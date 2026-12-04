@@ -4,8 +4,6 @@ Every port ships as a `.mmc` in the server's `mods/` folder. Add or remove the f
 
 ## Build a port
 
-See [HOST-GAPS.md](HOST-GAPS.md) for the current cross-port host capability audit.
-
 Port the mod's **latest release**, whatever loader or Minecraft version it targets, and check which one that is on Modrinth or CurseForge before you start. Take behaviour, data and assets from that release, never from an older copy such as a jar in a local modpack. Record the version in the crate's `description`.
 
 Run `scripts/new-mod.ps1 -Id <id>`. It creates `mods/<id>`, a crate that already builds and runs: one block with its model, texture, recipe, loot table and mineable tag, and `tests/scenarios/<id>.txt`, which checks it on a fresh server. [Create](../mods/create) and [Chunky](../mods/chunky) show larger mods. The SDK is in [api](../api), and its C tables are defined in [MOD-ABI.md](MOD-ABI.md).
@@ -34,7 +32,7 @@ Read the original's source next to this table. Keep its ids, block state propert
 | Brigadier commands | `moddedmc:commands`. |
 | Server stopping and save hooks | `moddedmc:lifecycle`. |
 | Client-only code (renderers, screens, key binds) | Not ported. The server sends models and textures in its resource pack. |
-| Entities, menus, worldgen features, custom recipe types, network packets | Not available yet. Add the operation the port needs to [INTERFACES-PLAN.md](INTERFACES-PLAN.md) instead of working around it. |
+| Entities, menus, worldgen, recipes, packets | See the capability audit in [HOST-GAPS.md](HOST-GAPS.md). |
 
 A new mechanic may need a server release that adds a generic engine hook and a named interface. Existing mods use the versions they were built against. This model gives up direct engine access and cross-mod compiler optimization.
 
