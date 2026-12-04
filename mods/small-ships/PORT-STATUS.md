@@ -1000,3 +1000,14 @@ retaining the dockyard lock and pending banner return protection.
 Regression coverage checks fitting and replacement in all three hull
 states. CI and live verification remain pending; exact staff rendering
 and crash-atomic banner returns remain outstanding.
+
+### Lead attachment before holder restoration
+
+`Ship.java:1055-1056` and `Leashable.java:234-242` allow a new lead
+when the saved holder has not resolved. An unbound native ship now
+accepts a replacement player lead despite the pending saved UUID,
+while malformed saved data and existing native connections still block
+attachment. The existing save and attachment rollback path is retained.
+Regression coverage checks the pending, vacant, connected and malformed
+states; CI and live verification remain pending. Fence mooring and exact
+holder loss detection still require host support.
