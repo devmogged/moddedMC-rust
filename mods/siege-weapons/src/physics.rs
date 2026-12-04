@@ -1022,7 +1022,7 @@ impl Projectile {
             return false;
         }
         self.damage = config.damage(self.ammunition);
-        self.blast_power = config.blast(self.ammunition);
+        self.blast_power = config.factory_blast(self.ammunition);
         self.fire_radius = config.fire_radius(self.ammunition);
         self.configured_damage = Some(self.damage);
         self.configured_blast = Some(self.blast_power);
@@ -1498,10 +1498,14 @@ mod tests {
                 config,
             )
             .unwrap();
+            assert!(pot.on_actor_loaded(config));
             assert_eq!(pot.blast_power, 3.5);
             assert!(pot.record_entity_contact([8; 16], Some(true)));
-            let restored = Projectile::decode(&pot.encode().unwrap()).unwrap();
+            let mut restored = Projectile::decode(&pot.encode().unwrap()).unwrap();
             assert_eq!(restored.blast_power, 1.75);
+            assert!(restored.on_actor_loaded(config));
+            assert_eq!(restored.blast_power, configured as f32);
+            assert!(restored.validate());
         }
     }
 
