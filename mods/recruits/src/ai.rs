@@ -46,6 +46,7 @@ static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
 static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
 
 // AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
@@ -235,6 +236,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 pub fn clear(id: i32) {
     clear_ranged_charge(id);
     clear_move_retry(id);
+    clear_follow_retry(id);
     clear_melee_pathing(id);
     if let Some(rotations) = FACE_ROTATIONS.get() {
         rotations
@@ -738,6 +740,29 @@ fn follow_start_check_due(order: Order, now: u64, id: i32) -> bool {
     order != Order::Follow || (now >= 10 && (now % 10) / 2 == id.rem_euclid(5) as u64)
 }
 
+fn clear_follow_retry(id: i32) {
+    if let Some(retries) = FOLLOW_RETRY.get() {
+        retries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+// RecruitFollowOwnerGoal.java:59–61,71–76: reset the path timer on start.
+fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
+    move_retry_due(
+        FOLLOW_RETRY
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(id)
+            .or_default(),
+        now,
+        starting,
+    )
+}
+
 // RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
 // 1.15 only when farther than ten blocks from the protected entity.
 fn protect_needs_move(position: [f64; 3], owner: [f64; 3]) -> bool {
@@ -749,6 +774,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_follow_retry(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -802,13 +828,8 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         goal_phase::CONTINUE => {
             distance_squared(view.position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
         }
-        goal_phase::START => {
-            ai.look_at(mob, owner_pos);
-            let _ = ai.walk_to(mob, target, 1.05);
-            false
-        }
-        goal_phase::TICK => {
-            if tick_count().is_multiple_of(10) {
+        goal_phase::START | goal_phase::TICK => {
+            if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
                 ai.look_at(mob, owner_pos);
                 let _ = ai.walk_to(mob, target, 1.05);
             }
@@ -1673,6 +1694,25 @@ mod tests {
             }
         }
         assert!(follow_start_check_due(Order::Protect, 11, 7));
+    }
+
+    #[test]
+    fn follow_retries_are_independent_and_reset_when_restarted() {
+        let first = -101;
+        let second = -102;
+        assert!(follow_retry_due(first, 7, true));
+        assert!(follow_retry_due(second, 9, true));
+        assert!(!follow_retry_due(first, 10, false));
+        assert!(!follow_retry_due(second, 10, false));
+        assert!(follow_retry_due(first, 17, false));
+        assert!(!follow_retry_due(second, 17, false));
+        assert!(follow_retry_due(second, 19, false));
+        clear_follow_retry(first);
+        assert!(follow_retry_due(first, 20, true));
+        assert!(!follow_retry_due(first, 27, false));
+        assert!(follow_retry_due(first, 30, false));
+        clear_follow_retry(first);
+        clear_follow_retry(second);
     }
 
     #[test]
