@@ -32,6 +32,8 @@ pub(super) struct Boiler {
     samples: [f32; SAMPLE_COUNT],
     next: usize,
     until_sample: u8,
+    placer: Option<[u8; 16]>,
+    awarded_max_level: bool,
     attachments: Attachments,
     gauges: Gauges,
 }
@@ -77,8 +79,7 @@ impl Boiler {
         if self.is_passive(size, water) {
             return PASSIVE_ENGINE_EFFICIENCY / self.engines as f32;
         }
-        let actual_heat = self.active_heat.min(size).min(water);
-        actual_heat.min(self.engines) as f32 / self.engines as f32
+        self.actual_heat(size, water).min(self.engines) as f32 / self.engines as f32
     }
 
     fn limits(&self, volume: u32) -> (u32, u32) {
@@ -92,6 +93,10 @@ impl Boiler {
         self.active_heat == 0 && self.passive_heat && size > 0 && water > 0
     }
 
+    fn actual_heat(&self, size: u32, water: u32) -> u32 {
+        self.active_heat.min(size).min(water)
+    }
+
     fn gauge_target(&self, volume: u32) -> f32 {
         let (size, water) = self.limits(volume);
         if self.is_passive(size, water) {
@@ -99,7 +104,7 @@ impl Boiler {
         } else if size == 0 {
             0.0
         } else {
-            self.active_heat.min(size).min(water) as f32 / size as f32
+            self.actual_heat(size, water) as f32 / size as f32
         }
     }
 }
@@ -138,9 +143,15 @@ struct Saved {
 
 impl Boiler {
     fn read(world: World<'_>, owner: Pos) -> Self {
-        tank_runtime::read_tag(world, owner)
-            .and_then(|tag| Self::from_tag(tag.get("Boiler")?))
-            .unwrap_or_default()
+        let Some(tag) = tank_runtime::read_tag(world, owner) else {
+            return Self::default();
+        };
+        let mut boiler = tag
+            .get("Boiler")
+            .and_then(Self::from_tag)
+            .unwrap_or_default();
+        boiler.placer = crate::advancements::owner(&tag);
+        boiler
     }
 
     fn from_tag(tag: &fastnbt::Value) -> Option<Self> {
@@ -331,10 +342,11 @@ impl Boilers {
                 && !self.loaded.contains_key(&event.position)
                 && let Some(tag) = tank_runtime::read_tag(world, event.position)
                 && !tag.contains_key("Controller")
-                && let Some(boiler) = tag.get("Boiler").and_then(Boiler::from_tag)
+                && let Some(mut boiler) = tag.get("Boiler").and_then(Boiler::from_tag)
                 && (boiler.engines > 0 || boiler.whistles > 0)
                 && !boiler.attachments.is_empty()
             {
+                boiler.placer = crate::advancements::owner(&tag);
                 self.loaded.insert(event.position, boiler);
             }
         }
@@ -405,6 +417,15 @@ impl Boilers {
                 boiler.write(world, owner);
             }
             let volume = tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK;
+            let (size, water) = boiler.limits(volume);
+            if boiler.until_sample == SAMPLE_RATE
+                && !boiler.awarded_max_level
+                && boiler.actual_heat(size, water) == MAX_LEVEL
+                && let Some(placer) = boiler.placer
+            {
+                boiler.awarded_max_level =
+                    crate::advancements::award(world, placer, "create:steam_engine_maxed");
+            }
             let target = boiler.gauge_target(volume);
             boiler
                 .gauges

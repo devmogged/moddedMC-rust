@@ -1,4 +1,4 @@
-//! Fabric 2.5.4 experience lantern: directional tank and player XP collection.
+//! Fabric 2.5.4 experience lantern: directional tank and player/orb XP collection.
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -11,6 +11,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World, WorldExtension,
     },
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, PlayerExperience},
     mobs::{self, Mobs},
@@ -26,6 +27,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EXPERIENCE: OnceLock<PlayerExperience> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, (usize, u32)>> = OnceLock::new();
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
 
@@ -75,6 +77,9 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
     let _ = EXPERIENCE.set(interaction::require_player_experience()?);
     let _ = MOBS.set(mobs::require()?);
+    let effects = effects::require()?;
+    effects.require_orb_debit()?;
+    let _ = EFFECTS.set(effects);
     Ok(())
 }
 
@@ -218,9 +223,17 @@ fn bounds(pos: Pos, radius: f64) -> ([f64; 3], [f64; 3]) {
     (p.map(|v| v - radius), p.map(|v| v + 1. + radius))
 }
 
-fn drain(world: World<'_>, pos: Pos, entities: Entities, xp: PlayerExperience, mobs: Mobs) {
+fn drain(
+    world: World<'_>,
+    pos: Pos,
+    entities: Entities,
+    xp: PlayerExperience,
+    mobs: Mobs,
+    effects: Effects,
+) {
     let (min, max) = bounds(pos, 0.5);
-    for id in entities.entities_matching(world, min, max, 0, 0) {
+    let ids = entities.entities_matching(world, min, max, 0, 0);
+    for &id in &ids {
         entities.with_entity(world, id, |entity| {
             let Some(player) = entity.as_player() else {
                 return;
@@ -248,6 +261,50 @@ fn drain(world: World<'_>, pos: Pos, entities: Entities, xp: PlayerExperience, m
             }
         });
     }
+    drain_orbs(world, pos, entities, effects, mobs, &ids);
+}
+
+fn drain_orbs(
+    world: World<'_>,
+    pos: Pos,
+    entities: Entities,
+    effects: Effects,
+    mobs: Mobs,
+    ids: &[i32],
+) {
+    for &id in ids {
+        let refund = entities.with_entity(world, id, |entity| {
+            // The native snapshot is also the type predicate; Pumpkin's
+            // resource name for a vanilla entity may omit the namespace.
+            let expected = effects.experience_orb_snapshot(entity)?;
+            let (old, mut data, stored) = load(world, pos)?;
+            if stored == CAPACITY {
+                return None;
+            }
+            let position = entity.view()?.position;
+            // Native orbs can represent multiple units. Debit their exact total,
+            // preserving the unaccepted remainder even when a unit is split.
+            let moved = expected.total.min(u64::from(CAPACITY - stored)) as u32;
+            if moved == 0 || !effects.debit_experience_orb(entity, expected, u64::from(moved)) {
+                return None;
+            }
+            set_amount(&mut data, stored + moved);
+            if commit(world, pos, &old, &data, stored + moved) {
+                None
+            } else {
+                Some((position, moved))
+            }
+        });
+        if let Some(Some((position, moved))) = refund {
+            // Restore the debit as native XP if the lantern changed before its
+            // guarded write. This is synchronous compensation, not a durable
+            // cross-storage transaction across process crashes.
+            if mobs.award_experience(world, position, moved) != Some(true) {
+                moddedmc_api::error("Experience Lantern failed to restore debited orb XP");
+            }
+            break;
+        }
+    }
 }
 
 fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<[f64; 3]> {
@@ -273,7 +330,10 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
     ];
     for id in entities.entities_matching(world, min, max, 0, 0) {
         entities.with_entity(world, id, |entity| {
-            if entity.type_id() != "minecraft:experience_orb" {
+            if !matches!(
+                entity.type_id(),
+                "experience_orb" | "minecraft:experience_orb"
+            ) {
                 return;
             }
             let Some(view) = entity.view() else { return };
@@ -305,7 +365,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
-    let Some((&entities, (&xp, &mobs))) = ENTITIES.get().zip(EXPERIENCE.get().zip(MOBS.get()))
+    let Some((&entities, (&xp, (&mobs, &effects)))) = ENTITIES
+        .get()
+        .zip(EXPERIENCE.get().zip(MOBS.get().zip(EFFECTS.get())))
     else {
         return;
     };
@@ -320,7 +382,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             commit(world, pos, &old, &data, stored);
         }
         if due && stored < CAPACITY {
-            drain(world, pos, entities, xp, mobs);
+            drain(world, pos, entities, xp, mobs, effects);
         }
         pull(world, pos, entities);
         true

@@ -11,11 +11,13 @@
   "encased_fan",
   "fan_processing",
   "funnel",
+  "hose_pulley_lava",
   "mechanical_mixer",
   "mechanical_press",
   "root",
   "saw_processing",
   "spout",
   "steam_engine",
+  "steam_engine_maxed",
   "steam_whistle"
 ]

@@ -1,0 +1,10 @@
+# Package tests/fixtures/host-text-localization as described in its README.
+mods target/fixtures/host-594/mods/localization_probe.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd localization_probe
+await localization probe passed=true
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

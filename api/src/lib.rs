@@ -59,6 +59,7 @@ pub mod saved_data;
 pub mod services;
 pub mod stacks;
 pub mod tags;
+pub mod text_localization;
 pub mod villager_trades;
 pub mod wandering_trades;
 pub mod weathering_copper;

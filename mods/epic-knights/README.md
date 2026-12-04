@@ -48,6 +48,9 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Woolen fabric is a plain crafting ingredient (ModItems.java:236). It uses
+  an inert paper carrier to avoid exposing string's tripwire placement to
+  stock clients, retaining the string item model.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
