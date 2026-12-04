@@ -386,7 +386,11 @@ fn capture_stack(
     custom.insert("BoundDragonUUID".into(), saved.get("UUID")?.clone());
     custom.insert("BoundDragonName".into(), Value::String(name.clone()));
     custom.insert("BoundOwnerUUID".into(), uuid(owner));
-    set_bound_names(custom, player.display_name(), saved.get("CustomName").cloned());
+    set_bound_names(
+        custom,
+        player.display_name(),
+        saved.get("CustomName").cloned(),
+    );
     custom.insert("IsBound".into(), Value::Byte(1));
     custom.insert(binder.field.into(), Value::Compound(saved));
     components.insert(
