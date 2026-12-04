@@ -287,6 +287,10 @@ fn hostile(passive_override: bool, hostile_override: bool, native_kind: &str) ->
     !passive_override && (hostile_override || native_hostile(native_kind))
 }
 
+fn supports_capture(kind: &str, registered: bool, catcher: Catcher, hostile: bool) -> bool {
+    (kind == VILLAGER || registered) && catcher.accepts(hostile)
+}
+
 fn capture_cost(
     catcher: Catcher,
     config: &Config,
@@ -322,9 +326,7 @@ fn eligible(
     );
     // shortcut: host snapshot support is limited to villagers and registered mobs.
     // Inventory exposure and logical mod mob categories need host capabilities.
-    ((kind == VILLAGER || registered.is_some())
-        && catcher.accepts(is_hostile)
-        && (catcher == Catcher::Advanced || kind == VILLAGER || passive_override)
+    (supports_capture(kind, registered.is_some(), catcher, is_hostile)
         && !matches!(
             kind,
             "minecraft:player"
@@ -680,6 +682,29 @@ mod tests {
         assert!(!hostile(false, false, VILLAGER));
         assert!(hostile(false, true, VILLAGER));
         assert!(!hostile(true, true, "minecraft:zombie"));
+    }
+
+    #[test]
+    fn basic_catcher_accepts_registered_passive_mobs_without_override() {
+        let kind = "example:passive_mob";
+        assert!(supports_capture(
+            kind,
+            true,
+            Catcher::Basic,
+            hostile(false, false, "minecraft:cow"),
+        ));
+        assert!(!supports_capture(
+            kind,
+            true,
+            Catcher::Basic,
+            hostile(false, false, "minecraft:zombie"),
+        ));
+        assert!(!supports_capture(
+            "minecraft:cow",
+            false,
+            Catcher::Basic,
+            false,
+        ));
     }
 
     #[test]
