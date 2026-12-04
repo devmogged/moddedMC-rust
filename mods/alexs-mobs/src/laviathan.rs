@@ -24,6 +24,7 @@ const NORMAL_LOOT: &str = "alexsmobs:entities/laviathan";
 const OBSIDIAN_LOOT: &str = "alexsmobs:entities/laviathan_obsidian";
 const TACK: &str = "alexsmobs:straddle_helmet";
 const SADDLE: &str = "alexsmobs:straddle_saddle";
+const MASS_TRANSIT: &str = "alexsmobs:laviathan_four_passengers";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -631,6 +632,10 @@ fn break_bounds(min: [f64; 3], max: [f64; 3]) -> (Pos, Pos) {
     (min, max)
 }
 
+fn mass_transit_due(age: i32, passenger_count: usize) -> bool {
+    age > 0 && age % 40 == 0 && passenger_count > 3
+}
+
 fn break_blocks(world: World<'_>, mob: Entity<'_>, s: &mut State, ridden: bool) {
     if s.break_cooldown > 0 {
         s.break_cooldown -= 1;
@@ -748,6 +753,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.body_gear && ridden {
         configure_seats(mob);
     }
+    if mass_transit_due(mob.age().unwrap_or_default(), passengers.len())
+        && let (Ok(m), Ok(es)) = (mobs::require(), entities::require())
+    {
+        for &id in &passengers {
+            es.with_entity(world, id, |rider| {
+                if rider.type_id() == "minecraft:player" {
+                    m.fire_criterion_trigger(rider, MASS_TRANSIT, "{}");
+                }
+            });
+        }
+    }
     s.chill_tick(swimming, random(chill_roll_bound(ridden)), random(500));
     if swimming {
         // shortcut: the ABI exposes fluid cells, not the actual fluid surface height.
@@ -778,6 +794,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
     content::require()?.require_extension(WorldExtension::Destroy)?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
@@ -797,6 +814,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, MASS_TRANSIT)?;
     m.add_mob(
         reg,
         &Mob {
@@ -874,6 +892,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mass_transit_requires_four_riders_on_forty_tick_cadence() {
+        assert!(!mass_transit_due(40, 3));
+        assert!(!mass_transit_due(39, 4));
+        assert!(!mass_transit_due(0, 4));
+        assert!(mass_transit_due(40, 4));
+        assert!(mass_transit_due(80, 4));
+    }
     #[test]
     fn ridden_block_scan_rounds_and_caps_height() {
         let (min, max) = break_bounds([-1.5, 125.6, -0.6], [1.5, 129., 0.5]);
