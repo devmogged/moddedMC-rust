@@ -865,8 +865,70 @@ impl CookingConfigs {
 }
 
 static COOKING_CONFIG: OnceLock<CookingConfigs> = OnceLock::new();
+static COMPACTING_SHAPES: OnceLock<CompactingShapes> = OnceLock::new();
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CompactingShapes {
+    additional_compacting_shapes: Vec<String>,
+    additional_compacting_shape_overrides: Vec<String>,
+}
+
+impl Default for CompactingShapes {
+    fn default() -> Self {
+        Self {
+            additional_compacting_shapes: vec!["111/101/111".into()],
+            additional_compacting_shape_overrides: vec![],
+        }
+    }
+}
+
+impl CompactingShapes {
+    fn shapes(&self, item: &str) -> impl Iterator<Item = &str> {
+        self.additional_compacting_shape_overrides
+            .iter()
+            .filter_map(move |entry| {
+                let (id, shape) = entry.split_once('=')?;
+                (id == item).then_some(shape)
+            })
+            .chain(self.additional_compacting_shapes.iter().map(String::as_str))
+    }
+}
+
+fn shape_grid(shape: &str, advanced: bool, one: &[u8]) -> Option<(u8, u32, Vec<Vec<u8>>)> {
+    let rows: Vec<_> = shape.split('/').collect();
+    let width = rows.first()?.len();
+    let side = width.max(rows.len());
+    if width == 0 || side > if advanced { 3 } else { 2 } {
+        return None;
+    }
+    let mut grid = vec![Vec::new(); side * side];
+    let mut count = 0;
+    for (row, cells) in rows.iter().enumerate() {
+        if cells.len() != width {
+            return None;
+        }
+        for (column, cell) in cells.bytes().enumerate() {
+            match cell {
+                b'1' => {
+                    grid[row * side + column] = one.to_vec();
+                    count += 1;
+                }
+                b'0' => {}
+                _ => return None,
+            }
+        }
+    }
+    (count > 1).then_some((side as u8, count, grid))
+}
 
 pub(super) fn configure() {
+    COMPACTING_SHAPES.get_or_init(|| {
+        std::fs::read(moddedmc_api::data_dir().join("compacting.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    });
     COOKING_CONFIG.get_or_init(|| {
         match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
@@ -1928,20 +1990,37 @@ fn compacting_definition(
     allow_non_reversible: bool,
     matches: &impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
 ) -> Option<(u32, crafting::RecipeMatch)> {
+    compacting_definition_with_shapes(
+        input,
+        advanced,
+        allow_non_reversible,
+        matches,
+        COMPACTING_SHAPES.get_or_init(CompactingShapes::default),
+    )
+}
+
+fn compacting_definition_with_shapes(
+    input: &[u8],
+    advanced: bool,
+    allow_non_reversible: bool,
+    matches: &impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
+    shapes: &CompactingShapes,
+) -> Option<(u32, crafting::RecipeMatch)> {
     if !safe_stack(input) {
         return None;
     }
     let one = with_amount(input, 1)?;
+    let id = item_id(input)?;
     // Java chooses a definition independently of available ingredients or space:
-    // advanced first tries full 3x3, then full 2x2, then the default hollow 3x3.
-    for (side, count) in [(3, 9), (2, 4), (3, 8)] {
-        if side == 3 && !advanced {
+    // full shapes precede configured item-specific and general reversible shapes.
+    let vanilla = ["111/111/111", "11/11"]
+        .into_iter()
+        .map(|shape| (shape, false));
+    let configured = shapes.shapes(&id).map(|shape| (shape, true));
+    for (shape, custom) in vanilla.chain(configured) {
+        let Some((side, count, grid)) = shape_grid(shape, advanced, &one) else {
             continue;
-        }
-        let mut grid = vec![one.clone(); usize::from(side * side)];
-        if count == 8 {
-            grid[4].clear();
-        }
+        };
         let reversible = |recipe: &crafting::RecipeMatch| {
             with_amount(&recipe.result, 1).is_some_and(|result| {
                 matches(1, &[result]).iter().any(|inverse| {
@@ -1961,8 +2040,8 @@ fn compacting_definition(
             recipes.find(reversible).unwrap_or(first)
         };
         if same_item(&recipe.result, input)
-            || (!reversible(&recipe) && (!allow_non_reversible || count == 8))
-            || (count != 8 && compacting_loop(input, with_amount(&recipe.result, 1)?, matches))
+            || (!reversible(&recipe) && (!allow_non_reversible || custom))
+            || (!custom && compacting_loop(input, with_amount(&recipe.result, 1)?, matches))
         {
             continue;
         }
@@ -4179,6 +4258,46 @@ mod tests {
             }
         };
         assert!(compacting_definition(&input, true, true, &no_inverse).is_none());
+    }
+
+    #[test]
+    fn configured_compacting_shapes_prioritize_item_overrides_and_require_exact_inverse() {
+        let input = stack("minecraft:coal", 6);
+        let shapes: CompactingShapes = serde_json::from_str(
+            r#"{"additionalCompactingShapes":["11/10"],"additionalCompactingShapeOverrides":["minecraft:coal=11","minecraft:coal=111/10"]}"#,
+        )
+        .unwrap();
+        let lookup = |side, grid: &[Vec<u8>]| match (side, item_id(&grid[0]).as_deref()) {
+            (2, Some("minecraft:coal")) if grid[2].is_empty() && grid[3].is_empty() => {
+                vec![recipe("minecraft:coal_block", 1)]
+            }
+            (2, Some("minecraft:coal")) if grid[3].is_empty() => {
+                vec![recipe("minecraft:charcoal", 1)]
+            }
+            (1, Some("minecraft:coal_block")) => vec![recipe("minecraft:coal", 2)],
+            (1, Some("minecraft:charcoal")) => vec![recipe("minecraft:coal", 3)],
+            _ => vec![],
+        };
+        assert_eq!(
+            compacting_definition_with_shapes(&input, false, false, &lookup, &shapes)
+                .unwrap()
+                .0,
+            2
+        );
+        let wrong_inverse = |side, grid: &[Vec<u8>]| {
+            if side == 1 && item_id(&grid[0]).as_deref() == Some("minecraft:coal_block") {
+                vec![recipe("minecraft:coal", 3)]
+            } else {
+                lookup(side, grid)
+            }
+        };
+        assert_eq!(
+            compacting_definition_with_shapes(&input, false, true, &wrong_inverse, &shapes)
+                .unwrap()
+                .0,
+            3
+        );
+        assert!(shape_grid("111/10", true, &input).is_none());
     }
 
     #[test]

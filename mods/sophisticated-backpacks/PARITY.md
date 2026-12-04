@@ -138,6 +138,15 @@ beside templates, limiting each half to four columns. Advanced tool swapper
 accepts `slotsInRow` (default 4, range 1–6). Exact taller Java layouts are
 outside the stock menu's geometry.
 
+Both compacting tiers share additional shape configuration in compacting.json:
+`additionalCompactingShapes` (default ["111/101/111"]) and
+`additionalCompactingShapeOverrides` (default [], entries "namespace:item=shape").
+Full 3x3 (advanced only) and 2x2 definitions take priority; item-specific
+shapes precede general shapes. Configured shapes must fit the upgrade grid
+and have an exact inverse count, even when non-reversible vanilla compaction
+is enabled (Core CompactingUpgradeConfig.java:54–71,120–135;
+CompactingUpgradeWrapper.java:155–168).
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
