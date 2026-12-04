@@ -944,6 +944,8 @@ Ignivorus mounted roar now requires explicit flight or grounded-for-action suppo
 
 Ignivorus fireball display and collision animation now share the release's three-tick minimum charge display, 25/50-tick tier transitions, and frozen charge tier during the 15-tick release (`IgnivorusFireballAbility.java:173-197`). Unit regression coverage; CI and live client verification pending.
 
+Raevyx beam display leases now start at the active-section entry on tick 20 for riders and AI, matching the initial path computation in `RaevyxBeamAbility.java:102-116,276-294`, and renew every three ticks from that frame. The existing dive sonic ring emits on the first armed descending tick and after three cooldown ticks, matching `RaevyxDiveImpactAbility.java:82-122`. Exact animated mouth transform and live display validation remain pending.
+
 Issue #196: Volitans rider and AI breath sections capture their configured water/poison damage, poison duration and poison level at emission. Zero damage skips the attack while water push and eligible poison effects remain independent; zero duration or poison level disables the effect. Java: `VolitansBreathStream.java:44-51,75-93`, `Volitans.java:2129-2136`. Unit regression coverage; CI and live verification pending.
 
 Varasuchus rider combat and movement are ported.
