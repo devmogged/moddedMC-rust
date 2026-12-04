@@ -386,14 +386,16 @@ the worn shield in its persistent inventory. Use `/recruits shields-up` or
 restore automatic blocking. The order survives reload. Switching shields
 from an inventory screen remains unavailable.
 
-Assign a native supply container with `/recruits upkeep <x> <y> <z>`
-or clear the assignment with `/recruits upkeep-clear` (also under the group
+Assign a native supply container with `/recruits upkeep <x> <y> <z>`,
+a mobile inventory with `/recruits upkeep-entity <source>`, or clear the assignment
+with `/recruits upkeep-clear` (also under the group
 command). Recruits visit the assigned container for food, missing equipment,
 arrows and due wages; each debit is journaled with the recruit state.
 The assignment persists across reloads and is cleared on ownership changes.
-Single chests, barrels, shulker boxes, droppers and dispensers are supported.
-Double chests, loot-table containers, mobile supply inventories and native
-container animations are not yet supported.
+Single chests, barrels, shulker boxes, droppers, dispensers, chest boats,
+container minecarts, and chested donkeys and mules are supported.
+Double chests, unresolved loot-table containers, vehicles carrying passengers
+and native container animations are not yet supported.
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army

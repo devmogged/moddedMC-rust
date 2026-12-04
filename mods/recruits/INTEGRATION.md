@@ -438,14 +438,13 @@ Do not report any tests run until their actual output is inspected.
   and ammunition, collects up to three food items, and applies a 3,000-tick
   cooldown after the visit. Block targets use a three-block interaction
   distance; entity targets use a squared distance of 50. Protection orders
-  suppress upkeep. Native container extraction and mob state writes are
-  separate host operations; the existing journaled extraction interface
-  supports registered custom block sources, not a native chest-to-recruit
-  state transaction. Native entity inventories are not exposed as container
-  endpoints. Do not implement a debit/credit sequence that can duplicate or
-  lose items after a crash. Container/entity target orders, forced visits,
-  relocation, chest animation and the associated transfers remain blocked.
-  Owner deposits are the available fallback.
+  suppress upkeep. Native block and entity inventory extraction now journal
+  the exact source slot and the receiving recruit's state together. Entity
+  assignments retain the source UUID and follow its current loaded position,
+  checking claim permission and range before each visit. Chest boats,
+  container minecarts and chested donkeys and mules expose their existing
+  inventory; unresolved loot, passengers and unavailable checkpoints reject.
+  Forced manual visits and chest animation remain separate parity gaps.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).

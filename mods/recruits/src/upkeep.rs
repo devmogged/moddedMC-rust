@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Pos,
     commands::{Argument, Commands, Node},
-    containers::{self, Containers, MobExtract, NO_FACE},
+    containers::{self, Container, Containers, EntityMobExtract, MobExtract, NO_FACE},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     mob_ai::goal_phase,
@@ -21,12 +21,14 @@ const FIRST: u64 = 1270;
 const COOLDOWN: u16 = 3000;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
 static EXTRACT: OnceLock<MobExtract> = OnceLock::new();
+static ENTITY_EXTRACT: OnceLock<EntityMobExtract> = OnceLock::new();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Upkeep {
     pub position: Pos,
     pub dimension: String,
     pub cooldown: u16,
+    pub entity: Option<[u8; 16]>,
 }
 
 impl Upkeep {
@@ -36,6 +38,10 @@ impl Upkeep {
         }
         bytes.extend_from_slice(&self.cooldown.to_le_bytes());
         bytes.extend_from_slice(self.dimension.as_bytes());
+        if let Some(entity) = self.entity {
+            bytes.push(0);
+            bytes.extend_from_slice(&entity);
+        }
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
@@ -50,7 +56,14 @@ impl Upkeep {
             z: coordinate(8)?,
         };
         let cooldown = u16::from_le_bytes(bytes.get(12..14)?.try_into().ok()?);
-        let dimension = std::str::from_utf8(bytes.get(14..)?).ok()?;
+        let tail = bytes.get(14..)?;
+        let (dimension, entity) = match tail.iter().position(|byte| *byte == 0) {
+            Some(index) => (
+                std::str::from_utf8(&tail[..index]).ok()?,
+                Some(tail.get(index + 1..)?.try_into().ok()?),
+            ),
+            None => (std::str::from_utf8(tail).ok()?, None),
+        };
         if cooldown > COOLDOWN
             || dimension.is_empty()
             || dimension.len() > 128
@@ -68,6 +81,7 @@ impl Upkeep {
             position,
             dimension: dimension.to_owned(),
             cooldown,
+            entity,
         })
     }
 }
@@ -75,6 +89,7 @@ impl Upkeep {
 pub fn initialize() -> Result<(), InterfaceUnavailable> {
     let _ = CONTAINERS.set(containers::require()?);
     let _ = EXTRACT.set(containers::require_mob_extract()?);
+    let _ = ENTITY_EXTRACT.set(containers::require_entity_mob_extract()?);
     Ok(())
 }
 
@@ -107,11 +122,24 @@ pub fn register(nodes: &mut Vec<Node<'static>>, group: u32) {
             argument: Argument::Literal,
             tag: Some(FIRST + 2 + index as u64),
         });
+        let root = nodes.len() as u32;
+        nodes.push(Node {
+            parent: scope,
+            name: "upkeep-entity",
+            argument: Argument::Literal,
+            tag: None,
+        });
+        nodes.push(Node {
+            parent: Some(root),
+            name: "source",
+            argument: Argument::Entity,
+            tag: Some(FIRST + 4 + index as u64),
+        });
     }
 }
 
 pub fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 4).contains(&tag)
+    (FIRST..FIRST + 6).contains(&tag)
 }
 
 fn center(position: Pos) -> [f64; 3] {
@@ -124,6 +152,36 @@ fn center(position: Pos) -> [f64; 3] {
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn block_at(at: [f64; 3]) -> Pos {
+    Pos {
+        x: at[0].floor() as i32,
+        y: at[1].floor() as i32,
+        z: at[2].floor() as i32,
+    }
+}
+
+fn mobile_id(world: World<'_>, uuid: &[u8; 16]) -> Option<i32> {
+    MOBS.get()?.by_uuid(world, uuid)
+}
+
+fn target_position(world: World<'_>, target: &Upkeep) -> Option<[f64; 3]> {
+    if world.dimension_id() != Some(target.dimension.as_str()) {
+        return None;
+    }
+    let Some(uuid) = &target.entity else {
+        return Some(center(target.position));
+    };
+    ENTITIES
+        .get()?
+        .with_entity(world, mobile_id(world, uuid)?, |source| {
+            if ENTITY_EXTRACT.get()?.slots(source) == 0 {
+                return None;
+            }
+            Some(source.view()?.position)
+        })
+        .flatten()
 }
 
 fn native_container(world: World<'_>, pos: Pos) -> bool {
@@ -155,6 +213,22 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
         return 0;
     };
     let index = tag - FIRST;
+    let mut mobile = None;
+    if index >= 4
+        && !commands.select(&command, "source", Argument::Entity, |_, source, _| {
+            if ENTITY_EXTRACT
+                .get()
+                .is_some_and(|api| api.slots(source) != 0)
+            {
+                mobile = mobs.uuid(source);
+            }
+        })
+    {
+        return 0;
+    }
+    if index >= 4 && mobile.is_none() {
+        return 0;
+    }
     let pos = if index < 2 {
         let (Some(x), Some(y), Some(z)) = (
             commands.integer(&command, "x"),
@@ -194,7 +268,23 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     position,
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
+                    entity: None,
                 })
+            } else if let Some(uuid) = mobile {
+                let mut target = Upkeep {
+                    position: block_at(at),
+                    dimension: world.dimension_id()?.to_owned(),
+                    cooldown: 0,
+                    entity: Some(uuid),
+                };
+                let location = target_position(world, &target)?;
+                target.position = block_at(location);
+                if distance(at, location) > 10000.0
+                    || !claim_protection::upkeep_allowed(world, owner, target.position)
+                {
+                    return None;
+                }
+                Some(target)
             } else {
                 None
             };
@@ -258,12 +348,12 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let Some(at) = mob.view().map(|v| v.position) else {
         return;
     };
-    if world.dimension_id() != Some(upkeep.dimension.as_str())
-        || distance(at, center(upkeep.position)) > 10000.0
-        || state
-            .owner
-            .is_none_or(|owner| !claim_protection::upkeep_allowed(world, owner, upkeep.position))
-    {
+    if target_position(world, upkeep).is_none_or(|location| {
+        distance(at, location) > 10000.0
+            || state.owner.is_none_or(|owner| {
+                !claim_protection::upkeep_allowed(world, owner, block_at(location))
+            })
+    }) {
         state.upkeep = None;
     } else if upkeep.cooldown != 0 {
         upkeep.cooldown = upkeep.cooldown.saturating_sub(20);
@@ -280,11 +370,12 @@ fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
         return false;
     };
     if state.order == Order::Protect
-        || world.dimension_id() != Some(target.dimension.as_str())
-        || !claim_protection::upkeep_allowed(world, owner, target.position)
-        || !mob
-            .view()
-            .is_some_and(|v| distance(v.position, center(target.position)) <= 10000.0)
+        || target_position(world, target).is_none_or(|location| {
+            !claim_protection::upkeep_allowed(world, owner, block_at(location))
+                || !mob
+                    .view()
+                    .is_some_and(|v| distance(v.position, location) <= 10000.0)
+        })
     {
         return false;
     }
@@ -360,9 +451,49 @@ fn credit(state: &mut Recruit, stack: &[u8], count: u32, supply: Supply) -> u32 
     }
 }
 
-fn debit(mob: Entity<'_>, pos: Pos, slot: u32, stack: &[u8], supply: Supply) -> u32 {
-    let (Some(mobs), Some(extract), Ok(stacks)) = (MOBS.get(), EXTRACT.get(), stacks::require())
-    else {
+enum Source<'a> {
+    Block(Pos, Container<'a>),
+    Entity(Entity<'a>),
+}
+
+impl Source<'_> {
+    fn slots(&self) -> Option<u32> {
+        match self {
+            Self::Block(_, container) => container.slots(),
+            Self::Entity(entity) => Some(ENTITY_EXTRACT.get()?.slots(*entity)),
+        }
+    }
+
+    fn stack(&self, slot: u32) -> Option<Vec<u8>> {
+        match self {
+            Self::Block(_, container) => container.stack(slot),
+            Self::Entity(entity) => ENTITY_EXTRACT.get()?.stack(*entity, slot),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn extract(
+        &self,
+        mob: Entity<'_>,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        match self {
+            Self::Block(pos, _) => EXTRACT.get().is_some_and(|api| {
+                api.extract(mob, *pos, NO_FACE, slot, stack, amount, before, after)
+            }),
+            Self::Entity(entity) => ENTITY_EXTRACT
+                .get()
+                .is_some_and(|api| api.extract(mob, *entity, slot, stack, amount, before, after)),
+        }
+    }
+}
+
+fn debit(mob: Entity<'_>, source: &Source<'_>, slot: u32, stack: &[u8], supply: Supply) -> u32 {
+    let (Some(mobs), Ok(stacks)) = (MOBS.get(), stacks::require()) else {
         return 0;
     };
     let (Some(before), Some(info)) = (mobs.state(mob), stacks.info(stack)) else {
@@ -372,18 +503,7 @@ fn debit(mob: Entity<'_>, pos: Pos, slot: u32, stack: &[u8], supply: Supply) -> 
         return 0;
     };
     let amount = credit(&mut next, stack, info.count, supply);
-    if amount == 0
-        || !extract.extract(
-            mob,
-            pos,
-            NO_FACE,
-            slot,
-            stack,
-            amount,
-            &before,
-            &next.encode(),
-        )
-    {
+    if amount == 0 || !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
         return 0;
     }
     if matches!(supply, Supply::Equipment) {
@@ -392,27 +512,18 @@ fn debit(mob: Entity<'_>, pos: Pos, slot: u32, stack: &[u8], supply: Supply) -> 
     amount
 }
 
-fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, pos: Pos) {
-    let (Some(mobs), Some(containers)) = (MOBS.get(), CONTAINERS.get()) else {
+fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>) {
+    let Some(mobs) = MOBS.get() else {
         return;
     };
-    if !native_container(world, pos) {
-        let mut state = state.clone();
-        state.upkeep = None;
-        let _ = mobs.set_state(mob, &state.encode());
-        return;
-    }
-    let Some(container) = containers.at(world, pos, NO_FACE) else {
-        return;
-    };
-    let Some(slots) = container.slots() else {
+    let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
         return;
     };
     if wages_due(state) {
         let required = u32::from(config::payment().amount);
         let mut remaining = required;
         let available = (0..slots)
-            .filter_map(|slot| container.stack(slot))
+            .filter_map(|slot| source.stack(slot))
             .filter(|stack| {
                 item_id(stack).as_deref() == Some(units::hire_currency()) && plain(stack)
             })
@@ -423,10 +534,10 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, pos: Pos) {
                 if remaining == 0 {
                     break;
                 }
-                if let Some(stack) = container.stack(slot) {
+                if let Some(stack) = source.stack(slot) {
                     remaining = remaining.saturating_sub(debit(
                         mob,
-                        pos,
+                        source,
                         slot,
                         &stack,
                         Supply::Wages(remaining),
@@ -441,8 +552,8 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, pos: Pos) {
         }
     }
     for slot in 0..slots {
-        if let Some(stack) = container.stack(slot) {
-            let _ = debit(mob, pos, slot, &stack, Supply::Equipment);
+        if let Some(stack) = source.stack(slot) {
+            let _ = debit(mob, source, slot, &stack, Supply::Equipment);
         }
     }
     let mut remaining = 3u32;
@@ -450,9 +561,9 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, pos: Pos) {
         if remaining == 0 {
             break;
         }
-        if let Some(stack) = container.stack(slot) {
+        if let Some(stack) = source.stack(slot) {
             remaining =
-                remaining.saturating_sub(debit(mob, pos, slot, &stack, Supply::Food(remaining)));
+                remaining.saturating_sub(debit(mob, source, slot, &stack, Supply::Food(remaining)));
         }
     }
     if let Some(mut current) = ai::state(mob)
@@ -480,14 +591,39 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|v| v.position)) else {
         return false;
     };
-    let target = center(upkeep.position);
-    if distance(at, target) <= 9.0 {
+    let Some(target) = target_position(world, upkeep) else {
+        return false;
+    };
+    let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
+    if distance(at, target) <= radius {
         api.stop(mob);
         if mob.vehicle().is_some() {
             let _ = mob.stop_riding();
             return false;
         }
-        visit(world, mob, state, upkeep.position);
+        if let Some(uuid) = &upkeep.entity {
+            if let (Some(entities), Some(id)) = (ENTITIES.get(), mobile_id(world, uuid)) {
+                let _ = entities.with_entity(world, id, |entity| {
+                    visit(world, mob, state, &Source::Entity(entity));
+                });
+            }
+        } else if !native_container(world, upkeep.position) {
+            if let Some(mobs) = MOBS.get() {
+                let mut state = state.clone();
+                state.upkeep = None;
+                let _ = mobs.set_state(mob, &state.encode());
+            }
+        } else if let Some(container) = CONTAINERS
+            .get()
+            .and_then(|api| api.at(world, upkeep.position, NO_FACE))
+        {
+            visit(
+                world,
+                mob,
+                state,
+                &Source::Block(upkeep.position, container),
+            );
+        }
     } else if phase == goal_phase::START || moddedmc_api::tick_count().is_multiple_of(10) {
         let _ = api.walk_to(mob, target, 1.15);
     }
@@ -511,10 +647,26 @@ mod tests {
             },
             dimension: "minecraft:overworld".to_owned(),
             cooldown: COOLDOWN,
+            entity: None,
         });
         let mut decoded = Recruit::decode(&recruit.encode()).expect("valid upkeep state");
         assert_eq!(decoded, recruit);
         assert!(decoded.transfer([1; 16], [2; 16]));
         assert!(decoded.upkeep.is_none());
+    }
+
+    #[test]
+    fn mobile_destination_preserves_uuid_and_rejects_truncated_extension() {
+        let destination = Upkeep {
+            position: Pos { x: 0, y: 64, z: 0 },
+            dimension: "minecraft:overworld".into(),
+            cooldown: 20,
+            entity: Some([9; 16]),
+        };
+        let mut bytes = Vec::new();
+        destination.encode(&mut bytes);
+        assert_eq!(Upkeep::decode(&bytes), Some(destination));
+        bytes.pop();
+        assert!(Upkeep::decode(&bytes).is_none());
     }
 }
