@@ -277,6 +277,11 @@ pub(crate) fn decoration_slot(path: &str) -> Option<&'static str> {
 }
 
 fn armor_slot(item: &str) -> Option<&'static str> {
+    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
+    // (10.18) accept armor by its equipment slot, including elytra.
+    if item == "minecraft:elytra" {
+        return Some("chest");
+    }
     if item == "minecraft:turtle_helmet" {
         return Some("head");
     }
@@ -901,6 +906,23 @@ mod tests {
                 ])])
             )])
         );
+        assert!(remove_decorations(&[&attached]).is_some());
+    }
+
+    #[test]
+    fn elytra_accepts_chest_decorations_and_preserves_damage() {
+        let elytra = stack(
+            "minecraft:elytra",
+            Tag::from([("minecraft:damage".into(), Value::Int(17))]),
+        );
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        assert!(apply_decoration(&[&elytra, &duck]).is_none());
+        let attached = apply_decoration(&[&elytra, &hood]).unwrap();
+        let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+        assert_eq!(id(&result), Some("minecraft:elytra"));
+        let data = components(&result).unwrap().unwrap();
+        assert_eq!(data["minecraft:damage"], Value::Int(17));
         assert!(remove_decorations(&[&attached]).is_some());
     }
 
