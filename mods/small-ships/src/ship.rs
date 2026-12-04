@@ -294,22 +294,27 @@ impl Ship {
         // Ship.java:843-848 multiplies the cargo factor with the other modifiers.
         let max_speed = max_speed * config.cargo_speed_factor(self.kind, cargo_fill);
         let max_speed = max_speed * config.biome_speed_factor(self.kind, water_color);
-        let target = if self.sail > 0 {
-            (max_speed * f64::from(self.sail) / 4.
+        let sail_drive = if self.sail > 0 {
+            max_speed * f64::from(self.sail) / 4.
                 * crate::damage::sail_speed_factor(self, config.sail_damage_enable)
-                * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail))
-            .max(if keys & FORWARD != 0 {
-                max_speed * p.oars
-            } else {
-                0.
-            })
-            .min(max_speed)
-        } else if keys & BACK != 0 {
-            -0.03
-        } else if keys & FORWARD != 0 {
-            (max_speed * p.oars).max(0.03)
+                * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail)
         } else {
             0.
+        };
+        let oar_drive = if keys & FORWARD != 0 {
+            max_speed * p.oars
+        } else {
+            0.
+        };
+        // Ship.java:843-848,863-888 applies the signed ceiling even with
+        // furled sails, then applies the manual manoeuvring gears.
+        let target = sail_drive.max(oar_drive).min(max_speed);
+        let target = if self.sail == 0 && keys & BACK != 0 {
+            -0.03
+        } else if self.sail == 0 && keys & FORWARD != 0 {
+            target.max(0.03)
+        } else {
+            target
         };
         // Ship.java:2190-2213: only suppress drive in the blocked direction.
         let target =
@@ -681,6 +686,27 @@ mod tests {
         let restored: Ship = fastnbt::from_bytes(&fastnbt::to_bytes(&ship).unwrap()).unwrap();
         assert!(restored.valid());
         assert_eq!(restored.speed, ship.speed);
+    }
+
+    #[test]
+    fn signed_propulsion_ceiling_applies_before_manoeuvring_gears() {
+        let config = crate::config::Config {
+            ship_general_container_modifier: 200.,
+            ..Default::default()
+        };
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        for (input, expected) in [
+            (0, -profile(0).unwrap().speed),
+            (PLAYER_INPUT_FORWARD, 0.03),
+            (PLAYER_INPUT_BACKWARD, -0.03),
+        ] {
+            ship.speed = 0.;
+            ship.sail = 0;
+            for _ in 0..100 {
+                ship.advance_with_cargo(Some(input), 0, 1., crate::wind::Wind::CALM, None, &config);
+            }
+            assert!((ship.speed - expected).abs() < 0.006);
+        }
     }
 
     #[test]
