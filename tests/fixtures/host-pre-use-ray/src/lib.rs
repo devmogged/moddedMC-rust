@@ -47,7 +47,10 @@ fn ray(event: &PreUseRay<'_>) -> bool {
         };
         id.clone()
     };
-    let lane = (event.eye[0].floor() as i32) - 3100;
+    // The bot fixture is far from spawn; the graphical fixture is near origin
+    // so its initial chunk subscription can settle before input is exercised.
+    let base = if event.eye[0] >= 3000.0 { 3100 } else { 0 };
+    let lane = (event.eye[0].floor() as i32) - base;
     if !(0..=7).contains(&lane) {
         return false;
     }
@@ -56,13 +59,13 @@ fn ray(event: &PreUseRay<'_>) -> bool {
         |(p, face)| format!("{},{},{}:{}", p.x, p.y, p.z, face),
     );
     let hit = if lane == 6 {
-        event.may_build && block == "3106,151,3104:2"
+        event.may_build && block == format!("{},151,{}:2", base + 6, base + 4)
     } else {
         lane != 7
             && intersects(
                 event.eye,
                 event.end,
-                [3100.5 + f64::from(lane), 151.62, 3103.5],
+                [f64::from(base + lane) + 0.5, 151.62, f64::from(base) + 3.5],
             )
     };
     let bit = 1_u64 << lane;
