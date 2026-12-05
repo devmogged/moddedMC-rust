@@ -1436,7 +1436,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
 static FINISHERS: LazyLock<RwLock<Finishers>> = LazyLock::new(RwLock::default);
 
-pub(crate) struct FinisherRegistration {
+pub struct FinisherRegistration {
     id: String,
     callback: abi::CraftingFinishFn,
     packaged: bool,
@@ -1510,7 +1510,7 @@ fn stage_finisher(
 }
 
 /// Commit finishers for recipes in the mod's namespace or its exact packaged files.
-pub(crate) fn register_finishers(module: &str, finishers: Vec<FinisherRegistration>) {
+pub fn register_finishers(module: &str, finishers: Vec<FinisherRegistration>) {
     if finishers.is_empty() {
         return;
     }
