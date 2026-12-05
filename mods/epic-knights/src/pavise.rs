@@ -4,8 +4,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, BlockUpdate, CollisionBox, ContentEvent, State, World,
-        WorldExtension,
+        self, Block, BlockMaterial, BlockUpdate, CloneItemResult, CollisionBox, ContentEvent,
+        State, World, WorldExtension,
     },
     effects::{self, SOUND_BLOCKS},
     entities::EntitiesExtension,
@@ -34,6 +34,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     api.require_block_material()?;
     api.require_replaced()?;
     api.require_can_survive()?;
+    api.require_clone_item()?;
     effects::require()?;
     for extension in [
         WorldExtension::CompareTransition,
@@ -170,6 +171,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_can_survive(reg, can_survive)?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_clone_item(reg, clone_item)?;
         let interaction =
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(reg, place)?;
@@ -264,6 +269,22 @@ fn recovered_stack(raw: &[u8]) -> Option<Vec<u8>> {
     };
     block_id(id)?;
     fastnbt::to_bytes(stack).ok()
+}
+
+fn clone_item(world: World<'_>, pos: Pos, candidate: u32, _: bool) -> CloneItemResult {
+    let Some((upper, _)) = kind(candidate) else {
+        return CloneItemResult::Default;
+    };
+    let lower = if upper { offset(pos, 0) } else { Some(pos) };
+    lower
+        .filter(|&lower| {
+            state(world, lower)
+                .and_then(kind)
+                .is_some_and(|(upper, _)| !upper)
+        })
+        .and_then(|lower| world.entity(lower))
+        .and_then(|raw| recovered_stack(&raw))
+        .map_or(CloneItemResult::Empty, CloneItemResult::Stack)
 }
 
 fn center(pos: Pos) -> [f64; 3] {

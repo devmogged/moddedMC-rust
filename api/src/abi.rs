@@ -674,7 +674,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
-        assert_eq!(size_of::<ContentV1>(), 168);
+        assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
+        assert_eq!(size_of::<ContentV1>(), 176);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1320,6 +1321,16 @@ pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape
 /// Inspect the candidate state and its surroundings without mutating the world.
 pub type ContentCanSurvive = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> bool;
 
+/// Read-only pick-block query: 0 uses the default, 1 emits a saved stack,
+/// 2 suppresses the pick entirely.
+pub type ContentCloneItem = unsafe extern "C" fn(
+    world: WorldRef,
+    pos: Pos,
+    state: u32,
+    include_data: bool,
+    out: Sink,
+) -> u8;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1416,6 +1427,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Register the normal content tick with opt-in external NBT invalidation events.
     pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
+    /// Override the clone stack of a block owned by this mod.
+    pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

@@ -109,6 +109,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_comparator_output,
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
+    on_clone_item,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1740,6 +1741,7 @@ struct Runtime {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1773,6 +1775,7 @@ pub struct Hooks {
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub survival: Option<abi::ContentCanSurvive>,
+    pub clone_item: Option<abi::ContentCloneItem>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1804,6 +1807,7 @@ struct Pending {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1833,6 +1837,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
     survival: BTreeMap::new(),
+    clone_items: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -4004,6 +4009,19 @@ unsafe extern "C" fn on_can_survive(reg: Reg, callback: abi::ContentCanSurvive) 
     code::OK
 }
 
+unsafe extern "C" fn on_clone_item(reg: Reg, callback: abi::ContentCloneItem) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.clone_item;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -4057,6 +4075,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.survival {
         pending.survival.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.clone_item {
+        pending.clone_items.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -4635,6 +4656,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4729,6 +4751,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -5155,6 +5178,41 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 impl BlockBehaviour for Behaviour {
+    fn clone_item(
+        &self,
+        world: &World,
+        position: BlockPos,
+        state: BlockStateId,
+        include_data: bool,
+    ) -> Option<ItemStack> {
+        let owner = runtime_block(Block::from_state_id(state).id)?.owner;
+        let callback = RUNTIME.get()?.clone_items.get(&owner)?;
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: the world and sink are borrowed synchronously.
+        match unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                include_data,
+                sink,
+            )
+        } {
+            0 => None,
+            1 => Some(
+                replacement
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| ItemStack::EMPTY.clone()),
+            ),
+            _ => Some(ItemStack::EMPTY.clone()),
+        }
+    }
+
     fn allows_sneak_use(&self, block: &Block) -> bool {
         runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
     }

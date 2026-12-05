@@ -262,8 +262,10 @@ recipes or additional equipment.
   Placement honors a saved block-state rotation, plays the wood placement
   sound, and registers the lower half's standing-banner support requirement.
   Their transient item displays are rebuilt on chunk load. Custom armor,
-  shield and decoration rendering, exact pavise renderer and pick-block
-  behavior, and live verification remain pending.
+  shield and decoration rendering and the exact pavise renderer remain pending.
+  Pick-block on either half resolves the saved shield, including its components,
+  before native inventory selection; a missing lower block entity yields no item.
+  Live verification remains pending.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
