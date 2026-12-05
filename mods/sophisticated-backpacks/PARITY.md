@@ -293,5 +293,10 @@ its own storage. Cooking XP follows the Inception fluid-handler order when
 contained upgrades are enabled, independently of the inventory-routing switch.
 Tank rejection and partial capacity leave unaccepted XP in the cooking upgrade
 (Core AutoCookingUpgradeWrapper.java:115–133; Backpacks
-InceptionUpgradeWrapper.java:78–85). Open-view nested routing and live
-verification remain outstanding.
+InceptionUpgradeWrapper.java:78–85). Open root and nested storage/cooking
+views use the root's validated members and publish the displayed bag's
+projection with the archive update. Conflicting views and stale archive or
+projection preimages reject the update. Conversion menus use the existing
+guarded archive update and reopen path; other specialized pages retain local
+processing. Live verification and journaled player-XP custody remain
+outstanding.
