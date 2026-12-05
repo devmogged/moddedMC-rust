@@ -64,6 +64,7 @@ struct Interfaces {
     leashes: Leashes,
     controls: native_entity::Controls,
     stacks: ItemStacks,
+    block_outputs: moddedmc_api::block_output::BlockOutputs,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
     effects: Effects,
@@ -209,6 +210,7 @@ impl Mod for SmallShips {
             leashes: native_entity::require_leashes()?,
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
+            block_outputs: moddedmc_api::block_output::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
             effects,
@@ -562,7 +564,7 @@ fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
 
 fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let kit = parse_item(ctx.item).is_some();
-    if !kit && ctx.item != "smallships:cannon" && Ammo::from_item(ctx.item).is_none() {
+    if !kit && Ammo::from_item(ctx.item).is_none() {
         return ItemUseResult::Pass;
     }
     if ctx.phase != ItemUsePhase::Start || ctx.stack.count() == 0 {
@@ -850,13 +852,21 @@ fn actor_event(event: Event<'_>) -> bool {
                     if rider.vehicle() != Some(id) {
                         return;
                     }
-                    if !config.may_board(rider.type_id())
+                    let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
+                    if !config.may_board(kind)
+                        || water_mobs::water_animal(kind)
                         || (actor.passenger_seat(passenger) == Some(0)
-                            && !config.can_drive(rider.as_player().is_some(), rider.type_id()))
+                            && !config.can_drive(rider.as_player().is_some(), kind))
                     {
                         rider.stop_riding();
                     }
                 });
+            }
+            let passengers = api.mobs.passengers(actor.entity);
+            let driver = current_seats(api, event.world, actor.entity, &passengers)
+                .and_then(|(_, driver)| driver);
+            if !dockyard::working(event.world, actor.entity) {
+                auto_board(api, event.world, actor, &ship, driver);
             }
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
@@ -1117,6 +1127,124 @@ fn wake_particles(
     }
 }
 
+// BoatMixin.java:56-75. Non-player living entities can automatically board
+// when the ship has no controlling player. Use the same stable seat policy
+// as explicit interaction and leave an unresolvable helm unchanged.
+fn auto_board(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    ship: &Ship,
+    driver: Option<i32>,
+) {
+    if let Some(id) = driver
+        && api
+            .entities
+            .with_entity(world, id, |rider| rider.as_player().is_some())
+            != Some(false)
+    {
+        return;
+    }
+    let passengers = api.mobs.passengers(actor.entity);
+    let Some((mut saved, _)) = current_seats(api, world, actor.entity, &passengers) else {
+        return;
+    };
+    let Some(pr) = profile(ship.kind) else { return };
+    let Some(guns) =
+        cannons(actor.entity).and_then(|mut data| data.normalize(pr.cannons).then_some(data))
+    else {
+        return;
+    };
+    let mask = seats::gun_mask(&guns);
+    let Some(mut occupied) = passengers.iter().try_fold(0u64, |mask, &id| {
+        let seat = actor.passenger_seat(id)?;
+        (seat < pr.seats).then_some(mask | (1 << seat))
+    }) else {
+        return;
+    };
+    if passengers.len() >= seats::usable(ship.kind, mask) {
+        return;
+    }
+    let (Some(view), Some(body)) = (actor.entity.view(), actor.entity.body()) else {
+        return;
+    };
+    let boxes = placement::boarding_boxes(
+        ship,
+        view.position,
+        moddedmc_api::abi::CollisionBox {
+            min: body.min,
+            max: body.max,
+        },
+    );
+    let min = std::array::from_fn(|i| boxes.iter().map(|b| b.min[i]).fold(f64::INFINITY, f64::min));
+    let max = std::array::from_fn(|i| {
+        boxes
+            .iter()
+            .map(|b| b.max[i])
+            .fold(f64::NEG_INFINITY, f64::max)
+    });
+    let config = config::get();
+    for id in api
+        .entities
+        .entities_matching(world, min, max, actor.entity.id(), 0)
+    {
+        if occupied.count_ones() as usize >= seats::usable(ship.kind, mask) {
+            break;
+        }
+        api.entities.with_entity(world, id, |rider| {
+            if rider.as_player().is_some()
+                || rider.vehicle().is_some()
+                || rider.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+                || api.mobs.passengers(rider).contains(&actor.entity.id())
+            {
+                return;
+            }
+            let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
+            if !config.may_board(kind) || water_mobs::water_animal(kind) {
+                return;
+            }
+            let (Some(rider_view), Some(body)) = (rider.view(), rider.body()) else {
+                return;
+            };
+            if rider_view.kind & ENTITY_LIVING == 0
+                || body.max[0] - body.min[0] >= f64::from(pr.width)
+                || !placement::intersects_boarding(
+                    &boxes,
+                    moddedmc_api::abi::CollisionBox {
+                        min: body.min,
+                        max: body.max,
+                    },
+                )
+            {
+                return;
+            }
+            let relative = std::array::from_fn(|i| rider_view.position[i] - view.position[i]);
+            let Some(target) = seats::choose(
+                ship.kind,
+                occupied,
+                mask,
+                relative,
+                ship.yaw,
+                config.can_drive(false, kind),
+                false,
+            ) else {
+                return;
+            };
+            let Some(uuid) = api.mobs.uuid(rider) else {
+                return;
+            };
+            if !actor.mount_seat(rider, target, false) {
+                return;
+            }
+            if target == 0 && (!saved.assign_driver(uuid) || !save_seats(actor.entity, &saved)) {
+                rider.stop_riding();
+                return;
+            }
+            occupied |= 1 << target;
+        });
+    }
+}
+
 fn save_seats(entity: Entity<'_>, seats: &Seats) -> bool {
     fastnbt::to_bytes(seats).is_ok_and(|bytes| entity.set_data(SEAT_DATA, &bytes))
 }
@@ -1136,13 +1264,15 @@ fn current_seats(
         let occupant = api.entities.with_entity(world, id, |rider| {
             let uuid = api.mobs.uuid(rider)?;
             let player = rider.as_player().is_some();
+            let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
             Some((
                 uuid,
                 player,
                 rider.vehicle() == Some(entity.id())
                     && api.actors.passenger_seat(entity, id) == Some(0)
-                    && config.may_board(rider.type_id())
-                    && config.can_drive(player, rider.type_id()),
+                    && config.may_board(kind)
+                    && !water_mobs::water_animal(kind)
+                    && config.can_drive(player, kind),
             ))
         })??;
         let (uuid, player, eligible) = occupant;
@@ -1330,26 +1460,6 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             let Some(mut data) = cannons(entity) else {
                 return 0;
             };
-            if ctx.item == "smallships:cannon" {
-                if driver != Some(player.id()) || !data.install(pr.cannons) {
-                    return 0;
-                }
-                let mask = seats::gun_mask(&data);
-                if passengers.iter().any(|&id| {
-                    api.actors
-                        .passenger_seat(entity, id)
-                        .and_then(|seat| seats::by_id(kind, seat))
-                        .is_none()
-                }) {
-                    return 0;
-                }
-                if fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
-                {
-                    eject_blocked(api, ctx.world, entity, kind, mask, &passengers);
-                    return 1;
-                }
-                return 0;
-            }
             let Some(ammo) = Ammo::from_item(ctx.item) else {
                 return 0;
             };

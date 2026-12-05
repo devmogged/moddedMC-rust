@@ -12,6 +12,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 use moddedmc_api::{
+    block_output::CellEdit,
     content::{ContentEvent, EntitySnapshot},
     native_entity::{DataEdit, PayloadEdit, Spawn, SpawnSource},
     player_transactions::{self, BlockEntityEdit},
@@ -45,6 +46,8 @@ struct BuildJob {
     wood: usize,
     site: [i32; 3],
     remaining: u32,
+    #[serde(default)]
+    elapsed: u32,
     uuid: [u8; 16],
 }
 
@@ -90,6 +93,7 @@ fn yard_busy(world: World<'_>, yard: Pos) -> bool {
 enum Service {
     Hull,
     Sail,
+    RepairBoth,
     Upgrade { index: usize, install: bool },
     Cannon { slot: u8, install: bool },
     Shield { slot: u8, install: bool },
@@ -102,6 +106,8 @@ struct ServiceJob {
     target: [u8; 16],
     claim: [i32; 4],
     remaining: u32,
+    #[serde(default)]
+    elapsed: u32,
     operation: Service,
     refund: Option<(String, u32)>,
     #[serde(default)]
@@ -142,33 +148,28 @@ fn service_quote(
 ) -> Option<ServiceQuote> {
     let config = crate::config::get();
     match operation {
-        Service::Hull => {
-            let (planks, nuggets, ticks) = hull_repair(ship.health, ship.saved_hull_max())?;
-            Some((
-                vec![
-                    (format!("minecraft:{}_planks", WOODS[ship.wood]), planks),
-                    ("minecraft:iron_nugget".into(), nuggets),
-                ],
-                ticks,
-                None,
-            ))
-        }
-        Service::Sail => {
+        Service::Hull | Service::Sail | Service::RepairBoth => {
+            let hull = (!matches!(operation, Service::Sail))
+                .then(|| hull_repair(ship.health, ship.saved_hull_max()))
+                .flatten();
             let missing = crate::damage::sail_max_health(ship.kind) - ship.sail_hp();
-            if missing <= 0. {
+            let sails = !matches!(operation, Service::Hull) && missing > 0.;
+            if hull.is_none() && !sails {
                 return None;
             }
-            let mut remaining = (missing / 5.).ceil() as u32;
-            let mut costs = Vec::new();
-            for color in crate::ship::SAIL_COLORS {
-                let item = format!("minecraft:{color}_wool");
-                let count = remaining.min(stock.get(&item).copied().unwrap_or(0));
-                if count > 0 {
-                    costs.push((item, count));
-                    remaining -= count;
-                }
-            }
-            (remaining == 0 || creative).then_some((costs, 240, None))
+            let ticks = hull.map_or(160, |(_, _, ticks)| ticks) + if sails { 80 } else { 0 };
+            let costs = construction::repair_costs(
+                ship.wood,
+                hull.map(|(planks, nuggets, _)| (planks, nuggets)),
+                if sails {
+                    (missing / 5.).ceil() as u32
+                } else {
+                    0
+                },
+                stock,
+                creative,
+            )?;
+            Some((costs, ticks, None))
         }
         Service::Upgrade { index, install } => {
             let item = *UPGRADE_ITEMS.get(index)?;
@@ -207,11 +208,15 @@ fn service_quote(
 
 fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
     match operation {
-        Service::Hull => {
-            ship.health = ship.saved_hull_max();
-            ship.hull_damage = Some(0.);
+        Service::Hull | Service::Sail | Service::RepairBoth => {
+            if !matches!(operation, Service::Sail) {
+                ship.health = ship.saved_hull_max();
+                ship.hull_damage = Some(0.);
+            }
+            if !matches!(operation, Service::Hull) {
+                ship.sail_health = Some(crate::damage::sail_max_health(ship.kind));
+            }
         }
-        Service::Sail => ship.sail_health = Some(crate::damage::sail_max_health(ship.kind)),
         Service::Upgrade { index, install } => {
             *ship.upgrades.get_mut(index)? = install;
             ship.refresh_hull(&crate::config::get());
@@ -437,6 +442,7 @@ fn start_service(
             target,
             claim: claim.job,
             remaining: if creative { 0 } else { ticks },
+            elapsed: 0,
             operation,
             refund,
             refund_stack,
@@ -484,37 +490,28 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
     let (fields, _) = job(&snapshot)?;
     let mut pending = service_job(&fields)?;
     if pending.finished {
-        // Return at most one legal stack per tick. If the live compare fails,
-        // retract the just-spawned drop; crash atomicity requires a host journal.
-        let bytes = if let Some(stack) = pending.refund_stack.take() {
-            stack
-        } else {
-            let (item, amount) = pending.refund.as_mut()?;
-            let count = (*amount).min(64);
-            let stack = Compound::from([
-                ("id".into(), fastnbt::Value::String(item.clone())),
-                ("count".into(), fastnbt::Value::Int(count as i32)),
-            ]);
-            *amount -= count;
-            fastnbt::to_bytes(&stack).ok()?
-        };
-        let [x, y, z] = center(yard);
-        let id = api
-            .stacks
-            .spawn(world, [x, y + 0.5, z], [0., 0.1, 0.], &bytes)?;
-        let replacement = service_image(
-            fields,
-            (pending.refund_stack.is_some()
-                || pending
-                    .refund
-                    .as_ref()
-                    .is_some_and(|(_, amount)| *amount > 0))
-            .then_some(&pending),
-        );
-        if !replacement.is_some_and(|bytes| world.compare_entity(yard, &snapshot, &bytes)) {
-            api.entities.with_entity(world, id, |item| item.discard());
-        }
-        return Some(());
+        // The host durably replaces the exact yard record and queues the
+        // matching item together. Rejection leaves the refund for a later tick.
+        let bytes = take_refund(&mut pending, |stack| {
+            api.stacks.info(stack).map(|info| info.max_count)
+        })?;
+        let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
+        return api
+            .block_outputs
+            .item(
+                world,
+                CellEdit {
+                    position: yard,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state: snapshot.state,
+                    replacement: Some(&replacement),
+                },
+                None,
+                &bytes,
+            )
+            .then_some(());
     }
     let id = api.mobs.by_uuid(world, &pending.target)?;
     api.entities.with_entity(world, id, |actor| {
@@ -535,6 +532,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
+        pending.elapsed = pending.elapsed.wrapping_add(1);
         let mut data = vec![DataEdit {
             key: CLAIM_KEY,
             expected: Some(&previous),
@@ -651,6 +649,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         ) {
             return None;
         }
+        work_ambience(world, yard, pending.elapsed);
         if finishing {
             if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
                 live.health = ship.health.max(0.);
@@ -667,6 +666,34 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         Some(())
     })?
+}
+
+fn has_refund(job: &ServiceJob) -> bool {
+    job.refund_stack.is_some() || job.refund.as_ref().is_some_and(|(_, amount)| *amount > 0)
+}
+
+fn take_refund(
+    job: &mut ServiceJob,
+    max_count: impl FnOnce(&[u8]) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    if let Some(stack) = job.refund_stack.take() {
+        return Some(stack);
+    }
+    let (item, amount) = job.refund.as_mut()?;
+    if *amount == 0 {
+        return None;
+    }
+    let mut stack = Compound::from([
+        ("id".into(), fastnbt::Value::String(item.clone())),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let count = (*amount).min(max_count(&fastnbt::to_bytes(&stack).ok()?)?);
+    if count == 0 || count > i32::MAX as u32 {
+        return None;
+    }
+    stack.insert("count".into(), fastnbt::Value::Int(count as i32));
+    *amount -= count;
+    fastnbt::to_bytes(&stack).ok()
 }
 
 fn start_build(
@@ -710,6 +737,7 @@ fn start_build(
         kind,
         site: [site.x, site.y, site.z],
         remaining: if creative { 0 } else { ticks },
+        elapsed: 0,
         uuid: rand::random::<u128>().to_be_bytes(),
     };
     let replacement = job_image(fields, Some(&pending))?;
@@ -743,7 +771,32 @@ fn start_build(
     }
 }
 
-fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
+fn work_ambience(world: World<'_>, yard: Pos, elapsed: u32) {
+    let Some(api) = API.get() else { return };
+    if elapsed.is_multiple_of(30) {
+        api.effects.play_sound(
+            world,
+            center(yard),
+            "minecraft:block.wood.place",
+            crate::SOUND_BLOCKS,
+            1.,
+            rand::random_range(0.8..1.2),
+        );
+    }
+    if elapsed.is_multiple_of(10) {
+        let [x, y, z] = center(yard);
+        api.effects.particles(
+            world,
+            "minecraft:crit",
+            [x, y + 0.6, z],
+            [0.3, 0.2, 0.3],
+            0.01,
+            3,
+        );
+    }
+}
+
+fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     let api = API.get()?;
     let snapshot = world.entity_snapshot(yard)?;
     if !is_yard(snapshot.state) {
@@ -751,18 +804,12 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
     }
     let (fields, pending) = job(&snapshot)?;
     let mut build = pending?;
+    build.elapsed = build.elapsed.wrapping_add(1);
     if build.remaining > 1 {
         build.remaining -= 1;
         let replacement = job_image(fields, Some(&build))?;
-        if world.compare_entity(yard, &snapshot, &replacement) && time.is_multiple_of(30) {
-            api.effects.play_sound(
-                world,
-                center(yard),
-                "minecraft:block.wood.place",
-                crate::SOUND_BLOCKS,
-                1.,
-                1.,
-            );
+        if world.compare_entity(yard, &snapshot, &replacement) {
+            work_ambience(world, yard, build.elapsed);
         }
         return Some(());
     }
@@ -775,7 +822,9 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
         // Keep the paid job; retry when the harbour is clear again.
         build.remaining = 100;
         let replacement = job_image(fields, Some(&build))?;
-        world.compare_entity(yard, &snapshot, &replacement);
+        if world.compare_entity(yard, &snapshot, &replacement) {
+            work_ambience(world, yard, build.elapsed);
+        }
         return Some(());
     };
     let yaw = (-f64::from(site.x - yard.x))
@@ -809,6 +858,7 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
             replacement: &replacement,
         }),
     ) {
+        work_ambience(world, yard, build.elapsed);
         api.effects.play_sound(
             world,
             position,
@@ -821,7 +871,7 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
     Some(())
 }
 
-pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -838,7 +888,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         sites.iter().copied().collect::<Vec<_>>()
     };
     for yard in yards {
-        tick_build(world, yard, time);
+        tick_build(world, yard);
         tick_service(world, yard);
     }
 }
@@ -1201,10 +1251,10 @@ fn upgrade_refunds(costs: [u32; 3], modifier: f64) -> [u32; 3] {
 }
 
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
-    if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
+    if !health.is_finite() || !max.is_finite() || max <= 0. || health >= max {
         return None;
     }
-    let missing = max - health;
+    let missing = (max - health).min(max);
     let units = (missing / 10.).ceil() as u32;
     let fraction = missing / max;
     Some((units * 4, units, ((8. + 16. * fraction) * 20.) as u32))
@@ -1409,6 +1459,7 @@ fn show(
                 let mut actions = vec![
                     ("Repair hull".to_string(), SERVICE_ACTION),
                     ("Repair sails".to_string(), SERVICE_ACTION + 1),
+                    ("Repair hull and sails".to_string(), SERVICE_ACTION + 55),
                 ];
                 if crate::config::get().ship_upgrade_enable {
                     for (index, item) in UPGRADE_ITEMS.iter().enumerate() {
@@ -1622,7 +1673,7 @@ pub fn click(player: Player<'_>, action: &str) {
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
-        && !(SERVICE_ACTION..=254).contains(&direction)
+        && !(SERVICE_ACTION..=255).contains(&direction)
     {
         return;
     }
@@ -1695,6 +1746,7 @@ pub fn click(player: Player<'_>, action: &str) {
                     install: n % 2 == 1,
                 },
                 54 => Service::Dye,
+                55 => Service::RepairBoth,
                 _ => return,
             };
             let result = start_service(
@@ -1811,6 +1863,7 @@ mod tests {
             wood: 4,
             site: [2, 64, -3],
             remaining: 123,
+            elapsed: 37,
             uuid: [7; 16],
         };
         let mut snapshot = EntitySnapshot {
@@ -1822,6 +1875,7 @@ mod tests {
         let restored = restored.unwrap();
         assert_eq!(restored.site, build.site);
         assert_eq!(restored.remaining, build.remaining);
+        assert_eq!(restored.elapsed, build.elapsed);
         assert_eq!(restored.uuid, build.uuid);
         assert_eq!(restored.kind, build.kind);
         snapshot.nbt = job_image(fields, None).unwrap();
@@ -1954,6 +2008,8 @@ mod tests {
         assert_eq!(hull_repair(400., 400.), None);
         assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
         assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));
+        assert_eq!(hull_repair(0., 400.), Some((160, 40, 480)));
+        assert_eq!(hull_repair(-10., 400.), Some((160, 40, 480)));
         assert_eq!(hull_repair(f32::NAN, 400.), None);
     }
 
@@ -1967,6 +2023,7 @@ mod tests {
             target: [7; 16],
             claim: [1, 2, 3, 4],
             remaining: 168,
+            elapsed: 42,
             operation: Service::Hull,
             refund: None,
             refund_stack: None,
@@ -1977,11 +2034,68 @@ mod tests {
         let fields: Compound = fastnbt::from_bytes(&image).unwrap();
         let restored = service_job(&fields).unwrap();
         assert_eq!(restored.remaining, pending.remaining);
+        assert_eq!(restored.elapsed, pending.elapsed);
         apply_service(&mut ship, restored.operation).unwrap();
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn combined_repairs_charge_both_materials_but_share_base_work_time() {
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        assert!(service_quote(&ship, Service::RepairBoth, &HashMap::new(), false).is_none());
+        let max = ship.saved_hull_max();
+        ship.health = max - 11.;
+        ship.hull_damage = Some(11.);
+        ship.sail_health = Some(crate::damage::sail_max_health(ship.kind) - 6.);
+        let stock = HashMap::from([
+            (format!("minecraft:{}_planks", WOODS[ship.wood]), 8),
+            ("minecraft:iron_nugget".into(), 2),
+            ("minecraft:red_wool".into(), 1),
+            ("minecraft:white_wool".into(), 1),
+        ]);
+        let (costs, time, _) = service_quote(&ship, Service::RepairBoth, &stock, false).unwrap();
+        assert_eq!(time, hull_repair(ship.health, max).unwrap().2 + 80);
+        assert!(costs.contains(&("minecraft:iron_nugget".into(), 2)));
+        assert!(costs.contains(&("minecraft:red_wool".into(), 1)));
+        assert!(costs.contains(&("minecraft:white_wool".into(), 1)));
+        assert!(service_quote(&ship, Service::RepairBoth, &HashMap::new(), false).is_none());
+        apply_service(&mut ship, Service::RepairBoth).unwrap();
+        assert_eq!(ship.health, max);
+        assert_eq!(ship.hull_damage, Some(0.));
+        assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn refunds_preserve_components_and_split_to_native_stack_limit() {
+        let mut job = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 0,
+            elapsed: 200,
+            operation: Service::Upgrade {
+                index: 0,
+                install: false,
+            },
+            refund: Some(("smallships:iron_scantlings".into(), 3)),
+            refund_stack: Some(vec![1, 2, 3]),
+            fitted: None,
+            finished: true,
+        };
+        assert_eq!(
+            take_refund(&mut job, |_| panic!("saved stack is preserved")),
+            Some(vec![1, 2, 3])
+        );
+        for remaining in (0..3).rev() {
+            let bytes = take_refund(&mut job, |_| Some(1)).unwrap();
+            let stack: Compound = fastnbt::from_bytes(&bytes).unwrap();
+            assert_eq!(stack["count"], fastnbt::Value::Int(1));
+            assert_eq!(job.refund.as_ref().unwrap().1, remaining);
+        }
+        assert!(!has_refund(&job));
+        assert!(take_refund(&mut job, |_| Some(1)).is_none());
     }
 
     #[test]
