@@ -56,33 +56,75 @@ impl DimensionTravel {
         pitch: f32,
         complete: F,
     ) -> bool {
-        unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(
-            ctx: *mut c_void,
-            result: bool,
-        ) {
-            // SAFETY: the host returns the accepted context exactly once.
-            let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
-            guard("dimension teleport completion", (), || complete(result));
-        }
-        let ctx = Box::into_raw(Box::new(complete));
-        // SAFETY: the entity and dimension are borrowed for the submission only.
-        let accepted = unsafe {
-            (self.0.teleport)(
-                entity.raw(),
-                crate::s(dimension),
-                abi::Vec3(position),
-                yaw,
-                pitch,
-                ctx.cast(),
-                done::<F>,
-            )
-        };
-        if !accepted {
-            // SAFETY: a rejected request never calls the completion.
-            drop(unsafe { Box::from_raw(ctx) });
-        }
-        accepted
+        transfer_completion(complete, |ctx, done| {
+            // SAFETY: the entity and dimension are borrowed for the submission only.
+            unsafe {
+                (self.0.teleport)(
+                    entity.raw(),
+                    crate::s(dimension),
+                    abi::Vec3(position),
+                    yaw,
+                    pitch,
+                    ctx,
+                    done,
+                )
+            }
+        })
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct PortalTravel(&'static abi::PortalTravelV1);
+
+pub fn require_portal_travel() -> Result<PortalTravel, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::PORTAL_TRAVEL, 1) }.map(PortalTravel)
+}
+
+impl PortalTravel {
+    /// Submit travel through an open portal, preserving rotation. The caller
+    /// resolves the exit and filters eligible entity types before submitting.
+    /// The host checks source contact and cooldown, deduplicates accepted
+    /// requests until completion and keeps the destination chunk loaded for travel.
+    pub fn enter<F: FnOnce(bool) + Send + 'static>(
+        self,
+        entity: Entity<'_>,
+        world: World<'_>,
+        [min, max]: [[f64; 3]; 2],
+        dimension: &str,
+        position: [f64; 3],
+        complete: F,
+    ) -> bool {
+        let portal = abi::PortalContact {
+            world: world.raw(),
+            min: abi::Vec3(min),
+            max: abi::Vec3(max),
+            dimension: crate::s(dimension),
+            position: abi::Vec3(position),
+        };
+        transfer_completion(complete, |ctx, done| {
+            // SAFETY: the descriptor, source world and entity are borrowed for submission only.
+            unsafe { (self.0.enter)(entity.raw(), &raw const portal, ctx, done) }
+        })
+    }
+}
+
+fn transfer_completion<F: FnOnce(bool) + Send + 'static>(
+    complete: F,
+    submit: impl FnOnce(*mut c_void, abi::ChunkCompletion) -> bool,
+) -> bool {
+    unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(ctx: *mut c_void, result: bool) {
+        // SAFETY: the host returns the accepted context exactly once.
+        let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
+        guard("dimension teleport completion", (), || complete(result));
+    }
+    let ctx = Box::into_raw(Box::new(complete));
+    let accepted = submit(ctx.cast(), done::<F>);
+    if !accepted {
+        // SAFETY: a rejected request never calls the completion.
+        drop(unsafe { Box::from_raw(ctx) });
+    }
+    accepted
 }
 
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in

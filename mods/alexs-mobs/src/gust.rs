@@ -413,40 +413,34 @@ pub(super) fn spawn_sized_actor(
     physics: bool,
     data: &[u8],
 ) -> bool {
-    spawn_sized_actor_id(world, position, width, height, physics, data).is_some()
+    spawn_configured_actor(
+        world,
+        &Spawn {
+            uuid: new_actor_uuid(),
+            position,
+            width,
+            height,
+            physics,
+            data,
+        },
+    )
 }
 
-pub(super) fn spawn_sized_actor_id(
-    world: World<'_>,
-    position: [f64; 3],
-    width: f32,
-    height: f32,
-    physics: bool,
-    data: &[u8],
-) -> Option<[u8; 16]> {
-    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
-        return None;
-    };
+pub(super) fn new_actor_uuid() -> [u8; 16] {
     let mut uuid = [0; 16];
     for chunk in uuid.as_chunks_mut::<8>().0 {
         chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
     }
     uuid[6] = (uuid[6] & 0x0f) | 0x40;
     uuid[8] = (uuid[8] & 0x3f) | 0x80;
-    actors
-        .spawn(
-            &world,
-            *kind,
-            &Spawn {
-                uuid,
-                position,
-                width,
-                height,
-                physics,
-                data,
-            },
-        )
-        .then_some(uuid)
+    uuid
+}
+
+pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
+    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
+        return false;
+    };
+    actors.spawn(&world, *kind, spawn)
 }
 
 fn selector(facing: usize, triggered: bool) -> String {

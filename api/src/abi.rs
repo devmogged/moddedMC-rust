@@ -406,6 +406,26 @@ pub struct DimensionTravelV1 {
         unsafe extern "C" fn(EntityRef, Str, Vec3, f32, f32, *mut c_void, ChunkCompletion) -> bool,
 }
 
+pub const PORTAL_TRAVEL: &str = "moddedmc:portal_travel";
+
+/// Borrowed source contact and resolved exit. The mod owns the link and its lifetime.
+#[repr(C)]
+pub struct PortalContact {
+    pub world: WorldRef,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub dimension: Str,
+    pub position: Vec3,
+}
+
+#[repr(C)]
+pub struct PortalTravelV1 {
+    pub size: usize,
+    /// Submit travel for a live entity intersecting the portal while off cooldown.
+    pub enter:
+        unsafe extern "C" fn(EntityRef, *const PortalContact, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;

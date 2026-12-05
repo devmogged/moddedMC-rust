@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-105 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+106 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -203,6 +203,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| `moddedmc:portal_travel` | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
@@ -336,6 +337,7 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 | `moddedmc:chunk_tickets` v1 | `acquire(owner, dimension, x, z, radius, ticking)` | Retain a square of full chunks, radius 0–8 inclusive, with optional ticking. Returns a nonzero opaque lease ID, or zero for invalid coordinates, owner, unavailable dimension or shutdown. Loading is asynchronous; independent overlapping leases are retained until all are released. |
 | | `release(owner, id)` / `count(owner)` | Release a matching owner lease (false for unknown ID or wrong owner); count outstanding leases for that owner. Owner is the mod ID. Leases are non-persistent and are cleared on server stop. Mods currently remain loaded until process exit. SDK: `chunks::require_tickets`, RAII `ChunkTicket`. |
 | `moddedmc:dimension_travel` v1 | `teleport(entity, dimension, position, yaw, pitch, ctx, completed)` | Submit an exact-dimension transfer, retaining the destination chunk while loading and moving the entity. Reject invalid coordinates, unavailable dimensions, shutdown or a root already riding another entity without invoking the callback. Accepted requests complete once with success or failure. Preserves IDs and mount links for non-player passenger trees, sets portal cooldown, and uses native world teleport for standalone players. Mounted trees containing players currently fail without moving the tree. SDK: `entities::require_dimension_travel`. |
+| `moddedmc:portal_travel` v1 | `enter(entity, contact, ctx, completed)` | Submit ticketed travel while a live root intersects the supplied finite source box in its current world. The mod supplies the open portal's bounds, admission rules and exact exit. Admission rejects entities on native portal cooldown and coalesces overlapping submissions by rejecting a second pending portal transfer for the same entity. Rotation is preserved. A successful transfer sets the native cooldown. A rejected submission does not invoke completion. An accepted submission completes once with the underlying transfer result. SDK: `entities::require_portal_travel`. |
 | `moddedmc:saved_chunk_snapshots` v1 | `request(dimension, positions, count, ctx, completed)` | Read 1–256 block positions in one chunk without tickets, generation, publication or block-entity activation. At most 16 requests globally; reject invalid dimension, coordinates, shutdown or saturation without callback. Accepted requests complete exactly once, in input order, on a server runtime thread. Each cell contains its position and status: 0 unknown (unavailable, malformed, unsupported or over budget), 1 missing chunk (absence is not proof of air), 2 present. Present cells contain canonical named-root block-state NBT (`Name`, `Properties`) and complete block-entity NBT if applicable (`id`, coordinates and data). Payloads are borrowed during completion; up to 2 MiB per entity and 4 MiB per batch. Live data supersedes saved data; queued saves are respected. Results are point-in-time observations, not mutation preconditions. SDK: `chunks::require_saved_snapshots()`. |
 | `moddedmc:commands` | `add(reg, name, description, op_level, nodes, count)` | Stage a root and its children during registration. The 1 to 256 child nodes name an earlier parent or the root. Nodes are literals, bounded integers or (with the appended extension) quotable strings and single/multiple entity/player selectors. Executable nodes pass a tag to `ModApi::command`. The permission is `<mod id>:command.<name>`, with a default operator level from 0 to 4. |
 | | `integer(source, name, out)` | Copy a parsed integer to the caller's output slot. False means the argument was absent. |

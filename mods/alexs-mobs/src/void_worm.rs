@@ -967,9 +967,14 @@ pub(super) fn split(
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    entities::require()?.require_extension(entities::EntitiesExtension::GlobalLookup)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
+    let es = entities::require()?;
+    es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
+    es.require_extension(entities::EntitiesExtension::Carriers)?;
+    entities::require_portal_travel()?;
+    let content = moddedmc_api::content::require()?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    moddedmc_api::tags::require()?;
     effects::require()?.require_encounter_display()?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
