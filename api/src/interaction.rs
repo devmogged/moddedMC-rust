@@ -424,6 +424,7 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    HeldBlockUse,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1330,6 +1331,25 @@ unsafe extern "C" fn use_block(
 }
 
 impl UseBlock<'_> {
+    /// Begin the item's native held-use animation and repeat this block's use callback
+    /// while the same hand remains active and the player still targets the block.
+    pub fn start_held_block_use(&self) -> bool {
+        if !self.with_item
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, start_held_block_use)
+                    + size_of::<usize>()
+        {
+            return false;
+        }
+        // SAFETY: the extension is size checked and both references are callback scoped.
+        unsafe {
+            ((&raw const (*self.api.ptr).start_held_block_use).read())(
+                self.raw_player,
+                self.stack.raw,
+            )
+        }
+    }
+
     /// Atomically exchange the actual held stack and the clicked custom block entity.
     /// Both complete preimages must match and both replacements must change.
     /// Empty stack bytes mean an empty hand. The mod owns item accounting in entity NBT.
@@ -1849,6 +1869,10 @@ impl Interaction {
             InteractionExtension::ItemUseControl => (
                 std::mem::offset_of!(abi::InteractionV1, on_item_use_control),
                 "moddedmc:interaction.item_use_control",
+            ),
+            InteractionExtension::HeldBlockUse => (
+                std::mem::offset_of!(abi::InteractionV1, start_held_block_use),
+                "moddedmc:interaction.start_held_block_use",
             ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),

@@ -7,7 +7,7 @@ pub(super) fn used(runtime: Runtime, ctx: &UseBlock<'_>) -> BlockUseResult {
     let Some(entity) = ctx.player else {
         return BlockUseResult::Fail;
     };
-    if claim(runtime, ctx.world, entity, ctx.position, ctx.state).is_some() {
+    if claim(runtime, ctx.world, entity, ctx.position, ctx.state, None).is_some() {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -19,23 +19,31 @@ pub(super) fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
         return false;
     };
     if variants::kind(runtime.api.content, ctx.state).is_some_and(variants::Variant::pot) {
-        let _ = claim(runtime, ctx.world, ctx.player, ctx.position, ctx.state);
+        let _ = claim(
+            runtime,
+            ctx.world,
+            ctx.player,
+            ctx.position,
+            ctx.state,
+            None,
+        );
     }
     // The independent block permission callback controls actual destruction.
     false
 }
 
-fn claim(
+pub(super) fn claim(
     runtime: Runtime,
     world: World<'_>,
     entity: Entity<'_>,
     pos: Pos,
     expected_state: u32,
-) -> Option<()> {
+    expected_incarnation: Option<u64>,
+) -> Option<bool> {
     let player = entity.as_player()?;
     let config = POLICY.get()?;
     if runtime.api.mobs.game_mode(entity)? == 3 {
-        return Some(());
+        return Some(false);
     }
     let owner = inventory_owner(runtime.api.mobs, entity, config.team_loot)?;
     let dimension = world.dimension_id()?;
@@ -50,16 +58,22 @@ fn claim(
     if site_decaying(dimension, site.position) {
         return None;
     }
-    if world.entity_snapshot(pos)?.state != expected_state {
+    let initial = world.entity_snapshot(pos)?;
+    if initial.state != expected_state
+        || expected_incarnation.is_some_and(|expected| expected != initial.incarnation)
+    {
         return None;
     }
     let (_, incarnation) = chest_data(world, pos)?;
     let snapshot = world.entity_snapshot(pos)?;
-    if snapshot.incarnation != incarnation || snapshot.state != expected_state {
+    if snapshot.incarnation != incarnation
+        || snapshot.incarnation != initial.incarnation
+        || snapshot.state != expected_state
+    {
         return None;
     }
     let kind = variants::kind(runtime.api.content, snapshot.state)?;
-    if !kind.pot() {
+    if !kind.single_slot() {
         return None;
     }
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
@@ -101,9 +115,13 @@ fn claim(
         return None;
     };
     if !first && loot.is_none() {
-        return Some(());
+        return Some(false);
     }
-    let mut drops = decorations(&snapshot.nbt)?;
+    let mut drops = if kind.pot() {
+        decorations(&snapshot.nbt)?
+    } else {
+        Vec::new()
+    };
     if let Some(loot) = loot {
         drops.push(loot.clone());
     }
@@ -155,7 +173,7 @@ fn claim(
     if first {
         progression::opened(runtime, world, entity, kind);
     }
-    Some(())
+    Some(first)
 }
 
 fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {

@@ -167,7 +167,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
-| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped` |
+| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view` |
@@ -203,7 +203,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
-| [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
+| [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
@@ -606,6 +606,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `on_item_use(reg, callback)` | Normal use for this mod's items. Borrows both hand stacks and passes the initial outline ray hit. Return 0 to continue default dispatch, -1 to handle the action, or a positive tick count on start to enter timed use. Finish and release receive the original hand only while it still holds the original item and components. A handled finish replaces default consumption. Require `InteractionExtension::ItemUse`. |
 | | `on_item_use_stages(reg, callback)` | Appended at byte 304. Alternative to `on_item_use`, with an additional elapsed-ticks argument and `ITEM_USE_TICK` (3). Start receives zero, tick receives 1 through the duration, finish receives the duration and release receives the number of completed use ticks. Tick and release are suppressed if the original hand stack or selected main-hand slot has changed. A handled tick can update the active stack's components and continue the timer. Require `InteractionExtension::ItemUseStages`; legacy callbacks never receive tick. |
 | | `on_item_use_control(reg, callback)` | Append-only opt-in at offset 352. Uses the staged context with elapsed ticks as u32. Positive i32 results start a duration on START. Return -2 on TICK to commit hand edits and stop without invoking RELEASE. Earlier callbacks retain their u16 elapsed and duration limits. |
+| | `start_held_block_use(player, stack)` | Append-only at offset 392. Called inside a content block use callback with its borrowed physical hand. Starts the native item use animation and repeats the callback while the player keeps the same item, slot, block state and ray target. Release, completion, invalid target or unsuccessful callback stops the use. |
 | | `item_use_animation(reg, item, ticks)` | Add held-use prediction to the stock Java view of a registered standalone item. The client can release early. The server still uses the callback's timer and never consumes the rendered carrier. Require `InteractionExtension::ItemUse`. |
 | | `UseBlock::action_bar(text)`, `ItemUse::action_bar(text)` | Send an action bar message to the player using a block or item. The SDK checks the appended field and skips the message on older hosts. |
 | | `on_melee_damage(reg, callback)` | Appended. Require `InteractionExtension::MeleeDamage`. The item's owning mod can modify a player's direct melee damage before target defenses. The callback receives the item ID, the target's registered mod mob ID (empty for vanilla), and the damage. Invalid return values preserve the original damage. |
@@ -2248,13 +2249,22 @@ owner, with the family as sink key. Use the existing entity UUID and runtime ID
 to distinguish a persistent identity from a particular loaded incarnation.
 
 The use, damage and viewer callbacks are dispatched to the reserved owner.
-Returning true from use handles interaction; returning true from damage allows
+Returning true from frame use permits native rotation; returning true from damage allows
 native destruction without releasing the reserved reference loot. A frame
 viewer callback controls whether that viewer sees the reference item, not
 whether a claim exists. Callbacks must not independently publish private loot
 and mutate its archive; use the existing durable archive transaction authority.
 Without a provider, reserved loot fails closed rather than falling back to a
 vanilla shared inventory.
+
+The appended `claim_drops` at byte 24 (32-byte v1 table) accepts a live
+reserved frame, its owner namespace, exact canonical source NBT, saved stack
+outputs, and a registered archive compare-and-replace from that namespace.
+It requires a unique loaded entity UUID, fences the entity and world,
+checkpoints the unchanged reserved source, and commits the archive and output
+UUIDs through the durable drop journal. It never consumes the reference item;
+other viewers retain their own claim. An invalid or stale source fails without
+publishing outputs. Do not publish the same drops separately.
 
 ### `moddedmc:archive_drops`
 
