@@ -11,8 +11,8 @@ cmd fill 1024 104 1024 1028 104 1030 minecraft:stone
 cmd fill 1024 105 1026 1028 108 1030 minecraft:air
 cmd weather clear
 cmd setblock 1025 105 1026 minecraft:comparator[facing=south]
-cmd setblock 1025 105 1027 saintsdragons:raevyx_egg
-cmd data merge block 1025 105 1027 {HatchProgress:0.996d}
+cmd setblock 1025 105 1027 saintsdragons:raevyx_egg[hatch=1]
+cmd data merge block 1025 105 1027 {HatchProgress:0.66664d}
 wait 1
 cmd execute if block 1025 105 1027 saintsdragons:raevyx_egg[hatch=2]
 wait 0.5

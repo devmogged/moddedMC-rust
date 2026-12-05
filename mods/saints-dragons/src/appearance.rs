@@ -145,12 +145,40 @@ impl Appearance {
         Self::load(mob).female
     }
 
-    pub fn set_female(female: bool, mob: Entity<'_>) {
-        let appearance = Self {
+    /// Juvenile models hide the adult variant, but the Codex and creative tools
+    /// use the saved variant throughout growth (DragonEntity's pending variant).
+    pub(crate) fn initialize_baby(
+        world: World<'_>,
+        mob: Entity<'_>,
+        species: &str,
+        female: bool,
+        variant_override: Option<&str>,
+    ) -> bool {
+        let id = variant_override.map_or_else(
+            || {
+                mob.view().map_or_else(
+                    || "saintsdragons:default".to_owned(),
+                    |view| {
+                        crate::dragon_variants::spawn(
+                            species,
+                            world,
+                            crate::flight::cell(view.position),
+                        )
+                    },
+                )
+            },
+            str::to_owned,
+        );
+        Self::baby_appearance(species, female, &id).save(mob)
+    }
+
+    fn baby_appearance(species: &str, female: bool, id: &str) -> Self {
+        let mut appearance = Self {
             female,
             ..Self::default()
         };
-        appearance.save(mob);
+        appearance.set_variant_id(species, id);
+        appearance
     }
 
     pub(crate) fn force_female(mob: Entity<'_>) {
@@ -341,6 +369,24 @@ mod tests {
         );
         assert_eq!(Appearance::default().texture("baby_cindervane"), None);
         assert_eq!(female.texture("baby_mossback"), None);
+    }
+
+    #[test]
+    fn juvenile_pending_variant_is_saved_and_revealed_at_maturity() {
+        let appearance = Appearance::baby_appearance("raevyx", true, "saintsdragons:night_gold");
+        let loaded: Appearance =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&appearance).unwrap()).unwrap();
+        assert_eq!(
+            loaded.texture("baby_raevyx").as_deref(),
+            Some("default_female")
+        );
+        assert_eq!(
+            loaded.texture("raevyx").as_deref(),
+            Some("night_gold_female")
+        );
+        let custom = Appearance::baby_appearance("raevyx", false, "custom:glacier");
+        assert_eq!(custom.texture("baby_raevyx"), None);
+        assert_eq!(custom.texture("raevyx").as_deref(), Some("custom:glacier"));
     }
 
     #[test]

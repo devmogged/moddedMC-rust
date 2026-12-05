@@ -303,12 +303,23 @@ pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
         return false;
     };
-    target.id() != mob.id()
-        && view.kind & ENTITY_LIVING != 0
-        && target.flags() & ENTITY_ALIVE != 0
-        && !matches!(mobs.game_mode(target), Some(1 | 3))
-        && !crate::allies::is_ally(world, mob, target)
-        && !mob.has_indirect_passenger(target.id())
+    eligible_target(
+        target.id() == mob.id(),
+        view.kind & ENTITY_LIVING != 0 && target.flags() & ENTITY_ALIVE != 0,
+        mobs.game_mode(target),
+        impact_ally(world, mob, target),
+        mob.has_indirect_passenger(target.id()),
+    )
+}
+
+fn eligible_target(
+    same: bool,
+    living: bool,
+    mode: Option<i32>,
+    ally: bool,
+    passenger: bool,
+) -> bool {
+    !same && living && !matches!(mode, Some(1 | 3)) && !ally && !passenger
 }
 
 impl Abilities {
@@ -1300,7 +1311,7 @@ fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f
     (offset(min, inflation), add(max, inflation))
 }
 
-/// DragonEntity.isAlly also protects village defenders from area effects.
+/// DragonEntity.isAlly protects village defenders from targeting and impacts.
 pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     crate::allies::is_ally(world, mob, target) || village_defender(target.type_id())
 }
@@ -1319,6 +1330,35 @@ fn village_defenders_are_protected_from_dragon_impacts() {
     assert!(village_defender("wandering_trader"));
     assert!(!village_defender("minecraft:pillager"));
     assert!(!village_defender("minecraft:zombie_villager"));
+}
+
+#[test]
+fn melee_targeting_excludes_defenders_and_invalid_targets() {
+    for kind in [
+        "minecraft:iron_golem",
+        "minecraft:villager",
+        "minecraft:wandering_trader",
+    ] {
+        assert!(!eligible_target(
+            false,
+            true,
+            None,
+            village_defender(kind),
+            false
+        ));
+    }
+    assert!(eligible_target(
+        false,
+        true,
+        None,
+        village_defender("minecraft:pillager"),
+        false
+    ));
+    assert!(!eligible_target(false, true, Some(1), false, false));
+    assert!(!eligible_target(false, true, Some(3), false, false));
+    assert!(!eligible_target(false, false, None, false, false));
+    assert!(!eligible_target(true, true, None, false, false));
+    assert!(!eligible_target(false, true, None, false, true));
 }
 
 pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {

@@ -1,0 +1,42 @@
+# Real client: wildcard address entered through the actual Package Filter editor.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-45}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:package_filter
+client hotbar_select {"slot":0}
+tick 10
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Package address"}
+client type_text {"text":"Depot/[1-4]*"}
+client screenshot {"name":"package-filter-wildcard-input"}
+client screen_key {"key":"enter"}
+tick 10
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data:.*68b, 101b, 112b, 111b, 116b, 47b, 91b, 49b, 45b, 52b, 93b, 42b
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data:.*68b, 101b, 112b, 111b, 116b, 47b, 91b, 49b, 45b, 52b, 93b, 42b
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-45}
+client wait_chunks
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Package address"}
+client screenshot {"name":"package-filter-wildcard-restored"}
+client assert_no_render_errors
+stop

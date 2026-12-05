@@ -11,17 +11,20 @@ use std::{collections::BTreeMap, sync::Mutex};
 
 pub(crate) const SCORE_SHARDS: usize = 16;
 static SCORE_LOCK: Mutex<()> = Mutex::new(());
+const LOOTED_STAT: &str = "lootr:looted_stat";
 
-#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[derive(Default, serde::Deserialize)]
 struct Scores {
     counts: BTreeMap<String, i32>,
 }
 
 impl Scores {
-    fn increment(&mut self, uuid: [u8; 16]) -> i32 {
-        let count = self.counts.entry(crate::owner_hex(uuid)).or_default();
-        *count = count.saturating_add(1);
-        *count
+    fn count(&self, uuid: [u8; 16]) -> i32 {
+        self.counts
+            .get(&crate::owner_hex(uuid))
+            .copied()
+            .unwrap_or(0)
+            .max(0)
     }
 }
 
@@ -37,21 +40,18 @@ pub(crate) fn register_scores(
     Ok(keys)
 }
 
-fn increment(
+fn legacy_count(
     saved: SavedData,
     keys: &[Key; SCORE_SHARDS],
     world: World<'_>,
     uuid: [u8; 16],
 ) -> Option<i32> {
-    let _guard = SCORE_LOCK.lock().ok()?;
     let key = keys[usize::from(uuid[0] & 15)];
-    let mut scores: Scores = match saved.read(&world, key) {
+    let scores: Scores = match saved.read(&world, key) {
         Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
         None => Scores::default(),
     };
-    let count = scores.increment(uuid);
-    let bytes = fastnbt::to_bytes(&scores).ok()?;
-    saved.write(&world, key, &bytes).then_some(count)
+    Some(scores.count(uuid))
 }
 
 const TRIGGERS: [&str; 16] = [
@@ -74,10 +74,26 @@ const TRIGGERS: [&str; 16] = [
 ];
 
 pub(crate) fn register(mobs: Mobs, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    mobs.register_custom_stat(registry, LOOTED_STAT)?;
     for id in TRIGGERS {
         mobs.register_criterion_trigger(registry, id)?;
     }
+    mobs.on_advancement_completed(registry, advancement_completed)?;
     Ok(())
+}
+
+fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
+    // Native resource IDs cannot contain JSON metacharacters. Check the
+    // identifier before embedding it in a criterion payload.
+    if let Some(api) = crate::API.get()
+        && id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b":_./-".contains(&byte)
+        })
+    {
+        let payload = format!(r#"{{"advancement":"{id}"}}"#);
+        api.mobs
+            .fire_criterion_trigger(player, "lootr:advancement", &payload);
+    }
 }
 
 fn container_trigger(kind: Variant) -> &'static str {
@@ -85,6 +101,7 @@ fn container_trigger(kind: Variant) -> &'static str {
         "lootr:chest" => "lootr:chest_opened",
         "lootr:barrel" => "lootr:barrel_opened",
         "lootr:shulker_box" => "lootr:shulker_opened",
+        "lootr:decorated_pot" => "lootr:pot_opened",
         id => id,
     }
 }
@@ -94,17 +111,31 @@ fn container_trigger(kind: Variant) -> &'static str {
 pub(crate) fn opened(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>, kind: Variant) {
     let mobs = runtime.api.mobs;
     mobs.fire_criterion_trigger(player, container_trigger(kind), "{}");
-    // Vanilla's custom-stat registry is fixed on this host. Keep the exact
-    // milestone count in separate saved data, keyed by the actual player,
-    // not the potentially shared inventory owner.
-    let Some(uuid) = mobs.uuid(player) else {
-        return;
-    };
-    if let Some(count) = increment(runtime.api.saved, &runtime.score_keys, world, uuid) {
+    if let Some(count) = increment_native(runtime, world, player) {
         mobs.fire_criterion_trigger(player, "lootr:score", &format!(r#"{{"score":{count}}}"#));
     } else {
-        moddedmc_api::warn("Lootr could not persist the player's looted score");
+        moddedmc_api::warn("Lootr could not increment the player's native looted statistic");
     }
+}
+
+fn increment_native(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>) -> Option<i32> {
+    let _guard = SCORE_LOCK.lock().ok()?;
+    let mobs = runtime.api.mobs;
+    let current = mobs.custom_stat(player, LOOTED_STAT)?;
+    // Import existing port counts on the first award. Subsequent awards use
+    // the native player statistic, independent of a shared inventory owner.
+    let amount = if current == 0 {
+        legacy_count(
+            runtime.api.saved,
+            &runtime.score_keys,
+            world,
+            mobs.uuid(player)?,
+        )?
+        .saturating_add(1)
+    } else {
+        1
+    };
+    mobs.increment_custom_stat(player, LOOTED_STAT, amount)
 }
 
 #[cfg(test)]
@@ -126,21 +157,28 @@ mod tests {
                 "lootr:weathered_copper_chest",
                 "lootr:oxidized_copper_chest",
                 "lootr:shulker_opened",
+                "lootr:pot_opened",
             ]
         );
         assert!(ids.iter().all(|id| TRIGGERS.contains(id)));
     }
 
     #[test]
-    fn score_survives_reload_and_is_individual_to_each_player() {
-        let mut scores = Scores::default();
-        for count in 1..10 {
-            assert_eq!(scores.increment([1; 16]), count);
+    fn legacy_scores_import_individual_player_counts() {
+        #[derive(serde::Serialize)]
+        struct LegacyScores {
+            counts: BTreeMap<String, i32>,
         }
-        assert_eq!(scores.increment([2; 16]), 1);
-        let bytes = fastnbt::to_bytes(&scores).expect("encode scores");
-        let mut restored: Scores = fastnbt::from_bytes(&bytes).expect("decode scores");
-        assert_eq!(restored.increment([1; 16]), 10);
-        assert_eq!(restored.increment([2; 16]), 2);
+        let bytes = fastnbt::to_bytes(&LegacyScores {
+            counts: BTreeMap::from([
+                (crate::owner_hex([1; 16]), 9),
+                (crate::owner_hex([2; 16]), 1),
+            ]),
+        })
+        .expect("encode legacy scores");
+        let restored: Scores = fastnbt::from_bytes(&bytes).expect("decode legacy scores");
+        assert_eq!(restored.count([1; 16]), 9);
+        assert_eq!(restored.count([2; 16]), 1);
+        assert_eq!(restored.count([3; 16]), 0);
     }
 }

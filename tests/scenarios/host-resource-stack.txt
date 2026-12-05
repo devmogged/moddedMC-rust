@@ -1,0 +1,33 @@
+# Build the standalone fixture and copy its DLL to target/fixtures/ first.
+mods target/fixtures/host_resource_stack_fixture.dll
+datapack tests/fixtures/host-resource-stack/low stack-low
+datapack tests/fixtures/host-resource-stack/high stack-high
+start
+cmd datapack disable "file/stack-high"
+await 15 Disabling data pack \[file/stack-high\]
+wait 2
+cmd stack_low
+await 15 INFO resource stack tag=1 passed=true
+cmd datapack enable "file/stack-high" last
+await 15 Loaded datapack 'stack-high'
+wait 2
+cmd stack_both
+await 15 INFO resource stack tag=0 passed=true
+cmd reload
+wait 3
+cmd stack_both
+await 15 INFO resource stack tag=0 passed=true
+cmd datapack disable "file/stack-low"
+wait 2
+cmd datapack enable "file/stack-low" last
+wait 2
+cmd stack_reverse
+await 15 INFO resource stack tag=2 passed=true
+cmd datapack disable "file/stack-low"
+wait 2
+cmd datapack disable "file/stack-high"
+wait 2
+cmd stack_missing
+await 15 INFO resource stack tag=3 passed=true
+reject (?i)panicked
+stop

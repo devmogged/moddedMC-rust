@@ -1,5 +1,6 @@
 # Alice swaps the used gun midway through a reload; Bob must finish without
 # consuming Alice's cartridges or grafting loaded bytes to Alice's replacement.
+# Bob reloads using a cartridge outside either hand.
 mods target\mods\musketmod.mmc
 start
 botstart alice
@@ -11,7 +12,7 @@ cmd gamemode survival bob
 cmd item replace entity alice hotbar.0 with musketmod:musket
 cmd item replace entity alice weapon.offhand with musketmod:cartridge 2
 cmd item replace entity bob hotbar.0 with musketmod:pistol
-cmd item replace entity bob weapon.offhand with musketmod:cartridge 3
+cmd item replace entity bob inventory.4 with musketmod:cartridge 3
 botselect alice
 bot hotbar 0
 bot use-item main

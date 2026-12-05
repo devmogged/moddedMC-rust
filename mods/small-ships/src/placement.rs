@@ -131,6 +131,31 @@ fn overlaps(a: CollisionBox, b: CollisionBox) -> bool {
     (0..3).all(|i| a.min[i] < b.max[i] - 1e-5 && a.max[i] > b.min[i] + 1e-5)
 }
 
+// Ship#getBoardingCandidates searches the carrier and the hull parts, never
+// the masts. Expand horizontally and contract vertically as in the release.
+pub(crate) fn boarding_boxes(
+    ship: &Ship,
+    position: [f64; 3],
+    carrier: CollisionBox,
+) -> Vec<CollisionBox> {
+    std::iter::once(carrier)
+        .chain(parts(ship, position).take(crate::dockyard::hull_parts(ship.kind).len()))
+        .map(|mut bounds| {
+            for axis in [0, 2] {
+                bounds.min[axis] -= 0.2;
+                bounds.max[axis] += 0.2;
+            }
+            bounds.min[1] += 0.01;
+            bounds.max[1] -= 0.01;
+            bounds
+        })
+        .collect()
+}
+
+pub(crate) fn intersects_boarding(boxes: &[CollisionBox], body: CollisionBox) -> bool {
+    boxes.iter().any(|bounds| overlaps(*bounds, body))
+}
+
 pub(crate) fn touches(ship: &Ship, position: [f64; 3], vessel: &Vessel) -> bool {
     parts(ship, position).any(|part| vessel.boxes.iter().any(|other| overlaps(part, *other)))
 }
@@ -406,6 +431,29 @@ mod tests {
         let swept = swept_box(after, 2, -0.4);
         assert!((swept.min[2] - after.min[2] + 0.4).abs() < 1e-6);
         assert_eq!(swept.max, after.max);
+    }
+
+    #[test]
+    fn boarding_areas_include_rotated_hull_but_exclude_masts() {
+        let ship = Ship::new(0, 0, 90.).unwrap();
+        let origin = [0., 64., 0.];
+        let carrier = CollisionBox {
+            min: [-1.5, 64., -1.5],
+            max: [1.5, 65.5, 1.5],
+        };
+        let boxes = boarding_boxes(&ship, origin, carrier);
+        assert_eq!(boxes.len(), 1 + crate::dockyard::hull_parts(0).len());
+        let part = parts(&ship, origin).next().unwrap();
+        let hull_edge = CollisionBox {
+            min: [part.max[0] + 0.05, part.min[1] + 0.02, part.min[2] + 0.1],
+            max: [part.max[0] + 0.15, part.max[1] - 0.02, part.max[2] - 0.1],
+        };
+        assert!(intersects_boarding(&boxes, hull_edge));
+        let mast_only = CollisionBox {
+            min: [-0.1, 75., -0.1],
+            max: [0.1, 76., 0.1],
+        };
+        assert!(!intersects_boarding(&boxes, mast_only));
     }
 
     #[test]

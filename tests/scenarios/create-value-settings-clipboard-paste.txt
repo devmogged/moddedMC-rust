@@ -1,0 +1,60 @@
+# Registered Create provider: actual copy/paste, cancellation and persistence.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3052.5 104 3055.5
+await-cmd 30 Test passed && execute if loaded 3045 98 3045 if loaded 3059 109 3060
+cmd fill 3045 98 3045 3059 109 3060 minecraft:air
+cmd fill 3045 99 3045 3059 99 3060 minecraft:stone
+cmd setblock 3050 100 3054 create:creative_motor[facing=north]
+cmd setblock 3050 100 3052 create:creative_motor[facing=north]
+cmd setblock 3052 100 3052 create:creative_motor[facing=north]
+cmd setblock 3054 100 3052 minecraft:dirt
+await-cmd 8 following block data: 16$ && data get block 3050 100 3054 ScrollValue
+cmd kinetics 3050 100 3054 -27
+await-cmd 5 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+cmd tp tester 3052.5 101 3053.5
+cmd item replace entity tester hotbar.0 with create:clipboard
+wait 1
+bot hotbar 0
+bot use 3050 100 3054 up
+await 5 Copied settings to clipboard
+await-cmd 5 following entity data: 0$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+await-cmd 5 following entity data: 27$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+bot dig start 3050 100 3052 south
+await-cmd 5 following block data: -27$ && data get block 3050 100 3052 ScrollValue
+bot dig finish
+await-cmd 5 Test passed && execute if block 3050 100 3052 create:creative_motor[facing=north]
+# Copied values on an unrelated block must not swallow vanilla mining.
+bot dig start 3054 100 3052 south
+await-cmd 5 Test passed && execute if block 3054 100 3052 minecraft:air
+# A target with no matching copied key remains intact, without changing its value.
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{copied_values:{Settings:{Row:0,Value:7}}}}]
+wait 1
+bot dig start 3052 100 3052 south
+wait 0.5
+bot dig finish
+await-cmd 5 Test passed && execute if block 3052 100 3052 create:creative_motor[facing=north]
+await-cmd 5 following block data: 16$ && data get block 3052 100 3052 ScrollValue
+# Sneaking bypasses clipboard handling.
+bot input sneak
+wait 1
+bot dig start 3052 100 3052 south
+await-cmd 5 Test passed && execute if block 3052 100 3052 minecraft:air
+bot input none
+await-cmd 5 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+await-cmd 5 Found 1 matching item && clear tester create:clipboard 0
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3052.5 101 3053.5
+await-cmd 10 following block data: -27$ && data get block 3050 100 3052 ScrollValue
+await-cmd 5 Found 1 matching item && clear tester create:clipboard 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

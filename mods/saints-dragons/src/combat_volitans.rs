@@ -6,6 +6,8 @@ use crate::{
     flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
+    Pos,
+    abi::CollisionBox,
     content::{BlockUpdate, UPDATE_ALL, World},
     effects::{ParticleOption, SOUND_NEUTRAL},
     entities::{
@@ -28,6 +30,7 @@ pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
 mod air;
+mod breath;
 mod ridden;
 pub(crate) mod water;
 
@@ -247,8 +250,9 @@ fn breath_drain() -> f32 {
 }
 
 // VolitansBreathAbility throttles emission by the dragon's own tick count.
-fn breath_emission_due(entity_age: Option<i32>, world_tick: u64) -> bool {
-    entity_age.map_or_else(|| world_tick.is_multiple_of(2), |age| age & 1 == 0)
+fn breath_emission_tick(entity_age: Option<i32>, world_tick: u64) -> Option<u64> {
+    let tick = entity_age.map_or(world_tick, |age| age as u64);
+    tick.is_multiple_of(2).then_some(tick)
 }
 
 fn bite_push(v: EntityView, motion: [f64; 3]) -> [f64; 3] {
@@ -297,6 +301,7 @@ struct Shot {
     display: Option<i32>,
     learning_token: u64,
     breath_stats: Option<crate::dragon_config::VolitansBreathStats>,
+    breath_section: Option<breath::Section>,
 }
 #[derive(Default)]
 struct Runtime {
@@ -305,7 +310,9 @@ struct Runtime {
     movement_animation: Option<TimedClip>,
     slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
-    breath_hits: HashMap<i32, u64>,
+    last_breath_emission: Option<u64>,
+    breath_hits: HashMap<[u8; 16], i64>,
+    spine_drop_until: i32,
     last_hurt: Option<(i32, i32)>,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
@@ -325,6 +332,55 @@ struct Runtime {
     flight_visuals: FlightVisuals,
     burrow_shaking: bool,
     sitting: SitTransition,
+}
+
+impl Runtime {
+    // VolitansBreathStream shares one emission gate and bounded stream across
+    // every caller, without evicting unrelated spine projectiles.
+    fn emit_breath(
+        &mut self,
+        tick: u64,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        poison: bool,
+        learning_token: u64,
+        stats: crate::dragon_config::VolitansBreathStats,
+    ) {
+        if self.last_breath_emission == Some(tick) {
+            return;
+        }
+        let Some(section) = breath::Section::new(direction) else {
+            return;
+        };
+        self.last_breath_emission = Some(tick);
+        if self
+            .shots
+            .iter()
+            .filter(|shot| shot.breath_section.is_some())
+            .count()
+            >= breath::LIFETIME as usize
+            && let Some(oldest) = self
+                .shots
+                .iter()
+                .position(|shot| shot.breath_section.is_some())
+        {
+            self.shots.remove(oldest);
+        }
+        self.shots.push(Shot {
+            kind: if poison {
+                ShotKind::Poison
+            } else {
+                ShotKind::Water
+            },
+            pos: origin,
+            velocity: unit(direction).map(|x| x * breath::SPEED),
+            age: 0,
+            display: None,
+            learning_token,
+            breath_stats: Some(stats),
+            breath_section: Some(section),
+        });
+    }
 }
 
 #[derive(Default)]
@@ -685,8 +741,19 @@ struct RiderRuntime {
     dash_ready: u64,
     movement: ridden::Movement,
     key_pitch: bool,
+    movement_seen: [u64; 4],
 }
 impl RiderRuntime {
+    fn expire_movement(&mut self, now: u64) {
+        let [ascend, descend, accelerate, pitch] = self
+            .movement_seen
+            .map(|seen| crate::rider_actions::held_recently(seen, now));
+        self.ascend &= ascend;
+        self.descend &= descend;
+        self.accelerate &= accelerate;
+        self.key_pitch &= pitch;
+    }
+
     fn clear_burrow_input(&mut self) {
         self.primary = None;
         self.tertiary = None;
@@ -831,26 +898,6 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
         && !with_runtime(mob, |rt| binder_blocked(rt, tick_count()))
 }
 
-fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
-    match (kind, female) {
-        ("saintsdragons:cindervane", true) => Some("saintsdragons:entities/cindervane_female"),
-        ("saintsdragons:volitans", true) => Some("saintsdragons:entities/volitans_female"),
-        ("saintsdragons:ignivorus", true) => Some("saintsdragons:entities/ignivorus_female"),
-        ("saintsdragons:varasuchus", true) => Some("saintsdragons:entities/varasuchus_female"),
-        ("saintsdragons:raevyx", true) => Some("saintsdragons:entities/raevyx_female"),
-        _ => None,
-    }
-}
-
-pub(crate) fn select_death_loot(mob: Entity<'_>) {
-    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
-        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
-        && let Ok(loot) = moddedmc_api::mobs::require_loot()
-    {
-        loot.select_default(mob, table);
-    }
-}
-
 pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
     let s = saved(mob);
     let time = now(world);
@@ -913,6 +960,24 @@ pub(crate) fn venom_neutralized(mob: Entity<'_>) -> bool {
     Neutralized::load(mob).ticks > 0
 }
 
+// Volitans.java:1079-1080,1855-1869: only a successful loot roll starts
+// the 30-tick cooldown, measured in this dragon's own ticks.
+pub(crate) fn drop_spine_on_hit(mob: Entity<'_>, damage_type: &str) {
+    let Some(age) = mob.age() else {
+        return;
+    };
+    if with_runtime(mob, |rt| age < rt.spine_drop_until) {
+        return;
+    }
+    if mob.drop_damage_loot(
+        "saintsdragons:gameplay/dragon_drops/volitans_hit",
+        damage_type,
+    ) == Some(true)
+    {
+        with_runtime(mob, |rt| rt.spine_drop_until = age.saturating_add(30));
+    }
+}
+
 pub fn forget(id: i32) {
     if let Some(all) = RUNTIME
         .lock()
@@ -959,11 +1024,11 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
     if amount <= 0.0
         || !mobs.passengers(mob).is_empty()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || medium(world, view) != Medium::Ground
-        || (!crate::taming::is_tamed(mob)
-            && mob
-                .data("saintsdragons:taming_stun")
-                .is_some_and(|d| !d.is_empty()))
+        || mob.water_contact().map_or_else(
+            || wet(world, view.position),
+            |(water, eyes, _)| water || eyes,
+        )
+        || (!crate::taming::is_tamed(mob) && crate::stun::volitans_stunned(mob))
     {
         return false;
     }
@@ -998,12 +1063,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         .flatten();
     let tick = tick_count();
     let mut rt = with_runtime(mob, std::mem::take);
-    let controls_locked = rt.rider.movement.locked(tick)
-        || rt.action.as_ref().is_some_and(|action| {
-            matches!(action.kind, Attack::Burrow | Attack::Ultimate)
-                || (action.kind == Attack::Roar && action.medium == Medium::Ground)
-        });
-    let evaded = if tick < rt.reactive_ready || rt.rider.dash_active(tick) || controls_locked {
+    let evaded = if reactive_mobility_blocked(&rt, tick, crate::flight::active(mob.id())) {
         false
     } else {
         let mut selected = None;
@@ -1017,6 +1077,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                     let [x, _, z] = offset(threat.position, view.position);
                     if x * x + z * z > 1.0e-4 {
                         view.body_yaw = (z.atan2(x).to_degrees() - 90.0) as f32;
+                        view.yaw = view.body_yaw;
                         mob.change(&EntityChange {
                             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
                             yaw: view.body_yaw,
@@ -1028,7 +1089,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 }
                 selected = Some(1);
             } else {
-                let yaw = f64::from(view.body_yaw).to_radians();
+                let yaw = f64::from(view.yaw).to_radians();
                 let side = threat.map_or(0.0, |t| {
                     let d = offset(view.position, t.position);
                     d[0] * yaw.cos() + d[2] * yaw.sin()
@@ -1060,7 +1121,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 &mut rt,
                 tick,
                 i,
-                look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
+                look_dir(view.yaw + angle, 0.0).map(|x| x * speed),
             );
             rt.rider.dash_ready = tick + DASH_COOLDOWN;
             rt.reactive_ready = tick + if i == 1 { 26 } else { 20 };
@@ -1078,6 +1139,29 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
     };
     with_runtime(mob, |s| *s = rt);
     evaded
+}
+
+// Volitans.java:2287-2340 checks explicit aerial state, active ground
+// mobility and rider locks; a dry falling dragon need not be in flight.
+fn reactive_mobility_blocked(rt: &Runtime, tick: u64, autonomous_flight: bool) -> bool {
+    autonomous_flight
+        || rt.air.active()
+        || rt.rider.movement.aerial()
+        || rt.rider.movement.locked(tick)
+        || tick < rt.reactive_ready
+        || rt.rider.dash_active(tick)
+        || rt
+            .action
+            .iter()
+            .chain(rt.rider.action.iter())
+            .any(|action| match action.kind {
+                Attack::Burrow => {
+                    action.exit.is_some() || tick.saturating_sub(action.start) >= BURROW_STARTUP
+                }
+                Attack::Ultimate => true,
+                Attack::Roar => action.medium == Medium::Ground,
+                _ => false,
+            })
 }
 fn with_runtime<T>(mob: Entity<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
     let mut all = RUNTIME.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2482,22 +2566,17 @@ fn run_action(
                 save(mob, &s);
                 if let Some(center) = aim {
                     a.learning_firing += 1;
-                    if !breath_emission_due(mob.age(), tick_count()) {
+                    let Some(tick) = breath_emission_tick(mob.age(), tick_count()) else {
                         return true;
-                    }
-                    rt.shots.push(Shot {
-                        kind: if a.poison {
-                            ShotKind::Poison
-                        } else {
-                            ShotKind::Water
-                        },
-                        pos: origin,
-                        velocity: unit(offset(center, origin)).map(|x| x * 1.6),
-                        age: 0,
-                        display: None,
-                        learning_token: learning::token(mob),
-                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
-                    });
+                    };
+                    rt.emit_breath(
+                        tick,
+                        origin,
+                        offset(center, origin),
+                        a.poison,
+                        learning::token(mob),
+                        crate::dragon_config::volitans_breath_stats(a.poison),
+                    );
                 }
             }
         }
@@ -2827,6 +2906,9 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         .as_ref()
         .is_some_and(|a| rider_locked(a, tick_count()))
         || rt.rider.movement.locked(tick_count());
+    if let Some(slot) = crate::rider_actions::movement_slot(action) {
+        rt.rider.movement_seen[slot] = tick_count();
+    }
     match action {
         action if pressed && !locked && action.starts_with("moddedmc:double_tap/") => {
             if let Some(i) = ["forward", "back", "left", "right"]
@@ -3329,6 +3411,7 @@ fn update_dash(
                 display: None,
                 learning_token: 0,
                 breath_stats: None,
+                breath_section: None,
             });
         }
     }
@@ -3477,21 +3560,15 @@ fn run_rider_action(
                 if !can_continue {
                     return false;
                 }
-                if breath_emission_due(mob.age(), tick_count()) {
-                    let direction = look_dir(look.yaw, look.pitch);
-                    rt.shots.push(Shot {
-                        kind: if a.poison {
-                            ShotKind::Poison
-                        } else {
-                            ShotKind::Water
-                        },
-                        pos: breath_origin(mob, v, v.head_yaw, v.pitch),
-                        velocity: direction.map(|x| x * 1.6),
-                        age: 0,
-                        display: None,
-                        learning_token: 0,
-                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
-                    });
+                if let Some(tick) = breath_emission_tick(mob.age(), tick_count()) {
+                    rt.emit_breath(
+                        tick,
+                        breath_origin(mob, v, v.head_yaw, v.pitch),
+                        look_dir(look.yaw, look.pitch),
+                        a.poison,
+                        0,
+                        crate::dragon_config::volitans_breath_stats(a.poison),
+                    );
                 }
             }
         }
@@ -3565,6 +3642,7 @@ pub fn ride(
 ) {
     let mut rt = with_runtime(mob, std::mem::take);
     reset_rider(&mut rt, player.id());
+    rt.rider.expire_movement(tick_count());
     if tick_count() < rt.rider.takeoff_block {
         rt.rider.ascend = false;
         rt.rider.descend = false;
@@ -3878,6 +3956,7 @@ fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing)
             display: None,
             learning_token: 0,
             breath_stats: None,
+            breath_section: None,
         });
     }
 }
@@ -3886,30 +3965,81 @@ pub(crate) fn orb_motion(mut velocity: [f64; 3], age: u32) -> [f64; 3] {
     velocity[1] -= 0.05 * (f64::from(age) / 20.0).min(1.0);
     velocity
 }
-fn water_contact(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
-    let pos = cell(p);
+fn water_contact(world: World<'_>, pos: Pos) -> bool {
     let mut states = [0];
     if !world.read(&[pos], &mut states) {
-        return;
+        return false;
     }
     let Some(content) = CONTENT.get() else {
-        return;
+        return false;
     };
     let Some(name) = content.describe_state(states[0]) else {
-        return;
+        return false;
     };
-    if world.fluid_id(pos).is_some_and(|s| s.ends_with("lava")) {
-        if let Some(state) = content.state("minecraft:cobblestone") {
-            world.write(&[BlockUpdate {
+    let center = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ];
+    if world
+        .fluid_id(pos)
+        .is_some_and(|s| matches!(s.as_str(), "minecraft:lava" | "minecraft:flowing_lava"))
+    {
+        if let Some(state) = content.state("minecraft:cobblestone")
+            && world.write(&[BlockUpdate {
                 position: pos,
                 state,
                 flags: UPDATE_ALL,
-            }]);
+            }]) == 1
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                center,
+                "minecraft:block.lava.extinguish",
+                SOUND_NEUTRAL,
+                0.5,
+                2.6,
+            );
         }
-    } else if (name.starts_with("minecraft:fire") || name.starts_with("minecraft:soul_fire"))
-        && world.destroy(pos, false)
-        && let Some(owner) = crate::taming::owner(mob)
+        return false;
+    }
+    if !matches!(
+        name.split('[').next(),
+        Some("minecraft:fire" | "minecraft:soul_fire")
+    ) || !world.destroy(pos, false)
     {
+        return false;
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            center,
+            "minecraft:block.fire.extinguish",
+            SOUND_NEUTRAL,
+            0.5,
+            2.6,
+        );
+    }
+    true
+}
+
+fn award_fire_hydrant(world: World<'_>, mob: Entity<'_>) {
+    let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    if let (Some(rider), Some(entities)) = (rider, ENTITIES.get())
+        && entities
+            .with_entity(world, rider, |player| {
+                if !player.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0) {
+                    return false;
+                }
+                crate::advancements::award(player, "fire_hydrant", "fire_hydrant");
+                true
+            })
+            .unwrap_or(false)
+    {
+        return;
+    }
+    if let Some(owner) = crate::taming::owner(mob) {
         crate::advancements::award_uuid(world, owner, "fire_hydrant", "fire_hydrant");
     }
 }
@@ -4052,12 +4182,20 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
     true
 }
 
+struct BreathTick<'a> {
+    now: i64,
+    hits: &'a mut HashMap<[u8; 16], i64>,
+    attempted: HashSet<[u8; 16]>,
+    terrain: breath::TerrainCache,
+    water_contacts: HashSet<Pos>,
+}
+
 /// VolitansBreathStream owns gameplay; the legacy WaterBreathEntity is visual only.
 fn step_shot(
     world: World<'_>,
     mob: Entity<'_>,
     shot: &mut Shot,
-    breath_hits: &mut HashMap<i32, u64>,
+    tick: &mut BreathTick<'_>,
 ) -> bool {
     shot.age += 1;
     if matches!(shot.kind, ShotKind::Spine | ShotKind::DashSpine) {
@@ -4067,114 +4205,109 @@ fn step_shot(
         }
         return alive;
     }
-    // The legacy sprite expires before moving on its final tick.
-    if shot.age >= 28 {
+    if shot.age >= breath::LIFETIME || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
         return false;
     }
-    let Some(stats) = shot.breath_stats else {
+    let (Some(stats), Some(section), Some(&fluid)) = (
+        shot.breath_stats,
+        shot.breath_section.as_mut(),
+        crate::FLUID_GEOMETRY.get(),
+    ) else {
         return false;
     };
-    let next = add(shot.pos, shot.velocity);
-    let radius = 0.8 + f64::from(shot.age) * 0.16;
-    let block = collider_entry(world, shot.pos, shot.velocity);
-    let n = (length_squared(shot.velocity).sqrt() * 4.0).ceil().max(1.0) as u32;
-    let candidates = ENTITIES
-        .get()
-        .map(|entities| {
-            let min = std::array::from_fn(|i| shot.pos[i].min(next[i]) - radius);
-            let max = std::array::from_fn(|i| shot.pos[i].max(next[i]) + radius);
-            entities.entities_in(world, min, max, mob.id())
-        })
-        .unwrap_or_default();
-    for i in 1..=n {
-        if block.is_some_and(|t| f64::from(i) / f64::from(n) >= t) {
-            return false;
-        }
-        let p = add(
-            shot.pos,
-            shot.velocity.map(|x| x * f64::from(i) / f64::from(n)),
-        );
-        if shot.kind == ShotKind::Water {
-            water_contact(world, mob, p);
-        }
-        if !block_clear(world, p) {
-            return false;
-        }
-        if let Some(entities) = ENTITIES.get() {
-            for &id in &candidates {
-                entities.with_entity(world, id, |t| {
-                    if !enemy(world, mob, t)
-                        || !t.body().is_some_and(|b| {
-                            (0..3).all(|axis| {
-                                (b.min[axis] - radius..=b.max[axis] + radius).contains(&p[axis])
-                            })
-                        })
-                    {
-                        return;
-                    }
-                    let poison_active = !venom_neutralized(mob);
-                    if breath_hits
-                        .get(&id)
-                        .is_none_or(|last| tick_count().saturating_sub(*last) >= 2)
-                    {
-                        breath_hits.insert(id, tick_count());
-                        let mut damaged = false;
-                        if shot.kind == ShotKind::Poison {
-                            if !poison_active || !poison_immune(t) {
-                                damaged = stats.damage > 0.0
-                                    && MOB_AI.get().is_some_and(|ai| {
-                                        ai.attack(world, mob, t.id(), stats.damage)
-                                    });
-                                if poison_active
-                                    && stats.poison_ticks > 0
-                                    && stats.poison_amplifier >= 0
-                                {
-                                    t.add_effect(
-                                        "minecraft:poison",
-                                        stats.poison_ticks,
-                                        stats.poison_amplifier as u8,
-                                        false,
-                                        true,
-                                    );
-                                }
-                            }
-                        } else {
-                            damaged = stats.damage > 0.0
-                                && MOB_AI
-                                    .get()
-                                    .is_some_and(|ai| ai.attack(world, mob, t.id(), stats.damage));
-                            if let Some(v) = t.view() {
-                                let d = unit(offset(v.position, p));
-                                motion(t, add(v.motion, [d[0] * 0.14, 0.04, d[2] * 0.14]));
-                            }
+    let water = shot.kind == ShotKind::Water;
+    let Some((bounds, sweeps)) = section.advance(
+        world,
+        shot.pos,
+        length_squared(shot.velocity).sqrt(),
+        water,
+        fluid,
+        &mut tick.terrain,
+    ) else {
+        return false;
+    };
+    if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
+        for id in entities.entities_in(world, bounds.min, bounds.max, mob.id()) {
+            entities.with_entity(world, id, |target| {
+                if !enemy(world, mob, target)
+                    || crate::abilities::village_defender(target.type_id())
+                {
+                    return;
+                }
+                let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {
+                    return;
+                };
+                if tick.attempted.contains(&uuid) || tick.hits.contains_key(&uuid) {
+                    return;
+                }
+                let Some(sweep) = sweeps.iter().find(|s| {
+                    s.hits(CollisionBox {
+                        min: body.min,
+                        max: body.max,
+                    })
+                }) else {
+                    return;
+                };
+                tick.attempted.insert(uuid);
+                let poison_active = !venom_neutralized(mob);
+                if !water && poison_active && poison_immune(target) {
+                    learning::contact_token(mob, shot.learning_token, uuid, false);
+                    return;
+                }
+                let damaged = stats.damage > 0.0
+                    && MOB_AI
+                        .get()
+                        .is_some_and(|ai| ai.attack(world, mob, id, stats.damage));
+                learning::contact_token(mob, shot.learning_token, uuid, damaged);
+                if water {
+                    if let Some(v) = target.view() {
+                        let mut direction = offset(v.position, sweep.start);
+                        if length_squared(direction) < 1e-6 {
+                            direction = sweep.direction();
                         }
-                        if shot.learning_token != 0
-                            && let Some(uuid) = MOBS.get().and_then(|m| m.uuid(t))
-                        {
-                            learning::contact_token(mob, shot.learning_token, uuid, damaged);
-                        }
+                        let d = unit(direction);
+                        motion(target, add(v.motion, [d[0] * 0.14, 0.04, d[2] * 0.14]));
                     }
-                });
-            }
+                } else if poison_active && stats.poison_ticks > 0 && stats.poison_amplifier >= 0 {
+                    target.add_effect(
+                        "minecraft:poison",
+                        stats.poison_ticks,
+                        stats.poison_amplifier as u8,
+                        false,
+                        true,
+                    );
+                }
+                tick.hits.insert(uuid, tick.now + 2);
+            });
         }
     }
-    let visual = match shot.kind {
-        ShotKind::Water => "minecraft:splash",
-        ShotKind::Poison => "minecraft:witch",
-        _ => unreachable!(),
+    if sweeps.iter().any(breath::Sweep::blocked) {
+        learning::terrain_contact_token(mob, shot.learning_token);
+    }
+    if water {
+        for sweep in &sweeps {
+            sweep.water_contacts(&mut tick.water_contacts);
+        }
+    }
+    let next = add(shot.pos, shot.velocity);
+    let visual = if water {
+        "minecraft:splash"
+    } else {
+        "minecraft:witch"
     };
     particle(world, visual, next, 0.15, 2);
     if shot.age % 5 == 1 {
-        let element = if shot.kind == ShotKind::Poison {
-            crate::vfx::Element::Poison
-        } else {
+        let element = if water {
             crate::vfx::Element::Water
+        } else {
+            crate::vfx::Element::Poison
         };
+        let radius = 0.8 + f64::from(shot.age) * 0.16;
         crate::vfx::breath(world, shot.pos, next, element, radius.min(3.0) as f32);
     }
     shot.pos = next;
-    shot.velocity = shot.velocity.map(|x| x * 0.997);
-    true
+    shot.velocity = shot.velocity.map(|x| x * breath::DRAG);
+    !section.finished()
 }
 // VolitansAnimationHandler.java:176-185 selects movement from ground state or
 // animation motion; RideableDragonBase.java:268-297 derives rider ground state
@@ -4424,8 +4557,23 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
             animation,
         )
     });
-    hits.retain(|_, last| tick_count().saturating_sub(*last) < 2);
-    shots.retain_mut(|shot| step_shot(world, mob, shot, &mut hits));
+    let time = now(world);
+    hits.retain(|_, until| *until > time);
+    let mut breath_tick = BreathTick {
+        now: time,
+        hits: &mut hits,
+        attempted: HashSet::new(),
+        terrain: breath::TerrainCache::default(),
+        water_contacts: HashSet::new(),
+    };
+    shots.retain_mut(|shot| step_shot(world, mob, shot, &mut breath_tick));
+    let mut extinguished = false;
+    for pos in breath_tick.water_contacts {
+        extinguished |= water_contact(world, pos);
+    }
+    if extinguished {
+        award_fire_hydrant(world, mob);
+    }
     with_runtime(mob, |rt| {
         rt.shots = shots;
         rt.breath_hits = hits;
@@ -4568,138 +4716,6 @@ mod tests {
             damage_applied: false,
         });
         assert!(binder_blocked(&rt, 100));
-    }
-
-    #[test]
-    fn cindervane_female_death_preserves_base_and_adds_egg_chance() {
-        assert_eq!(female_death_table(crate::CINDERVANE, false), None);
-        assert_eq!(
-            female_death_table(crate::CINDERVANE, true),
-            Some("saintsdragons:entities/cindervane_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/cindervane_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/cindervane"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:cindervane_egg"
-        );
-        assert!(
-            (table["pools"][1]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.12)
-                .abs()
-                < 1e-8
-        );
-    }
-
-    #[test]
-    fn female_death_loot_adds_only_the_egg_pool() {
-        assert_eq!(female_death_table("saintsdragons:volitans", false), None);
-        assert_eq!(female_death_table("saintsdragons:nulljaw", true), None);
-        assert_eq!(
-            female_death_table("saintsdragons:volitans", true),
-            Some("saintsdragons:entities/volitans_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/volitans_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/volitans"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:volitans_egg"
-        );
-        assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.12);
-    }
-
-    #[test]
-    fn raevyx_female_death_preserves_base_and_adds_egg_chance() {
-        assert_eq!(female_death_table("saintsdragons:raevyx", false), None);
-        assert_eq!(
-            female_death_table("saintsdragons:raevyx", true),
-            Some("saintsdragons:entities/raevyx_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/raevyx_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/raevyx"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:raevyx_egg"
-        );
-        assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.12);
-    }
-
-    #[test]
-    fn varasuchus_female_death_preserves_base_loot_and_adds_egg_chance() {
-        assert_eq!(female_death_table("saintsdragons:varasuchus", false), None);
-        assert_eq!(
-            female_death_table("saintsdragons:varasuchus", true),
-            Some("saintsdragons:entities/varasuchus_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/varasuchus_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/varasuchus"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:varasuchus_egg"
-        );
-        assert!(
-            (table["pools"][1]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.12)
-                .abs()
-                < 1e-8
-        );
-    }
-
-    #[test]
-    fn ignivorus_female_death_retains_base_loot_and_adds_egg_chance() {
-        assert_eq!(female_death_table("saintsdragons:ignivorus", false), None);
-        assert_eq!(
-            female_death_table("saintsdragons:ignivorus", true),
-            Some("saintsdragons:entities/ignivorus_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/ignivorus_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/ignivorus"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:ignivorus_egg"
-        );
-        assert!(
-            (table["pools"][1]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.12)
-                .abs()
-                < 1e-6
-        );
     }
 
     #[test]
@@ -5055,10 +5071,46 @@ mod tests {
     }
     #[test]
     fn breath_emission_uses_dragon_age_over_world_tick() {
-        assert!(breath_emission_due(Some(12), 101));
-        assert!(!breath_emission_due(Some(13), 100));
-        assert!(breath_emission_due(None, 100));
-        assert!(!breath_emission_due(None, 101));
+        assert_eq!(breath_emission_tick(Some(12), 101), Some(12));
+        assert_eq!(breath_emission_tick(Some(13), 100), None);
+        assert_eq!(breath_emission_tick(None, 100), Some(100));
+        assert_eq!(breath_emission_tick(None, 101), None);
+    }
+    #[test]
+    fn breath_emission_deduplicates_and_evicts_only_oldest_breath() {
+        let mut rt = Runtime::default();
+        let stats = crate::dragon_config::VolitansBreathStats {
+            damage: 1.8,
+            poison_ticks: 80,
+            poison_amplifier: 0,
+        };
+        let origin = [0.0; 3];
+        let direction = [1.0, 0.0, 0.0];
+        rt.emit_breath(0, origin, origin, false, 0, stats);
+        assert!(rt.shots.is_empty());
+        rt.emit_breath(0, origin, direction, false, 0, stats);
+        rt.emit_breath(0, origin, direction, true, 999, stats);
+        assert_eq!(rt.shots.len(), 1);
+        rt.shots.push(Shot {
+            kind: ShotKind::Spine,
+            pos: origin,
+            velocity: direction,
+            age: 0,
+            display: None,
+            learning_token: 0,
+            breath_stats: None,
+            breath_section: None,
+        });
+        for i in 1..=u64::from(breath::LIFETIME) {
+            rt.emit_breath(i * 2, origin, direction, true, i, stats);
+        }
+        assert_eq!(rt.shots.len(), breath::LIFETIME as usize + 1);
+        assert!(rt.shots[0].kind == ShotKind::Spine);
+        assert_eq!(rt.shots[1].learning_token, 1);
+        assert_eq!(
+            rt.shots.last().unwrap().learning_token,
+            u64::from(breath::LIFETIME)
+        );
     }
     #[test]
     fn ending_poison_breath_restores_water_without_refilling_energy() {
@@ -5295,6 +5347,19 @@ mod tests {
         begin_dash(&mut rt, 105, 2, [0.0, 0.0, 1.0]);
         assert_eq!(rt.rider.takeoff_block, 117);
         assert_eq!(rt.rider.dash.unwrap().direction, 2);
+    }
+
+    #[test]
+    fn reactive_mobility_uses_explicit_flight_and_recovery_state() {
+        let mut rt = Runtime::default();
+        assert!(!reactive_mobility_blocked(&rt, 100, false));
+        assert!(reactive_mobility_blocked(&rt, 100, true));
+        begin_dash(&mut rt, 100, 1, [1.0, 0.0, 0.0]);
+        assert!(reactive_mobility_blocked(&rt, 112, false));
+        assert!(!reactive_mobility_blocked(&rt, 113, false));
+        rt.reactive_ready = 126;
+        assert!(reactive_mobility_blocked(&rt, 125, false));
+        assert!(!reactive_mobility_blocked(&rt, 126, false));
     }
 
     #[test]

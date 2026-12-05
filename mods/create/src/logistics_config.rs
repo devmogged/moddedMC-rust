@@ -62,11 +62,8 @@ fn remember(player: &Player<'_>, nonce: u64, target: Target) {
         },
     );
 }
-fn address_valid(address: &str) -> bool {
-    address.len() <= LIMIT
-        && address
-            .bytes()
-            .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b'/')
+pub(crate) fn address_valid(address: &str) -> bool {
+    address.encode_utf16().count() <= LIMIT && address.chars().all(|c| !c.is_control() && c != '§')
 }
 pub(crate) fn filter_address(item: &Value) -> Option<String> {
     let data =
@@ -84,7 +81,7 @@ fn show(player: &Player<'_>, nonce: u64, address: &str, accepts: Option<bool>) {
     let clear = action("clear");
     let mut actions = HashMap::from([(set.clone(), true), (clear.clone(), false)]);
     let mut rows = vec![
-        serde_json::json!({"label":"Save typed address","action":clear,"typed":set,"close":true}),
+        serde_json::json!({"label":"Save typed address","action":clear,"typed":set,"free_text":true,"close":true}),
         serde_json::json!({"label":"Clear address","action":clear,"close":true}),
     ];
     let mut fallback = vec![MenuButton {
@@ -112,12 +109,12 @@ fn show(player: &Player<'_>, nonce: u64, address: &str, accepts: Option<bool>) {
     } else {
         "Package Filter"
     };
-    let state = serde_json::json!({"title":title,"current":format!("Address: {}",if address.is_empty(){"(blank)"}else{address}),"rows":rows});
+    let state = serde_json::json!({"title":title,"current":format!("Address: {}",if address.is_empty(){"(blank)"}else{address}),"rows":rows,"keyboard_rows":true});
     fallback.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
         tooltip:
-            serde_json::json!({"id":"create:logistics_config","state":state,"actions":actions})
+            serde_json::json!({"id":"create:logistics_config","state":state,"actions":actions,"free_text_actions":[set]})
                 .to_string(),
     });
     player.show_menu(&Menu {
@@ -266,7 +263,11 @@ mod tests {
     fn address_limits() {
         assert!(address_valid("Depot-*"));
         assert!(address_valid(""));
-        assert!(!address_valid("A/B"));
+        assert!(address_valid("A/B[1-4]?*"));
+        assert!(address_valid("倉庫/Depot"));
+        assert!(address_valid(&"😀".repeat(12)));
+        assert!(!address_valid(&"😀".repeat(13)));
+        assert!(!address_valid("§"));
         assert!(!address_valid(&"x".repeat(26)));
         assert!(!address_valid("x\n"));
     }

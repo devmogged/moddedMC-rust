@@ -52,6 +52,37 @@ fn named_chest() -> Vec<u8> {
     .unwrap()
 }
 
+fn filled_container(id: &str) -> Vec<u8> {
+    let item = Value::Compound(HashMap::from([
+        (
+            "id".to_owned(),
+            Value::String("minecraft:diamond".to_owned()),
+        ),
+        ("count".to_owned(), Value::Int(7)),
+    ]));
+    fastnbt::to_bytes(&HashMap::from([
+        ("id".to_owned(), Value::String(id.to_owned())),
+        ("count".to_owned(), Value::Int(1)),
+        (
+            "components".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "minecraft:custom_name".to_owned(),
+                    Value::String("Durable Payload".to_owned()),
+                ),
+                (
+                    "minecraft:container".to_owned(),
+                    Value::List(vec![Value::Compound(HashMap::from([
+                        ("slot".to_owned(), Value::Int(5)),
+                        ("item".to_owned(), item),
+                    ]))]),
+                ),
+            ])),
+        ),
+    ]))
+    .unwrap()
+}
+
 fn pos(x: i32, z: i32) -> Pos {
     Pos { x, y: 150, z }
 }
@@ -261,6 +292,54 @@ fn journaled(world: World<'_>, api: Content, tag: u64) -> bool {
         expected: &before,
         replacement: &replacement,
     }];
+    if tag >= 5 {
+        let place = |at, item: &[u8], edits: &[Participant<'_>]| {
+            world.place_block_item_plan_journaled(at, 1, [0.5; 3], 0., 0., item, edits)
+        };
+        let door = stack("minecraft:oak_door", 1, None);
+        let (at, item) = match tag {
+            5 => (pos(2, 3), stack("minecraft:stone", 1, None)),
+            6 => (pos(3, 3), door.clone()),
+            7 => (pos(4, 3), filled_container("minecraft:barrel")),
+            8 => (pos(5, 3), filled_container("minecraft:shulker_box")),
+            _ => return false,
+        };
+        if tag == 5 {
+            let mut stale = before.clone();
+            stale.incarnation = stale.incarnation.wrapping_add(1);
+            let stale_edits = [Participant {
+                position: SOURCE,
+                expected: &stale,
+                replacement: &replacement,
+            }];
+            let unchanged = [Participant {
+                position: SOURCE,
+                expected: &before,
+                replacement: &before.nbt,
+            }];
+            if place(at, &item, &stale_edits)
+                || place(at, &item, &unchanged)
+                || place(SOURCE, &item, &edits)
+                || place(pos(6, 3), &door, &edits)
+                || place(pos(7, 3), &door, &edits)
+                || place(pos(8, 3), &stack("minecraft:red_bed", 1, None), &edits)
+                || place(pos(1_000_000, 1_000_000), &item, &edits)
+                || read(world, at) != api.state("minecraft:short_grass")
+                || world
+                    .entity_snapshot(SOURCE)
+                    .is_none_or(|now| now.nbt != before.nbt)
+            {
+                return false;
+            }
+        }
+        if !place(at, &item, &edits) || place(pos(9, 3), &item, &edits) {
+            return false;
+        }
+        return world
+            .entity_snapshot(SOURCE)
+            .and_then(|now| fastnbt::from_bytes::<HashMap<String, Value>>(&now.nbt).ok())
+            .is_some_and(|nbt| nbt.get("Count") == Some(&Value::Int(count - 1)));
+    }
     let stone = stack("minecraft:stone", 1, None);
     let place = |at, item: &[u8], edits: &[Participant<'_>]| {
         world.place_block_item_journaled(at, 1, [0.5; 3], 0., 0., item, edits)
@@ -334,6 +413,7 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?.require_extension(WorldExtension::PlaceBlockItem)?;
         content::require()?.require_extension(WorldExtension::JournaledBlockItemPlacement)?;
+        content::require()?.require_extension(WorldExtension::JournaledBlockItemPlacementPlan)?;
         content::require()?.require_extension(WorldExtension::ContentEntityTransaction)?;
         entities::require()?.require_extension(EntitiesExtension::Players)?;
         loaded_worlds::require().map(|_| ())
@@ -389,7 +469,11 @@ impl Mod for Fixture {
             "playerless_placement_retire",
             "Atomic placement retirement probe",
             4,
-        )
+        )?;
+        reg.add_command("playerless_plan_replace", "Durable replaceable cell", 5)?;
+        reg.add_command("playerless_plan_door", "Durable door halves", 6)?;
+        reg.add_command("playerless_plan_barrel", "Durable barrel image", 7)?;
+        reg.add_command("playerless_plan_shulker", "Durable shulker image", 8)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {

@@ -1,0 +1,284 @@
+//! Loaded village conversions from VillagerEvents and VillagerBecomeNobleGoal.
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::{Mutex, OnceLock},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable,
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
+    mobs::{self, VillagerReputation},
+    tick_count,
+};
+
+use crate::{
+    ENTITIES, MOBS, config,
+    model::{Class, Order, Recruit, stack},
+    units,
+};
+
+type Nbt = HashMap<String, Value>;
+type NobleTimers = HashMap<(usize, [u8; 16]), (u64, u64)>;
+static NOBLE_TIMERS: Mutex<Option<NobleTimers>> = Mutex::new(None);
+const SCAN_INTERVAL: u64 = 20;
+static REPUTATION: OnceLock<VillagerReputation> = OnceLock::new();
+
+pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
+    let _ = REPUTATION.set(mobs::require_villager_reputation()?);
+    Ok(())
+}
+
+fn defense_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        [at[0] - 30., at[1] - 8., at[2] - 30.],
+        [at[0] + 30., at[1] + 8., at[2] + 30.],
+    )
+}
+
+pub(crate) fn hostile_player(world: World<'_>, at: [f64; 3], player: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(reputation), Some(view)) =
+        (ENTITIES.get(), MOBS.get(), REPUTATION.get(), player.view())
+    else {
+        return false;
+    };
+    let (min, max) = defense_bounds(at);
+    if !matches!(mobs.game_mode(player), Some(0 | 2))
+        || player.is_attackable() == Some(false)
+        || !view
+            .position
+            .iter()
+            .enumerate()
+            .all(|(i, value)| *value >= min[i] && *value <= max[i])
+    {
+        return false;
+    }
+    entities
+        .entities_matching(world, min, max, player.id(), 0)
+        .into_iter()
+        .any(|id| {
+            entities
+                .with_entity(world, id, |villager| {
+                    units::is_villager_type(villager.type_id())
+                        && mobs.kind(villager).is_none()
+                        && villager.flags() & ENTITY_ALIVE != 0
+                        && reputation
+                            .reputation(villager, player)
+                            .is_some_and(|value| value <= -100)
+                })
+                .unwrap_or(false)
+        })
+}
+
+fn noble_candidate(snapshot: &[u8]) -> bool {
+    units::is_adult_villager(snapshot)
+        && fastnbt::from_bytes::<Nbt>(snapshot).is_ok_and(|fields| {
+            matches!(
+                fields.get("VillagerData"),
+                Some(Value::Compound(data))
+                    if matches!(data.get("profession"), Some(Value::String(profession)) if profession == "minecraft:none" || profession == "none")
+            )
+        })
+}
+
+fn natural_golem(snapshot: &[u8]) -> bool {
+    // The host explicitly saves PlayerCreated. Do not guess when it is absent.
+    fastnbt::from_bytes::<Nbt>(snapshot)
+        .is_ok_and(|fields| matches!(fields.get("PlayerCreated"), Some(Value::Byte(0))))
+}
+
+fn noble_delay(uuid: [u8; 16]) -> u64 {
+    1200 + u64::from_le_bytes(uuid[..8].try_into().unwrap_or_default()) % 600
+}
+
+fn due(timers: &mut NobleTimers, world: usize, uuid: [u8; 16], now: u64) -> bool {
+    let timer = timers.entry((world, uuid)).or_insert((now, now));
+    if now.saturating_sub(timer.1) > SCAN_INTERVAL || now < timer.1 {
+        *timer = (now, now);
+    }
+    timer.1 = now;
+    if now.saturating_sub(timer.0) < noble_delay(uuid) {
+        return false;
+    }
+    timer.0 = now;
+    true
+}
+
+fn defender_class(roll: u8) -> Class {
+    match roll % 6 {
+        0 => Class::Shieldman,
+        1 => Class::Bowman,
+        2 => Class::Crossbowman,
+        _ => Class::Recruit,
+    }
+}
+
+fn counts(world: World<'_>, at: [f64; 3], radius: f64) -> (usize, usize, usize) {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return (0, 0, 0);
+    };
+    let mut count = (0, 0, 0);
+    for id in
+        entities.entities_matching(world, at.map(|n| n - radius), at.map(|n| n + radius), -1, 0)
+    {
+        let _ = entities.with_entity(world, id, |mob| {
+            if mob.flags() & ENTITY_ALIVE == 0 {
+                return;
+            }
+            match mobs.kind(mob).and_then(Class::from_id) {
+                Some(Class::Noble) => count.1 += 1,
+                Some(_) => count.2 += 1,
+                None if units::is_villager_type(mob.type_id()) && mobs.kind(mob).is_none() => {
+                    count.0 += 1
+                }
+                None => {}
+            }
+        });
+    }
+    count
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    let now = tick_count();
+    if !now.is_multiple_of(SCAN_INTERVAL) || (!config::noble_spawns() && !config::golem_override())
+    {
+        return;
+    }
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let mut ids = BTreeSet::new();
+    for player in entities.players(world) {
+        if let Some(at) = entities
+            .with_entity(world, player, |p| p.view().map(|v| v.position))
+            .flatten()
+        {
+            ids.extend(entities.entities_matching(
+                world,
+                at.map(|n| n - 128.),
+                at.map(|n| n + 128.),
+                -1,
+                0,
+            ));
+        }
+    }
+    for id in ids {
+        let Some((uuid, at, snapshot, villager)) = entities
+            .with_entity(world, id, |mob| {
+                let villager = units::is_villager_type(mob.type_id());
+                if villager {
+                    if !config::noble_spawns() || mobs.mob_sleeping(mob) == Some(true) {
+                        return None;
+                    }
+                } else if !config::golem_override()
+                    || !matches!(mob.type_id(), "minecraft:iron_golem" | "iron_golem")
+                {
+                    return None;
+                }
+                let snapshot = units::natural_snapshot(mob)?;
+                if (villager && !noble_candidate(&snapshot))
+                    || (!villager && !natural_golem(&snapshot))
+                {
+                    return None;
+                }
+                Some((mobs.uuid(mob)?, mob.view()?.position, snapshot, villager))
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        if villager {
+            let ready = {
+                let Ok(mut timers) = NOBLE_TIMERS.lock() else {
+                    continue;
+                };
+                due(
+                    timers.get_or_insert_with(HashMap::new),
+                    world.id(),
+                    uuid,
+                    now,
+                )
+            };
+            if ready {
+                let (villagers, nobles, _) = counts(world, at, 100.);
+                if villagers >= 7 && nobles == 0 {
+                    let state = Recruit::new(Class::Noble, at);
+                    let _ =
+                        units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
+                }
+            }
+        } else {
+            let (_, _, recruits) = counts(world, at, 32.);
+            if recruits >= config::max_village_recruits() {
+                let _ = entities.with_entity(world, id, |mob| {
+                    if mobs.uuid(mob) == Some(uuid)
+                        && units::natural_snapshot(mob).is_some_and(|data| natural_golem(&data))
+                    {
+                        let _ = mob.discard();
+                    }
+                });
+            } else {
+                let mut state = Recruit::new(defender_class(uuid[0]), at);
+                state.village_guard = true;
+                state.order = Order::HoldHere;
+                if let Some(bread) = stack("minecraft:bread") {
+                    state.stock_food(bread, 1);
+                }
+                let _ = units::spawn_natural_replacement(world, id, uuid, state, snapshot, false);
+            }
+        }
+    }
+    if let Ok(mut timers) = NOBLE_TIMERS.lock()
+        && let Some(timers) = timers.as_mut()
+    {
+        timers.retain(|_, (_, last)| now.saturating_sub(*last) <= SCAN_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn village_defense_scan_has_source_horizontal_and_vertical_ranges() {
+        assert_eq!(
+            defense_bounds([10., 64., -10.]),
+            ([-20., 56., -40.], [40., 72., 20.])
+        );
+    }
+
+    #[test]
+    fn village_conversion_eligibility_timer_and_guard_state() {
+        let mut fields = Nbt::from([
+            ("Age".into(), Value::Int(0)),
+            (
+                "VillagerData".into(),
+                Value::Compound(Nbt::from([(
+                    "profession".into(),
+                    Value::String("minecraft:none".into()),
+                )])),
+            ),
+        ]);
+        assert!(noble_candidate(&fastnbt::to_bytes(&fields).unwrap()));
+        fields.insert("Age".into(), Value::Int(-1));
+        assert!(!noble_candidate(&fastnbt::to_bytes(&fields).unwrap()));
+        assert!(!natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
+        fields.insert("PlayerCreated".into(), Value::Byte(1));
+        assert!(!natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
+        fields.insert("PlayerCreated".into(), Value::Byte(0));
+        assert!(natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
+        let mut timers = NobleTimers::new();
+        for now in (0..1200).step_by(20) {
+            assert!(!due(&mut timers, 1, [0; 16], now));
+        }
+        assert!(due(&mut timers, 1, [0; 16], 1200));
+        assert!(!due(&mut timers, 1, [0; 16], 2400));
+        let mut guard = Recruit::new(defender_class(1), [0.; 3]);
+        guard.village_guard = true;
+        guard.food_reserve.push(stack("minecraft:bread").unwrap());
+        assert_eq!(Recruit::decode(&guard.encode()), Some(guard.clone()));
+        assert!(guard.hire([1; 16], [0.; 3]));
+        assert!(!guard.village_guard);
+    }
+}

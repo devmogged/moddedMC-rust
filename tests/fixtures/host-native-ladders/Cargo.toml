@@ -1,0 +1,18 @@
+[package]
+name = "zz_ladder_fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Register the exact eleven released Quark IDs while their production
+# registration is disabled. Requires the local 4.1-489 resource jar.
+quark-release = []
+
+[dependencies]
+moddedmc-api = { path = "../../../api" }

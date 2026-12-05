@@ -86,6 +86,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_pre_use_ray,
     on_global_block_permission,
     on_explosion_blocks,
+    on_item_use_control: crate::content::on_item_use_control,
 };
 
 fn timed_use_matches(
@@ -100,14 +101,17 @@ fn timed_use_matches(
         && held.are_items_and_components_equal(expected)
 }
 
-fn elapsed_use_ticks(duration: i32, remaining: i32, tick: bool) -> u16 {
-    u16::try_from(
-        duration
-            .saturating_sub(remaining)
-            .saturating_add(i32::from(tick))
-            .clamp(0, i32::from(u16::MAX)),
-    )
-    .unwrap_or_default()
+fn elapsed_use_ticks(duration: i32, remaining: i32, tick: bool) -> u32 {
+    duration
+        .saturating_sub(remaining)
+        .saturating_add(i32::from(tick))
+        .max(0) as u32
+}
+
+fn use_start_duration(callback: ItemUseCallback, result: i32) -> Option<i32> {
+    (result > 0
+        && (matches!(callback, ItemUseCallback::Control(_)) || result <= i32::from(u16::MAX)))
+    .then_some(result)
 }
 
 #[cfg(test)]
@@ -129,6 +133,7 @@ fn timed_use_stages_track_elapsed_and_reject_replaced_hands() {
     assert_eq!(elapsed_use_ticks(20, 20, true), 1);
     assert_eq!(elapsed_use_ticks(20, 12, false), 8);
     assert_eq!(elapsed_use_ticks(20, 1, true), 20);
+    assert_eq!(elapsed_use_ticks(i32::MAX, 1, true), i32::MAX as u32);
 }
 
 #[derive(Default)]
@@ -716,10 +721,35 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
-pub static PLAYER_FOOD: abi::PlayerFoodV1 = abi::PlayerFoodV1 {
-    size: size_of::<abi::PlayerFoodV1>(),
-    eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV2 = abi::PlayerFoodV2 {
+    base: abi::PlayerFoodV1 {
+        size: size_of::<abi::PlayerFoodV2>(),
+        eat: eat_food,
+    },
+    finish_consumable,
 };
+
+unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let (Some(base), Some(stack)) = (
+        unsafe { crate::content::entity(raw) },
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    let Some(remainder) = base
+        .get_living_entity()
+        .and_then(|living| living.finish_detached_consumable(base, &stack))
+    else {
+        return false;
+    };
+    let bytes = remainder
+        .to_nbt()
+        .map_or_default(|saved| pumpkin_nbt::Nbt::from(saved).write_canonical());
+    // SAFETY: the canonical remainder lives during the synchronous sink call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
 
 unsafe extern "C" fn eat_food(
     raw: abi::EntityRef,
@@ -1310,6 +1340,14 @@ impl ItemBehaviour for ItemUse {
                             held.cast(),
                             other.cast(),
                             &raw const context,
+                            elapsed.min(u32::from(u16::MAX)) as u16,
+                        ),
+                        ItemUseCallback::Control(callback) => callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&entity).cast(),
+                            held.cast(),
+                            other.cast(),
+                            &raw const context,
                             elapsed,
                         ),
                     }
@@ -1317,7 +1355,7 @@ impl ItemBehaviour for ItemUse {
             },
         );
         if result == 0 && !committed {
-            return committed;
+            return false;
         }
         if !committed
             && (!other.are_items_and_components_equal(&other_before)
@@ -1332,19 +1370,34 @@ impl ItemBehaviour for ItemUse {
             inventory.set_stack_in_hand(hand, held.clone());
         }
         if start
-            && let Ok(ticks) = u16::try_from(result)
-            && ticks != 0
+            && let Some(ticks) = use_start_duration(callback, result)
             && !held.is_empty()
         {
-            player
-                .living_entity
-                .set_active_hand(hand, held, i32::from(ticks));
+            if matches!(callback, ItemUseCallback::Control(_))
+                && (crate::lock(&living.active_hand).is_some()
+                    || !timed_use_matches(
+                        &held,
+                        &inventory.get_stack_in_hand(hand),
+                        if hand == Hand::Right {
+                            selected_slot
+                        } else {
+                            u8::MAX
+                        },
+                        inventory.get_selected_slot(),
+                    ))
+            {
+                return true;
+            }
+            player.living_entity.set_active_hand(hand, held, ticks);
             if hand == Hand::Right {
                 living.content_use_slot.store(selected_slot, ordering);
             }
         } else if tick {
             let current = inventory.get_stack_in_hand(hand);
-            if current.is_empty() || current.item.id != expected.item.id {
+            if (matches!(callback, ItemUseCallback::Control(_)) && result == abi::ITEM_USE_STOP)
+                || current.is_empty()
+                || current.item.id != expected.item.id
+            {
                 living.clear_active_hand();
             } else {
                 *living
@@ -1676,7 +1729,7 @@ impl TransactionHand {
         // SAFETY: the active block callback exclusively lends this stack for
         // synchronous ABI operations, and no borrowed reference escapes.
         let staged = unsafe { &*self.stack };
-        (staged.is_empty() && expected.is_empty()) || staged.are_equal(expected)
+        crate::player_transactions::same(staged, expected)
     }
 
     pub fn mirror(self, slot: usize, replacement: &ItemStack) {
@@ -1748,6 +1801,10 @@ pub struct ItemHands {
 }
 
 impl ItemHands {
+    pub fn active_slot(self, stack: abi::StackRef) -> Option<usize> {
+        ptr::eq(self.held.stack, stack.cast::<ItemStack>()).then_some(self.held.slot)
+    }
+
     pub fn contains(self, slot: usize) -> bool {
         self.held.slot == slot || self.other.is_some_and(|hand| hand.slot == slot)
     }

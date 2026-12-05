@@ -289,11 +289,24 @@ pub(super) fn move_vehicle(
     entity.move_by(motion);
 }
 
+const fn seat_admission(allowed: u8) -> native_entity::SeatPolicy {
+    native_entity::SeatPolicy {
+        allowed,
+        rotate: 0,
+        floor_search: false,
+        yaw_limit: 180.,
+    }
+}
+
 pub(super) fn configure_machine_seat(actor: native_entity::Actor<'_>, machine: &Machine) {
     let seat = machine_seat(machine.kind());
     orient(actor.entity, machine.yaw);
-    if actor.configure_seats(&[seat], &[seat]) {
-        let _ = actor.set_seat_dismounts(&[seat]);
+    let dismount = [seat[0], 0., seat[2]];
+    if actor.configure_seats(&[seat], &[dismount]) {
+        let _ = actor.set_seat_dismounts(&[dismount]);
+        let _ = actor.set_seat_policies(&[seat_admission(
+            native_entity::seat_rider::PLAYER | native_entity::seat_rider::LIVING,
+        )]);
     }
 }
 
@@ -303,11 +316,18 @@ pub(super) fn configure_cart_seats(actor: native_entity::Actor<'_>, cart: &Cart)
         CartKind::Transport => {
             if actor.configure_seats(&TRANSPORT_SEATS, &TRANSPORT_SEATS) {
                 let _ = actor.set_seat_dismounts(&TRANSPORT_SEATS);
+                let _ = actor.set_seat_policies(&[seat_admission(
+                    native_entity::seat_rider::PLAYER | native_entity::seat_rider::LIVING,
+                )]);
             }
         }
         CartKind::SmallHorse => {
             if actor.configure_seats(&HORSE_CART_SEATS, &HORSE_CART_DISMOUNTS[..1]) {
                 let _ = actor.set_seat_dismounts(&HORSE_CART_DISMOUNTS);
+                let _ = actor.set_seat_policies(&[
+                    seat_admission(native_entity::seat_rider::PLAYER),
+                    seat_admission(native_entity::seat_rider::EQUINE),
+                ]);
             }
         }
     }

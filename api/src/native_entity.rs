@@ -148,6 +148,41 @@ impl Leashes {
 #[derive(Clone, Copy)]
 pub struct ActorKind(u64);
 
+#[derive(Clone, Copy)]
+pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
+
+pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorSpawn)
+}
+
+impl StagedActorSpawn {
+    /// Replace the borrowed item-use stack and queue the actor in one decision.
+    /// Preserve item ID and count. In creative mode the replacement may be
+    /// identical. Use a fresh UUID per actor and emit effects after success.
+    pub fn compare_spawn(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        edit: crate::player_transactions::StackEdit<'_>,
+    ) -> bool {
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the descriptors, stack, entity and world are borrowed until return.
+        unsafe {
+            (self.0.compare_spawn)(
+                &raw const spawn,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(edit.expected),
+                abi::Str::new(edit.replacement),
+            )
+        }
+    }
+}
+
 pub struct Spawn<'a> {
     pub uuid: [u8; 16],
     pub position: [f64; 3],
@@ -155,6 +190,21 @@ pub struct Spawn<'a> {
     pub height: f32,
     pub physics: bool,
     pub data: &'a [u8],
+}
+
+impl Spawn<'_> {
+    fn raw(&self, world: World<'_>, kind: ActorKind) -> abi::NativeEntitySpawn {
+        abi::NativeEntitySpawn {
+            world: world.raw(),
+            kind: kind.0,
+            uuid: self.uuid,
+            position: abi::Vec3(self.position),
+            width: self.width,
+            height: self.height,
+            physics: self.physics,
+            data: abi::Str::new(self.data),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,6 +282,15 @@ impl Actor<'_> {
         unsafe { (table.switch_seat)(self.raw, passenger_id, seat) }
     }
 
+    /// Install one policy for each configured seat, or pass an empty slice to clear them.
+    pub fn set_seat_policies(self, policies: &[SeatPolicy]) -> bool {
+        let Some(table) = RIDING.get() else {
+            return false;
+        };
+        // SAFETY: the actor and the policy array are borrowed for the call.
+        unsafe { (table.seat_policies)(self.raw, policies.as_ptr(), policies.len()) }
+    }
+
     /// Set one exact dismount offset per seat, or clear the override with an empty slice.
     pub fn set_seat_dismounts(self, offsets: &[[f64; 3]]) -> bool {
         let Some(table) = SEATS.get() else {
@@ -290,8 +349,12 @@ static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new()
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
+static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
+
+pub use abi::{SeatPolicy, seat_rider};
 static ITEM_SPAWN_CALLBACK: OnceLock<OnItemSpawn> = OnceLock::new();
 
 /// Plan a replacement using the exact saved stack, including its count and components.
@@ -311,6 +374,8 @@ pub struct DamageEvent<'a> {
     /// Available when the source-aware extension was required at startup.
     pub registry_key: Option<&'a str>,
     pub actor_tick: Option<i32>,
+    /// Exact index of the published multipart region, if the engine selected one.
+    pub region: Option<usize>,
 }
 
 pub type OnDamage = fn(DamageEvent<'_>) -> bool;
@@ -517,16 +582,7 @@ impl Actors {
         let Some(table) = JOURNALED_SPAWN.get() else {
             return false;
         };
-        let spawn = abi::NativeEntitySpawn {
-            world: world.raw(),
-            kind: kind.0,
-            uuid: settings.uuid,
-            position: abi::Vec3(settings.position),
-            width: settings.width,
-            height: settings.height,
-            physics: settings.physics,
-            data: abi::Str::new(settings.data),
-        };
+        let spawn = settings.raw(*world, kind);
         match source {
             SpawnSource::Player { player, slots } => {
                 if slots.is_empty() || slots.len() > 37 {
@@ -611,6 +667,13 @@ impl Actors {
         Ok(())
     }
 
+    pub fn require_seat_policies(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the complete published extension size is checked by require_interface.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = RIDING.set(table);
+        self.require_seats()
+    }
+
     /// Read the exact click in either an actor event or held-item use callback.
     pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
         let table = SEATS.get()?;
@@ -669,6 +732,15 @@ impl Actors {
         Ok(())
     }
 
+    /// Require source details and the exact struck multipart region.
+    pub fn require_damage_region(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the extension preserves the existing native entity table prefix.
+        let table: &'static abi::NativeEntitiesV1DamageRegion =
+            unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = DAMAGE_REGION.set(table);
+        self.require_damage_details()
+    }
+
     /// Register after registering the actor kind. Return true when damage was
     /// applied. The mod owns health, immunity and permanent destruction.
     pub fn on_damage(
@@ -681,6 +753,11 @@ impl Actors {
             .set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and callback are valid for this mod.
+        if let Some(region) = DAMAGE_REGION.get() {
+            return RegistrationError::from_code(unsafe {
+                (region.on_damage_region)(registry.reg, dispatch_damage_region)
+            });
+        }
         if let Some(details) = DAMAGE_DETAILS.get() {
             return RegistrationError::from_code(unsafe {
                 (details.on_damage_details)(registry.reg, dispatch_damage_details)
@@ -793,7 +870,7 @@ unsafe extern "C" fn dispatch_damage(context: *const abi::NativeEntityDamage) ->
         let Some(context) = (unsafe { context.as_ref() }) else {
             return false;
         };
-        dispatch_damage_event(context, None, None)
+        dispatch_damage_event(context, None, None, None)
     })
 }
 
@@ -811,7 +888,28 @@ unsafe extern "C" fn dispatch_damage_details(
         if key.is_empty() {
             return false;
         }
-        dispatch_damage_event(&context.base, Some(key), Some(context.actor_tick))
+        dispatch_damage_event(&context.base, Some(key), Some(context.actor_tick), None)
+    })
+}
+
+unsafe extern "C" fn dispatch_damage_region(context: *const abi::NativeEntityDamageRegion) -> bool {
+    guard("native entity damage region", false, || {
+        // SAFETY: the complete extended context and registry key are borrowed for the call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let Ok(key) = std::str::from_utf8(unsafe { context.base.registry_key.bytes() }) else {
+            return false;
+        };
+        if key.is_empty() {
+            return false;
+        }
+        dispatch_damage_event(
+            &context.base.base,
+            Some(key),
+            Some(context.base.actor_tick),
+            usize::try_from(context.region).ok(),
+        )
     })
 }
 
@@ -819,6 +917,7 @@ fn dispatch_damage_event(
     context: &abi::NativeEntityDamage,
     registry_key: Option<&str>,
     actor_tick: Option<i32>,
+    region: Option<usize>,
 ) -> bool {
     let Some(callback) = DAMAGE.get() else {
         return false;
@@ -844,5 +943,6 @@ fn dispatch_damage_event(
         message_id,
         registry_key,
         actor_tick,
+        region,
     })
 }

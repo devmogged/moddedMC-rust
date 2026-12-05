@@ -1,0 +1,57 @@
+# Real client: rolling input particles preserve native model, stack count and name.
+# Two signed speeds, actual hopper insertion, restart and exact recipe output.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 createaddition:rolling_mill[facing=east]
+cmd setblock 4 100 1 createaddition:rolling_mill[facing=east]
+cmd setblock 0 101 1 minecraft:hopper[facing=down]
+cmd setblock 4 101 1 minecraft:hopper[facing=down]
+cmd item replace block 0 101 1 container.0 with createaddition:electrum_ingot[minecraft:custom_name="Mill input"] 7
+cmd item replace block 4 101 1 container.0 with minecraft:copper_ingot[minecraft:custom_name="Copper input"] 3
+tick 100
+cmd data get block 0 100 1 InputInventory.Items[0].count
+expect 7$
+cmd data get block 4 100 1 InputInventory.Items[0].count
+expect 3$
+cmd setblock 0 101 1 minecraft:air
+cmd setblock 4 101 1 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[2.5,100,-3.5],"yaw":0,"pitch":14}
+cmd setblock -1 100 1 create:creative_motor[facing=east]
+cmd setblock 3 100 1 create:creative_motor[facing=east]
+tick 4
+cmd kinetics -1 100 1 16
+cmd kinetics 3 100 1 -16
+client-step 20 assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:gold_ingot","model":"createaddition:electrum_ingot","count":7,"name":"Mill input","sprite":"createaddition:item/electrum_ingot"}}
+client-step 20 assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:copper_ingot","model":"minecraft:copper_ingot","count":3,"name":"Copper input","sprite":"minecraft:item/copper_ingot"}}
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client screenshot {"name":"rolling-native-particles","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client-step 20 assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:gold_ingot","model":"createaddition:electrum_ingot","count":7,"name":"Mill input","sprite":"createaddition:item/electrum_ingot"}}
+client screenshot {"name":"rolling-native-particles-restart","hide_hud":true}
+tick 900
+cmd data get block 0 100 1 OutputInventory.Items[0].id
+expect createaddition:electrum_rod
+cmd data get block 0 100 1 OutputInventory.Items[0].count
+expect 14$
+cmd data get block 4 100 1 OutputInventory.Items[0].id
+expect createaddition:copper_rod
+cmd data get block 4 100 1 OutputInventory.Items[0].count
+expect 6$
+client assert_no_render_errors
+stop

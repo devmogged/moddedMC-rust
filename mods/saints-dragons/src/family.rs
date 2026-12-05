@@ -119,7 +119,7 @@ pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
             continue;
         };
         entities.with_entity(world, id, |baby| {
-            if !eggs::init_family_baby(baby, name, crate::ai::random(2) == 1) {
+            if !eggs::init_family_baby(world, baby, name, crate::ai::random(2) == 1) {
                 baby.discard();
                 return;
             }

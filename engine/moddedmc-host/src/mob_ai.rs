@@ -162,6 +162,8 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     can_see,
     add_spawn_goal,
     prepare_horse,
+    navigation_score,
+    navigation_reaches,
     add_vanilla_avoid,
 };
 
@@ -2383,6 +2385,55 @@ fn actor_path_malus_without_actor_is_unavailable() {
 
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn navigation_score(
+    raw: EntityRef,
+    pos: abi::Pos,
+    out: *mut abi::NavigationScore,
+) -> bool {
+    // SAFETY: the caller borrows the mob and the output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let pos = crate::content::block_pos(pos);
+    if !living.entity.world.load().is_loaded(&pos) {
+        return false;
+    }
+    let preference = mob.get_walk_target_value(&pos);
+    let mut nav = steered.navigator();
+    let path_type = nav.get_path_type(living, pos);
+    let malus = nav.get_pathfinding_malus(path_type);
+    drop(nav);
+    *out = abi::NavigationScore { preference, malus };
+    true
+}
+
+unsafe extern "C" fn navigation_reaches(raw: EntityRef, target: Vec3, distance: f32) -> i32 {
+    // SAFETY: the mob is borrowed for the callback.
+    let (Some(mob), Some(target)) = (unsafe { mob(raw) }, finite(target)) else {
+        return -1;
+    };
+    if !(0.0..=16.0).contains(&distance)
+        || [target.x, target.y, target.z]
+            .iter()
+            .any(|axis| axis.abs() > 30_000_000.)
+    {
+        return -1;
+    }
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let world = living.entity.world.load();
+    if !world.is_loaded(&pumpkin_util::math::position::BlockPos::floored_v(target)) {
+        return -1;
+    }
+    i32::from(
+        steered
+            .navigator()
+            .can_reach_within(living, target, distance),
+    )
 }
 
 unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {

@@ -195,6 +195,139 @@ def add_heraldry(resources, known):
     }
 
 
+def pavise_assets(archive, output):
+    """Build stock item-model layers from locally supplied release textures."""
+    prefix = "assets/magistuarmory/textures/entity/"
+    names = set(archive.namelist())
+    materials = sorted(
+        match[1] for name in names
+        if (match := re.fullmatch(prefix + r"([a-z]+)_pavese_nopattern\.png", name))
+        and prefix + match[1] + "_pavese_pattern.png" in names
+    )
+    patterns = sorted(
+        match[1] for name in names
+        if (match := re.fullmatch(prefix + r"pavese/([a-z0-9_]+)\.png", name))
+    )
+    if not materials or "base" not in patterns:
+        return
+    root = output / "assets/magistuarmory"
+    model_prefix = "item/moddedmc/pavise/"
+    texture_prefix = "block/moddedmc/pavise/"
+    parts = {}
+
+    def write(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+
+    def texture(source, name):
+        path = root / "textures" / (texture_prefix + name + ".png")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(archive.read(prefix + source + ".png"))
+        return "magistuarmory:" + texture_prefix + name
+
+    # Convert the release's pixel dimensions into centered item geometry.
+    # UVs describe the standard 64x64 unfolded cuboid texture.
+    def box(x, y, z, w, h, d, u, v, angle, inflation=0, tinted=False, mirror=False):
+        lo = [15 + x, 6 - y - h, 8 - z - d]
+        hi = [15 + x + w, 6 - y, 8 - z]
+        # ModelPart.Cube uses a 64x64 unfolded texture. The release renderer
+        # flips Y and Z (a half-turn around X), so the north/south and
+        # up/down source faces exchange places, but east/west do not.
+        uv = {
+            "north": (u + 2*d + w, v+d, u + 2*d + 2*w, v+d+h),
+            "south": (u+d, v+d, u+d+w, v+d+h),
+            "east": (u+d+w, v+d, u+2*d+w, v+d+h),
+            "west": (u, v+d, u+d, v+d+h),
+            "up": (u+d, v, u+d+w, v+d),
+            "down": (u+d+w, v+d, u+d+2*w, v),
+        }
+        if mirror:
+            uv["east"], uv["west"] = uv["west"], uv["east"]
+            uv = {face: (u1, v0, u0, v1)
+                  for face, (u0, v0, u1, v1) in uv.items()}
+        return {
+            "from": [round(a-inflation, 4) for a in lo],
+            "to": [round(a+inflation, 4) for a in hi],
+            "rotation": {"origin": [15, 6, 8], "axis": "x", "angle": angle},
+            "faces": {
+                face: {"texture": "#surface", "uv": [a / 4 for a in bounds],
+                       **({"tintindex": 0} if tinted else {})}
+                for face, bounds in uv.items()
+            },
+        }
+
+    plate = [
+        (-9.5, 7, -5, 5, 1, 1, 52, 35),
+        (-9.5, -18, -5, 5, 1, 1, 52, 33),
+        (-14.5, 7, -4, 15, 1, 1, 0, 58),
+        (-15.5, 6, -4, 17, 1, 1, 0, 56),
+        (-16.5, -16, -4, 19, 22, 1, 0, 33),
+        (-15.5, -17, -4, 17, 1, 1, 0, 60),
+        (-14.5, -18, -4, 15, 1, 1, 0, 62),
+        (-9.5, -21, -5, 5, 32, 1, 13, 0),
+        (-22.5, -21, -4, 31, 32, 1, 0, 0),
+    ]
+    supports = [
+        box(-15, -8, 3, 2, 16, 1, 41, 6, 22.5, mirror=True),
+        box(-1, -8, 3, 2, 16, 1, 41, 6, 22.5),
+        box(-8, -9, -3, 2, 6, 6, 48, 52, -22.5),
+    ]
+
+    def model(name, data, alias=True):
+        location = "magistuarmory:" + model_prefix + name
+        write(root / "models" / (model_prefix + name + ".json"), data)
+        if alias:
+            # String display parts load the model and its texture dependencies.
+            parts["pavise/assets/" + name] = location
+        return location
+
+    empty = {"type": "minecraft:empty"}
+
+    def baked(location, color=None):
+        return {"type": "minecraft:model", "model": location,
+                **({"tints": [{"type": "minecraft:custom_model_data", "index": color,
+                              "default": 16777215}]} if color is not None else {})}
+
+    def painted(yes, no):
+        return {"type": "minecraft:condition", "property": "minecraft:custom_model_data",
+                "index": 0, "on_true": yes, "on_false": no}
+
+    def select(index, cases):
+        return {"type": "minecraft:select", "property": "minecraft:custom_model_data",
+                "index": index, "cases": cases, "fallback": empty}
+
+    geometry = model("material_geometry", {
+        "gui_light": "front", "ambientocclusion": False,
+        "elements": [box(*dims, -22.5) for dims in plate] + supports,
+    }, alias=False)
+    material_cases = []
+    for material in materials:
+        variants = []
+        for mode in ("nopattern", "pattern"):
+            name = material + "_" + mode
+            surface = texture(material + "_pavese_" + mode, name)
+            variants.append(baked(model(name, {"parent": geometry, "textures": {"surface": surface}})))
+        material_cases.append({"when": material, "model": painted(variants[1], variants[0])})
+
+    textures = {name: texture("pavese/" + name, "patterns/" + name) for name in patterns}
+    layers = [select(0, material_cases)]
+    for layer in range(18):
+        # Separate the coplanar masks enough for ordinary baked depth testing.
+        parent = model("layer_" + str(layer), {
+            "gui_light": "front", "ambientocclusion": False,
+            "elements": [box(*dims, -22.5, inflation=(layer + 1)*0.01, tinted=True)
+                         for dims in plate],
+        }, alias=False)
+        cases = []
+        for pattern in (["base"] if layer == 0 else patterns):
+            location = model(f"layers/{layer}/{pattern}",
+                             {"parent": parent, "textures": {"surface": textures[pattern]}})
+            cases.append({"when": pattern, "model": baked(location, layer)})
+        layers.append(painted(cases[0]["model"], empty) if layer == 0 else select(layer, cases))
+    parts["pavise"] = {"model": {"type": "minecraft:composite", "models": layers}}
+    write(root / "moddedmc/display_parts.json", parts)
+
+
 def main(jar, profiles=None):
     if hashlib.sha1(jar.read_bytes()).hexdigest() != SHA1:
         raise SystemExit("Expected the exact NeoForge 26.3 Epic Knights 10.18 jar")
@@ -202,8 +335,9 @@ def main(jar, profiles=None):
     output = ROOT / "resources"
     resources = {}
     with ZipFile(jar) as archive:
+        pavise_assets(archive, output)
         for entry in archive.namelist():
-            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern)/[a-z0-9_/]+\.json", entry):
+            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):
                 continue
             data = json.loads(archive.read(entry))
             if "/tags/item/" in entry:
@@ -221,8 +355,8 @@ def main(jar, profiles=None):
                     continue
             elif "/loot_table/" in entry:
                 filter_loot(data, known)
-            # Pattern definitions and their tags refer to a separate registry.
-            elif "/banner_pattern/" not in entry and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
+            # Pattern and damage definitions/tags use independent registries.
+            elif not any(registry in entry for registry in ("/banner_pattern/", "/damage_type/")) and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
     add_heraldry(resources, known)
@@ -276,7 +410,7 @@ def main(jar, profiles=None):
         dest = output / entry
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    for category in ("recipe", "loot_table", "tags/item"):
+    for category in ("recipe", "loot_table", "tags/item", "damage_type"):
         print(f"{category}: {sum('/' + category + '/' in name for name in resources)}")
 
 

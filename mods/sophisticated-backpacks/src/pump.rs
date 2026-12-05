@@ -10,7 +10,7 @@ use std::collections::{HashSet, VecDeque};
 const BASIC: &str = "sophisticatedbackpacks:pump_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_pump_upgrade";
 const FIELD: &str = "sophisticatedbackpacks:pump";
-pub(super) const FIRST_PAGE: u8 = 64;
+pub(super) const FIRST_PAGE: u8 = 74;
 pub(super) const OPEN: u64 = 400;
 const DIRECTION: u64 = 410;
 const HAND: u64 = 411;
@@ -140,7 +140,12 @@ pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> b
         && content::require().ok().and_then(|c| c.block_item(state[0])) == item_id(&placement.stack)
 }
 
-fn live_placement(world: World<'_>, store: &Store, id: u64, placement: &PlacedCarrier) -> bool {
+pub(super) fn live_placement(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    placement: &PlacedCarrier,
+) -> bool {
     let Some((_, tier)) = single_bag(&placement.stack) else {
         return false;
     };
@@ -516,7 +521,7 @@ pub(super) struct Pump {
 
 pub(super) fn index(page: u8) -> Option<usize> {
     page.checked_sub(FIRST_PAGE)
-        .filter(|&n| n < 7)
+        .filter(|&n| n < MAX_UPGRADES)
         .map(usize::from)
 }
 

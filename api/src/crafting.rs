@@ -46,6 +46,17 @@ pub struct PlacementMatch {
     pub cells: Vec<PlacementCell>,
 }
 
+/// A discovered recipe's canonical ingredient order, before consumer-specific
+/// positioning in a crafting grid. Shapeless recipes use a packed row-major layout.
+pub struct DiscoveredRecipe {
+    pub recipe: RecipeMatch,
+    pub width: u8,
+    pub height: u8,
+    pub shaped: bool,
+    /// Exact supplied stack bytes; empty vectors represent empty cells.
+    pub cells: Vec<Vec<u8>>,
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CookingKind {
@@ -215,6 +226,35 @@ unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, val
         }
     } else {
         cell.remainder = Some(bytes.to_vec());
+    }
+}
+
+unsafe extern "C" fn discovered(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the SDK lends the record and the host lends the bytes synchronously.
+    let result = unsafe { &mut *ctx.cast::<DiscoveredRecipe>() };
+    if key < 3 {
+        // SAFETY: recipe and value remain live through this nested sink call.
+        unsafe { matched((&raw mut result.recipe).cast(), key, value) };
+        return;
+    }
+    let bytes = unsafe { value.bytes() };
+    if key == 3 {
+        if let [width, height, shaped] = bytes
+            && (1..=3).contains(width)
+            && (1..=3).contains(height)
+            && *shaped <= 1
+        {
+            result.width = *width;
+            result.height = *height;
+            result.shaped = *shaped == 1;
+            result
+                .cells
+                .resize(usize::from(*width) * usize::from(*height), Vec::new());
+        }
+    } else if let Ok(index) = usize::try_from(key - 4)
+        && let Some(cell) = result.cells.get_mut(index)
+    {
+        cell.extend_from_slice(bytes);
     }
 }
 
@@ -534,6 +574,78 @@ impl Crafting {
                 name: "moddedmc:crafting.match_selected_placement",
                 version: 1,
             })
+    }
+
+    /// Require discovery by output and candidate ingredient stacks.
+    pub fn require_discover_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, discover_recipe))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.discover_recipe",
+                version: 1,
+            })
+    }
+
+    /// Search the live recipe catalog without supplying a positioned grid.
+    /// The optional exclusion tag is a recipe-serializer tag; the optional
+    /// suffix is compared to the recipe ID path. Candidate counts are ignored.
+    /// Returns None on older hosts, invalid inputs or no eligible recipe.
+    pub fn discover_recipe(
+        self,
+        world: World<'_>,
+        output_item: &str,
+        candidates: &[Vec<u8>],
+        excluded_serializer_tag: &str,
+        excluded_id_suffix: &str,
+    ) -> Option<DiscoveredRecipe> {
+        if output_item.is_empty()
+            || !(1..=9).contains(&candidates.len())
+            || candidates
+                .iter()
+                .any(|s| s.is_empty() || s.len() > abi::MAX_STACK_BYTES)
+        {
+            return None;
+        }
+        let table = self.0.upto(offset_of!(abi::CraftingV1, discover_recipe))?;
+        let views: Vec<_> = candidates
+            .iter()
+            .map(|stack| abi::Str::new(stack))
+            .collect();
+        let mut result = DiscoveredRecipe {
+            recipe: RecipeMatch::default(),
+            width: 0,
+            height: 0,
+            shaped: false,
+            cells: Vec::new(),
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut result).cast(),
+            put: discovered,
+        };
+        // SAFETY: the table is size-checked and all views and the sink are synchronous.
+        let found = unsafe {
+            ((&raw const (*table).discover_recipe).read())(
+                world.raw(),
+                abi::Str::from(output_item),
+                candidates.len() as u8,
+                views.as_ptr(),
+                abi::Str::from(excluded_serializer_tag),
+                abi::Str::from(excluded_id_suffix),
+                sink,
+            )
+        };
+        (found
+            && result.recipe.id.as_ref().is_some_and(|id| !id.is_empty())
+            && !result.recipe.result.is_empty()
+            && !result.recipe.serializer.is_empty()
+            && !result.cells.is_empty()
+            && result.cells.iter().any(|cell| !cell.is_empty())
+            && result
+                .cells
+                .iter()
+                .all(|cell| cell.is_empty() || candidates.contains(cell)))
+        .then_some(result)
     }
 
     /// Resolve a previously enumerated recipe against the current grid.

@@ -107,6 +107,149 @@ impl GroundEntities {
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundArchive(&'static abi::JournaledGroundTakeV1Archive);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundExperience(&'static abi::JournaledGroundTakeV1Experience);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
+
+pub struct GroundCustodySnapshot {
+    pub inventory: crate::player_transactions::InventorySnapshot,
+    token: [u8; 16],
+}
+
+pub fn require_journaled_ground_custody() -> Result<JournaledGroundCustody, InterfaceUnavailable> {
+    // SAFETY: require the full append-only custody table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundCustody)
+}
+
+impl JournaledGroundCustody {
+    pub fn snapshot(self, player: Entity<'_>) -> Option<GroundCustodySnapshot> {
+        unsafe extern "C" fn field(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the host borrows the output array and bytes for this call.
+            let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 44]>() };
+            if let Some(field) = usize::try_from(key).ok().and_then(|i| fields.get_mut(i)) {
+                *field = Some(unsafe { value.bytes() }.to_vec());
+            }
+        }
+        let mut fields: [Option<Vec<u8>>; 44] = std::array::from_fn(|_| None);
+        let sink = abi::Sink {
+            ctx: (&raw mut fields).cast(),
+            put: field,
+        };
+        // SAFETY: the player and sink are borrowed during this call.
+        if !unsafe { (self.0.snapshot_custody)(player.raw(), sink) } {
+            return None;
+        }
+        let token = fields[43].take()?.try_into().ok()?;
+        let selected = fields[42].take()?;
+        if selected.len() != 1 || selected[0] > 8 {
+            return None;
+        }
+        let cursor = fields[41].take()?;
+        let slots = fields.into_iter().take(41).collect::<Option<Vec<_>>>()?;
+        Some(GroundCustodySnapshot {
+            inventory: crate::player_transactions::InventorySnapshot {
+                slots,
+                selected: selected[0],
+                cursor,
+            },
+            token,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_experience(
+        self,
+        entity: Entity<'_>,
+        player: Entity<'_>,
+        custody: GroundCustodySnapshot,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: handles, token and bytes remain live during the call.
+        unsafe {
+            (self.0.compare_guarded_experience)(
+                entity.raw(),
+                player.raw(),
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                &raw const custody.token,
+            )
+        }
+    }
+}
+
+pub fn require_journaled_ground_experience()
+-> Result<JournaledGroundExperience, InterfaceUnavailable> {
+    // SAFETY: the complete appended experience table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundExperience)
+}
+
+pub fn require_journaled_ground_archive() -> Result<JournaledGroundArchive, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundArchive)
+}
+
+impl JournaledGroundArchive {
+    /// Commit the exact entity debit and opaque archive credit in one journal.
+    pub fn compare(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all bytes are borrowed during the call.
+        unsafe {
+            (self.0.compare_archive)(
+                entity.raw(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+impl JournaledGroundExperience {
+    /// Journal an exact orb debit and the archive replacement together.
+    pub fn compare_experience(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: all borrowed inputs remain valid for this call.
+        unsafe {
+            (self.0.compare_experience)(
+                entity.raw(),
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
 pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)

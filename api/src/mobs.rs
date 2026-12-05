@@ -19,6 +19,23 @@ pub use abi::{
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 
+#[derive(Clone, Copy)]
+pub struct VillagerReputation(&'static abi::VillagerReputationV1);
+
+pub fn require_villager_reputation() -> Result<VillagerReputation, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::VILLAGER_REPUTATION, 1) }.map(VillagerReputation)
+}
+
+impl VillagerReputation {
+    /// Weighted native gossip reputation; None for unsupported entities.
+    pub fn reputation(self, villager: Entity<'_>, player: Entity<'_>) -> Option<i32> {
+        let mut value = 0;
+        // SAFETY: both entity references and the output are borrowed for the call.
+        unsafe { (self.0.reputation)(villager.raw(), player.raw(), &mut value) }.then_some(value)
+    }
+}
+
 pub use abi::carrier_behavior;
 
 #[derive(Clone, Copy)]
@@ -30,12 +47,12 @@ static MOB_TICK: OnceLock<TickHandler> = OnceLock::new();
 static MOB_TRAVEL: OnceLock<TravelHandler> = OnceLock::new();
 
 pub fn require_lifecycle() -> Result<MobLifecycle, InterfaceUnavailable> {
-    // SAFETY: the original table ends before the appended NoAI reader.
+    // SAFETY: the original lifecycle table is a stable prefix.
     unsafe {
         InterfacePrefix::require(
             abi::MOB_LIFECYCLE,
             1,
-            std::mem::offset_of!(abi::MobLifecycleV1, no_ai),
+            std::mem::size_of::<abi::MobLifecycleV1>(),
         )
     }
     .map(MobLifecycle)
@@ -77,6 +94,86 @@ unsafe extern "C" fn lifecycle_travel(
         input.0 = next;
         true
     })
+}
+
+#[derive(Clone, Copy)]
+pub struct MobPhysics(&'static abi::MobLifecycleV1Physics);
+
+pub use abi::MobPose;
+
+pub type TravelOverride = fn(World<'_>, Entity<'_>, [f64; 3]) -> bool;
+static MOB_PHYSICS: OnceLock<TravelOverride> = OnceLock::new();
+
+pub fn require_physics() -> Result<MobPhysics, InterfaceUnavailable> {
+    // SAFETY: this is the size-checked extension to the published table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobPhysics)
+}
+
+unsafe extern "C" fn travel_override(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    input: abi::Vec3,
+) -> bool {
+    guard("mob travel override", false, || {
+        let (Some(callback), Some(world), Some(mob)) = (
+            MOB_PHYSICS.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) else {
+            return false;
+        };
+        callback(world, mob, input.0)
+    })
+}
+
+impl MobPhysics {
+    /// Provide the complete movement step for a registered kind. Returning false
+    /// falls back to the configured travel input handler or the native carrier.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: TravelOverride,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*MOB_PHYSICS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration and identifier are borrowed. The trampoline is static.
+        RegistrationError::from_code(unsafe {
+            (self.0.configure_physics)(reg.reg, s(kind), travel_override)
+        })
+    }
+
+    /// Set the native pose independently of its travel and gravity policies.
+    pub fn set_pose(self, mob: Entity<'_>, pose: MobPose) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.set_pose)(mob.raw(), pose as u8) }
+    }
+
+    /// Enable or disable native movement collision for this mod mob.
+    pub fn set_no_physics(self, mob: Entity<'_>, enabled: bool) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.set_no_physics)(mob.raw(), enabled) }
+    }
+
+    /// Add yaw-relative input to velocity using vanilla input normalization.
+    pub fn move_relative(self, mob: Entity<'_>, input: [f64; 3], speed: f64) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.move_relative)(mob.raw(), abi::Vec3(input), speed) }
+    }
+
+    pub fn block_slipperiness(self, world: World<'_>, pos: crate::Pos) -> Option<f32> {
+        // SAFETY: the world is borrowed for this call.
+        let value = unsafe { (self.0.block_slipperiness)(world.raw(), pos) };
+        value.is_finite().then_some(value)
+    }
+
+    /// Read the current movement-control speed and native jump flag.
+    pub fn travel_state(self, mob: Entity<'_>) -> Option<abi::MobTravelState> {
+        let mut state = abi::MobTravelState::default();
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.travel_state)(mob.raw(), &raw mut state) }.then_some(state)
+    }
 }
 
 impl MobLifecycle {
@@ -146,23 +243,20 @@ impl MobLifecycle {
 
     /// Native NoAI flag; None on older hosts or non-mobs.
     pub fn no_ai(self, entity: Entity<'_>) -> Option<bool> {
-        let api = self
-            .0
-            .upto(std::mem::offset_of!(abi::MobLifecycleV1, no_ai))?;
+        let api: &abi::MobLifecycleV1Classification =
+            unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
         let mut value = false;
         // SAFETY: the appended field is size-checked and arguments are borrowed.
-        unsafe { ((&raw const (*api).no_ai).read())(entity.raw(), &mut value) }.then_some(value)
+        unsafe { (api.no_ai)(entity.raw(), &mut value) }.then_some(value)
     }
 
     /// Native Monster classification; registered logical species may differ from their carrier.
     pub fn monster_class(self, entity: Entity<'_>) -> Option<bool> {
-        let api = self
-            .0
-            .upto(std::mem::offset_of!(abi::MobLifecycleV1, monster_class))?;
+        let api: &abi::MobLifecycleV1Classification =
+            unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
         let mut value = false;
         // SAFETY: the appended field is size-checked and arguments are borrowed.
-        unsafe { ((&raw const (*api).monster_class).read())(entity.raw(), &mut value) }
-            .then_some(value)
+        unsafe { (api.monster_class)(entity.raw(), &mut value) }.then_some(value)
     }
 }
 
@@ -646,9 +740,31 @@ pub enum MobsExtension {
     VillagerWork,
     CriterionTriggers,
     DeathSource,
+    CustomStatistics,
+    AdvancementCompletion,
     ConversionSpawn,
     CarrierBreeding,
     StableSeats,
+}
+
+pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
+static ADVANCEMENT_COMPLETED: OnceLock<AdvancementCompletedHandler> = OnceLock::new();
+
+unsafe extern "C" fn advancement_completed(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    id: abi::Str,
+) {
+    guard("advancement completed", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            ADVANCEMENT_COMPLETED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: the host borrows the identifier for the callback.
+            callback(world, player, unsafe { id.str() });
+        }
+    });
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -1315,6 +1431,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, death_source),
                 "moddedmc:mobs.death_source",
             ),
+            MobsExtension::CustomStatistics => (
+                std::mem::offset_of!(abi::MobsV1, increment_custom_stat),
+                "moddedmc:mobs.custom_statistics",
+            ),
+            MobsExtension::AdvancementCompletion => (
+                std::mem::offset_of!(abi::MobsV1, on_advancement_completed),
+                "moddedmc:mobs.advancement_completion",
+            ),
             MobsExtension::ConversionSpawn => (
                 std::mem::offset_of!(abi::MobsV1, spawn_conversion),
                 "moddedmc:mobs.spawn_conversion",
@@ -1534,6 +1658,46 @@ impl Mobs {
         unsafe {
             ((&raw const (*api).fire_criterion_trigger).read())(player.raw(), s(id), s(payload))
         }
+    }
+
+    /// Register a namespaced statistic stored with the player's native data.
+    pub fn register_custom_stat(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, register_custom_stat))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the table field is present and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_custom_stat).read())(reg.reg, s(id))
+        })
+    }
+
+    /// Read a registered custom statistic for a live player.
+    pub fn custom_stat(self, player: Entity<'_>, id: &str) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe { ((&raw const (*api).custom_stat).read())(player.raw(), s(id)) };
+        (value >= 0).then_some(value)
+    }
+
+    /// Increment a registered custom statistic and return the new value.
+    pub fn increment_custom_stat(self, player: Entity<'_>, id: &str, amount: i32) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, increment_custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe {
+            ((&raw const (*api).increment_custom_stat).read())(player.raw(), s(id), amount)
+        };
+        (value >= 0).then_some(value)
     }
 
     /// Inspect the lethal hit within the mob's registered death callback.
@@ -1993,6 +2157,25 @@ impl Mobs {
         // SAFETY: registration is active and the field is present.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_villager_work).read())(reg.reg, villager_work)
+        })
+    }
+
+    /// Observe native advancement completion after the progress lock is released.
+    pub fn on_advancement_completed(
+        self,
+        reg: &mut Registry<'_>,
+        handler: AdvancementCompletedHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_advancement_completed))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ADVANCEMENT_COMPLETED
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is active and the field is present.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_advancement_completed).read())(reg.reg, advancement_completed)
         })
     }
 

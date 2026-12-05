@@ -1,5 +1,43 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Shared dragon combat target selection now excludes village defenders as well as
+trusted allies, including captive retention and Raevyx beam checks, following
+DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.
+Regression coverage added; live verification pending.
+
+Hatchlings and live-born juveniles now save their weighted adult texture variant
+at birth, with the released Cindervane piebald and End Varasuchus overrides.
+Juvenile visuals remain gender-only; the Codex and appearance tools can use the
+pending adult variant before maturation, and feeding or natural growth reveals
+the saved variant at the age boundary. Legacy special-variant growth records
+remain supported. Regression coverage added; live verification pending.
+
+Atroxiia now selects the released female death loot (12% egg chance) while
+retaining an empty default base table that datapacks can override. Male
+Atroxiia have no released base entity loot. Regression coverage added;
+live verification pending.
+
+All seven egg-dropping species now reference the released
+`gameplay/dragon_drops/*_female_death` tables from their default female
+death loot wrappers, so datapacks can replace the egg roll independently
+of the base table. Selection still preserves explicit host loot overrides;
+the upstream extra roll after an explicit override requires a host hook.
+
+Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
+speed, including legacy saved juveniles; maturity restores the configured
+adult base. Nulljaw keeps its configured flying speed even as a baby, as
+specified by DragonEntity.applyConfiguredFlyingHealthAndArmor and
+Nulljaw.applyConfiguredAttributes. Focused regression coverage; live
+attribute and growth verification pending.
+
+Interrupted sleep releases the saved owner command when the temporary stay
+order is still present, preserving an explicit replacement order. Owner follow
+goals also yield throughout sleep. Ignivorus and Volitans expire lost movement
+and pitch-mode releases using the companion's held-input lease. The Rust
+owner order combines the Java command and ordered-to-sit fields, so releasing
+the temporary lock restores the saved order rather than retaining a stuck sit.
+Focused regression coverage; live rider and sleep verification pending.
+
 Sleep entry now checks both incoming and outgoing combat timestamps for the
 released 600-tick exclusion and follows the owner's bed only at natural night
 (`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
@@ -16,6 +54,11 @@ The reference is the official Minecraft 1.20.1 Fabric JAR from [Modrinth](https:
 The JAR contains 3,781 files, including 1,712 compiled classes. The full member inventory and 254 sound event IDs are in the worktree's `target/saints-dragons-parity/`. Static inventory establishes the files and release definitions. Behavior needs source or bytecode tracing and a scenario on both releases.
 
 ## Gameplay
+
+Stegonaut, Atroxiia and Varasuchus use the native side dismount search with
+live widths, rider handedness and pose clearance. The mounted flight controller
+for Cindervane, Raevyx and Ignivorus now owns displacement and velocity during
+air travel. Native block contacts still run after the move.
 
 The seven internal advancement icon items from ModItems are registered separately from the 101 player-facing creative entries. Their original models are used with the asset pack; the asset-free build uses vanilla icon models.
 
@@ -281,6 +324,14 @@ released `hatch_ignivorus` advancement. All four Ignivorus roost templates in th
 incubator and an adult dragon. The released egg sources are breeding and Ivy's
 trade table, not a generated roost egg.
 
+Feeding a juvenile down to age zero now completes maturation during the
+interaction, including its adult attributes, pending appearance, heart particles
+and owner Codex refresh. Raw moop resets the remaining age to 24,000 ticks
+and freezes it, as in `DragonEntity.setGrowthStunted`. Ignivorus restores
+its configured bite damage and Nulljaw restores its configured adult health
+and armor. The age-boundary and stunting regression is in `eggs.rs`;
+in-game validation of this change is pending.
+
 Stegonaut, Varasuchus, and Atroxiia eggs use the same saved progression with
 their released 30,000, 24,000, and 24,000 tick timers and respective starting
 health of 50, 80, and 30. The original juvenile rigs are included in the asset
@@ -301,6 +352,13 @@ and summoned lightning. All seven egg blocks report the hatch stage (0 to 2)
 to comparators. The Volitans scenario covers adjacent comparators and comparators
 reading through a solid block. Trampling and hatch advancements are implemented in [eggs.rs](../mods/saints-dragons/src/eggs.rs).
 
+Incubation advances one actual block crack stage on a progress threshold, then
+checks for completion, including shortened hatch durations. Each successfully
+hatched dragon emits the released native `entity_place` game event; owner
+Codex records are written only after the egg is successfully replaced.
+The threshold regression and consistent stage/progress scenario fixtures cover
+the implementation; the scenarios have not yet been rerun.
+
 The Arrow of Venom uses the released recipe and item model. Bows and crossbows
 launch it at 1.35 times normal speed with no water drag. A damaging hit clears
 the target's hurt cooldown and applies Poison II for 30 seconds and Blindness
@@ -308,6 +366,11 @@ for 5 seconds. The server scenario checks water motion, both weapons, and
 picking up the spent arrow after a restart. The flight and impact renderer
 remains part of the projectile parity work. Ivy's incoming friendly hits and combat targeting now use her own owner-trust, village-defender and native-alliance rules instead of the dragon kin rule (IvyTheDragonMerchant.java:1560-1585,1895-1916). Wild Cindervanes are not automatically friendly to wild Ivy. Native projectile hit ordering remains to verify. Volitans rejects poison via the effect veto; exact projectile-specific immunity remains to check.
 [Arrow of Venom scenario](../tests/scenarios/p2z-saints-dragons-venom-arrow.txt)
+
+Ivy's timed melee and venom attacks retain the target selected at attack start.
+An invalid or out-of-range melee impact cancels subsequent combo hits and the
+jab-cross retreat. The jab-cross retreat occurs at tick 15 in either stance.
+The committed-target regression test and runtime scenario still need execution.
 
 The eight binders capture an owned dragon and release it with the same UUID,
 health, name, and saved mod state. The stock-client ground checks cover all
@@ -974,6 +1037,10 @@ Nulljaw's existing bite track (5/2/10), mounted body sweep, damage-gated push, m
 
 Issue #196: Volitans rider and AI breath sections capture their configured water/poison damage, poison duration and poison level at emission. Zero damage skips the attack while water push and eligible poison effects remain independent; zero duration or poison level disables the effect. Java: `VolitansBreathStream.java:44-51,75-93`, `Volitans.java:2129-2136`. Unit regression coverage; CI and live verification pending.
 
+Volitans breath sections now use the released 5×5 expanding collision lanes, continuous intersections with growing lane bounds, independent terrain clipping, and the 27-step drag-limited travel profile. Water lanes clip against native lava surface heights and collect touched fire/lava cells before any terrain writes; poison lanes do not clip against lava. Entity hits share a UUID-based two-game-tick interval across all emitted sections, with one attempt per target per tick. Water push follows the first contacting lane and Fire Hydrant credits the controlling player before the owner. Java: `ExpandingBreathSection.java:47-68,113-250`, `SweptBreathStream.java:39-63`, `VolitansBreathStream.java:35-51,68-127`. Deterministic collision regression cases cover partial walls, growing bounds, terrain ties and the released range. Live gameplay and particle clipping remain unverified; the stock particle/ribbon presentation is approximate.
+
+Terrain contacts now also mark the original active or deferred combat-learning trial, without marking unrelated trials as hits (`VolitansBreathStream.java`, `DragonCombatLearning.java:211-218`). Underwater spawn selection requires a known contiguous highest fluid column; unavailable host cells cannot masquerade as dry boundaries (`VolitansUnderwaterSpawner.java:184-234`). Volitans hit-loot cooldown uses the native dragon's own tick age and begins only after a nonempty loot drop (`Volitans.java:1079-1080,1855-1869`). Successful operator config reload invalidates the merged dragon profile cache, so server-local JSON edits are picked up even without a datapack generation change. The existing datapack reload path and live attribute application are unchanged. Live spawning, drops and config reload verification remain pending.
+
 Varasuchus rider combat and movement are ported.
 
 Nulljaw's mounted teleport sends the vehicle snap and 128-particle portal trail to tracking companions, then corrects each passenger to the existing seat. The origin game event and both endpoint sounds follow 0.9.88. The [mounted teleport scenario](../tests/scenarios/p2-nulljaw-mounted-teleport.txt) passed on `6e3b3edd7` with Pumpkin `c6e282ad1` and pack SHA-256 `e27a3e2ec2226c8763b5754c82cdb9647c66451c5f83e2aed2e482a74be6ed45`. The bot checked packet order and seat positions for the full jump, the wall-limited jump and the blocked and cooldown presses. The real-client rider and observer checks are pending.
@@ -1038,6 +1105,11 @@ Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow mo
 
 Water escape roaming now searches the released four-block perimeter rings out to 24 blocks when the 28 random columns yield no usable target. Both searches choose the highest usable water within build bounds, with the released integer-origin offsets and continuous 12–36 block random distance (`DragonWaterEscapeBehaviour.java:333-420`). The Rust controller retains its whole-body clearance checks and local ascent as a last resort; exact async routing and live escape validation remain outstanding.
 
+The no-original-assets Crucible and Nucleus item models reference the vanilla
+26.3 block model files, which exist in the client JAR; the former item model
+paths do not. The strict [fallback model scenario](../tests/client/pack/saints-dragons-fallback-models.txt)
+for #1936 awaits a real-client run.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. Failed searches wait 100 ticks before retrying (`DragonAIMovementController.java:35,296-305,430-446`), including during Raevyx recovery flight; a changed destination clears the cooldown. Combat landing stall detection still approximates native route termination. The Rust search spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds and complete native route state transitions remain outstanding.
@@ -1067,6 +1139,8 @@ Issue #201 server config: all dragon ability screen shakes now honor `[gameplay]
 Issue #201 juvenile feeding: tamed Varasuchus babies no longer receive the adult Hearty Dragon Meal regeneration effect. Growth-stunted babies still receive hunger and eating feedback but do not emit growth hearts; Raevyx separately emits its feeding smoke even when growth is stunted. Java: `VarasuchusInteractionHandler.java:189-209`, `DragonBabyComponent.java:92-114`, `RaevyxInteractionHandler.java:241-259`, `IgnivorusInteractionHandler.java:217-232`, `VolitansInteractionHandler.java:214-229`. Regression assertions cover the growth and regeneration branches; runtime verification remains pending.
 
 Issue #194 Dragonlord fissure: nonpositive damage or radius skips the damage pass entirely, including entity queries and hurt calls, while the actor retains its normal particle and expiry schedule. Java: `GroundFissureEntity.java:65-81,157-164`. Regression assertions cover both disabled settings and the positive case; live verification remains pending.
+
+Volitans reactive evasion uses explicit flight state, actual water contact, taming stun, active mobility locks and entity yaw. The shared AI/rider breath emission gate accepts one valid section per dragon tick, retains at most 28 breath sections independently of spine projectiles, and protects village defenders from water and poison breath. Nulljaw owner following uses owner eyes or mounted-root center for gaze, dragon age for bobbing, and ignores invalid retained targets; pack following retains movement requests across ticks using released distance/speed thresholds, refresh intervals and catch-up modifiers. Disabled custom spawners pause their interval counters. Java: `Volitans.java:2287-2340`, `DragonMovementCapable.java:28-31`, `VolitansBreathStream.java:123-126`, `SweptBreathStream.java`, `DragonEntity.java:2425-2435`, `DragonOwnerFollowTarget.java:136-157`, `NulljawFollowOwnerBehaviour.java:70-112,124-136`, `DragonPackFollowBehaviour.java:150-274`, `FlightMotionPolicy.java:23-26`, `CommonServerLifecycleEvents.java:46-58`. Focused regression assertions cover eligibility, request retention, gaze, emission ordering/capacity and paused spawning; live integration remains pending.
 
 1. **[host/companion]** Remaining fidelity: non-breath collision controller triggers still derive from sampled gameplay state rather than explicit Java-style trigger/stop events; breath start, loop and stop now carry explicit trigger times; leap impact timing and airborne/landing state inference need exact sources. Continuous flight-effort blending uses measured movement and live flight-speed attributes, but autonomous requested speed, held rider dive momentum and pitch-key mode need authoritative inputs. Breath now advances independently expanding swept sections with animated mouth origin, terrain occlusion and contact effects; the mouth transform is evaluated at the current tick including pending breath triggers, while steering still uses the previous sample. AI breath now shares energy drain with riders, uses bounded aim, 20/12/32 tick shot grace, 80–160 tick bursts, target-medium cooldowns, learned lateral offset, pass overextension checks and deferred learning; AI readiness now tests the same mouth-to-target spread and collider ray as active aim, limited to 85% range, and traveling sections clear on emitter death. Exact same-tick mouth steering, native pass/flight-facing inputs, raycast endpoint precision and platform block-break veto/attribution still differ, and the stock-client particle fallback is approximate. Native projectile and explosion part damage are covered; remaining generic non-projectile damage to nonliving parts and adult/juvenile live-client geometry, attack and interaction acceptance remain unverified. See [AI breath scenario](../tests/scenarios/p21-ignivorus-breath.txt) (idle aim acquisition, energy and close-range cancellation, not yet run) and [multipart scenario](../tests/scenarios/p21-multipart-pose.txt) (health-loss assertions at two yaws, not yet run). Java: `IgnivorusCollisionState`, `IgnivorusPoseOffsets`, `DragonPartManager`, `DragonPartEntity`, `ExpandingBreathSection`, `IgnivorusBreathStream`.
 2. **[host/mod/companion]** Remaining: exact native pre/post-hit semantics for species-specific incoming projectiles; native owner-reference and alliance edge cases; ability-stat overrides; exact Cindervane custom crash explosion and remaining nonliving effect/impact visuals (especially custom Ignivorus charge-stage particle rendering and Dragonlord fissure decal). Ivy now uses her own friendly-hit and combat-target rules rather than Cindervane kin. Ignivorus stage-one and stage-two impacts now reuse the directional Cindervane emitter with released counts, offsets, spread and 256-block viewer range; stage three has no ember burst. The vanilla small-flame substitute still lacks the custom particle appearance and lifetime. Volitans poison orbs now pass through and spare village defenders while their dragon owner resolves, matching the same ally exclusion on flight and impact; ownerless orbs retain their unfiltered living-target behavior. Independent saved charge-sized Ignivorus/Volitans flight now uses the existing native actor sweep; Ignivorus drops its unsaved owner on actor reload while Volitans retains its owner UUID. Ignivorus destroys terrain by the released charge-dependent radius/hardness rules before applying damage, then ignites solid supported blocks. Raevyx beam cleans copper while preserving wax and invokes native button, lever and lightning-rod behavior alongside transient wire power. Dragonlord fissures read enabled, damage, radius and duration from `server/tools_armor.toml` under `[dragonlord]` at startup and persist those parameters. Exact renderer and live verification remain pending. Java: `IgnivorusFireballEntity`, `VolitansPoisonOrbEntity`, `GroundFissureEntity`, `DragonUtilities`.

@@ -600,6 +600,12 @@ fn is_mast(kind: usize, region: Option<usize>) -> bool {
     region.is_some_and(|i| (hull..hull + mast_parts(kind).len()).contains(&i))
 }
 
+/// Ordinary part damage reaches the canvas only while sail damage is enabled
+/// and the ship has canvas left; otherwise the parent hull handles the hit.
+fn native_sail_hit(ship: &Ship, region: Option<usize>, enabled: bool) -> bool {
+    enabled && ship.sail_hp() > 0. && is_mast(ship.kind, region)
+}
+
 pub fn publish_regions(api: &Interfaces, actor: Entity<'_>, ship: &Ship) {
     api.mobs
         .set_multipart_regions(actor, &regions(ship.kind, ship.yaw));
@@ -1154,8 +1160,30 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(mut ship) = saved_ship(api, event.actor) else {
         return false;
     };
-    // The native callback does not supply the struck multipart region. Its
-    // position is damage-source position, so it cannot safely identify a mast.
+    if event
+        .cause
+        .is_some_and(|owner| is_crew(api, event.world, event.actor, owner))
+    {
+        return false;
+    }
+    if native_sail_hit(&ship, event.region, config::get().sail_damage_enable) {
+        let changed = sail_hit(&mut ship, event.amount, true);
+        if !save(api, event.actor, &ship) {
+            return false;
+        }
+        if changed && let Some(view) = event.actor.view() {
+            let [x, y, z] = view.position;
+            play_hit(
+                api,
+                event.world,
+                [x, y + 4., z],
+                true,
+                3.,
+                rand::random_range(0.9..1.1),
+            );
+        }
+        return true;
+    }
     let indirect = event
         .source
         .is_some_and(|source| event.cause.is_some_and(|cause| source.id() != cause.id()));
@@ -1598,6 +1626,27 @@ mod tests {
         assert!(legacy.valid());
         assert_eq!(legacy.sail_hp(), 200.);
         assert!(legacy.wreck.afloat());
+    }
+
+    #[test]
+    fn ordinary_native_mast_damage_only_routes_to_remaining_canvas() {
+        for kind in 0..7 {
+            let mut ship: Ship = serde_json::from_str(r#"{"wood":0,"kind":1,"yaw":0,"speed":0,"rudder":0,"sail":0,"sail_cooldown":0,"health":500}"#).unwrap();
+            ship.kind = kind;
+            let hull = dockyard::hull_parts(kind).len();
+            assert!(!native_sail_hit(&ship, None, true));
+            assert!(!native_sail_hit(&ship, Some(hull - 1), true));
+            assert!(!native_sail_hit(&ship, Some(hull), false));
+            assert!(native_sail_hit(&ship, Some(hull), true));
+            let health = ship.health;
+            let max = ship.sail_hp();
+            assert!(!sail_hit(&mut ship, max * 0.25, true));
+            assert_eq!(ship.sail_hp(), max * 0.75);
+            assert_eq!(ship.health, health);
+            assert!(sail_hit(&mut ship, max, true));
+            assert!(!native_sail_hit(&ship, Some(hull), true));
+            assert_eq!(ship.health, health);
+        }
     }
 
     #[test]

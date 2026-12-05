@@ -77,7 +77,7 @@ use uuid::Uuid;
 
 use crate::{
     MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
-    load_mods, lock, native,
+    load_mods, lock, native, saved_data,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
@@ -109,12 +109,14 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_comparator_output,
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
+    on_clone_item,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
     add_item,
     item_durability,
     crafting_remainder,
+    ranged_profile,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -247,7 +249,14 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_sign_line,
     place_block_item,
     place_block_item_journaled,
+    place_block_item_plan_journaled,
+    min_y,
 };
+
+unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(i32::MIN, |world| world.dimension.min_y)
+}
 
 unsafe extern "C" fn place_block_item(
     raw: WorldRef,
@@ -258,7 +267,7 @@ unsafe extern "C" fn place_block_item(
     pitch: f32,
     stack: Str,
 ) -> bool {
-    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None)
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None, false)
 }
 
 unsafe extern "C" fn place_block_item_journaled(
@@ -272,6 +281,38 @@ unsafe extern "C" fn place_block_item_journaled(
     edits: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
+    // SAFETY: the descriptors are borrowed for the duration of this call.
+    unsafe { place_block_item_settle(raw, pos, face, hit, yaw, pitch, stack, edits, count, false) }
+}
+
+unsafe extern "C" fn place_block_item_plan_journaled(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    // SAFETY: the descriptors are borrowed for the duration of this call.
+    unsafe { place_block_item_settle(raw, pos, face, hit, yaw, pitch, stack, edits, count, true) }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn place_block_item_settle(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+    complex: bool,
+) -> bool {
     use crate::menu_checkpoint::transfer::block::decode_participant;
     if edits.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
         return false;
@@ -284,7 +325,17 @@ unsafe extern "C" fn place_block_item_journaled(
     else {
         return false;
     };
-    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, Some(&cells))
+    place_block_item_inner(
+        raw,
+        pos,
+        face,
+        hit,
+        yaw,
+        pitch,
+        stack,
+        Some(&cells),
+        complex,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -297,6 +348,7 @@ fn place_block_item_inner(
     pitch: f32,
     stack: Str,
     cells: Option<&[crate::menu_checkpoint::transfer::block::ContentEntitySettlement]>,
+    complex: bool,
 ) -> bool {
     if !yaw.is_finite()
         || !pitch.is_finite()
@@ -334,6 +386,29 @@ fn place_block_item_inner(
             .is_some()
         {
             return false;
+        }
+        if complex {
+            return world.block_registry.place_block_at_plan_journaled(
+                &world,
+                &stack,
+                &packet,
+                face,
+                yaw,
+                pitch,
+                &mut |plan| {
+                    let Ok(changes) =
+                        crate::menu_checkpoint::transfer::block::settle_placement_plan(
+                            &world, cells, plan,
+                        )
+                    else {
+                        return false;
+                    };
+                    for change in changes {
+                        change.publish(&world);
+                    }
+                    true
+                },
+            );
         }
         world.block_registry.place_block_at_journaled(
             &world,
@@ -1668,6 +1743,7 @@ pub struct ItemRegistration {
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
+    ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
 }
 
@@ -1740,6 +1816,7 @@ struct Runtime {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1773,6 +1850,7 @@ pub struct Hooks {
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub survival: Option<abi::ContentCanSurvive>,
+    pub clone_item: Option<abi::ContentCloneItem>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1804,6 +1882,7 @@ struct Pending {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1833,6 +1912,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
     survival: BTreeMap::new(),
+    clone_items: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -1883,6 +1963,7 @@ struct WorldState {
 
 struct Overlay {
     entity: Arc<ItemDisplayEntity>,
+    body: Option<Arc<ItemDisplayEntity>>,
     phase: f32,
     state: BlockStateId,
     moving: bool,
@@ -2176,6 +2257,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
+                overflow_body: String::new(),
                 x: state.x,
                 y: state.y,
                 orientation: state.orientation,
@@ -3178,8 +3260,46 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
+        ranged: None,
         dispense: None,
     });
+    code::OK
+}
+
+unsafe extern "C" fn ranged_profile(
+    reg: Reg,
+    item: Str,
+    pull_ticks: i32,
+    projectile_speed: f32,
+) -> i32 {
+    use pumpkin_core::item::items::ranged_profile::RangedProfile;
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and item are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !matches!(entry.carrier.id, id if id == Item::BOW.id || id == Item::CROSSBOW.id) {
+        return code::INVALID_DEFINITION;
+    }
+    let profile = RangedProfile {
+        crossbow: entry.carrier.id == Item::CROSSBOW.id,
+        pull_ticks,
+        projectile_speed,
+    };
+    if !profile.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    if entry.ranged.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.ranged = Some(profile);
     code::OK
 }
 
@@ -4004,6 +4124,19 @@ unsafe extern "C" fn on_can_survive(reg: Reg, callback: abi::ContentCanSurvive) 
     code::OK
 }
 
+unsafe extern "C" fn on_clone_item(reg: Reg, callback: abi::ContentCloneItem) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.clone_item;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -4057,6 +4190,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.survival {
         pending.survival.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.clone_item {
+        pending.clone_items.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -4294,7 +4430,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
-    let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let mut ladder_carriers = 0..;
     let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
@@ -4324,11 +4460,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     for index in order {
         let block = &mut blocks[index].1;
         let ladder_carrier = if crate::content_ladders::has_ladder_shape(&block.states) {
-            Some(
-                ladder_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom ladder carrier slots exhausted"))?,
-            )
+            ladder_carriers.next()
         } else {
             None
         };
@@ -4392,7 +4524,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     .next()
                     .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
             } else if let Some(carrier) = ladder_carrier {
-                crate::content_ladders::allocate(state.physical.id, carrier)
+                crate::content_ladders::allocate(state, carrier)
             } else if let Some(carrier) = scaffold_carrier {
                 let (carrier, replacement, bottom) =
                     crate::content_scaffolding::allocate(state.physical.id, carrier);
@@ -4448,6 +4580,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                             if visual.rotating_model.is_empty() {
                                 visual.rotating_model = std::mem::take(&mut visual.model);
                                 visual.bounded = true;
+                                visual.orientation =
+                                    content_pack::blockstate_orientation(visual.x, visual.y);
+                            } else {
+                                visual.overflow_body = std::mem::take(&mut visual.model);
                             }
                             overflowed += 1;
                             overflow
@@ -4593,11 +4729,15 @@ fn assign_block_display_carriers(
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in registered.states.iter().zip(&mut block.states) {
             let visual = &mut definition.visual;
-            if !visual.bounded {
+            if !visual.bounded && visual.overflow_body.is_empty() {
                 continue;
             }
             let look = (
-                visual.rotating_model.clone(),
+                if visual.overflow_body.is_empty() {
+                    visual.rotating_model.clone()
+                } else {
+                    visual.overflow_body.clone()
+                },
                 visual.x,
                 visual.y,
                 visual.uvlock,
@@ -4635,6 +4775,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4681,6 +4822,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let arrow_ammo = items
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
+        .collect();
+    let ranged_profiles: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.ranged.take().map(|profile| (item.id.clone(), profile)))
         .collect();
     let fluid_identities: Vec<_> = items
         .iter_mut()
@@ -4729,6 +4874,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4808,6 +4954,21 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
+    let ranged_profiles = ranged_profiles
+        .into_iter()
+        .map(|(id, profile)| {
+            Item::from_registry_key(&id)
+                .map(|item| (item.id, profile))
+                .ok_or_else(|| io::Error::other("ranged item missing after registration"))
+        })
+        .collect::<io::Result<HashMap<_, _>>>()?;
+    if !ranged_profiles.is_empty()
+        && !pumpkin_core::item::items::ranged_profile::install(ranged_profiles)
+    {
+        return Err(io::Error::other(
+            "invalid or repeated ranged item registration",
+        ));
+    }
     runtime.item_owners = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
@@ -4845,6 +5006,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || !crate::private_container::install()
         || (has_collision_callbacks
             && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
@@ -4957,7 +5119,12 @@ unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str
 pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConversionV1 {
     size: size_of::<abi::ContainerConversionV1>(),
     register: register_container_conversion,
+    extended_families: conversion_extended_families,
 };
+
+const unsafe extern "C" fn conversion_extended_families() -> bool {
+    true
+}
 
 unsafe extern "C" fn register_container_conversion(
     reg: Reg,
@@ -5155,6 +5322,41 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 impl BlockBehaviour for Behaviour {
+    fn clone_item(
+        &self,
+        world: &World,
+        position: BlockPos,
+        state: BlockStateId,
+        include_data: bool,
+    ) -> Option<ItemStack> {
+        let owner = runtime_block(Block::from_state_id(state).id)?.owner;
+        let callback = RUNTIME.get()?.clone_items.get(&owner)?;
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: the world and sink are borrowed synchronously.
+        match unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                include_data,
+                sink,
+            )
+        } {
+            0 => None,
+            1 => Some(
+                replacement
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| ItemStack::EMPTY.clone()),
+            ),
+            _ => Some(ItemStack::EMPTY.clone()),
+        }
+    }
+
     fn allows_sneak_use(&self, block: &Block) -> bool {
         runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
     }
@@ -6049,6 +6251,63 @@ fn update_overlay_clip(overlay: &mut Overlay, clip: &str) {
     clip.clone_into(&mut overlay.clip);
 }
 
+fn remove_overlay(world: &World, overlay: &Overlay) {
+    world.remove_entity(overlay.entity.as_ref());
+    if let Some(body) = &overlay.body {
+        world.remove_entity(body.as_ref());
+    }
+}
+
+fn overlay_display(
+    world: &Arc<World>,
+    pos: BlockPos,
+    id: &str,
+    orientation: [f32; 4],
+    bounded: bool,
+    wall: Option<content_walls::WallSelector>,
+) -> Arc<ItemDisplayEntity> {
+    let y_offset = if bounded { 0.0 } else { 0.5 };
+    let center = Vector3::new(
+        f64::from(pos.0.x) + 0.5,
+        f64::from(pos.0.y) + y_offset,
+        f64::from(pos.0.z) + 0.5,
+    );
+    let entity = Entity::new(world.clone(), center, &EntityType::ITEM_DISPLAY);
+    entity.set_has_no_gravity(true);
+    let display = ItemDisplayEntity::transient(entity);
+    display.init_data_tracker();
+    let mut stack = ItemStack::new(1, &Item::PAPER);
+    stack.set_data_component(ItemModelImpl {
+        id: Cow::Owned(id.to_owned()),
+    });
+    // Both static bodies and rotating shafts represent exposed block geometry,
+    // but their display origins lie inside a potentially opaque carrier.
+    // Sample the surrounding world light rather than forcing full brightness.
+    let mut custom = NbtCompound::new();
+    custom.put_bool("moddedmc:display_light_exterior", true);
+    stack.set_data_component(CustomDataImpl::new(custom));
+    if let Some(wall) = wall {
+        stack.set_data_component(wall.component());
+        // Keep the wall render just outside the matching stock carrier.
+        display.display.set_scale(Vector3::new(
+            content_walls::WALL_OVERLAY_SCALE,
+            content_walls::WALL_OVERLAY_SCALE,
+            content_walls::WALL_OVERLAY_SCALE,
+        ));
+    }
+    display.set_item(stack);
+    display.display.set_right_rotation(orientation);
+    if bounded {
+        // Java anchors its culling box at the entity's lower Y.
+        display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
+        display.display.set_display_width(1.0);
+        display.display.set_display_height(1.0);
+        // New trackers receive the initial non-default metadata when they pair.
+        display.get_entity().synched_data.clear_dirty();
+    }
+    display
+}
+
 #[allow(clippy::too_many_lines)]
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
@@ -6056,7 +6315,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             .get_mut(&world.uuid)
             .map_or_else(HashMap::new, |state| std::mem::take(&mut state.displays));
         for overlay in displays.into_values() {
-            world.remove_entity(overlay.entity.as_ref());
+            remove_overlay(world, &overlay);
         }
         return;
     }
@@ -6076,7 +6335,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     displays.retain(|pos, overlay| {
         let keep = blocks.get(pos) == Some(&overlay.state);
         if !keep {
-            world.remove_entity(overlay.entity.as_ref());
+            remove_overlay(world, overlay);
         }
         keep
     });
@@ -6085,48 +6344,22 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             continue;
         };
         let overlay = displays.entry(pos).or_insert_with(|| {
-            let y_offset = if model.bounded { 0.0 } else { 0.5 };
-            let center = Vector3::new(
-                f64::from(pos.0.x) + 0.5,
-                f64::from(pos.0.y) + y_offset,
-                f64::from(pos.0.z) + 0.5,
+            let display = overlay_display(
+                world,
+                pos,
+                &model.id,
+                model.orientation,
+                model.bounded,
+                model.wall,
             );
-            let entity = Entity::new(world.clone(), center, &EntityType::ITEM_DISPLAY);
-            entity.set_has_no_gravity(true);
-            let display = ItemDisplayEntity::transient(entity);
-            display.init_data_tracker();
-            let mut stack = ItemStack::new(1, &Item::PAPER);
-            stack.set_data_component(ItemModelImpl {
-                id: Cow::Owned(model.id.clone()),
+            let body = model.body.as_ref().map(|body| {
+                let display = overlay_display(world, pos, &body.id, body.orientation, true, None);
+                world.spawn_entity_non_save(display.clone());
+                display
             });
-            if model.bounded {
-                // The static model replaces a block's exterior, whereas the
-                // display entity is anchored inside its possibly opaque carrier.
-                let mut custom = NbtCompound::new();
-                custom.put_bool("moddedmc:display_light_exterior", true);
-                stack.set_data_component(CustomDataImpl::new(custom));
-            }
-            if let Some(wall) = model.wall {
-                stack.set_data_component(wall.component());
-                // Keep the wall render just outside the matching stock carrier.
-                display.display.set_scale(Vector3::new(
-                    content_walls::WALL_OVERLAY_SCALE,
-                    content_walls::WALL_OVERLAY_SCALE,
-                    content_walls::WALL_OVERLAY_SCALE,
-                ));
-            }
-            display.set_item(stack);
-            display.display.set_right_rotation(model.orientation);
-            if model.bounded {
-                // Java anchors its culling box at the entity's lower Y.
-                display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-                display.display.set_display_width(1.0);
-                display.display.set_display_height(1.0);
-                // New trackers receive the initial non-default metadata when they pair.
-                display.get_entity().synched_data.clear_dirty();
-            }
             let mut overlay = Overlay {
                 entity: display,
+                body,
                 phase: 0.0,
                 state,
                 moving: true,
@@ -6640,6 +6873,21 @@ unsafe extern "C" fn compare_content_entity(
         (Some(world), Some(state), Some(expected), Some(replacement))
             if !world.level.cancel_token.is_cancelled() =>
         {
+            if let Some((checkpoint, committed)) = saved_data::external_checkpoint() {
+                return !committed
+                    && crate::player_transactions::compare_managed_block(
+                        world,
+                        block_pos(pos),
+                        pumpkin_core::world::BlockCellSnapshot {
+                            state,
+                            incarnation,
+                            entity: Some(expected),
+                        },
+                        replacement,
+                        checkpoint,
+                    )
+                    .is_some();
+            }
             world.compare_content_entity(
                 &block_pos(pos),
                 state,
@@ -8220,6 +8468,7 @@ pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 
 pub enum ItemUseCallback {
     Legacy(abi::ItemUseFn),
     Stages(abi::ItemUseStagesFn),
+    Control(abi::ItemUseControlFn),
 }
 
 pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
@@ -8238,6 +8487,11 @@ pub unsafe extern "C" fn on_item_use(reg: Reg, callback: abi::ItemUseFn) -> i32 
 pub unsafe extern "C" fn on_item_use_stages(reg: Reg, callback: abi::ItemUseStagesFn) -> i32 {
     // SAFETY: the registrar is live for this call.
     unsafe { register_item_use(reg, ItemUseCallback::Stages(callback)) }
+}
+
+pub unsafe extern "C" fn on_item_use_control(reg: Reg, callback: abi::ItemUseControlFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Control(callback)) }
 }
 
 unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
@@ -9670,6 +9924,7 @@ mod tests {
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
                         rotating_model: String::new(),
+                        overflow_body: String::new(),
                         x: 0,
                         y: 0,
                         orientation: [0.0, 0.0, 0.0, 1.0],
@@ -9994,74 +10249,79 @@ mod tests {
         }
     }
 
+    fn overflow_cube_registration(index: usize) -> (usize, super::Registration) {
+        let state = super::RegisteredState {
+            properties: std::collections::BTreeMap::new(),
+            comparator_output: None,
+            luminance: None,
+            face_support: None,
+            connections: None,
+            predicates: None,
+            water_fill: None,
+            physical: Block::STONE.default_state,
+            shape: Vec::new(),
+            outline_shape: None,
+            collision_callback: None,
+            visual: crate::content_pack::StateAssets {
+                model: format!("test:block/cube_{index}"),
+                rotating_model: if index.is_multiple_of(2) {
+                    String::new()
+                } else {
+                    "test:block/shaft".into()
+                },
+                overflow_body: String::new(),
+                x: 90,
+                y: 90,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                bounded: false,
+                uvlock: false,
+                straight_stair_display: false,
+                block_display_carrier: None,
+                scaffolding: None,
+                trapdoor: false,
+                wall: None,
+                pane: false,
+                beacon_color: None,
+                glass_render: None,
+            },
+        };
+        let registration = super::Registration {
+            id: format!("test:cube_{index:04}"),
+            name: String::new(),
+            entity: "test:cube".into(),
+            default_entity: false,
+            item_model: String::new(),
+            item_alias: None,
+            item_components: None,
+            states: vec![state],
+            material: None,
+            placement: None,
+            native_placement: None,
+            item_input: None,
+            item_insert_plan: None,
+            item_extract_plan: None,
+            item_output: None,
+            item_output_candidates: None,
+            item_output_view: None,
+            random_tick: None,
+            comparator_output: None,
+            tooltip: None,
+            physics: None,
+            landing_damage_multiplier: None,
+            allows_sneak_use: false,
+            fire: None,
+            copper_stage: None,
+            copper_ids: None,
+            model_tints: std::collections::BTreeMap::new(),
+        };
+        (0, registration)
+    }
+
     /// More distinct cube looks than the stock pool holds still register (#170): the first looks
     /// keep their own carriers and the rest share one carrier and draw a static display.
     #[test]
     fn looks_beyond_the_carrier_pool_fall_back_to_displays() -> std::io::Result<()> {
-        let mut blocks: Vec<_> = (0..2000)
-            .map(|index| {
-                let state = super::RegisteredState {
-                    properties: std::collections::BTreeMap::new(),
-                    comparator_output: None,
-                    luminance: None,
-                    face_support: None,
-                    connections: None,
-                    predicates: None,
-                    water_fill: None,
-                    physical: Block::STONE.default_state,
-                    shape: Vec::new(),
-                    outline_shape: None,
-                    collision_callback: None,
-                    visual: crate::content_pack::StateAssets {
-                        model: format!("test:block/cube_{index}"),
-                        rotating_model: String::new(),
-                        x: 0,
-                        y: 0,
-                        orientation: [0.0, 0.0, 0.0, 1.0],
-                        bounded: false,
-                        uvlock: false,
-                        straight_stair_display: false,
-                        block_display_carrier: None,
-                        scaffolding: None,
-                        trapdoor: false,
-                        wall: None,
-                        pane: false,
-                        beacon_color: None,
-                        glass_render: None,
-                    },
-                };
-                let registration = super::Registration {
-                    id: format!("test:cube_{index:04}"),
-                    name: String::new(),
-                    entity: "test:cube".into(),
-                    default_entity: false,
-                    item_model: String::new(),
-                    item_alias: None,
-                    item_components: None,
-                    states: vec![state],
-                    material: None,
-                    placement: None,
-                    native_placement: None,
-                    item_input: None,
-                    item_insert_plan: None,
-                    item_extract_plan: None,
-                    item_output: None,
-                    item_output_candidates: None,
-                    item_output_view: None,
-                    random_tick: None,
-                    comparator_output: None,
-                    tooltip: None,
-                    physics: None,
-                    landing_damage_multiplier: None,
-                    allows_sneak_use: false,
-                    fire: None,
-                    copper_stage: None,
-                    copper_ids: None,
-                    model_tints: std::collections::BTreeMap::new(),
-                };
-                (0, registration)
-            })
-            .collect();
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
         let definitions = super::block_definitions(&mut blocks)?;
         let carriers: Vec<_> = definitions
             .iter()
@@ -10070,15 +10330,40 @@ mod tests {
         let displays: Vec<_> = blocks
             .iter()
             .zip(&carriers)
-            .filter(|((_, block), _)| block.states[0].visual.bounded)
+            .filter(|((_, block), _)| {
+                let visual = &block.states[0].visual;
+                visual.bounded || !visual.overflow_body.is_empty()
+            })
             .collect();
         assert!(!displays.is_empty(), "the test should overflow the pool");
         let overflow = *displays[0].1;
         for ((_, block), carrier) in &displays {
             let visual = &block.states[0].visual;
             assert_eq!(**carrier, overflow);
-            assert!(visual.model.is_empty() && visual.rotating_model.starts_with("test:block/"));
+            assert!(visual.model.is_empty());
+            if visual.bounded {
+                assert!(visual.rotating_model.starts_with("test:block/cube_"));
+                assert_eq!(
+                    visual.orientation,
+                    super::content_pack::blockstate_orientation(90, 90)
+                );
+                assert!(visual.overflow_body.is_empty());
+            } else {
+                assert_eq!(visual.rotating_model, "test:block/shaft");
+                assert!(visual.overflow_body.starts_with("test:block/cube_"));
+                assert_eq!(visual.orientation, [0.0, 0.0, 0.0, 1.0]);
+            }
         }
+        assert!(
+            displays
+                .iter()
+                .any(|((_, b), _)| b.states[0].visual.bounded)
+        );
+        assert!(
+            displays
+                .iter()
+                .any(|((_, b), _)| !b.states[0].visual.overflow_body.is_empty())
+        );
         let own: Vec<_> = carriers
             .iter()
             .filter(|&&carrier| carrier != overflow)

@@ -12,16 +12,10 @@
     },
     {
       "rolls": 1,
-      "conditions": [
-        {
-          "condition": "minecraft:random_chance",
-          "chance": 0.12
-        }
-      ],
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "saintsdragons:ignivorus_egg"
+          "type": "minecraft:loot_table",
+          "value": "saintsdragons:gameplay/dragon_drops/ignivorus_female_death"
         }
       ]
     }
