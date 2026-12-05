@@ -163,7 +163,9 @@ coverage for persisted escrow identity and the two-step machine cycle. The new
 `tests/scenarios/storagenetwork-processing-mixed-crash.txt` injects process termination after
 the source debit and destination insertion. This source-only slice has not yet been compiled or
 run: #47's issue gate currently forbids Cargo, packaging and server runs until the integration
-owner releases it. No runtime or client pass is claimed.
+owner releases it. `tests/client/storagenetwork-processing-menu.txt` covers real-client recipe
+configuration, queue display and the resulting furnace transfer; it is also pending execution.
+No runtime or client pass is claimed for these new processing checks.
 
 Chunkload upgrade: the changed-package gate selected only Storage Network and passed formatting,
 strict Clippy, 71/71 unit tests and doc tests. The dedicated server scenario
@@ -262,6 +264,7 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-stock-export-restart.txt`,
 `storagenetwork-stock-import-components.txt`,
 `storagenetwork-processing-furnace-restart.txt`,
+`storagenetwork-processing-mixed-crash.txt`,
 `storagenetwork-processing-inflight-edit-restart.txt`,
 `storagenetwork-processing-stop-restart.txt`,
 `storagenetwork-multiplayer-stale-request-restart.txt`,
@@ -269,6 +272,8 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-copper-double-chest-restart.txt`,
 `storagenetwork-collector-restart.txt`, `storagenetwork-cable-recipe.txt`, and
 `storagenetwork-collector-remote.txt`, `storagenetwork-crafter-feeder.txt`.
+The real-client `storagenetwork-processing-menu.txt` fixture checks ordinary recipe setup and
+the visible processing menu; its first execution remains pending the shared gate.
 
 With the collector implementation, 67/67 unit tests passed. Against the older local engine
 identified below, `run/w7-ssn-collector-remote-v3/scenario.log` verified full pickup, exact
