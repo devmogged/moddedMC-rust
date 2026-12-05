@@ -239,6 +239,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   both timed sounds, exact package extraction, restart and display cleanup.
   Inspected captures show moving/settled package projection but near-black
   machine bodies in daylight; visual acceptance remains open (#1978, #2014).
+  [Strict lighting fixture](../tests/client/create-logistics-packager-lighting.txt)
+  verifies the actual exterior-light marker and extracted skylight of each
+  part and body. The independent mod-part diagnostic passed 48/48: hatch and
+  tray sample 15 in daylight, 0 enclosed, 15 after reopening and restart.
+  Inspected captures show lit hatch/tray and a still-dark host body; the full
+  fixture requires an integrated host carrying #2014 and recipe discovery.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after

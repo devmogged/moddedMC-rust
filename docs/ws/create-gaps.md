@@ -240,6 +240,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   #1978 and candidate #2014 remain relevant. Candidate server
   `4E583B371CC407793F04931958FAB54E386BB37476D9E3B36240BE1034BC0CF0`
   inward run was blocked before execution by the occupied graphical slot.
+  The strict three-model light fixture exposes a distinct transient part issue:
+  with that candidate and the old archive, the body passes but the hatch samples
+  zero skylight. The mod now tags exterior hatch, tray and package geometry for
+  actual neighboring world light. Scoped fmt, strict Clippy and 418 tests passed
+  at `fb5a10440` (archive SHA-256
+  `9807B8EEF3143E64BD2635C3E9D5D15A7C67BB0EAFADD6540A25B44E2E1F84E4`).
+  The old candidate refuses the new archive because it lacks recipe discovery.
+  Newer server snapshot `4FBA2053C7D7B48E41E124110F4ECC912F4A4EA54609C68750EE5E67381E1945`
+  loads it but lacks the exterior marker on the host Packager body. Both
+  mod-part markers and extracted skylight 15 pass. The isolated part diagnostic
+  passes 48/48 with 15 daylight, 0 enclosed, 15 reopened/restarted; inspected
+  captures show normally lit hatch/tray but black body. Reports are under
+  `cache/70-packager-strict-light-fixed-v3` and `cache/70-packager-part-lighting-v1`.
+  Full `tests/client/create-logistics-packager-lighting.txt` acceptance remains
+  pending a combined host build; no full visual parity claim.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
