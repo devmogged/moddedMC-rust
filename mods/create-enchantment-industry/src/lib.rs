@@ -7,6 +7,7 @@ mod blaze_forger;
 mod blaze_fuel;
 mod classic_enchanting;
 mod content;
+mod data_maps;
 mod disenchant;
 mod drain_processing;
 mod effective_enchantments;

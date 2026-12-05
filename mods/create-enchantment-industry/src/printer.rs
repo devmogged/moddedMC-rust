@@ -155,23 +155,72 @@ fn item_is(stack: &Tag, id: &str) -> bool {
     matches!(stack.get("id"), Some(Value::String(actual)) if actual == id)
 }
 
-// The released defaults have empty custom-cost and denylist maps.
 fn book_cost(template: &Tag) -> Option<i32> {
     book_cost_with(template, printer_config::get())
 }
 
 fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
+    book_plan(template, settings).map(|(cost, _)| cost)
+}
+
+fn book_plan(template: &Tag, settings: Settings) -> Option<(i32, Tag)> {
+    let costs = crate::data_maps::printing_costs()?;
+    book_plan_with(
+        template,
+        settings,
+        &|id, level| {
+            costs
+                .get(id)?
+                .iter()
+                .find(|(l, _)| *l == level)
+                .map(|(_, cost)| *cost)
+        },
+        &|id| {
+            TAGS.get().is_some_and(|tags| {
+                tags.contains(
+                    "enchantment",
+                    "create_enchantment_industry:printer/deny",
+                    id,
+                )
+            })
+        },
+    )
+}
+
+fn book_plan_with(
+    template: &Tag,
+    settings: Settings,
+    custom_cost: &impl Fn(&str, i32) -> Option<i32>,
+    denied: &impl Fn(&str) -> bool,
+) -> Option<(i32, Tag)> {
     if !item_is(template, "minecraft:enchanted_book") {
         return None;
     }
     let enchants = compound(compound(template.get("components"))?.get(ENCHANTMENTS))?;
     let registry = crate::effective_enchantments::entries()?;
     let mut total = 0i32;
+    let mut copied = Tag::new();
     for (id, value) in enchants {
         let Value::Int(level @ 1..=255) = value else {
             return None;
         };
         let entry = crate::effective_enchantments::get(&registry, id)?;
+        if denied(id) {
+            if settings.denylist_stop_copying {
+                return None;
+            }
+            continue;
+        }
+        copied.insert(id.clone(), value.clone());
+        // The first exact-level custom price replaces the complete default
+        // cost, and bypasses the global fallback multiplier.
+        if let Some(cost) = custom_cost(id, *level) {
+            total = total.checked_add(cost)?;
+            if total > settings.capacity {
+                return None;
+            }
+            continue;
+        }
         let mut enchantment_cost = 0i32;
         for l in 1..=*level {
             let min = crate::effective_enchantments::minimum_cost(entry, l);
@@ -191,7 +240,7 @@ fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
             return None;
         }
     }
-    (total > 0).then_some(total)
+    (total > 0 && !copied.is_empty()).then_some((total, copied))
 }
 
 fn template_valid(template: &Tag) -> bool {
@@ -578,9 +627,8 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     if fluid_id != XP || !item_is(input, "minecraft:book") {
         return None;
     }
-    let cost = book_cost(template)?;
-    let enchantments = compound(template.get("components"))?.get(ENCHANTMENTS)?;
-    components.insert(ENCHANTMENTS.into(), enchantments.clone());
+    let (cost, enchantments) = book_plan(template, printer_config::get())?;
+    components.insert(ENCHANTMENTS.into(), Value::Compound(enchantments));
     result.insert(
         "id".into(),
         Value::String("minecraft:enchanted_book".into()),
@@ -1069,6 +1117,33 @@ mod tests {
             "components":{"minecraft:stored_enchantments":{"cei_test:unknown":1i32}}
         }));
         assert_eq!(book_cost(&unknown), None);
+    }
+
+    #[test]
+    fn book_custom_price_and_denylist_filter_the_actual_result() {
+        let template = tag(fastnbt::nbt!({
+            "id":"minecraft:enchanted_book","count":1i32,
+            "components":{"minecraft:stored_enchantments":{"minecraft:efficiency":2i32,"minecraft:mending":1i32}}
+        }));
+        let mut settings = printer_config::get();
+        settings.enchantment_cost_multiplier = 2.0;
+        let price = |id: &str, level| (id == "minecraft:efficiency" && level == 2).then_some(53);
+        let deny = |id: &str| id == "minecraft:mending";
+        assert!(book_plan_with(&template, settings, &price, &deny).is_none());
+        settings.denylist_stop_copying = false;
+        let (cost, result) = book_plan_with(&template, settings, &price, &deny).unwrap();
+        assert_eq!(cost, 53);
+        assert_eq!(
+            result,
+            Tag::from([("minecraft:efficiency".into(), Value::Int(2))])
+        );
+        assert!(book_plan_with(&template, settings, &price, &|_| true).is_none());
+        assert_eq!(
+            book_plan_with(&template, settings, &price, &|_| false)
+                .unwrap()
+                .0,
+            53 + 174
+        );
     }
 
     fn stack(id: &str, components: Tag) -> Tag {

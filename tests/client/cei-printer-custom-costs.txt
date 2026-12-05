@@ -1,0 +1,68 @@
+# Exercise the real ghost-slot input with layered release-format data maps.
+seed 69
+properties save-player-data=true
+area -6 145 -6 6 158 6
+gamerules deterministic
+world-file ../fixtures/cei-printer-custom-costs/pack.mcmeta datapacks/cei-printer-custom-costs/pack.mcmeta
+world-file ../fixtures/cei-printer-custom-costs/data/create_enchantment_industry/data_maps/enchantment/printing/enchanted_book/custom_cost.json datapacks/cei-printer-custom-costs/data/create_enchantment_industry/data_maps/enchantment/printing/enchanted_book/custom_cost.json
+world-file ../fixtures/cei-printer-custom-override/pack.mcmeta datapacks/cei-printer-custom-override/pack.mcmeta
+world-file ../fixtures/cei-printer-custom-override/data/create_enchantment_industry/data_maps/enchantment/printing/enchanted_book/custom_cost.json datapacks/cei-printer-custom-override/data/create_enchantment_industry/data_maps/enchantment/printing/enchanted_book/custom_cost.json
+world-file ../fixtures/cei-printer-custom-override/data/create_enchantment_industry/tags/enchantment/printer/deny.json datapacks/cei-printer-custom-override/data/create_enchantment_industry/tags/enchantment/printer/deny.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:depot
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=north]
+cmd datapack disable "file/cei-printer-custom-override"
+tick 40
+cmd datapack enable "file/cei-printer-custom-override" last
+tick 40
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-19}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 10 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate
+expect Found no elements matching PrintingTemplate
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2}]
+client-step 10 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate.components
+expect minecraft:efficiency: 2
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:66}}}]}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Override"}},PickupDelay:32767s}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:book"
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 66$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 66$
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:68}}}]}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect minecraft:enchanted_book
+cmd data get block 0 149 0 HeldItem.Item.components
+expect minecraft:efficiency: 2
+cmd data get block 0 149 0 HeldItem.Item.components
+expect Override
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client screenshot {"name":"cei-printer-custom-cost-paid","hide_hud":true}
+client assert_no_render_errors
+stop

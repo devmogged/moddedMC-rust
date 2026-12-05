@@ -9,12 +9,14 @@ pub(crate) struct Settings {
     pub capacity: i32,
     pub generation_change: i32,
     pub enchantment_cost_multiplier: f64,
+    pub denylist_stop_copying: bool,
 }
 
 const DEFAULT: Settings = Settings {
     capacity: DEFAULT_CAPACITY,
     generation_change: -3,
     enchantment_cost_multiplier: 1.0,
+    denylist_stop_copying: true,
 };
 
 fn parse(value: &serde_json::Value) -> Settings {
@@ -32,6 +34,9 @@ fn parse(value: &serde_json::Value) -> Settings {
             .as_f64()
             .filter(|n| (0.01..=100.0).contains(n))
             .unwrap_or(DEFAULT.enchantment_cost_multiplier),
+        denylist_stop_copying: value["printingEnchantedBookDenylistStopCopying"]
+            .as_bool()
+            .unwrap_or(DEFAULT.denylist_stop_copying),
     }
 }
 
