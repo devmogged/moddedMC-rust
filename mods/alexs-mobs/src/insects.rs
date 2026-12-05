@@ -12,8 +12,11 @@ use moddedmc_api::{
 };
 
 pub const ROACH_TICK: u64 = 11;
+pub const ROACH_FOOD: u64 = 12;
 const ROACH: &str = "alexsmobs:cockroach";
 const ROACH_BREED: &str = "alexsmobs:cockroach_breedables";
+const ROACH_FOOD_TAG: &str = "alexsmobs:cockroach_foodstuffs";
+const ROACH_TARGET: &str = "alexsmobs:cockroach_food_target";
 pub(super) const FLY: &str = "alexsmobs:fly";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
@@ -106,6 +109,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.replace_goals(reg, ANT)?;
     mobs.add_breeding_goal(reg, ROACH, 2, 1.)?;
     mobs.on_bred(reg, ROACH, roach_bred)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: ROACH,
+            key: ROACH_FOOD,
+            priority: 1,
+            controls: mob_ai::goal_control::MOVE,
+        },
+    )?;
     ai.add_goal(
         reg,
         &Goal {
@@ -279,7 +291,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
-    moddedmc_api::stacks::require()?;
+    moddedmc_api::stacks::require()?.require_pickup()?;
+    moddedmc_api::stacks::require_inspection()?;
+    moddedmc_api::equipment::require()?;
+    moddedmc_api::crafting::require()?;
     let content = content::require()?;
     for extension in [
         WorldExtension::Surface,
@@ -418,6 +433,117 @@ fn roach_bred(_: World<'_>, _: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
     if let Ok(mobs) = mobs::require() {
         mobs.make_persistent(baby);
     }
+}
+
+fn roach_edible(raw: &[u8]) -> bool {
+    super::pack2_items::item(raw).is_some_and(|id| super::pack2_items::tagged(ROACH_BREED, &id))
+        || moddedmc_api::stacks::require_inspection().is_ok_and(|i| i.food(raw).is_some())
+}
+
+fn roach_food_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|v| v - 8.5), at.map(|v| v + 9.5))
+}
+
+pub fn roach_food_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    use moddedmc_api::{equipment, stacks};
+    let (Ok(m), Ok(es), Ok(ai), Ok(st), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        stacks::require(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(ROACH_TARGET, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if mob.vehicle().is_some()
+        || !m.passengers(mob).is_empty()
+        || flag(&roach_state(mob), "Dancing")
+        || !equipment::require().is_ok_and(|eq| eq.living_held_item(mob, true).is_none())
+    {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        if !world.game_time().is_some_and(|t| t % 10 == 0) && super::random(10) != 0 {
+            return false;
+        }
+        let (min, max) = roach_food_bounds(view.position);
+        let target = es
+            .entities_in(world, min, max, mob.id())
+            .into_iter()
+            .filter_map(|id| {
+                es.with_entity(world, id, |e| {
+                    if !e.age().is_some_and(|age| age > 0)
+                        || !st.entity_stack(e).is_some_and(|raw| roach_edible(&raw))
+                    {
+                        return None;
+                    }
+                    Some((
+                        m.uuid(e)?,
+                        super::pack2_items::distance(view.position, e.view()?.position),
+                    ))
+                })
+                .flatten()
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        return target.is_some_and(|(uuid, _)| mob.set_data(ROACH_TARGET, &uuid));
+    }
+    let Some(id) = mob
+        .data(ROACH_TARGET)
+        .and_then(|b| <[u8; 16]>::try_from(b).ok())
+        .and_then(|uuid| m.by_uuid(world, &uuid))
+    else {
+        return false;
+    };
+    es.with_entity(world, id, |e| {
+        let (Some(raw), Some(target)) = (st.entity_stack(e), e.view()) else {
+            return false;
+        };
+        if !roach_edible(&raw) {
+            return false;
+        }
+        let near = super::pack2_items::distance(view.position, target.position).powi(2) < 2.;
+        if phase == goal_phase::CONTINUE {
+            return near || ai.navigating(mob);
+        }
+        if phase == goal_phase::TICK && near {
+            if let Some(taken) = st.take_one(e, &raw) {
+                let item = super::pack2_items::item(&taken);
+                if item.as_deref() == Some("alexsmobs:maraca") {
+                    let mut state = roach_state(mob);
+                    state.insert("Maracas".into(), fastnbt::Value::Byte(1));
+                    save_roach(mob, &state);
+                } else {
+                    m.heal(mob, 5.);
+                    if let Some(remainder) = moddedmc_api::crafting::require()
+                        .ok()
+                        .and_then(|c| c.remainder(&taken))
+                    {
+                        st.spawn(world, view.position, [0.; 3], &remainder);
+                    }
+                }
+                if item
+                    .as_deref()
+                    .is_some_and(|id| super::pack2_items::tagged(ROACH_FOOD_TAG, id))
+                {
+                    let mut state = roach_state(mob);
+                    state.insert("Breaded".into(), fastnbt::Value::Byte(1));
+                    save_roach(mob, &state);
+                    m.make_persistent(mob);
+                }
+                mob.set_data(ROACH_TARGET, &[]);
+                ai.stop(mob);
+            }
+        } else if phase == goal_phase::START || phase == goal_phase::TICK {
+            ai.walk_to(mob, target.position, 1.);
+        }
+        true
+    })
+    .unwrap_or(false)
 }
 
 fn next_egg() -> i32 {
@@ -937,6 +1063,14 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
 mod tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn roach_food_search_uses_offset_nine_block_cube() {
+        assert_eq!(
+            roach_food_bounds([0., 10., -10.]),
+            ([-8.5, 1.5, -18.5], [9.5, 19.5, -0.5])
+        );
+    }
 
     #[test]
     fn fly_ignores_fall_damage_but_not_other_damage() {

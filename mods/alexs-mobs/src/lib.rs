@@ -698,6 +698,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
+    if key == insects::ROACH_FOOD {
+        return insects::roach_food_goal(phase, world, mob);
+    }
     if matches!(
         key,
         pack5::ANACONDA_MELEE
@@ -1617,6 +1620,7 @@ mod tests {
             desert::RETALIATION_TARGET,
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
+            insects::ROACH_FOOD,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,
