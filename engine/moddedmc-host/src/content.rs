@@ -264,7 +264,7 @@ unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
 
 unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
     // SAFETY: the caller borrows the world for this call.
-    unsafe { world(raw) }.map_or(f64::NAN, |world| world.next_gameplay_double())
+    unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
 }
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
