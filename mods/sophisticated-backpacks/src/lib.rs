@@ -1740,7 +1740,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
         // The live recipe predicate is checked during the managed change.
-        return ctx.parent.is_none() && slot < 3 && processing::safe_stack(stack);
+        return slot < 3 && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
         return slot == 0 && processing::safe_stack(stack);
@@ -1955,9 +1955,6 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::smith_index(ctx.page) {
-        if ctx.parent.is_some() {
-            return;
-        }
         let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
@@ -2319,7 +2316,8 @@ fn open(
             }
             if context.parent.is_some()
                 && (processing::craft_index(context.page).is_some()
-                    || processing::stone_index(context.page).is_some())
+                    || processing::stone_index(context.page).is_some()
+                    || processing::smith_index(context.page).is_some())
                 && (carries_id(entity, context.bag)
                     || !no_foreign_carrier(world, Some(entity.id()), context.bag)
                     || host.transfers.snapshot(entity).is_none_or(|snapshot| {
@@ -2557,7 +2555,6 @@ fn open(
                 }
                 Destination::SmithTake => {
                     let index = processing::smith_index(context.page)
-                        .filter(|_| context.parent.is_none())
                         .ok_or("Smithing menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2583,7 +2580,7 @@ fn open(
                         context.bag,
                         context.carrier_tier(),
                         context.page,
-                        None,
+                        context.parent,
                         true,
                     ))
                 }
@@ -2862,7 +2859,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if (anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some() {
+    if anvil_slot.is_some() && parent.is_some() {
         return false;
     }
     if smelting_page && (parent.is_some() || processing::Smelting::on_page(bag, page).is_none()) {
@@ -3421,11 +3418,10 @@ fn open(
                         processing::STONE_OPEN + slot as u64,
                         "minecraft:stonecutter",
                     );
-                } else if parent.is_none()
-                    && raw
-                        .as_deref()
-                        .and_then(processing::Smithing::decode)
-                        .is_some()
+                } else if raw
+                    .as_deref()
+                    .and_then(processing::Smithing::decode)
+                    .is_some()
                 {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -7428,6 +7424,57 @@ mod tests {
         assert!(!store.valid_change(ctx, &[marker(INCEPTION), marker(INCEPTION)]));
         assert!(store.valid_change(ctx, &[marker(INCEPTION), None]));
     }
+    #[test]
+    fn nested_smithing_page_binds_changes_to_current_child() {
+        let mut store = Store::default();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = marker(INCEPTION);
+        parent.items[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
+        store.bags.insert(1, parent);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker("sophisticatedbackpacks:smithing_upgrade");
+        store.bags.insert(2, child);
+        let ctx = Context {
+            bag: 2,
+            owner: owner(7),
+            tier: 0,
+            page: processing::SMITH_FIRST_PAGE,
+            menu: 9,
+            slots: 3,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: Some(Parent {
+                bag: 1,
+                tier: 2,
+                slot: 0,
+            }),
+            link: None,
+            placed: None,
+        };
+        assert!(store.valid_context(ctx));
+        let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();
+        assert!(accepts_item(ctx, 0, &template));
+        assert!(!accepts_item(ctx, 3, &template));
+        let raw = store.recipe_upgrade_mut(ctx, 0).unwrap();
+        let mut state = processing::Smithing::decode(raw).unwrap();
+        assert!(state.replace_inputs(
+            &[None, None, None],
+            &[Some(template), None, None],
+            |_, _| true,
+        ));
+        *raw = state.encode(raw).unwrap();
+        assert!(store.bags[&1].has_inception());
+        let raw = store.bags[&2].upgrades[0].as_deref().unwrap();
+        assert_eq!(processing::Smithing::decode(raw).unwrap(), state);
+        store.bags.get_mut(&1).unwrap().items.swap(0, 1);
+        assert!(store.recipe_upgrade_mut(ctx, 0).is_none());
+        store.bags.get_mut(&1).unwrap().items.swap(0, 1);
+        store.bags.get_mut(&1).unwrap().items[1] =
+            Some(identified("sophisticatedbackpacks:backpack", 2));
+        assert!(store.recipe_upgrade_mut(ctx, 0).is_none());
+    }
+
     #[test]
     fn nested_cooking_view_updates_child_slots_and_rejects_stale_projection() {
         let mut before = Bag::new(0);

@@ -139,7 +139,7 @@ release's dedicated tool menus. Cooking requires native typed recipe,
 time and XP queries.
 
 The smithing upgrade opens its own managed page from the upgrade slot or
-processing control. The first three slots hold the template, base and
+processing control, including the upgrade slot of a nested backpack. The first three slots hold the template, base and
 addition on the upgrade item itself; the fifth slot previews the native
 smithing result. Click the result to consume one of each input and deposit
 the output into backpack storage. If the output does not fit, the inputs
