@@ -58,7 +58,9 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
         .entities
         .with_entity(world, player_id, |player| {
             if player.player_selected_slot() != Some(action.selected_slot)
-                || (action.mounted && player.vehicle() != Some(actor.entity.id()))
+                || (action.mounted
+                    && (player.vehicle() != Some(actor.entity.id())
+                        || actor.passenger_seat(player.id()) != Some(0)))
                 || !player
                     .view()
                     .is_some_and(|p| squared_distance(p.position, view.position) <= 64.0)
@@ -547,6 +549,9 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
         .apis
         .entities
         .with_entity(ctx.world, vehicle, |actor| {
+            if runtime.apis.actors.passenger_seat(actor, player.id()) != Some(0) {
+                return false;
+            }
             let (Some(expected), Some(uuid)) = (
                 runtime.apis.actors.data(actor),
                 runtime.apis.mobs.uuid(actor),

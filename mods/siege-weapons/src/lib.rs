@@ -787,7 +787,7 @@ fn on_actor(event: Event<'_>) -> bool {
                     let mut driver = None;
                     let mut horse_attached = false;
                     for id in passengers {
-                        let Some((is_horse, is_player, flags)) = runtime
+                        let Some((is_horse, kind, flags)) = runtime
                             .apis
                             .entities
                             .with_entity(event.world, id, |entity| {
@@ -798,7 +798,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 }
                                 Some((
                                     is_horse_type(kind),
-                                    view.kind & ENTITY_PLAYER != 0,
+                                    view.kind,
                                     runtime
                                         .apis
                                         .actor_controls
@@ -810,8 +810,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             continue;
                         };
                         horse_attached |= is_horse && event.actor.passenger_seat(id) == Some(1);
-                        if !is_horse
-                            && (cart.kind == CartKind::Transport || is_player)
+                        if can_drive_seat(kind, cart.kind == CartKind::SmallHorse)
                             && event.actor.passenger_seat(id) == Some(0)
                             && let Some(flags) = flags
                             && flags & PLAYER_INPUT_SNEAK == 0
@@ -1115,15 +1114,18 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
         return;
     };
     let passengers = runtime.apis.mobs.passengers(event.actor.entity);
-    let horse = passengers.iter().find_map(|id| {
-        runtime
-            .apis
-            .entities
-            .with_entity(event.world, *id, |entity| {
-                is_horse_type(entity.type_id()).then_some(entity.id())
-            })
-            .flatten()
-    });
+    let horse = passengers
+        .iter()
+        .filter(|&&id| event.actor.passenger_seat(id) == Some(1))
+        .find_map(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(event.world, *id, |entity| {
+                    is_horse_type(entity.type_id()).then_some(entity.id())
+                })
+                .flatten()
+        });
     if flags & PLAYER_INPUT_SNEAK != 0 {
         if cart.kind != CartKind::SmallHorse {
             // The release's transport cart has no inventory GUI.
@@ -1210,18 +1212,10 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             }
         }
     }
-    let has_player = passengers.iter().any(|id| {
-        runtime
-            .apis
-            .entities
-            .with_entity(event.world, *id, |entity| {
-                entity
-                    .view()
-                    .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
-            })
-            .unwrap_or(false)
-    });
-    if has_player {
+    if passengers
+        .iter()
+        .any(|&id| event.actor.passenger_seat(id) == Some(0))
+    {
         return;
     }
     let mounted = player
@@ -1670,26 +1664,40 @@ fn projectile_water_contact(
 
 // A mounted target is checked through its controller; an unmounted target
 // is checked directly only when the causing entity is living.
+#[derive(Clone, Copy)]
+enum ControllerSelection {
+    FirstPassenger,
+    DriverSeat { player_only: bool },
+}
+
+fn can_drive_seat(kind: u8, player_only: bool) -> bool {
+    if player_only {
+        kind & ENTITY_PLAYER != 0
+    } else {
+        kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
+    }
+}
+
 fn team_check_target(
     owner_living: bool,
     target: i32,
     passengers: &[i32],
-    player_only: bool,
+    selection: ControllerSelection,
+    mut seat: impl FnMut(i32) -> Option<usize>,
     mut kind: impl FnMut(i32) -> u8,
 ) -> Option<i32> {
     if passengers.is_empty() {
         return owner_living.then_some(target);
     }
-    if player_only {
-        passengers
-            .iter()
-            .copied()
-            .find(|&id| kind(id) & ENTITY_PLAYER != 0)
-    } else {
-        passengers
+    match selection {
+        ControllerSelection::FirstPassenger => passengers
             .first()
             .copied()
-            .filter(|&id| kind(id) & (ENTITY_LIVING | ENTITY_PLAYER) != 0)
+            .filter(|&id| can_drive_seat(kind(id), false)),
+        ControllerSelection::DriverSeat { player_only } => passengers
+            .iter()
+            .copied()
+            .find(|&id| seat(id) == Some(0) && can_drive_seat(kind(id), player_only)),
     }
 }
 
@@ -1705,19 +1713,37 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
     let checked = entities
         .with_entity(world, target, |entity| {
             let passengers = runtime.apis.mobs.passengers(entity);
-            let player_only = !passengers.is_empty()
-                && runtime.apis.actors.data(entity).is_some_and(|bytes| {
-                    bytes.len() <= 16 * 1024
-                        && matches!(
-                            serde_json::from_slice::<ActorData>(&bytes),
-                            Ok(ActorData::Cart(cart)) if cart.kind == CartKind::SmallHorse
-                        )
-                });
-            team_check_target(owner_living, target, &passengers, player_only, |id| {
-                entities
-                    .with_entity(world, id, |rider| rider.view().map_or(0, |view| view.kind))
-                    .unwrap_or(0)
-            })
+            let selection = if passengers.is_empty() {
+                ControllerSelection::FirstPassenger
+            } else {
+                match runtime
+                    .apis
+                    .actors
+                    .data(entity)
+                    .filter(|bytes| bytes.len() <= 16 * 1024)
+                    .and_then(|bytes| serde_json::from_slice::<ActorData>(&bytes).ok())
+                {
+                    Some(ActorData::Machine(_)) => {
+                        ControllerSelection::DriverSeat { player_only: false }
+                    }
+                    Some(ActorData::Cart(cart)) => ControllerSelection::DriverSeat {
+                        player_only: cart.kind == CartKind::SmallHorse,
+                    },
+                    _ => ControllerSelection::FirstPassenger,
+                }
+            };
+            team_check_target(
+                owner_living,
+                target,
+                &passengers,
+                selection,
+                |id| runtime.apis.actors.passenger_seat(entity, id),
+                |id| {
+                    entities
+                        .with_entity(world, id, |rider| rider.view().map_or(0, |view| view.kind))
+                        .unwrap_or(0)
+                },
+            )
         })
         .flatten();
     // The release checks the owner's scoreboard team against the actual
@@ -2845,13 +2871,67 @@ mod tests {
             3 => ENTITY_PLAYER,
             _ => 0,
         };
-        assert_eq!(team_check_target(true, 10, &[], false, kinds), Some(10));
-        assert_eq!(team_check_target(false, 10, &[], false, kinds), None);
-        assert_eq!(team_check_target(false, 10, &[2, 3], false, kinds), Some(2));
-        assert_eq!(team_check_target(true, 10, &[1, 3], false, kinds), None);
-        assert_eq!(team_check_target(true, 10, &[2, 3], true, kinds), Some(3));
-        assert_eq!(team_check_target(true, 10, &[2], true, kinds), None);
-        assert_eq!(team_check_target(true, 10, &[3, 2], true, kinds), Some(3));
+        let first = ControllerSelection::FirstPassenger;
+        let no_seat = |_| None;
+        assert_eq!(
+            team_check_target(true, 10, &[], first, no_seat, kinds),
+            Some(10)
+        );
+        assert_eq!(
+            team_check_target(false, 10, &[], first, no_seat, kinds),
+            None
+        );
+        assert_eq!(
+            team_check_target(false, 10, &[2, 3], first, no_seat, kinds),
+            Some(2)
+        );
+        assert_eq!(
+            team_check_target(true, 10, &[1, 3], first, no_seat, kinds),
+            None
+        );
+        let horse_cart = ControllerSelection::DriverSeat { player_only: true };
+        let seats = |id| match id {
+            2 => Some(1),
+            3 => Some(0),
+            _ => None,
+        };
+        assert_eq!(
+            team_check_target(true, 10, &[2, 3], horse_cart, seats, kinds),
+            Some(3)
+        );
+        assert_eq!(
+            team_check_target(true, 10, &[2], horse_cart, seats, kinds),
+            None
+        );
+        assert_eq!(
+            team_check_target(true, 10, &[3, 2], horse_cart, seats, kinds),
+            Some(3)
+        );
+        let transport = ControllerSelection::DriverSeat { player_only: false };
+        assert_eq!(
+            team_check_target(
+                true,
+                10,
+                &[3, 2],
+                transport,
+                |id| (id == 2).then_some(0),
+                kinds
+            ),
+            Some(2)
+        );
+        assert_eq!(
+            team_check_target(
+                true,
+                10,
+                &[3, 2],
+                horse_cart,
+                |id| (id == 2).then_some(0),
+                kinds
+            ),
+            None
+        );
+        assert!(can_drive_seat(ENTITY_LIVING, false));
+        assert!(!can_drive_seat(ENTITY_LIVING, true));
     }
 
     #[test]
