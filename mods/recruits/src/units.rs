@@ -1481,7 +1481,9 @@ fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
     recruit.route = None;
     recruit.formation = None;
     recruit.target_order = None;
-    recruit.order = Order::Hold;
+    // The explicit destination uses Java follow state 3, not state 2
+    // (which captures the recruit's own current position).
+    recruit.order = Order::HoldHere;
     recruit.anchor = anchor;
     recruit.move_target = None;
 }
@@ -2680,7 +2682,12 @@ mod tests {
         let post = [4.5, 64.0, 8.5];
         set_hold_post(&mut recruit, post);
 
-        assert_eq!(recruit.order, Order::Hold);
+        assert_eq!(recruit.order, Order::HoldHere);
+        recruit.hunger = 50;
+        for _ in 0..30 {
+            recruit.needs_interval();
+        }
+        assert_eq!(recruit.hunger, 49);
         assert!(recruit.move_target.is_none());
         let upkeep = recruit.upkeep.as_ref().unwrap();
         assert!(!upkeep.forced);

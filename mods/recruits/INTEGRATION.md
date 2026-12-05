@@ -121,6 +121,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   truncates coordinates toward zero, preserving fractional horizontal posts.
   Unavailable or obstructed fallback cells leave the unit unchanged.
   Successful orders cancel forced upkeep and reset its cooldown.
+  Explicit advance, face and stationary formation posts use the source's
+  state 3 (the port's settled HoldHere), rather than the slower hunger
+  consumption of state 2.
   Mounted captain/siege distances and formation
   rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
   `FormationUtils.java:681–694`).
@@ -415,7 +418,8 @@ Do not report any tests run until their actual output is inspected.
   least 85% healthy. All conditions use the original morale for that update.
   Nobles are exempt. With `RecruitsStarving` enabled (default false), the
   loaded guard applies 0.25 native starvation damage after each hunger interval
-  at exact zero hunger, including subsequent intervals spent at zero
+  at exact zero hunger, including subsequent intervals spent at zero,
+  before attempting to eat; lethal damage leaves the food unconsumed
   (RecruitsServerConfig.java:321–329; AbstractRecruitEntity.java:1559–1581).
   The loaded guard checks morale before hunger every
   1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
