@@ -930,9 +930,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
         assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
-        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 728);
-        assert_eq!(offset_of!(EntitiesV1, trace_motion), 736);
-        assert_eq!(size_of::<EntitiesV1>(), 744);
+        assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
+        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 736);
+        assert_eq!(offset_of!(EntitiesV1, trace_motion), 744);
+        assert_eq!(size_of::<EntitiesV1>(), 752);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2588,6 +2589,8 @@ pub struct EntitiesV1 {
     pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// A burning dropped item matching the native raid captain banner, including count and components.
     pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native hit selection eligibility, including nonliving entities; excludes spectators.
+    pub is_pickable: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
     pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
     /// Read-only sweep along current motion with a borrowed entity filter.
@@ -4566,6 +4569,28 @@ pub struct MultiEntityCasV1Archive {
     ) -> bool,
 }
 
+/// The v1 prefix plus a direct player participant outside managed menus.
+#[repr(C)]
+pub struct MultiEntityCasV2 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, usize) -> bool,
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
@@ -4627,6 +4652,21 @@ pub struct ArchiveDropsV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2 {
+    pub base: ArchiveDropsV1,
+    /// Planner emits archive replacement at key zero and exact stacks at keys 1..N.
+    pub discard: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -4635,6 +4675,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<OutputCellGuard>(), 40);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
+    assert_eq!(size_of::<ArchiveDropsV2>(), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
@@ -4755,6 +4797,34 @@ pub struct ActorTransactionV2 {
         data_count: usize,
         block: *const ContentEntityEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV3 {
+    pub base: ActorTransactionV2,
+    /// Replace an actor payload and archive and queue a batch of native actors.
+    pub compare_publish: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+        *const NativeEntitySpawn,
+        usize,
+    ) -> bool,
+}
+
+#[test]
+fn actor_transaction_v3_layout() {
+    assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3, compare_publish),
+        size_of::<ActorTransactionV2>()
+    );
+    assert_eq!(
+        size_of::<ActorTransactionV3>(),
+        size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
 }
 
 #[repr(C)]

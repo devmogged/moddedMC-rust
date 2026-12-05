@@ -8262,6 +8262,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_hurt_cooldown: crate::mob_ai::on_hurt_cooldown,
     discard_villager: crate::entities::discard_villager,
     burning_raid_banner: crate::entities::burning_raid_banner,
+    is_pickable: crate::entities::is_pickable,
     entity_vertical_collision,
     trace_motion,
 };

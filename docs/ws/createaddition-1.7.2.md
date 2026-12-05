@@ -879,6 +879,28 @@ Logs `run/ca-board-main-v1/scenario.log` and
 `run/ca-wrench-host273-v1/scenario.log`, port 25610, seed 20261126.
 Actual flap rendering and spool pickup presentation remain client checks.
 
+Accumulator sign Display Link: `tests/client/createaddition-accumulator-display.txt`
+passed 188/188 actual-client steps on the compatible #2044 artifacts. Real
+survival binding and placement on a non-controller member consumes one link.
+The actual configuration dialog selects percentage, stored, capacity,
+remaining and progress modes. Exact sign output is 25%, 2.0Mfe, 8.0Mfe,
+6.0Mfe and two filled/eight shaded glyphs; the sentinel on row two is
+preserved. After restart the saved bar mode updates to five filled/five
+shaded glyphs at 4 MFE. All seven screenshots inspected; correct text and
+bar glyphs, continuous floor, textured accumulator, but generic dialog
+labels are clipped (#71). Server SHA-256
+`BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536`,
+harness `7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`,
+companion `CA2516FEB7DEFABA3BA8F9D62E180ADD830E2FB98334A324153FB5B2B9059EF1`.
+Report and seven captures `cache/ca-render-final/evidence/accumulator-display-v1/`;
+run `bf2873198e186470d63e1589d13ad795/run-000001a245569c10-f83cce84f8704000902ee13b34c936b4`.
+Powered-board v1 passed 76 steps including actual binding, power, selection,
+and numeric NBT assertions, but camera teleport centered integer X at 2.5
+and timed out waiting for X=2. The corrected v2 was blocked by the shared
+client slot before startup. No flap-rendering acceptance is inferred.
+
 Wire administration: the release's level-2 `/cca_wires stats`, `verify` and
 `rebuild` commands are registered. The loaded graph is rebuilt from live
 block entities and preserves the original network-anchor buffers; an unreadable

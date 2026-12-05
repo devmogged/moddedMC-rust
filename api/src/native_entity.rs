@@ -400,6 +400,59 @@ pub struct PayloadEdit<'a> {
     pub replacement: &'a [u8],
 }
 
+#[derive(Clone, Copy)]
+pub struct ActorPublication(&'static abi::ActorTransactionV3);
+
+pub fn require_actor_publication() -> Result<ActorPublication, InterfaceUnavailable> {
+    // SAFETY: this is the published v3 actor transaction table.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 3) }.map(ActorPublication)
+}
+
+impl ActorPublication {
+    /// Commit the exact source actor payload, its saved index and all output
+    /// actors together. Outputs appear asynchronously; never spawn them again
+    /// after a successful call. Every output requires a fresh UUID.
+    pub fn compare_publish(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        payload: PayloadEdit<'_>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+        outputs: &[(ActorKind, Spawn<'_>)],
+    ) -> bool {
+        if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&outputs.len()) {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        let outputs: Vec<_> = outputs
+            .iter()
+            .map(|(kind, spawn)| spawn.raw(world, *kind))
+            .collect();
+        // SAFETY: the handles, descriptors and their bytes live through the call.
+        unsafe {
+            (self.0.compare_publish)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                &raw const payload,
+                &raw const archive,
+                outputs.as_ptr(),
+                outputs.len(),
+            )
+        }
+    }
+}
+
 pub fn require_transactions() -> Result<Transactions, InterfaceUnavailable> {
     // SAFETY: the host publishes the complete named v1 interface.
     unsafe { require_interface(abi::ACTOR_TRANSACTION, 1) }

@@ -1266,12 +1266,18 @@ agree with the assertions. The shared Display Link still uses a generic dialog
 rather than the released Create screen (#71). Optional ComputerCraft interactions
 require the ComputerCraft provider.
 
-**[review]** Bind a Display Link on an accumulator member and select each
-of its five modes; confirm the value, SI suffix, percentage, bar width and
-label as stored FE changes. Headless scenarios verify these sign values and
-persistence, plus a powered 2x2 board's numeric and wide pixel cycles, saved FE
-label and three-glyph full bar after restart. Check the actual glyphs, width
-and flap animations.
+**[passed]** Accumulator sign Display Link: [real-client scenario](../tests/client/createaddition-accumulator-display.txt)
+passed 188/188, with actual survival link placement on a non-controller member,
+one-item debit and menu selection of all five modes. The exact percentage,
+stored/capacity/remaining SI text and ten-glyph bar appear on the sign; its
+other line is preserved. After restart the restored mode changes from two to
+five filled glyphs as stored energy increases. All seven captures inspected;
+the generic dialog has clipped labels and is tracked by #71.
+
+**[review]** Accumulator powered Display Board: the headless scenario verifies
+numeric and wide pixel cycles, saved FE label and three-glyph full bar after
+restart. The actual label editor, glyphs, width and flap animations still
+need complete graphical acceptance.
 
 **[review]** Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the

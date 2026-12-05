@@ -2,6 +2,7 @@
 
 use moddedmc_api::abi;
 use pumpkin_core::{
+    entity::{EntityBase, player::Player},
     server::Server,
     world::{BlockCellCheckpoint, BlockCellSnapshot, World},
 };
@@ -287,6 +288,13 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV
     compare_archive: compare_entities_archive,
 };
 
+pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2 = abi::MultiEntityCasV2 {
+    size: size_of::<abi::MultiEntityCasV2>(),
+    compare: compare_entities,
+    compare_archive: compare_entities_archive,
+    compare_player: crate::player_transactions::compare_multi_cells,
+};
+
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
         return None;
@@ -412,6 +420,14 @@ fn settlement_edits(
     Ok(edits)
 }
 
+pub const fn player_participant(player: uuid::Uuid, before: Vec<u8>, after: Vec<u8>) -> Edit {
+    Edit {
+        target: Target::Player(player),
+        before: Some(before),
+        after: Some(after),
+    }
+}
+
 struct MultiCellStorage<'a, 'b> {
     server: &'a Server,
     checkpoints: &'a mut [BlockCellCheckpoint<'b>],
@@ -500,6 +516,27 @@ fn settle_content_entities_with_archive(
     cells: &[ContentEntitySettlement],
     archive: Option<Edit>,
 ) -> Result<(), ReplayError> {
+    settle_content_entities_with(world, cells, archive, None, || {})
+}
+
+pub fn settle_content_entities_with_player(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<(), ReplayError> {
+    settle_content_entities_with(world, cells, archive, Some((player, checkpoint)), publish)
+}
+
+fn settle_content_entities_with(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    archive: Option<Edit>,
+    direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    publish: impl FnOnce(),
+) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
     edits.extend(archive);
@@ -514,7 +551,7 @@ fn settle_content_entities_with_archive(
             },
         })
         .collect::<Vec<_>>();
-    let changes = settle_cells(world, &dimension, &cells, edits, true)?;
+    let changes = settle_cells(world, &dimension, &cells, edits, true, direct, publish)?;
     debug_assert!(changes.is_empty());
     Ok(())
 }
@@ -601,23 +638,36 @@ pub fn settle_placement_plan(
             replacement,
         });
     }
-    settle_cells(world, &dimension, &cells, edits, false)
+    settle_cells(world, &dimension, &cells, edits, false, None, || {})
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn settle_cells(
     world: &World,
     dimension: &str,
     cells: &[CellSettlement],
     mut edits: Vec<Edit>,
     allow_menu: bool,
+    direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
 
     let server = world.server.upgrade().ok_or(ReplayError::Unavailable)?;
     let path = saved_data::world_save_path(world);
-    let player = match saved_data::external_checkpoint() {
-        None => None,
-        Some((checkpoint, false))
+    let (live_player, player, managed) = match (direct, saved_data::external_checkpoint()) {
+        (None, None) => (None, None, false),
+        (Some((player, checkpoint)), None)
+            if checkpoint.player == player.gameprofile.id
+                && checkpoint.path == path
+                && server
+                    .player_data_storage
+                    .save_root()
+                    .is_some_and(|root| root == world.level.level_folder.root_folder) =>
+        {
+            (Some(player), Some(checkpoint), false)
+        }
+        (None, Some((checkpoint, false)))
             if allow_menu
                 && checkpoint.path == path
                 && server
@@ -625,15 +675,20 @@ fn settle_cells(
                     .save_root()
                     .is_some_and(|root| root == world.level.level_folder.root_folder) =>
         {
-            Some(checkpoint)
+            (None, Some(checkpoint), true)
         }
-        Some(_) => return Err(ReplayError::Unavailable),
+        _ => return Err(ReplayError::Unavailable),
     };
     let has_player = player.is_some();
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let gate = world
         .try_entity_checkpoint()
         .ok_or(ReplayError::Unavailable)?;
+    if live_player.is_some_and(|player| {
+        player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
+    }) {
+        return Err(ReplayError::Stale);
+    }
     let (result, changes) = world
         .with_block_checkpoints(&gate, &positions, |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
@@ -665,11 +720,11 @@ fn settle_cells(
                 {
                     return Err(ReplayError::Stale);
                 }
-                edits.push(Edit {
-                    target: Target::Player(checkpoint.player),
-                    before: Some(checkpoint.before),
-                    after: Some(checkpoint.after),
-                });
+                edits.push(player_participant(
+                    checkpoint.player,
+                    checkpoint.before,
+                    checkpoint.after,
+                ));
             }
             let transfer = super::Transfer {
                 id: uuid::Uuid::new_v4(),
@@ -692,7 +747,10 @@ fn settle_cells(
             };
             match outcome {
                 TransferOutcome::Rejected(error) => Err(error),
-                TransferOutcome::Applied => Ok(()),
+                TransferOutcome::Applied => {
+                    publish();
+                    Ok(())
+                }
                 TransferOutcome::CommittedPending(_) => {
                     saved_data::fail_stop("multi-block entity settlement requires recovery")
                 }
@@ -700,7 +758,7 @@ fn settle_cells(
         })
         .ok_or(ReplayError::Unavailable)?;
     drop(gate);
-    if has_player && result.is_ok() {
+    if managed && result.is_ok() {
         saved_data::acknowledge_external_checkpoint();
     }
     result.map(|()| changes)

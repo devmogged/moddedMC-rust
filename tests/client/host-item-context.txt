@@ -1,0 +1,42 @@
+# Registered identity stays constant while the baked item model selects context.
+seed 12345
+area -4 145 -4 4 155 4
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-30}
+cmd item replace entity TestClient hotbar.0 with abi_context:hat 1
+cmd item replace entity TestClient hotbar.2 with abi_context:invalid 1
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_context {"slot":"hand","item":"abi_context:hat","context":"gui","expected":"abi_context:gui_reference","different":"abi_context:head_reference"}
+client assert_item_context {"slot":"hand","item":"abi_context:hat","context":"firstperson_righthand","expected":"abi_context:gui_reference","different":"abi_context:head_reference"}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"context-icon"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":37,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect entity data:.*abi_context:hat
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"abi_context:hat","context":"gui","expected":"abi_context:gui_reference","different":"abi_context:head_reference"}
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get entity TestClient equipment.head
+expect following entity data:.*abi_context:hat
+client assert_item_context {"slot":"head","item":"abi_context:hat","context":"head","expected":"abi_context:head_reference","different":"abi_context:gui_reference"}
+client assert_item_context {"slot":"head","item":"abi_context:hat","context":"gui","expected":"abi_context:gui_reference","different":"abi_context:head_reference"}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"context-worn"}
+client close_screen
+client hotbar_select {"slot":2}
+client assert_item_context {"slot":"hand","item":"abi_context:invalid","context":"head","expected":"abi_context:gui_reference","different":"abi_context:head_reference"}
+client assert_no_render_errors
+client disconnect
+stop

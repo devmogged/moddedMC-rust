@@ -45,7 +45,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
+        "assert_item_context", "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
@@ -751,6 +751,53 @@ public final class Testkit implements FabricClientGameTest {
         return state.getModelIdentity();
     }
 
+    private static JsonObject itemContextGeometry(Minecraft mc, ItemStack stack,
+            net.minecraft.world.item.ItemDisplayContext context) {
+        var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(state, stack, context, mc.level, mc.player, 0);
+        var material = state.pickParticleMaterial(RandomSource.create(0));
+        if (state.isEmpty() || material == null || material.sprite().contents().name().toString().equals("minecraft:missingno"))
+            throw fail("ASSERTION", "Empty or missing baked item model in " + context);
+        var bounds = state.getModelBoundingBox();
+        return Wire.object("sprite", material.sprite().contents().name().toString(),
+                "bounds", List.of(bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ),
+                "block_light", state.usesBlockLight());
+    }
+
+    private JsonObject assertItemContext(JsonObject args) {
+        requireConnected();
+        var id = Identifier.parse(Wire.string(args, "item"));
+        var expected = Identifier.parse(Wire.string(args, "expected"));
+        var different = Identifier.parse(Wire.string(args, "different"));
+        String contextName = Wire.string(args, "context");
+        var context = Arrays.stream(net.minecraft.world.item.ItemDisplayContext.values())
+                .filter(value -> value.getSerializedName().equals(contextName))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown display context " + contextName));
+        String slot = Wire.string(args, "slot");
+        return ctx.computeOnClient(mc -> {
+            ItemStack stack = switch (slot) {
+                case "hand" -> mc.player.getMainHandItem();
+                case "head" -> mc.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+                default -> throw new IllegalArgumentException("Expected hand or head slot");
+            };
+            var original = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+            if (stack.isEmpty() || !id.equals(original))
+                throw fail("ASSERTION", "Expected registered item " + id + "; observed " + original);
+            var reference = stack.copy();
+            reference.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, expected);
+            var match = itemContextGeometry(mc, reference, context);
+            reference.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, different);
+            var other = itemContextGeometry(mc, reference, context);
+            var actual = itemContextGeometry(mc, stack, context);
+            if (match.equals(other))
+                throw fail("ASSERTION", "Reference models are not distinct in " + context);
+            if (!match.equals(actual))
+                throw fail("ASSERTION", "Registered item did not resolve to " + expected + " in " + context);
+            return Wire.object("item", original.toString(), "context", context.getSerializedName(),
+                    "reference", expected.toString(), "geometry", actual, "distinct", true);
+        });
+    }
+
     private JsonObject assertFluidBoxes(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
@@ -1147,6 +1194,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
+            case "assert_item_context" -> assertItemContext(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
             case "entity_bounds" -> entityBounds(r);

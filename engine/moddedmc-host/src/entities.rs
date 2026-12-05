@@ -1139,6 +1139,11 @@ pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     })
 }
 
+pub unsafe extern "C" fn is_pickable(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }.is_some_and(|base| base.can_hit() && !base.is_spectator())
+}
+
 pub unsafe extern "C" fn can_freeze(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| base.get_entity().can_freeze(base))
@@ -1964,24 +1969,28 @@ pub fn commit_journal_discard(
     before: Vec<u8>,
     storage: &mut impl crate::menu_checkpoint::transfer::Storage,
 ) -> crate::saved_data::TransferOutcome {
-    use crate::menu_checkpoint::transfer::{Edit, Target, Transfer};
-    let transfer = Transfer {
-        id: Uuid::new_v4(),
-        edits: vec![
-            archive,
-            Edit {
-                target: Target::Entity(id),
-                before: Some(before),
-                after: None,
-            },
-        ],
+    use crate::menu_checkpoint::transfer::ReplayError;
+    let Some(transfer) = discard_drop_transfer(archive, id, before, &[]) else {
+        return crate::saved_data::TransferOutcome::Rejected(ReplayError::Stale);
     };
     crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+pub fn discard_drop_transfer(
+    archive: crate::menu_checkpoint::transfer::Edit,
+    id: Uuid,
+    before: Vec<u8>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Option<crate::menu_checkpoint::transfer::Transfer> {
+    let mut transfer = death_drop_transfer(id, before, plans)?;
+    transfer.edits.insert(0, archive);
+    Some(transfer)
 }
 
 #[derive(Default)]
 struct DiscardPlan {
     replacement: Option<Vec<u8>>,
+    stacks: Vec<Vec<u8>>,
     invalid: bool,
 }
 
@@ -2000,12 +2009,35 @@ unsafe extern "C" fn collect_discard_plan(ctx: *mut c_void, key: u64, bytes: Str
     plan.replacement = Some(unsafe { bytes.bytes() }.to_vec());
 }
 
+unsafe extern "C" fn collect_discard_drop_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    if key == 0 {
+        // SAFETY: this sink uses the same live context as the archive-only sink.
+        unsafe { collect_discard_plan(ctx, key, bytes) };
+        return;
+    }
+    // SAFETY: the host owns the live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DiscardPlan>() };
+    if plan.replacement.is_none()
+        || key != plan.stacks.len() as u64 + 1
+        || plan.stacks.len() >= abi::MAX_BLOCK_BREAK_DROPS
+        || bytes.len == 0
+        || bytes.len > abi::MAX_STACK_BYTES
+        || bytes.ptr.is_null()
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the validated stack bytes are borrowed until this call returns.
+    plan.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+#[allow(clippy::too_many_lines)]
 fn journal_discard(
     world: &pumpkin_core::world::World,
     actor: &Entity,
     key: u64,
     expected: Option<&[u8]>,
-    plan: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    plan: impl FnOnce(&[u8]) -> Option<DiscardPlan>,
 ) -> Option<()> {
     use crate::menu_checkpoint::{
         self,
@@ -2057,14 +2089,15 @@ fn journal_discard(
     if record_bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return None;
     }
-    let replacement = plan(&record_bytes)?;
+    let result = plan(&record_bytes)?;
+    let replacement = result.replacement?;
     let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
         key,
         expected_present: expected.is_some(),
         expected: Str::new(expected.unwrap_or_default()),
         replacement: Str::new(&replacement),
     })?;
-    let mut storage = LiveEntityStorage {
+    let source = LiveEntityStorage {
         server: &server,
         world,
         gate: &gate,
@@ -2072,13 +2105,33 @@ fn journal_discard(
         id,
         dimension,
     };
-    match commit_journal_discard(
-        &saved_data::world_save_path(world),
-        archive,
-        id,
-        before,
-        &mut storage,
-    ) {
+    let path = saved_data::world_save_path(world);
+    let outcome = if result.stacks.is_empty() {
+        commit_journal_discard(&path, archive, id, before, &mut { source })
+    } else {
+        let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
+        let plans = crate::block_output::ground_drop_plans_with(
+            world,
+            actor.pos.load(),
+            &stacks,
+            crate::stacks::read_exact_stack,
+        )?;
+        let ids = plans
+            .iter()
+            .map(menu_checkpoint::DropPlan::id)
+            .collect::<Option<Vec<_>>>()?;
+        let transfer = discard_drop_transfer(archive, id, before, &plans)?;
+        let mut storage = DeathDropStorage {
+            source,
+            outputs: crate::block_output::OutputAbsence {
+                server: &server,
+                world,
+                ids: &ids,
+            },
+        };
+        saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+    };
+    match outcome {
         TransferOutcome::Rejected(_) => return None,
         TransferOutcome::CommittedPending(_) => {
             saved_data::fail_stop("entity discard requires recovery")
@@ -2102,6 +2155,56 @@ pub unsafe extern "C" fn discard_journaled(
     ctx: *mut c_void,
     plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
 ) -> bool {
+    // SAFETY: the caller provides borrowed handles and a synchronous planner.
+    unsafe {
+        discard_journaled_impl(
+            raw_world,
+            raw,
+            key,
+            expected_present,
+            expected,
+            ctx,
+            plan,
+            false,
+        )
+    }
+}
+
+pub unsafe extern "C" fn discard_archive_drops(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+) -> bool {
+    // SAFETY: the caller provides borrowed handles and a synchronous planner.
+    unsafe {
+        discard_journaled_impl(
+            raw_world,
+            raw,
+            key,
+            expected_present,
+            expected,
+            ctx,
+            plan,
+            true,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn discard_journaled_impl(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+    drops: bool,
+) -> bool {
     if !crate::content::in_world_tick(raw_world)
         || expected.len > abi::MAX_SAVED_DATA_BYTES
         || (!expected_present && expected.len != 0)
@@ -2122,15 +2225,15 @@ pub unsafe extern "C" fn discard_journaled(
         let mut result = DiscardPlan::default();
         let sink = abi::Sink {
             ctx: (&raw mut result).cast(),
-            put: collect_discard_plan,
+            put: if drops {
+                collect_discard_drop_plan
+            } else {
+                collect_discard_plan
+            },
         };
         // SAFETY: the pure planner and sink borrow only the checkpointed image.
         let accepted = unsafe { plan(ctx, Str::new(record), sink) };
-        if accepted && !result.invalid {
-            result.replacement
-        } else {
-            None
-        }
+        (accepted && !result.invalid).then_some(result)
     })
     .is_some()
 }

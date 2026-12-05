@@ -152,6 +152,7 @@ pub enum EntitiesExtension {
     HurtCooldown,
     VillagerPoiRelease,
     BurningRaidBanner,
+    Pickable,
     VerticalCollision,
     MotionTrace,
 }
@@ -740,6 +741,10 @@ impl Entities {
             EntitiesExtension::BurningRaidBanner => (
                 std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner),
                 "moddedmc:entities.burning_raid_banner",
+            ),
+            EntitiesExtension::Pickable => (
+                std::mem::offset_of!(abi::EntitiesV1, is_pickable),
+                "moddedmc:entities.is_pickable",
             ),
             EntitiesExtension::VerticalCollision => (
                 std::mem::offset_of!(abi::EntitiesV1, entity_vertical_collision),
@@ -1897,6 +1902,15 @@ impl<'a> Entity<'a> {
         Some(unsafe { ((&raw const (*api).is_attackable).read())(self.raw) })
     }
 
+    /// Native hit selection eligibility, including nonliving entities and excluding spectators.
+    pub fn is_pickable(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_pickable))?;
+        // SAFETY: the appended field is present and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).is_pickable).read())(self.raw) })
+    }
+
     /// Whether the entity can freeze, or None if the host lacks the extension.
     pub fn can_freeze(self) -> Option<bool> {
         let api = self
@@ -2394,6 +2408,33 @@ mod tests {
         assert!(
             current
                 .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn pickable_extension_requires_appended_slot() {
+        let previous = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EntitiesV1, is_pickable),
+        });
+        assert!(
+            previous
+                .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
+        );
+        assert!(
+            previous
+                .require_extension(EntitiesExtension::Pickable)
+                .is_err()
+        );
+        let current = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EntitiesV1>(),
+        });
+        assert!(
+            current
+                .require_extension(EntitiesExtension::Pickable)
                 .is_ok()
         );
     }
