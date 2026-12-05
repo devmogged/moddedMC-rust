@@ -5663,6 +5663,23 @@ pub struct NativeEntitySpawn {
     pub data: Str,
 }
 
+pub const STAGED_ACTOR_SPAWN: &str = "moddedmc:staged_actor_spawn";
+
+#[repr(C)]
+pub struct StagedActorSpawnV1 {
+    pub size: usize,
+    /// Journal one exact staged item-use stack replacement and one actor publication.
+    pub compare_spawn:
+        unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn staged_actor_spawn_v1_layout() {
+    assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
+    assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+}
+
 #[repr(C)]
 pub struct NativeEntityContext {
     pub world: WorldRef,

@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-94 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+95 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -204,6 +204,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| `moddedmc:staged_actor_spawn` | v1 | `compare_spawn` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -2024,6 +2025,20 @@ are persisted together, using stable state names and properties for
 startup recovery. The host emits block-change notifications after releasing
 the player and block fences; the caller owns item accounting and placement
 permissions.
+
+`moddedmc:staged_actor_spawn` v1 (SDK `native_entity::require_staged_actor_spawn`)
+provides `compare_spawn(settings, player, stack, expected, replacement)` at
+byte 8 in a 16-byte table. It identifies the active main or offhand slot
+from the borrowed item-use stack handle. The complete expected stack must
+match both the staged copy and the live inventory. The nonempty replacement
+preserves the item ID and count and may be identical in creative mode.
+Nested, already committed, stale and unavailable callbacks are rejected.
+The player checkpoint and actor publication share one durable decision.
+The host mirrors the committed stack into the callback and queues the
+actor for publication after retirement. Use a fresh actor UUID per action
+and perform any associated effects only after success. False leaves the
+stack and actor uncommitted. A committed pending decision requires startup
+recovery. This interface leaves reload and item-use control to the caller.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full

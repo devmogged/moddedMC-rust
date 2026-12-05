@@ -58,6 +58,17 @@ pub fn read_stack(stack: Str) -> Option<ItemStack> {
     ItemStack::read_item_stack(&nbt.root_tag)
 }
 
+/// Decode a complete saved stack without silently normalizing away fields.
+pub fn read_exact_stack(raw: Str) -> Option<ItemStack> {
+    if raw.len == 0 || raw.len > abi::MAX_STACK_BYTES || raw.ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the caller borrows a nonempty bounded stack image for this call.
+    let nbt = crate::content::read_nbt(unsafe { raw.bytes() })?;
+    let stack = ItemStack::read_item_stack(&nbt)?;
+    (stack.to_nbt().as_ref() == Some(&nbt)).then_some(stack)
+}
+
 fn finite(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
 }
