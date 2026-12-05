@@ -1,0 +1,36 @@
+# Eat bread at empty hunger, then smelt raw iron using the furnace inventory.
+seed 12345
+area 0 150 0 6 155 6
+properties difficulty=normal
+start
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:furnace
+cmd gamerule minecraft:natural_health_regeneration false
+bot join survivor
+cmd tp survivor 2.5 151 1.5 0 0
+bot survivor await-teleport
+cmd effect give survivor minecraft:hunger 5 255 true
+tick 100
+probe data get entity survivor foodLevel
+expect following entity data: 0$
+cmd effect clear survivor
+cmd item replace entity survivor hotbar.0 with minecraft:bread 2
+bot survivor use-item main
+tick 35
+bot survivor expect slot 36 minecraft:bread 1
+probe data get entity survivor foodLevel
+expect following entity data: 5$
+cmd item replace entity survivor hotbar.0 with minecraft:raw_iron
+cmd item replace entity survivor hotbar.1 with minecraft:coal
+bot survivor use 2 151 3 north
+bot survivor expect slot 30 minecraft:raw_iron 1
+bot survivor inventory-click 30 shift-left
+bot survivor inventory-click 31 shift-left
+tick 210
+bot survivor expect slot 2 minecraft:iron_ingot 1
+bot survivor inventory-click 2 shift-left
+bot survivor expect slot 2 minecraft:air 0
+bot survivor inventory-close
+cmd clear survivor minecraft:iron_ingot 0
+expect Found 1 matching item
+stop
