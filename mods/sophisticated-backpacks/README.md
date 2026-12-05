@@ -19,6 +19,13 @@ equipment slot accepts backpacks. Stock inventory screens expose 45
 storage slots per page, with previous/next arrows and a smithing table
 button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
 storage slots and 1/1/2/3/5/7 upgrade slots respectively.
+At startup, `config/sophisticated-backpacks/tiers.json` may override
+each tier independently, for example
+`{"leatherBackpack":{"inventorySlotCount":36,"upgradeSlotCount":2},"netheriteBackpack":{"inventorySlotCount":144,"upgradeSlotCount":10}}`.
+The supported ranges are 1–144 inventory slots and 0–10 upgrade slots.
+Saved slot profiles survive restart; existing backpacks expand on open
+or placement and retain their saved capacity if the configured counts
+decrease, including on a tier transition.
 
 Inventory edits commit through the managed menu transaction. Contents
 are stored by backpack identity in world saved data.

@@ -3,7 +3,7 @@
 use super::*;
 use moddedmc_api::services::item_energy;
 
-pub(super) const FIRST_PAGE: u8 = 48;
+pub(super) const FIRST_PAGE: u8 = 54;
 pub(super) const ID: &str = "sophisticatedbackpacks:battery_upgrade";
 const KEY: &str = "sophisticatedbackpacks:battery";
 
@@ -79,7 +79,7 @@ pub(super) struct Battery {
 
 pub(super) fn index(page: u8) -> Option<usize> {
     page.checked_sub(FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 

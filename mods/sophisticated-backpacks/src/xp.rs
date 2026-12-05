@@ -5,7 +5,7 @@ pub(super) const ID: &str = "sophisticatedbackpacks:xp_pump_upgrade";
 pub(super) const FLUID: &str = "sophisticatedcore:xp_still";
 const RATIO: u32 = 20;
 const KEY: &str = "sophisticatedbackpacks:xp_pump";
-pub(super) const FIRST_PAGE: u8 = 56;
+pub(super) const FIRST_PAGE: u8 = 64;
 pub(super) const DIRECTION: u64 = 330;
 pub(super) const LEVEL_DOWN: u64 = 331;
 pub(super) const LEVEL_UP: u64 = 332;
@@ -84,7 +84,7 @@ impl Default for Pump {
 
 pub(super) fn index(page: u8) -> Option<usize> {
     page.checked_sub(FIRST_PAGE)
-        .filter(|&n| n < 7)
+        .filter(|&n| n < MAX_UPGRADES)
         .map(usize::from)
 }
 

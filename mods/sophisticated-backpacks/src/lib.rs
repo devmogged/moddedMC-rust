@@ -21,6 +21,7 @@ mod restock;
 mod settings;
 mod stack_effects;
 mod tank;
+mod tier_config;
 pub mod tool_swapper;
 mod transfers;
 mod xp;
@@ -53,17 +54,18 @@ const NS: &str = "sophisticatedbackpacks:";
 const RECIPE_NS: &str = "sophisticated-backpacks:";
 const PAGE_SIZE: usize = 45;
 const SLOTS: usize = 54;
-const UPGRADES: u8 = 3;
-const SELECTOR: u8 = 4;
+const UPGRADES: u8 = 4;
+const SELECTOR: u8 = 10;
+const MAX_UPGRADES: u8 = tier_config::MAX_UPGRADES;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
-        || (FILTER_PAGE..FILTER_PAGE + 7).contains(&page)
+        || (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
         || alchemy::extra_filter_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
-        || (MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
+        || (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page)
         || processing::craft_index(page).is_some()
         || processing::stone_index(page).is_some()
         || processing::smith_index(page).is_some()
@@ -102,14 +104,17 @@ const MAGNET_XP: u64 = 137;
 const TOOL_SWAP_WEAPON: u64 = 138;
 const TOOL_SWAP_MODE: u64 = 139;
 const FILTER_TARGET: u64 = 140;
-const MEMORY_PAGE: u8 = 24;
-const NOSORT_PAGE: u8 = 27;
+const MEMORY_PAGE: u8 = 26;
+const NOSORT_PAGE: u8 = 30;
 const MEMORY_TOGGLE: u64 = 220;
 const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
 const SORT_MODE: u64 = 323;
-const JUKEBOX_PAGE: u8 = 32;
+const JUKEBOX_PAGE: u8 = 34;
+const TANK_OPEN: u64 = 6000;
+const BATTERY_OPEN: u64 = 6010;
+const XP_OPEN: u64 = 6020;
 const JUKEBOX_PLAY: u64 = 90;
 const JUKEBOX_STOP: u64 = 91;
 const JUKEBOX_NEXT: u64 = 92;
@@ -304,6 +309,8 @@ struct Bag {
     tier: u8,
     items: Vec<Stack>,
     upgrades: Vec<Stack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot_profile: Option<tier_config::Profile>,
     #[serde(default)]
     settings: settings::Settings,
     #[serde(default)]
@@ -319,11 +326,15 @@ struct Bag {
 }
 impl Bag {
     fn new(tier: u8) -> Self {
-        let (_, _, slots, upgrades) = TIERS[usize::from(tier)];
+        let profile = tier_config::profile(tier).expect("valid backpack tier");
+        Self::with_profile(tier, profile)
+    }
+    fn with_profile(tier: u8, profile: tier_config::Profile) -> Self {
         Self {
             tier,
-            items: vec![None; slots],
-            upgrades: vec![None; upgrades],
+            items: vec![None; profile.inventory_slot_count],
+            upgrades: vec![None; profile.upgrade_slot_count],
+            slot_profile: Some(profile),
             settings: settings::Settings::default(),
             void_filter: None,
             pending_void: Default::default(),
@@ -333,23 +344,35 @@ impl Bag {
         }
     }
     fn valid(&self) -> bool {
-        TIERS
-            .get(usize::from(self.tier))
-            .is_some_and(|t| self.items.len() == t.2 && self.upgrades.len() == t.3)
+        tier_config::Profile::release(self.tier)
+            .map(|release| self.slot_profile.unwrap_or(release))
+            .is_some_and(|p| {
+                p.valid()
+                    && self.items.len() == p.inventory_slot_count
+                    && self.upgrades.len() == p.upgrade_slot_count
+            })
             && mob_catcher::valid(self)
     }
     fn grow(&mut self, tier: u8) -> bool {
         if !self.valid() || tier < self.tier {
             return false;
         }
-        let Some((_, _, slots, upgrades)) = TIERS.get(usize::from(tier)) else {
+        let Some(profile) = tier_config::profile(tier) else {
             return false;
         };
-        if !mob_catcher::relayout(self, *slots) {
+        self.grow_to(tier, profile)
+    }
+    fn grow_to(&mut self, tier: u8, profile: tier_config::Profile) -> bool {
+        let profile = profile.expanded(tier_config::Profile {
+            inventory_slot_count: self.items.len(),
+            upgrade_slot_count: self.upgrades.len(),
+        });
+        if !profile.valid() || !mob_catcher::relayout(self, profile.inventory_slot_count) {
             return false;
         }
-        self.items.resize(*slots, None);
-        self.upgrades.resize(*upgrades, None);
+        self.items.resize(profile.inventory_slot_count, None);
+        self.upgrades.resize(profile.upgrade_slot_count, None);
+        self.slot_profile = Some(profile);
         self.tier = tier;
         true
     }
@@ -1037,15 +1060,15 @@ impl Context {
             .then(|| self.page - SELECTOR)
     }
     fn filter_slot(self) -> Option<usize> {
-        (FILTER_PAGE..FILTER_PAGE + 7)
+        (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
             .contains(&self.page)
             .then(|| usize::from(self.page - FILTER_PAGE))
             .or_else(|| alchemy::extra_filter_slot(self.page))
     }
     fn settings_page(self) -> Option<(bool, u8)> {
-        if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&self.page) {
+        if (MEMORY_PAGE..MEMORY_PAGE + UPGRADES).contains(&self.page) {
             Some((true, self.page - MEMORY_PAGE))
-        } else if (NOSORT_PAGE..NOSORT_PAGE + 3).contains(&self.page) {
+        } else if (NOSORT_PAGE..NOSORT_PAGE + UPGRADES).contains(&self.page) {
             Some((false, self.page - NOSORT_PAGE))
         } else {
             None
@@ -1053,7 +1076,7 @@ impl Context {
     }
 }
 fn jukebox_slot(page: u8) -> Option<usize> {
-    (JUKEBOX_PAGE..JUKEBOX_PAGE + 7)
+    (JUKEBOX_PAGE..JUKEBOX_PAGE + MAX_UPGRADES)
         .contains(&page)
         .then(|| usize::from(page - JUKEBOX_PAGE))
 }
@@ -2765,7 +2788,7 @@ fn open(
     let battery_slot = battery::index(page);
     let xp_slot = xp::index(page);
     let pump_slot = pump::index(page);
-    let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
+    let filter_slot = (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
         .contains(&page)
         .then(|| usize::from(page - FILTER_PAGE))
         .or_else(|| alchemy::extra_filter_slot(page));
@@ -2775,9 +2798,9 @@ fn open(
         0
     } else if filter_slot.is_some() {
         UPGRADES
-    } else if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&page) {
+    } else if (MEMORY_PAGE..MEMORY_PAGE + UPGRADES).contains(&page) {
         page - MEMORY_PAGE
-    } else if (NOSORT_PAGE..NOSORT_PAGE + 3).contains(&page) {
+    } else if (NOSORT_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) {
         page - NOSORT_PAGE
     } else {
         page
@@ -2797,7 +2820,7 @@ fn open(
         && battery_slot.is_none()
         && xp_slot.is_none()
         && pump_slot.is_none()
-        && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
+        && !(MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page)
     {
         return false;
     }
@@ -2825,7 +2848,7 @@ fn open(
         return false;
     };
     let tier = if canonical != bag_id { bag.tier } else { tier };
-    let grew = bag.tier != tier;
+    let previous_layout = (bag.tier, bag.items.len(), bag.upgrades.len());
     if (page == processing::PAGE || choice_page)
         && (parent.is_some() || link.is_some() || !processing::enabled(bag))
     {
@@ -2864,6 +2887,7 @@ fn open(
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
+    let grew = previous_layout != (bag.tier, bag.items.len(), bag.upgrades.len());
     let compacted = link.is_none()
         && (page < UPGRADES || page == processing::PAGE)
         && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
@@ -3326,7 +3350,7 @@ fn open(
                     && raw.as_deref().is_some_and(is_inception)
                 {
                     control(
-                        9 + slot as u8,
+                        MAX_UPGRADES + slot as u8,
                         inception::ORDER,
                         if inception::children_first(&bag) {
                             "minecraft:bundle"
@@ -3335,28 +3359,40 @@ fn open(
                         },
                     );
                 } else if raw.as_deref().and_then(tank::Tank::decode).is_some() {
-                    control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        TANK_OPEN + slot as u64,
+                        "minecraft:bucket",
+                    );
                 } else if raw.as_deref().and_then(battery::Battery::decode).is_some() {
-                    control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        BATTERY_OPEN + slot as u64,
+                        "minecraft:redstone",
+                    );
                 } else if link.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(xp::Pump::decode).is_some()
                 {
                     control(
-                        9 + slot as u8,
-                        80 + slot as u64,
+                        MAX_UPGRADES + slot as u8,
+                        XP_OPEN + slot as u64,
                         "minecraft:experience_bottle",
                     );
                 } else if link.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
-                    control(9 + slot as u8, pump::OPEN + slot as u64, "minecraft:bucket");
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        pump::OPEN + slot as u64,
+                        "minecraft:bucket",
+                    );
                 } else if parent.is_none()
                     && raw.as_deref().and_then(processing::Anvil::decode).is_some()
                 {
                     control(
-                        9 + slot as u8,
+                        MAX_UPGRADES + slot as u8,
                         processing::ANVIL_OPEN + slot as u64,
                         "minecraft:anvil",
                     );
@@ -3366,7 +3402,7 @@ fn open(
                     .is_some()
                 {
                     control(
-                        9 + slot as u8,
+                        MAX_UPGRADES + slot as u8,
                         processing::CRAFT_OPEN + slot as u64,
                         "minecraft:crafting_table",
                     );
@@ -3376,7 +3412,7 @@ fn open(
                     .is_some()
                 {
                     control(
-                        9 + slot as u8,
+                        MAX_UPGRADES + slot as u8,
                         processing::STONE_OPEN + slot as u64,
                         "minecraft:stonecutter",
                     );
@@ -3387,7 +3423,7 @@ fn open(
                         .is_some()
                 {
                     control(
-                        9 + slot as u8,
+                        MAX_UPGRADES + slot as u8,
                         processing::SMITH_OPEN + slot as u64,
                         "minecraft:smithing_table",
                     );
@@ -3399,28 +3435,25 @@ fn open(
                         .is_some()
                 {
                     let (page, _, icon) = processing::cooking_tab(kind);
-                    control(9 + slot as u8, u64::from(page), icon);
+                    control(MAX_UPGRADES + slot as u8, u64::from(page), icon);
+                } else if placed.is_none()
+                    && link.is_none()
+                    && raw.as_deref().and_then(jukebox::capacity).is_some()
+                {
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        u64::from(JUKEBOX_PAGE) + slot as u64,
+                        "minecraft:jukebox",
+                    );
                 }
             }
         }
         for (slot, raw) in contents.iter().enumerate() {
             if raw.as_deref().and_then(filters::kind).is_some() {
                 control(
-                    (18 + slot) as u8,
+                    (usize::from(MAX_UPGRADES) * 2 + slot) as u8,
                     u64::from(FILTER_PAGE) + slot as u64,
                     "minecraft:comparator",
-                );
-            }
-        }
-        for (index, raw) in bag.upgrades.iter().enumerate() {
-            if placed.is_none()
-                && link.is_none()
-                && raw.as_deref().and_then(jukebox::capacity).is_some()
-            {
-                control(
-                    36 + index as u8,
-                    u64::from(JUKEBOX_PAGE) + index as u64,
-                    "minecraft:jukebox",
                 );
             }
         }
@@ -3461,7 +3494,9 @@ fn open(
         if bag.count(page + 1) > 0 && page + 1 < UPGRADES {
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
-        control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        if !bag.upgrades.is_empty() {
+            control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        }
         control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
         control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
         if ctx.infinity == 0 {
@@ -4358,38 +4393,50 @@ fn action(event: Action<'_>) {
             .is_some()
     {
         Destination::Page(event.tag as u8)
-    } else if ctx.page == UPGRADES && (64..71).contains(&event.tag) {
-        Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
-    } else if ctx.page == UPGRADES && (72..79).contains(&event.tag) {
-        Destination::Page(battery::FIRST_PAGE + (event.tag - 72) as u8)
-    } else if ctx.page == UPGRADES && ctx.link.is_none() && (80..87).contains(&event.tag) {
-        Destination::Page(xp::FIRST_PAGE + (event.tag - 80) as u8)
     } else if ctx.page == UPGRADES
-        && (processing::ANVIL_OPEN..processing::ANVIL_OPEN + 7).contains(&event.tag)
+        && (TANK_OPEN..TANK_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
+    {
+        Destination::Page(tank::FIRST_PAGE + (event.tag - TANK_OPEN) as u8)
+    } else if ctx.page == UPGRADES
+        && (BATTERY_OPEN..BATTERY_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
+    {
+        Destination::Page(battery::FIRST_PAGE + (event.tag - BATTERY_OPEN) as u8)
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (XP_OPEN..XP_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
+    {
+        Destination::Page(xp::FIRST_PAGE + (event.tag - XP_OPEN) as u8)
+    } else if ctx.page == UPGRADES
+        && (processing::ANVIL_OPEN..processing::ANVIL_OPEN + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
     {
         Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && (processing::CRAFT_OPEN..processing::CRAFT_OPEN + 7).contains(&event.tag)
+        && (processing::CRAFT_OPEN..processing::CRAFT_OPEN + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
     {
         Destination::Page(processing::CRAFT_FIRST_PAGE + (event.tag - processing::CRAFT_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && (processing::STONE_OPEN..processing::STONE_OPEN + 7).contains(&event.tag)
+        && (processing::STONE_OPEN..processing::STONE_OPEN + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
     {
         Destination::Page(processing::STONE_FIRST_PAGE + (event.tag - processing::STONE_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && (processing::SMITH_OPEN..processing::SMITH_OPEN + 7).contains(&event.tag)
+        && (processing::SMITH_OPEN..processing::SMITH_OPEN + u64::from(MAX_UPGRADES))
+            .contains(&event.tag)
     {
         Destination::Page(processing::SMITH_FIRST_PAGE + (event.tag - processing::SMITH_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && ctx.link.is_none()
-        && (pump::OPEN..pump::OPEN + 7).contains(&event.tag)
+        && (pump::OPEN..pump::OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
         Destination::Page(pump::FIRST_PAGE + (event.tag - pump::OPEN) as u8)
     } else if (ctx.page < UPGRADES
         && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
             || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
         || (ctx.page == UPGRADES
-            && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
+            && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + MAX_UPGRADES))
+                .contains(&event.tag)
                 || (ctx.link.is_none()
                     && u8::try_from(event.tag)
                         .ok()
@@ -5616,7 +5663,7 @@ impl Mod for Backpacks {
         let Some(index) = commands
             .integer(&command, "slot")
             .and_then(|slot| usize::try_from(slot - 1).ok())
-            .filter(|&slot| slot < 7)
+            .filter(|&slot| slot < usize::from(MAX_UPGRADES))
         else {
             return 0;
         };
@@ -5788,6 +5835,7 @@ impl Mod for Backpacks {
             transfers: player_transactions::require_archive_transfers()?,
         });
         inception::configure();
+        tier_config::configure();
         tank::configure();
         pump::configure();
         xp::configure();
@@ -5818,7 +5866,10 @@ impl Mod for Backpacks {
                     Node {
                         parent: Some(0),
                         name: "slot",
-                        argument: Argument::Integer { min: 1, max: 7 },
+                        argument: Argument::Integer {
+                            min: 1,
+                            max: i32::from(MAX_UPGRADES),
+                        },
                         tag: Some(0),
                     },
                     Node {
@@ -5836,7 +5887,10 @@ impl Mod for Backpacks {
                     Node {
                         parent: Some(3),
                         name: "slot",
-                        argument: Argument::Integer { min: 1, max: 7 },
+                        argument: Argument::Integer {
+                            min: 1,
+                            max: i32::from(MAX_UPGRADES),
+                        },
                         tag: Some(2),
                     },
                 ],
@@ -7005,6 +7059,44 @@ mod tests {
         ));
         assert!(!store.valid_change(ctx, &vec![None; 27]));
         assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+    }
+    #[test]
+    fn configured_capacity_preserves_contents_and_all_pages() {
+        let mut bag = Bag::with_profile(
+            0,
+            tier_config::Profile {
+                inventory_slot_count: 144,
+                upgrade_slot_count: 10,
+            },
+        );
+        bag.items[143] = marker("minecraft:diamond");
+        bag.upgrades[9] = marker("sophisticatedbackpacks:tank_upgrade");
+        assert!(bag.valid());
+        assert_eq!(bag.count(3), 9);
+        assert_eq!(bag.count(UPGRADES), 10);
+        assert!(bag.grow_to(1, tier_config::Profile::release(1).unwrap()));
+        assert!(bag.items[143].is_some() && bag.upgrades[9].is_some());
+        let recovered: Bag = serde_json::from_slice(&serde_json::to_vec(&bag).unwrap()).unwrap();
+        assert!(recovered.valid());
+        assert_eq!(recovered.count(3), 9);
+        assert_eq!(tank::index(tank::FIRST_PAGE + 9), Some(9));
+        assert_eq!(battery::index(battery::FIRST_PAGE + 9), Some(9));
+        assert_eq!(xp::index(xp::FIRST_PAGE + 9), Some(9));
+        assert_eq!(pump::index(pump::FIRST_PAGE + 9), Some(9));
+        assert_eq!(jukebox_slot(JUKEBOX_PAGE + 9), Some(9));
+        assert_eq!(
+            alchemy::extra_filter_slot(alchemy::filter_page(9, 16)),
+            Some(9)
+        );
+        let empty_upgrades = Bag::with_profile(
+            0,
+            tier_config::Profile {
+                inventory_slot_count: 1,
+                upgrade_slot_count: 0,
+            },
+        );
+        assert!(empty_upgrades.valid());
+        assert_eq!(empty_upgrades.count(UPGRADES), 0);
     }
     #[test]
     fn capacities_and_pages_match_release() {

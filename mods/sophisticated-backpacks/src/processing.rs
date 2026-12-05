@@ -122,10 +122,10 @@ pub const SMITH: u64 = 93;
 pub const VOID_FILTER: u64 = 94;
 pub const ANVIL: u64 = 95;
 pub const COOK: u64 = 96;
-pub const ANVIL_FIRST_PAGE: u8 = 72;
+pub const ANVIL_FIRST_PAGE: u8 = 84;
 pub const ANVIL_OPEN: u64 = 420;
 pub const ANVIL_TAKE: u64 = 427;
-pub const CRAFT_FIRST_PAGE: u8 = 89;
+pub const CRAFT_FIRST_PAGE: u8 = 97;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
 pub const CRAFT_REFILL: u64 = 448;
@@ -135,7 +135,7 @@ const CRAFT_DATA: &str = "sophisticatedbackpacks:crafting";
 
 pub fn craft_index(page: u8) -> Option<usize> {
     page.checked_sub(CRAFT_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -503,7 +503,7 @@ pub fn execute_grid(
     bag.items = items;
     Ok(())
 }
-pub const STONE_FIRST_PAGE: u8 = 96;
+pub const STONE_FIRST_PAGE: u8 = 107;
 pub const STONE_OPEN: u64 = 460;
 pub const STONE_TAKE: u64 = 467;
 pub const STONE_REFILL: u64 = 468;
@@ -512,7 +512,7 @@ const STONE_DATA: &str = "sophisticatedbackpacks:stonecutter";
 
 pub fn stone_index(page: u8) -> Option<usize> {
     page.checked_sub(STONE_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -702,14 +702,14 @@ pub fn execute_stone(
     Ok(())
 }
 
-pub const SMITH_FIRST_PAGE: u8 = 103;
+pub const SMITH_FIRST_PAGE: u8 = 117;
 pub const SMITH_OPEN: u64 = 480;
 pub const SMITH_TAKE: u64 = 487;
 const SMITH_DATA: &str = "sophisticatedbackpacks:smithing";
 
 pub fn smith_index(page: u8) -> Option<usize> {
     page.checked_sub(SMITH_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -846,9 +846,9 @@ pub fn execute_smith(
     Ok(())
 }
 
-pub const SMELTING_PAGE: u8 = 79;
-const SMOKING_PAGE: u8 = 87;
-const BLASTING_PAGE: u8 = 88;
+pub const SMELTING_PAGE: u8 = 94;
+const SMOKING_PAGE: u8 = 95;
+const BLASTING_PAGE: u8 = 96;
 const SMELTING_DATA: &str = "sophisticatedbackpacks:smelting";
 
 pub fn cooking_page_kind(page: u8) -> Option<crafting::CookingKind> {
@@ -1647,7 +1647,7 @@ const ANVIL_DATA: &str = "sophisticatedbackpacks:anvil";
 
 pub fn anvil_index(page: u8) -> Option<usize> {
     page.checked_sub(ANVIL_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 

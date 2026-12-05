@@ -1,7 +1,7 @@
 //! Fluid contents and the four container slots travel with the installed upgrade.
 use super::*;
 
-pub(super) const FIRST_PAGE: u8 = 40;
+pub(super) const FIRST_PAGE: u8 = 44;
 pub(super) const ID: &str = "sophisticatedbackpacks:tank_upgrade";
 const KEY: &str = "sophisticatedbackpacks:tank";
 pub(super) const BUCKET: u32 = 1000;
@@ -76,7 +76,7 @@ pub(super) struct Tank {
 
 pub(super) fn index(page: u8) -> Option<usize> {
     page.checked_sub(FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -1152,11 +1152,11 @@ mod tests {
 
     #[test]
     fn tank_pages_do_not_overlap_processing_or_jukebox() {
-        for page in FIRST_PAGE..FIRST_PAGE + 7 {
+        for page in FIRST_PAGE..FIRST_PAGE + MAX_UPGRADES {
             assert!(!processing::is_choice_page(page));
             assert!(jukebox_slot(page).is_none());
-            assert!(!(FILTER_PAGE..FILTER_PAGE + 7).contains(&page));
-            assert!(!(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page));
+            assert!(!(FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page));
+            assert!(!(MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page));
         }
     }
 }
