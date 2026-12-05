@@ -2776,14 +2776,13 @@ pub(crate) fn withdraw_to_player(
     let inventory: Vec<_> = (0..36)
         .map(|slot| player.player_inventory_stack(slot))
         .collect();
-    // InventoryViewerBlock.java:71-79 returns the resident to an empty hand
-    // before falling back to the player's inventory when the hand is occupied.
-    let preferred_empty_slot =
-        if ctx.main_hand && from_state(snapshot.state) == Some(Kind::InventoryViewer) {
-            player.player_selected_slot().filter(|slot| *slot < 9)
-        } else {
-            None
-        };
+    // Source station sneak-removal returns the resident, crop or jobsite
+    // directly to an empty hand, before considering other inventory slots.
+    let preferred_empty_slot = if ctx.main_hand && ctx.sneaking {
+        player.player_selected_slot().filter(|slot| *slot < 9)
+    } else {
+        None
+    };
     let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
         ctx.action_bar("Make room in your inventory before extracting");
         return BlockUseResult::Success;

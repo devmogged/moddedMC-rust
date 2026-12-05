@@ -50,6 +50,11 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   station unchanged. The datapack scenario additionally marks beetroot both
   plantable and blacklisted while allowing nether wart, then checks the
   mature crop and simulated golem loot as before.
+- Sneak-removal now prefers the selected empty main-hand slot across station
+  families, following the source's resident/seed/workstation removal branches.
+  The trader survival scenario retrieves the preserved resident directly
+  into hotbar slot five and releases it from there, checking UUID, XP,
+  level, gossip and the custom offer data.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
