@@ -320,7 +320,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   client check is pending. Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
-  decoration, retained item, head-slot equip and display cleanup. Open the
+  decoration, retained item, head-slot equip and display cleanup. The strict
+  [real-client fixture](../tests/client/create-logistics-frogport-goggles.txt)
+  passed 73/73 against the integrated overflow-body fix: base, body and head
+  variants receive skylight 15 before and after restart and are removed on
+  break. Five screenshots confirm the textured base and decorated head;
+  the worn goggles geometry remains visibly offset. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
@@ -333,8 +338,13 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Compare both rendered chain strands and endpoint guards, including a sloped
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
-  cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Ride a straight strand with a wrench,
+  cuboid approximation of the released OBJ. The horizontal
+  [real-client fixture](../tests/client/create-logistics-chain-spans.txt)
+  passes 97/97: both guards sample skylight 15 before/after restart, both
+  strands reverse, and disconnection clears the spans and guards. Four
+  screenshots inspected; wheel/shaft OBJ geometry and exact guard shape
+  remain open (#926), as do scrolling UVs and sloped client checks.
+  Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
