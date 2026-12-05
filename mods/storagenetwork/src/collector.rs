@@ -162,6 +162,7 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
                     continue;
                 }
                 moved = true;
+                crate::comparator::mark(world, net.root);
                 if amount == item.count {
                     if let Some(view) = player.view() {
                         hooks.effects.play_player_sound(
