@@ -1729,7 +1729,7 @@ impl TransactionHand {
         // SAFETY: the active block callback exclusively lends this stack for
         // synchronous ABI operations, and no borrowed reference escapes.
         let staged = unsafe { &*self.stack };
-        (staged.is_empty() && expected.is_empty()) || staged.are_equal(expected)
+        crate::player_transactions::same(staged, expected)
     }
 
     pub fn mirror(self, slot: usize, replacement: &ItemStack) {
@@ -1801,6 +1801,10 @@ pub struct ItemHands {
 }
 
 impl ItemHands {
+    pub fn active_slot(self, stack: abi::StackRef) -> Option<usize> {
+        ptr::eq(self.held.stack, stack.cast::<ItemStack>()).then_some(self.held.slot)
+    }
+
     pub fn contains(self, slot: usize) -> bool {
         self.held.slot == slot || self.other.is_some_and(|hand| hand.slot == slot)
     }

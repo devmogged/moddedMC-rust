@@ -1821,28 +1821,7 @@ pub unsafe extern "C" fn spawn_journaled(
     let Some(settings) = (unsafe { settings.as_ref() }) else {
         return false;
     };
-    if settings.data.len == 0 || saved_data::external_checkpoint().is_some() {
-        return false;
-    }
-    let Some((world, carrier)) = crate::native_entity::prepare_spawn(settings) else {
-        return false;
-    };
-    let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    if server
-        .plugin_manager
-        .has_handlers::<pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent>()
-    {
-        return false;
-    }
-    let Some(dimension) = menu_checkpoint::dimension_key(&world) else {
-        return false;
-    };
-    let mut record = NbtCompound::new();
-    carrier.write_nbt(&mut record);
-    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-    let Some(output) = publication(&DropPlan { dimension, record }) else {
+    let Some((world, server, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
     let path = saved_data::world_save_path(&world);
@@ -1869,7 +1848,8 @@ pub unsafe extern "C" fn spawn_journaled(
         }) {
             return false;
         }
-        return spawn_from_player(&world, player, &edits, output).is_some();
+        return !crate::interaction::has_staged_hand_use(player)
+            && spawn_from_player(&world, player, &edits, output, None).is_some();
     }
     if !player.is_null() || count != 0 || !slots.is_null() || archive.is_null() == block.is_null() {
         return false;
@@ -1966,17 +1946,130 @@ pub unsafe extern "C" fn spawn_journaled(
         .is_some()
 }
 
+fn prepare_journaled_actor(
+    settings: &abi::NativeEntitySpawn,
+) -> Option<(
+    std::sync::Arc<World>,
+    std::sync::Arc<pumpkin_core::server::Server>,
+    TransferEdit,
+)> {
+    if settings.data.len == 0 || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let (world, carrier) = crate::native_entity::prepare_spawn(settings)?;
+    let server = world.server.upgrade()?;
+    if server
+        .plugin_manager
+        .has_handlers::<pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent>()
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let mut record = NbtCompound::new();
+    carrier.write_nbt(&mut record);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    Some((world, server, publication(&DropPlan { dimension, record })?))
+}
+
+pub static STAGED_ACTOR_SPAWN: abi::StagedActorSpawnV1 = abi::StagedActorSpawnV1 {
+    size: size_of::<abi::StagedActorSpawnV1>(),
+    compare_spawn: compare_staged_actor_spawn,
+};
+
+fn staged_spawn_edit(slot: usize, expected: Str, replacement: Str, creative: bool) -> Option<Edit> {
+    let expected = crate::stacks::read_exact_stack(expected)?;
+    let replacement = crate::stacks::read_exact_stack(replacement)?;
+    (expected.item == replacement.item
+        && expected.item_count == replacement.item_count
+        && replacement.item_count <= replacement.get_max_stack_size()
+        && (creative || !same(&expected, &replacement)))
+    .then_some(Edit {
+        slot,
+        expected,
+        replacement,
+    })
+}
+
+unsafe extern "C" fn compare_staged_actor_spawn(
+    settings: *const abi::NativeEntitySpawn,
+    player: EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the descriptors and player are borrowed during this call.
+    let (Some(settings), Some(player)) = (
+        unsafe { settings.as_ref() },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(edit) = hands
+        .active_slot(stack)
+        .and_then(|slot| staged_spawn_edit(slot, expected, replacement, player.is_creative()))
+    else {
+        return false;
+    };
+    let Some((world, _, output)) = prepare_journaled_actor(settings) else {
+        return false;
+    };
+    spawn_from_player(&world, player, &[edit], output, Some(hands)).is_some()
+}
+
+fn player_spawn_transfer(
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    output: TransferEdit,
+) -> Transfer {
+    Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Player(player),
+                before: Some(before),
+                after: Some(after),
+            },
+            output,
+        ],
+    }
+}
+
+#[cfg(test)]
+pub fn fixture_staged_actor_spawn(
+    mut image: Image,
+    slot: usize,
+    stack: (Str, Str),
+    creative: bool,
+    plan: &DropPlan,
+) -> Option<Transfer> {
+    if slot != usize::from(image.selected) && slot != PlayerInventory::OFF_HAND_SLOT {
+        return None;
+    }
+    let edit = staged_spawn_edit(slot, stack.0, stack.1, creative)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_spawn_transfer(
+        image.player,
+        before,
+        after,
+        publication(plan)?,
+    ))
+}
+
 fn spawn_from_player(
     world: &World,
     player: &Player,
     edits: &[Edit],
     output: TransferEdit,
+    staged: Option<crate::interaction::ItemHands>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
         || !std::ptr::eq(world, player.world().as_ref())
-        || crate::interaction::has_staged_hand_use(player)
     {
         return None;
     }
@@ -1985,6 +2078,13 @@ fn spawn_from_player(
         .with_transfer_save(player, |save| {
             let _gate = world.try_entity_checkpoint()?;
             if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
+            if staged.is_some_and(|hands| {
+                edits
+                    .iter()
+                    .any(|edit| !hands.matches(player, edit.slot, &edit.expected))
+            }) {
                 return None;
             }
             let prepared = prepare(player.inventory(), edits)?;
@@ -2002,17 +2102,12 @@ fn spawn_from_player(
             if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
                 return None;
             }
-            let transfer = Transfer {
-                id: Uuid::new_v4(),
-                edits: vec![
-                    TransferEdit {
-                        target: Target::Player(checkpoint.player),
-                        before: Some(checkpoint.before),
-                        after: Some(checkpoint.after),
-                    },
-                    output,
-                ],
-            };
+            let transfer = player_spawn_transfer(
+                checkpoint.player,
+                checkpoint.before,
+                checkpoint.after,
+                output,
+            );
             let mut storage =
                 menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
             let mut storage = PublicationStorage {
@@ -2024,6 +2119,11 @@ fn spawn_from_player(
             commit_actor_decision(&path, &transfer, &mut storage)?;
             player.menu_checkpoint.store(metadata);
             prepared.commit(edits);
+            if let Some(hands) = staged {
+                for edit in edits {
+                    hands.mirror(edit.slot, &edit.replacement);
+                }
+            }
             Some(())
         })?;
     for edit in edits {

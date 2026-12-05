@@ -4234,6 +4234,40 @@ pub struct PlayerItemTransactionV1 {
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
 
+pub const ARCHIVE_DROPS: &str = "moddedmc:archive_drops";
+
+#[repr(C)]
+pub struct OutputCellGuard {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+}
+
+#[repr(C)]
+pub struct ArchiveDropsV1 {
+    pub size: usize,
+    /// Compare a registered archive and queue zero or more exact saved stacks.
+    pub spawn: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
+    ) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn archive_drops_v1_layout() {
+    assert_eq!(std::mem::offset_of!(OutputCellGuard, incarnation), 16);
+    assert_eq!(std::mem::offset_of!(OutputCellGuard, expected), 24);
+    assert_eq!(size_of::<OutputCellGuard>(), 40);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
+    assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+}
+
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
 
 /// Complete loaded cell preimage and replacement. Empty NBT means no entity.
@@ -5769,6 +5803,23 @@ pub struct NativeEntitySpawn {
     /// Enable collision for moves made by the mod. The host applies no gravity.
     pub physics: bool,
     pub data: Str,
+}
+
+pub const STAGED_ACTOR_SPAWN: &str = "moddedmc:staged_actor_spawn";
+
+#[repr(C)]
+pub struct StagedActorSpawnV1 {
+    pub size: usize,
+    /// Journal one exact staged item-use stack replacement and one actor publication.
+    pub compare_spawn:
+        unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn staged_actor_spawn_v1_layout() {
+    assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
+    assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
 }
 
 #[repr(C)]

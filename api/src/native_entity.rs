@@ -148,6 +148,41 @@ impl Leashes {
 #[derive(Clone, Copy)]
 pub struct ActorKind(u64);
 
+#[derive(Clone, Copy)]
+pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
+
+pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorSpawn)
+}
+
+impl StagedActorSpawn {
+    /// Replace the borrowed item-use stack and queue the actor in one decision.
+    /// Preserve item ID and count. In creative mode the replacement may be
+    /// identical. Use a fresh UUID per actor and emit effects after success.
+    pub fn compare_spawn(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        edit: crate::player_transactions::StackEdit<'_>,
+    ) -> bool {
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the descriptors, stack, entity and world are borrowed until return.
+        unsafe {
+            (self.0.compare_spawn)(
+                &raw const spawn,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(edit.expected),
+                abi::Str::new(edit.replacement),
+            )
+        }
+    }
+}
+
 pub struct Spawn<'a> {
     pub uuid: [u8; 16],
     pub position: [f64; 3],
@@ -155,6 +190,21 @@ pub struct Spawn<'a> {
     pub height: f32,
     pub physics: bool,
     pub data: &'a [u8],
+}
+
+impl Spawn<'_> {
+    fn raw(&self, world: World<'_>, kind: ActorKind) -> abi::NativeEntitySpawn {
+        abi::NativeEntitySpawn {
+            world: world.raw(),
+            kind: kind.0,
+            uuid: self.uuid,
+            position: abi::Vec3(self.position),
+            width: self.width,
+            height: self.height,
+            physics: self.physics,
+            data: abi::Str::new(self.data),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,16 +579,7 @@ impl Actors {
         let Some(table) = JOURNALED_SPAWN.get() else {
             return false;
         };
-        let spawn = abi::NativeEntitySpawn {
-            world: world.raw(),
-            kind: kind.0,
-            uuid: settings.uuid,
-            position: abi::Vec3(settings.position),
-            width: settings.width,
-            height: settings.height,
-            physics: settings.physics,
-            data: abi::Str::new(settings.data),
-        };
+        let spawn = settings.raw(*world, kind);
         match source {
             SpawnSource::Player { player, slots } => {
                 if slots.is_empty() || slots.len() > 37 {
