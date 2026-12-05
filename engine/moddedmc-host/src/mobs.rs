@@ -121,6 +121,10 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     death_source: crate::mob_ai::death_source,
     spawn_conversion,
     add_carrier_breeding_goal: crate::mob_ai::add_carrier_breeding_goal,
+    configure_stable_seats,
+    mount_stable_seat,
+    stable_passenger_seat,
+    mob_clicked_hit,
 };
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
@@ -749,6 +753,79 @@ unsafe extern "C" fn set_seat_offset(raw: EntityRef, index: usize, offset: Vec3)
         return false;
     }
     base.get_entity().set_custom_seat(index, offset.0);
+    true
+}
+
+unsafe extern "C" fn configure_stable_seats(
+    raw: EntityRef,
+    offsets: *const Vec3,
+    count: usize,
+) -> bool {
+    // SAFETY: the mob handle is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
+        return false;
+    };
+    if count == 0 || count > 16 || offsets.is_null() || base.get_entity().is_removed() {
+        return false;
+    }
+    // SAFETY: the caller supplies count borrowed Vec3 values.
+    let offsets = unsafe { std::slice::from_raw_parts(offsets, count) };
+    if !offsets
+        .iter()
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    let base = base.get_entity();
+    if !base.configure_stable_seats(count) {
+        return false;
+    }
+    for (index, offset) in offsets.iter().enumerate() {
+        base.set_custom_seat(index, offset.0);
+    }
+    true
+}
+
+unsafe extern "C" fn mount_stable_seat(raw: EntityRef, rider: EntityRef, seat: usize) -> bool {
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(base), Some(rider)) = (
+        (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()),
+        unsafe { entity(rider) },
+    ) else {
+        return false;
+    };
+    let base = base.get_entity();
+    if base.is_removed()
+        || rider.get_entity().is_removed()
+        || !Arc::ptr_eq(&base.world.load(), &rider.get_entity().world.load())
+    {
+        return false;
+    }
+    crate::entities::start_riding_in_seat(rider, base.entity_id, true, Some(seat))
+}
+
+unsafe extern "C" fn stable_passenger_seat(raw: EntityRef, rider: i32) -> i32 {
+    // SAFETY: the handle is borrowed for this call.
+    (unsafe { entity(raw) })
+        .filter(|b| registered_kind(*b).is_some())
+        .and_then(|b| b.get_entity().passenger_seat(rider))
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn mob_clicked_hit(raw: EntityRef, out: *mut Vec3) -> bool {
+    // SAFETY: the handle is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
+        return false;
+    };
+    let Some(hit) = crate::native_entity::clicked_hit_for(base.get_entity().entity_id) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the caller supplies a non-null writable output.
+    unsafe { out.write(Vec3(hit)) };
     true
 }
 

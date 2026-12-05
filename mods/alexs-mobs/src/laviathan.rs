@@ -520,10 +520,28 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                 pos([v.position[0], v.position[1] + eye, v.position[2]]),
             )
         {
-            configure_seats(mob);
-            // The native mob carrier normally admits only one rider. Enforce the
-            // release's four-passenger cap here before using forced admission.
-            return if player.start_riding(mob.id(), true) {
+            if !configure_seats(m, mob) {
+                return UseResult::Fail;
+            }
+            let Some(pv) = player.view() else {
+                return UseResult::Fail;
+            };
+            let hit = m.clicked_hit(mob).unwrap_or_else(|| {
+                rider_ray(
+                    pv.position,
+                    player.eye_height().unwrap_or(1.62),
+                    pv.yaw,
+                    pv.pitch,
+                    v.position,
+                )
+            });
+            let occupied = riders
+                .iter()
+                .filter_map(|&id| m.stable_passenger_seat(mob, id));
+            let Some(seat) = closest_open_seat(hit, v.yaw, occupied) else {
+                return UseResult::Fail;
+            };
+            return if m.mount_stable_seat(mob, player, seat) {
                 UseResult::Success
             } else {
                 UseResult::Fail
@@ -533,20 +551,51 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Pass
 }
 
-fn configure_seats(mob: Entity<'_>) {
-    if let Ok(m) = mobs::require() {
-        for (index, (angle, radius)) in [(145_f64, 0.75), (-145., 0.75), (35., 0.95), (-35., 0.95)]
-            .into_iter()
-            .enumerate()
-        {
-            let angle = angle.to_radians();
-            m.set_seat_offset(
-                mob,
-                index,
-                [-angle.sin() * radius, 2., angle.cos() * radius],
-            );
+fn seat_offsets() -> [[f64; 3]; 4] {
+    [(145_f64, 0.75), (-145., 0.75), (35., 0.95), (-35., 0.95)].map(|(angle, radius)| {
+        let angle = angle.to_radians();
+        [angle.sin() * radius, 2., -angle.cos() * radius]
+    })
+}
+
+fn configure_seats(m: mobs::Mobs, mob: Entity<'_>) -> bool {
+    m.configure_stable_seats(mob, &seat_offsets())
+}
+
+fn closest_open_seat(
+    hit: [f64; 3],
+    yaw: f32,
+    occupied: impl IntoIterator<Item = usize>,
+) -> Option<usize> {
+    let mut taken = [false; 4];
+    for index in occupied {
+        if let Some(slot) = taken.get_mut(index) {
+            *slot = true;
         }
     }
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let local = [
+        hit[0] * cos + hit[2] * sin,
+        hit[1],
+        hit[2] * cos - hit[0] * sin,
+    ];
+    seat_offsets()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !taken[*i])
+        .min_by(|(_, a), (_, b)| items::distance(*a, local).total_cmp(&items::distance(*b, local)))
+        .map(|(i, _)| i)
+}
+
+fn rider_ray(position: [f64; 3], eye: f64, yaw: f32, pitch: f32, mob: [f64; 3]) -> [f64; 3] {
+    let distance = items::distance(position, mob);
+    let (yaw_sin, yaw_cos) = f64::from(yaw).to_radians().sin_cos();
+    let (pitch_sin, pitch_cos) = f64::from(pitch).to_radians().sin_cos();
+    [
+        position[0] - mob[0] - yaw_sin * pitch_cos * distance,
+        position[1] + eye - mob[1] - pitch_sin * distance,
+        position[2] - mob[2] + yaw_cos * pitch_cos * distance,
+    ]
 }
 
 fn ridden_input(
@@ -779,8 +828,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
             })
         });
-    if s.body_gear && ridden {
-        configure_seats(mob);
+    if s.body_gear
+        && mob.age() == Some(1)
+        && let Ok(m) = mobs::require()
+    {
+        configure_seats(m, mob);
     }
     if mass_transit_due(mob.age().unwrap_or_default(), passengers.len())
         && let (Ok(m), Ok(es)) = (mobs::require(), entities::require())
@@ -831,6 +883,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
+    mobs::require()?.require_extension(MobsExtension::StableSeats)?;
     interaction::require()?
         .require_extension(interaction::InteractionExtension::HandEntityTransaction)?;
     stacks::require()?;
@@ -997,6 +1050,23 @@ mod tests {
         stack.insert("count".into(), fastnbt::Value::Int(0));
         assert_eq!(tack_remainder(&fastnbt::to_bytes(&stack).unwrap()), None);
         assert_eq!(tack_remainder(&[]), None);
+    }
+    #[test]
+    fn nearest_vacant_seat_uses_release_geometry_and_yaw() {
+        let seats = seat_offsets();
+        assert!(seats[0][0] > 0. && seats[0][2] > 0.);
+        assert!(seats[2][0] > 0. && seats[2][2] < 0.);
+        for (i, seat) in seats.into_iter().enumerate() {
+            assert_eq!(closest_open_seat(seat, 0., []), Some(i));
+            let rotated = [-seat[2], seat[1], seat[0]];
+            assert_eq!(closest_open_seat(rotated, 90., []), Some(i));
+            assert_ne!(closest_open_seat(seat, 0., [i]), Some(i));
+        }
+        assert_eq!(closest_open_seat(seats[0], 0., [0, 1, 2, 3]), None);
+        assert_eq!(
+            rider_ray([0., 0., -3.], 1.62, 0., 0., [0.; 3]),
+            [0., 1.62, 0.]
+        );
     }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {

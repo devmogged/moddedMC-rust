@@ -4917,6 +4917,14 @@ pub struct MobsV1 {
     pub spawn_conversion: unsafe extern "C" fn(WorldRef, Str, Vec3) -> i32,
     /// Register logical breeding even when the carrier has no native baby form.
     pub add_carrier_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
+    /// Configure a finite layout of stable passenger slots on a registered mob.
+    pub configure_stable_seats: unsafe extern "C" fn(EntityRef, *const Vec3, usize) -> bool,
+    /// Force admission into the requested vacant slot; the mod supplies admission rules.
+    pub mount_stable_seat: unsafe extern "C" fn(EntityRef, EntityRef, usize) -> bool,
+    /// Stable seat index for a direct passenger, or -1 when unassigned.
+    pub stable_passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Relative clicked hit during a registered mob interaction.
+    pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -5368,8 +5376,24 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_conversion) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, configure_stable_seats),
             offset_of!(MobsV1, add_carrier_breeding_goal) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mount_stable_seat),
+            offset_of!(MobsV1, configure_stable_seats) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, stable_passenger_seat),
+            offset_of!(MobsV1, mount_stable_seat) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mob_clicked_hit),
+            offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

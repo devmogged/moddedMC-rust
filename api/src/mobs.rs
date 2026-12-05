@@ -648,6 +648,7 @@ pub enum MobsExtension {
     DeathSource,
     ConversionSpawn,
     CarrierBreeding,
+    StableSeats,
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -895,6 +896,21 @@ mod combat_history_tests {
             size: 296,
         });
         assert!(new.require_extension(MobsExtension::RigBones).is_ok());
+    }
+
+    #[test]
+    fn stable_seats_requires_complete_prefix() {
+        let end = std::mem::offset_of!(abi::MobsV1, mob_clicked_hit) + size_of::<usize>();
+        for size in [end - 32, end - 24, end - 16, end - 8, end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::StableSeats).is_ok(),
+                size >= end
+            );
+        }
     }
 }
 
@@ -1306,6 +1322,10 @@ impl Mobs {
             MobsExtension::CarrierBreeding => (
                 std::mem::offset_of!(abi::MobsV1, add_carrier_breeding_goal),
                 "moddedmc:mobs.carrier_breeding",
+            ),
+            MobsExtension::StableSeats => (
+                std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
+                "moddedmc:mobs.stable_seats",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2265,6 +2285,51 @@ impl Mobs {
         };
         // SAFETY: the mob is borrowed for the call.
         unsafe { ((&raw const (*api).set_seat_offset).read())(mob.raw(), index, abi::Vec3(offset)) }
+    }
+
+    /// Configure stable local seats, retaining valid existing passenger assignments.
+    pub fn configure_stable_seats(self, mob: Entity<'_>, seats: &[[f64; 3]]) -> bool {
+        if self.require_extension(MobsExtension::StableSeats).is_err() {
+            return false;
+        }
+        // SAFETY: the extension is checked and the borrowed array has the Vec3 layout.
+        unsafe {
+            ((&raw const (*self.0.ptr).configure_stable_seats).read())(
+                mob.raw(),
+                seats.as_ptr().cast(),
+                seats.len(),
+            )
+        }
+    }
+
+    /// Mount in a specific vacant seat. The caller must validate the mob's admission rules.
+    pub fn mount_stable_seat(self, mob: Entity<'_>, rider: Entity<'_>, index: usize) -> bool {
+        if self.require_extension(MobsExtension::StableSeats).is_err() {
+            return false;
+        }
+        // SAFETY: the extension is checked and both handles are borrowed for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).mount_stable_seat).read())(mob.raw(), rider.raw(), index)
+        }
+    }
+
+    /// Stable index of a direct passenger.
+    pub fn stable_passenger_seat(self, mob: Entity<'_>, passenger: i32) -> Option<usize> {
+        self.require_extension(MobsExtension::StableSeats).ok()?;
+        // SAFETY: the extension is checked and the mob handle is borrowed.
+        usize::try_from(unsafe {
+            ((&raw const (*self.0.ptr).stable_passenger_seat).read())(mob.raw(), passenger)
+        })
+        .ok()
+    }
+
+    /// The entity-relative interact-at hit, if supplied by the client in this callback.
+    pub fn clicked_hit(self, mob: Entity<'_>) -> Option<[f64; 3]> {
+        self.require_extension(MobsExtension::StableSeats).ok()?;
+        let mut hit = abi::Vec3::default();
+        // SAFETY: the extension is checked and the handle and output are borrowed.
+        unsafe { ((&raw const (*self.0.ptr).mob_clicked_hit).read())(mob.raw(), &raw mut hit) }
+            .then_some(hit.0)
     }
 
     pub fn set_dismount_offsets(self, mob: Entity<'_>, offsets: &[[f64; 3]]) -> bool {
