@@ -13,11 +13,14 @@ cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
 await 15 Successfully filled 64 block
 cmd gamerule minecraft:keep_inventory false
 cmd gamemode survival owner
+cmd tp owner 1025.5 300 1025.5
 cmd item replace entity owner hotbar.0 with minecraft:diamond[minecraft:custom_name="Saved diamonds",minecraft:custom_data={CorpseExpiry:71}] 3
 cmd item replace entity owner armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={CorpseExpiry:72}]
 cmd item replace entity owner weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={CorpseExpiry:73}]
 cmd kill owner
 await-cmd 12 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+cmd data get entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2,limit=1] Pos[1]
+await 10 following entity data: 300d$
 cmd save-all flush
 await 30 Saved the game
 bot quit
