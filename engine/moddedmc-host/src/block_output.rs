@@ -112,9 +112,7 @@ pub fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
 }
 
 pub fn archive_drop_transfer(archive: Edit, plan: &DropPlan) -> Option<Transfer> {
-    if archive.before.is_none() {
-        return None;
-    }
+    archive.before.as_ref()?;
     archive_drop_batch_transfer(archive, std::slice::from_ref(plan))
 }
 

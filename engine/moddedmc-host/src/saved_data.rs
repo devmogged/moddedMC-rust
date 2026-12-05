@@ -5160,7 +5160,7 @@ mod tests {
             ("host_after_transfer_commit", true),
             ("host_before_transfer_retirement", true),
         ] {
-            for count in [0_u8, 5] {
+            for count in [0u8, 5] {
                 let root = std::env::temp_dir().join(format!("mmc-drop-batch-{}", Uuid::new_v4()));
                 let path = root.join("data.nbt");
                 let (journal, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());

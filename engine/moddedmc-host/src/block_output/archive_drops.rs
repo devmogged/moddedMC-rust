@@ -316,8 +316,8 @@ mod tests {
             assert_eq!(
                 records[0].get_compound("Item"),
                 ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
-            );
-        }
+            )
+        };
         server.shutdown().await;
         drop(entities);
         drop(world);
