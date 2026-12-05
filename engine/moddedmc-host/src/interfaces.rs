@@ -493,6 +493,7 @@ unsafe extern "C" fn guarded_dimension_teleport(
     {
         return false;
     }
+    // SAFETY: a non-null edit is borrowed from the caller for this submission.
     let change = if let Some(edit) = unsafe { edit.as_ref() } {
         let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
             return false;
