@@ -708,6 +708,11 @@ mod layout {
         assert_eq!(size_of::<ChunkTicketsV1>(), 32);
         assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
         assert_eq!(size_of::<DimensionTravelV1>(), 16);
+        assert_eq!(offset_of!(DimensionDestinationsV1, destination), 8);
+        assert_eq!(offset_of!(DimensionDestinationsV1, personal_respawn), 16);
+        assert_eq!(size_of::<DimensionDestinationsV1>(), 24);
+        assert_eq!(offset_of!(DimensionDestinationInfo, border), 24);
+        assert_eq!(size_of::<DimensionDestinationInfo>(), 56);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -7759,3 +7764,23 @@ const _: () = {
     assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
     assert!(size_of::<TextLocalizationV1>() == 16);
 };
+
+pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";
+
+#[repr(C)]
+pub struct DimensionDestinationsV1 {
+    pub size: usize,
+    pub destination: unsafe extern "C" fn(Str, *mut DimensionDestinationInfo) -> bool,
+    pub personal_respawn: unsafe extern "C" fn(PlayerRef, *mut Pos, Sink) -> bool,
+}
+
+/// Snapshot of a loaded dimension. Build height and border maxima are exclusive.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct DimensionDestinationInfo {
+    pub shared_spawn: Pos,
+    pub min_y: i32,
+    pub max_y: i32,
+    /// West, north, east and south in block coordinates.
+    pub border: [f64; 4],
+}
