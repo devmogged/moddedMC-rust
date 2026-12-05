@@ -1,0 +1,127 @@
+# Real client: paid range upgrades, effective range, removal and restart.
+seed 12345
+area -8 145 -8 42 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 149 -6 40 149 6 minecraft:stone
+cmd fill -6 150 -6 40 155 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd setblock 0 150 1 refinedstorage:wireless_transmitter[facing=north]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:7L}]}}
+tick 40
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":29}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":1000L}] 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[20.5,150,1.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wireless Grid"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 16 blocks"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client screenshot {"name":"transmitter-default-range"}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with refinedstorage:range_upgrade 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient refinedstorage:range_upgrade 0
+expect No items were found
+client hotbar_select {"slot":8}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 24 blocks"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client screenshot {"name":"transmitter-upgraded-range"}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[20.5,150,1.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client screenshot {"name":"wireless-grid-upgraded-range"}
+client close_screen
+client camera {"pos":[28.5,150,1.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client hotbar_select {"slot":0}
+client camera {"pos":[20.5,150,1.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client close_screen
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 24 blocks"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client-step 10 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient refinedstorage:range_upgrade 0
+expect Found 1 matching item
+client close_screen
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 16 blocks"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[20.5,150,1.5],"yaw":0,"pitch":-60}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 7L$
+client assert_no_render_errors
+client disconnect
+stop
