@@ -31,11 +31,11 @@ are different evidence levels. No percentage extrapolation from commit count.
 | E2 Datapack worldgen | doing (W6, #270) | Native deterministic biome-scoped feature registration merged in #924; Nether structure ordering fixed in #1100. Nullscape locate 12/12 and ruined portal starts 3/3; full BUJA decoration ordering and height parity remain. |
 | E3 Architecture determinism | todo | No proven x86_64/aarch64 byte-identical chunks. |
 | E4 Lighting | todo | Native per-state emission #279/#644 verified with light removal and restart; complete vanilla propagation parity remains. |
-| E5 Mob AI, spawning, loot | todo | Native mob goals and pack spawns/loot landed (b6ae104c, e89aa363, #522); vanilla AI/brains, spawning and loot need differential validation using Pumpkin planned AI design. |
-| E6 Villagers/trading/raids | todo | Native merchant interface 8b22b026; Easy Villagers uses real offers; vanilla POI/brains/trades/raids incomplete; #303. |
+| E5 Mob AI, spawning, loot | todo | Native mob goals and pack spawns/loot landed (b6ae104c, e89aa363, #522). The vanilla Zombie scenario checks pursuit, player damage and retaliation. Passive AI, light and biome spawn distributions, and loot still need differential coverage. |
+| E6 Villagers/trading/raids | todo | Native merchant interface 8b22b026 and additive native trades #303. The Survival scenario verifies an unemployed villager becomes a farmer at a player-placed composter. Trading, breeding and raids still need playthrough coverage. |
 | E7 Redstone | todo | Create redstone mode, moving links and vanilla interaction tests exist; vanilla update-order differential parity remains. |
-| E8 Nether/End/portals/dragon | todo | #269 Nether hash order fixed; E2-PLAN.md documents fortress/portal/End fixture gaps; full vanilla dimension progression and dragon fight unverified. |
-| E9 Enchanting/brewing/anvils/smithing | todo | Native portable anvil (4507d002), real recipe choice and machine integration; vanilla GUI and exact costs/remainders need comprehensive parity. |
+| E8 Nether/End/portals/dragon | todo | See [Survival progression checks](SURVIVAL-PLAYTHROUGH.md) for Nether travel, structure locations, Eye of Ender, arena loading and fight recovery. Dragon combat, victory, gateways and Elytra progression still need a playthrough. |
+| E9 Enchanting/brewing/anvils/smithing | todo | Native portable anvil (4507d002), real recipe choice and machine integration. An Awkward Potion recipe matches Java 26.3 through the vanilla stand menu. Exact costs, remainders and other vanilla menus still need coverage. |
 | E10 Advancements/stats/commands | doing (W6, #543) | Native recipe acquisition (#544/#552); #543 dynamic item-tag predicate, #399 command tags, #43 permission/command words remain. |
 | E11 Generation speed | todo | Historical 2,601 chunks: 44.3s single thread, 4.9s on 16; optimize only after correctness, remeasure on Pi. |
 
