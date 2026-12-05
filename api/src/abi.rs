@@ -1756,6 +1756,19 @@ pub struct BlockWorldV1 {
         *const ContentEntityEdit,
         usize,
     ) -> bool,
+    /// Native multi-cell placement with replayable block-entity images.
+    /// Unknown placement effects reject before any source settlement.
+    pub place_block_item_plan_journaled: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        Vec3,
+        f32,
+        f32,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1893,7 +1906,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, place_block_item_journaled) + size_of::<usize>()
+            offset_of!(BlockWorldV1, place_block_item_plan_journaled) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1925,6 +1938,10 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
+        assert_eq!(
+            offset_of!(BlockWorldV1, place_block_item_plan_journaled),
+            664
+        );
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

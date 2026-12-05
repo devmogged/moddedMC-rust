@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides` |
 | `moddedmc:block_placement` | v1 | `set`, `set_face_support`, `set_water_fill` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float` |
@@ -1108,7 +1108,7 @@ not claim crash-atomic settlement without a shared durable transaction.
 
 For a source inventory stored in one to eight registered content block
 entities, `WorldExtension::JournaledBlockItemPlacement` adds
-`place_block_item_journaled` at byte 656 (table size 664). Pass exact
+`place_block_item_journaled` at byte 656 (prefix size 664). Pass exact
 `multi_entity_cas::Participant` preimages and replacements accounting for
 one item; do not debit separately. Native placement checks select the
 destination state before the shared journal commits source and destination.
@@ -1119,6 +1119,23 @@ empty destination and vanilla blocks without registered placement behaviour
 or block entities. Other placements remain live-only; do not route them
 through this restricted transaction or silently fall back to an unjournaled
 placement for a durable inventory.
+
+`WorldExtension::JournaledBlockItemPlacementPlan` adds
+`place_block_item_plan_journaled` at byte 664 (prefix size 672). Its arguments
+are identical to the original journaled entry. Native placement selects
+the complete destination plan before settlement. Replaceable passive vanilla
+cells, both halves of vanilla doors, and fresh barrels or shulker boxes with
+item-supplied block-entity data and components are supported. Each destination
+has its exact state preimage and complete saved postimage in the same transfer
+journal as the source edits. All destination cells must be loaded, distinct
+from each other and from source participants. No arbitrary placement hook is
+run after the decision. Unsupported behaviours, custom placement callbacks,
+existing vanilla inventories, protected cells and stale preimages reject
+without consuming anything. The original single-cell entry remains unchanged.
+Crash recovery applies the recorded state and canonical entity images rather
+than repeating placement hooks or debiting a second item. Live notifications
+are issued only after the complete plan is installed. Do not fall back to the
+non-journaled entry when a plan is rejected.
 
 The appended `moddedmc:block_world` v1 fields `in_biome(world, pos, biomes)`,
 `surface_height(world, x, z, heightmap)` and `can_see_sky(world, pos)` answer
