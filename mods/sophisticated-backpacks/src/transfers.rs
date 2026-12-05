@@ -358,6 +358,22 @@ fn candidates(
     active_only: bool,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
+    let roots: Vec<_> = active.keys().copied().collect();
+    candidate_ids(store, snapshot, active_only, &roots, |id| {
+        no_foreign_carrier(world, Some(player.id()), id)
+    })
+}
+
+fn candidate_ids(
+    store: &Store,
+    snapshot: &InventorySnapshot,
+    active_only: bool,
+    active_roots: &[u64],
+    foreign_clear: impl Fn(u64) -> bool,
+) -> Option<Vec<u64>> {
+    if snapshot.slots.len() != 41 || snapshot.selected > 8 {
+        return None;
+    }
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
         if active_only && !nerfs::active_slot(index) {
@@ -368,15 +384,15 @@ fn candidates(
         };
         if store.root_lockout(id, tier).is_some()
             || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-            || !no_foreign_carrier(world, Some(player.id()), id)
+            || !foreign_clear(id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-            || active.contains_key(&id)
+            || active_roots.contains(&id)
         {
             continue;
         }
         let canonical = store.canonical(id);
-        if active
-            .keys()
+        if active_roots
+            .iter()
             .any(|root| store.canonical(*root) == canonical)
         {
             continue;
@@ -391,7 +407,10 @@ fn candidates(
             .into_iter()
             .skip(1)
         {
-            if !active.contains_key(&child_id) && !result.contains(&child_id) {
+            if !active_roots.contains(&child_id)
+                && !result.contains(&child_id)
+                && foreign_clear(child_id)
+            {
                 result.push(child_id);
             }
         }
@@ -1524,6 +1543,83 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn carried_candidates_reject_stale_carriers_cursor_and_active_menu() {
+        let raw =
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 1).unwrap();
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(0));
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 0,
+            cursor: Vec::new(),
+        };
+        snapshot.slots[38] = raw.clone();
+        let candidates = |snapshot: &InventorySnapshot, active: &[u64]| {
+            candidate_ids(&store, snapshot, true, active, |_| true).unwrap()
+        };
+        assert_eq!(candidates(&snapshot, &[]), vec![1]);
+        assert!(candidates(&snapshot, &[1]).is_empty());
+        assert!(
+            candidate_ids(&store, &snapshot, true, &[], |_| false)
+                .unwrap()
+                .is_empty()
+        );
+        snapshot.cursor = raw.clone();
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.cursor.clear();
+        snapshot.slots[40] = raw;
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.slots[38].clear();
+        snapshot.slots[40].clear();
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.selected = 9;
+        assert!(candidate_ids(&store, &snapshot, true, &[], |_| true).is_none());
+    }
+
+    #[test]
+    fn carried_candidates_require_unique_current_inception_membership() {
+        let root =
+            with_new_identity(&marker("sophisticatedbackpacks:gold_backpack").unwrap(), 1).unwrap();
+        let child =
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2).unwrap();
+        let mut store = Store::default();
+        let mut bag = Bag::new(3);
+        bag.upgrades[0] = marker(INCEPTION);
+        bag.items[0] = Some(child.clone());
+        store.bags.insert(1, bag);
+        store.bags.insert(2, Bag::new(0));
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 0,
+            cursor: Vec::new(),
+        };
+        snapshot.slots[38] = root;
+        let candidates = |store: &Store, snapshot: &InventorySnapshot| {
+            candidate_ids(store, snapshot, true, &[], |_| true).unwrap()
+        };
+        assert_eq!(candidates(&store, &snapshot), vec![1, 2]);
+        assert_eq!(
+            candidate_ids(&store, &snapshot, true, &[], |id| id != 2).unwrap(),
+            vec![1]
+        );
+        assert_eq!(
+            candidate_ids(&store, &snapshot, true, &[2], |_| true).unwrap(),
+            vec![1]
+        );
+        snapshot.cursor = child.clone();
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        snapshot.cursor.clear();
+        snapshot.slots[40] = child.clone();
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        snapshot.slots[40].clear();
+        store.bags.get_mut(&1).unwrap().items[1] = Some(child);
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        store.bags.get_mut(&1).unwrap().items[1] = None;
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+    }
+
     #[test]
     fn initialization_reserves_only_for_the_exact_fresh_carrier() {
         let raw = marker("sophisticatedbackpacks:backpack").unwrap();
