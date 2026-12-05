@@ -1,8 +1,8 @@
 # Release Wire.render: the bound preview must use the client's actual lightmap,
 # including changing light without a change in aim or lease geometry (#1981).
-# The generic completed-frame probe is supplied by #2007. Paired-strip light
-# alone is not proof of the release's one sample per section; the final SDK
-# and probe must also verify all eight vertices share that preceding-sag sample.
+# The generic completed-frame probe is supplied by #2007. In the torch
+# gradient, assert the actual four vertex values of both crossed quads at
+# two section boundaries; matching only corresponding endpoints is insufficient.
 seed 576
 area -6 96 -6 8 112 9
 properties gamemode=survival
@@ -50,6 +50,15 @@ cmd setblock 2 100 5 minecraft:torch
 live 60000
 client wait_ticks {"ticks":40}
 client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"max_sky_light":0,"varying_light":true,"paired_strip_light":true}}
+# Section 15 advances from x=1.9 to x=2.0. Release Wire.render samples
+# (2,100,4), one block from the torch (block light 13, packed 208),
+# before computing the new sag. Both crossed quads use that one sample.
+client assert_result {"pointer":"/mesh/packed_light/28","equals":[208,208,208,208]}
+client assert_result {"pointer":"/mesh/packed_light/29","equals":[208,208,208,208]}
+# Section 25 advances from x=2.9 to x=3.0, two blocks from the torch
+# (block light 12, packed 192). The previous endpoint is brighter.
+client assert_result {"pointer":"/mesh/packed_light/48","equals":[192,192,192,192]}
+client assert_result {"pointer":"/mesh/packed_light/49","equals":[192,192,192,192]}
 client screenshot {"name":"new-age-private-wire-torch","hide_hud":true,"wait_chunks":false}
 client key_press {"mapping":"key.togglePerspective"}
 client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
