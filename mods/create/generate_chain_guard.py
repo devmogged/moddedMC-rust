@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 SOURCE = 'assets/create/models/block/chain_conveyor/'
@@ -56,11 +57,26 @@ def descriptor(source, textures, expected_quads, expected_triangles):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('jar', type=Path)
+    parser.add_argument('--output', type=Path, default=OUTPUT,
+                        help='local mesh archive (defaults to the worktree cache)')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
+    args.output = args.output.resolve()
+    if not args.output.is_relative_to(OUTPUT.parent.resolve()):
+        parser.error('converted release assets must remain under the ignored worktree cache')
     entries = {}
     with ZipFile(args.jar) as jar:
+        parent = json.loads(jar.read(SOURCE + 'textures.json'))
         for part, (filename, digest, textures, quads, triangles) in PARTS.items():
+            model = json.loads(jar.read(SOURCE + part + '.json'))
+            if (model.get('parent') != 'create:block/chain_conveyor/textures'
+                    or model.get('flip_v') is not True
+                    or model.get('model') != 'create:models/block/chain_conveyor/' + filename):
+                raise ValueError(f'Unexpected released model definition for {part}')
+            for texture in textures.values():
+                if parent['textures'].get(texture) != 'create:block/' + texture:
+                    raise ValueError(f'Unexpected released texture mapping for {texture}')
+                jar.getinfo(f'assets/create/textures/block/{texture}.png')
             source = jar.read(SOURCE + filename)
             if hashlib.sha256(source).hexdigest() != digest:
                 raise ValueError(f'Expected the exact Create 6.0.10 {filename}')
@@ -68,15 +84,22 @@ def main():
             entries[PREFIX + part + '.json'] = (json.dumps(model, separators=(',', ':')) + '\n').encode('utf-8')
             print(f'{part}: {quads} released quads and {triangles} triangles; layers {[(layer["texture"], len(layer["quads"])) for layer in model["layers"]]}')
     if args.check:
-        with ZipFile(OUTPUT) as archive:
+        with ZipFile(args.output) as archive:
             if set(archive.namelist()) != set(entries) or any(archive.read(name) != data for name, data in entries.items()):
                 raise SystemExit('Generated local conveyor asset pack differs from the release')
     else:
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        with ZipFile(OUTPUT, 'w') as archive:
-            for name, data in entries.items():
-                archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
-        print(f'Local asset pack: {OUTPUT}')
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        # Do not expose a partly written ZIP to concurrent pack operations.
+        with NamedTemporaryFile(dir=args.output.parent, suffix='.zip', delete=False) as temp:
+            scratch = Path(temp.name)
+        try:
+            with ZipFile(scratch, 'w') as archive:
+                for name, data in entries.items():
+                    archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+            scratch.replace(args.output)
+        finally:
+            scratch.unlink(missing_ok=True)
+        print(f'Local asset pack: {args.output}')
 
 
 if __name__ == '__main__':
