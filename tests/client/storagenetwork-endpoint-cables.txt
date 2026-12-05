@@ -1,0 +1,68 @@
+# #47: all seven released cable textures, connection arms and exact hit shape.
+seed 47
+area -8 145 -8 12 158 8
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 11 156 7 minecraft:air
+cmd fill -7 149 -7 11 149 7 minecraft:stone
+cmd setblock -4 151 0 storagenetwork:master
+cmd setblock -3 151 0 storagenetwork:kabel
+cmd setblock -2 151 0 storagenetwork:storage_kabel
+cmd setblock -1 151 0 storagenetwork:filter_kabel
+cmd setblock 0 151 0 storagenetwork:import_kabel
+cmd setblock 1 151 0 storagenetwork:import_filter_kabel
+cmd setblock 2 151 0 storagenetwork:export_kabel
+cmd setblock 3 151 0 storagenetwork:process_kabel
+cmd fill -3 151 1 3 151 1 minecraft:barrel
+cmd setblock 6 151 0 storagenetwork:export_kabel
+# Enclose the waterlogging fixture so fluid cannot move the camera player.
+cmd fill 8 150 -1 10 152 1 minecraft:stone
+cmd setblock 9 151 0 storagenetwork:export_kabel[waterlogged=true]
+tick 10
+cmd execute if block -2 151 0 storagenetwork:storage_kabel[west=cable,east=cable,south=inventory] if block 3 151 0 storagenetwork:process_kabel[west=cable,south=inventory]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-3,151,0],"expected":"storagenetwork:block/native_cable_56"}
+client assert_model {"pos":[-2,151,0],"expected":"storagenetwork:block/native_storage_56"}
+client assert_model {"pos":[-1,151,0],"expected":"storagenetwork:block/native_filter_56"}
+client assert_model {"pos":[0,151,0],"expected":"storagenetwork:block/native_import_56"}
+client assert_model {"pos":[1,151,0],"expected":"storagenetwork:block/native_importfilter_56"}
+client assert_model {"pos":[2,151,0],"expected":"storagenetwork:block/native_export_56"}
+client assert_model {"pos":[3,151,0],"expected":"storagenetwork:block/native_process_24"}
+client assert_model {"pos":[6,151,0],"expected":"storagenetwork:block/native_export_0"}
+client screenshot {"name":"released-cable-families","hide_hud":true}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":1}
+client assert_pick {"expected":{"type":"block","block_pos":[6,151,0]}}
+client camera {"pos":[6.1,150,-2.5],"yaw":0,"pitch":1}
+client assert_pick {"expected":null}
+cmd setblock -2 151 -1 minecraft:barrel
+tick 5
+cmd execute if block -2 151 0 storagenetwork:storage_kabel[north=none,south=inventory]
+expect ^Test passed$
+cmd setblock -2 151 1 minecraft:air
+tick 5
+cmd execute if block -2 151 0 storagenetwork:storage_kabel[north=inventory,south=none]
+expect ^Test passed$
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":1}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-2,151,0],"expected":"storagenetwork:block/native_storage_52"}
+client screenshot {"name":"reselected-inventory-arm","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block -2 151 0 storagenetwork:storage_kabel[north=inventory,south=none] if block 9 151 0 storagenetwork:export_kabel[waterlogged=true]
+expect ^Test passed$
+client assert_model {"pos":[-2,151,0],"expected":"storagenetwork:block/native_storage_52"}
+client screenshot {"name":"restored-endpoints","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

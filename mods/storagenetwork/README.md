@@ -13,10 +13,13 @@ rechecked on Modrinth on 2026-12-05. The recovered implementation is being valid
 ## Implemented
 
 The native registry includes all 16 upstream blocks and the 14 independently registered items.
-The base network cable now defines the four-pixel center and six optional arms from
-`ShapeBuilder`, at most one inventory connection, and waterlogging. It recomputes connections
-on placement, neighbor changes and load. Its generated models use vanilla iron textures pending
-original artwork integration; the remaining cable types still need matching geometry.
+All seven cable families define the four-pixel collision center and six optional arms from
+`ShapeBuilder`, at most one inventory connection, and waterlogging (512 reachable unblocked
+states per family). Connections recompute on placement, neighbor changes and load; the selected
+inventory direction is persisted in the logical state and retained while its chunk is unloaded.
+Automation uses that same direction and will not silently reroute when the selected inventory
+is unavailable. The 448 generated static models flatten the released multipart geometry and
+use the original textures. The facade and blocked-arm states remain outstanding.
 Request tables and inventory
 terminals show a paged component-aware inventory catalogue; selecting a stack extracts at most one
 stack from a linked container only when the durable withdrawal operation is available. The menu provides the
@@ -122,8 +125,8 @@ drawer supports a saved item imprint, held-stack deposit, network amount display
 one/stack extraction through stock menu controls.
 The 30 registered block/item inventory models and nine non-cable block models now refer to
 the released artwork. The 94 imported MIT-licensed model/texture files match the pinned
-reference byte for byte; existing upstream model credit is preserved. Cable world geometry and
-textures still need full multipart parity, and the released custom menu layout remains pending.
+reference byte for byte; existing upstream model credit is preserved. Cable world models are
+generated from the release's model parents; the released custom menu layout remains pending.
 
 The recovered prototype referenced `withdraw_drop_durable`, which is absent from the current
 SDK. Requester and Drawer withdrawals currently reject without changing storage; #2043 tracks
@@ -140,6 +143,25 @@ inventory identity is not a persisted incarnation. Default filters are readable 
 configuration is saved.
 
 ## Validation
+
+The endpoint cable slice passed 68/68 crate tests and the model generator's 448-file
+`--check`. The rebuilt package SHA-256 is
+`C63E72BF56CEA14FCE1597F0D85235D7BDF997E159597D365F1BBD89CE59DB40`.
+The server scenario `tests/scenarios/storagenetwork-endpoint-cables.txt` passed every
+assertion in `run/w7-ssn-endpoint-cables-v3/scenario.log`: selected attachment retained
+while another inventory was available, exact item totals 13, 18 and 22 after attachment
+changes and cold restart. The initial v1 failure was an out-of-order registration log
+assertion; the corrected v2 also passed before the selection-authority change.
+The real companion scenario `tests/client/storagenetwork-endpoint-cables.txt` passed
+62/62 steps on the final package, including eight exact model IDs, center/corner pick
+tests, inventory-arm reselection, waterlogging and restart, and no render errors.
+Report: `cache/w7-ssn-endpoint-cables-client-v3.json`. All three screenshots inspected
+under `cache/client-runs/b7bc114f60498027f68a3788c72223c5/run-000001a24584583b-af2319108f0641cca4a8e8be6704ffaf/client/screenshots`:
+distinct released cable colors, replacement barrel on the opposite side, and the
+restored geometry. The first graphical run passed eight model assertions but flowing
+water moved the camera player; the waterlogging fixture was enclosed for the retry.
+The intervening v2 run was blocked by the graphical slot. The server remains the
+diagnostic 5390dc5e artifact identified below, so current-main acceptance is pending.
 
 The original-art slice compiled and passed 67/67 library tests (the workspace library test
 command also passed). The release package SHA-256 was

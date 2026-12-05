@@ -1,4 +1,4 @@
-﻿# Crash after the source trial is published but before the entity is spawned.
+# Crash after the source trial is published but before the entity is spawned.
 # Recovery must reconcile the exact source preimage, publish one stable-UUID item entity, save both
 # participant stores, and never replay the drop after a second cold start.
 mods target\mods\storagenetwork.mmc
@@ -15,7 +15,7 @@ cmd fill 1022 100 1022 1031 105 1028 minecraft:air
 cmd fill 1022 99 1022 1031 99 1028 minecraft:stone
 cmd setblock 1025 100 1025 storagenetwork:request
 cmd setblock 1026 100 1025 storagenetwork:master
-cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 1028 100 1025 minecraft:barrel
 cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 1
 wait 2

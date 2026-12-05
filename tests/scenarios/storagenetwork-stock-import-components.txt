@@ -12,9 +12,9 @@ cmd fill 1022 100 1022 1033 105 1031 minecraft:air
 cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
 cmd setblock 1025 100 1025 storagenetwork:request
 cmd setblock 1026 100 1025 storagenetwork:master
-cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 1028 100 1025 minecraft:barrel
-cmd setblock 1026 100 1026 storagenetwork:import_kabel[facing=south]
+cmd setblock 1026 100 1026 storagenetwork:import_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:barrel
 cmd item replace block 1026 100 1027 container.0 with minecraft:paper[minecraft:custom_name="Sharpness"] 3
 cmd item replace block 1026 100 1027 container.1 with minecraft:paper[minecraft:custom_name="Unbreaking"] 5

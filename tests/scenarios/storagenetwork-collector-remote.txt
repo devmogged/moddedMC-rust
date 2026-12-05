@@ -12,7 +12,7 @@ await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd fill 1022 100 1022 1031 105 1030 minecraft:air
 cmd fill 1022 99 1022 1031 99 1030 minecraft:stone
 cmd setblock 1026 100 1025 storagenetwork:master
-cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 1028 100 1025 minecraft:barrel
 cmd item replace entity tester hotbar.0 with storagenetwork:collector_remote
 await 10 Replaced a slot on tester with \[Collector Remote\]
