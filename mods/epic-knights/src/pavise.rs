@@ -7,6 +7,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, BlockUpdate, CollisionBox, ContentEvent, State, World,
         WorldExtension,
     },
+    effects::{self, SOUND_BLOCKS},
     entities::EntitiesExtension,
     interaction::{self, InteractionExtension, PlayerWillDestroy, UseOnBlock, UseResult},
     stacks::{self, ItemDisplay},
@@ -32,6 +33,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     api.require_block_itemless()?;
     api.require_block_material()?;
     api.require_replaced()?;
+    api.require_can_survive()?;
+    effects::require()?;
     for extension in [
         WorldExtension::CompareTransition,
         WorldExtension::DescribeState,
@@ -53,6 +56,25 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
 // RotationSegment.convertToSegment, as used by the original banner block.
 fn rotation(yaw: f32) -> u8 {
     ((yaw * (16.0 / 360.0) + 0.5).floor() as i32 & 15) as u8
+}
+
+// PaviseItem.updateBlockStateFromTag applies the item's saved rotation after
+// placement. The upper collision follows the resulting lower block rotation.
+fn placed_rotation(yaw: f32, stack: &[u8]) -> u8 {
+    let override_rotation = (|| {
+        let stack: Tag = fastnbt::from_bytes(stack).ok()?;
+        let Value::Compound(components) = stack.get("components")? else {
+            return None;
+        };
+        let Value::Compound(state) = components.get("minecraft:block_state")? else {
+            return None;
+        };
+        let Value::String(value) = state.get("rotation")? else {
+            return None;
+        };
+        value.parse::<u8>().ok().filter(|r| *r < 16)
+    })();
+    override_rotation.unwrap_or_else(|| rotation(yaw))
 }
 
 // PaviseBlock.rotateAABB rotates the two opposite endpoints, clamps them,
@@ -144,6 +166,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_replaced(reg, replaced)?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_can_survive(reg, can_survive)?;
         let interaction =
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(reg, place)?;
@@ -172,6 +198,14 @@ fn offset(pos: Pos, direction: u8) -> Option<Pos> {
 fn state(world: World<'_>, pos: Pos) -> Option<u32> {
     let mut state = [0];
     world.read(&[pos], &mut state).then_some(state[0])
+}
+
+fn can_survive(world: World<'_>, pos: Pos, candidate: u32) -> bool {
+    // PaviseBlock inherits the standing banner's support requirement.
+    // The upper collision block has no independent support check.
+    kind(candidate).is_none_or(|(upper, _)| {
+        upper || offset(pos, 0).is_some_and(|below| world.face_sturdy(below, 1))
+    })
 }
 
 fn available(state: u32) -> bool {
@@ -280,7 +314,10 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !available(old) || !available(old_top) || !ctx.world.face_sturdy(below, 1) {
         return UseResult::Fail;
     }
-    let r = rotation(view.yaw);
+    let Some(raw) = ctx.stack.read() else {
+        return UseResult::Fail;
+    };
+    let r = placed_rotation(view.yaw, &raw);
     let (Some(lower), Some(upper)) = (
         api.state(&format!("{block}[rotation={r}]")),
         api.state(&format!("{UPPER}[rotation={r}]")),
@@ -296,7 +333,7 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         }
     }
-    let Some(saved) = ctx.stack.read().and_then(|raw| saved_stack(&raw)) else {
+    let Some(saved) = saved_stack(&raw) else {
         return UseResult::Fail;
     };
     if !change(ctx.world, pos, old, lower) {
@@ -316,6 +353,16 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     }
     ctx.world
         .emit_game_event("minecraft:block_place", center(pos), Some(player.id()));
+    if let Ok(effects) = effects::require() {
+        effects.play_sound(
+            ctx.world,
+            center(pos),
+            "minecraft:block.wood.place",
+            SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
     show(ctx.world, pos, r);
     UseResult::Success
 }
@@ -431,6 +478,15 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn item_block_state_rotation_overrides_placement_yaw() {
+        for (value, expected) in [("13", 13), ("16", 4), ("invalid", 4)] {
+            let stack = fastnbt::nbt!({"id":"magistuarmory:iron_pavese","count":1i32,"components":{"minecraft:block_state":{"rotation":value}}});
+            let raw = fastnbt::to_bytes(&stack).unwrap();
+            assert_eq!(placed_rotation(90.0, &raw), expected);
+        }
+        assert_eq!(placed_rotation(90.0, &[]), 4);
+    }
     #[test]
     fn rotation_and_saved_stack_follow_release() {
         assert_eq!(rotation(90.0), 4);
