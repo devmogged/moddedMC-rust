@@ -2951,7 +2951,7 @@ mod item_definition_tests {
         json!({"type":"minecraft:model","model":model})
     }
 
-    fn select(when: Value, model: Value, fallback: Value) -> Value {
+    fn select(when: &Value, model: &Value, fallback: &Value) -> Value {
         json!({"type":"minecraft:select","property":"minecraft:display_context",
             "cases":[{"when":when,"model":model}],"fallback":fallback})
     }
@@ -2960,16 +2960,14 @@ mod item_definition_tests {
     fn validates_bounded_context_tree_before_loading_assets() {
         let head = leaf("fixture:block/head");
         let gui = leaf("fixture:item/icon");
-        let node = select(json!("head"), head.clone(), gui.clone());
+        let node = select(&json!("head"), &head, &gui);
         assert_eq!(
-            item_definition_models(&json!({"model":node.clone()})),
+            item_definition_models(&json!({"model":node})),
             Some(vec!["fixture:block/head", "fixture:item/icon"])
         );
         assert!(
-            item_definition_models(
-                &json!({"model":select(json!(["head","fixed"]),head.clone(),gui.clone())})
-            )
-            .is_some()
+            item_definition_models(&json!({"model":select(&json!(["head","fixed"]),&head,&gui)}))
+                .is_some()
         );
         for when in [
             json!("unknown"),
@@ -2977,10 +2975,7 @@ mod item_definition_tests {
             json!([]),
             json!(3),
         ] {
-            assert!(
-                item_definition_models(&json!({"model":select(when,head.clone(),gui.clone())}))
-                    .is_none()
-            );
+            assert!(item_definition_models(&json!({"model":select(&when,&head,&gui)})).is_none());
         }
         let mut invalid = node.clone();
         invalid["property"] = json!("minecraft:custom_model_data");
@@ -2988,12 +2983,12 @@ mod item_definition_tests {
         assert!(item_definition_models(&json!({"model":leaf("fixture:../escape")})).is_none());
         let mut deep = gui.clone();
         for _ in 0..9 {
-            deep = select(json!("head"), head.clone(), deep);
+            deep = select(&json!("head"), &head, &deep);
         }
         assert!(item_definition_models(&json!({"model":deep})).is_none());
-        let mut wide = gui.clone();
+        let mut wide = gui;
         for _ in 0..6 {
-            wide = select(json!("head"), wide.clone(), wide);
+            wide = select(&json!("head"), &wide, &wide);
         }
         assert!(item_definition_models(&json!({"model":wide})).is_none());
         assert!(item_definition_models(&json!({"model":node,"extra":true})).is_none());
@@ -3008,7 +3003,7 @@ mod item_definition_tests {
         let gui = format!("{namespace}:item/icon");
         let parent = format!("{namespace}:block/parent");
         let texture = format!("{namespace}:block/head");
-        let definition = json!({"model":select(json!("head"),leaf(&head),leaf(&gui))});
+        let definition = json!({"model":select(&json!("head"),&leaf(&head),&leaf(&gui))});
         let descriptors = format!("{prefix}/moddedmc/item_definitions");
         for (path, bytes) in [
             (format!("{descriptors}/hat.json"), serde_json::to_vec(&definition)?),
