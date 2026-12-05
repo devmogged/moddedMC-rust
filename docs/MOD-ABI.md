@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-94 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+97 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -128,6 +128,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2 | `compare` |
+| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1 | `spawn` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
@@ -151,7 +152,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_transfer` | v1 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page` |
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt` |
-| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement` |
+| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe` |
 | `moddedmc:dimension_travel` | v1 | `teleport` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles` |
@@ -180,6 +181,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
+| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -204,6 +206,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -605,6 +608,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `remainder(stack, out)` | The ingredient's default crafting remainder as saved NBT, such as the bucket from a milk bucket. Returns false when absent. |
 | | `match_placement(world, width, height, grid, out)` | Appended positioned match against the same live recipe and result as `match_recipe`. Keys 0–2 have the same meaning, including synthetic identities for generated vanilla definitions. For each original row-major occupied slot `i`, key `3 + 2*i` repeats once per registered ingredient alternative in definition/tag order, and key `4 + 2*i` carries the effective saved stack remainder if present, including mod item remainders and recipe finishers. Shaped placement preserves offsets and the orientation accepted by the engine; shapeless placement follows the engine's ingredient assignment. Recipes without placement information use the exact occupied item. Empty cells emit neither key. False means invalid input or no match. This read-only query does not consume items. Use `Crafting::require_match_placement()` and `Crafting::match_placement()`; older hosts omit the field. |
 | | `match_selected_placement(world, width, height, grid, id, serializer, result, out)` | Appended at offset 136, table size 144. Same positioned sink, but resolves the unique live enumerated definition matching all three identity fields (including exact canonical saved result bytes). Missing IDs, stale or nonmatching identities and duplicate matches return false without emitting fields. Re-evaluates the live recipe catalog and current grid without consumption or selection side effects. SDK: `Crafting::require_selected_placement()` and `Crafting::match_selected_placement(..., &RecipeMatch)`. |
+| | `discover_recipe(world, output_item, count, candidates, excluded_serializer_tag, excluded_id_suffix, out)` | Appended at offset 144, table size 152. Search live shaped and shapeless crafting definitions producing the registered output item, in engine order, using 1–9 saved-stack representatives. Each ingredient takes the first matching representative; all distinct supplied item types must be used. Equivalent duplicate representatives collapse; distinct component variants of the same item are ambiguous and fail. Counts are templates, not an inventory budget. Optional exclusion arguments (empty disables either filter) use the merged `recipe_serializer` datapack tag and source recipe ID path suffix respectively. The selected layout is rechecked by the live engine matcher, including blocked vanilla definitions, dynamic exclusions and recipe finishers. Keys 0–2 are the saved result, stable recipe identity and serializer; key 3 is three bytes (width, height, shaped flag 0/1); key `4+i` is the original saved candidate for row-major cell i, absent for empty cells. Shapeless order is packed into rows of at most three cells; shaped dimensions and holes remain exact. Each side is at most three. No matching recipe, invalid or ambiguous inputs, stale catalog, or unsupported host fails without emitting data. No inventory or menu mutation. SDK: `Crafting::require_discover_recipe()` and `Crafting::discover_recipe()`. |
 | | `cooking_recipe(world, kind, input, out)`, `cooking_fuel(kind, input, out)` | Appended typed native cooking queries: kind 0 smelting, 1 smoking, 2 blasting. Recipe sink keys 0 saved result, 1 recipe ID, 2 little-endian u32 cook ticks, 3 little-endian f32 experience. Uses the same recipe manager as placed furnaces, including datapacks. Fuel uses the native effective cooking component with the fast-cooking duration for smoking/blasting; returns burn ticks and key 0 saved remainder if present. Neither query consumes items. Require with `Crafting::require_cooking()`. |
 | | `anvil(player, base, addition, rename, name, pay, ctx, callback)` | Native anvil result, level cost and consumed counts using a private trial inventory and the player's creative status. Empty addition means no second ingredient. When rename is false preserve the base name. With pay=false this only previews; with pay=true survival levels are debited only if the synchronous callback commits the exact inputs and output to the caller's record. Creative pays no levels. The callback must not change experience or wait on locks held by experience writers, and false must leave its record unchanged. Require with `Crafting::require_anvil()`. |
 | | `enumerate_recipes(world, width, height, grid, limit, out)` | Appended to the original crafting table. Enumerate up to 64 actual matching vanilla and datapack recipes in normal engine order, without changing the default match. The sink emits triples at keys `index * 3` (saved result-stack NBT), `index * 3 + 1` (recipe ID when known), and `index * 3 + 2` (serializer ID). Pumpkin's generated vanilla crafting definitions contain no source IDs, so they use synthetic `moddedmc:generated_crafting/v2/<128-bit-definition-fingerprint>` identifiers, stable across table reordering rather than tied to a generated ordinal; these are **not** Mojang resource-location IDs. Previously stored `moddedmc:generated_crafting/<table-index>` choices are deliberately invalidated, not silently mapped to a different recipe. Real datapack recipe IDs are preserved. Return bits 0–13 contain emitted count; bit 15 (`0x8000`) means more matching recipes exist. Invalid grids/worlds return 0. Use `Crafting::enumerate_recipes` and check `Crafting::supports_player_selection()` before relying on the appended table. |
@@ -660,6 +664,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | `moddedmc:journaled_ground_take` v1 | `take_one(entity, destination_key, expected, expected_destination)` | Debit exactly one item from a live item entity matching the full canonical stack NBT and credit the registered saved-data stack key. Initialize and durably save the destination key first (empty bytes for an empty slot); otherwise its canonical stack must match the expected destination, have identical item/components and space for one. The host journals the entity UUID and both exact images, including removal when exhausted, and recovers before startup admission. False means no decision was committed; a failed apply after commit requires restart. Read the credited key after success; do not increment it again. Infinite pickup delay, stale images and unavailable checkpoints are rejected. Require `stacks::require_journaled_ground_take()`. Legacy `take_one` remains live-only. |
 | `moddedmc:journaled_ground_take` v1 extension | `compare_archive(entity, key, expected_stack, count, expected_archive, replacement_archive)` | Journal a positive exact item count debit with a mod-owned, initialized opaque archive. Finite pickup delay is allowed, the never-pickup sentinel is rejected, and exhausted entities are removed. The mod is responsible for accounting the transferred items inside the replacement archive. The exact entity and archive preimages must both match. Requires the appended table via `stacks::require_journaled_ground_archive()`; recovery semantics match `take_one`. |
 | `moddedmc:journaled_ground_take` v1 extension | `compare_experience(entity, key, expected_orb, amount, expected_archive, replacement_archive)` | Compare exact live and saved XP denomination and count, debit a positive amount, and journal the mod-owned archive replacement with the orb record. A remainder that cannot fit one vanilla orb record is rejected; callers may use whole units. Exhausted orbs are removed. Requires `stacks::require_journaled_ground_experience()`; recovery semantics match `take_one`. |
+| `moddedmc:journaled_ground_take` v1 custody extension | `snapshot_custody(player)`, `compare_guarded_experience(entity, player, key, expected_orb, amount, expected_archive, replacement_archive, token)` | Capture the exact live player's 41 slots, cursor, selection and current menu identity in a one-use token (sink fields 0–42 as in archive transfer, plus 16 bytes at index 43). The host rejects stale player, menu, cursor, inventory or archive images. Successful comparison journals the orb, archive and revision-only player checkpoint together. The mod must check carrier uniqueness, canonical ownership and nested membership against this snapshot and the exact archive; the host does not interpret opaque archive data. A subsequent snapshot for the same player supersedes the token. False means no decision committed; a failed apply after commit requires recovery. Require `stacks::require_journaled_ground_custody()`. |
 | `moddedmc:ground_archive_spawn` v1 | `spawn(world, position, motion, offered, archive)` | Atomically compare and debit a registered, durably persisted caller-owned archive image and queue one persistent native item entity with the offered saved stack, supplied motion and default pickup delay. The caller owns accounting in opaque archive bytes and must not debit the source separately. True means the source decision and deferred UUID publication are durable; the entity may appear later. False means no decision committed; a failure after commit requires restart recovery. Invalid stacks, stale sources, contention and cancellable plugin spawn handlers reject before debit. Require `stacks::require_archive_spawn()`. Legacy `item_stacks.spawn` remains live-only; direct native source mutations are not part of this archive interface. |
 | | `registry_id(item)` | Appended: resolve a canonical namespaced saved item identifier to its numeric ID in the live registry (vanilla or native custom item, never its carrier). Returns -1 for unknown or unavailable identifiers; zero is valid. The SDK returns `Option<u32>`; require `StacksExtension::RegistryId` at startup. Query after content registration; IDs are for the active registry, not portable across worlds. |
 | | `registry_name(id, out)` | Appended: reverse the live numeric item registry ID to its canonical namespaced saved item identifier, including custom items. Emits UTF-8 at sink key zero; returns false for unknown IDs. The SDK returns `Option<String>`; require `StacksExtension::RegistryName` at startup to distinguish unavailable hosts from unknown IDs. |
@@ -2029,6 +2034,58 @@ are persisted together, using stable state names and properties for
 startup recovery. The host emits block-change notifications after releasing
 the player and block fences; the caller owns item accounting and placement
 permissions.
+
+### `moddedmc:archive_drops`
+
+SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in
+the 16-byte v1 table. Compare the complete registered archive preimage
+with a changed replacement and queue up to 64 exact saved item stacks at
+an explicit loaded world position. An absent archive preimage can start
+a claim. A claim with zero outputs is valid. An optional source guard
+requires a loaded custom block entity with the same runtime state,
+incarnation, and complete saved NBT. The host holds its fences through
+the archive decision. The source cell stays unchanged.
+
+The archive and all output UUIDs share one durable decision. The journal
+owns the output records until retirement and the durable publisher owns
+them until each entity record is acknowledged. A failed admission leaves
+the archive and all outputs uncommitted. A committed pending decision
+requires startup recovery. Callers account for the exact item IDs,
+components and counts in the opaque claim and must not independently
+write the replacement or spawn any of the outputs.
+
+### `moddedmc:staged_actor_spawn`
+
+`moddedmc:staged_actor_spawn` v1 (SDK `native_entity::require_staged_actor_spawn`)
+provides `compare_spawn(settings, player, stack, expected, replacement)` at
+byte 8 in a 16-byte table. It identifies the active main or offhand slot
+from the borrowed item-use stack handle. The complete expected stack must
+match both the staged copy and the live inventory. The nonempty replacement
+preserves the item ID and count and may be identical in creative mode.
+Nested, already committed, stale and unavailable callbacks are rejected.
+The player checkpoint and actor publication share one durable decision.
+The host mirrors the committed stack into the callback and queues the
+actor for publication after retirement. Use a fresh actor UUID per action
+and perform any associated effects only after success. False leaves the
+stack and actor uncommitted. A committed pending decision requires startup
+recovery. This interface leaves reload and item-use control to the caller.
+
+### `moddedmc:managed_mob_transactions`
+
+Require `inventory_menu::require_managed_mob_transactions()`. Version 1
+has a 16-byte table with `commit` at byte 8. Within a managed menu callback,
+commit the opaque registered mob state and the host's proposed player
+inventory and cursor checkpoint as one durable decision. The 72-byte
+`ManagedMobStateEdit` carries the mob UUID, exact position, expected state
+and replacement state at offsets 0, 16, 40 and 56 respectively.
+The mob must be alive, registered to the menu's namespace, present in the
+same world and uniquely indexed as a root entity. Its state and position
+must still match. Unavailable checkpoints, stale state, unchanged state,
+world drops and repeated commits are rejected. The mod validates menu
+ownership, the backing slot mapping and opaque state accounting; the
+host validates the proposed menu transfer and journals the exact player
+and entity images before publishing either. False means no decision was
+committed; incomplete committed decisions require startup recovery.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full

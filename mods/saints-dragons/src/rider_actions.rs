@@ -15,6 +15,20 @@ static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
 // A companion sends repeated held phases. Expire a lost release, and keep
 // input scoped to the actual controlling passenger and mount.
 const MOVEMENT_LEASE: u64 = 12;
+pub(crate) fn movement_slot(action: &str) -> Option<usize> {
+    match action {
+        "saintsdragons:ascend" => Some(0),
+        "saintsdragons:descend" => Some(1),
+        "saintsdragons:accelerate" => Some(2),
+        player_actions::MOUNTED_USE => Some(3),
+        _ => None,
+    }
+}
+
+pub(crate) fn held_recently(seen: u64, now: u64) -> bool {
+    now.checked_sub(seen)
+        .is_some_and(|age| age < MOVEMENT_LEASE)
+}
 static FLIGHT_INPUT: LazyLock<Mutex<HashMap<i32, (i32, Movement)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -301,5 +315,8 @@ mod tests {
         assert_eq!(input.active(24), [false, false, true]);
         assert_eq!(input.active(32), [false; 3]);
         assert!(!input.update("saintsdragons:ability_primary", ACTION_PRESSED, 25));
+        assert!(held_recently(20, 31));
+        assert!(!held_recently(20, 32));
+        assert!(!held_recently(20, 1));
     }
 }

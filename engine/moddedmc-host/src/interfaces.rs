@@ -239,6 +239,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
+        }
+        (abi::STAGED_ACTOR_SPAWN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
+        }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
@@ -258,6 +266,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
+        (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()

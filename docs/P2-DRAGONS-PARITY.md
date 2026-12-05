@@ -1,5 +1,13 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Interrupted sleep releases the saved owner command when the temporary stay
+order is still present, preserving an explicit replacement order. Owner follow
+goals also yield throughout sleep. Ignivorus and Volitans expire lost movement
+and pitch-mode releases using the companion's held-input lease. The Rust
+owner order combines the Java command and ordered-to-sit fields, so releasing
+the temporary lock restores the saved order rather than retaining a stuck sit.
+Focused regression coverage; live rider and sleep verification pending.
+
 Sleep entry now checks both incoming and outgoing combat timestamps for the
 released 600-tick exclusion and follows the owner's bed only at natural night
 (`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
@@ -280,6 +288,14 @@ released `hatch_ignivorus` advancement. All four Ignivorus roost templates in th
 0.9.88 JAR contain no Ignivorus egg or chest; the top-left template contains the
 incubator and an adult dragon. The released egg sources are breeding and Ivy's
 trade table, not a generated roost egg.
+
+Feeding a juvenile down to age zero now completes maturation during the
+interaction, including its adult attributes, pending appearance, heart particles
+and owner Codex refresh. Raw moop resets the remaining age to 24,000 ticks
+and freezes it, as in `DragonEntity.setGrowthStunted`. Ignivorus restores
+its configured bite damage and Nulljaw restores its configured adult health
+and armor. The age-boundary and stunting regression is in `eggs.rs`;
+in-game validation of this change is pending.
 
 Stegonaut, Varasuchus, and Atroxiia eggs use the same saved progression with
 their released 30,000, 24,000, and 24,000 tick timers and respective starting

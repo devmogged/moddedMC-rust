@@ -134,8 +134,8 @@ The separate fluid page shares the saved view, sort and direction controls.
 Quantity compares mB and last-modified uses exact fluid ID/components and
 player-originated bucket exchanges, with history on the owning disk or
 Storage Block in the same edit. History uses the same bounded serialization
-policy as item history. Fluid ID sorting explicitly falls back to name order
-until the host exposes canonical numeric fluid IDs (#999); fluid names use
+policy as item history. Fluid ID sorting uses the live canonical fluid registry
+query (#999), independently of bucket item IDs; fluid names use
 the registry path rather than a client translation. No fluid crafting
 patterns are implemented, so the autocraftable-only fluid view is empty. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so

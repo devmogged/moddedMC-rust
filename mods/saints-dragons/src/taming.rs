@@ -2042,10 +2042,7 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     // `DragonFollowOwnerBehaviour` excludes sleep-locked dragons.
-    // shortcut: owner bed state is unavailable in the ABI; only roost sleep exists today.
-    if mobs.kind(mob) == Some(crate::wild::VARASUCHUS)
-        && crate::roost::sleep_clip(mob.id()).is_some()
-    {
+    if crate::roost::sleep_clip(mob.id()).is_some() {
         return false;
     }
     let Some(at) = mob.view().map(|view| view.position) else {

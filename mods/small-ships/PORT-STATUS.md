@@ -59,16 +59,25 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   publishes the finished actor through the host's journaled block-to-actor
   spawn. The host's bounded vessel query still cannot certify all occupancy.
   Runtime and forced-crash scenarios for this path remain unverified.
+  Construction and service jobs persist elapsed work ticks and emit the
+  released 30-tick wood sounds and 10-tick crit particles at the yard.
   Paid hull and sail repairs and individual upgrade installs/removals now
   persist a timed block job and ship reservation using the live actor/block
-  transaction. Wool may be supplied in any color. Removal refunds are
-  retained in the block until spawned at the yard; crash atomicity of payment,
-  claim, completion, and refund delivery still requires a host journal.
+  transaction. Combined repairs share the 160-tick base time, add the
+  released damage-scaled hull time and 80 ticks for damaged canvas, and
+  debit both materials in one job. Hull repair costs cap missing health
+  at the hull maximum, including zero-health and sinking hulls.
+  Sail repairs resolve the live wool item tag, allocating both repair rows
+  together without reusing materials across overlapping tags. Finished removal refunds now use the
+  host's journaled block-output transaction to replace the yard record and
+  publish each legal stack together; a rejected output remains pending.
+  Payment, reservation and actor completion still use the live transaction
+  and require durable coordination. Crash/restart testing remains pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. Arbitrary text entry
-  requires a companion menu text input; the old field mounting path remains
-  temporarily for existing scenario compatibility.
+  requires a companion menu text input. Cannon installation is exclusive to
+  paid dockyard jobs; using a held cannon aboard no longer fits it.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
   retain their exact item components in the saved refund. Legacy shield lists
@@ -126,8 +135,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   excluding crew and respecting team and player damage rules. Non-player
   helm policy accepts an externally mounted, configured NPC in the actual
   helm seat and reads its host-submitted control frame. Disallowed riders are
-  removed, and other passenger seats never acquire control. Native pre-mount
-  policy, aquatic classification and automatic boarding remain incomplete.
+  removed, including the release's known vanilla WaterAnimal types, and other
+  passenger seats never acquire control. The policy uses registered mob IDs
+  where available. Without a controlling player, living non-player entities
+  overlapping the carrier or hull (excluding masts) can board vacant seats;
+  configured NPC drivers may take the helm. Native pre-mount policy, exact
+  pushability and modded aquatic classification remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
@@ -216,8 +229,8 @@ hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact pa
 ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
-The release mounts cannons through dockyard work; field installation is a
-temporary shortcut until that system exists. Sail dyeing now uses the held-stack
+The release mounts cannons through dockyard work; the initial field installation
+shortcut has been removed. Sail dyeing now uses the held-stack
 actor interaction; field shields and staff banners now have separate parity slices.
 Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 

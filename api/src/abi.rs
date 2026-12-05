@@ -692,7 +692,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_placement), 120);
         assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
-        assert_eq!(size_of::<CraftingV1>(), 144);
+        assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
+        assert_eq!(size_of::<CraftingV1>(), 152);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -748,6 +749,14 @@ mod layout {
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Experience, compare_experience),
             size_of::<JournaledGroundTakeV1Archive>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Custody, snapshot_custody),
+            size_of::<JournaledGroundTakeV1Experience>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
+            size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
         );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
@@ -3387,6 +3396,26 @@ pub struct JournaledGroundTakeV1Experience {
         unsafe extern "C" fn(EntityRef, u64, ExperienceOrbSnapshot, u64, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct JournaledGroundTakeV1Custody {
+    pub base: JournaledGroundTakeV1Experience,
+    /// Same fields as archive_item_transfer.snapshot_player, plus index 43
+    /// containing a one-use, 16-byte live player and menu custody token.
+    pub snapshot_custody: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Debit an orb and credit the archive only while the exact captured
+    /// player inventory, cursor, selection and live menu remain current.
+    pub compare_guarded_experience: unsafe extern "C" fn(
+        EntityRef,
+        EntityRef,
+        u64,
+        ExperienceOrbSnapshot,
+        u64,
+        Str,
+        Str,
+        *const [u8; 16],
+    ) -> bool,
+}
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
 
@@ -3736,6 +3765,15 @@ pub struct CraftingV1 {
     /// Uses the same positioned sink as match_placement; emits nothing on failure.
     pub match_selected_placement:
         unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Str, Str, Str, Sink) -> bool,
+    /// Discover a live shaped/shapeless recipe for an output item ID and 1..=9
+    /// candidate saved stacks (templates, not quantities). First matching
+    /// candidate per ingredient wins; every distinct input item must be used.
+    /// Optional serializer tag and recipe ID suffix exclude automation recipes.
+    /// Keys 0..=2 are the saved result, recipe ID and serializer; key 3 contains
+    /// [width, height, shaped (0/1)]. Keys 4+i contain the exact candidate bytes
+    /// for cell i (empty cells emit nothing). False emits nothing.
+    pub discover_recipe:
+        unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
@@ -4206,6 +4244,40 @@ pub struct PlayerItemTransactionV1 {
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+pub const ARCHIVE_DROPS: &str = "moddedmc:archive_drops";
+
+#[repr(C)]
+pub struct OutputCellGuard {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+}
+
+#[repr(C)]
+pub struct ArchiveDropsV1 {
+    pub size: usize,
+    /// Compare a registered archive and queue zero or more exact saved stacks.
+    pub spawn: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
+    ) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn archive_drops_v1_layout() {
+    assert_eq!(std::mem::offset_of!(OutputCellGuard, incarnation), 16);
+    assert_eq!(std::mem::offset_of!(OutputCellGuard, expected), 24);
+    assert_eq!(size_of::<OutputCellGuard>(), 40);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
+    assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+}
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
 
@@ -5688,6 +5760,23 @@ pub struct NativeEntitySpawn {
     pub data: Str,
 }
 
+pub const STAGED_ACTOR_SPAWN: &str = "moddedmc:staged_actor_spawn";
+
+#[repr(C)]
+pub struct StagedActorSpawnV1 {
+    pub size: usize,
+    /// Journal one exact staged item-use stack replacement and one actor publication.
+    pub compare_spawn:
+        unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn staged_actor_spawn_v1_layout() {
+    assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
+    assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+}
+
 #[repr(C)]
 pub struct NativeEntityContext {
     pub world: WorldRef,
@@ -6005,6 +6094,33 @@ pub struct InventoryMenuManagedChange {
     pub context: Str,
     pub commit_external:
         unsafe extern "C" fn(*mut c_void, *mut c_void, InventoryMenuPersist) -> bool,
+}
+
+pub const MANAGED_MOB_TRANSACTIONS: &str = "moddedmc:managed_mob_transactions";
+
+#[repr(C)]
+pub struct ManagedMobStateEdit {
+    pub uuid: [u8; 16],
+    pub position: Vec3,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ManagedMobTransactionsV1 {
+    pub size: usize,
+    pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn managed_mob_transactions_v1_layout() {
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, position), 16);
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, expected), 40);
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, replacement), 56);
+    assert_eq!(size_of::<ManagedMobStateEdit>(), 72);
+    assert_eq!(std::mem::offset_of!(ManagedMobTransactionsV1, commit), 8);
+    assert_eq!(size_of::<ManagedMobTransactionsV1>(), 16);
 }
 
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);

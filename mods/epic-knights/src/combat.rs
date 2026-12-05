@@ -59,8 +59,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 amount: LACERATION_HEALTH_PER_LEVEL,
                 operation: EffectModifierOperation::AddValue,
             }],
-            // shortcut: the direct health setter only accepts registered mobs;
-            // implement the release's conditional tick once it accepts all living entities.
+            // In 26.3 MobEffect.shouldApplyEffectTickThisTick returns false by
+            // default. LacerationEffect does not override it, so its
+            // applyEffectTick method is never called by the vanilla tick loop.
             |_, _, _| true,
         )?;
     let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -142,6 +143,25 @@ fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str
             .into_iter()
             .flatten()
             .any(|held| held == "minecraft:shield" || crate::shield_profile(held).is_some())
+}
+
+// CommonEvents.java:77-92 gives the victim's medieval blocking item priority
+// over the attacker's weapon effects. A vanilla shield does not take this branch.
+fn medieval_blocking_item(item: &str) -> bool {
+    crate::shield_profile(item).is_some()
+        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+}
+
+fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
+    let Ok(equipment) = equipment::require() else {
+        return false;
+    };
+    equipment
+        .living_use_state(target)
+        .filter(|state| state.blocking)
+        .and_then(|state| state.main_hand)
+        .and_then(|hand| equipment.living_held_item(target, hand))
+        .is_some_and(|item| medieval_blocking_item(&item))
 }
 
 // MedievalWeaponItem.java:203-205 (10.18) requires a fully recovered attack
@@ -555,6 +575,9 @@ fn before_hit(
     {
         return damage;
     }
+    if weapon.id != "chivalrylance" && victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
     let held = attacker
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
@@ -595,6 +618,9 @@ fn before_hit(
         if impulse.is_none() {
             return 0.0;
         }
+    }
+    if victim_blocks_with_medieval_item(target) {
+        return damage;
     }
     let damage = damage + bonus;
     let scale = damage / base.max(f32::EPSILON);
@@ -804,6 +830,20 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn medieval_blocking_takes_priority_over_attacker_effects() {
+        assert!(medieval_blocking_item("magistuarmory:iron_pavese"));
+        assert!(medieval_blocking_item("magistuarmory:iron_ranseur"));
+        assert!(!medieval_blocking_item("minecraft:shield"));
+        assert!(!medieval_blocking_item("minecraft:iron_sword"));
+        for weapon in crate::catalog::WEAPONS {
+            let id = format!("magistuarmory:iron_{}", weapon.id);
+            if let Some((profile, _)) = weapon_profile(&id) {
+                assert_eq!(medieval_blocking_item(&id), profile.block_limit > 0.0);
+            }
+        }
+    }
+
     #[test]
     fn shield_in_either_hand_prevents_weapon_blocking() {
         // MedievalWeaponItem.java:219-229 checks both hands for ShieldItem.

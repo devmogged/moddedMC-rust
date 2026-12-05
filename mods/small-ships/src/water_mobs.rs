@@ -2,7 +2,7 @@ use crate::{Interfaces, config};
 use moddedmc_api::{content::World, entities::Entity};
 
 // Ship.java:2302-2320. The SDK exposes entity IDs rather than Java class membership.
-fn water_animal(kind: &str) -> bool {
+pub(crate) fn water_animal(kind: &str) -> bool {
     matches!(
         kind,
         "minecraft:cod"
