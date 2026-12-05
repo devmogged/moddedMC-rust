@@ -2096,9 +2096,7 @@ fn tick_attack(
                 if let Some((uuid, hit, mercy)) = entities
                     .with_entity(world, id, |target| {
                         let uuid = MOBS.get()?.uuid(target)?;
-                        if !enemy(world, mob, target)
-                            || crate::abilities::village_defender(target.type_id())
-                        {
+                        if !enemy(world, mob, target) {
                             return None;
                         }
                         if electricity_immune(target) {
@@ -2537,10 +2535,7 @@ fn beam_hit(
     radius: f64,
     damage: f32,
 ) -> Option<bool> {
-    if !enemy(world, mob, target)
-        || crate::abilities::village_defender(target.type_id())
-        || electricity_immune(target)
-    {
+    if !enemy(world, mob, target) || electricity_immune(target) {
         return None;
     }
     let body = target.body()?;

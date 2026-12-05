@@ -1,5 +1,28 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Shared dragon combat target selection now excludes village defenders as well as
+trusted allies, including captive retention and Raevyx beam checks, following
+DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.
+Regression coverage added; live verification pending.
+
+Hatchlings and live-born juveniles now save their weighted adult texture variant
+at birth, with the released Cindervane piebald and End Varasuchus overrides.
+Juvenile visuals remain gender-only; the Codex and appearance tools can use the
+pending adult variant before maturation, and feeding or natural growth reveals
+the saved variant at the age boundary. Legacy special-variant growth records
+remain supported. Regression coverage added; live verification pending.
+
+Atroxiia now selects the released female death loot (12% egg chance) while
+retaining an empty default base table that datapacks can override. Male
+Atroxiia have no released base entity loot. Regression coverage added;
+live verification pending.
+
+All seven egg-dropping species now reference the released
+`gameplay/dragon_drops/*_female_death` tables from their default female
+death loot wrappers, so datapacks can replace the egg roll independently
+of the base table. Selection still preserves explicit host loot overrides;
+the upstream extra roll after an explicit override requires a host hook.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as

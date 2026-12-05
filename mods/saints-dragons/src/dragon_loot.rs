@@ -1,4 +1,4 @@
-//! DragonChestLootReloadListener: merge data sources and append independent pools.
+//! Species death loot and DragonChestLootReloadListener data merging.
 use moddedmc_api::container_loot::LootPool;
 use serde_json::Value;
 use std::{
@@ -16,6 +16,31 @@ struct Entry {
 }
 static CACHE: Mutex<(u64, BTreeMap<String, Vec<Entry>>)> = Mutex::new((0, BTreeMap::new()));
 const DEFAULTS: &str = "saintsdragons:dragon_chest_loot/defaults.json";
+
+fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
+    if !female {
+        return None;
+    }
+    Some(match kind {
+        "saintsdragons:atroxiia" => "saintsdragons:entities/atroxiia_female",
+        "saintsdragons:cindervane" => "saintsdragons:entities/cindervane_female",
+        "saintsdragons:ignivorus" => "saintsdragons:entities/ignivorus_female",
+        "saintsdragons:raevyx" => "saintsdragons:entities/raevyx_female",
+        "saintsdragons:stegonaut" => "saintsdragons:entities/stegonaut_female",
+        "saintsdragons:varasuchus" => "saintsdragons:entities/varasuchus_female",
+        "saintsdragons:volitans" => "saintsdragons:entities/volitans_female",
+        _ => return None,
+    })
+}
+
+pub(crate) fn select_death_loot(mob: moddedmc_api::entities::Entity<'_>) {
+    if let Some(kind) = crate::MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
+        && let Ok(loot) = moddedmc_api::mobs::require_loot()
+    {
+        loot.select_default(mob, table);
+    }
+}
 
 pub(crate) fn id(value: &Value) -> Option<String> {
     let value = value.as_str()?;
@@ -182,6 +207,40 @@ pub fn pools(table: &str) -> Vec<LootPool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn female_death_tables_reference_released_datapack_paths() {
+        macro_rules! verify {
+            ($($species:literal),+ $(,)?) => {
+                $(
+                    let kind = concat!("saintsdragons:", $species);
+                    assert_eq!(female_death_table(kind, false), None);
+                    assert_eq!(female_death_table(kind, true), Some(concat!("saintsdragons:entities/", $species, "_female")));
+                    let wrapper: Value = serde_json::from_str(include_str!(concat!(
+                        "../resources/data/saintsdragons/loot_table/entities/", $species, "_female.json"
+                    ))).unwrap();
+                    assert_eq!(wrapper["pools"][0]["entries"][0]["value"], concat!("saintsdragons:entities/", $species));
+                    assert_eq!(wrapper["pools"][1]["entries"][0]["value"], concat!("saintsdragons:gameplay/dragon_drops/", $species, "_female_death"));
+                    let source: Value = serde_json::from_str(include_str!(concat!(
+                        "../resources/data/saintsdragons/loot_table/gameplay/dragon_drops/", $species, "_female_death.json"
+                    ))).unwrap();
+                    assert_eq!(source["pools"][0]["entries"][0]["name"], concat!("saintsdragons:", $species, "_egg"));
+                    assert_eq!(source["pools"][0]["conditions"][0]["chance"], 0.12);
+                )+
+            };
+        }
+        verify!(
+            "atroxiia",
+            "cindervane",
+            "ignivorus",
+            "raevyx",
+            "stegonaut",
+            "varasuchus",
+            "volitans"
+        );
+        assert_eq!(female_death_table("saintsdragons:nulljaw", true), None);
+        assert_eq!(female_death_table("minecraft:cow", true), None);
+    }
     #[test]
     fn count_uses_java_integer_conversion() {
         let mut value = serde_json::json!({
