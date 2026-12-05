@@ -993,10 +993,27 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             {
                 let mut next = state.clone();
                 let morale_due = tick_count().is_multiple_of(1200);
-                let changed = advance_periodic_needs(&mut next, morale_due, || {
+                let mut changed = advance_periodic_needs(&mut next, morale_due, || {
                     mobs.health(mob)
                         .is_some_and(|(health, maximum)| health >= maximum * 0.85)
                 });
+                // updateHunger applies starvation before RecruitEatGoal.canUse
+                // checks whether eating can start. Publish the hunger first so
+                // lethal damage and damage callbacks see the pre-meal inventory.
+                if let Some(amount) = next.starvation_damage(crate::config::starving()) {
+                    if changed && !mobs.set_state(mob, &next.encode()) {
+                        return false;
+                    }
+                    let _ = mob.hurt("minecraft:starve", amount);
+                    if mob.flags() & ENTITY_ALIVE == 0 {
+                        return false;
+                    }
+                    let Some(current) = self::state(mob) else {
+                        return false;
+                    };
+                    next = current;
+                    changed = false;
+                }
                 let eaten = if !next.food_reserve.is_empty()
                     && mobs.health(mob).is_some_and(|(health, maximum)| {
                         next.needs_to_eat(health, maximum, ai.target(mob).is_some())
@@ -1011,10 +1028,6 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                     if let Some(amount) = eaten {
                         let _ = mobs.heal(mob, amount);
-                    }
-                    // AbstractRecruitEntity.java:1577–1580 uses native starvation damage.
-                    if let Some(amount) = next.starvation_damage(crate::config::starving()) {
-                        let _ = mob.hurt("minecraft:starve", amount);
                     }
                 }
             }
@@ -2232,6 +2245,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         GUARD_TARGET => {
             let result = guard(phase, world, mob, &state);
+            if mob.flags() & ENTITY_ALIVE == 0 {
+                return false;
+            }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
                 && state.owner.is_some()
