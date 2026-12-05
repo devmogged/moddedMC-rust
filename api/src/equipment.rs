@@ -58,6 +58,38 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_blocking_use_duration(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                blocking_use_duration
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.blocking_use_duration",
+                version: 1,
+            })
+    }
+
+    /// Set the maximum native blocking duration, in ticks, for a registered item.
+    pub fn blocking_use_duration(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: i32,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            blocking_use_duration
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: checked table and borrowed registration and item id.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).blocking_use_duration).read())(reg.reg, s(item), ticks)
+        })
+    }
+
     pub fn require_causing_weapon_hurt(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -917,6 +949,12 @@ mod tests {
         assert!(
             at(size_of::<abi::EquipmentV1>())
                 .require_causing_weapon_hurt()
+                .is_ok()
+        );
+        assert!(at(176).require_blocking_use_duration().is_err());
+        assert!(
+            at(size_of::<abi::EquipmentV1>())
+                .require_blocking_use_duration()
                 .is_ok()
         );
     }

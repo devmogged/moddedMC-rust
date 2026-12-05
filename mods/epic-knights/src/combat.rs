@@ -30,6 +30,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
     equipment::require()?.require_blocking_hurt()?;
+    equipment::require()?.require_blocking_use_duration()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -166,6 +167,11 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if ctx.item == crate::heraldry::BAG {
         return crate::heraldry::open_bag(ctx);
     }
+    if weapon_profile(ctx.item).is_some_and(|(w, _)| w.can_block && w.blocking_use_ticks() == 0)
+        || crate::shield_profile(ctx.item).is_some_and(|(s, t)| s.blocking_use_ticks(t) == 0)
+    {
+        return UseResult::Fail;
+    }
     if let Some(player) = ctx.player
         && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.can_block)
     {
@@ -277,17 +283,22 @@ pub fn register_weapon(
         }
     }
     if weapon.can_block {
-        equipment::require()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_blocking_hurt(reg, id, blocking_hurt)?;
+        let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
+        equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
 }
 
-pub fn register_shield(reg: &mut Registry<'_>, id: &str) -> Result<(), RegistrationError> {
-    equipment::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_blocking_hurt(reg, id, blocking_hurt)
+pub fn register_shield(
+    reg: &mut Registry<'_>,
+    id: &str,
+    shield: crate::catalog::Shield,
+    tier: Tier,
+) -> Result<(), RegistrationError> {
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
+    equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
 // ModDamageSources.java:55-61 (10.18): avoid recursion for secondary hits.

@@ -1299,6 +1299,11 @@ and the handler receives the item id. Require the table with
   raw damage before native blocking and mitigation; return finite nonnegative
   adjusted damage. Runs before `on_blocking_hurt`. Require
   `Equipment::require_causing_weapon_hurt()`.
+- `blocking_use_duration(reg, item, ticks)` (offset 176 on 64-bit):
+  register a nonnegative maximum blocking duration for an owned content
+  item. Applied to stacks with the native blocks-attacks component, including
+  their native blocking delay calculation. Vanilla items retain their duration.
+  Require `Equipment::require_blocking_use_duration()`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

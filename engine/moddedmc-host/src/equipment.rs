@@ -57,6 +57,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     damage_after_absorb,
     on_blocking_hurt,
     on_causing_weapon_hurt,
+    blocking_use_duration,
 };
 
 unsafe extern "C" fn damage_after_absorb(
@@ -170,6 +171,7 @@ pub enum Hook {
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     Blocking(abi::BlockingHurtFn),
     CausingWeapon(abi::WeaponHitFn),
+    BlockingDuration(i32),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
 }
@@ -203,6 +205,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
                     | (Hook::Blocking(_), Hook::Blocking(_))
                     | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
+                    | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
             )
     });
     if duplicate {
@@ -234,6 +237,14 @@ unsafe extern "C" fn on_causing_weapon_hurt(
 ) -> i32 {
     // SAFETY: forwarded from the registering caller.
     unsafe { stage(reg, item, Hook::CausingWeapon(callback)) }
+}
+
+unsafe extern "C" fn blocking_use_duration(reg: Reg, item: Str, ticks: i32) -> i32 {
+    if ticks < 0 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::BlockingDuration(ticks)) }
 }
 
 unsafe extern "C" fn on_successful_weapon_hit(
@@ -445,6 +456,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
             Hook::CausingWeapon(callback) => {
                 hooks.causing_weapon.insert(item, callback);
+            }
+            Hook::BlockingDuration(ticks) => {
+                pumpkin_data::item_stack::register_blocking_use_duration(item, ticks);
             }
             Hook::Spawn(callback) => {
                 if hooks.spawn.is_empty() && !install_spawn_equipment_hook(spawn_equipment) {

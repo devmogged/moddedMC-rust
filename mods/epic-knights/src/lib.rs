@@ -361,14 +361,9 @@ fn shield(
     if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
         return Ok(());
     }
-    register_equipment(
-        reg,
-        path,
-        name,
-        "shield",
-        shield_components(config::shield(profile), tier),
-    )?;
-    combat::register_shield(reg, &format!("magistuarmory:{path}"))
+    let profile = config::shield(profile);
+    register_equipment(reg, path, name, "shield", shield_components(profile, tier))?;
+    combat::register_shield(reg, &format!("magistuarmory:{path}"), profile, tier)
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {

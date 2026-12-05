@@ -117,7 +117,9 @@ recipes or additional equipment.
   explosions fail the parry. Failed parries and overflow apply separate
   damage. The server rejects weapon blocking when a vanilla or Epic Knights
   shield is held in either hand or player attack strength is below full.
-  Weight-dependent use duration and live combat verification remain pending.
+  Native blocking duration follows the release: 500 / weapon weight or
+  12000 times shield weight (including material bonus), truncated to ticks.
+  Live combat verification remains pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
