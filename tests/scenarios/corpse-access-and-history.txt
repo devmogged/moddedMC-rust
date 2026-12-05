@@ -1,4 +1,4 @@
-# Stage tests/fixtures/corpse-access/ops.json into RunDir and corpse-synced.toml
+# Stage tests/fixtures/corpse-access/ops.json into RunDir/data and corpse-synced.toml
 # into RunDir/config. Omit -Fresh to retain the two fixtures.
 mods target/mods/corpse.mmc
 start
