@@ -497,7 +497,10 @@ pub fn birth_nulljaw(
             mob.discard();
             return false;
         }
-        Appearance::set_female(random(2) == 1, mob);
+        if !Appearance::initialize_baby(world, mob, "nulljaw", random(2) == 1, None) {
+            mob.discard();
+            return false;
+        }
         if let Some(uuid) = owner {
             taming::inherit_owner(mob, uuid);
             crate::codex::remember(world, mob, None);
@@ -566,7 +569,12 @@ fn hatch(
     false
 }
 
-pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> bool {
+pub(crate) fn init_family_baby(
+    world: World<'_>,
+    mob: Entity<'_>,
+    name: &str,
+    female: bool,
+) -> bool {
     let (Some(species), Some(health)) = (
         SPECIES.iter().find(|species| species.name == name),
         MOB_HEALTH.get(),
@@ -587,8 +595,7 @@ pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> boo
     {
         return false;
     }
-    Appearance::set_female(female, mob);
-    true
+    Appearance::initialize_baby(world, mob, name, female, None)
 }
 
 fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Egg) -> bool {
@@ -599,13 +606,19 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
         || mobs.uuid(mob).is_some_and(|id| id[15] & 1 != 0),
         |gender| gender == 1,
     );
-    let piebald_on_maturity =
-        species.name == "cindervane" && cindervane_piebald(female, crate::ai::random(100));
+    let variant_override = if species.name == "cindervane"
+        && cindervane_piebald(female, crate::ai::random(100))
+    {
+        Some("saintsdragons:piebald")
+    } else if species.name == "varasuchus" && world.dimension_id() == Some("minecraft:the_end") {
+        Some("saintsdragons:void_kissed")
+    } else {
+        None
+    };
     let Ok(age) = fastnbt::to_bytes(&Growth {
         remaining: GROW_TICKS,
-        piebald_on_maturity,
-        void_kissed_on_maturity: species.name == "varasuchus"
-            && world.dimension_id() == Some("minecraft:the_end"),
+        piebald_on_maturity: false,
+        void_kissed_on_maturity: false,
         stunted: false,
     }) else {
         return false;
@@ -613,10 +626,10 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
     if !attributes(mob, species, true)
         || !health.set(mob, species.juvenile.0)
         || !mob.set_data(AGE, &age)
+        || !Appearance::initialize_baby(world, mob, species.name, female, variant_override)
     {
         return false;
     }
-    Appearance::set_female(female, mob);
     if let Some(uuid) = owner_uuid(egg) {
         taming::inherit_owner(mob, uuid);
     }

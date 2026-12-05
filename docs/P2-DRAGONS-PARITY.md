@@ -5,6 +5,13 @@ trusted allies, including captive retention and Raevyx beam checks, following
 DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.
 Regression coverage added; live verification pending.
 
+Hatchlings and live-born juveniles now save their weighted adult texture variant
+at birth, with the released Cindervane piebald and End Varasuchus overrides.
+Juvenile visuals remain gender-only; the Codex and appearance tools can use the
+pending adult variant before maturation, and feeding or natural growth reveals
+the saved variant at the age boundary. Legacy special-variant growth records
+remain supported. Regression coverage added; live verification pending.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as
