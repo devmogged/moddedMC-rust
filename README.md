@@ -123,7 +123,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](docs/MOD-ABI.md#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
 | [moddedmc:services](docs/MOD-ABI.md#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](docs/MOD-ABI.md#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
-| [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
+| [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |

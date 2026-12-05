@@ -6394,11 +6394,24 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct StagedActorSpawnV2 {
+    pub size: usize,
+    /// Journal one staged stack replacement and a pair of actor publications.
+    pub compare_spawn_pair:
+        unsafe extern "C" fn(*const [NativeEntitySpawn; 2], EntityRef, StackRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn staged_actor_spawn_v1_layout() {
     assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
     assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV2, compare_spawn_pair),
+        8
+    );
+    assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
 }
 
 #[repr(C)]

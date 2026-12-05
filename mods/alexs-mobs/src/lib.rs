@@ -11,6 +11,7 @@ mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
+mod carver;
 mod catfish;
 mod centipede;
 mod comb_jelly;
@@ -1279,6 +1280,7 @@ impl Mod for AlexsMobs {
         blobfish::require()?;
         flying_fish::require()?;
         void_worm::require()?;
+        carver::require()?;
         pack6f_blocks::require()?;
         sculk_boomer::require()?;
         pack6j_blocks::require()?;
@@ -1434,6 +1436,7 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
+        carver::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;

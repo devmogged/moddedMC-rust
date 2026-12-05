@@ -214,7 +214,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
-| [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
+| [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -2255,6 +2255,16 @@ actor for publication after retirement. Use a fresh actor UUID per action
 and perform any associated effects only after success. False leaves the
 stack and actor uncommitted. A committed pending decision requires startup
 recovery. This interface leaves reload and item-use control to the caller.
+
+Version 2 (SDK `native_entity::require_staged_actor_pair`) provides
+`compare_spawn_pair` at byte 8 in a 16-byte table. It applies the same staged
+preimage checks and commits two distinct native actor UUIDs in the same
+decision as the stack. Both target chunks must be loaded in the same server
+save, and the first actor must be in the player's current world. An unchanged
+replacement is allowed for a durability attempt that caused no wear. For a
+non-creative player, an empty replacement is allowed when the expected stack
+contains one item at its last point of durability. Each actor is published
+from the journal after retirement, including after recovery.
 
 ### `moddedmc:managed_mob_transactions`
 

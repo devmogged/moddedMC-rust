@@ -1,8 +1,11 @@
 //! Linked Void Worm portal endpoints, backed by persistent native actors.
 use moddedmc_api::{
-    content::World,
-    effects, entities, mobs,
+    content::{World, loaded_worlds},
+    effects, entities,
+    interaction::{ItemUse, ItemUseStagePhase},
+    mobs,
     native_entity::{self, Event, Phase, Spawn},
+    player_transactions::StackEdit,
     tags,
 };
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,8 @@ struct Portal {
     void_portal_destination: [f64; 3],
     axis: usize,
     age: u16,
+    #[serde(default = "worm_lifespan")]
+    lifespan: u16,
     #[serde(default)]
     link: Option<Link>,
 }
@@ -24,11 +29,32 @@ struct Portal {
 struct Link {
     sister: [u8; 16],
     direction: [i8; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ticket_dimension: Option<String>,
+}
+
+const fn worm_lifespan() -> u16 {
+    LIFESPAN
 }
 
 impl Portal {
     fn open(&self) -> bool {
-        self.age > TRANSITION && self.age < LIFESPAN - TRANSITION
+        self.age > TRANSITION && self.age < self.closing_age()
+    }
+
+    fn closing_age(&self) -> u16 {
+        self.lifespan.saturating_sub(TRANSITION)
+    }
+
+    fn linked(destination: [f64; 3], lifespan: u16, link: Link) -> Option<Self> {
+        let axis = link.direction.iter().position(|&offset| offset != 0)?;
+        Some(Self {
+            void_portal_destination: destination,
+            axis,
+            age: 0,
+            lifespan,
+            link: Some(link),
+        })
     }
 }
 
@@ -79,46 +105,113 @@ pub(super) fn spawn_pair(
     };
     let first = super::gust::new_actor_uuid();
     let second = super::gust::new_actor_uuid();
+    let (Some(portal), Some(sister)) = (
+        Portal::linked(
+            to,
+            LIFESPAN,
+            Link {
+                sister: second,
+                direction: enter,
+                ticket_dimension: None,
+            },
+        ),
+        Portal::linked(
+            from,
+            LIFESPAN,
+            Link {
+                sister: first,
+                direction: exit,
+                ticket_dimension: None,
+            },
+        ),
+    ) else {
+        return false;
+    };
     spawn_both(
-        || spawn(world, first, from, to, second, enter),
-        || spawn(world, second, to, from, first, exit),
+        || spawn(world, first, from, &portal),
+        || spawn(world, second, to, &sister),
         || {
             es.with_entity_uuid(world, first, |_, actor| actor.discard());
         },
     )
 }
 
-fn spawn(
-    world: World<'_>,
-    uuid: [u8; 16],
-    position: [f64; 3],
-    destination: [f64; 3],
-    sister: [u8; 16],
-    direction: [i8; 3],
-) -> bool {
-    let Some(axis) = direction.iter().position(|&offset| offset != 0) else {
+fn spawn(world: World<'_>, uuid: [u8; 16], position: [f64; 3], portal: &Portal) -> bool {
+    let Ok(data) = serde_json::to_vec(portal) else {
         return false;
     };
-    let portal = Portal {
-        void_portal_destination: destination,
-        axis,
-        age: 0,
-        link: Some(Link { sister, direction }),
-    };
-    let Ok(data) = serde_json::to_vec(&portal) else {
-        return false;
-    };
-    super::gust::spawn_configured_actor(
-        world,
-        &Spawn {
-            uuid,
-            position,
-            width: 0.5,
-            height: 0.5,
-            physics: false,
-            data: &data,
+    super::gust::spawn_configured_actor(world, &settings(uuid, position, &data))
+}
+
+fn settings(uuid: [u8; 16], position: [f64; 3], data: &[u8]) -> Spawn<'_> {
+    Spawn {
+        uuid,
+        position,
+        width: 0.5,
+        height: 0.5,
+        physics: false,
+        data,
+    }
+}
+
+pub(super) struct CarverExit {
+    pub dimension: String,
+    pub position: [f64; 3],
+    pub direction: [i8; 3],
+    pub lifespan: u16,
+}
+
+/// Settle both endpoint publications and the held stack together.
+pub(super) fn spawn_carver(
+    ctx: &mut ItemUse<'_, ItemUseStagePhase>,
+    player: entities::Entity<'_>,
+    entrance: [f64; 3],
+    exit: &CarverExit,
+    edit: StackEdit<'_>,
+) -> Option<[u8; 16]> {
+    let worlds = loaded_worlds::require().ok()?;
+    let stages = native_entity::require_staged_actor_pair().ok()?;
+    let kind = super::gust::actor_kind()?;
+    let first = super::gust::new_actor_uuid();
+    let second = super::gust::new_actor_uuid();
+    let portal = Portal::linked(
+        exit.position,
+        exit.lifespan,
+        Link {
+            sister: second,
+            direction: exit.direction,
+            ticket_dimension: Some(exit.dimension.clone()),
         },
-    )
+    )?;
+    let return_direction = if ctx.world.dimension_id()? == exit.dimension {
+        exit.direction.map(|offset| -offset)
+    } else {
+        [0, 1, 0]
+    };
+    let sister = Portal::linked(
+        entrance,
+        exit.lifespan,
+        Link {
+            sister: first,
+            direction: return_direction,
+            ticket_dimension: None,
+        },
+    )?;
+    let entrance_data = serde_json::to_vec(&portal).ok()?;
+    let sister_data = serde_json::to_vec(&sister).ok()?;
+    let source = settings(first, entrance, &entrance_data);
+    let destination = settings(second, exit.position, &sister_data);
+    worlds
+        .with_world(&exit.dimension, |world| {
+            stages.compare_spawn_pair(
+                player,
+                &mut ctx.stack,
+                kind,
+                [(ctx.world, &source), (world, &destination)],
+                edit,
+            )
+        })?
+        .then_some(first)
 }
 
 fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
@@ -189,17 +282,36 @@ fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
 }
 
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
-    if event.phase != Phase::Tick {
-        return false;
-    }
     let Ok(mut portal) = serde_json::from_slice::<Portal>(data) else {
         return false;
     };
+    match event.phase {
+        Phase::Loaded => {
+            if let Some(dimension) = portal
+                .link
+                .as_ref()
+                .and_then(|link| link.ticket_dimension.as_deref())
+            {
+                super::carver::retain_exit(
+                    event.actor.uuid,
+                    dimension,
+                    portal.void_portal_destination,
+                );
+            }
+            return false;
+        }
+        Phase::Unloaded | Phase::Removed => {
+            super::carver::release_exit(event.actor.uuid);
+            return false;
+        }
+        Phase::Used => return false,
+        Phase::Tick => {}
+    }
     let actor = event.actor.entity;
     let Some(v) = actor.view() else { return false };
     portal.age = portal.age.saturating_add(1);
     if let Ok(fx) = effects::require() {
-        if portal.age == 1 || portal.age == LIFESPAN - TRANSITION {
+        if portal.age == 1 || portal.age == portal.closing_age() {
             fx.emit_game_event(
                 event.world,
                 "minecraft:entity_place",
@@ -224,7 +336,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     if portal.open() {
         transport(&event, &portal, v.position);
     }
-    if portal.age >= LIFESPAN {
+    if portal.age >= portal.lifespan {
         actor.discard();
     } else if let Ok(data) = serde_json::to_vec(&portal) {
         event.actor.set_data(&data);

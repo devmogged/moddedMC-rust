@@ -24,6 +24,11 @@ const FACES: [(&str, [f64; 3]); 6] = [
     ("up", [0., 1., 0.]),
 ];
 static KIND: OnceLock<ActorKind> = OnceLock::new();
+
+pub(super) fn actor_kind() -> Option<ActorKind> {
+    KIND.get().copied()
+}
+
 type Makers = HashMap<usize, HashMap<Pos, u64>>;
 static MAKERS: LazyLock<Mutex<Makers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -437,10 +442,10 @@ pub(super) fn new_actor_uuid() -> [u8; 16] {
 }
 
 pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
-    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
+    let (Ok(actors), Some(kind)) = (native_entity::require(), actor_kind()) else {
         return false;
     };
-    actors.spawn(&world, *kind, spawn)
+    actors.spawn(&world, kind, spawn)
 }
 
 fn selector(facing: usize, triggered: bool) -> String {
