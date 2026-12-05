@@ -282,6 +282,12 @@ pub fn register_weapon(
     Ok(())
 }
 
+pub fn register_shield(reg: &mut Registry<'_>, id: &str) -> Result<(), RegistrationError> {
+    equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_blocking_hurt(reg, id, blocking_hurt)
+}
+
 // ModDamageSources.java:55-61 (10.18): avoid recursion for secondary hits.
 fn additional_source(source: &str) -> bool {
     matches!(
@@ -335,17 +341,18 @@ fn blocking_hurt(
     if additional_source(source) || damage <= 0.0 {
         return 0;
     }
-    let Some((weapon, _)) = weapon_profile(item) else {
+    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(item) {
+        (shield.max_block_damage(tier), true)
+    } else if let Some((weapon, _)) = weapon_profile(item) {
+        let explosion = matches!(source, "minecraft:explosion" | "minecraft:player_explosion");
+        (
+            weapon.block_limit,
+            !explosion && parry_succeeds(weapon.weight, direct, rand::random_range(0..18)),
+        )
+    } else {
         return 0;
     };
-    let explosion = matches!(source, "minecraft:explosion" | "minecraft:player_explosion");
-    let parried = !explosion && parry_succeeds(weapon.weight, direct, rand::random_range(0..18));
-    let (extra, wear) = blocking_reaction(
-        damage,
-        weapon.block_limit,
-        parried,
-        piercing_wear_factor(attacker),
-    );
+    let (extra, wear) = blocking_reaction(damage, limit, parried, piercing_wear_factor(attacker));
     if extra > 0.0 {
         target.hurt("magistuarmory:additional", extra);
     }

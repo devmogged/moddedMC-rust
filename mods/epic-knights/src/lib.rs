@@ -266,10 +266,7 @@ fn weapon_components(
         );
     }
     if profile.block_limit > 0.0 {
-        components.insert(
-            "minecraft:blocks_attacks".into(),
-            blocking_component(profile.block_limit, true),
-        );
+        components.insert("minecraft:blocks_attacks".into(), blocking_component());
         components.insert(
             "minecraft:break_sound".into(),
             text("minecraft:item.shield.break"),
@@ -370,7 +367,8 @@ fn shield(
         name,
         "shield",
         shield_components(config::shield(profile), tier),
-    )
+    )?;
+    combat::register_shield(reg, &format!("magistuarmory:{path}"))
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
@@ -391,10 +389,7 @@ fn shield_components_with_repair(
     let mut components = equipment_components(profile.durability(tier), 1, repair, Vec::new());
     // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
     components.remove("minecraft:enchantable");
-    components.insert(
-        "minecraft:blocks_attacks".into(),
-        blocking_component(profile.max_block_damage(tier), false),
-    );
+    components.insert("minecraft:blocks_attacks".into(), blocking_component());
     components.insert(
         "minecraft:break_sound".into(),
         text("minecraft:item.shield.break"),
@@ -411,19 +406,12 @@ fn shield_components_with_repair(
 
 // MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
 // (10.18): blocking weapons share the shield's native blocking properties.
-fn blocking_component(limit: f32, weapon: bool) -> Value {
-    // Weapon parries use the damage callback for the release's secondary hit.
-    // Shields still use a native cap until their secondary hit is registered.
+fn blocking_component() -> Value {
+    // The release uses a full native block and a separate overflow hit.
     let reduction = HashMap::from([
         ("horizontal_blocking_angle".into(), Value::Float(90.0)),
-        (
-            "base".into(),
-            Value::Float(if weapon { 0.0 } else { limit }),
-        ),
-        (
-            "factor".into(),
-            Value::Float(if weapon { 1.0 } else { 0.0 }),
-        ),
+        ("base".into(), Value::Float(0.0)),
+        ("factor".into(), Value::Float(1.0)),
     ]);
     map([
         ("block_delay_seconds", Value::Float(0.25)),
