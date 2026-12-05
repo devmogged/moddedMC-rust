@@ -1,0 +1,61 @@
+# Category naming through the guarded standalone screen: exact release limit,
+# punctuation, stale-token rejection, preserved filter and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+bot screen-enable
+cmd tp tester 3354.5 100 3356.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 3354 100 3354
+cmd fill 3348 99 3348 3360 99 3360 minecraft:stone
+cmd fill 3348 100 3348 3360 105 3360 minecraft:air
+cmd setblock 3354 100 3354 create:stock_ticker[facing=south]
+cmd setblock 3355 100 3354 create:blaze_burner
+cmd data merge block 3354 100 3354 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:filter[minecraft:custom_name="Gems",minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:diamond",count:1}],Deny:0b,RespectComponents:0b}}]
+bot hotbar 0
+bot use 3354 100 3354 south main 0.5 0.5 1
+await 5 dialog button: Categories
+bot click-label Categories
+await 5 dialog button: Add held filter
+bot click-label Add held filter
+await 5 dialog button: Category 1: Gems
+bot click-label Category 1: Gems
+await 5 dialog button: Rename category
+bot click-label Rename category
+await 8 \[bot\].*create:stock_category_name.*Gems
+bot screen-click name_action Metals / Gems: priority #123
+await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
+await-cmd 8 following block data: "minecraft:diamond" && data get block 3354 100 3354 Categories[0].components."minecraft:custom_data"."create:list_filter".Items[0].id
+await 5 dialog button: Rename category
+bot screen-click name_action stale
+wait 0.5
+await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
+bot click-label Rename category
+await 8 \[bot\].*create:stock_category_name.*Metals / Gems: priority #123
+bot screen-click name_action 12345678901234567890123456789
+wait 0.5
+await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
+cmd save-all flush
+await 8 Saved the game
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+bot screen-enable
+cmd tp tester 3354.5 100 3356.5 180 0
+await-cmd 20 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
+bot use 3354 100 3354 south main 0.5 0.5 1
+await 5 dialog button: Categories
+bot click-label Categories
+await 5 dialog button: Category 1: Metals / Gems: priority #123
+bot click-label Category 1: Metals / Gems: priority #123
+await 5 dialog button: Remove and return filter
+bot click-label Remove and return filter
+await-cmd 8 following block data: \[\] && data get block 3354 100 3354 Categories
+await-cmd 8 following entity data:.*Metals / Gems: priority #123.* && data get entity tester Inventory
+await-cmd 8 Found 1 matching item && clear tester create:filter 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

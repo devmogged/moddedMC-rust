@@ -1193,9 +1193,11 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
                         label: String::new(),
                         action: "moddedmc:pack_screen".into(),
                         tooltip: serde_json::json!({
-                            "id":"create:logistics_config",
+                            "id":"create:stock_category_name",
                             "state":{"title":"Stock category","current":categories.name(index),
-                                "rows":[{"label":"Save category name","action":reset,"typed":set,"close":true},
+                                "keyboard_rows":true,
+                                "name_action":set,
+                                "rows":[{"label":"Save category name","action":reset,"typed":set,"free_text":true,"close":true},
                                     {"label":"Reset category name","action":reset,"close":true},
                                     {"label":"Back","action":back,"close":true}]},
                             "actions":{(set.clone()):true,(reset):false,(back):false},
@@ -1203,7 +1205,7 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
                         }).to_string(),
                     });
                 format!(
-                    "Category name: {}. Use a named filter for a stock-client custom name.",
+                    "Category name: {}. Enter a new name or reset it to the filter's default.",
                     categories.name(index)
                 )
             }
