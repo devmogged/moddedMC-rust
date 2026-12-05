@@ -1394,6 +1394,9 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     })
 }
 fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if let Some(name) = finish.recipe.strip_prefix(dye::RECIPE_PREFIX) {
+        return dye::finish(name, finish);
+    }
     if finish.recipe == NETHERITE_RECIPE {
         let [template, base, addition] = finish.grid.as_slice() else {
             return None;
@@ -5872,11 +5875,13 @@ impl Mod for Backpacks {
             .iter()
             .map(|entry| format!("{RECIPE_NS}{}", entry.0))
             .collect();
+        let dye_recipes = TIERS.map(|(name, _, _, _)| format!("{}{name}", dye::RECIPE_PREFIX));
         let recipe_ids: Vec<_> = TIER_RECIPES
             .iter()
             .copied()
             .chain(std::iter::once(NETHERITE_RECIPE))
             .chain(upgrade_recipes.iter().map(String::as_str))
+            .chain(dye_recipes.iter().map(String::as_str))
             .collect();
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?

@@ -6,6 +6,24 @@ pub const DEFAULT_MAIN: u32 = 0xffcc613a;
 pub const DEFAULT_ACCENT: u32 = 0xff622e1a;
 const MAIN: &str = "sophisticatedbackpacks:main_color";
 const ACCENT: &str = "sophisticatedbackpacks:accent_color";
+pub(super) const RECIPE_PREFIX: &str = "sophisticated-backpacks:dye_";
+
+/// Native crafting supplies the full 2x2 or 3x3 grid and consumes the inputs.
+pub(super) fn finish(name: &str, finish: &super::Finish<'_>) -> Option<super::Finished> {
+    let width = match finish.grid.len() {
+        4 => 2,
+        9 => 3,
+        _ => return None,
+    };
+    let expected = format!("{}{name}", super::NS);
+    let result = assemble(width, &finish.grid)?;
+    if super::item_id(&result).as_deref() != Some(expected.as_str())
+        || super::item_id(finish.result).as_deref() != Some(expected.as_str())
+    {
+        return None;
+    }
+    Some(super::Finished { result, remainders: Vec::new() })
+}
 
 fn dye_rgb(id: &str) -> Option<u32> {
     Some(match id.strip_prefix("minecraft:")?.strip_suffix("_dye")? {
@@ -141,6 +159,24 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::marker;
+
+    #[test]
+    fn native_finisher_checks_tier_and_grid() {
+        let bag = marker("sophisticatedbackpacks:iron_backpack").unwrap();
+        let red = marker("minecraft:red_dye").unwrap();
+        let blue = marker("minecraft:blue_dye").unwrap();
+        let input = super::super::Finish {
+            recipe: "sophisticated-backpacks:dye_iron_backpack",
+            grid: vec![&red, &bag, &blue, &[], &[], &[], &[], &[], &[]],
+            result: &bag,
+        };
+        let output = super::super::finish_recipe(&input).unwrap();
+        let data = crate::custom_data(&output.result).unwrap();
+        assert_eq!(data[MAIN], Value::Int(0xffb02e26u32 as i32));
+        assert_eq!(data[ACCENT], Value::Int(0xff3c44aau32 as i32));
+        assert!(output.remainders.is_empty());
+        assert!(finish("backpack", &input).is_none());
+    }
 
     #[test]
     fn columns_color_body_and_trim_independently() {
