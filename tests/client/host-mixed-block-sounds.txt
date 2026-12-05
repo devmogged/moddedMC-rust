@@ -57,6 +57,11 @@ client camera {"pos":[8.5,150,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[8.5,151.5,0.9]}
 client-step 10 attack {"ticks":1}
 client assert_sound {"id":"minecraft:block.ladder.break"}
+cmd setblock 11 149 -2 zz_ladder_fixture:fall_probe
+cmd gamemode survival TestClient
+cmd tp TestClient 11.5 156 -1.5
+client-step 45 wait_ticks {"ticks":45}
+client assert_sound {"id":"minecraft:block.ladder.fall"}
 client assert_no_render_errors
 client disconnect
 stop

@@ -30,5 +30,6 @@ committed.
 
 For #2029 build the fixture with `--features=mixed-sound` instead of
 `quark-release`. It registers the released iron ladder's metal break/place/hit
-and ladder step/fall profile and a ladder-sound profile on a shared carrier.
+and ladder step/fall profile, a ladder-sound profile on a shared carrier, and
+a solid fall probe with the same ladder fall event so that landing is testable.
 Run `tests/client/host-mixed-block-sounds.txt` against the three staged packages.
