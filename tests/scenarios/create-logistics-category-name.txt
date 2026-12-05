@@ -30,13 +30,15 @@ bot screen-click name_action Metals / Gems: priority #123
 await 5 dialog button: Rename category
 await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
 await-cmd 8 following block data: "minecraft:diamond" && data get block 3354 100 3354 Categories[0].components."minecraft:custom_data"."create:list_filter".Items[0].id
-bot screen-click name_action stale
-wait 0.5
+# Replay the old rename dialog action through the wire, with the original
+# session nonce. The bot cannot replay a closed standalone screen token.
+bot click-replay
+await 5 \[bot\] did: click-replay
 await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
 bot click-label Rename category
 await 8 \[bot\].*create:stock_category_name.*Metals / Gems: priority #123
 bot screen-click name_action 12345678901234567890123456789
-wait 0.5
+await 5 \[bot\] did: screen-click name_action 12345678901234567890123456789
 await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
 cmd save-all flush
 await 8 Saved the game

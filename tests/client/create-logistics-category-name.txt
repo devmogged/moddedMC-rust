@@ -46,11 +46,11 @@ client screen_key {"key":"tab"}
 client-step 8 screen_key {"key":"enter"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Stock category"}
-client type_text {"text":"Metals / Gems: priority #1234"}
+client type_text {"text":"Metals / Gems: priority #123"}
 client screenshot {"name":"stock-category-name-typed"}
 client-step 8 screen_key {"key":"enter"}
 cmd data get block 0 150 0 Categories
-expect following block data:.*Metals / Gems: priority #1234
+expect following block data:.*Metals / Gems: priority #123
 cmd data get block 0 150 0 Categories[0].components."minecraft:custom_data"."create:list_filter".Items[0].id
 expect following block data: "minecraft:diamond"$
 client disconnect
@@ -58,6 +58,6 @@ restart
 client reconnect
 client wait_resource_pack
 cmd data get block 0 150 0 Categories
-expect following block data:.*Metals / Gems: priority #1234
+expect following block data:.*Metals / Gems: priority #123
 client assert_no_render_errors
 stop
