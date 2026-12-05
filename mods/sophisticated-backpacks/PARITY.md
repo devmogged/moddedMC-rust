@@ -275,3 +275,19 @@ cooking through its existing managed projection; competing linked views
 still defer processing, with exclusivity checked again at commit.
 Linked placement, non-native linked open processing and full external
 capability parity remain unsupported. These changes require live verification.
+
+Cooking output slots now compare the effective item and components (including
+damage), preserving the existing destination patch when growing an equivalent
+stack. Distinct resources still block cooking without consuming fuel or input
+(Core CookingLogic.java:205–210, 319–335).
+
+Closed carried and placed automatic cooking uses the validated Inception
+inventory order for ingredient and fuel extraction, cooked output and spent
+fuel insertion. Child I/O filters apply in the corresponding direction; the
+owner's raw inventory bypasses those filters. Transfers use native stack
+limits, memory, overflow voiding and insertion compaction scheduling, and
+publish the affected bags together with the cooking state (Core
+AutoCookingUpgradeWrapper.java:88–209; Backpacks
+InceptionInventoryHandler.java:45–54,108–119). Child-installed cooking uses
+its own storage. Open-view nested routing and nested cooking XP tank routing
+remain unverified or unsupported.
