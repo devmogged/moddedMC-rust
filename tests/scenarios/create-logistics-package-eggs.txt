@@ -1,0 +1,53 @@
+# A released Create package opens spawn eggs into mobs and returns any unused eggs.
+# -Seed 1795489417605656088
+gamerules deterministic
+mods target\mods\create.mmc
+start
+cmd difficulty normal
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 104 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3060 minecraft:air
+cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3050.5 100 3052.5 180 0
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Eggs",package_contents:[{slot:0,item:{id:"minecraft:pig_spawn_egg",count:2}},{slot:3,item:{id:"minecraft:diamond",count:17}}]}}]
+bot hotbar 0
+wait 1
+bot input sneak
+bot use-item main
+bot input sneak
+wait 2
+bot expect entity minecraft:pig near 3050.5 100 3051.5 within 0.75 count 1
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17
+cmd difficulty peaceful
+cmd item replace entity tester hotbar.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
+bot hotbar 2
+bot input sneak
+bot use 3050 99 3050 up main 0.5 1 0.5
+bot input sneak
+wait 1
+bot expect entity minecraft:zombie near 3050.5 100 3051.5 within 0.75 count 0
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3052.5 180 0
+wait 2
+bot expect entity minecraft:pig near 3050.5 100 3051.5 within 0.75 count 1
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17.*id: "minecraft:zombie_spawn_egg".*count: 1
+bot expect entity minecraft:zombie near 3050.5 100 3051.5 within 0.75 count 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
