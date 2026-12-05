@@ -205,7 +205,7 @@ pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
         remaining,
         Tricks::load(mob).command,
         animated,
-        ai.target(mob).is_some(),
+        super::pack3_capuchin_combat::dart_target(world, mob).is_some(),
         super::random(1500),
         super::random(250),
     );

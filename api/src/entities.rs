@@ -152,6 +152,15 @@ pub enum EntitiesExtension {
     HurtCooldown,
     VillagerPoiRelease,
     BurningRaidBanner,
+    VerticalCollision,
+    MotionTrace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MotionHit {
+    Miss,
+    Block { pos: Pos, face: u8 },
+    Entity(i32),
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -732,6 +741,14 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner),
                 "moddedmc:entities.burning_raid_banner",
             ),
+            EntitiesExtension::VerticalCollision => (
+                std::mem::offset_of!(abi::EntitiesV1, entity_vertical_collision),
+                "moddedmc:entities.entity_vertical_collision",
+            ),
+            EntitiesExtension::MotionTrace => (
+                std::mem::offset_of!(abi::EntitiesV1, trace_motion),
+                "moddedmc:entities.trace_motion",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1105,6 +1122,20 @@ impl Entity<'_> {
         }
     }
 
+    /// Whether native movement collided vertically.
+    pub fn vertical_collision(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_vertical_collision
+        ))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_vertical_collision).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether the entity is inside a suffocating wall.
     pub fn in_wall(self) -> Option<bool> {
         let api = self
@@ -1114,6 +1145,42 @@ impl Entity<'_> {
         match unsafe { ((&raw const (*api).entity_in_wall).read())(self.raw) } {
             0 => Some(false),
             1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Trace current native motion without moving the entity or running impact effects.
+    pub fn trace_motion<F: Fn(Entity<'_>) -> bool>(self, filter: F) -> Option<MotionHit> {
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host calls synchronously within the filter's lifetime.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("motion trace filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, trace_motion))?;
+        let mut pos = Pos::default();
+        let mut face = 0;
+        let mut id = -1;
+        // SAFETY: size checked field; the entity, filter and output pointers are borrowed for this call.
+        match unsafe {
+            ((&raw const (*api).trace_motion).read())(
+                self.raw,
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut pos,
+                &raw mut face,
+                &raw mut id,
+            )
+        } {
+            0 => Some(MotionHit::Miss),
+            1 => Some(MotionHit::Block { pos, face }),
+            2 => Some(MotionHit::Entity(id)),
             _ => None,
         }
     }

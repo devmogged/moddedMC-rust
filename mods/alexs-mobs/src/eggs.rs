@@ -618,9 +618,6 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     if context.item == super::terrapin::BUCKET {
         return super::terrapin::empty_bucket(context);
     }
-    if context.item == super::stradpole::BUCKET {
-        return super::stradpole::empty_bucket(context);
-    }
     if context.item == super::straddleboard::ITEM {
         return super::straddleboard::use_on_block(context);
     }

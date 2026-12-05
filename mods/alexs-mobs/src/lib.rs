@@ -669,6 +669,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == pack3_capuchin_combat::MELEE {
         return pack3_capuchin_combat::goal(phase, world, mob);
     }
+    if key == pack3_capuchin_combat::BALLOON {
+        return pack3_capuchin_combat::balloon_goal(phase, world, mob);
+    }
     if key == pack3_capuchin::FOLLOW {
         return pack3_capuchin::follow(phase, world, mob);
     }
@@ -1663,6 +1666,7 @@ mod tests {
             pack3_looker::CHARGE,
             pack3_capuchin::FOLLOW,
             pack3_capuchin_combat::MELEE,
+            pack3_capuchin_combat::BALLOON,
             pack3_defense::DEFEND,
             pack3_defense::ASSIST,
             pack6a_combat::TARGET,

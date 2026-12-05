@@ -930,7 +930,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
         assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
-        assert_eq!(size_of::<EntitiesV1>(), 728);
+        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 728);
+        assert_eq!(offset_of!(EntitiesV1, trace_motion), 736);
+        assert_eq!(size_of::<EntitiesV1>(), 744);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2584,6 +2586,18 @@ pub struct EntitiesV1 {
     pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// A burning dropped item matching the native raid captain banner, including count and components.
     pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
+    pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Read-only sweep along current motion with a borrowed entity filter.
+    /// Returns 0 miss, 1 block (position and face), 2 entity (ID), -1 invalid.
+    pub trace_motion: unsafe extern "C" fn(
+        EntityRef,
+        *const c_void,
+        ProjectileFilter,
+        *mut Pos,
+        *mut u8,
+        *mut i32,
+    ) -> i32,
 }
 
 #[repr(C)]
@@ -5545,6 +5559,8 @@ pub struct FishBucketsV1 {
     pub size: usize,
     /// Associate a staged COD_BUCKET-carried item and a staged fish-carried mob.
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+    /// Associate a staged LAVA_BUCKET-carried item and a staged fish-carried mob.
+    pub bind_lava: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
 pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
@@ -7524,6 +7540,8 @@ pub struct EquipmentV1 {
     pub player_attack_aimed: unsafe extern "C" fn(EntityRef, f32) -> bool,
     /// Query a stack's cooldown with -1; otherwise replace its cooldown in ticks.
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
+    /// Damage a player's live shield-capable active hand using native item wear.
+    pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
@@ -7626,7 +7644,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, blocking_use_duration), 192);
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
-        assert_eq!(size_of::<EquipmentV1>(), 216);
+        assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
+        assert_eq!(size_of::<EquipmentV1>(), 224);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);

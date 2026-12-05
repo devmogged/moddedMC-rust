@@ -163,6 +163,7 @@ pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
+    bind_lava: bind_lava_fish_bucket,
 };
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
@@ -3708,6 +3709,16 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
 }
 
 unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the registration and identifiers are borrowed by the host.
+    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::COD_BUCKET) }
+}
+
+unsafe extern "C" fn bind_lava_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the registration and identifiers are borrowed by the host.
+    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::LAVA_BUCKET) }
+}
+
+unsafe fn bind_fish_bucket_with_carrier(reg: Reg, item: Str, mob: Str, carrier: &Item) -> i32 {
     // SAFETY: the host owns staging and the identifiers are borrowed for this call.
     let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
     if !crate::mobs::staged_fish(&staging.mobs, mob) {
@@ -3723,7 +3734,7 @@ unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     let Some(entry) = staging
         .content_items
         .iter_mut()
-        .find(|entry| entry.id == item && entry.carrier == &Item::COD_BUCKET)
+        .find(|entry| entry.id == item && entry.carrier == carrier)
     else {
         return code::INVALID_DEFINITION;
     };
@@ -4033,7 +4044,7 @@ fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
 #[derive(Default)]
 struct FishBucketRegistry {
     by_mob: HashMap<String, &'static Item>,
-    by_item: HashMap<u16, String>,
+    by_item: HashMap<u16, (String, bool)>,
 }
 
 impl CustomFishBuckets for FishBucketRegistry {
@@ -4045,13 +4056,17 @@ impl CustomFishBuckets for FishBucketRegistry {
         self.by_item.contains_key(&item.id)
     }
 
+    fn is_lava(&self, item: &Item) -> bool {
+        self.by_item.get(&item.id).is_some_and(|(_, lava)| *lava)
+    }
+
     fn create(
         &self,
         item: &Item,
         world: &Arc<World>,
         position: Vector3<f64>,
     ) -> Option<Arc<dyn EntityBase>> {
-        crate::mobs::create(self.by_item.get(&item.id)?, world, position)
+        crate::mobs::create(&self.by_item.get(&item.id)?.0, world, position)
     }
 }
 
@@ -4122,16 +4137,16 @@ fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
-fn install_fish_buckets(bindings: Vec<(String, String)>) -> io::Result<()> {
+fn install_fish_buckets(bindings: Vec<(String, String, bool)>) -> io::Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
     let mut buckets = FishBucketRegistry::default();
-    for (item, mob) in bindings {
+    for (item, mob, lava) in bindings {
         let item = Item::from_registry_key(&item)
             .ok_or_else(|| io::Error::other("fish bucket missing after registration"))?;
         buckets.by_mob.insert(mob.clone(), item);
-        buckets.by_item.insert(item.id, mob);
+        buckets.by_item.insert(item.id, (mob, lava));
     }
     if !install_custom_fish_buckets(Box::new(buckets)) {
         return Err(io::Error::other("fish bucket hooks already installed"));
@@ -5022,7 +5037,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
     let fish_buckets: Vec<_> = items
         .iter_mut()
-        .filter_map(|(_, item)| item.bucket_mob.take().map(|mob| (item.id.clone(), mob)))
+        .filter_map(|(_, item)| {
+            item.bucket_mob
+                .take()
+                .map(|mob| (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET))
+        })
         .collect();
     let spawn_eggs = items
         .iter_mut()
@@ -8243,6 +8262,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_hurt_cooldown: crate::mob_ai::on_hurt_cooldown,
     discard_villager: crate::entities::discard_villager,
     burning_raid_banner: crate::entities::burning_raid_banner,
+    entity_vertical_collision,
+    trace_motion,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -8343,9 +8364,71 @@ unsafe extern "C" fn entity_horizontal_collision(raw: abi::EntityRef) -> i32 {
     })
 }
 
+unsafe extern "C" fn entity_vertical_collision(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().vertical_collision.load(Ordering::Relaxed))
+    })
+}
+
 unsafe extern "C" fn entity_in_wall(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
     unsafe { entity(raw) }.map_or(-1, |base| i32::from(base.get_entity().is_in_wall()))
+}
+
+unsafe extern "C" fn trace_motion(
+    raw: abi::EntityRef,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    pos: *mut Pos,
+    face: *mut u8,
+    id: *mut i32,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
+    use pumpkin_world::clip::ClipBlock;
+    // SAFETY: entity and outputs are borrowed for this synchronous call.
+    let (Some(source), Some(pos), Some(face), Some(id)) = (
+        unsafe { entity(raw) },
+        unsafe { pos.as_mut() },
+        unsafe { face.as_mut() },
+        unsafe { id.as_mut() },
+    ) else {
+        return -1;
+    };
+    let base = source.get_entity();
+    let velocity = base.velocity.load();
+    if base.is_removed()
+        || !velocity.length_squared().is_finite()
+        || velocity.length_squared() > 64. * 64.
+    {
+        return -1;
+    }
+    match trace_projectile_ordered(
+        source,
+        |candidate| {
+            // SAFETY: the caller's filter is borrowed synchronously.
+            unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    ) {
+        Some(ProjectileHit::Entity { entity, .. }) => {
+            *id = entity.get_entity().entity_id;
+            2
+        }
+        Some(ProjectileHit::Block {
+            pos: hit,
+            face: side,
+            world_border: false,
+            ..
+        }) => {
+            *pos = crate::native::pos(hit);
+            *face = side as u8;
+            1
+        }
+        _ => 0,
+    }
 }
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {

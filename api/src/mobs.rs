@@ -523,11 +523,18 @@ impl MobStorage {
 }
 
 #[derive(Clone, Copy)]
-pub struct FishBuckets(&'static abi::FishBucketsV1);
+pub struct FishBuckets(InterfacePrefix<abi::FishBucketsV1>);
 
 pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:fish_buckets v1.
-    unsafe { crate::require_interface(abi::FISH_BUCKETS, 1) }.map(FishBuckets)
+    // SAFETY: the original registration-only prefix is still supported.
+    unsafe {
+        InterfacePrefix::require(
+            abi::FISH_BUCKETS,
+            1,
+            std::mem::offset_of!(abi::FishBucketsV1, bind_lava),
+        )
+    }
+    .map(FishBuckets)
 }
 
 impl FishBuckets {
@@ -540,7 +547,36 @@ impl FishBuckets {
         mob: &str,
     ) -> Result<(), RegistrationError> {
         // SAFETY: registration and both identifiers are borrowed for this call.
-        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind).read())(reg.reg, s(item), s(mob))
+        })
+    }
+
+    pub fn require_lava(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, bind_lava))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.bind_lava",
+                version: 1,
+            })
+    }
+
+    /// Bind a lava-filled mob bucket using native bucketable metadata.
+    pub fn bind_lava(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        mob: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, bind_lava))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and both borrowed identifiers are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).bind_lava).read())(reg.reg, s(item), s(mob))
+        })
     }
 }
 
