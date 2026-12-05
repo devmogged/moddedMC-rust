@@ -90,7 +90,7 @@ impl Progress {
         if self.ready || timing.stages == 0 || timing.stage_ticks == 0 {
             return None;
         }
-        if self.stage == 0 && !has_ammo {
+        if !self.ammo_committed && !has_ammo {
             return None;
         }
         Some(Self {
@@ -107,6 +107,13 @@ impl Progress {
         }
         u16::from(timing.stages.saturating_sub(self.stage).saturating_add(1))
             .saturating_mul(timing.stage_ticks)
+    }
+
+    /// A held use completes at the current source stage boundary. An idle
+    /// saved stack represents the first stage until a release commits it.
+    pub fn reload_complete(self, timing: Timing, elapsed_ticks: u16) -> bool {
+        self.begin(timing, true)
+            .is_some_and(|active| elapsed_ticks >= active.remaining_ticks(timing))
     }
 
     /// Decide what a completed/released timed-use segment should do. The
@@ -300,6 +307,34 @@ mod tests {
             state.release(timing, 9),
             Change::Update(Progress::empty(), false)
         );
+        assert!(state.begin(timing, false).is_none());
+    }
+
+    #[test]
+    fn held_reload_uses_current_timing_and_resumed_stage() {
+        let normal = Timing {
+            stages: 3,
+            stage_ticks: 10,
+        };
+        let shortened = Timing {
+            stages: 3,
+            stage_ticks: 8,
+        };
+        let idle = Progress::empty();
+        assert!(!idle.reload_complete(normal, 24));
+        assert!(idle.reload_complete(shortened, 24));
+        let Change::Update(partial, true) = idle.begin(normal, true).unwrap().release(normal, 10)
+        else {
+            panic!("first stage must commit");
+        };
+        assert!(!partial.reload_complete(normal, 19));
+        assert!(partial.reload_complete(shortened, 16));
+        let quick_charge_three = Timing {
+            stages: 2,
+            stage_ticks: 7,
+        };
+        assert!(!partial.reload_complete(quick_charge_three, 0));
+        assert!(partial.reload_complete(quick_charge_three, 1));
     }
 
     #[test]
