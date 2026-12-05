@@ -9,6 +9,7 @@ mod decor;
 mod drinks;
 pub mod food_values;
 mod knives;
+mod trades;
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -182,6 +183,7 @@ impl Mod for FarmersDelight {
         decor::start()?;
         drinks::start()?;
         baking::start()?;
+        trades::start()?;
         Ok(())
     }
 
@@ -293,7 +295,8 @@ impl Mod for FarmersDelight {
         baking::register(registry)?;
         board::register(*content, registry)?;
         crops::register(*content, registry)?;
-        decor::register(*content, registry)
+        decor::register(*content, registry)?;
+        trades::register(registry)
     }
 }
 
