@@ -6,7 +6,8 @@ expect-all registered content block create:andesite_ladder \(8 states\) && regis
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 12.5 150 -2.5 0 0
-wait 2
+cmd forceload add -2 -4 16 3
+await-cmd 60 ^Test passed$ && execute if loaded -2 150 -4 if loaded 16 150 -4 if loaded -2 150 3 if loaded 16 150 3
 cmd fill -2 150 -4 16 156 3 minecraft:air
 cmd fill -2 149 -4 16 149 3 minecraft:stone
 cmd fill 0 150 1 13 155 1 minecraft:stone
@@ -85,7 +86,8 @@ start
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 12.5 150 -2.5 0 0
-wait 2
+cmd forceload add -2 -4 16 3
+await-cmd 60 ^Test passed$ && execute if loaded -2 150 -4 if loaded 16 150 -4 if loaded -2 150 3 if loaded 16 150 3
 cmd execute if block 0 150 0 create:andesite_ladder[facing=north,waterlogged=false] if block 0 150 0 #minecraft:climbable
 await 5 Test passed
 cmd execute if block 1 150 0 create:brass_ladder[facing=north,waterlogged=false] if block 1 150 0 #minecraft:climbable

@@ -54,7 +54,7 @@ client assert_model {"pos":[12,150,0],"expected":"zz_ladder_fixture:moddedmc/dis
 client assert_model {"pos":[13,150,0],"expected":"zz_ladder_fixture:moddedmc/display/ladder_10/0"}
 client assert_model {"pos":[14,150,0],"expected":"minecraft:block/ladder"}
 client screenshot {"name":"fourteen-ladders","hide_hud":true}
-client camera {"pos":[16.5,151,0.5],"yaw":-20,"pitch":20}
+client camera {"pos":[16.5,150,0.5],"yaw":-20,"pitch":20}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[18,150,4],"expected":"zz_ladder_fixture:moddedmc/display/ladder_08/3"}
 client assert_model {"pos":[17,150,3],"expected":"zz_ladder_fixture:moddedmc/display/ladder_09/4"}
@@ -89,9 +89,9 @@ client assert_model {"pos":[11,150,0],"expected":"zz_ladder_fixture:moddedmc/dis
 client assert_model {"pos":[12,150,0],"expected":"zz_ladder_fixture:moddedmc/display/ladder_09/0"}
 client assert_model {"pos":[13,150,0],"expected":"zz_ladder_fixture:moddedmc/display/ladder_10/0"}
 client screenshot {"name":"fourteen-ladders-restart","hide_hud":true}
-cmd setblock 13 150 1 minecraft:air
+cmd setblock 13 155 1 minecraft:air
 tick 10
-cmd execute if block 13 150 0 minecraft:air
+cmd execute if block 13 155 0 minecraft:air
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
