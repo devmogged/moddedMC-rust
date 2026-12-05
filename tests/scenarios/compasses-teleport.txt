@@ -6,7 +6,6 @@ expect moddedmc: loaded compasses
 cmd difficulty peaceful
 botstart tester
 await 25 \[bot\] joined as tester
-cmd tp tester 0.5 85 0.5
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 bot hotbar 0
 wait 0.5
