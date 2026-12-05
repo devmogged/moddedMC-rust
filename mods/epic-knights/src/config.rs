@@ -537,6 +537,47 @@ mod tests {
     }
 
     #[test]
+    fn combat_switches_and_zero_block_cap_are_independent() {
+        let profile = crate::catalog::WEAPONS
+            .iter()
+            .find(|weapon| weapon.id == "stylet")
+            .copied()
+            .unwrap();
+        let enabled = Profiles::parse("stylet.canBlock=true\nstylet.maxBlockDamage=0\nstylet.weight=2\nstylet.armorPiercing=50").weapon(profile);
+        assert!(enabled.can_block);
+        assert_eq!(enabled.block_limit, 0.0);
+        assert_eq!(enabled.weight, 2.0);
+        assert_eq!(enabled.armor_piercing, 50);
+        let disabled =
+            Profiles::parse("stylet.canBlock=false\nstylet.maxBlockDamage=8").weapon(profile);
+        assert!(!disabled.can_block);
+        assert_eq!(disabled.block_limit, 8.0);
+        let defaults = General::parse(DEFAULT_FILE);
+        assert!(
+            !defaults.disable_randomized_parrying
+                && !defaults.disable_shield_overflow
+                && !defaults.disable_silver_damage
+                && !defaults.disable_halberd_dismount
+        );
+        let options = General::parse(
+            "disableRandomizedParrying=true\ndisableShieldOverflow=true\ndisableSilverDamage=true\ndisableHalberdDismount=true",
+        );
+        assert!(
+            options.disable_randomized_parrying
+                && options.disable_shield_overflow
+                && options.disable_silver_damage
+                && options.disable_halberd_dismount
+        );
+        let halberd = crate::catalog::WEAPONS
+            .iter()
+            .find(|weapon| weapon.halberd)
+            .copied()
+            .unwrap();
+        assert!(!options.weapon(halberd).halberd);
+        assert!(options.weapon(enabled).can_block);
+    }
+
+    #[test]
     fn general_switches_remove_only_disabled_weapon_traits() {
         let config = General::parse(concat!(
             "equipChance=NaN\nequipMonstersOnlyIfHard=false\n",

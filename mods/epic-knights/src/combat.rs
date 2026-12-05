@@ -306,13 +306,19 @@ fn additional_source(source: &str) -> bool {
 // CombatHelper.java:67-82: even a medieval weapon with no piercing
 // contributes zero additional durability damage.
 fn piercing_wear_factor(attacker: Option<Entity<'_>>) -> f32 {
-    attacker
-        .and_then(|entity| equipment::require().ok()?.living_held_item(entity, true))
-        .and_then(|id| weapon_profile(&id))
-        .map_or(1.0, |(weapon, _)| {
-            let p = f32::from(weapon.armor_piercing) / 100.0;
-            p / (1.0 - p)
-        })
+    armor_piercing_wear_factor(
+        attacker
+            .and_then(|entity| equipment::require().ok()?.living_held_item(entity, true))
+            .and_then(|id| weapon_profile(&id))
+            .map(|(weapon, _)| weapon.armor_piercing),
+    )
+}
+
+fn armor_piercing_wear_factor(percentage: Option<u8>) -> f32 {
+    percentage.map_or(1.0, |percentage| {
+        let p = f32::from(percentage) / 100.0;
+        p / (1.0 - p)
+    })
 }
 
 // MedievalWeaponItem.java:213-216,252-267 (10.18).
@@ -799,6 +805,53 @@ mod tests {
         assert_eq!(blocking_reaction(12.0, 8.0, false, 1.0), (12.0, 12));
         assert_eq!(blocking_reaction(12.0, 8.0, true, 1.0), (4.0, 18));
         assert_eq!(blocking_reaction(8.0, 8.0, true, 1.0), (0.0, 8));
+    }
+
+    #[test]
+    fn shield_overflow_and_durability_follow_material_limit_and_piercing() {
+        let (shield, tier) = crate::shield_profile("magistuarmory:steel_rondache").unwrap();
+        let cap = shield.max_block_damage(tier);
+        assert_eq!(blocking_reaction(cap, cap, true, 1.0), (0.0, cap as i32));
+        assert_eq!(
+            blocking_reaction(cap + 4.0, cap, true, 1.0),
+            (4.0, ((cap + 4.0) * 1.5) as i32)
+        );
+        assert_eq!(armor_piercing_wear_factor(None), 1.0);
+        assert_eq!(armor_piercing_wear_factor(Some(0)), 0.0);
+        assert_eq!(armor_piercing_wear_factor(Some(50)), 1.0);
+        assert!((armor_piercing_wear_factor(Some(25)) - 1.0 / 3.0).abs() < 0.0001);
+        assert_eq!(
+            blocking_reaction(12.0, 8.0, true, armor_piercing_wear_factor(Some(25))),
+            (4.0, 6)
+        );
+        assert_eq!(
+            blocking_reaction(12.0, 8.0, true, armor_piercing_wear_factor(Some(100))),
+            (4.0, i32::MAX)
+        );
+        assert_eq!(blocking_reaction(12.0, f32::INFINITY, true, 1.0), (0.0, 12));
+    }
+
+    #[test]
+    fn additional_damage_does_not_reenter_release_weapon_or_shield_effects() {
+        for source in [
+            "minecraft:generic",
+            "minecraft:magic",
+            "magistuarmory:additional",
+            "magistuarmory:entity_additional",
+            "magistuarmory:silver",
+            "magistuarmory:armor_piercing",
+        ] {
+            assert!(additional_source(source), "{source}");
+        }
+        for source in [
+            "minecraft:player_attack",
+            "minecraft:mob_attack",
+            "minecraft:arrow",
+            "minecraft:explosion",
+            "other:custom",
+        ] {
+            assert!(!additional_source(source), "{source}");
+        }
     }
     #[test]
     fn special_effects_use_builtin_damage_selected_by_penalty_marker() {

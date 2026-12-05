@@ -895,6 +895,33 @@ mod tests {
     }
 
     #[test]
+    fn combat_extensions_require_their_appended_fields() {
+        let at = |size| {
+            Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        let before_mitigation = at(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb));
+        assert!(before_mitigation.require_player_attack_strength().is_ok());
+        assert!(before_mitigation.require_damage_after_absorb().is_err());
+        let before_blocking = at(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt));
+        assert!(before_blocking.require_damage_after_absorb().is_ok());
+        assert!(before_blocking.require_blocking_hurt().is_err());
+        let before_causing = at(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_causing_weapon_hurt
+        ));
+        assert!(before_causing.require_blocking_hurt().is_ok());
+        assert!(before_causing.require_causing_weapon_hurt().is_err());
+        assert!(
+            at(size_of::<abi::EquipmentV1>())
+                .require_causing_weapon_hurt()
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn attack_strength_is_an_appended_equipment_query() {
         let older = Equipment(InterfacePrefix {
             ptr: std::ptr::null(),
