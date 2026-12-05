@@ -56,6 +56,22 @@ cmd data get block 1028 100 1025 Items[0].count
 await 5 2
 cmd data get block 1026 100 1027 Items[0].count
 await 5 1
+cmd data get block 1026 100 1027 Items[0].id
+await 5 minecraft:iron_ore
+cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
+await 5 1
+# Repeat cold recovery before the furnace can finish the recipe. Neither the
+# committed destination insertion nor the source debit may be replayed.
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
+cmd data get block 1028 100 1025 Items[0].count
+await 5 2
+cmd data get block 1026 100 1027 Items[0].count
+await 5 1
+cmd data get block 1026 100 1027 Items[0].id
+await 5 minecraft:iron_ore
 cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
 await 5 1
 wait 24

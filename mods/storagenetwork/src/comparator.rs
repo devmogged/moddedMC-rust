@@ -27,6 +27,7 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     let mut store = inventory::Live {
         api: api.containers,
         transfers: api.transfers,
+        mixed: api.mixed,
         world,
     };
     inventory::comparator_signal(&mut store, &net).unwrap_or(0)

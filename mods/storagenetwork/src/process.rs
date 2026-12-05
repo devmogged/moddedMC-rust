@@ -4,7 +4,7 @@
 
 use crate::{
     filter::{Filter, ProcessPhase},
-    inventory::{self, Store},
+    inventory::{self, SlotCheckpoint, Store},
     stack::Stack,
     topology::{Endpoint, Network, Role},
 };
@@ -228,10 +228,6 @@ fn escrow_input(
     policy: &Filter,
     requested: &Stack,
 ) -> u32 {
-    let machine = Endpoint {
-        face: policy.process.input_face,
-        ..cable
-    };
     let Some(entries) = inventory::list(store, net) else {
         return 0;
     };
@@ -250,29 +246,23 @@ fn escrow_input(
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
         replacement.process.escrow_source = Some((entry.endpoint.target, entry.endpoint.face));
-        if store.checkpoint_slot(
-            cable.cable,
-            policy,
-            &replacement,
-            entry.endpoint,
-            entry.slot,
-            &entry.item.raw,
-            &moved,
-            false,
-        ) {
+        if store.checkpoint_slot(SlotCheckpoint {
+            cable: cable.cable,
+            expected_filter: policy,
+            replacement_filter: &replacement,
+            endpoint: entry.endpoint,
+            slot: entry.slot,
+            expected: &entry.item.raw,
+            moved: &moved,
+            insert: false,
+        }) {
             return amount;
         }
     }
     0
 }
 
-fn escrow_output(
-    store: &mut impl Store,
-    net: &Network,
-    cable: Endpoint,
-    policy: &Filter,
-    output: &Stack,
-) -> u32 {
+fn escrow_output(store: &mut impl Store, cable: Endpoint, policy: &Filter, output: &Stack) -> u32 {
     let machine = Endpoint {
         face: policy.process.output_face,
         ..cable
@@ -301,16 +291,16 @@ fn escrow_output(
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
         replacement.process.escrow_source = Some((machine.target, machine.face));
-        if store.checkpoint_slot(
-            cable.cable,
-            policy,
-            &replacement,
-            machine,
+        if store.checkpoint_slot(SlotCheckpoint {
+            cable: cable.cable,
+            expected_filter: policy,
+            replacement_filter: &replacement,
+            endpoint: machine,
             slot,
-            &stack.raw,
-            &moved,
-            false,
-        ) {
+            expected: &stack.raw,
+            moved: &moved,
+            insert: false,
+        }) {
             return amount;
         }
     }
@@ -395,16 +385,16 @@ fn deliver_escrow(
             replacement
                 .process
                 .advanced(policy.patterns.len(), required.count, accepted);
-            if store.checkpoint_slot(
-                cable.cable,
-                policy,
-                &replacement,
-                target,
+            if store.checkpoint_slot(SlotCheckpoint {
+                cable: cable.cable,
+                expected_filter: policy,
+                replacement_filter: &replacement,
+                endpoint: target,
                 slot,
-                &expected,
-                &moved,
-                true,
-            ) {
+                expected: &expected,
+                moved: &moved,
+                insert: true,
+            }) {
                 return accepted;
             }
         }
@@ -567,17 +557,17 @@ mod tests {
             }
         }
 
-        fn checkpoint_slot(
-            &mut self,
-            cable: Pos,
-            _expected_filter: &Filter,
-            replacement_filter: &Filter,
-            endpoint: Endpoint,
-            slot: u32,
-            expected: &[u8],
-            moved: &[u8],
-            insert: bool,
-        ) -> bool {
+        fn checkpoint_slot(&mut self, checkpoint: SlotCheckpoint<'_>) -> bool {
+            let SlotCheckpoint {
+                cable,
+                replacement_filter,
+                endpoint,
+                slot,
+                expected,
+                moved,
+                insert,
+                ..
+            } = checkpoint;
             let Some(bin) = self.bins.get_mut(&(endpoint.target, endpoint.face)) else {
                 return false;
             };
@@ -780,8 +770,8 @@ mod tests {
         assert!(policy.process.escrow.is_none());
         assert_eq!(policy.process.phase, ProcessPhase::Importing);
         assert_eq!(policy.process.pending, 1);
-        for slot in 0..2 {
-            let saved = machine.bins[&(process.target, 1)][slot]
+        for (slot, saved) in machine.bins[&(process.target, 1)].iter().take(2).enumerate() {
+            let saved = saved
                 .as_ref()
                 .and_then(|bytes| Stack::parse(bytes))
                 .unwrap();

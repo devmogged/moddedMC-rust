@@ -15,6 +15,17 @@ use moddedmc_api::{
 
 pub const MAX_SLOTS: usize = 65_536;
 
+pub struct SlotCheckpoint<'a> {
+    pub cable: moddedmc_api::Pos,
+    pub expected_filter: &'a Filter,
+    pub replacement_filter: &'a Filter,
+    pub endpoint: Endpoint,
+    pub slot: u32,
+    pub expected: &'a [u8],
+    pub moved: &'a [u8],
+    pub insert: bool,
+}
+
 pub trait Store {
     fn slots(&mut self, endpoint: Endpoint) -> Option<u32>;
     fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>>;
@@ -43,17 +54,7 @@ pub trait Store {
     }
     /// Apply one exact native-slot delta with the process cable's replacement
     /// image in the same durable journal transaction.
-    fn checkpoint_slot(
-        &mut self,
-        _cable: moddedmc_api::Pos,
-        _expected_filter: &Filter,
-        _replacement_filter: &Filter,
-        _endpoint: Endpoint,
-        _slot: u32,
-        _expected: &[u8],
-        _moved: &[u8],
-        _insert: bool,
-    ) -> bool {
+    fn checkpoint_slot(&mut self, _checkpoint: SlotCheckpoint<'_>) -> bool {
         false
     }
     /// Atomically consume an exact source preimage into a vanilla world drop.
@@ -123,17 +124,17 @@ impl Store for Live<'_> {
         self.container(endpoint)?.insert(slot, stack, simulate)
     }
 
-    fn checkpoint_slot(
-        &mut self,
-        cable: moddedmc_api::Pos,
-        expected_filter: &Filter,
-        replacement_filter: &Filter,
-        endpoint: Endpoint,
-        slot: u32,
-        expected: &[u8],
-        moved: &[u8],
-        insert: bool,
-    ) -> bool {
+    fn checkpoint_slot(&mut self, checkpoint: SlotCheckpoint<'_>) -> bool {
+        let SlotCheckpoint {
+            cable,
+            expected_filter,
+            replacement_filter,
+            endpoint,
+            slot,
+            expected,
+            moved,
+            insert,
+        } = checkpoint;
         let snapshot = self.world.entity_snapshot(cable);
         let Some(snapshot) = snapshot else {
             return false;
