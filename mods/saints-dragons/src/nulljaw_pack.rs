@@ -80,7 +80,47 @@ impl OwnerFollow {
 static OWNER_FOLLOWS: LazyLock<Mutex<HashMap<i32, OwnerFollow>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Default)]
+struct PackFollow {
+    leader: Option<i32>,
+    target: Option<Point>,
+    modifier: f64,
+    refresh: u64,
+}
+
+impl PackFollow {
+    fn select(&mut self, leader: i32, target: Point, modifier: f64, now: u64) -> (Point, f64) {
+        if self.leader != Some(leader)
+            || self
+                .target
+                .is_none_or(|last| length_squared(offset(last, target)) > 9.0)
+            || (modifier - self.modifier).abs() > 0.15
+            || now >= self.refresh
+        {
+            self.leader = Some(leader);
+            self.target = Some(target);
+            self.modifier = modifier;
+            self.refresh = now
+                + if modifier >= 1.4 {
+                    3
+                } else if modifier >= 1.0 {
+                    5
+                } else {
+                    7
+                };
+        }
+        (self.target.unwrap_or(target), self.modifier)
+    }
+}
+
+static PACK_FOLLOWS: LazyLock<Mutex<HashMap<i32, PackFollow>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub fn forget(id: i32) {
+    PACK_FOLLOWS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     OWNER_FOLLOWS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -310,6 +350,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
+        PACK_FOLLOWS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
         return false;
@@ -337,9 +381,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(leader) = resolve(world, mob) else {
         return false;
     };
-    let Some((lv, height)) = entities
+    let Some((lv, height, eyes)) = entities
         .with_entity(world, leader, |e| {
-            Some((e.view()?, e.body().map_or(1.0, |b| b.max[1] - b.min[1])))
+            Some((
+                e.view()?,
+                e.body().map_or(1.0, |b| b.max[1] - b.min[1]),
+                e.eye_height().unwrap_or(1.0),
+            ))
         })
         .flatten()
     else {
@@ -349,6 +397,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START => distance > 18.0 * 18.0,
         goal_phase::CONTINUE => distance > 9.0 * 9.0,
+        goal_phase::START => {
+            PACK_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&mob.id());
+            false
+        }
         goal_phase::TICK => {
             let Some(body) = mob.body() else { return false };
             let uuid = mobs.uuid(mob).unwrap_or_default();
@@ -378,16 +433,38 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     -cos * pitch_cos * trailing - sin * lateral,
                 ],
             );
+            let gap = length_squared(offset(target, v.position));
+            if gap <= 1.0 {
+                PACK_FOLLOWS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
+                crate::flight_route::forget(mob.id());
+                ai.stop(mob);
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..Default::default()
+                });
+                return false;
+            }
+            let base = flight_speed(mob);
+            let modifier = (base * 1.05).max(1.0) * if gap > 324.0 { 1.35 } else { 1.0 };
+            let (target, modifier) = PACK_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .select(leader, target, modifier, tick_count());
             let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
             let d = offset(waypoint, v.position);
-            let speed = flight_speed(mob)
-                * if length_squared(offset(target, v.position)) > 324.0 {
-                    1.35
-                } else {
-                    1.0
-                };
+            let speed = base * modifier;
             let norm = length_squared(d).sqrt().max(speed);
-            let motion = d.map(|x| x / norm * speed);
+            let motion = if norm > 0.0 {
+                d.map(|x| x / norm * speed)
+            } else {
+                [0.0; 3]
+            };
             let motion = if crate::flight_route::motion_clear(world, mob, body, v.position, motion)
             {
                 motion
@@ -406,10 +483,25 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 head_yaw: yaw,
                 ..Default::default()
             });
+            ai.look_at(mob, add(lv.position, [0.0, eyes, 0.0]));
             false
         }
         _ => false,
     }
+}
+
+#[test]
+fn pack_follow_refreshes_when_leader_speed_or_target_changes() {
+    let mut follow = PackFollow::default();
+    let first = [0.0; 3];
+    let nearby = [2.0, 0.0, 0.0];
+    assert_eq!(follow.select(1, first, 1.0, 10), (first, 1.0));
+    assert_eq!(follow.select(1, nearby, 1.0, 11), (first, 1.0));
+    assert_eq!(follow.select(1, nearby, 1.35, 12), (nearby, 1.35));
+    assert_eq!(follow.select(2, first, 1.35, 13), (first, 1.35));
+    let far = [4.0, 0.0, 0.0];
+    assert_eq!(follow.select(2, far, 1.35, 14), (far, 1.35));
+    assert_eq!(follow.select(2, nearby, 1.35, 19), (nearby, 1.35));
 }
 
 // The Java intent multiplier is applied to the flying-speed attribute; the
