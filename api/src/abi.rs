@@ -3735,6 +3735,10 @@ pub const RESOURCES: &str = "moddedmc:resources";
 
 /// The largest datapack file `ResourcesV1::read` returns.
 pub const MAX_RESOURCE_BYTES: usize = 4 << 20;
+/// Maximum entries and total payload bytes in one ordered resource stack.
+pub const MAX_RESOURCE_STACK_ENTRIES: usize = 256;
+pub const MAX_RESOURCE_STACK_BYTES: usize = 16 << 20;
+pub const MAX_RESOURCE_PACK_ID_BYTES: usize = 1024;
 
 /// The server's merged datapack files: mod data, the world's datapacks and Pumpkin's bundled
 /// packs, as vanilla `ResourceManager` sees them. Calls read the disk, so cache what you parse
@@ -3753,6 +3757,10 @@ pub struct ResourcesV1 {
     pub generation: unsafe extern "C" fn() -> u64,
     /// Exclude this structure set from natural generation at world construction.
     pub disable_structure_set: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// All files for this ID, lowest priority first, at the requested completed
+    /// generation. Key 2*i is the pack ID; key 2*i+1 is its file bytes.
+    /// False (no sink calls) for missing IDs, stale generations or exceeded limits.
+    pub read_stack: unsafe extern "C" fn(id: Str, generation: u64, out: Sink) -> bool,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
