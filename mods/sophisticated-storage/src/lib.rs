@@ -1,12 +1,14 @@
 mod automation;
 mod inventory;
+mod pages;
 
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, Content, ContentEvent, Placement, State, World, WorldExtension,
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, State, World,
+        WorldExtension,
     },
     entities::{self, EntitiesExtension},
     interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
@@ -37,6 +39,21 @@ const BARRELS: &[Barrel] = &[
         id: "sophisticatedstorage:iron_barrel",
         name: "Iron Barrel",
         slots: 54,
+    },
+    Barrel {
+        id: "sophisticatedstorage:gold_barrel",
+        name: "Gold Barrel",
+        slots: 81,
+    },
+    Barrel {
+        id: "sophisticatedstorage:diamond_barrel",
+        name: "Diamond Barrel",
+        slots: 108,
+    },
+    Barrel {
+        id: "sophisticatedstorage:netherite_barrel",
+        name: "Netherite Barrel",
+        slots: 132,
     },
 ];
 
@@ -80,6 +97,7 @@ impl Mod for SophisticatedStorage {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         automation::require()?;
+        pages::require()?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -131,15 +149,16 @@ impl Mod for SophisticatedStorage {
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
         api.content.on_replaced(registry, drop_contents)?;
+        api.content.on_tick(registry, pages::tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_barrel)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
-            |_| {},
+            pages::action,
             valid_menu,
             |_, _, _| true,
-            |_, _| u64::MAX,
+            |_, _| (1 << pages::MAX_MENU_SLOTS) - 1,
         )?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
@@ -181,15 +200,17 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 struct View {
     position: Pos,
     incarnation: u64,
+    page: u8,
 }
 
 impl View {
-    fn encode(self) -> [u8; 20] {
-        let mut context = [0; 20];
+    fn encode(self) -> [u8; 21] {
+        let mut context = [0; 21];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
-        context[12..].copy_from_slice(&self.incarnation.to_le_bytes());
+        context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
+        context[20] = self.page;
         context
     }
 
@@ -200,8 +221,13 @@ impl View {
                 y: i32::from_le_bytes(context.get(4..8)?.try_into().ok()?),
                 z: i32::from_le_bytes(context.get(8..12)?.try_into().ok()?),
             },
-            incarnation: u64::from_le_bytes(context.get(12..)?.try_into().ok()?),
+            incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
+            page: *context.get(20)?,
         })
+    }
+
+    fn menu_id(self) -> u64 {
+        self.incarnation * pages::ID_STRIDE + u64::from(self.page)
     }
 
     fn reachable(self, player: &Player<'_>) -> bool {
@@ -224,9 +250,7 @@ fn use_barrel(event: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::TryEmptyHand;
     }
 
-    let (Some(api), Some(&menu), Some(player), Some(snapshot)) = (
-        API.get(),
-        MENU.get(),
+    let (Some(player), Some(snapshot)) = (
         event.player.and_then(|player| player.as_player()),
         event.world.entity_snapshot(event.position),
     ) else {
@@ -235,27 +259,44 @@ fn use_barrel(event: &mut UseBlock<'_>) -> BlockUseResult {
     let view = View {
         position: event.position,
         incarnation: snapshot.incarnation,
+        page: 0,
     };
-    if snapshot.state != event.state || !view.reachable(&player) {
-        return BlockUseResult::Fail;
-    }
-    if api.menus.open(
-        &player,
-        menu,
-        view.incarnation,
-        barrel.name,
-        ManagedSlots {
-            world: event.world,
-            access: &vec![STORAGE_ACCESS; barrel.slots],
-            controls: &[],
-            context: &view.encode(),
-        },
-        || Inventory::read(&snapshot.nbt, barrel.slots)?.stacks(),
-    ) {
+    if snapshot.state == event.state && open_view(event.world, &player, view, barrel, &snapshot) {
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     }
+}
+
+fn open_view(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    barrel: &Barrel,
+    snapshot: &EntitySnapshot,
+) -> bool {
+    let (Some(api), Some(&menu), Some(page)) = (
+        API.get(),
+        MENU.get(),
+        pages::Page::new(barrel.slots, view.page),
+    ) else {
+        return false;
+    };
+    let controls = page.controls(view.position);
+    view.reachable(player)
+        && api.menus.open(
+            player,
+            menu,
+            view.menu_id(),
+            &page.title(barrel.name),
+            ManagedSlots {
+                world,
+                access: &page.access(),
+                controls: &controls,
+                context: &view.encode(),
+            },
+            || page.stacks(&Inventory::read(&snapshot.nbt, barrel.slots)?),
+        )
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
@@ -267,7 +308,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
             .world
             .entity_snapshot(view.position)
             .is_some_and(|snapshot| {
-                snapshot.incarnation == view.incarnation && barrel(snapshot.state).is_some()
+                snapshot.incarnation == view.incarnation
+                    && barrel(snapshot.state)
+                        .is_some_and(|barrel| pages::Page::new(barrel.slots, view.page).is_some())
             })
 }
 
@@ -291,10 +334,17 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(before) = event.change.before_slots() else {
         return;
     };
-    if !inventory.matches(before) || event.change.slots().len() != barrel.slots {
+    let Some(page) = pages::Page::new(barrel.slots, view.page) else {
+        return;
+    };
+    if !inventory.matches_page(page.range(), before.take(page.item_count()))
+        || event.change.slots().len() != page.menu_slots()
+    {
         return;
     }
-    let Some(next) = inventory.replace(event.change.slots()) else {
+    let Some(next) =
+        inventory.replace_page(page.range(), event.change.slots().take(page.item_count()))
+    else {
         return;
     };
     if event.commit_block_entity(view.position, &snapshot, &next) {

@@ -8,6 +8,16 @@ pub const WOODS: [&str; 11] = [
 pub const TYPES: [&str; 7] = [
     "cog", "brigg", "galley", "dhow", "drakkar", "caravel", "galleon",
 ];
+
+// Fabric ModEntityTypesImpl.java:69-108; the actual entity body is distinct
+// from the broad multipart collision envelope.
+pub(crate) fn carrier_width(kind: usize) -> Option<f64> {
+    match kind {
+        0 | 3 => Some(1.),
+        1 | 2 | 4 | 5 | 6 => Some(3.5),
+        _ => None,
+    }
+}
 pub const SAIL_COLORS: [&str; 16] = [
     "white",
     "orange",

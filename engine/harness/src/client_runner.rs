@@ -471,11 +471,11 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
-const MAX_WORLD_FILE_BYTES: u64 = 64 << 20;
+const MAX_SERVER_FIXTURE_BYTES: u64 = 64 << 20;
 
 /// Fixtures may only come from the directory above the scenario's (the repository's `tests/`).
-fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
-    if scenario.world_files.is_empty() {
+fn resolve_server_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
+    if scenario.server_fixtures.is_empty() {
         return Ok(());
     }
     let canonical = |path: &Path| {
@@ -488,14 +488,16 @@ fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), Strin
         .ok_or("scenario has no directory")?;
     let root = scenario_dir
         .parent()
-        .ok_or("world-file needs the scenario inside a tests directory")?;
-    for file in &mut scenario.world_files {
+        .ok_or("server fixture needs the scenario inside a tests directory")?;
+    for file in &mut scenario.server_fixtures {
         let source = canonical(&scenario_dir.join(&file.source))?;
         let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
-        if !source.starts_with(root) || !metadata.is_file() || metadata.len() > MAX_WORLD_FILE_BYTES
+        if !source.starts_with(root)
+            || !metadata.is_file()
+            || metadata.len() > MAX_SERVER_FIXTURE_BYTES
         {
             return Err(format!(
-                "world-file {} must be a file of at most 64 MiB under {}",
+                "server fixture {} must be a file of at most 64 MiB under {}",
                 file.source.display(),
                 root.display()
             ));
@@ -508,7 +510,7 @@ fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), Strin
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
-    resolve_world_files(path, &mut scenario)?;
+    resolve_server_fixtures(path, &mut scenario)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();

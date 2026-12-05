@@ -1,0 +1,90 @@
+# Released spruce ladder recipe, wet survival placement, support loss and fuel.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:spruce_ladder \(8 states\) && registered content block quark:iron_ladder \(8 states\)
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2110.5 105 2107.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 2106 104 2104 if loaded 2115 110 2113
+cmd fill 2106 105 2104 2115 110 2113 minecraft:air
+cmd fill 2106 104 2104 2115 104 2113 minecraft:stone
+cmd setblock 2110 105 2110 minecraft:crafting_table
+cmd setblock 2109 105 2111 minecraft:stone
+cmd setblock 2109 105 2110 minecraft:water[level=0]
+cmd setblock 2111 105 2111 minecraft:stone
+cmd gamemode survival tester
+
+cmd item replace entity tester hotbar.0 with minecraft:stick 6
+cmd item replace entity tester hotbar.1 with minecraft:spruce_planks 1
+wait 0.5
+bot use 2110 105 2110 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 left
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 10 Found 4 matching item && clear tester quark:spruce_ladder 0
+await-cmd 10 ^No items were found && clear tester minecraft:stick 0
+await-cmd 10 ^No items were found && clear tester minecraft:spruce_planks 0
+
+cmd clear tester quark:spruce_ladder
+cmd item replace entity tester hotbar.0 with quark:spruce_ladder 1
+wait 0.5
+bot place 2109 105 2111 north
+await-cmd 20 ^Test passed$ && execute if block 2109 105 2110 quark:spruce_ladder[facing=north,waterlogged=true] if block 2109 105 2110 #minecraft:climbable if block 2109 105 2110 #minecraft:mineable/axe
+await-cmd 10 ^No items were found && clear tester quark:spruce_ladder 0
+cmd item replace entity tester hotbar.0 with quark:iron_ladder 1
+wait 0.5
+bot place 2111 105 2111 north
+await-cmd 20 ^Test passed$ && execute if block 2111 105 2110 quark:iron_ladder[facing=north,waterlogged=false] if block 2111 105 2110 #minecraft:climbable if block 2111 105 2110 #minecraft:mineable/pickaxe
+
+cmd setblock 2108 105 2108 minecraft:furnace
+cmd setblock 2109 105 2108 minecraft:furnace
+cmd setblock 2111 105 2108 minecraft:furnace
+cmd setblock 2112 105 2108 minecraft:furnace
+cmd item replace block 2108 105 2108 container.0 with minecraft:raw_iron 2
+cmd item replace block 2109 105 2108 container.0 with minecraft:raw_iron 1
+cmd item replace block 2111 105 2108 container.0 with minecraft:raw_iron 1
+cmd item replace block 2112 105 2108 container.0 with minecraft:raw_iron 1
+cmd item replace block 2108 105 2108 container.1 with quark:spruce_ladder 1
+cmd item replace block 2109 105 2108 container.1 with quark:crimson_ladder 1
+cmd item replace block 2111 105 2108 container.1 with quark:warped_ladder 1
+cmd item replace block 2112 105 2108 container.1 with quark:iron_ladder 1
+await-cmd 10 block data: 300s?$ && data get block 2108 105 2108 lit_total_time
+await-cmd 10 ^Test passed$ && execute if block 2109 105 2108 minecraft:furnace[lit=false] if block 2111 105 2108 minecraft:furnace[lit=false] if block 2112 105 2108 minecraft:furnace[lit=false]
+
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2110.5 105 2107.5 0 0
+await-cmd 60 ^Test passed$ && execute if block 2109 105 2110 quark:spruce_ladder[facing=north,waterlogged=true] if block 2111 105 2110 quark:iron_ladder[facing=north,waterlogged=false]
+cmd setblock 2109 105 2111 minecraft:air
+cmd setblock 2111 105 2111 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 2109 105 2110 minecraft:water[level=0] if block 2111 105 2110 minecraft:air
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2109.5,y=105.5,z=2110.5,distance=..2,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2111.5,y=105.5,z=2110.5,distance=..2,nbt={Item:{id:"quark:iron_ladder",count:1}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

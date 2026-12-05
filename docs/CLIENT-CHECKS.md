@@ -30,6 +30,12 @@ The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chu
 
 Use real client plus headless observers for multiplayer state checks. Treat unknown model/renderer identity, missing prerequisite assets, unavailable commands and unimplemented gameplay as BLOCKED, not manual exemptions or successful assertions. Review still requires a report with meaningful automatic assertions and inspected screenshots; exact visual fidelity is a separate verdict.
 
+## Vanilla Survival and the End
+
+- **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
+- **[auto]** [End entry](../tests/client/survival-end-entry.txt) joins in Survival at simulation distance 3, enters an End portal and checks the End dimension and the live dragon. The headless restart scenario checks the original dragon and remaining crystals.
+- **[manual]** Once the dragon hitbox fixes are integrated, use a full pack world to destroy the crystals, hit the dragon with a bow and in melee, and finish the fight. Record the hits, death animation, exit portal and gateway opening in one clip. Check that the dragon and crystals stay gone after a restart. This still needs a continuous player route and review of the fight and its visual transitions.
+
 ## Alex's Mobs desert presentation (pending coordinator execution)
 
 - **[review]** Stage the permitted 1.22.9 assets as described in COMPANION.md. Join with two matching 26.3 companions, summon a gazelle, roadrunner and rattlesnake with unique tags, and verify that both clients see the corresponding source textures and geometry in place of their vanilla carriers. Check a nearby ordinary carrier of each species to ensure it retains its vanilla model and layers. **[manual]** simultaneous view of two graphical clients requires a separately coordinated second graphical client; use one real client and a bot for all other assertions.
@@ -175,6 +181,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 ## Quark industrial iron plates (issue #270; pending manual execution)
 
 - **[review]** Craft 24 plates from eight ingots, 24 rusty plates from ingots and a water bucket, or eight rusty plates from eight plates and a water bucket. Verify the empty-bucket remainder. Craft slabs, stairs and pillars; compare stonecutter selections, textures, hardness, map colors, mining tool tiers and metal sounds with the original release. Place pillars on all three axes, merge slabs and recover two, waterlog upside-down stairs and restart. Bot verified representative crafting, bucket remainder, orientation, shape placement, loot and persistence. Official-client UI, visual and mining/sound checks remain pending; vertical slabs need #293, carrier tag parity #317, and iron ladders are a separate slice.
+
+## Quark variant ladders (issue #2092)
+
+- **[auto]** [Real-client ladder scenario](../tests/client/quark-ladders.txt) passed all 83 steps on Java 26.3. The required release pack loaded, the eleven production Quark ladder models resolved, and the vanilla ladder provided a control. The client climbed the warped ladder in survival. The server checked that an unsupported ladder broke after restart. All three captures were inspected. Two show the full row of textured ladders and the warped ladder column before and after restart. The angled capture shows water at the backing blocks with the exact rotated model assertions recorded in the report.
+
+Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA729724EAAA32`, harness `AE54ACBE434C2BDE8EE197CD98DD71F3C4AE75F0C7A1E86BAA5C0A4F20417AC7`, Quark MMC `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD` and report `6BAEE6CB21B4094745330A6228806083C20820CB55F26E279B92F6FDAAF33C3F`. Material-specific audio and item model parity remain separate checks.
 
 ## Quark Duskbound blocks (issue #270; pending manual execution)
 
