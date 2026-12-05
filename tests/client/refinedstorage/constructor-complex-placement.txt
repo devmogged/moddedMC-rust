@@ -57,7 +57,9 @@ expect following block data: 1L$
 # Disable the network while configuring the next exact stack.
 cmd setblock 0 150 0 minecraft:air
 cmd setblock 2 150 0 minecraft:air
-cmd setblock 2 151 0 minecraft:air
+# Removing the lower half removes its paired upper half through vanilla updates.
+cmd execute if block 2 150 0 minecraft:air if block 2 151 0 minecraft:air
+expect Test passed
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:barrel",count:1,components:{"minecraft:custom_name":"Durable Payload","minecraft:container":[{slot:5,item:{id:"minecraft:diamond",count:7}}]}},amount:2L}]}}
 cmd data modify block 1 150 0 refinedstorage_constructor.filters set value [{id:"minecraft:barrel",count:1,components:{"minecraft:custom_name":"Durable Payload","minecraft:container":[{slot:5,item:{id:"minecraft:diamond",count:7}}]}}]
 cmd setblock 0 150 0 refinedstorage:creative_controller
