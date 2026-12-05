@@ -548,6 +548,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
             GaugeType::Stress => "create:kinetic_stress",
         });
     }
+    if matches!(states.kind(id), Some(crate::kinetics::Kind::CuckooClock(_))) {
+        return Some("create:time_of_day");
+    }
     if states.tunnels.contains_key(&id) {
         return Some("create:accumulate_items");
     }
@@ -619,6 +622,11 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
             ("create:kinetic_stress", 4, "Network Stress - Remaining SU"),
         ],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
+        "create:time_of_day" => &[
+            ("create:time_of_day", 0, "Time of Day - 12 Hour"),
+            ("create:time_of_day", 1, "Time of Day - 24 Hour"),
+            ("create:stop_watch", 0, "Stopwatch"),
+        ],
         "create:gauge_status" => &[
             ("create:gauge_status", 0, "Factory Gauge Status"),
             (
@@ -1007,6 +1015,8 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:item_throughput"
             | "create:kinetic_speed"
             | "create:kinetic_stress"
+            | "create:time_of_day"
+            | "create:stop_watch"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -1079,6 +1089,7 @@ fn board_value(raw: &str, label: &str) -> String {
 fn board_layout(id: &str, mode: i32, value: &str) -> crate::display_board::SingleLayout {
     use crate::display_board::SingleLayout;
     match id {
+        "create:time_of_day" | "create:stop_watch" => SingleLayout::Instant,
         "create:redstone_power" | "create:fill_level" if mode != 0 => SingleLayout::Progress,
         "create:kinetic_stress" if mode == 0 => SingleLayout::Progress,
         "create:redstone_power"
@@ -1475,6 +1486,22 @@ fn source_text(
                 label(source),
             )
         }
+        "create:time_of_day" | "create:stop_watch" => {
+            let be = kinetics.get(pos)?;
+            let value = if be.get_speed() == 0.0 {
+                "--:--".to_owned()
+            } else if id == "create:time_of_day" {
+                let cycle = source.get("Cycle") == Some(&Value::Int(1));
+                crate::cuckoo_clock::display_time(world.day_time()?, cycle)
+            } else {
+                let now = world.game_time()?;
+                let &Value::Long(started) = source.get("StartTime")? else {
+                    return None;
+                };
+                crate::cuckoo_clock::stopwatch(started, now)
+            };
+            prepend_label(serde_json::to_string(&value).ok()?, label(source))
+        }
         "create:current_floor" => {
             let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
             let name = match fields.get("LastReportedCurrentFloor") {
@@ -1781,6 +1808,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if id == "create:kinetic_speed" {
             source.insert("Directional".into(), Value::Int(mode));
         }
+        if id == "create:time_of_day" {
+            source.insert("Cycle".into(), Value::Int(mode));
+        }
         if matches!(
             id,
             "create:fill_level" | "create:redstone_power" | "create:kinetic_stress"
@@ -2073,6 +2103,28 @@ impl Active {
                 continue;
             };
             let id = id.clone();
+            let source_pos = shift(pos, link.facing ^ 1);
+            if id == "create:stop_watch" {
+                self.links.insert(pos, time.saturating_add(20));
+                let Some(Value::Compound(source)) = fields.get_mut("Source") else {
+                    continue;
+                };
+                let starting = !source.contains_key("StartTime")
+                    && kinetics.get(source_pos).is_some_and(|be| {
+                        matches!(be.kind, crate::kinetics::Kind::CuckooClock(_))
+                            && be.get_speed() != 0.0
+                    });
+                if (link.powered || starting)
+                    && let Some(now) = world.game_time()
+                {
+                    source.insert("StartTime".into(), Value::Long(now));
+                    if !fastnbt::to_bytes(&fields)
+                        .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+                    {
+                        continue;
+                    }
+                }
+            }
             let clock_rebased = if id == "create:item_throughput" {
                 world.game_time().is_some_and(|now| {
                     let Some(Value::Compound(config)) = fields.get_mut("Source") else {
@@ -2092,7 +2144,6 @@ impl Active {
             ) {
                 self.links.insert(pos, time.saturating_add(200));
             }
-            let source_pos = shift(pos, link.facing ^ 1);
             if read(world, source_pos) == content::UNLOADED_STATE
                 || read(world, dest) == content::UNLOADED_STATE
             {

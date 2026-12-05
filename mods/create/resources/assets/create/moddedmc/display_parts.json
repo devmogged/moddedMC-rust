@@ -497,5 +497,11 @@
   "backtank/netherite_shaft": "create:block/netherite_backtank/block_shaft_input",
   "kinetic_gauge/dial": "create:block/gauge/dial",
   "kinetic_gauge/speed": "create:block/gauge/speedometer/head",
-  "kinetic_gauge/stress": "create:block/gauge/stressometer/head"
+  "kinetic_gauge/stress": "create:block/gauge/stressometer/head",
+  "cuckoo_clock/hour_hand": "create:block/cuckoo_clock/hour_hand",
+  "cuckoo_clock/minute_hand": "create:block/cuckoo_clock/minute_hand",
+  "cuckoo_clock/left_door": "create:block/cuckoo_clock/left_door",
+  "cuckoo_clock/right_door": "create:block/cuckoo_clock/right_door",
+  "cuckoo_clock/pig": "create:block/cuckoo_clock/pig_display",
+  "cuckoo_clock/creeper": "create:block/cuckoo_clock/creeper_display"
 }

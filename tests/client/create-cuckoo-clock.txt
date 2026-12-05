@@ -1,0 +1,79 @@
+# The rear shaft drives the hands and both released cuckoo figures.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd gamerule minecraft:advance_time false
+cmd time set 6170
+cmd weather clear
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 11 151 11 minecraft:crafting_table
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[11.5,151,14.5],"yaw":180,"pitch":24}
+cmd gamemode survival TestClient
+client look_at {"pos":[11.5,151.9,11.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,11]}
+client-step 5 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
+cmd item replace entity TestClient hotbar.1 with create:andesite_casing
+cmd item replace entity TestClient hotbar.2 with minecraft:clock
+client-step 10 wait_ticks {"ticks":10}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":4,"button":0}
+client-step 5 slot_click {"slot":39,"button":0}
+client-step 5 slot_click {"slot":7,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Cuckoo Clock"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client close_screen
+client camera {"pos":[11.5,151,8.5],"yaw":90,"pitch":18}
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,150.99,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,8]}
+client-step 5 use
+cmd execute if block 8 151 8 create:cuckoo_clock[facing=east]
+expect ^Test passed
+client camera {"pos":[11.5,151,8.5],"yaw":90,"pitch":18}
+tick 25
+cmd kinetics 8 151 8
+expect create:cuckoo_clock.* Speed=16 Stress=16
+client screenshot {"name":"cuckoo-clock-closed","hide_hud":true}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/cuckoo_clock/hour_hand","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/cuckoo_clock/minute_hand","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/cuckoo_clock/left_door","count":1}
+cmd time set 6000
+tick 5
+client assert_sound {"id":"minecraft:block.note_block.chime"}
+tick 28
+client assert_sound {"id":"minecraft:entity.pig.ambient"}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/cuckoo_clock/pig","count":1}
+client screenshot {"name":"cuckoo-clock-pig","hide_hud":true}
+cmd time set 12000
+tick 105
+client disconnect
+restart
+cmd time query time
+expect ^Clock minecraft:overworld is at 12000 tick
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[11.5,151,8.5],"yaw":90,"pitch":18}
+cmd time set 12550
+tick 5
+client assert_sound {"id":"minecraft:block.note_block.chime"}
+tick 28
+client assert_sound {"id":"minecraft:entity.creeper.hurt"}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/cuckoo_clock/creeper","count":1}
+client screenshot {"name":"cuckoo-clock-creeper","hide_hud":true}
+client assert_no_render_errors
+stop
