@@ -1185,14 +1185,18 @@ struct MagnetJob {
 }
 
 fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
-    let items = magnet_range(bag, slot);
-    let xp = magnet_xp_range(bag, slot);
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, advanced, _) = filters::kind(raw)?;
+    let filter = filters::Filter::read(raw)?;
+    if kind != filters::Kind::Magnet || !filter.enabled {
+        return None;
+    }
     Some(MagnetJob {
         bag: id,
         slot,
-        range: items.or(xp)?,
-        items: items.is_some(),
-        xp: xp.is_some(),
+        range: magnet::range(advanced),
+        items: filter.magnet.items,
+        xp: filter.magnet.xp,
     })
 }
 
@@ -1216,7 +1220,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     Some(jobs)
 }
 
-pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
+pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |player| {
             if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
@@ -1249,7 +1253,6 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
             Some(())
         });
     }
-    tick_placed_magnets(world, host, now);
 }
 
 fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<Vec<u64>> {
@@ -1374,6 +1377,7 @@ fn placed_magnet_take(
     let mut store = Store::decode(&before)?;
     let members = placed_magnet_members(world, &store, root)?;
     if !inception::upgrade_bags(&members).any(|member| member == id)
+        || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
         || !machine_remote_allowed(entity)
     {
@@ -1423,7 +1427,7 @@ type MagnetCooldownKey = (usize, u64, u64, usize);
 static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
+pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
     let Some(store) = read(world) else { return };
     if let Ok(mut cooldowns) = PLACED_MAGNET_COOLDOWNS.lock() {
         cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
@@ -1496,9 +1500,7 @@ fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                     }
                     cooldown = cooldown.min(magnet::xp_cooldown(true, blocked));
                 }
-                if cooldown > 10
-                    && let Ok(mut c) = PLACED_MAGNET_COOLDOWNS.lock()
-                {
+                if let Ok(mut c) = PLACED_MAGNET_COOLDOWNS.lock() {
                     c.insert(key, now.saturating_add(cooldown));
                 }
             }
@@ -1672,6 +1674,23 @@ mod tests {
         assert!(!pickup_allowed(&bag, &diamond, &Exact));
         bag.upgrades[1] = marker("sophisticatedbackpacks:pickup_upgrade");
         assert!(pickup_allowed(&bag, &diamond, &Exact));
+    }
+
+    #[test]
+    fn placed_magnet_retains_a_job_when_both_pickup_toggles_are_off() {
+        let raw = marker("sophisticatedbackpacks:magnet_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        filter.magnet.items = false;
+        filter.magnet.xp = false;
+        bag.upgrades[0] = filter.write(&raw);
+        let job = magnet_job(&bag, 1, 0).unwrap();
+        assert!(!job.items && !job.xp);
+        assert_eq!(job.range, magnet::range(false));
+        assert_eq!(magnet::item_cooldown(job.items, true, false), 40);
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&raw);
+        assert!(magnet_job(&bag, 1, 0).is_none());
     }
 
     #[test]

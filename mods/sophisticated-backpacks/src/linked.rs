@@ -469,6 +469,32 @@ mod tests {
         assert_eq!(store.bags[&primary].upgrades[1], battery);
         assert_eq!(store.bags[&primary].upgrades[2], smelting);
         assert!(store.bags[&secondary].upgrades.iter().all(Option::is_none));
+        assert!(exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx]
+        ));
+        ctx.page = 0;
+        ctx.slots = store.bags[&primary].count(0);
+        assert!(exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx]
+        ));
+        let mut other = ctx;
+        other.bag = primary;
+        other.link = store.group_view(primary, 3);
+        assert!(!exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx, other]
+        ));
         store.unlink_secondary(view, secondary).unwrap();
         assert!(store.recipe_bag_mut(ctx).is_none());
     }

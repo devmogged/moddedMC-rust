@@ -108,12 +108,7 @@ fn jukebox_keep_alive_requires_equipment_when_configured() {
 }
 
 pub(super) fn active_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    !config().only_worn_backpack_triggers_upgrades
-        || entity
-            .player_inventory_stack(38)
-            .as_deref()
-            .and_then(single_bag)
-            == Some((id, tier))
+    jukebox_keep_alive(entity, id, tier)
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host, now: u64) {

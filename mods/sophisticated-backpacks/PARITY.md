@@ -258,3 +258,20 @@ coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
 are requirements, not completed scenarios. Do not mark #204 complete on unit
 tests or item registrations alone.
+
+Additional release-parity corrections: placed magnets retain their own
+10/40-tick deadlines, including the idle 40-tick deadline when both pickup
+toggles are off (Core MagnetUpgradeWrapper.java:79–114, 173–194). They no
+longer depend on the carried scan phase; dead item entities are rejected.
+Deposit rejection recovery compares against the exact archive produced by
+the debit rather than rebasing the refund onto an unrelated newer archive.
+If that comparison fails, the rejected remainder uses the existing player
+return path; crash-atomic external container transactions are still absent.
+Carried automatic processing uses the same equipment-slot admission as
+jukebox keep-alives (Backpacks BackpackItem.java:352). Closed carried and
+placed Inception processing skips children with foreign carriers or active
+views. A sole linked endpoint viewing native-sized storage can continue
+cooking through its existing managed projection; competing linked views
+still defer processing, with exclusivity checked again at commit.
+Linked placement, non-native linked open processing and full external
+capability parity remain unsupported. These changes require live verification.

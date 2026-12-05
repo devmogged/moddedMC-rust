@@ -5008,6 +5008,30 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
+fn exclusive_linked_cooking_view(
+    store: &Store,
+    id: u64,
+    owner: Owner,
+    link: linked::View,
+    contexts: impl IntoIterator<Item = Context>,
+) -> bool {
+    let mut matching = contexts
+        .into_iter()
+        .filter(|ctx| store.canonical(ctx.root().0) == link.canonical);
+    matching.next().is_some_and(|ctx| {
+        ctx.bag == id
+            && ctx.owner == owner
+            && ctx.link == Some(link)
+            && store.valid_context(ctx)
+            && (processing::cooking_page_kind(ctx.page).is_some()
+                || (ctx.page < UPGRADES
+                    && store
+                        .bags
+                        .get(&link.canonical)
+                        .is_some_and(processing::native_cooking_view)))
+    }) && matching.next().is_none()
+}
+
 fn tick_cooking(
     world: World<'_>,
     host: &Host,
@@ -5040,17 +5064,18 @@ fn tick_cooking(
         return 0;
     }
     let linked = store.group_view(id, tier);
-    if linked.is_some() {
+    if let Some(link) = linked {
         let Ok(views) = ACTIVE.lock() else { return 0 };
         // Closed linked archives are already processed by tick_closed_containers.
-        // An open cooking tab is exclusive and must update its native projection.
-        if !views.get(&id).is_some_and(|view| {
-            let ctx = view.context;
-            ctx.owner == owner
-                && ctx.link == linked
-                && store.valid_context(ctx)
-                && processing::cooking_page_kind(ctx.page).is_some()
-        }) {
+        // An open cooking tab or sole native storage view must update its
+        // projection; never tick through competing linked endpoints.
+        if !exclusive_linked_cooking_view(
+            &store,
+            id,
+            owner,
+            link,
+            views.values().map(|view| view.context),
+        ) {
             return 0;
         }
     }
@@ -5128,6 +5153,15 @@ fn tick_cooking(
             return false;
         };
         if views.get(&id).map(|view| view.context) != context
+            || linked.is_some_and(|link| {
+                !exclusive_linked_cooking_view(
+                    &store,
+                    id,
+                    owner,
+                    link,
+                    views.values().map(|view| view.context),
+                )
+            })
             || placed.is_some_and(|ctx| !store.live_context(world, ctx))
             || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
             || !write(world, &store)
@@ -5275,7 +5309,14 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         {
             open_cooking.push(ctx);
         }
-        let members = inception::members(&store, id);
+        let mut members = inception::members(&store, id);
+        members.retain(|&member| {
+            member == id
+                || (no_foreign_carrier(world, None, member)
+                    && ACTIVE
+                        .lock()
+                        .is_ok_and(|views| !views.contains_key(&member)))
+        });
         for member in inception::upgrade_bags(&members) {
             if let Some(bag) = store.bags.get_mut(&member) {
                 let page = (member == id).then_some(active_page).flatten();
@@ -5350,7 +5391,15 @@ fn tick_closed_containers(
         }
         vec![view.canonical]
     } else {
-        inception::held_members(&store, id, &snapshot)
+        let mut members = inception::held_members(&store, id, &snapshot);
+        members.retain(|&member| {
+            member == id
+                || (no_foreign_carrier(world, Some(entity.id()), member)
+                    && ACTIVE
+                        .lock()
+                        .is_ok_and(|views| !views.contains_key(&member)))
+        });
+        members
     };
     // Transfers stay within the same archive record, so no external participant
     // needs a separate commit. Nested upgrades tick with the parent's carrier.
@@ -5446,8 +5495,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
             transfers::tick(world, host);
         }
         if now.is_multiple_of(10) {
-            transfers::tick_magnets(world, host, now);
+            transfers::tick_magnets(world, host);
         }
+        transfers::tick_placed_magnets(world, host, now);
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {
