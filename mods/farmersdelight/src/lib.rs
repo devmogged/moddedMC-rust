@@ -2,8 +2,10 @@
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
 mod baking;
+mod board;
 mod crops;
 pub mod cutting;
+mod decor;
 mod drinks;
 pub mod food_values;
 mod knives;
@@ -14,13 +16,24 @@ use fastnbt::Value;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::{self, Block, Content, State},
+    content::{self, Block, Content, Placement, State},
     items::{self, Item, ItemDefaults, Items},
 };
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static ITEM_DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+
+fn place_block(context: Placement<'_>) -> Option<u32> {
+    let name = CONTENT.get()?.describe_state(context.state)?;
+    match name.split('[').next()? {
+        board::ID => board::place(context),
+        crops::ropes::ID => crops::ropes::place(context),
+        decor::RICE => decor::place_rice(context),
+        decor::STRAW => decor::place_straw(context),
+        _ => None,
+    }
+}
 
 const STORAGE_BLOCKS: [(&str, &str, &str); 7] = [
     ("carrot_crate", "Carrot Crate", "minecraft:oak_planks"),
@@ -45,6 +58,7 @@ const INGREDIENTS: [(&str, &str); 7] = [
 fn consume_effect(effect: &food_values::Effect) -> Result<Value, RegistrationError> {
     let id = match effect.id.as_str() {
         "minecraft:confusion" => "minecraft:nausea",
+        "minecraft:movement_speed" => "minecraft:speed",
         id => id,
     };
     let duration =
@@ -137,16 +151,22 @@ fn register_food(
         ("components".into(), food_components(profile, bowl)?),
     ]));
     let nbt = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
-    defaults.add_item(
-        registry,
-        &Item {
-            id: &format!("farmersdelight:{name}"),
-            display_name,
-            carrier,
-            model: &format!("farmersdelight:item/{name}"),
-        },
-        &nbt,
-    )
+    defaults
+        .add_item(
+            registry,
+            &Item {
+                id: &format!("farmersdelight:{name}"),
+                display_name,
+                carrier,
+                model: &format!("farmersdelight:item/{name}"),
+            },
+            &nbt,
+        )
+        .inspect_err(|err| {
+            moddedmc_api::error(&format!(
+                "Farmer's Delight could not register {name}: {err:?}"
+            ))
+        })
 }
 
 struct FarmersDelight;
@@ -158,6 +178,8 @@ impl Mod for FarmersDelight {
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
+        board::start(content)?;
+        decor::start()?;
         drinks::start()?;
         baking::start()?;
         Ok(())
@@ -191,6 +213,45 @@ impl Mod for FarmersDelight {
             ("honey_cookie", "Honey Cookie", "COOKIES"),
             ("sweet_berry_cookie", "Sweet Berry Cookie", "COOKIES"),
             ("pie_crust", "Pie Crust", "PIE_CRUST"),
+            ("pumpkin_slice", "Pumpkin Slice", "PUMPKIN_SLICE"),
+            ("cabbage_leaf", "Cabbage Leaf", "CABBAGE_LEAF"),
+            ("minced_beef", "Minced Beef", "MINCED_BEEF"),
+            ("beef_patty", "Beef Patty", "BEEF_PATTY"),
+            ("chicken_cuts", "Raw Chicken Cuts", "CHICKEN_CUTS"),
+            (
+                "cooked_chicken_cuts",
+                "Cooked Chicken Cuts",
+                "COOKED_CHICKEN_CUTS",
+            ),
+            ("bacon", "Raw Bacon", "BACON"),
+            ("cooked_bacon", "Cooked Bacon", "COOKED_BACON"),
+            ("cod_slice", "Raw Cod Slice", "COD_SLICE"),
+            ("cooked_cod_slice", "Cooked Cod Slice", "COOKED_COD_SLICE"),
+            ("salmon_slice", "Raw Salmon Slice", "SALMON_SLICE"),
+            (
+                "cooked_salmon_slice",
+                "Cooked Salmon Slice",
+                "COOKED_SALMON_SLICE",
+            ),
+            ("mutton_chops", "Raw Mutton Chops", "MUTTON_CHOPS"),
+            (
+                "cooked_mutton_chops",
+                "Cooked Mutton Chops",
+                "COOKED_MUTTON_CHOPS",
+            ),
+            ("ham", "Ham", "HAM"),
+            ("smoked_ham", "Smoked Ham", "SMOKED_HAM"),
+            ("raw_pasta", "Raw Pasta", "RAW_PASTA"),
+            ("cake_slice", "Slice of Cake", "CAKE_SLICE"),
+            ("apple_pie_slice", "Slice of Apple Pie", "PIE_SLICE"),
+            (
+                "sweet_berry_cheesecake_slice",
+                "Slice of Sweet Berry Cheesecake",
+                "PIE_SLICE",
+            ),
+            ("chocolate_pie_slice", "Slice of Chocolate Pie", "PIE_SLICE"),
+            ("pumpkin_pie_slice", "Slice of Pumpkin Pie", "PIE_SLICE"),
+            ("kelp_roll_slice", "Kelp Roll Slice", "KELP_ROLL_SLICE"),
         ] {
             register_food(defaults, registry, name, display_name, profile, false)?;
         }
@@ -230,7 +291,9 @@ impl Mod for FarmersDelight {
         knives::register(defaults, registry)?;
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
-        crops::register(*content, registry)
+        board::register(*content, registry)?;
+        crops::register(*content, registry)?;
+        decor::register(*content, registry)
     }
 }
 

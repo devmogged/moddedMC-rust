@@ -1,0 +1,41 @@
+# Real client: board model, loaded food, processing sound and particle, and restart.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 105 8 minecraft:air
+cmd setblock 0 100 0 farmersdelight:cutting_board[facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":38.5}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/cutting_board"}
+cmd item replace entity TestClient hotbar.0 with minecraft:beef 2
+client look_at {"pos":[0.5,100.05,0.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].count
+expect has the following block data: 2$
+client assert_sound {"id":"farmersdelight:block.cutting_board.place_item","since_tick":0}
+client screenshot {"name":"board-loaded","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":38.5}
+client-step 30 wait_ticks {"ticks":30}
+client screenshot {"name":"board-restarted","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:flint_knife
+client look_at {"pos":[0.5,100.05,0.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].count
+expect has the following block data: 1$
+client assert_sound {"id":"farmersdelight:block.cutting_board.knife_cut","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0}
+client assert_no_render_errors
+stop
