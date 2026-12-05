@@ -1165,8 +1165,17 @@ The [capacitor depot client scenario](../tests/client/createaddition-tesla-capac
 passes 74/74 steps: survival placement, 1500 FE partial charge and restart,
 5000 FE full charge with exactly 500 FE remaining in the coil, actual pickup,
 preserved marker and both coil model identities. Both screenshots inspected;
-the active head and body are dark (#1472). Charge bar, tooltip, belt-side
-presentation and foreign-item charging still need client acceptance.
+the active head and body are dark (#1472). Belt-side presentation and
+foreign-item charging still need client acceptance.
+
+**[auto]** [Capacitor charge gauge](../tests/client/createaddition-capacitor-gauge.txt):
+104/104 real-client steps passed, including empty, partial and full tooltips
+and 0/4/13-pixel bars, native depot charging, reconnect, three guarded 500 FE
+extractions, preserved custom name/lore and marker, vanilla pickaxe and backtank
+bars, and zero render diagnostics. Three inspected screenshots show the cyan
+bars appearing, persisting and disappearing on discharge. Non-default server
+configuration is covered by host/companion tests; the integrated configured
+client fixture remains dependent on #1991.
 
 **[review]** Tesla sequenced assembly: load the test-only charging assembly datapack and
 compare the intermediate item progress tooltip, coil powered animation,

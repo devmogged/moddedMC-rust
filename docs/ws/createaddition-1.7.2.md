@@ -2239,3 +2239,40 @@ Report and captures: `cache/ca-render-final/evidence/relay-goggles-v2/`;
 run `c412d44c9f1af91dddaf5cfc368cd950/run-000001a244d06961-86a1630632be495ba2b7be386d1fa2c5`.
 The subsequent rebase onto `a3562851b` changes Saints Dragons only, leaving
 all exercised server, mod, asset and scenario inputs unchanged.
+
+Capacitor gauge (#1949): generic item gauge registration publishes the actual
+server-configured capacity and the released cyan 13-pixel bar / compact energy
+tooltip. No additional item components, states or Create-specific companion
+code. SDK 135/135, Additions 110/110, focused host pack generation and companion
+tests passed. Integrated pack build at `eb0e25fa4` (base `e524c6401`, engine
+`db8e4c0391ee`) and matching DLLs succeeded. Actual 26.3 client scenario
+`tests/client/createaddition-capacitor-gauge.txt` passed 104/104: empty/partial/full,
+native depot charge and recovery, reconnect, actual item-energy provider
+extraction in three guarded 500 FE commits, preserved name/lore/marker, and
+unchanged vanilla/armor bars. All three inventory screenshots inspected: empty
+bar hidden, partial/full cyan bars visible and correctly cleared on discharge.
+Tooltip rows were checked by the client harness, not visible in the screenshots.
+Server SHA256 `4E1F11C6703564CFF6F4A1AFA9C8AC9079B848AB546D24AB4CB8D0B97963F055`;
+Create `23E580BC1155621C5C6F62EA42D1AB6529D994E56FC86DCD2CC8DB94640050D9`;
+Additions `DCDEC99730CBAD0F526093D3B355345A433ECF1B17AF2C59E98388A2DAE48596`;
+fixture `FA175079B928216E688755B3A9D55ADBC5FE8F151F8A2E1ACCBB842CF57CA86A`;
+companion `22FAE9887E20910040FC7D2B3D8DFC6F32266BC97577136EADCE799DE50961EF`.
+Packed Create DLL `0143799C89E8CF50070A1A6F4E3D1F2FAC61C563DB62D46E2685C06941375357`,
+Additions DLL `58B7DCDC006DF33ECA7E3952ABA6E9E147CB84954405AFF3300EF0BEFECF2816`.
+Report `cache/ca-render-final/report-capacitor-gauge-v1.json`, evidence
+`cache/ca-render-final/evidence/capacitor-gauge-v1/`. Non-default capacity
+verified in host and Java tests; integrated configured client staging needs
+#1991. Integrated refresh v4 at `c55ac67056b06e8144f126d54329083621cdebe9`
+(base `7c5124586`, engine `a6e5734d1b04`) rebuilt the pack and matching DLLs;
+required Root/engine/Check succeeded. Actual client passed 104/104 again, and
+all three inventory frames were inspected: the empty, partial and full bars,
+discharge and restore, and unrelated bars remained correct.
+Server SHA256 `F17479E9FB984AEB3493B30D9B71B06F5D04D85FB895709DF1A70500A13D8243`;
+Create `A03454624F8238B176B9967A11B24063E79F6CCBA75E3C7DB5ECD0CA9DD6EF0A`;
+Additions `28A66710888555148FAB119F551EABE67C97E8921EFF323FAA9178CA48D6EA01`;
+fixture `C1DDDD24EE55B5E42C2F9FBAF8556D0E06736E3D73CADC6B9245A2B75892ED85`;
+companion `22FAE9887E20910040FC7D2B3D8DFC6F32266BC97577136EADCE799DE50961EF`.
+Report and captures: `cache/ca-render-final/evidence/capacitor-gauge-v4/`.
+The subsequent rebase retains the ranged ABI prefix and includes unrelated
+Create Packager/board and Saints Dragons changes; fresh CI is required on
+the rebased branch. The configured client fixture remains open.

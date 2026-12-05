@@ -51,6 +51,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
+        private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer) {
@@ -174,6 +175,12 @@ public final class Companion implements ClientModInitializer {
         return tint == null ? null : ModelTints.itemColor(tint);
     }
 
+    public static ItemGauges.Gauge itemGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemGauges.get(id);
+    }
+
     static MeasurementTools.Tool measurementTool(Identifier id) {
         var current = session;
         return current == null || id == null ? null : current.measurementTools.get(id);
@@ -246,6 +253,7 @@ public final class Companion implements ClientModInitializer {
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
+        current.itemGauges = ItemGauges.load(local);
         current.measurementTools = MeasurementTools.load(local);
     }
 

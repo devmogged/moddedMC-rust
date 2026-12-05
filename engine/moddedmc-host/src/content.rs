@@ -117,6 +117,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_durability,
     crafting_remainder,
     ranged_profile,
+    item_gauge,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -1745,6 +1746,7 @@ pub struct ItemRegistration {
     crafting_remainder: Option<String>,
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
+    gauge: Option<content_pack::ItemGauge>,
 }
 
 struct ArrowRegistration {
@@ -3262,6 +3264,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         crafting_remainder: None,
         ranged: None,
         dispense: None,
+        gauge: None,
     });
     code::OK
 }
@@ -3374,6 +3377,54 @@ unsafe extern "C" fn crafting_remainder(reg: Reg, item: Str, remainder: Str) -> 
         return code::DUPLICATE_ID;
     }
     definition.crafting_remainder = Some(remainder.into());
+    code::OK
+}
+
+unsafe extern "C" fn item_gauge(
+    reg: Reg,
+    item: Str,
+    definition: *const abi::ItemGaugeDefinition,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the definition and strings are borrowed by the registration call.
+    let Some(definition) = (unsafe { definition.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.data_key.len > 128 || definition.unit.len > 16 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the borrowed strings remain live.
+    let (staging, item, key, unit) = unsafe {
+        (
+            native::staging(reg),
+            item.str(),
+            definition.data_key.str(),
+            definition.unit.str(),
+        )
+    };
+    let gauge = content_pack::ItemGauge {
+        data_key: key.into(),
+        capacity: definition.capacity,
+        bar_color: definition.bar_color,
+        text_color: definition.text_color,
+        unit: unit.into(),
+    };
+    if item.starts_with("minecraft:") || !gauge.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.gauge.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.gauge = Some(gauge);
     code::OK
 }
 
@@ -4298,6 +4349,7 @@ fn split_items(
                 content_pack::ItemAssets {
                     id: item.id,
                     model: item.model,
+                    gauge: item.gauge,
                 },
             )
         })
