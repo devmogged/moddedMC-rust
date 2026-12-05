@@ -90,6 +90,7 @@ fn yard_busy(world: World<'_>, yard: Pos) -> bool {
 enum Service {
     Hull,
     Sail,
+    RepairBoth,
     Upgrade { index: usize, install: bool },
     Cannon { slot: u8, install: bool },
     Shield { slot: u8, install: bool },
@@ -142,33 +143,40 @@ fn service_quote(
 ) -> Option<ServiceQuote> {
     let config = crate::config::get();
     match operation {
-        Service::Hull => {
-            let (planks, nuggets, ticks) = hull_repair(ship.health, ship.saved_hull_max())?;
-            Some((
-                vec![
-                    (format!("minecraft:{}_planks", WOODS[ship.wood]), planks),
-                    ("minecraft:iron_nugget".into(), nuggets),
-                ],
-                ticks,
-                None,
-            ))
-        }
-        Service::Sail => {
+        Service::Hull | Service::Sail | Service::RepairBoth => {
+            let hull = (!matches!(operation, Service::Sail))
+                .then(|| hull_repair(ship.health, ship.saved_hull_max()))
+                .flatten();
             let missing = crate::damage::sail_max_health(ship.kind) - ship.sail_hp();
-            if missing <= 0. {
+            let sails = !matches!(operation, Service::Hull) && missing > 0.;
+            if hull.is_none() && !sails {
                 return None;
             }
-            let mut remaining = (missing / 5.).ceil() as u32;
             let mut costs = Vec::new();
-            for color in crate::ship::SAIL_COLORS {
-                let item = format!("minecraft:{color}_wool");
-                let count = remaining.min(stock.get(&item).copied().unwrap_or(0));
-                if count > 0 {
-                    costs.push((item, count));
-                    remaining -= count;
+            let mut ticks = 160;
+            if let Some((planks, nuggets, hull_ticks)) = hull {
+                costs.extend([
+                    (format!("minecraft:{}_planks", WOODS[ship.wood]), planks),
+                    ("minecraft:iron_nugget".into(), nuggets),
+                ]);
+                ticks = hull_ticks;
+            }
+            if sails {
+                ticks += 80;
+                let mut remaining = (missing / 5.).ceil() as u32;
+                for color in crate::ship::SAIL_COLORS {
+                    let item = format!("minecraft:{color}_wool");
+                    let count = remaining.min(stock.get(&item).copied().unwrap_or(0));
+                    if count > 0 {
+                        costs.push((item, count));
+                        remaining -= count;
+                    }
+                }
+                if remaining != 0 && !creative {
+                    return None;
                 }
             }
-            (remaining == 0 || creative).then_some((costs, 240, None))
+            Some((costs, ticks, None))
         }
         Service::Upgrade { index, install } => {
             let item = *UPGRADE_ITEMS.get(index)?;
@@ -207,11 +215,15 @@ fn service_quote(
 
 fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
     match operation {
-        Service::Hull => {
-            ship.health = ship.saved_hull_max();
-            ship.hull_damage = Some(0.);
+        Service::Hull | Service::Sail | Service::RepairBoth => {
+            if !matches!(operation, Service::Sail) {
+                ship.health = ship.saved_hull_max();
+                ship.hull_damage = Some(0.);
+            }
+            if !matches!(operation, Service::Hull) {
+                ship.sail_health = Some(crate::damage::sail_max_health(ship.kind));
+            }
         }
-        Service::Sail => ship.sail_health = Some(crate::damage::sail_max_health(ship.kind)),
         Service::Upgrade { index, install } => {
             *ship.upgrades.get_mut(index)? = install;
             ship.refresh_hull(&crate::config::get());
@@ -1201,10 +1213,10 @@ fn upgrade_refunds(costs: [u32; 3], modifier: f64) -> [u32; 3] {
 }
 
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
-    if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
+    if !health.is_finite() || !max.is_finite() || max <= 0. || health >= max {
         return None;
     }
-    let missing = max - health;
+    let missing = (max - health).min(max);
     let units = (missing / 10.).ceil() as u32;
     let fraction = missing / max;
     Some((units * 4, units, ((8. + 16. * fraction) * 20.) as u32))
@@ -1409,6 +1421,7 @@ fn show(
                 let mut actions = vec![
                     ("Repair hull".to_string(), SERVICE_ACTION),
                     ("Repair sails".to_string(), SERVICE_ACTION + 1),
+                    ("Repair hull and sails".to_string(), SERVICE_ACTION + 55),
                 ];
                 if crate::config::get().ship_upgrade_enable {
                     for (index, item) in UPGRADE_ITEMS.iter().enumerate() {
@@ -1622,7 +1635,7 @@ pub fn click(player: Player<'_>, action: &str) {
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
-        && !(SERVICE_ACTION..=254).contains(&direction)
+        && !(SERVICE_ACTION..=255).contains(&direction)
     {
         return;
     }
@@ -1695,6 +1708,7 @@ pub fn click(player: Player<'_>, action: &str) {
                     install: n % 2 == 1,
                 },
                 54 => Service::Dye,
+                55 => Service::RepairBoth,
                 _ => return,
             };
             let result = start_service(
@@ -1954,6 +1968,8 @@ mod tests {
         assert_eq!(hull_repair(400., 400.), None);
         assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
         assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));
+        assert_eq!(hull_repair(0., 400.), Some((160, 40, 480)));
+        assert_eq!(hull_repair(-10., 400.), Some((160, 40, 480)));
         assert_eq!(hull_repair(f32::NAN, 400.), None);
     }
 
@@ -1981,6 +1997,30 @@ mod tests {
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
+        assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn combined_repairs_charge_both_materials_but_share_base_work_time() {
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        assert!(service_quote(&ship, Service::RepairBoth, &HashMap::new(), false).is_none());
+        let max = ship.saved_hull_max();
+        ship.health = max - 11.;
+        ship.hull_damage = Some(11.);
+        ship.sail_health = Some(crate::damage::sail_max_health(ship.kind) - 6.);
+        let stock = HashMap::from([
+            ("minecraft:red_wool".into(), 1),
+            ("minecraft:white_wool".into(), 1),
+        ]);
+        let (costs, time, _) = service_quote(&ship, Service::RepairBoth, &stock, false).unwrap();
+        assert_eq!(time, hull_repair(ship.health, max).unwrap().2 + 80);
+        assert!(costs.contains(&("minecraft:iron_nugget".into(), 2)));
+        assert!(costs.contains(&("minecraft:red_wool".into(), 1)));
+        assert!(costs.contains(&("minecraft:white_wool".into(), 1)));
+        assert!(service_quote(&ship, Service::RepairBoth, &HashMap::new(), false).is_none());
+        apply_service(&mut ship, Service::RepairBoth).unwrap();
+        assert_eq!(ship.health, max);
+        assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
     }
 

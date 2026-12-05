@@ -61,7 +61,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Runtime and forced-crash scenarios for this path remain unverified.
   Paid hull and sail repairs and individual upgrade installs/removals now
   persist a timed block job and ship reservation using the live actor/block
-  transaction. Wool may be supplied in any color. Removal refunds are
+  transaction. Combined repairs share the 160-tick base time, add the
+  released damage-scaled hull time and 80 ticks for damaged canvas, and
+  debit both materials in one job. Hull repair costs cap missing health
+  at the hull maximum, including zero-health and sinking hulls.
+  Wool may be supplied in any color. Removal refunds are
   retained in the block until spawned at the yard; crash atomicity of payment,
   claim, completion, and refund delivery still requires a host journal.
   Individual cannon slots now support paid installation and timed removal,
