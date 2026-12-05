@@ -749,6 +749,7 @@ pub enum MobsExtension {
     VillageProximity,
     VillagerBrain,
     RaidEnvironment,
+    RaiderPatrolState,
 }
 
 /// A native villager's remembered point of interest.
@@ -1032,12 +1033,18 @@ mod combat_history_tests {
         let raid = std::mem::offset_of!(abi::MobsV1, raid_wave_leader) + size_of::<usize>();
         let village = std::mem::offset_of!(abi::MobsV1, close_to_village) + size_of::<usize>();
         let brain = std::mem::offset_of!(abi::MobsV1, set_villager_alarm) + size_of::<usize>();
+        let environment =
+            std::mem::offset_of!(abi::MobsV1, raid_environment_allows_start) + size_of::<usize>();
+        let patrol_state =
+            std::mem::offset_of!(abi::MobsV1, configure_raider_patrol_state) + size_of::<usize>();
         for size in [
             raid - size_of::<usize>(),
             raid,
             village,
             brain - size_of::<usize>(),
             brain,
+            environment,
+            patrol_state,
         ] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
@@ -1055,6 +1062,16 @@ mod combat_history_tests {
             assert_eq!(
                 mobs.require_extension(MobsExtension::VillagerBrain).is_ok(),
                 size >= brain
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaidEnvironment)
+                    .is_ok(),
+                size >= environment
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaiderPatrolState)
+                    .is_ok(),
+                size >= patrol_state
             );
         }
     }
@@ -1512,6 +1529,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, raid_environment_allows_start),
                 "moddedmc:mobs.raid_environment",
             ),
+            MobsExtension::RaiderPatrolState => (
+                std::mem::offset_of!(abi::MobsV1, configure_raider_patrol_state),
+                "moddedmc:mobs.raider_patrol_state",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1839,6 +1860,33 @@ impl Mobs {
         // SAFETY: the field is size checked and the entity is borrowed.
         unsafe {
             ((&raw const (*api).configure_raider_patrol).read())(
+                mob.raw(),
+                target,
+                leader,
+                can_join_raid,
+            )
+        }
+    }
+
+    /// Configure a live raider's patrol target, leadership and raid eligibility while
+    /// preserving all equipment. Uses the same state validation as `configure_raider_patrol`.
+    /// Requires `MobsExtension::RaiderPatrolState`. Returns false if unavailable or rejected.
+    pub fn configure_raider_patrol_state(
+        self,
+        mob: Entity<'_>,
+        target: abi::Pos,
+        leader: bool,
+        can_join_raid: bool,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            configure_raider_patrol_state
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).configure_raider_patrol_state).read())(
                 mob.raw(),
                 target,
                 leader,

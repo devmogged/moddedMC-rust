@@ -5520,6 +5520,8 @@ pub struct MobsV1 {
     pub set_villager_alarm: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Whether the native environment at a loaded position allows a raid to start.
     pub raid_environment_allows_start: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Configure native patrol state while preserving the raider's equipment.
+    pub configure_raider_patrol_state: unsafe extern "C" fn(EntityRef, Pos, bool, bool) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -6081,8 +6083,12 @@ mod mobs_layout {
             offset_of!(MobsV1, set_villager_alarm) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, configure_raider_patrol_state),
             offset_of!(MobsV1, raid_environment_allows_start) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, configure_raider_patrol_state) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

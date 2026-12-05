@@ -137,6 +137,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     villager_poi: village_lifecycle::villager_poi,
     set_villager_alarm: village_lifecycle::set_villager_alarm,
     raid_environment_allows_start,
+    configure_raider_patrol_state,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -847,6 +848,27 @@ unsafe extern "C" fn configure_raider_patrol(
     leader: bool,
     can_join_raid: bool,
 ) -> bool {
+    // SAFETY: the caller borrows the entity for this call.
+    unsafe { configure_raider_patrol_impl(raw, target, leader, can_join_raid, true) }
+}
+
+unsafe extern "C" fn configure_raider_patrol_state(
+    raw: EntityRef,
+    target: abi::Pos,
+    leader: bool,
+    can_join_raid: bool,
+) -> bool {
+    // SAFETY: the caller borrows the entity for this call.
+    unsafe { configure_raider_patrol_impl(raw, target, leader, can_join_raid, false) }
+}
+
+unsafe fn configure_raider_patrol_impl(
+    raw: EntityRef,
+    target: abi::Pos,
+    leader: bool,
+    can_join_raid: bool,
+    equip_banner: bool,
+) -> bool {
     use pumpkin_core::entity::mob::raider::create_ominous_banner;
     use pumpkin_data::data_component_impl::EquipmentSlot;
 
@@ -867,7 +889,7 @@ unsafe extern "C" fn configure_raider_patrol(
     {
         return false;
     }
-    if leader {
+    if leader && equip_banner {
         let living = &raider.get_mob_entity().living_entity;
         let Ok(mut equipment) = living.entity_equipment.try_lock() else {
             return false;
@@ -877,6 +899,8 @@ unsafe extern "C" fn configure_raider_patrol(
         drop(equipment);
         raider.set_patrol_leader(true);
         living.send_equipment_changes(&[(EquipmentSlot::HEAD, banner)]);
+    } else if leader {
+        raider.set_patrol_leader(true);
     }
     raider.set_patrol_target(crate::content::block_pos(target));
     raider.set_can_join_raid(can_join_raid);

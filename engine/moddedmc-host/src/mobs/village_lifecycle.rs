@@ -228,9 +228,12 @@ mod tests {
 
     #[tokio::test]
     async fn patrol_leadership_and_raid_assignment_use_native_state() -> std::io::Result<()> {
-        use crate::mobs::{configure_raider_patrol, raid_member, raid_wave_leader};
-        use pumpkin_core::{entity::r#type::from_type, world::raid::Raid};
-        use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item};
+        use crate::mobs::{MOBS, raid_member, raid_wave_leader};
+        use pumpkin_core::{
+            entity::{mob::raider::create_ominous_banner, r#type::from_type},
+            world::raid::Raid,
+        };
+        use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item, item_stack::ItemStack};
         use pumpkin_util::difficulty::Difficulty;
 
         let (world, root) = test_world(Dimension::OVERWORLD);
@@ -248,38 +251,51 @@ mod tests {
 
         // SAFETY: the entity remains live while this closure is used.
         let configure = |target, leader, eligible| unsafe {
-            configure_raider_patrol(raw, target, leader, eligible)
+            (MOBS.configure_raider_patrol)(raw, target, leader, eligible)
+        };
+        // SAFETY: the entity remains live while this closure is used.
+        let configure_state = |target, leader, eligible| unsafe {
+            (MOBS.configure_raider_patrol_state)(raw, target, leader, eligible)
         };
         // SAFETY: both handles remain live while this closure is used.
         let is_member = || unsafe { raid_member(raw_world, raw) };
         // SAFETY: the entity remains live while this closure is used.
         let is_leader = || unsafe { raid_wave_leader(raw) };
 
-        assert!(!configure(
-            Pos {
-                x: i32::MIN,
-                ..center
-            },
-            true,
-            true
-        ));
+        let invalid_target = Pos {
+            x: i32::MIN,
+            ..center
+        };
+        assert!(!configure(invalid_target, true, true));
+        assert!(!configure_state(invalid_target, true, true));
         assert!(!raider.is_patrolling());
-        assert!(configure(target, true, true));
+
+        let equipment = &raider.get_mob_entity().living_entity.entity_equipment;
+        let helmet = ItemStack::new(1, &Item::IRON_HELMET);
+        let weapon = ItemStack::new(1, &Item::CROSSBOW);
+        {
+            let mut equipment = equipment.lock().unwrap_or_else(PoisonError::into_inner);
+            equipment.put(&EquipmentSlot::HEAD, helmet.clone());
+            equipment.put(&EquipmentSlot::MAIN_HAND, weapon.clone());
+        }
+        assert!(!raider.is_patrol_leader());
+        assert!(configure_state(target, true, true));
+        assert!(!configure_state(center, false, false));
         assert!(!is_leader());
         assert!(raider.is_patrol_leader() && raider.is_patrolling() && raider.can_join_raid());
         assert_eq!(raider.get_patrol_target(), Some(BlockPos::new(100, 64, 8)));
-        assert_eq!(
-            raider
-                .get_mob_entity()
-                .living_entity
-                .entity_equipment
+        let equipped = |slot: &EquipmentSlot| {
+            equipment
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .get(&EquipmentSlot::HEAD)
-                .item
-                .id,
-            Item::WHITE_BANNER.id
-        );
+                .get(slot)
+        };
+        assert!(equipped(&EquipmentSlot::HEAD).are_equal(&helmet));
+        assert!(equipped(&EquipmentSlot::MAIN_HAND).are_equal(&weapon));
+
+        assert!(configure(target, true, true));
+        assert!(equipped(&EquipmentSlot::HEAD).are_equal(&create_ominous_banner()));
+        assert!(equipped(&EquipmentSlot::MAIN_HAND).are_equal(&weapon));
 
         let uuid = entity.get_entity().entity_uuid;
         let mut raid = Raid::new(1, BlockPos::new(8, 64, 8), Difficulty::Normal);
@@ -298,6 +314,7 @@ mod tests {
         assert!(is_member());
         assert!(is_leader());
         assert!(!configure(center, false, false));
+        assert!(!configure_state(center, true, false));
         if let Some(raid) = world
             .raids
             .lock()
