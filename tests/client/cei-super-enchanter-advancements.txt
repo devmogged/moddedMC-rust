@@ -1,0 +1,77 @@
+# Fabric 2.5.4 treasure advancement; covered special operation, exact debit and restart.
+seed 69
+properties save-player-data=true
+area -8 145 -8 8 160 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 158 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd give TestClient create:experience_nugget
+cmd give TestClient create_enchantment_industry:super_experience_block
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:blaze_enchanter
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,149,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:lightning_catalysis"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client read_screen {"advancement":"create_enchantment_industry:probability_spike"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+expect Test passed
+cmd execute if data block 0 149 0 Owner
+expect Test passed
+cmd setblock 0 153 0 minecraft:smooth_stone
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+tick 15
+cmd execute if block 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+expect Test passed
+cmd data merge block 0 149 0 {Seed:7L,EnchantingLevel:60,HeldItem:{id:"minecraft:diamond_pickaxe",count:1}}
+tick 15
+cmd data get block 0 149 0 ActiveEnchanting.Cost
+expect block data: 2157$
+cmd data get block 0 149 0 ActiveEnchanting.Result.components
+expect minecraft:vanishing_curse: 1
+cmd execute if entity @a[name=TestClient,advancements={create_enchantment_industry:probability_spike=false,create_enchantment_industry:osha_violation=false}]
+expect Test passed
+cmd data merge block 0 149 0 {ProcessingTime:0}
+tick 10
+cmd data get block 0 149 0 Tanks[1].TankContent.Fluid.amount
+expect block data: 43$
+cmd data get block 0 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 3000$
+cmd data get block 0 149 0 HeldItem.components
+expect minecraft:vanishing_curse: 1
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:probability_spike"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-probability-spike"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"advancement":"create_enchantment_industry:probability_spike"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-probability-spike-restarted"}
+client close_screen
+client assert_no_render_errors
+stop

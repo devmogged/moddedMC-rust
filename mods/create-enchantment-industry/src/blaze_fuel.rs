@@ -598,6 +598,17 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             } else {
                 false
             };
+            // Completion removes the active operation. Preserve its frozen flags
+            // until the guarded world write has actually succeeded.
+            let (special_operation, transcendent_operation) =
+                if let Some(Value::Compound(active)) = data.get("ActiveEnchanting") {
+                    (
+                        active.get("Special") == Some(&Value::Byte(1)),
+                        active.get("Transcendent") == Some(&Value::Byte(1)),
+                    )
+                } else {
+                    (false, false)
+                };
             let outcome = match machine {
                 Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
@@ -647,6 +658,9 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                                 committed
                             } else {
                                 if abort_without_rod(world, pos, &old, machine) {
+                                    if machine != Machine::Classic {
+                                        crate::advancements::fire_owner(world, &data, crate::advancements::OSHA);
+                                    }
                                     if !crate::lightning_charge::spawn(world, target) {
                                         moddedmc_api::warn("CEI committed special processing but the lightning target became unavailable");
                                     }
@@ -672,9 +686,13 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                 && matches!(outcome, blaze_cues::TickOutcome::Completed | blaze_cues::TickOutcome::Strike)
             {
                 match machine {
-                    Machine::Enchanter => crate::blaze_enchanting::award_completion(world, &data),
+                    Machine::Enchanter => crate::blaze_enchanting::award_completion(world, &data, special_operation),
                     Machine::Forger => crate::blaze_forger::award_completion(world, &data),
-                    Machine::Classic => {}
+                    Machine::Classic => {
+                        if transcendent_operation {
+                            crate::advancements::fire_owner(world, &data, crate::advancements::TRANSCENDENT);
+                        }
+                    }
                 }
                 blaze_cues::completed(world, pos, machine);
             }

@@ -17,7 +17,14 @@ cmd setblock 3005 300 3005 create:experience_block
 cmd setblock 3005 301 3005 minecraft:lightning_rod[facing=up]
 cmd setblock 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
 cmd setblock 3001 300 3004 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
-cmd setblock 3001 300 3007 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+cmd tp tester 2999.5 300 3007.5 -90 40
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:classic_blaze_enchanter
+bot hotbar 0
+wait 1
+bot use 3001 299 3007 up
+await-cmd 5 Test passed && execute if block 3001 300 3007 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+await-cmd 5 Test passed && execute if data block 3001 300 3007 Owner
 cmd data merge block 3001 300 3001 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
 cmd data merge block 3001 300 3004 {ForgingMode:1,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}}]}
 cmd data merge block 3001 300 3007 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1161}}}]}
@@ -78,10 +85,12 @@ wait 0.5
 bot use 3001 300 3007 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3007 ActiveEnchanting.StrikeLightning
 await-cmd 5 block data: 1160$ && data get block 3001 300 3007 ActiveEnchanting.Cost
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:transcendent_overclock=false,create_enchantment_industry:osha_violation=false}]
 await-cmd 30 Test passed && execute if block 3005 300 3005 create_enchantment_industry:super_experience_block
 await-cmd 5 block data: 1$ && data get block 3001 300 3007 Tanks[1].TankContent.Fluid.amount
 await-cmd 5 block data: 3000$ && data get block 3001 300 3007 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 6 && data get block 3001 300 3007 HeldItem.components
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:transcendent_overclock=true,create_enchantment_industry:osha_violation=false}]
 await-cmd 5 Marker: 103 && data get block 3001 300 3007 HeldItem.components
 bot quit
 stop
@@ -99,6 +108,7 @@ await-cmd 5 Marker: 101 && data get block 3001 300 3001 HeldItem.components
 await-cmd 5 Found no elements matching ActiveEnchanting && data get block 3001 300 3001 ActiveEnchanting
 await-cmd 5 Marker: 102 && data get block 3001 300 3004 Output0.components
 await-cmd 5 Marker: 103 && data get block 3001 300 3007 HeldItem.components
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:transcendent_overclock=true,create_enchantment_industry:osha_violation=false}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed|CEI committed special processing
 bot quit
 stop

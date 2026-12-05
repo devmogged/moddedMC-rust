@@ -13,7 +13,14 @@ cmd tp tester 3005.5 305 3005.5
 await-cmd 30 Test passed && execute if loaded 2998 299 2998 if loaded 3010 305 3010
 cmd fill 2998 300 2998 3010 319 3010 minecraft:air
 cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
-cmd setblock 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd tp tester 2999.5 300 3001.5 -90 40
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:blaze_enchanter
+bot hotbar 0
+wait 1
+bot use 3001 299 3001 up
+await-cmd 5 Test passed && execute if block 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+await-cmd 5 Test passed && execute if data block 3001 300 3001 Owner
 cmd data merge block 3001 300 3001 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
 await-cmd 5 Test passed && execute if block 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
 cmd tp tester 2999.5 300 3001.5 -90 0
@@ -25,6 +32,7 @@ wait 0.5
 bot use 3001 300 3001 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3001 ActiveEnchanting.StrikeLightning
 await-cmd 5 Marker: 111 && data get block 3001 300 3001 HeldItem.components
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:osha_violation=false,create_enchantment_industry:blazing_enchantment=false}]
 await-cmd 5 No items were found on player tester && clear tester minecraft:diamond_pickaxe 0
 # Two independent controls: one within the bolt's damage box, one outside.
 cmd summon minecraft:item 3003.5 300.5 3001.5 {Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:114}}},PickupDelay:32767s}
@@ -33,6 +41,7 @@ await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:115}}}}]
 cmd tp tester 3008.5 300 3008.5
 await-cmd 30 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:osha_violation=true,create_enchantment_industry:blazing_enchantment=false}]
 wait 2
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
@@ -47,6 +56,7 @@ botstart tester
 await 15 \[bot\] joined as tester
 await-cmd 30 Test passed && execute if loaded 3001 300 3001
 await-cmd 5 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:osha_violation=true,create_enchantment_industry:blazing_enchantment=false}]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:114}}}}]

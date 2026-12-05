@@ -42,16 +42,42 @@ fn id(stack: &Tag) -> Option<&str> {
         None
     }
 }
-pub(super) fn award_completion(world: World<'_>, data: &Tag) {
-    let Some(item) = compound(data.get(HELD)).and_then(id) else {
+pub(super) fn award_completion(world: World<'_>, data: &Tag, special: bool) {
+    let Some(stack) = compound(data.get(HELD)) else {
         return;
     };
-    let criterion = if matches!(item, NORMAL_TEMPLATE | SUPER_TEMPLATE) {
+    let criterion = if matches!(id(stack), Some(NORMAL_TEMPLATE | SUPER_TEMPLATE)) {
         crate::advancements::SIGIL
     } else {
         crate::advancements::ENCHANT
     };
     crate::advancements::fire_owner(world, data, criterion);
+    if special && has_treasure(stack) {
+        crate::advancements::fire_owner(world, data, crate::advancements::PROBABILITY);
+    }
+}
+
+fn has_treasure(stack: &Tag) -> bool {
+    let Some(entries) = effective_enchantments::entries() else {
+        return false;
+    };
+    has_treasure_in(stack, &entries)
+}
+
+fn has_treasure_in(stack: &Tag, entries: &[moddedmc_api::enchantments::Entry]) -> bool {
+    let key = if matches!(
+        id(stack),
+        Some(NORMAL_TEMPLATE | SUPER_TEMPLATE | "minecraft:enchanted_book")
+    ) {
+        STORED
+    } else {
+        APPLIED
+    };
+    compound(compound(stack.get("components")).and_then(|c| c.get(key))).is_some_and(|map| {
+        map.keys().any(|id| {
+            effective_enchantments::get(entries, id).is_some_and(|entry| entry.treasure())
+        })
+    })
 }
 fn int(data: &Tag, key: &str) -> Option<i32> {
     if let Some(Value::Int(n)) = data.get(key) {
@@ -641,6 +667,38 @@ pub(super) fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn probability_spike_checks_treasure_in_the_release_component() {
+        let mut entries = effective_enchantments::entries().unwrap().to_vec();
+        entries
+            .iter_mut()
+            .find(|e| e.id == "minecraft:mending")
+            .unwrap()
+            .metadata
+            .flags |= moddedmc_api::abi::ENCHANTMENT_TREASURE;
+        let applied = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","components":{
+            "minecraft:enchantments":{"minecraft:mending":1}
+        }});
+        let stored = fastnbt::nbt!({"id":"create_enchantment_industry:super_enchanting_template","components":{
+            "minecraft:stored_enchantments":{"minecraft:mending":1}
+        }});
+        let ordinary = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","components":{
+            "minecraft:enchantments":{"minecraft:efficiency":6}
+        }});
+        let curse_only = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","components":{
+            "minecraft:enchantments":{"cei_test:curse":1}
+        }});
+        assert!(has_treasure_in(compound(Some(&applied)).unwrap(), &entries));
+        assert!(has_treasure_in(compound(Some(&stored)).unwrap(), &entries));
+        assert!(!has_treasure_in(
+            compound(Some(&ordinary)).unwrap(),
+            &entries
+        ));
+        assert!(!has_treasure_in(
+            compound(Some(&curse_only)).unwrap(),
+            &entries
+        ));
+    }
     #[test]
     fn blank_stack_uses_its_component_override_and_removal() {
         let ordinary = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1});

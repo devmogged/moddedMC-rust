@@ -577,14 +577,24 @@ fn tick_with_settings(
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost {
         return Idle;
     }
-    let transcendent = registry::for_item(id(&output).unwrap_or_default()).is_some_and(|entries| {
-        enchantments(&output, APPLIED).is_some_and(|map| {
-            map.iter().any(|(id, v)| matches!(v, Value::Int(n) if registry::get(&entries, id).is_some_and(|entry| *n > entry.metadata.max_level)))
-        })
-    });
+    let transcendent = is_transcendent(&input, &output);
     data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":i8::from(special && !blocked),"Transcendent":i8::from(transcendent)}));
     data.insert(TIME.into(), Value::Int(200));
     Changed
+}
+
+fn is_transcendent(input: &Tag, output: &Tag) -> bool {
+    let (Some(before), Some(after), Some(entries)) = (
+        enchantments(input, APPLIED),
+        enchantments(output, APPLIED),
+        registry::for_item(id(output).unwrap_or_default()),
+    ) else {
+        return false;
+    };
+    after.iter().any(|(id, value)| {
+        matches!(value, Value::Int(level) if *level > int(&before, id).unwrap_or(0)
+            && registry::get(&entries, id).is_some_and(|entry| *level > entry.metadata.max_level))
+    })
 }
 pub(super) fn tick(
     data: &mut Tag,
@@ -637,6 +647,25 @@ mod tests {
             enabled: true,
             ..Settings::default()
         }
+    }
+    #[test]
+    fn transcendent_requires_a_new_above_cap_upgrade() {
+        let make = |efficiency, unbreaking| {
+            let mut item = stack("minecraft:diamond_pickaxe", 1);
+            item.insert(
+                "components".into(),
+                fastnbt::nbt!({"minecraft:enchantments":{
+                    "minecraft:efficiency":efficiency,
+                    "minecraft:unbreaking":unbreaking
+                }}),
+            );
+            item
+        };
+        assert!(is_transcendent(&make(5, 2), &make(6, 2)));
+        assert!(is_transcendent(&make(6, 2), &make(7, 2)));
+        assert!(!is_transcendent(&make(6, 2), &make(6, 3)));
+        assert!(!is_transcendent(&make(6, 2), &make(5, 2)));
+        assert!(!is_transcendent(&make(4, 2), &make(5, 2)));
     }
     #[test]
     fn released_feature_default_and_filter_rules() {
