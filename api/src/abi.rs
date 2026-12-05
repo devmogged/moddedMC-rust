@@ -233,6 +233,7 @@ pub mod native_goal_kind {
     pub const WATER_AVOIDING_WANDER: u32 = 13;
     /// Native crossbow attack at speed 1, with the supplied range in blocks.
     pub const RANGED_CROSSBOW_ATTACK: u32 = 14;
+    pub const OPEN_DOOR: u32 = 15;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -5451,6 +5452,8 @@ pub struct MobLootV1 {
     pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
     /// Register an additive Looting bonus for this logical mob's kills.
     pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
+    /// Queue an independent native table roll after the base death loot.
+    pub append_death: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -5675,7 +5678,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, suppress), 8);
         assert_eq!(offset_of!(MobLootV1, select_default), 16);
         assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 32);
+        assert_eq!(offset_of!(MobLootV1, append_death), 32);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 40);
     }
 
     #[test]

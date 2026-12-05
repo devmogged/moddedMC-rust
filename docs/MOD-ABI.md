@@ -187,7 +187,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
-| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus` |
+| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
@@ -817,7 +817,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `on_heal(reg, kind, callback)` | Appended at offset 112; require `MobAiExtension::Heal`. Receives the proposed healing amount before ordinary healing, returns false to consume/cancel it. |
 | | `on_armor_wear(reg, kind, callback)` | Appended at offset 120. Requires `MobAiExtension::ArmorWear`. Observes accepted non-armor-bypassing damage after cooldown adjustment, before armor and toughness are read. |
 | | `add_vanilla_tempt(reg, kind, item, priority, speed, can_scare)` | Appended at offset 128. Require `MobAiExtension::VanillaTempt`. During registration, add a separate native temptation goal to a vanilla mob type (spawned or loaded), with an exact registered item ID, positive finite speed multiplier and vanilla scare behavior. Both hands are checked by the native goal. Does not change breeding food or apply to registered mod mobs using that vanilla carrier. |
-| | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
+| | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER`, `WATER_AVOIDING_WANDER` (13), `MOVE_TOWARDS_RESTRICTION` (10) or `OPEN_DOOR` (14) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. `OPEN_DOOR` closes the door after traversal and ignores the speed. |
 | | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
 | | `add_vanilla_goal(reg, definition)` | Offset 152. Stage a managed goal on a vanilla mob type, including loaded mobs. It can replace a native goal of equal priority when the native goal can stop. Other managed goals keep their usual priority ordering. |
 | | `strafe(mob, forward, sideways)`, `set_aggressive(mob, active)`, `can_see(mob, target)` | Offsets 160, 168 and 176; prefix size 184 on 64-bit hosts. Native movement input, mob aggression and cached line of sight. Require `MobAiExtension::VanillaGoals` for all four operations. |
@@ -1435,6 +1435,8 @@ mob-drop rules remain in the native loot path. Older hosts expose only suppress;
 use `require_select_default` during startup to require the appended field.
 
 The appended `killer_looting_bonus(reg, kind, bonus)` stages a positive additive Looting level for a registered logical killer. It applies to the native victim loot roll and equipment drop chance in death contexts, not to other enchantments or ordinary loot rolls. SDK: `require_killer_looting_bonus`, `killer_looting_bonus`.
+
+The appended `append_death(entity, table)` queues a separate native loot-table roll after the base table, even when the base is overridden or missing. Only the dying registered mob's death callback may queue tables in its own namespace; duplicate tables and more than 16 additions are rejected. The transient queue uses the normal death loot context, seed policy, and mob-drop rule. SDK: `require_append_death`, `append_death`.
 
 ## Direct mob health (`moddedmc:mob_health` v1)
 

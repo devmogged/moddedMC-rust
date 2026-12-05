@@ -118,7 +118,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             && hunt.prey.is_some()
             && hunt.prey == ai.target(mob)
         {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
         return;
     }
@@ -139,7 +139,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 hunt.next_drop_scan = now;
                 hunt.prey = None;
                 if ai.target(mob) == Some(prey) {
-                    ai.set_target(world, mob, None);
+                    crate::senses::set_combat_target(ai, world, mob, None);
                 }
             }
             Some((true, _, _)) if ai.target(mob) == Some(prey) => return,
@@ -150,7 +150,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && let Some(target) = ai.target(mob)
         && entities.with_entity(world, target, |e| prey_type(name, e.type_id())) == Some(true)
     {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     if hunt.site.is_some_and(|(_, until)| now > until) || ai.target(mob).is_some() {
         hunt.site = None;
@@ -198,7 +198,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
     if let Some((_, id)) = nearest
-        && ai.set_target(world, mob, Some(id))
+        && crate::senses::set_combat_target(ai, world, mob, Some(id))
     {
         hunt.prey = Some(id);
     }
