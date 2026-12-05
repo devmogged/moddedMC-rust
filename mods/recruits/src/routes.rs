@@ -20,6 +20,7 @@ use crate::{
 const FIRST: u64 = 1200;
 const MAX_POINTS: usize = 512;
 const MAX_ROUTES: usize = 32;
+const MAX_ARMY_MEMBERS: usize = 512;
 const SHARE_POINTS: usize = 3;
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -34,6 +35,7 @@ pub(crate) struct Waypoint {
 /// The leader receives a snapshot of the route, just as the Java server does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ActiveRoute {
+    id: Option<u64>,
     points: Vec<Waypoint>,
     index: usize,
     remaining: u16,
@@ -56,6 +58,7 @@ impl ActiveRoute {
             .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?
             .0;
         Some(Self {
+            id: None,
             points,
             index,
             remaining: 0,
@@ -87,7 +90,9 @@ impl ActiveRoute {
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
-        let index = self.index as u16 | if self.retreating { 0x8000 } else { 0 };
+        let index = self.index as u16
+            | if self.retreating { 0x8000 } else { 0 }
+            | if self.id.is_some() { 0x4000 } else { 0 };
         out.extend_from_slice(&index.to_le_bytes());
         out.extend_from_slice(&self.remaining.to_le_bytes());
         for point in &self.points {
@@ -100,14 +105,27 @@ impl ActiveRoute {
             out.extend_from_slice(&self.resupply_seconds.to_le_bytes());
             out.push(u8::from(self.resupplying));
         }
+        if let Some(id) = self.id {
+            out.extend_from_slice(&id.to_le_bytes());
+        }
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
         let encoded_index = u16::from_le_bytes(raw.get(..2)?.try_into().ok()?);
         let retreating = encoded_index & 0x8000 != 0;
-        let index = usize::from(encoded_index & 0x7fff);
+        let index = usize::from(encoded_index & 0x3fff);
         let remaining = u16::from_le_bytes(raw.get(2..4)?.try_into().ok()?);
-        let (chunks, remainder) = raw.get(4..)?.as_chunks::<14>();
+        let (payload, id) = if encoded_index & 0x4000 != 0 {
+            let (payload, id) = raw.split_at_checked(raw.len().checked_sub(8)?)?;
+            let id = u64::from_le_bytes(id.try_into().ok()?);
+            if id == 0 {
+                return None;
+            }
+            (payload, Some(id))
+        } else {
+            (raw, None)
+        };
+        let (chunks, remainder) = payload.get(4..)?.as_chunks::<14>();
         let (resupply_seconds, resupplying) = match remainder {
             [] => (0, false),
             [lo, hi, phase @ (0 | 1)] => (u16::from_le_bytes([*lo, *hi]), *phase == 1),
@@ -139,6 +157,7 @@ impl ActiveRoute {
             return None;
         }
         Some(Self {
+            id,
             points,
             index,
             remaining,
@@ -153,38 +172,59 @@ impl ActiveRoute {
     }
 }
 
-// The stock command interface uses explicit owner groups as the loaded squad
-// roster. The default, unassigned group must not be commandeered wholesale.
-fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<i32> {
-    let (Some(owner), Some(group), Some(entities), Some(at)) = (
-        leader.owner,
-        leader.group,
-        ENTITIES.get(),
-        mob.view().map(|v| v.position),
-    ) else {
+type Id = [u8; 16];
+
+// Resolve only the explicitly assigned UUIDs, never the current loaded group.
+fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<(Id, i32)> {
+    let (Some(owner), Some(group), Some(entities), Some(mobs)) =
+        (leader.owner, leader.group, ENTITIES.get(), MOBS.get())
+    else {
         return Vec::new();
     };
-    if owner == group {
+    let Some(leader_id) = mobs.uuid(mob) else {
+        return Vec::new();
+    };
+    let selection = crate::groups::resolve_id(world, owner, group);
+    let Some(routes) = load(world) else {
+        return Vec::new();
+    };
+    let Some(army) = routes.army(owner, leader_id) else {
+        return Vec::new();
+    };
+    if !selection.contains(army.group) {
         return Vec::new();
     }
-    let selection = crate::groups::resolve_id(world, owner, group);
-    entities
-        .entities_matching(world, at.map(|n| n - 100.), at.map(|n| n + 100.), -1, 0)
-        .into_iter()
-        .filter(|id| {
-            *id != mob.id()
-                && entities
-                    .with_entity(world, *id, |unit| {
-                        unit.flags() & ENTITY_ALIVE != 0
-                            && ai::state(unit).is_some_and(|state| {
-                                selection.matches(&state, owner)
-                                    && state.route.is_none()
-                                    && !crate::special::delivering(&state)
-                            })
-                    })
-                    .unwrap_or(false)
+    army.members
+        .iter()
+        .filter_map(|uuid| {
+            let id = mobs.by_uuid(world, uuid)?;
+            if id == mob.id() {
+                return None;
+            }
+            entities
+                .with_entity(world, id, |unit| {
+                    (unit.flags() & ENTITY_ALIVE != 0
+                        && ai::state(unit).is_some_and(|state| {
+                            member_matches(&selection, owner, *uuid, mobs.uuid(unit), &state)
+                        }))
+                    .then_some((*uuid, id))
+                })
+                .flatten()
         })
         .collect()
+}
+
+fn member_matches(
+    selection: &crate::groups::Selection,
+    owner: Id,
+    expected: Id,
+    actual: Option<Id>,
+    state: &Recruit,
+) -> bool {
+    actual == Some(expected)
+        && selection.matches(state, owner)
+        && state.route.is_none()
+        && !crate::special::delivering(state)
 }
 
 fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 3]) -> bool {
@@ -204,13 +244,19 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
     let Some(target) = crate::upkeep::commander_target(world, owner, source, at) else {
         return false;
     };
+    let selection = state
+        .group
+        .map(|group| crate::groups::resolve_id(world, owner, group));
     let members = squad(world, mob, state);
     if route.resupply_seconds != 0 {
         let mut health = 0.0;
         let mut morale = 0.0;
         let mut count = 0.0;
-        for id in &members {
+        for (uuid, id) in &members {
             let _ = entities.with_entity(world, *id, |unit| {
+                if mobs.uuid(unit) != Some(*uuid) {
+                    return;
+                }
                 if let (Some((hp, _)), Some(recruit)) = (mobs.health(unit), ai::state(unit)) {
                     health += f64::from(hp);
                     morale += f64::from(recruit.morale);
@@ -234,11 +280,19 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         return false;
     }
     let _ = api.set_target(world, mob, None);
-    for id in members {
+    for (uuid, id) in members {
         let _ = entities.with_entity(world, id, |unit| {
+            if mobs.uuid(unit) != Some(uuid) || unit.flags() & ENTITY_ALIVE == 0 {
+                return;
+            }
             let Some(mut member) = ai::state(unit) else {
                 return;
             };
+            if !selection.as_ref().is_some_and(|selection| {
+                member_matches(selection, owner, uuid, mobs.uuid(unit), &member)
+            }) {
+                return;
+            }
             member.order = Order::Wander;
             member.move_target = None;
             member.formation = None;
@@ -267,10 +321,11 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     let completed = route.resupplying
         && route.resupply_seconds <= 1
         && !pending(&state)
-        && !squad(world, mob, &state).into_iter().any(|id| {
+        && !squad(world, mob, &state).into_iter().any(|(uuid, id)| {
             entities
                 .with_entity(world, id, |unit| {
-                    ai::state(unit).is_some_and(|state| pending(&state))
+                    mobs.uuid(unit) == Some(uuid)
+                        && ai::state(unit).is_some_and(|state| pending(&state))
                 })
                 .unwrap_or(false)
         });
@@ -398,6 +453,8 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Route {
     owner: [u8; 16],
+    #[serde(default)]
+    id: u64,
     name: String,
     points: Vec<Waypoint>,
 }
@@ -405,6 +462,26 @@ struct Route {
 #[derive(Default, Serialize, Deserialize)]
 struct Routes {
     routes: Vec<Route>,
+    #[serde(default)]
+    next: u64,
+    #[serde(default)]
+    armies: Vec<Army>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Army {
+    owner: Id,
+    leader: Id,
+    group: Id,
+    members: Vec<Id>,
+}
+
+fn load(world: World<'_>) -> Option<Routes> {
+    let (saved, key) = (SAVED.get()?, KEY.get()?);
+    match saved.read(&world, *key) {
+        Some(bytes) => serde_json::from_slice(&bytes).ok(),
+        None => Some(Routes::default()),
+    }
 }
 
 fn valid_name(name: &str) -> bool {
@@ -416,6 +493,54 @@ fn valid_point(point: &Waypoint) -> bool {
 }
 
 impl Routes {
+    fn army(&self, owner: Id, leader: Id) -> Option<&Army> {
+        self.armies
+            .iter()
+            .find(|army| army.owner == owner && army.leader == leader)
+    }
+
+    fn clear_army(&mut self, owner: Id, leader: Id) {
+        self.armies
+            .retain(|army| army.owner != owner || army.leader != leader);
+    }
+
+    fn assign_army(&mut self, owner: Id, leader: Id, group: Id, mut members: Vec<Id>) -> bool {
+        members.sort_unstable();
+        members.dedup();
+        members.retain(|id| *id != leader);
+        if group == owner || members.is_empty() || members.len() > MAX_ARMY_MEMBERS {
+            return false;
+        }
+        self.clear_army(owner, leader);
+        // A recruit can belong to only one army for its current owner.
+        for army in self.armies.iter_mut().filter(|army| army.owner == owner) {
+            army.members.retain(|id| members.binary_search(id).is_err());
+        }
+        self.armies.retain(|army| !army.members.is_empty());
+        self.armies.push(Army {
+            owner,
+            leader,
+            group,
+            members,
+        });
+        true
+    }
+
+    fn allocate_id(&mut self) -> Option<u64> {
+        self.next = self.next.checked_add(1)?;
+        Some(self.next)
+    }
+
+    fn ensure_id(&mut self, owner: Id, name: &str) -> Option<u64> {
+        let id = self.get(owner, name)?.id;
+        if id != 0 {
+            return Some(id);
+        }
+        let id = self.allocate_id()?;
+        self.get_mut(owner, name)?.id = id;
+        Some(id)
+    }
+
     fn transfer(&mut self, owner: [u8; 16], name: &str, recipient: [u8; 16]) -> bool {
         let Some(route) = self.get(owner, name).cloned() else {
             return false;
@@ -451,8 +576,12 @@ impl Routes {
         {
             return false;
         }
+        let Some(id) = self.allocate_id() else {
+            return false;
+        };
         self.routes.push(Route {
             owner,
+            id,
             name: name.to_owned(),
             points: Vec::new(),
         });
@@ -584,6 +713,9 @@ pub(crate) fn register(
         ("transfer", &["name", "recipient"][..]),
         ("export", &["name", "index"][..]),
         ("import", &["name", "index", "data"][..]),
+        ("army-assign", &["recruit"][..]),
+        ("army-clear", &["recruit"][..]),
+        ("army-show", &["recruit"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -628,7 +760,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 13).contains(&tag)
+    (FIRST..FIRST + 16).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -639,7 +771,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let name = commands.string(&command, "name").unwrap_or_default();
     let mut selected = None;
-    if matches!(tag - FIRST, 8 | 9)
+    if matches!(tag - FIRST, 8 | 9 | 13..=15)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -677,12 +809,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             if tag == FIRST + 9 {
                 return Some(assign(world, sender, owner, selected?, None));
             }
-            let mut routes = match saved.read(&world, *key) {
-                Some(bytes) => match serde_json::from_slice::<Routes>(&bytes) {
-                    Ok(routes) => routes,
-                    Err(_) => return Some(Err("Saved routes are unreadable")),
-                },
-                None => Routes::default(),
+            let Some(mut routes) = load(world) else {
+                return Some(Err("Saved routes are unreadable"));
             };
             let changed = match tag - FIRST {
                 0 => {
@@ -721,6 +849,14 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     .get_mut(owner, &name)
                     .is_some_and(|r| index.is_some_and(|i| r.remove(i))),
                 8 => {
+                    if routes.ensure_id(owner, &name).is_none() {
+                        return Some(Err("Unknown owned route"));
+                    }
+                    // Persist the ID before putting it into the leader's state.
+                    let bytes = serde_json::to_vec(&routes).ok()?;
+                    if !saved.write(&world, *key, &bytes) {
+                        return Some(Err("Could not save route identity"));
+                    }
                     let Some(route) = routes.get(owner, &name) else {
                         return Some(Err("Unknown owned route"));
                     };
@@ -746,6 +882,35 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .zip(commands.string(&command, "data"))
                         .is_some_and(|(start, data)| route.import(start, &data))
                 }),
+                13..=15 => {
+                    let selected = selected?;
+                    let Some(group) = owned_leader_group(world, sender, owner, selected) else {
+                        return Some(Err(
+                            "Select your own nearby living patrol leader with a group",
+                        ));
+                    };
+                    match tag - FIRST {
+                        13 => {
+                            let members = nearby_members(world, sender, owner, group, selected)?;
+                            if !routes.assign_army(owner, selected, group, members) {
+                                return Some(Err(
+                                    "Assign a named or banner group with 1–512 nearby recruits",
+                                ));
+                            }
+                        }
+                        14 => routes.clear_army(owner, selected),
+                        15 => {
+                            let count = routes
+                                .army(owner, selected)
+                                .map_or(0, |army| army.members.len());
+                            command
+                                .reply(&format!("Assigned army: {count} saved recruit identities"));
+                            return Some(Ok(()));
+                        }
+                        _ => return None,
+                    }
+                    true
+                }
                 _ => false,
             };
             if !changed {
@@ -762,10 +927,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 => {}
+                0 | 4 | 11 | 15 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
+                13 => command.reply("Army roster assigned"),
+                14 => command.reply("Army roster cleared"),
                 _ => command.reply("Route saved"),
             }
             1
@@ -776,6 +943,71 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         }
         None => 0,
     }
+}
+
+fn owned_leader_group(world: World<'_>, sender: Entity<'_>, owner: Id, selected: Id) -> Option<Id> {
+    let (mobs, entities, body) = (MOBS.get()?, ENTITIES.get()?, sender.body()?);
+    let id = mobs.by_uuid(world, &selected)?;
+    if !entities
+        .entities_matching(
+            world,
+            body.min.map(|v| v - 100.),
+            body.max.map(|v| v + 100.),
+            -1,
+            0,
+        )
+        .contains(&id)
+    {
+        return None;
+    }
+    entities
+        .with_entity(world, id, |mob| {
+            let state = ai::state(mob)?;
+            if mobs.uuid(mob) != Some(selected)
+                || mob.flags() & ENTITY_ALIVE == 0
+                || state.class != Class::PatrolLeader
+                || state.owner != Some(owner)
+            {
+                return None;
+            }
+            state.group
+        })
+        .flatten()
+}
+
+fn nearby_members(
+    world: World<'_>,
+    sender: Entity<'_>,
+    owner: Id,
+    group: Id,
+    leader: Id,
+) -> Option<Vec<Id>> {
+    let (mobs, entities, body) = (MOBS.get()?, ENTITIES.get()?, sender.body()?);
+    let selection = crate::groups::resolve_id(world, owner, group);
+    Some(
+        entities
+            .entities_matching(
+                world,
+                body.min.map(|v| v - 100.),
+                body.max.map(|v| v + 100.),
+                -1,
+                0,
+            )
+            .into_iter()
+            .filter_map(|id| {
+                entities
+                    .with_entity(world, id, |mob| {
+                        let uuid = mobs.uuid(mob)?;
+                        let state = ai::state(mob)?;
+                        (uuid != leader
+                            && mob.flags() & ENTITY_ALIVE != 0
+                            && member_matches(&selection, owner, uuid, Some(uuid), &state))
+                        .then_some(uuid)
+                    })
+                    .flatten()
+            })
+            .collect(),
+    )
 }
 
 fn assign(
@@ -803,7 +1035,8 @@ fn assign(
     entities
         .with_entity(world, id, |mob| {
             let mut state = ai::state(mob).ok_or("Select a patrol leader")?;
-            if state.class != Class::PatrolLeader
+            if mobs.uuid(mob) != Some(selected)
+                || state.class != Class::PatrolLeader
                 || state.owner != Some(owner)
                 || mob.flags() & ENTITY_ALIVE == 0
                 || state.original_villager.is_some()
@@ -812,10 +1045,12 @@ fn assign(
             }
             let at = mob.view().ok_or("Leader position unavailable")?.position;
             state.route = match route {
-                Some(route) => Some(
-                    ActiveRoute::new(route.points.clone(), at)
-                        .ok_or("Route must have valid waypoints")?,
-                ),
+                Some(route) => {
+                    let mut active = ActiveRoute::new(route.points.clone(), at)
+                        .ok_or("Route must have valid waypoints")?;
+                    active.id = Some(route.id);
+                    Some(active)
+                }
                 None => None,
             };
             state.move_target = None;
@@ -841,6 +1076,102 @@ fn assign(
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn army_roster_survives_unloaded_members_and_reassignment_is_owner_scoped() {
+        let mut routes = Routes::default();
+        let owner = [1; 16];
+        let other = [2; 16];
+        let first = [3; 16];
+        let second = [4; 16];
+        let group = [5; 16];
+        let member = [6; 16];
+        let unloaded = [7; 16];
+        assert!(routes.assign_army(owner, first, group, vec![member, unloaded, member, first]));
+        assert!(routes.assign_army(other, first, group, vec![member]));
+        let mut restored: Routes =
+            serde_json::from_slice(&serde_json::to_vec(&routes).unwrap()).unwrap();
+        assert_eq!(
+            restored.army(owner, first).unwrap().members,
+            vec![member, unloaded]
+        );
+        assert!(restored.assign_army(owner, second, group, vec![member]));
+        assert_eq!(restored.army(owner, first).unwrap().members, vec![unloaded]);
+        assert_eq!(restored.army(other, first).unwrap().members, vec![member]);
+        restored.clear_army(owner, second);
+        assert!(restored.army(owner, second).is_none());
+        assert!(restored.army(other, first).is_some());
+        assert!(!restored.assign_army(owner, first, owner, vec![member]));
+    }
+
+    #[test]
+    fn stale_runtime_identity_and_foreign_recruits_cannot_receive_army_orders() {
+        let owner = [1; 16];
+        let other = [2; 16];
+        let member = [3; 16];
+        let selection = crate::groups::Selection::banner(owner, 14);
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(state.hire(owner, [0.; 3]));
+        assert!(selection.assign(&mut state, owner));
+        assert!(member_matches(
+            &selection,
+            owner,
+            member,
+            Some(member),
+            &state
+        ));
+        assert!(!member_matches(
+            &selection,
+            owner,
+            member,
+            Some([4; 16]),
+            &state
+        ));
+        assert!(!member_matches(&selection, owner, member, None, &state));
+        assert!(state.transfer(owner, other));
+        assert!(!member_matches(
+            &selection,
+            owner,
+            member,
+            Some(member),
+            &state
+        ));
+    }
+
+    #[test]
+    fn route_identity_survives_rename_reload_and_is_not_reused_on_delete() {
+        let owner = [1; 16];
+        let other = [2; 16];
+        let mut routes: Routes = serde_json::from_str(
+            r#"{"routes":[{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"name":"old","points":[]}]}"#,
+        )
+        .unwrap();
+        let id = routes.ensure_id(owner, "old").unwrap();
+        assert!(routes.rename(owner, "old", "new"));
+        assert_eq!(routes.ensure_id(owner, "new"), Some(id));
+        assert!(routes.ensure_id(other, "new").is_none());
+        assert!(routes.transfer(owner, "new", other));
+        assert_ne!(routes.ensure_id(other, "new"), Some(id));
+        let mut active = ActiveRoute::new(
+            vec![Waypoint {
+                position: [0, 64, 0],
+                wait: 3,
+            }],
+            [0.; 3],
+        )
+        .unwrap();
+        active.id = Some(id);
+        active.resupplying = true;
+        active.resupply_seconds = 50;
+        let mut bytes = Vec::new();
+        active.encode(&mut bytes);
+        assert_eq!(ActiveRoute::decode(&bytes), Some(active));
+        let mut restored: Routes =
+            serde_json::from_slice(&serde_json::to_vec(&routes).unwrap()).unwrap();
+        assert!(restored.delete(owner, "new"));
+        assert!(restored.create(owner, "new"));
+        assert_ne!(restored.ensure_id(owner, "new"), Some(id));
+    }
 
     #[test]
     fn route_transfer_and_paged_import_preserve_waypoints_without_overwrite() {

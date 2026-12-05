@@ -722,7 +722,10 @@ error outputs to prime rather than assuming absent gates are code failures.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
-  and retains the current index and wait in version 11 recruit state.
+  and retains the current index, wait and assigned route identity in version 11
+  recruit state. Legacy snapshots decode without an ID; assigning an existing
+  route lazily allocates a persistent ID. Renaming preserves that ID, while
+  deletion/recreation and transferring a copy allocate different IDs.
   The existing MOVE patrol goal handles pathing and lets combat interrupt it.
   Waits advance on loaded one-second ticks while within squared distance five.
   Ordinary movement orders, transfers and dismissal cancel the route.
@@ -730,9 +733,8 @@ error outputs to prime rather than assuming absent gates are code failures.
   the leader now reverses its route, drops combat targets, and persists its
   retreat flag in the unused high bit of the encoded index. At waypoint zero
   it waits for health recovery rather than immediately cycling back into
-  combat. Commander-directed squad resupply and enemy-army strength
-  assessment still require squad integration; individual upkeep chest
-  transfers are implemented independently.
+  combat. Commander-directed resupply uses the persistent army roster described
+  below; enemy-army strength assessment remains incomplete.
   Unloaded surfaces pause navigation; captain sailing, companion army control
   and the original map rendering are separate gaps.
 
@@ -800,10 +802,16 @@ error outputs to prime rather than assuming absent gates are code failures.
 `RecruitCommanderUtil.java:173–185` drive forced upkeep at waypoint zero.
 The authored route persists its resupply phase and remaining minimum wait or
 retry delay in an optional backwards-compatible trailer. The leader shares
-its validated block/entity source with its explicit owner group (including
-merged group aliases), stops combat and waits for loaded forced visits to
+its validated block/entity source with its explicitly assigned army roster
+(including merged group aliases), stops combat and waits for loaded forced visits to
 finish, with a 50-second minimum and 600-second retry delay. The source's
 absolute average health and morale thresholds bypass that retry delay.
-The owner group is a stock-command approximation of the source's explicit
-army roster; unloaded membership and captain-specific supply control remain
-incomplete. No runtime evidence is claimed here.
+`NPCArmy.save/load` and `MessageAssignGroupToCompanion` persist recruit UUIDs.
+The stock `route army-assign` command snapshots nearby members of the leader's
+explicit group into the owner-scoped archive; clear and show operate on that
+same roster. Missing/unloaded entities are retained, and loaded entities must
+match their saved UUID, owner and current group before receiving resupply.
+Reassigning a member removes it from its previous army for that owner.
+Companion formation/listen behavior, unloaded resupply execution and
+captain-specific supply control remain incomplete. No runtime evidence is
+claimed here.

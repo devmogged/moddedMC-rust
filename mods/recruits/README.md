@@ -399,11 +399,15 @@ messages. The assignment persists across reloads and is cleared on ownership
 changes.
 An authored patrol route also uses its first waypoint as a resupply stop when
 the leader's assigned source is within about 71 blocks. The leader shares the
-source with living loaded recruits in its explicit owner group, clears combat
+source with living loaded recruits in its saved army roster, clears combat
 targets and waits at least 50 seconds for forced visits to finish. A ten-minute
 retry delay is bypassed for squads averaging under 25 health or 40 morale.
-The unassigned default group is excluded; assign the leader and its squad to
-the same named or banner group before starting the route.
+Assign the leader and its squad to the same named or banner group, then use
+`/recruits route army-assign <recruit>` to save the nearby members' stable UUIDs.
+Unloaded members remain in the roster and are resolved when they return;
+new group members are not silently recruited. Use `army-show <recruit>` or
+`army-clear <recruit>` under the same command to inspect or clear the roster.
+Route assignments retain a stable route ID alongside their saved waypoint snapshot.
 Single and double chests, barrels, shulker boxes, droppers, dispensers, chest boats,
 container minecarts, and chested donkeys and mules are supported.
 Chest visits open the native lid and play its sound for 30 ticks on
