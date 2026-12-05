@@ -71,7 +71,14 @@ impl Stack {
     }
 
     fn identical(&self, other: &Stack) -> bool {
-        self.id == other.id && self.fields.get("components") == other.fields.get("components")
+        fn patch(stack: &Stack) -> Option<&Value> {
+            stack.fields.get("components").filter(
+                |value| !matches!(value, Value::Compound(components) if components.is_empty()),
+            )
+        }
+        // The host may reserialize an absent patch as an empty compound.
+        // Both represent an unmodified item and share the same slot capacity.
+        self.id == other.id && patch(self) == patch(other)
     }
 
     // AutoTraderTileentity.java:93-108 tests the ItemCost predicate, not
@@ -1613,6 +1620,50 @@ mod tests {
         );
         assert_eq!(machine.input, before.input);
         assert_eq!(machine.villager, before.villager);
+    }
+
+    #[test]
+    fn full_input_bank_accepts_only_capacity_with_empty_native_component_patch() {
+        let mut machine = machine(10);
+        machine.input[0] = Some(stack("minecraft:emerald", 63));
+        machine.input[1] = Some(stack("minecraft:diamond", 64));
+        machine.input[2] = Some(stack("minecraft:iron_ingot", 64));
+        machine.input[3] = Some(stack("minecraft:gold_ingot", 64));
+        let before = machine.input.clone();
+        let mut incoming = read_stack(&stack("minecraft:emerald", 2)).unwrap();
+        incoming
+            .fields
+            .insert("components".into(), Value::Compound(Compound::new()));
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            1
+        );
+        assert_eq!(
+            read_stack(machine.input[0].as_ref().unwrap())
+                .unwrap()
+                .count,
+            64
+        );
+        assert_eq!(&machine.input[1..], &before[1..]);
+        let full = machine.input.clone();
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            0
+        );
+        assert_eq!(machine.input, full);
+
+        incoming.count = 1;
+        machine.input[3] = None;
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            1
+        );
+        assert_eq!(
+            read_stack(machine.input[3].as_ref().unwrap())
+                .unwrap()
+                .count,
+            1
+        );
     }
 
     #[test]

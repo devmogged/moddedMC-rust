@@ -39,6 +39,11 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   payment. Native effective-component lookup includes registry defaults;
   the regression rejects a wrong required value without spending it, then
   accepts matching payment with additional data and preserves the remainder.
+- Auto Trader inventory merges now treat absent and empty component patches
+  alike, matching native stack identity in the source's
+  `ListAccessItemStacksResourceHandler`. The full-bank regression admits
+  only the single available unit, rejects further input, and accepts the
+  remainder after a slot is freed.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
