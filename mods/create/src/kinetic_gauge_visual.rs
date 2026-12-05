@@ -91,6 +91,8 @@ impl Visual {
 
         let center = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
         let dial_spin = spin(0, -std::f32::consts::FRAC_PI_2 * self.progress);
+        // ItemDisplayRenderer adds a local half-turn before drawing the item.
+        let item_flip = spin(1, std::f32::consts::PI);
         let pivot = [0.0, PIVOT, PIVOT];
         let displaced = rotate_vector(dial_spin, pivot);
         let correction = std::array::from_fn(|axis| pivot[axis] - displaced[axis]);
@@ -107,7 +109,7 @@ impl Visual {
             let rotation = spin(1, YAW[side].to_radians());
             let shown = ItemDisplay {
                 position: center,
-                rotation,
+                rotation: compose(rotation, item_flip),
                 context: 0,
                 scale: 1.0,
                 interpolation: 1,
@@ -123,7 +125,7 @@ impl Visual {
                     position: std::array::from_fn(|axis| {
                         center[axis] + f64::from(displacement[axis])
                     }),
-                    rotation: compose(rotation, dial_spin),
+                    rotation: compose(compose(rotation, dial_spin), item_flip),
                     ..shown
                 },
             );

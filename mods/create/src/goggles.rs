@@ -133,6 +133,11 @@ fn kinetic_rows(be: &crate::kinetics::Be) -> Vec<Value> {
     }
     if let crate::kinetics::Kind::Gauge(gauge) = be.kind {
         use crate::kinetic_gauge::GaugeType;
+        rows.push(label(
+            "create.gui.gauge.info_header",
+            "Gauge Information:",
+            WHITE,
+        ));
         match gauge.kind {
             GaugeType::Speed => speed_rows(be, &mut rows),
             GaugeType::Stress => stress_rows(be, &mut rows),
