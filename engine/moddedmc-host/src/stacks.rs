@@ -31,7 +31,11 @@ use crate::content::{entity, shared, world};
 use crate::{
     menu_checkpoint::{
         self,
-        transfer::{Edit, Storage, Target, Transfer, block::wait, entity as records},
+        transfer::{
+            Edit, Storage, Target, Transfer,
+            block::{ContentEntitySettlement, LiveCellStorage, decode_participant, wait},
+            entity as records,
+        },
     },
     saved_data::{self, TransferOutcome},
 };
@@ -607,18 +611,73 @@ pub fn commit_ground_take(
     saved_data::commit_persisted_archive_transfer(path, transfer, storage)
 }
 
+struct PlacedGround<'a> {
+    world: &'a World,
+    cell: ContentEntitySettlement,
+}
+
+fn commit_live_ground(
+    mut transfer: Transfer,
+    mut storage: records::LiveEntityStorage<'_, '_>,
+    placed: Option<PlacedGround<'_>>,
+) -> Option<()> {
+    let world = storage.world;
+    let path = saved_data::world_save_path(world);
+    let outcome = if let Some(placed) = placed {
+        let ContentEntitySettlement {
+            position,
+            expected,
+            replacement,
+        } = placed.cell;
+        let state = expected.state;
+        let pos = [position.0.x, position.0.y, position.0.z];
+        let dimension = storage.dimension.clone();
+        let (outcome, change) =
+            world.with_block_checkpoint(storage.gate, position, |checkpoint| {
+                let (mut participants, edit) = LiveCellStorage::prepare(
+                    storage.server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    expected,
+                    state,
+                    Some(replacement),
+                    storage,
+                )?;
+                transfer.edits.extend(edit);
+                Some(commit_ground_take(&path, &transfer, &mut participants))
+            })?;
+        debug_assert!(change.is_none());
+        outcome
+    } else {
+        commit_ground_take(&path, &transfer, &mut storage)
+    };
+    match outcome {
+        TransferOutcome::Rejected(_) => None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("ground collection requires recovery")
+        }
+        TransferOutcome::Applied => Some(()),
+    }
+}
+
 fn journal_take(
     raw: EntityRef,
     key: u64,
     expected: &[u8],
     custody: Option<&World>,
+    placed: Option<PlacedGround<'_>>,
     plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
 ) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
     let item = item_entity(raw)?;
     let base = item.get_entity();
     let world = base.world.load_full();
-    if custody.is_some_and(|expected| !std::ptr::eq(expected, world.as_ref())) {
+    if custody.is_some_and(|expected| !std::ptr::eq(expected, world.as_ref()))
+        || placed
+            .as_ref()
+            .is_some_and(|placed| !std::ptr::eq(placed.world, world.as_ref()))
+    {
         return None;
     }
     let server = world.server.upgrade()?;
@@ -658,7 +717,7 @@ fn journal_take(
     if stack_image(&live)?.as_slice() != expected {
         return None;
     }
-    let mut storage = records::LiveEntityStorage {
+    let storage = records::LiveEntityStorage {
         server: &server,
         world: &world,
         gate: &gate,
@@ -666,17 +725,7 @@ fn journal_take(
         id,
         dimension,
     };
-    match commit_ground_take(
-        &saved_data::world_save_path(&world),
-        &transfer,
-        &mut storage,
-    ) {
-        TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("ground item pickup requires recovery")
-        }
-        TransferOutcome::Applied => {}
-    }
+    commit_live_ground(transfer, storage, placed)?;
     let empty = remaining.is_empty();
     *live = remaining;
     drop(live);
@@ -712,9 +761,16 @@ unsafe extern "C" fn take_one_journaled(
         // SAFETY: nonempty input was checked for a null pointer above.
         unsafe { destination.bytes() }
     };
-    journal_take(raw, key, expected, None, |dimension, id, record, owner| {
-        ground_take_transfer(dimension, id, record, owner, expected, destination)
-    })
+    journal_take(
+        raw,
+        key,
+        expected,
+        None,
+        None,
+        |dimension, id, record, owner| {
+            ground_take_transfer(dimension, id, record, owner, expected, destination)
+        },
+    )
     .is_some()
 }
 
@@ -742,18 +798,25 @@ unsafe extern "C" fn compare_ground_archive(
     // SAFETY: nonempty bounded inputs were checked for null and are borrowed for this call.
     let (stack, expected, replacement) =
         unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
-    journal_take(raw, key, stack, None, |dimension, id, record, owner| {
-        ground_archive_transfer(
-            dimension,
-            id,
-            record,
-            owner,
-            stack,
-            count,
-            (expected, replacement),
-            None,
-        )
-    })
+    journal_take(
+        raw,
+        key,
+        stack,
+        None,
+        None,
+        |dimension, id, record, owner| {
+            ground_archive_transfer(
+                dimension,
+                id,
+                record,
+                owner,
+                stack,
+                count,
+                (expected, replacement),
+                None,
+            )
+        },
+    )
     .is_some()
 }
 
@@ -810,6 +873,7 @@ fn journal_experience(
     amount: u64,
     archive: (&[u8], &[u8]),
     custody: Option<(&World, Edit)>,
+    placed: Option<PlacedGround<'_>>,
 ) -> Option<()> {
     use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
     let remainder = experience_remainder(snapshot, amount)?;
@@ -823,6 +887,9 @@ fn journal_experience(
     if custody
         .as_ref()
         .is_some_and(|(expected, _)| !std::ptr::eq(*expected, world.as_ref()))
+        || placed
+            .as_ref()
+            .is_some_and(|placed| !std::ptr::eq(placed.world, world.as_ref()))
     {
         return None;
     }
@@ -873,7 +940,7 @@ fn journal_experience(
         archive,
         custody.map(|(_, edit)| edit),
     )?;
-    let mut storage = records::LiveEntityStorage {
+    let storage = records::LiveEntityStorage {
         server: &server,
         world: &world,
         gate: &gate,
@@ -881,17 +948,7 @@ fn journal_experience(
         id,
         dimension,
     };
-    match commit_ground_take(
-        &saved_data::world_save_path(&world),
-        &transfer,
-        &mut storage,
-    ) {
-        TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("experience orb collection requires recovery")
-        }
-        TransferOutcome::Applied => {}
-    }
+    commit_live_ground(transfer, storage, placed)?;
     if remainder.1 == 0 {
         drop(mutation);
         base.remove();
@@ -966,7 +1023,7 @@ unsafe extern "C" fn compare_ground_experience(
     }
     // SAFETY: both nonempty bounded inputs were checked above.
     let archive = unsafe { (expected.bytes(), replacement.bytes()) };
-    journal_experience(raw, key, snapshot, amount, archive, None).is_some()
+    journal_experience(raw, key, snapshot, amount, archive, None, None).is_some()
 }
 
 unsafe extern "C" fn compare_guarded_experience(
@@ -994,7 +1051,15 @@ unsafe extern "C" fn compare_guarded_experience(
     let archive = unsafe { (expected.bytes(), replacement.bytes()) };
     let world = orb.get_entity().world.load_full();
     crate::player_transactions::custody::with_guarded_player(&world, player, *token, |edit| {
-        journal_experience(raw, key, snapshot, amount, archive, Some((&world, edit)))
+        journal_experience(
+            raw,
+            key,
+            snapshot,
+            amount,
+            archive,
+            Some((&world, edit)),
+            None,
+        )
     })
     .is_some()
 }
@@ -1035,6 +1100,7 @@ unsafe extern "C" fn compare_guarded_item(
             key,
             stack,
             Some(&world),
+            None,
             |dimension, id, record, owner| {
                 ground_archive_transfer(
                     dimension,
@@ -1052,13 +1118,100 @@ unsafe extern "C" fn compare_guarded_item(
     .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1ItemCustody =
-    abi::JournaledGroundTakeV1ItemCustody {
+unsafe extern "C" fn compare_placed_item(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cell: *const abi::ContentEntityEdit,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if count == 0
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+        || !valid_experience_archive(expected, replacement)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the world and cell descriptor are borrowed for this call.
+    let (Some(world), Some(cell)) = (
+        unsafe { world(raw_world) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+    ) else {
+        return false;
+    };
+    // SAFETY: the nonempty bounded bytes were checked above.
+    let (stack, expected, replacement) =
+        unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
+    journal_take(
+        raw,
+        key,
+        stack,
+        None,
+        Some(PlacedGround { world, cell }),
+        |dimension, id, record, owner| {
+            ground_archive_transfer(
+                dimension,
+                id,
+                record,
+                owner,
+                stack,
+                count,
+                (expected, replacement),
+                None,
+            )
+        },
+    )
+    .is_some()
+}
+
+unsafe extern "C" fn compare_placed_experience(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cell: *const abi::ContentEntityEdit,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if !valid_experience_archive(expected, replacement)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the world and cell descriptor are borrowed for this call.
+    let (Some(world), Some(cell)) = (
+        unsafe { world(raw_world) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+    ) else {
+        return false;
+    };
+    // SAFETY: the nonempty bounded bytes were checked above.
+    let archive = unsafe { (expected.bytes(), replacement.bytes()) };
+    journal_experience(
+        raw,
+        key,
+        snapshot,
+        amount,
+        archive,
+        None,
+        Some(PlacedGround { world, cell }),
+    )
+    .is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Placed = abi::JournaledGroundTakeV1Placed {
+    base: abi::JournaledGroundTakeV1ItemCustody {
         base: abi::JournaledGroundTakeV1Custody {
             base: abi::JournaledGroundTakeV1Experience {
                 base: abi::JournaledGroundTakeV1Archive {
                     base: abi::JournaledGroundTakeV1 {
-                        size: size_of::<abi::JournaledGroundTakeV1ItemCustody>(),
+                        size: size_of::<abi::JournaledGroundTakeV1Placed>(),
                         take_one: take_one_journaled,
                     },
                     compare_archive: compare_ground_archive,
@@ -1069,7 +1222,10 @@ pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1ItemCustody =
             compare_guarded_experience,
         },
         compare_guarded_item,
-    };
+    },
+    compare_placed_item,
+    compare_placed_experience,
+};
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal

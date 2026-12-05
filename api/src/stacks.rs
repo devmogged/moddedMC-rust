@@ -119,6 +119,85 @@ pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
 #[derive(Clone, Copy)]
 pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
+
+pub fn require_journaled_ground_placed() -> Result<JournaledGroundPlaced, InterfaceUnavailable> {
+    // SAFETY: require the full append-only placed storage table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundPlaced)
+}
+
+impl JournaledGroundPlaced {
+    fn cell(edit: crate::player_transactions::BlockEntityEdit<'_>) -> abi::ContentEntityEdit {
+        abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        }
+    }
+
+    /// Settle an exact item debit against an archive and the placed carrier.
+    /// Pass the original cell NBT as the replacement for a read-only guard.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cell: crate::player_transactions::BlockEntityEdit<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let cell = Self::cell(cell);
+        // SAFETY: handles, cell descriptor and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_placed_item)(
+                world.raw(),
+                entity.raw(),
+                &raw const cell,
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+
+    /// Same exact placed carrier compare for a native experience orb.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_experience(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cell: crate::player_transactions::BlockEntityEdit<'_>,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let cell = Self::cell(cell);
+        // SAFETY: handles, cell descriptor and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_placed_experience)(
+                world.raw(),
+                entity.raw(),
+                &raw const cell,
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
 pub fn require_journaled_ground_item_custody()
 -> Result<JournaledGroundItemCustody, InterfaceUnavailable> {
     // SAFETY: require the complete appended item custody table.

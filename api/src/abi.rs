@@ -763,6 +763,15 @@ mod layout {
             offset_of!(JournaledGroundTakeV1ItemCustody, compare_guarded_item),
             size_of::<JournaledGroundTakeV1Custody>()
         );
+        assert_eq!(offset_of!(JournaledGroundTakeV1Placed, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
+            size_of::<JournaledGroundTakeV1ItemCustody>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_experience),
+            size_of::<JournaledGroundTakeV1ItemCustody>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3431,6 +3440,32 @@ pub struct JournaledGroundTakeV1ItemCustody {
         Str,
         Str,
         *const [u8; 16],
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Placed {
+    pub base: JournaledGroundTakeV1ItemCustody,
+    /// Exact ground debit, archive credit and loaded placed-storage cell compare.
+    pub compare_placed_item: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+    ) -> bool,
+    pub compare_placed_experience: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        ExperienceOrbSnapshot,
+        u64,
+        Str,
+        Str,
     ) -> bool,
 }
 
