@@ -583,9 +583,9 @@ fn replacement_container(
         let container = containers.at(world, pos, NO_FACE)?;
         let slots = container.slots().filter(|slots| *slots != 0)?;
         Some((0..slots).any(|slot| {
-            container.stack(slot).is_some_and(|stack| {
-                item_id(&stack).is_some_and(|id| food_eligible(&stack, &id))
-            })
+            container
+                .stack(slot)
+                .is_some_and(|stack| item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)))
         }))
     })
 }
@@ -701,6 +701,24 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         return;
     };
     let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
+        // An unavailable inventory (for example a passenger-carrying source)
+        // must not monopolize the movement goal indefinitely.
+        if wages_due(state) && units::tick_payment(world, mob, state.clone(), true) {
+            return;
+        }
+        if let Some(mut current) = ai::state(mob)
+            && let Some(upkeep) = &mut current.upkeep
+        {
+            upkeep.finish_visit();
+            if mobs.set_state(mob, &current.encode()) {
+                notify_owner(
+                    world,
+                    mob,
+                    state.owner,
+                    "Cannot access the upkeep inventory",
+                );
+            }
+        }
         return;
     };
     if let Source::Block(position, _) = source
@@ -907,8 +925,16 @@ mod tests {
     #[test]
     fn replacement_supply_prefers_first_eligible_food_and_excludes_old_source() {
         let origin = Pos { x: 0, y: 64, z: 0 };
-        let empty = Pos { x: -8, y: 56, z: -8 };
-        let first_food = Pos { x: -8, y: 56, z: -7 };
+        let empty = Pos {
+            x: -8,
+            y: 56,
+            z: -8,
+        };
+        let first_food = Pos {
+            x: -8,
+            y: 56,
+            z: -7,
+        };
         let later_food = Pos { x: 7, y: 71, z: 7 };
         let outside = Pos { x: 8, y: 64, z: 0 };
         let mut visits = 0;
