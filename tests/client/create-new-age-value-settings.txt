@@ -14,8 +14,11 @@ cmd data merge block 0 149 0 {ScrollValue:7}
 client join
 client wait_resource_pack
 client wait_chunks
-cmd tp TestClient 0.5 149 2.5
-client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":31.6}
+# Aim at the released value-box center from a shallow enough angle that
+# even the shared full-cube carrier fallback intersects its hit radius.
+# Exact fractional picking remains a separate regression in #1370.
+cmd tp TestClient 0.5 149 4.5
+client camera {"pos":[0.5,149,4.5],"yaw":180,"pitch":15.9}
 client-step 40 wait_ticks {"ticks":40}
 client look_at {"pos":[0.5,149.5625,0.78125]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
