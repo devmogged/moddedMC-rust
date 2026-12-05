@@ -325,11 +325,15 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   passed 73/73 against the integrated overflow-body fix: base, body and head
   variants receive skylight 15 before and after restart and are removed on
   break. Five screenshots confirm the textured base and decorated head;
-  the worn goggles geometry remains visibly offset. Open the
+  the older run's worn goggles geometry was visibly offset. The #2051
+  context-model follow-up passes 81/81: the released 3D head model and the
+  original GUI/hand icon are distinct and selected correctly, including after
+  restart. All five screenshots inspected, including the worn model and slot
+  icon. The carrier outline remains oversized. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
-  display assertions pass; actual animation, sound, worn goggles model and
+  display assertions pass; actual animation, sound and
   hover overlay remain client checks.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;

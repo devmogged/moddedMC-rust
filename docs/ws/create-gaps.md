@@ -424,7 +424,22 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   captures show the textured base and decorated head; the equipped item is
   retained in the head slot but worn geometry still needs parity work.
   Report: `cache/70-frogport-integrated-v3/24ffeede08e3f30129ae2933b780589a/run-000001a244bff8ac-4aa075852c194f5a8f8795bd3a209a14/report.json`.
-  Shared hover overlay and actual worn model are separate checks.
+  The merged host context selector (#2051) now uses the released
+  `create:block/goggles` in head context, retaining the original item icon in
+  all other contexts and the existing registered ID/defaults. On `fee7c7217`,
+  the changed-package gate passed 419 tests; the fresh/restart bot scenario
+  passed (`run/70-goggles-context-server/scenario.log`). The extended actual
+  client scenario passed 81/81, including six baked-model comparisons against
+  distinct icon and head references before/after equip and after restart. The
+  worn model resolves to brass casing geometry with block light, and inventory
+  and hand resolve to the released goggles sprite. All five screenshots were
+  inspected: worn band and inventory icon visible, textured Frogport head and
+  base, restart restoration and clean removal. Archive SHA-256
+  `6E44B9558221C067A29A77BFB0344D353ADAD0A1F0C1D1E62F7D4519919A68A8`,
+  DLL `2A5A32E83D7E5D6E69F90163C2DEA1F2C84184AEB3B5714935A1C9412D514BC4`,
+  shared server `106C319C7E02B58F2BA57604AA4A7EC4203352BF465946CE361B53DF50F26A7A`.
+  Report: `cache/70-goggles-context-client-v1/24ffeede08e3f30129ae2933b780589a/run-000001a245e9ce0f-ce41f1f5477249c38c9c36e3d974f438/report.json`.
+  The oversized carrier outline and shared hover overlay remain separate checks.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
