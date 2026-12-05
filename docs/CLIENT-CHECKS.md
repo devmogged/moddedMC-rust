@@ -401,7 +401,8 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   prevents the offhand wrench interaction, and its removal permits one exact
   refund and package drop. Four captures inspected. Final loop-fallback
   candidate passes headless targeting/pickup; real-client rerun is pending
-  the occupied graphical slot. Straight-riding motion regression is unresolved.
+  the occupied graphical slot. The unchanged archive reproduces the same four
+  straight-riding motion failures; riding acceptance remains unresolved.
   Connect an eight-block span with one chain in the selected slot, one in the
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts

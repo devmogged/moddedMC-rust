@@ -535,12 +535,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   strict Create gate 420/420; headless targeting and pickup pass including
   restart, obstruction, overflow, and exact contents. The riding fixture
   establishes the link and passes endpoint mount and loop selection/delivery,
-  but four initial straight-riding motion checks fail; baseline comparison
-  and final client rerun remain pending. The graphical slot was occupied.
+  but four initial straight-riding motion checks fail. The unchanged archive
+  `2ACCF13CAFEAF85BD3D2EBD0A74F227FFEC10DB05558E9DFB987F8720B5C67F2`
+  reproduces exactly the same four failures on the same server and fixture,
+  and passes the same endpoint/loop checks. No new riding failure was observed
+  relative to that baseline. Final client rerun remains pending the occupied
+  graphical slot.
   Evidence: `run/70-chain-background-client-v1.json`,
   `run/70-ray-final-v2-create-logistics-chain-target.log`,
   `run/70-ray-final-v2-create-logistics-chain-pickup.log`, and
-  `run/70-ray-final-v2-create-logistics-chain-riding.log`.
+  `run/70-ray-final-v2-create-logistics-chain-riding.log`; baseline
+  `run/70-ray-baseline-create-logistics-chain-riding.log`.
   The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
   91/91 on the same archive, DLL and server. One main-inventory chain, one
   selected chain and one of three component-marked offhand chains buy the
