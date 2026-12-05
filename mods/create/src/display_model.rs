@@ -43,6 +43,22 @@ impl ModelDisplay {
         });
     }
 
+    /// Exterior machine geometry may be anchored inside an opaque carrier.
+    /// Ask the companion to sample neighboring world light, never fullbright.
+    pub(crate) fn show_exterior(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
+        self.show_item(world, model, transform, || {
+            let stack = fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {
+                    "minecraft:item_model": model,
+                    "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+                }
+            });
+            fastnbt::to_bytes(&stack).ok()
+        });
+    }
+
     pub(crate) fn show_stack(
         &mut self,
         world: World<'_>,

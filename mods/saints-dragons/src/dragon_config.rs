@@ -19,6 +19,11 @@ const SPECIES: &[&str] = &[
 ];
 static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
 
+/// Server-local overrides may change without a datapack generation change.
+pub(crate) fn invalidate() {
+    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 fn merge(base: &mut Value, overlay: Value) {
     if let (Some(base), Value::Object(overlay)) = (base.as_object_mut(), &overlay) {
         for (key, value) in overlay {
@@ -268,6 +273,8 @@ const APPLIED_KEY: &str = "saintsdragons:configured_attributes";
 #[derive(serde::Serialize, serde::Deserialize)]
 struct AppliedProfile {
     values: Vec<f64>,
+    #[serde(default)]
+    unmodified_flight_base: bool,
 }
 
 fn configured_health(hp: f32, old_max: f32, new_max: f32, fill: bool) -> f32 {
@@ -306,24 +313,28 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     } else {
         mob.data(APPLIED_KEY)
             .and_then(|bytes| fastnbt::from_bytes::<AppliedProfile>(&bytes).ok())
-            .map(|profile| profile.values)
     };
-    let previous = applied.get(&uuid).or(saved.as_ref());
-    if previous == Some(&values) {
+    // Older profiles could bake the happiness multiplier into Cindervane's
+    // base speed as well as applying the separate total modifier.
+    let repair_flight = species == "cindervane"
+        && saved
+            .as_ref()
+            .is_some_and(|profile| !profile.unmodified_flight_base);
+    let previous = applied
+        .get(&uuid)
+        .or(saved.as_ref().map(|profile| &profile.values));
+    if previous == Some(&values) && !repair_flight {
         applied.entry(uuid).or_insert(values);
         return;
     }
     let old_health = crate::MOBS.get().and_then(|mobs| mobs.health(mob));
     for (index, (key, value, default)) in selected.into_iter().enumerate() {
-        if previous.map_or(value == default, |old| old.get(index) == Some(&value)) {
+        if !(repair_flight && key == "minecraft:flying_speed")
+            && previous.map_or(value == default, |old| old.get(index) == Some(&value))
+        {
             continue;
         }
-        let effective = if key == "minecraft:flying_speed" && species == "cindervane" {
-            value * crate::hunger::speed_multiplier(crate::taming::happiness(mob).unwrap_or(100))
-        } else {
-            value
-        };
-        if !health.set_attribute(mob, key, effective) {
+        if !health.set_attribute(mob, key, value) {
             return;
         }
         if key == "minecraft:max_health"
@@ -352,6 +363,7 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     }
     if let Ok(bytes) = fastnbt::to_bytes(&AppliedProfile {
         values: values.clone(),
+        unmodified_flight_base: true,
     }) && mob.set_data(APPLIED_KEY, &bytes)
     {
         applied.insert(uuid, values);

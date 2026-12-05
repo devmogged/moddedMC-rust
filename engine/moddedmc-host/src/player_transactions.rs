@@ -1518,6 +1518,7 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     compare,
     compare_equipped,
     compare_archive: compare_plain_archive,
+    compare_item_use,
 };
 
 pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
@@ -3965,6 +3966,73 @@ unsafe extern "C" fn compare_plain_archive(
     compare_archive_impl(raw, player, &raw const edit, None, false)
 }
 
+unsafe extern "C" fn compare_item_use(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+) -> bool {
+    if !(1..=37).contains(&count) || slots.is_null() {
+        return false;
+    }
+    // SAFETY: these handles and the bounded array are borrowed for this call.
+    let (Some(world), Some(player), Some(edits)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            parse_edits(std::slice::from_raw_parts(slots, count), false),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref()) {
+        return false;
+    }
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    if !changes_staged_hand(&edits, |slot| hands.contains(slot)) {
+        return false;
+    }
+    let staged = crate::interaction::TransactionAccess::Item(hands);
+    if !commit_live_slots(player, &edits, &staged) {
+        return false;
+    }
+    sync_slot_edits(player, edits);
+    true
+}
+
+fn commit_live_slots(
+    player: &Player,
+    edits: &[Edit],
+    staged: &crate::interaction::TransactionAccess,
+) -> bool {
+    let Some(prepared) = prepare(player.inventory(), edits) else {
+        return false;
+    };
+    if edits
+        .iter()
+        .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+    {
+        return false;
+    }
+    prepared.commit(edits);
+    for edit in edits {
+        if !same(&edit.expected, &edit.replacement) {
+            staged.mirror(edit.slot, &edit.replacement);
+        }
+    }
+    true
+}
+
+fn sync_slot_edits(player: &Player, edits: Vec<Edit>) {
+    for edit in edits {
+        if !same(&edit.expected, &edit.replacement) {
+            player.sync_hand_slot(edit.slot, edit.replacement);
+        }
+    }
+}
+
 fn compare_impl(
     raw: WorldRef,
     player: EntityRef,
@@ -3994,37 +4062,15 @@ fn compare_impl(
     else {
         return false;
     };
-    let prepare_player = || {
-        let prepared = prepare(player.inventory(), &edits)?;
-        if edits
-            .iter()
-            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
-        {
-            return None;
-        }
-        Some(prepared)
-    };
     // SAFETY: a non-null optional participant is borrowed for this call.
     if let Some(entity) = unsafe { entity.as_ref() } {
         if compare_block(world, player, entity, &edits, &staged).is_none() {
             return false;
         }
-    } else {
-        let Some(prepared) = prepare_player() else {
-            return false;
-        };
-        prepared.commit(&edits);
-        for edit in &edits {
-            if !same(&edit.expected, &edit.replacement) {
-                staged.mirror(edit.slot, &edit.replacement);
-            }
-        }
+    } else if !commit_live_slots(player, &edits, &staged) {
+        return false;
     }
-    for edit in edits {
-        if !same(&edit.expected, &edit.replacement) {
-            player.sync_hand_slot(edit.slot, edit.replacement);
-        }
-    }
+    sync_slot_edits(player, edits);
     true
 }
 

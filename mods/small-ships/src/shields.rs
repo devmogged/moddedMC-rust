@@ -73,11 +73,18 @@ pub(crate) fn mask(actor: Entity<'_>) -> Option<u16> {
 /// Plan one exact anchor edit and return the removed stack, without writing.
 type ShieldChange = (Vec<u8>, Option<Vec<u8>>);
 
-pub(crate) fn change(actor: Entity<'_>, anchor: u8, fitted: Option<Stack>) -> Option<ShieldChange> {
+pub(crate) fn change_from(
+    before: Option<&[u8]>,
+    anchor: u8,
+    fitted: Option<Stack>,
+) -> Option<ShieldChange> {
     if usize::from(anchor) >= CAPACITY {
         return None;
     }
-    let mut shields = load(actor)?;
+    let mut shields = match before {
+        Some(bytes) => decode(bytes)?,
+        None => Shields::default(),
+    };
     let occupied = shields.anchors.iter().position(|&slot| slot == anchor);
     let returned = match (occupied, fitted) {
         (None, Some(stack)) if is_shield(&stack) => {

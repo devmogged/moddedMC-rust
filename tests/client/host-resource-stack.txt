@@ -1,0 +1,25 @@
+# Server-only resource stack queried by an actual connected 26.3 client.
+seed 1269
+area -2 145 -2 2 155 2
+world-file ../fixtures/host-resource-stack/low/pack.mcmeta datapacks/stack-low/pack.mcmeta
+world-file ../fixtures/host-resource-stack/low/data/stack_probe/maps/sample.json datapacks/stack-low/data/stack_probe/maps/sample.json
+world-file ../fixtures/host-resource-stack/high/pack.mcmeta datapacks/stack-high/pack.mcmeta
+world-file ../fixtures/host-resource-stack/high/data/stack_probe/maps/sample.json datapacks/stack-high/data/stack_probe/maps/sample.json
+start
+cmd difficulty peaceful
+cmd fill -2 149 -2 2 149 2 minecraft:stone
+cmd datapack disable "file/stack-high"
+client join
+client wait_resource_pack {"required":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/stack_low"}
+client-step 20 screen_key {"key":"enter"}
+expect resource stack tag=1 passed=true
+cmd datapack enable "file/stack-high" last
+client-step 40 wait_ticks {"ticks":40}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/stack_both"}
+client-step 20 screen_key {"key":"enter"}
+expect resource stack tag=0 passed=true
+client assert_no_render_errors
+stop

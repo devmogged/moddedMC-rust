@@ -86,11 +86,8 @@ pub unsafe extern "C" fn navigation_state(
     ) else {
         return false;
     };
-    let nav = mob
-        .get_mob_entity()
-        .navigator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let steered = mob.get_mob_entity().steered();
+    let nav = steered.navigator();
     let path = nav.get_path();
     *out = abi::NavigationState {
         done: nav.is_done(),
@@ -2219,6 +2216,26 @@ pub fn start_riding_in_seat(
     force: bool,
     seat: Option<usize>,
 ) -> bool {
+    start_riding_resolved(base, vehicle, None, force, seat)
+}
+
+/// Mount using the exact borrowed vehicle identity, not just its numeric id.
+pub fn start_riding_in_exact_seat(
+    base: &dyn EntityBase,
+    vehicle: &Entity,
+    force: bool,
+    seat: usize,
+) -> bool {
+    start_riding_resolved(base, vehicle.entity_id, Some(vehicle), force, Some(seat))
+}
+
+fn start_riding_resolved(
+    base: &dyn EntityBase,
+    vehicle: i32,
+    expected_vehicle: Option<&Entity>,
+    force: bool,
+    seat: Option<usize>,
+) -> bool {
     let rider = base.get_entity();
     let world = rider.world.load();
     let (Some(rider_arc), Some(vehicle)) = (
@@ -2228,10 +2245,21 @@ pub fn start_riding_in_seat(
         return false;
     };
     let target = vehicle.get_entity();
+    // The world index can have replaced either id since the callback borrowed
+    // its entity. Reject that incarnation instead of mounting the replacement.
+    if !std::ptr::eq(rider, rider_arc.get_entity())
+        || expected_vehicle.is_some_and(|expected| !std::ptr::eq(expected, target))
+        || rider.is_removed()
+        || target.is_removed()
+        || !Arc::ptr_eq(&world, &rider.world.load())
+        || !Arc::ptr_eq(&world, &target.world.load())
+    {
+        return false;
+    }
     let rides_target = |entity: &Entity| {
         entity
             .get_vehicle()
-            .is_some_and(|current| current.get_entity().entity_id == target.entity_id)
+            .is_some_and(|current| std::ptr::eq(current.get_entity(), target))
     };
     if target.entity_id == rider.entity_id || rides_target(rider) {
         return false;
@@ -2602,6 +2630,70 @@ mod tests {
         server::Server,
     };
     use pumpkin_util::GameMode;
+
+    #[test]
+    fn exact_seat_mount_rejects_reused_entity_ids() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-exact-seat-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let guard = runtime.enter();
+        let world = World::load(
+            Level::from_root_folder(&LevelConfig::default(), root.clone(), 0, dimension.clone()),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            std::sync::Weak::new(),
+        );
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let position = Vector3::new(2.5, 64.0, 2.5);
+        let rider = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
+        let vehicle = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
+        assert!(world.spawn_entity(rider.clone()));
+        assert!(world.spawn_entity(vehicle.clone()));
+        assert!(vehicle.configure_stable_seats(4));
+        let stale = |entity: &Entity| {
+            Entity::from_uuid_with_id(
+                entity.entity_id,
+                entity.entity_uuid,
+                world.clone(),
+                position,
+                &EntityType::PIG,
+            )
+        };
+        let stale_rider = stale(&rider);
+        let stale_vehicle = stale(&vehicle);
+        assert!(!start_riding_in_exact_seat(&stale_rider, &vehicle, true, 2));
+        assert!(!start_riding_in_exact_seat(
+            rider.as_ref(),
+            &stale_vehicle,
+            true,
+            2
+        ));
+        assert!(rider.get_vehicle().is_none());
+        assert!(vehicle.passenger_seat(rider.entity_id).is_none());
+        assert!(start_riding_in_exact_seat(
+            rider.as_ref(),
+            &vehicle,
+            true,
+            2
+        ));
+        assert_eq!(vehicle.passenger_seat(rider.entity_id), Some(2));
+        drop(guard);
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
 
     #[test]
     fn emit_block_change_dispatches_once() -> std::io::Result<()> {

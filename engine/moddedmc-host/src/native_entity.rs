@@ -61,46 +61,84 @@ struct ItemSpawn {
 enum DamageCallback {
     Legacy(abi::NativeEntityDamageFn),
     Details(abi::NativeEntityDamageDetailsFn),
+    Region(abi::NativeEntityDamageRegionFn),
 }
 
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1ItemSpawn = abi::NativeEntitiesV1ItemSpawn {
-    base: abi::NativeEntitiesV1JournaledSpawn {
-        base: abi::NativeEntitiesV1JournaledData {
-            base: abi::NativeEntitiesV1DamageDetails {
-                base: abi::NativeEntitiesV1Combat {
-                    base: abi::NativeEntitiesV1Seats {
-                        visual: abi::NativeEntitiesV1Visual {
-                            base: abi::NativeEntitiesV1 {
-                                size: size_of::<abi::NativeEntitiesV1ItemSpawn>(),
-                                register: stage,
-                                spawn,
-                                data,
-                                set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1DamageRegion = abi::NativeEntitiesV1DamageRegion {
+    base: abi::NativeEntitiesV1Riding {
+        base: abi::NativeEntitiesV1ItemSpawn {
+            base: abi::NativeEntitiesV1JournaledSpawn {
+                base: abi::NativeEntitiesV1JournaledData {
+                    base: abi::NativeEntitiesV1DamageDetails {
+                        base: abi::NativeEntitiesV1Combat {
+                            base: abi::NativeEntitiesV1Seats {
+                                visual: abi::NativeEntitiesV1Visual {
+                                    base: abi::NativeEntitiesV1 {
+                                        size: size_of::<abi::NativeEntitiesV1DamageRegion>(),
+                                        register: stage,
+                                        spawn,
+                                        data,
+                                        set_data,
+                                    },
+                                    player_profile: crate::actor_visual::player_profile,
+                                    show_sleeping: crate::actor_visual::show_sleeping,
+                                },
+                                configure_seats,
+                                mount_seat,
+                                passenger_seat,
+                                switch_seat,
+                                seat_dismounts,
+                                clicked_hit,
                             },
-                            player_profile: crate::actor_visual::player_profile,
-                            show_sleeping: crate::actor_visual::show_sleeping,
+                            on_damage,
                         },
-                        configure_seats,
-                        mount_seat,
-                        passenger_seat,
-                        switch_seat,
-                        seat_dismounts,
-                        clicked_hit,
+                        on_damage_details,
                     },
-                    on_damage,
+                    set_data_journaled: crate::player_transactions::set_actor_data_journaled,
                 },
-                on_damage_details,
+                spawn_journaled: crate::player_transactions::spawn_journaled,
             },
-            set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+            on_item_spawn,
         },
-        spawn_journaled: crate::player_transactions::spawn_journaled,
+        seat_policies,
     },
-    on_item_spawn,
+    on_damage_region,
 };
+
+unsafe extern "C" fn seat_policies(
+    raw: abi::EntityRef,
+    entries: *const abi::SeatPolicy,
+    count: usize,
+) -> bool {
+    // SAFETY: the actor is borrowed for the call.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    if count > 64 || (count != 0 && entries.is_null()) {
+        return false;
+    }
+    let entries = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies count readable seat policies.
+        unsafe { std::slice::from_raw_parts(entries, count) }
+    };
+    carrier.entity.set_seat_policies(
+        entries
+            .iter()
+            .map(|policy| pumpkin_core::entity::riding_policy::SeatPolicy {
+                allowed: policy.allowed,
+                rotate: policy.rotate,
+                floor_search: policy.floor_search,
+                yaw_limit: policy.yaw_limit,
+            })
+            .collect(),
+    )
+}
 
 type ClickedHit = Option<(i32, [f64; 3])>;
 thread_local! {
@@ -128,6 +166,13 @@ pub fn with_clicked_hit<R>(
     })
 }
 
+pub fn clicked_hit_for(entity_id: i32) -> Option<[f64; 3]> {
+    CLICKED_HIT
+        .get()
+        .filter(|(id, _)| *id == entity_id)
+        .map(|(_, hit)| hit)
+}
+
 unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
     if out.is_null() {
         return false;
@@ -138,10 +183,7 @@ unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bo
     else {
         return false;
     };
-    let Some((_, hit)) = CLICKED_HIT
-        .get()
-        .filter(|(id, _)| *id == carrier.entity.entity_id)
-    else {
+    let Some(hit) = clicked_hit_for(carrier.entity.entity_id) else {
         return false;
     };
     // SAFETY: output is borrowed by the caller.
@@ -451,6 +493,11 @@ unsafe extern "C" fn on_damage_details(
     unsafe { register_damage(reg, DamageCallback::Details(callback)) }
 }
 
+unsafe extern "C" fn on_damage_region(reg: Reg, callback: abi::NativeEntityDamageRegionFn) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Region(callback)) }
+}
+
 const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     // SAFETY: reg is the active registration.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
@@ -526,7 +573,7 @@ impl InteractionBehavior for Kind {
         self.damage.is_some()
     }
 
-    fn damage(
+    fn damage_region(
         &self,
         carrier: &InteractionEntity,
         amount: f32,
@@ -534,6 +581,7 @@ impl InteractionBehavior for Kind {
         position: Option<Vector3<f64>>,
         source: Option<&dyn EntityBase>,
         cause: Option<&dyn EntityBase>,
+        region: Option<usize>,
     ) -> bool {
         let Some(callback) = self.damage else {
             return false;
@@ -557,7 +605,7 @@ impl InteractionBehavior for Kind {
         match callback {
             // SAFETY: all borrowed handles and the position remain live until the callback returns.
             DamageCallback::Legacy(callback) => unsafe { callback(&raw const event) },
-            DamageCallback::Details(callback) => {
+            DamageCallback::Details(_) | DamageCallback::Region(_) => {
                 let key = world.server.upgrade().map_or_else(
                     || pumpkin_data::data_component_impl::IDSetContent::to_string(&damage_type),
                     |server| crate::mob_ai::damage_type_name(&server, &damage_type),
@@ -567,8 +615,24 @@ impl InteractionBehavior for Kind {
                     registry_key: Str::new(key.as_bytes()),
                     actor_tick: carrier.entity.tick_count.load(Ordering::Relaxed),
                 };
-                // SAFETY: all event fields, including the key, live through this synchronous call.
-                unsafe { callback(&raw const details) }
+                match callback {
+                    // SAFETY: all event fields, including the key, live through this synchronous call.
+                    DamageCallback::Details(callback) => unsafe { callback(&raw const details) },
+                    DamageCallback::Region(callback) => {
+                        let event = abi::NativeEntityDamageRegion {
+                            base: details,
+                            region: region
+                                .and_then(|index| i32::try_from(index).ok())
+                                .unwrap_or(-1),
+                        };
+                        // SAFETY: the extended event and all borrowed fields live through the call.
+                        unsafe { callback(&raw const event) }
+                    }
+                    // SAFETY: details.base borrows the same live handles as event above.
+                    DamageCallback::Legacy(callback) => unsafe {
+                        callback(&raw const details.base)
+                    },
+                }
             }
         }
     }

@@ -23,6 +23,21 @@ impl Pickup {
     }
 }
 
+/// Core MagnetUpgradeWrapper: empty scans retry in ten ticks; a nonempty
+/// item scan that inserts nothing backs off for forty ticks.
+pub(super) fn item_cooldown(enabled: bool, empty: bool, collected: bool) -> u64 {
+    if enabled && (empty || collected) {
+        10
+    } else {
+        40
+    }
+}
+
+/// An eligible XP orb that cannot be inserted triggers the full cooldown.
+pub(super) fn xp_cooldown(can_fill: bool, blocked: bool) -> u64 {
+    if can_fill && !blocked { 10 } else { 40 }
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Config {
@@ -116,6 +131,20 @@ pub(super) fn filter_row_width(advanced: bool) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_cooldown_combines_independent_pickup_paths() {
+        assert_eq!(item_cooldown(false, true, false), 40);
+        assert_eq!(item_cooldown(true, true, false), 10);
+        assert_eq!(item_cooldown(true, false, false), 40);
+        assert_eq!(item_cooldown(true, false, true), 10);
+        assert_eq!(xp_cooldown(false, false), 40);
+        assert_eq!(xp_cooldown(true, true), 40);
+        assert_eq!(
+            item_cooldown(true, false, false).min(xp_cooldown(true, false)),
+            10
+        );
+    }
 
     #[test]
     fn release_ranges_and_independent_config() {

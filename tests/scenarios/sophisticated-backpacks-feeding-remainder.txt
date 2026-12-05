@@ -1,0 +1,43 @@
+# Feeding an effect-bearing stew preserves its remainder across restart.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:feeding_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+wait 0.5
+bot inventory-click 45 left
+wait 1
+bot inventory-click 83 shift-left
+bot expect slot 0 minecraft:suspicious_stew 1
+wait 0.5
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 40 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+bot inventory-close
+await-cmd 15 tester has the following entity data: 6$ && data get entity tester foodLevel
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:bowl 1
+await 5 expect inventory ok slot 0 bowl 1
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

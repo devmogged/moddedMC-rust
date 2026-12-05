@@ -1,0 +1,11 @@
+# Package Saints Dragons without original-assets for the #1936 regression.
+seed 1936
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client assert_no_render_errors
+client disconnect
+stop

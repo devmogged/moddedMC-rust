@@ -414,6 +414,52 @@ mod extension_tests {
             })
         );
     }
+
+    #[test]
+    fn journaled_plan_preserves_the_previous_prefix() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(WorldExtension::JournaledBlockItemPlacement.available(api));
+        assert!(!WorldExtension::JournaledBlockItemPlacementPlan.available(api));
+        assert!(!world.place_block_item_plan_journaled(
+            Pos::default(),
+            1,
+            [0.5; 3],
+            0.,
+            0.,
+            &[],
+            &[]
+        ));
+        assert!(
+            WorldExtension::JournaledBlockItemPlacementPlan.available(InterfacePrefix {
+                size: std::mem::offset_of!(abi::BlockWorldV1, min_y),
+                ..api
+            })
+        );
+        let main_prefix = InterfacePrefix {
+            size: std::mem::offset_of!(abi::BlockWorldV1, min_y),
+            ..api
+        };
+        assert!(!WorldExtension::DimensionMinimumY.available(main_prefix));
+        let main_world = World {
+            api: main_prefix,
+            ..world
+        };
+        assert!(main_world.min_y().is_none());
+        assert!(
+            WorldExtension::DimensionMinimumY.available(InterfacePrefix {
+                size: size_of::<abi::BlockWorldV1>(),
+                ..api
+            })
+        );
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -501,6 +547,15 @@ pub type ShapeUpdate = fn(NeighborShape<'_>) -> Option<u32>;
 /// Return false if this candidate state cannot survive at the position.
 pub type CanSurvive = fn(World<'_>, Pos, u32) -> bool;
 
+/// A read-only pick-block result. Replacement bytes are one saved ItemStack.
+pub enum CloneItemResult {
+    Default,
+    Stack(Vec<u8>),
+    Empty,
+}
+
+pub type CloneItem = fn(World<'_>, Pos, u32, bool) -> CloneItemResult;
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -583,6 +638,8 @@ pub enum WorldExtension {
     NativeSignLines,
     PlaceBlockItem,
     JournaledBlockItemPlacement,
+    JournaledBlockItemPlacementPlan,
+    DimensionMinimumY,
 }
 
 /// The world's current Minecraft difficulty.
@@ -829,6 +886,14 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_journaled),
                 "moddedmc:block_world.place_block_item_journaled",
             ),
+            Self::JournaledBlockItemPlacementPlan => (
+                std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
+                "moddedmc:block_world.place_block_item_plan_journaled",
+            ),
+            Self::DimensionMinimumY => (
+                std::mem::offset_of!(abi::BlockWorldV1, min_y),
+                "moddedmc:block_world.min_y",
+            ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
                 "moddedmc:block_world.block_can_occlude",
@@ -872,6 +937,7 @@ static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
 static CAN_SURVIVE: OnceLock<CanSurvive> = OnceLock::new();
+static CLONE_ITEM: OnceLock<CloneItem> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -1011,6 +1077,29 @@ unsafe extern "C" fn can_survive(raw: abi::WorldRef, pos: Pos, state: u32) -> bo
         World::borrowed(raw)
             .zip(CAN_SURVIVE.get())
             .is_none_or(|(world, callback)| callback(world, pos, state))
+    })
+}
+
+unsafe extern "C" fn clone_item(
+    raw: abi::WorldRef,
+    pos: Pos,
+    state: u32,
+    include_data: bool,
+    out: abi::Sink,
+) -> u8 {
+    guard("content clone item", 2, || {
+        let Some((world, callback)) = World::borrowed(raw).zip(CLONE_ITEM.get()) else {
+            return 2;
+        };
+        match callback(world, pos, state, include_data) {
+            CloneItemResult::Default => 0,
+            CloneItemResult::Stack(bytes) => {
+                // SAFETY: the sink and bytes are borrowed for this synchronous call.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&bytes)) };
+                1
+            }
+            CloneItemResult::Empty => 2,
+        }
     })
 }
 
@@ -1593,6 +1682,36 @@ impl Content {
             })
     }
 
+    pub fn require_clone_item(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_clone_item))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_clone_item",
+                version: 1,
+            })
+    }
+
+    /// Resolve the requested stack before normal creative/survival pick handling.
+    /// The callback must only read the world.
+    pub fn on_clone_item(
+        self,
+        reg: &mut Registry<'_>,
+        callback: CloneItem,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_clone_item))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CLONE_ITEM
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_clone_item).read())(reg.reg, clone_item)
+        })
+    }
+
     /// Register a read-only predicate for this mod's blocks. False rejects placement
     /// before item consumption or breaks an existing block during a neighbor update.
     pub fn on_can_survive(
@@ -1754,6 +1873,16 @@ impl World<'_> {
         (!name.is_empty()).then_some(name)
     }
 
+    /// Minimum build Y, including non-vanilla dimension configurations.
+    pub fn min_y(self) -> Option<i32> {
+        if !WorldExtension::DimensionMinimumY.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entry exists and the world is borrowed.
+        let y = unsafe { ((&raw const (*self.api.ptr).min_y).read())(self.raw) };
+        (y != i32::MIN).then_some(y)
+    }
+
     pub fn read(self, positions: &[Pos], states: &mut [u32]) -> bool {
         // SAFETY: both slices are live and disjoint; the output length is checked.
         positions.len() == states.len()
@@ -1834,6 +1963,50 @@ impl World<'_> {
         // SAFETY: the size gate includes this entry and all input slices are borrowed.
         unsafe {
             ((&raw const (*self.api.ptr).place_block_item_journaled).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Vec3(hit),
+                yaw,
+                pitch,
+                abi::Str::new(stack),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+
+    /// Commit one supported native placement plan with exact source edits.
+    /// Never fall back to a live placement after a rejection.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_block_item_plan_journaled(
+        self,
+        pos: Pos,
+        face: u8,
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        stack: &[u8],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if !WorldExtension::JournaledBlockItemPlacementPlan.available(self.api)
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len())
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the size gate includes this entry and inputs are borrowed.
+        unsafe {
+            ((&raw const (*self.api.ptr).place_block_item_plan_journaled).read())(
                 self.raw,
                 pos,
                 face,

@@ -107,8 +107,8 @@ impl Storage for BlockStorage<'_> {
 
 /// Durable state names/properties rather than session-local registry IDs.
 /// A cell always exists within a saved chunk; an empty block entity is not
-/// an absent participant. Restrict entity-bearing cells to registered custom
-/// entities, whose complete NBT is the authoritative saved representation.
+/// an absent participant. Entity images must belong to registered content or
+/// an explicitly replayable native block-entity kind.
 #[derive(Clone, Debug, PartialEq)]
 struct CellImage {
     state: BlockStateId,
@@ -121,8 +121,12 @@ impl CellImage {
             pumpkin_data::content::state(self.state.as_u32()).and_then(|entry| entry.entity);
         match &self.entity {
             Some(entity) => {
-                if entity.get_string("id") != expected_entity
-                    || expected_entity.is_none()
+                if !(expected_entity.is_some() && entity.get_string("id") == expected_entity
+                    || pumpkin_core::block::entities::valid_journaled_vanilla_entity(
+                        self.state,
+                        BlockPos::new(pos[0], pos[1], pos[2]),
+                        entity,
+                    ))
                     || entity.get("PumpkinCustomData").is_some()
                     || entity.get("BukkitValues").is_some()
                     || [
@@ -525,31 +529,30 @@ pub fn settle_placement(
     before: BlockStateId,
     after: BlockStateId,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    settle_placement_plan(
+        world,
+        cells,
+        &[pumpkin_core::block::registry::JournaledPlacementCell {
+            position,
+            before,
+            after,
+            entity: None,
+        }],
+    )
+}
+
+/// Commit the complete native-selected destination plan with the source
+/// participants under the same pinned-cell fence and journal decision.
+pub fn settle_placement_plan(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = settlement_edits(&dimension, cells)?;
-    if edits.is_empty() || before == after || cells.iter().any(|cell| cell.position == position) {
+    if edits.is_empty() || !(1..=8).contains(&plan.len()) {
         return Err(ReplayError::Stale);
     }
-    let coordinates = [position.0.x, position.0.y, position.0.z];
-    let replacement = CellImage {
-        state: after,
-        entity: None,
-    };
-    edits.push(Edit {
-        target: Target::Cell {
-            dimension: dimension.clone(),
-            pos: coordinates,
-        },
-        before: Some(
-            CellImage {
-                state: before,
-                entity: None,
-            }
-            .encode(coordinates)
-            .ok_or(ReplayError::Stale)?,
-        ),
-        after: Some(replacement.encode(coordinates).ok_or(ReplayError::Stale)?),
-    });
     let mut cells = cells
         .iter()
         .map(|cell| CellSettlement {
@@ -561,15 +564,43 @@ pub fn settle_placement(
             },
         })
         .collect::<Vec<_>>();
-    cells.push(CellSettlement {
-        position,
-        expected: BlockCellSnapshot {
-            state: before,
-            incarnation: 0,
-            entity: None,
-        },
-        replacement,
-    });
+    for destination in plan {
+        let position = destination.position;
+        if destination.before == destination.after
+            || cells.iter().any(|cell| cell.position == position)
+        {
+            return Err(ReplayError::Stale);
+        }
+        let coordinates = [position.0.x, position.0.y, position.0.z];
+        let replacement = CellImage {
+            state: destination.after,
+            entity: destination.entity.clone(),
+        };
+        edits.push(Edit {
+            target: Target::Cell {
+                dimension: dimension.clone(),
+                pos: coordinates,
+            },
+            before: Some(
+                CellImage {
+                    state: destination.before,
+                    entity: None,
+                }
+                .encode(coordinates)
+                .ok_or(ReplayError::Stale)?,
+            ),
+            after: Some(replacement.encode(coordinates).ok_or(ReplayError::Stale)?),
+        });
+        cells.push(CellSettlement {
+            position,
+            expected: BlockCellSnapshot {
+                state: destination.before,
+                incarnation: 0,
+                entity: None,
+            },
+            replacement,
+        });
+    }
     settle_cells(world, &dimension, &cells, edits, false)
 }
 

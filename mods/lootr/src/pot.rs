@@ -1,0 +1,237 @@
+//! A pot stays in the world; its loot and four decorations are awarded per owner.
+use super::*;
+use fastnbt::Value;
+use moddedmc_api::{Pos, block_output::ArchiveEdit, interaction::BlockAttackStart};
+
+pub(super) fn used(runtime: Runtime, ctx: &UseBlock<'_>) -> BlockUseResult {
+    let Some(entity) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    if claim(runtime, ctx.world, entity, ctx.position, ctx.state).is_some() {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+pub(super) fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return false;
+    };
+    if variants::kind(runtime.api.content, ctx.state).is_some_and(variants::Variant::pot) {
+        let _ = claim(runtime, ctx.world, ctx.player, ctx.position, ctx.state);
+    }
+    // The independent block permission callback controls actual destruction.
+    false
+}
+
+fn claim(
+    runtime: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    pos: Pos,
+    expected_state: u32,
+) -> Option<()> {
+    let player = entity.as_player()?;
+    let config = POLICY.get()?;
+    if runtime.api.mobs.game_mode(entity)? == 3 {
+        return Some(());
+    }
+    let owner = inventory_owner(runtime.api.mobs, entity, config.team_loot)?;
+    let dimension = world.dimension_id()?;
+    let site = state::Site {
+        dimension: dimension.into(),
+        position: position(pos),
+    };
+    if !within_reach(&player, &site) {
+        return None;
+    }
+    let guard = LOCK.lock().ok()?;
+    if site_decaying(dimension, site.position) {
+        return None;
+    }
+    if world.entity_snapshot(pos)?.state != expected_state {
+        return None;
+    }
+    let (_, incarnation) = chest_data(world, pos)?;
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.incarnation != incarnation || snapshot.state != expected_state {
+        return None;
+    }
+    let kind = variants::kind(runtime.api.content, snapshot.state)?;
+    if !kind.pot() {
+        return None;
+    }
+    let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    if chest.locked() || chest.reference != 0 || chest.table.as_deref().is_none_or(str::is_empty) {
+        return None;
+    }
+    let index = shards::shard_for(&chest.id)?;
+    let mut store = ShardStore { runtime, world };
+    shards::load_or_init(&mut store, index)?;
+    // Preserve the exact persisted bytes, including legacy representation.
+    let before = runtime.api.saved.read(&world, runtime.keys[index])?;
+    let mut shard = shards::Shard::decode(index, &before)?;
+    let data = &mut shard.archive;
+    if !data.bind_site(&chest.id, &site) {
+        return None;
+    }
+    // PotLootrType.canRefresh/canDecay both return false.
+    let first = !data.has_owner_claim(&chest.id, owner);
+    let id = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
+        match chest.table.as_deref() {
+            Some(table) => runtime.api.loot.generate(
+                world,
+                &player,
+                table,
+                loot_seed(chest.seed, runtime.randomise_seed),
+                pos,
+                1,
+            ),
+            None => Some(vec![None]),
+        }
+    })?;
+    let record = data.get_mut(id, owner)?;
+    if record.site.as_ref().is_some_and(|old| old != &site) {
+        return None;
+    }
+    record.site = Some(site.clone());
+    let slots = record.slots();
+    let [loot] = slots.as_slice() else {
+        return None;
+    };
+    if !first && loot.is_none() {
+        return Some(());
+    }
+    let mut drops = decorations(&snapshot.nbt)?;
+    if let Some(loot) = loot {
+        drops.push(loot.clone());
+    }
+    if !drops.iter().all(|bytes| {
+        runtime
+            .api
+            .stacks
+            .info(bytes)
+            .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
+    }) {
+        return None;
+    }
+    record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
+    data.mark_visual(&chest.id, owner, true);
+    let replacement = shard.encode()?;
+    let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let origin = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 1.625,
+        f64::from(pos.z) + 0.5,
+    ];
+    // A newly initialized shard may exist only in the save cache. Commit its
+    // unchanged preimage before the guarded archive/output decision.
+    if runtime
+        .api
+        .saved
+        .commit(&world, runtime.keys[index], &before)
+        != Some(true)
+    {
+        return None;
+    }
+    // This host operation only checkpoints the unchanged source and saved
+    // archive; it invokes no gameplay callbacks. Keep the archive lock until
+    // the CAS finishes so another local writer cannot overwrite the decision.
+    if !runtime.api.archive_drops.spawn(
+        world,
+        origin,
+        &refs,
+        ArchiveEdit {
+            key: runtime.keys[index],
+            expected: Some(&before),
+            replacement: &replacement,
+        },
+        Some((pos, &snapshot)),
+    ) {
+        return None;
+    }
+    drop(guard);
+    if first {
+        progression::opened(runtime, world, entity, kind);
+    }
+    Some(())
+}
+
+fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
+    let mut fields = match value {
+        None => HashMap::from([("id".into(), Value::String("minecraft:brick".into()))]),
+        Some(Value::String(id)) => HashMap::from([("id".into(), Value::String(id.clone()))]),
+        Some(Value::Compound(fields)) => fields.clone(),
+        _ => return None,
+    };
+    let Some(Value::String(id)) = fields.get_mut("id") else {
+        return None;
+    };
+    if id.is_empty() || id == "minecraft:air" || id == "air" {
+        return None;
+    }
+    if !id.contains(':') {
+        *id = format!("minecraft:{id}");
+    }
+    fields.insert("count".into(), Value::Int(1));
+    fields
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()));
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn decorations(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    match fields.get("sherds") {
+        None => (0..4).map(|_| decoration_stack(None)).collect(),
+        Some(Value::Compound(sides)) => ["back", "left", "right", "front"]
+            .iter()
+            .map(|side| decoration_stack(sides.get(*side)))
+            .collect(),
+        Some(Value::List(sides)) if sides.len() == 4 => sides
+            .iter()
+            .map(|side| decoration_stack(Some(side)))
+            .collect(),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pot_decorations_preserve_components_and_supply_missing_bricks() {
+        let side = Value::Compound(HashMap::from([
+            (
+                "id".into(),
+                Value::String("minecraft:angler_pottery_sherd".into()),
+            ),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String("sample".into()),
+                )])),
+            ),
+        ]));
+        let nbt = fastnbt::to_bytes(&HashMap::from([(
+            "sherds",
+            Value::Compound(HashMap::from([("left".into(), side.clone())])),
+        )]))
+        .unwrap();
+        let drops = decorations(&nbt).unwrap();
+        assert_eq!(drops.len(), 4);
+        let left: HashMap<String, Value> = fastnbt::from_bytes(&drops[1]).unwrap();
+        let Value::Compound(expected) = side else {
+            panic!("compound")
+        };
+        assert_eq!(left.get("components"), expected.get("components"));
+        assert_eq!(left["count"], Value::Int(1));
+        let brick: HashMap<String, Value> = fastnbt::from_bytes(&drops[0]).unwrap();
+        assert_eq!(brick["id"], Value::String("minecraft:brick".into()));
+        let invalid = fastnbt::to_bytes(&HashMap::from([("sherds", Value::Int(4))])).unwrap();
+        assert!(decorations(&invalid).is_none());
+    }
+}

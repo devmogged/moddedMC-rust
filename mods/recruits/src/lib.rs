@@ -25,12 +25,14 @@ mod routes;
 pub mod shield;
 mod special;
 pub mod units;
+mod upkeep;
+mod villages;
 
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    commands::{self, Argument, Commands, Node},
+    commands::{self, Argument, Branch, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
@@ -50,7 +52,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 19] = [
+const ORDERS: [&str; 22] = [
     "status",
     "follow",
     "hold",
@@ -70,6 +72,9 @@ const ORDERS: [&str; 19] = [
     "ungroup",
     "assign",
     "disband",
+    "shields-up",
+    "shields-down",
+    "disband-keep-team",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
@@ -91,9 +96,14 @@ const FORMATIONS: [&str; 9] = [
 
 pub struct Recruits;
 
+mod trades;
+
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        if config::profession_block_trades() {
+            moddedmc_api::villager_trades::require()?;
+        }
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
@@ -129,6 +139,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
+        ai.require_extension(MobAiExtension::NavigationQueries)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
@@ -136,12 +147,15 @@ impl Mod for Recruits {
         effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
+        commands.require_branches()?;
         units::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
         groups::initialize()?;
         routes::initialize()?;
+        upkeep::initialize()?;
+        villages::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
@@ -190,6 +204,7 @@ impl Mod for Recruits {
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             ai.on_hurt(reg, profile.id, shield::hurt)?;
+            shield::register(reg, profile.id)?;
             mobs.on_death(reg, profile.id, units::died)?;
 
             if let Some(worksite) = profile.worksite {
@@ -232,18 +247,24 @@ impl Mod for Recruits {
                 )?;
             }
         }
+        trades::register(reg)?;
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
+            claim_commands::tick(world, time);
+            villages::tick(world);
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
         claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
-            if matches!(*name, "ungroup" | "assign" | "disband") {
+            if matches!(
+                *name,
+                "ungroup" | "assign" | "disband" | "disband-keep-team"
+            ) {
                 continue;
             }
             nodes.push(Node {
@@ -447,17 +468,36 @@ impl Mod for Recruits {
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
         orders::register(&mut nodes, group + 1);
-        commands.add(
+        upkeep::register(&mut nodes, group + 1);
+        let admin_start = nodes.len();
+        patrols::register_commands(&mut nodes);
+        let branches: Vec<_> = nodes
+            .into_iter()
+            .enumerate()
+            .map(|(index, node)| Branch {
+                node,
+                op_level: if index >= admin_start { 2 } else { 0 },
+            })
+            .collect();
+        commands.add_branches(
             reg,
             "recruits",
             "Orders nearby owned Recruits through stock Java commands",
             0,
-            &nodes,
+            &branches,
         )?;
         Ok(())
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if upkeep::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| upkeep::command(tag, command, *commands));
+        }
+        if patrols::handles(tag) {
+            return patrols::command(tag, command);
+        }
         if orders::handles(tag) {
             return COMMANDS
                 .get()

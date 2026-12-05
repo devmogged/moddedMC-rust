@@ -21,3 +21,11 @@ artifact. It checks source/destination atomicity and stale/unchanged/overlapping
 debit rejection, occupied and unsupported targets, and restart recovery before
 commit, after commit and before retirement. The initial durable path accepts
 plain vanilla single-cell blocks only; stateful hooks are not replayable yet.
+
+The appended plan entry is exercised by
+`tests/scenarios/host-playerless-placement-plan.txt` and
+`tests/client/host-playerless-placement-plan.txt`. Pack the same fixture into
+`target/fixtures/host-1986/mods`. The scenarios exercise a replaceable grass
+cell, both door halves, component-bearing barrels and shulker boxes, stale
+and unchanged source rejection, obstruction, survival and repeated crash
+recovery. The original restricted journal scenario remains a regression.

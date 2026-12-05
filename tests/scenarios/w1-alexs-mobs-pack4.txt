@@ -73,6 +73,10 @@ cmd execute in minecraft:the_nether run alexsmobs fly 515 111 515
 await 15 Fly spawned:
 cmd execute in minecraft:the_nether run tag @e[x=515.5,y=111,z=515.5,distance=..4,nbt={data:{moddedmc:{mob:"alexsmobs:fly"}}},limit=1] add converting_fly
 await 15 Added tag 'converting_fly'
+cmd execute in minecraft:the_nether run data merge entity @e[tag=converting_fly,limit=1] {NoAI:1b}
+wait 17
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[tag=converting_fly]
+cmd execute in minecraft:the_nether run data merge entity @e[tag=converting_fly,limit=1] {NoAI:0b}
 await-cmd 40 ^Test passed && execute in minecraft:the_nether if entity @e[x=515.5,y=111,z=515.5,distance=..32,nbt={data:{moddedmc:{mob:"alexsmobs:crimson_mosquito"},"alexsmobs:crimson_mosquito":{IsFromFly:1b}}}]
 await-cmd 10 ^Test passed && execute in minecraft:the_nether unless entity @e[tag=converting_fly]
 reject (?i)panic|panicked|\[bot\] error

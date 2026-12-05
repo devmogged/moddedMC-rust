@@ -5,7 +5,7 @@ pub(super) const ID: &str = "sophisticatedbackpacks:xp_pump_upgrade";
 pub(super) const FLUID: &str = "sophisticatedcore:xp_still";
 const RATIO: u32 = 20;
 const KEY: &str = "sophisticatedbackpacks:xp_pump";
-pub(super) const FIRST_PAGE: u8 = 56;
+pub(super) const FIRST_PAGE: u8 = 64;
 pub(super) const DIRECTION: u64 = 330;
 pub(super) const LEVEL_DOWN: u64 = 331;
 pub(super) const LEVEL_UP: u64 = 332;
@@ -84,7 +84,7 @@ impl Default for Pump {
 
 pub(super) fn index(page: u8) -> Option<usize> {
     page.checked_sub(FIRST_PAGE)
-        .filter(|&n| n < 7)
+        .filter(|&n| n < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -245,6 +245,23 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
+/// Magnets insert into the same XP fluid handler without the XP pump's rate cap.
+pub(super) fn fill_from_orb(bag: &mut Bag, points: u32) -> u32 {
+    plan(bag, -(points.min(i32::MAX as u32) as i32), false).unsigned_abs()
+}
+
+pub(super) fn can_fill_orb(bag: &Bag) -> bool {
+    let cap = tank::capacity(bag, &bag.upgrades);
+    bag.upgrades
+        .iter()
+        .flatten()
+        .filter_map(|raw| tank::Tank::decode(raw))
+        .any(|state| {
+            state.fluid.as_deref().is_none_or(|id| id == FLUID)
+                && cap.saturating_sub(state.amount) >= RATIO
+        })
+}
+
 fn plan_next_exchange(
     store: &mut Store,
     members: &[u64],
@@ -394,7 +411,7 @@ fn accessible(
                 && entity
                     .as_player()
                     .is_some_and(|p| in_range(p.position(), placement.position))
-                && pump::loaded_placement(world, placement)
+                && pump::live_placement(world, store, id, placement)
         }
     }
 }
@@ -402,23 +419,39 @@ fn accessible(
 pub(super) fn exchange(
     world: World<'_>,
     entity: Entity<'_>,
-    id: u64,
-    tier: u8,
-    only: Option<usize>,
-    tag: Option<u64>,
+    ctx: Context,
+    slot: usize,
+    tag: u64,
 ) -> bool {
-    exchange_at(world, entity, id, tier, (only, tag), None, None).is_some()
+    let Some(store) = read(world) else {
+        return false;
+    };
+    if index(ctx.page) != Some(slot) || !active(ctx) || !store.live_context(world, ctx) {
+        return false;
+    }
+    let placement = ctx.placed.and_then(|_| store.placed.get(&ctx.bag));
+    exchange_at(
+        world,
+        entity,
+        (ctx.bag, ctx.carrier_tier()),
+        (Some(slot), Some(tag)),
+        placement,
+        None,
+        Some(ctx),
+    )
+    .is_some()
 }
 
 fn exchange_at(
     world: World<'_>,
     entity: Entity<'_>,
-    id: u64,
-    tier: u8,
+    carrier: (u64, u8),
     manual: (Option<usize>, Option<u64>),
     placed: Option<&PlacedCarrier>,
     target: Option<(u64, usize)>,
+    manual_context: Option<Context>,
 ) -> Option<usize> {
+    let (id, tier) = carrier;
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
     let transaction = interaction::require_player_experience_transaction().ok()?;
@@ -432,6 +465,17 @@ fn exchange_at(
         let mut store = Store::decode(&before)?;
         if !accessible(world, entity, &store, id, tier, placed) {
             return None;
+        }
+        if tag.is_some() {
+            let ctx = manual_context?;
+            if !active(ctx) || !ctx.owner.matches(entity) || !store.live_context(world, ctx) {
+                return None;
+            }
+            let index = only?;
+            let expected = displayed_child(ctx, 0)?;
+            if !same_stack(store.bags.get(&id)?.upgrades.get(index)?, &expected) {
+                return None;
+            }
         }
         if tag.is_none() && ACTIVE.lock().ok()?.contains_key(&id) {
             return None;
@@ -469,6 +513,9 @@ fn exchange_at(
             if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
                 return false;
             }
+            if manual_context.is_some_and(|ctx| !active(ctx) || !store.live_context(world, ctx)) {
+                return false;
+            }
             write(world, &store)
         })
         .then_some(next)
@@ -494,7 +541,16 @@ fn tick_automatic(
         if repair {
             mend_at(world, entity, id, tier, placed, target).is_some()
         } else {
-            exchange_at(world, entity, id, tier, (None, None), placed, Some(target)).is_some()
+            exchange_at(
+                world,
+                entity,
+                (id, tier),
+                (None, None),
+                placed,
+                Some(target),
+                None,
+            )
+            .is_some()
         }
     });
 }
@@ -719,7 +775,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                             .any(|raw| Pump::decode(raw).is_some())
                     })
                 })
-                && pump::loaded_placement(world, p))
+                && pump::live_placement(world, &store, id, p))
             .then_some((id, tier, p))
         })
         .collect();
@@ -738,11 +794,11 @@ pub(super) fn tick_placed(world: World<'_>) {
                         && exchange_at(
                             world,
                             entity,
-                            id,
-                            tier,
+                            (id, tier),
                             (None, None),
                             Some(placement),
                             Some(target),
+                            None,
                         )
                         .is_some()
                         && mend_at(world, entity, id, tier, Some(placement), target).is_some()
@@ -857,6 +913,27 @@ mod tests {
         .encode(&raw);
         assert_eq!(plan(&mut bag, -5, false), 0);
         assert_eq!(plan(&mut bag, 5, false), 0);
+    }
+
+    #[test]
+    fn orb_fill_uses_whole_points_and_bypasses_pump_rate() {
+        let mut bag = Bag::new(0);
+        assert_eq!(fill_from_orb(&mut bag, 100), 0);
+        let raw = marker(tank::ID).unwrap();
+        bag.upgrades[0] = Some(raw.clone());
+        assert_eq!(fill_from_orb(&mut bag, 100), 100);
+        let cap = tank::capacity(&bag, &bag.upgrades);
+        bag.upgrades[0] = tank::Tank {
+            fluid: Some(FLUID.into()),
+            amount: cap - 39,
+            slots: Default::default(),
+            last_transfer: None,
+        }
+        .encode(&raw);
+        assert_eq!(fill_from_orb(&mut bag, 100), 1);
+        assert_eq!(fill_from_orb(&mut bag, 1), 0);
+        let saved = tank::Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(saved.amount, cap - 19);
     }
 
     #[test]

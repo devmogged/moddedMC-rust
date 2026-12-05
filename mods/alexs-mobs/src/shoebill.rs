@@ -243,7 +243,11 @@ fn select_prey(world: World<'_>, mob: Entity<'_>) {
                 _ => id == "alexsmobs:terrapin",
             }
         });
-        if let Some((id, _)) = found {
+        if let Some((id, position)) = found {
+            // Only the fish and terrapin selectors set TargetGoal.mustReach.
+            if matches!(kind, 0 | 5) && ai.navigation_reaches(mob, position, 1.5) != Some(true) {
+                continue;
+            }
             ai.set_target(world, mob, Some(id));
             break;
         }
