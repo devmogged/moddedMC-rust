@@ -108,7 +108,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](docs/MOD-ABI.md#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
-| `moddedmc:player_experience` | v1, v2, v3 | `compare_archive` |
+| `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
