@@ -316,6 +316,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::world::loot::install_looting_bonus_hook(mobs::killer_looting_bonus);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel_override(

@@ -228,6 +228,17 @@ pub struct Goal<'a> {
     pub controls: u32,
 }
 
+/// Native flee goal installed on a vanilla mob type for a logical mod species.
+pub struct VanillaAvoid<'a> {
+    pub kind: &'a str,
+    pub avoid_kind: &'a str,
+    pub priority: u8,
+    pub target_selector: bool,
+    pub distance: f64,
+    pub slow_speed: f64,
+    pub fast_speed: f64,
+}
+
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
 static HURT: OnceLock<HurtHandler> = OnceLock::new();
 static HURT_FINAL: OnceLock<HurtFinalHandler> = OnceLock::new();
@@ -640,6 +651,42 @@ impl MobAi {
                 name: "moddedmc:mob_ai.add_spawn_goal",
                 version: 1,
             })
+    }
+
+    pub fn require_vanilla_avoid(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_vanilla_avoid",
+                version: 1,
+            })
+    }
+
+    pub fn add_vanilla_avoid(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &VanillaAvoid<'_>,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let def = abi::VanillaAvoidDefinition {
+            kind: s(goal.kind),
+            avoid_kind: s(goal.avoid_kind),
+            priority: goal.priority,
+            target_selector: goal.target_selector,
+            distance: goal.distance,
+            slow_speed: goal.slow_speed,
+            fast_speed: goal.fast_speed,
+        };
+        // SAFETY: the table field is size checked and the registration and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_avoid).read())(reg.reg, &def)
+        })
     }
 
     /// Attach a callback goal to this mob only during its fresh vanilla spawn callback.

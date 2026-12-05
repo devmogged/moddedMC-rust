@@ -39,7 +39,7 @@ impl VillagerReputation {
 pub use abi::carrier_behavior;
 
 #[derive(Clone, Copy)]
-pub struct MobLifecycle(&'static abi::MobLifecycleV1);
+pub struct MobLifecycle(InterfacePrefix<abi::MobLifecycleV1>);
 
 pub type TickHandler = fn(World<'_>, Entity<'_>);
 pub type TravelHandler = fn(World<'_>, Entity<'_>, [f64; 3]) -> Option<[f64; 3]>;
@@ -47,8 +47,15 @@ static MOB_TICK: OnceLock<TickHandler> = OnceLock::new();
 static MOB_TRAVEL: OnceLock<TravelHandler> = OnceLock::new();
 
 pub fn require_lifecycle() -> Result<MobLifecycle, InterfaceUnavailable> {
-    // SAFETY: this is the published mob_lifecycle v1 table.
-    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobLifecycle)
+    // SAFETY: the original lifecycle table is a stable prefix.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_LIFECYCLE,
+            1,
+            std::mem::size_of::<abi::MobLifecycleV1>(),
+        )
+    }
+    .map(MobLifecycle)
 }
 
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
@@ -188,7 +195,7 @@ impl MobLifecycle {
         }
         // SAFETY: the registration and kind are borrowed; trampolines are static.
         RegistrationError::from_code(unsafe {
-            (self.0.configure)(
+            ((&raw const (*self.0.ptr).configure).read())(
                 reg.reg,
                 s(kind),
                 suppress,
@@ -202,7 +209,7 @@ impl MobLifecycle {
     pub fn age(self, entity: Entity<'_>) -> Option<i32> {
         let mut age = 0;
         // SAFETY: the entity and output are borrowed for this call.
-        unsafe { (self.0.age)(entity.raw(), &mut age) }.then_some(age)
+        unsafe { ((&raw const (*self.0.ptr).age).read())(entity.raw(), &mut age) }.then_some(age)
     }
 
     /// Plain name, including a custom name if present.
@@ -213,7 +220,7 @@ impl MobLifecycle {
             put: crate::content::bytes,
         };
         // SAFETY: the entity and sink are borrowed for this call.
-        if unsafe { (self.0.name)(entity.raw(), sink) } {
+        if unsafe { ((&raw const (*self.0.ptr).name).read())(entity.raw(), sink) } {
             String::from_utf8(bytes).ok()
         } else {
             None
@@ -224,7 +231,33 @@ impl MobLifecycle {
     pub fn attribute_base(self, entity: Entity<'_>, attribute: &str) -> Option<f64> {
         let mut value = 0.0;
         // SAFETY: the entity, identifier and output are borrowed for this call.
-        unsafe { (self.0.attribute_base)(entity.raw(), s(attribute), &mut value) }.then_some(value)
+        unsafe {
+            ((&raw const (*self.0.ptr).attribute_base).read())(
+                entity.raw(),
+                s(attribute),
+                &mut value,
+            )
+        }
+        .then_some(value)
+    }
+
+    /// Native NoAI flag; None on older hosts or non-mobs.
+    pub fn no_ai(self, entity: Entity<'_>) -> Option<bool> {
+        let api: &abi::MobLifecycleV1Classification =
+            unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
+        let mut value = false;
+        // SAFETY: the appended field is size-checked and arguments are borrowed.
+        unsafe { ((&raw const (*api).no_ai).read())(entity.raw(), &mut value) }.then_some(value)
+    }
+
+    /// Native Monster classification; registered logical species may differ from their carrier.
+    pub fn monster_class(self, entity: Entity<'_>) -> Option<bool> {
+        let api: &abi::MobLifecycleV1Classification =
+            unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
+        let mut value = false;
+        // SAFETY: the appended field is size-checked and arguments are borrowed.
+        unsafe { ((&raw const (*api).monster_class).read())(entity.raw(), &mut value) }
+            .then_some(value)
     }
 }
 
@@ -275,6 +308,33 @@ impl MobLoot {
                 name: "moddedmc:mob_loot.select_default",
                 version: 1,
             })
+    }
+
+    pub fn require_killer_looting_bonus(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, killer_looting_bonus))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.killer_looting_bonus",
+                version: 1,
+            })
+    }
+
+    /// Add to native Looting when a mob of this kind delivers the killing blow.
+    pub fn killer_looting_bonus(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        bonus: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, killer_looting_bonus))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: field size checked and registration and string are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).killer_looting_bonus).read())(reg.reg, s(kind), bonus)
+        })
     }
 
     /// Select a state-dependent native death table before loot drops. Explicit overrides,
@@ -683,6 +743,9 @@ pub enum MobsExtension {
     DeathSource,
     CustomStatistics,
     AdvancementCompletion,
+    ConversionSpawn,
+    CarrierBreeding,
+    StableSeats,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -950,6 +1013,21 @@ mod combat_history_tests {
             size: 296,
         });
         assert!(new.require_extension(MobsExtension::RigBones).is_ok());
+    }
+
+    #[test]
+    fn stable_seats_requires_complete_prefix() {
+        let end = std::mem::offset_of!(abi::MobsV1, mob_clicked_hit) + size_of::<usize>();
+        for size in [end - 32, end - 24, end - 16, end - 8, end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::StableSeats).is_ok(),
+                size >= end
+            );
+        }
     }
 }
 
@@ -1361,6 +1439,18 @@ impl Mobs {
             MobsExtension::AdvancementCompletion => (
                 std::mem::offset_of!(abi::MobsV1, on_advancement_completed),
                 "moddedmc:mobs.advancement_completion",
+            ),
+            MobsExtension::ConversionSpawn => (
+                std::mem::offset_of!(abi::MobsV1, spawn_conversion),
+                "moddedmc:mobs.spawn_conversion",
+            ),
+            MobsExtension::CarrierBreeding => (
+                std::mem::offset_of!(abi::MobsV1, add_carrier_breeding_goal),
+                "moddedmc:mobs.carrier_breeding",
+            ),
+            MobsExtension::StableSeats => (
+                std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
+                "moddedmc:mobs.stable_seats",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2381,6 +2471,51 @@ impl Mobs {
         unsafe { ((&raw const (*api).set_seat_offset).read())(mob.raw(), index, abi::Vec3(offset)) }
     }
 
+    /// Configure stable local seats, retaining valid existing passenger assignments.
+    pub fn configure_stable_seats(self, mob: Entity<'_>, seats: &[[f64; 3]]) -> bool {
+        if self.require_extension(MobsExtension::StableSeats).is_err() {
+            return false;
+        }
+        // SAFETY: the extension is checked and the borrowed array has the Vec3 layout.
+        unsafe {
+            ((&raw const (*self.0.ptr).configure_stable_seats).read())(
+                mob.raw(),
+                seats.as_ptr().cast(),
+                seats.len(),
+            )
+        }
+    }
+
+    /// Mount in a specific vacant seat. The caller must validate the mob's admission rules.
+    pub fn mount_stable_seat(self, mob: Entity<'_>, rider: Entity<'_>, index: usize) -> bool {
+        if self.require_extension(MobsExtension::StableSeats).is_err() {
+            return false;
+        }
+        // SAFETY: the extension is checked and both handles are borrowed for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).mount_stable_seat).read())(mob.raw(), rider.raw(), index)
+        }
+    }
+
+    /// Stable index of a direct passenger.
+    pub fn stable_passenger_seat(self, mob: Entity<'_>, passenger: i32) -> Option<usize> {
+        self.require_extension(MobsExtension::StableSeats).ok()?;
+        // SAFETY: the extension is checked and the mob handle is borrowed.
+        usize::try_from(unsafe {
+            ((&raw const (*self.0.ptr).stable_passenger_seat).read())(mob.raw(), passenger)
+        })
+        .ok()
+    }
+
+    /// The entity-relative interact-at hit, if supplied by the client in this callback.
+    pub fn clicked_hit(self, mob: Entity<'_>) -> Option<[f64; 3]> {
+        self.require_extension(MobsExtension::StableSeats).ok()?;
+        let mut hit = abi::Vec3::default();
+        // SAFETY: the extension is checked and the handle and output are borrowed.
+        unsafe { ((&raw const (*self.0.ptr).mob_clicked_hit).read())(mob.raw(), &raw mut hit) }
+            .then_some(hit.0)
+    }
+
     pub fn set_dismount_offsets(self, mob: Entity<'_>, offsets: &[[f64; 3]]) -> bool {
         let Some(api) = self
             .0
@@ -2517,6 +2652,27 @@ impl Mobs {
         // SAFETY: the extension was checked; registration and the identifier are live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add_breeding_goal).read())(reg.reg, s(kind), priority, speed)
+        })
+    }
+
+    /// Register breeding for a logical species even if its carrier cannot be a baby.
+    pub fn add_carrier_breeding_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(MobsExtension::CarrierBreeding)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the extension was checked; registration and the identifier are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_carrier_breeding_goal).read())(
+                reg.reg,
+                s(kind),
+                priority,
+                speed,
+            )
         })
     }
 
@@ -2703,6 +2859,18 @@ impl Mobs {
         // SAFETY: the world is borrowed for this call.
         let id = unsafe {
             ((&raw const (*self.0.ptr).spawn).read())(world.raw(), s(kind), abi::Vec3(position))
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Spawn a registered logical mob with the native conversion spawn reason.
+    pub fn spawn_conversion(self, world: World<'_>, kind: &str, position: [f64; 3]) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_conversion))?;
+        // SAFETY: the appended callback is size-checked and the world is borrowed.
+        let id = unsafe {
+            ((&raw const (*api).spawn_conversion).read())(world.raw(), s(kind), abi::Vec3(position))
         };
         (id >= 0).then_some(id)
     }

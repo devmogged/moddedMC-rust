@@ -123,6 +123,12 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     custom_stat,
     increment_custom_stat,
     on_advancement_completed,
+    spawn_conversion,
+    add_carrier_breeding_goal: crate::mob_ai::add_carrier_breeding_goal,
+    configure_stable_seats,
+    mount_stable_seat,
+    stable_passenger_seat,
+    mob_clicked_hit,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -383,14 +389,19 @@ unsafe extern "C" fn feed_breeding(
     if registered_kind(base).is_none() {
         return false;
     }
-    let Some(animal) = base.get_mob().and_then(|mob| mob.as_animal()) else {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     let world = base.get_entity().world.load();
     let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
         return false;
     };
-    animal.animal_interact_with_food(&player, stack)
+    if mob.has_logical_breeding() {
+        mob.logical_breeding_interact(&player, stack)
+    } else {
+        mob.as_animal()
+            .is_some_and(|animal| animal.animal_interact_with_food(&player, stack))
+    }
 }
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
@@ -398,23 +409,31 @@ unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(ageable) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_ageable())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let age = if mob.has_logical_breeding() {
+        mob.get_entity().age.load(Ordering::Relaxed)
+    } else if let Some(ageable) = mob.as_ageable() {
+        ageable.get_age()
+    } else {
         return false;
     };
     // SAFETY: the caller provides a writable output for this call.
-    unsafe { out.write(ageable.get_age()) };
+    unsafe { out.write(age) };
     true
 }
 
 unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    let Some(ageable) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_ageable())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    if mob.has_logical_breeding() {
+        mob.get_entity().set_age(age);
+        return true;
+    }
+    let Some(ageable) = mob.as_ageable() else {
         return false;
     };
     if age < 0 && !ageable.can_be_a_baby() {
@@ -429,14 +448,14 @@ unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(animal) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_animal())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
+    if !mob.has_logical_breeding() && mob.as_animal().is_none() {
+        return false;
+    }
     // SAFETY: the caller provides a writable output for this call.
-    unsafe { out.write(animal.get_mob_entity().love_ticks.load(Ordering::Relaxed)) };
+    unsafe { out.write(mob.get_mob_entity().love_ticks.load(Ordering::Relaxed)) };
     true
 }
 
@@ -445,20 +464,19 @@ unsafe extern "C" fn set_love_ticks(raw: EntityRef, ticks: i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(animal) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_animal())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
+    if !mob.has_logical_breeding() && mob.as_animal().is_none() {
+        return false;
+    }
     if ticks > 0
-        && animal
-            .as_ageable()
-            .is_some_and(|ageable| ageable.get_age() != 0)
+        && (mob.has_logical_breeding() || mob.as_ageable().is_some())
+        && mob.get_entity().age.load(Ordering::Relaxed) != 0
     {
         return false;
     }
-    animal.get_mob_entity().set_love_ticks(ticks, None);
+    mob.get_mob_entity().set_love_ticks(ticks, None);
     true
 }
 
@@ -882,6 +900,79 @@ unsafe extern "C" fn set_seat_offset(raw: EntityRef, index: usize, offset: Vec3)
     true
 }
 
+unsafe extern "C" fn configure_stable_seats(
+    raw: EntityRef,
+    offsets: *const Vec3,
+    count: usize,
+) -> bool {
+    // SAFETY: the mob handle is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
+        return false;
+    };
+    if count == 0 || count > 16 || offsets.is_null() || base.get_entity().is_removed() {
+        return false;
+    }
+    // SAFETY: the caller supplies count borrowed Vec3 values.
+    let offsets = unsafe { std::slice::from_raw_parts(offsets, count) };
+    if !offsets
+        .iter()
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    let base = base.get_entity();
+    if !base.configure_stable_seats(count) {
+        return false;
+    }
+    for (index, offset) in offsets.iter().enumerate() {
+        base.set_custom_seat(index, offset.0);
+    }
+    true
+}
+
+unsafe extern "C" fn mount_stable_seat(raw: EntityRef, rider: EntityRef, seat: usize) -> bool {
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(base), Some(rider)) = (
+        (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()),
+        unsafe { entity(rider) },
+    ) else {
+        return false;
+    };
+    let base = base.get_entity();
+    if base.is_removed()
+        || rider.get_entity().is_removed()
+        || !Arc::ptr_eq(&base.world.load(), &rider.get_entity().world.load())
+    {
+        return false;
+    }
+    crate::entities::start_riding_in_seat(rider, base.entity_id, true, Some(seat))
+}
+
+unsafe extern "C" fn stable_passenger_seat(raw: EntityRef, rider: i32) -> i32 {
+    // SAFETY: the handle is borrowed for this call.
+    (unsafe { entity(raw) })
+        .filter(|b| registered_kind(*b).is_some())
+        .and_then(|b| b.get_entity().passenger_seat(rider))
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn mob_clicked_hit(raw: EntityRef, out: *mut Vec3) -> bool {
+    // SAFETY: the handle is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
+        return false;
+    };
+    let Some(hit) = crate::native_entity::clicked_hit_for(base.get_entity().entity_id) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the caller supplies a non-null writable output.
+    unsafe { out.write(Vec3(hit)) };
+    true
+}
+
 unsafe extern "C" fn set_dismount_offsets(
     raw: EntityRef,
     offsets: *const Vec3,
@@ -1045,7 +1136,30 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     size: size_of::<abi::MobLootV1>(),
     suppress: suppress_loot,
     select_default: select_default_loot,
+    killer_looting_bonus: register_killer_looting_bonus,
 };
+
+unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {
+    // SAFETY: the registration and kind are borrowed for this callback.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if bonus == 0 || bonus > i32::MAX as u32 {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.killer_looting_bonus.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.killer_looting_bonus = Some(bonus);
+    code::OK
+}
+
+pub fn killer_looting_bonus(base: &dyn EntityBase) -> u32 {
+    registered_kind(base)
+        .and_then(|kind| types().get(kind).and_then(|mob| mob.killer_looting_bonus))
+        .unwrap_or(0)
+}
 
 unsafe extern "C" fn select_default_loot(raw: EntityRef, table: Str) -> bool {
     // SAFETY: the entity and table id are borrowed for this callback.
@@ -1382,20 +1496,24 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Physics = abi::MobLifecycleV1Physics {
-    base: abi::MobLifecycleV1 {
-        size: size_of::<abi::MobLifecycleV1Physics>(),
-        configure: configure_lifecycle,
-        age: native_age,
-        name: native_name,
-        attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Classification = abi::MobLifecycleV1Classification {
+    base: abi::MobLifecycleV1Physics {
+        base: abi::MobLifecycleV1 {
+            size: size_of::<abi::MobLifecycleV1Classification>(),
+            configure: configure_lifecycle,
+            age: native_age,
+            name: native_name,
+            attribute_base: native_attribute_base,
+        },
+        configure_physics,
+        set_pose: set_mob_pose,
+        set_no_physics: set_mob_no_physics,
+        move_relative: move_mob_relative,
+        block_slipperiness,
+        travel_state: mob_travel_state,
     },
-    configure_physics,
-    set_pose: set_mob_pose,
-    set_no_physics: set_mob_no_physics,
-    move_relative: move_mob_relative,
-    block_slipperiness,
-    travel_state: mob_travel_state,
+    no_ai: native_no_ai,
+    monster_class: native_monster_class,
 };
 
 #[derive(Clone, Copy, Default)]
@@ -1617,6 +1735,31 @@ unsafe extern "C" fn native_age(raw: EntityRef, out: *mut i32) -> bool {
     true
 }
 
+unsafe extern "C" fn native_no_ai(raw: EntityRef, out: *mut bool) -> bool {
+    // SAFETY: entity and output are borrowed for the call.
+    let (Some(mob), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = mob.get_mob_entity().is_no_ai();
+    true
+}
+
+unsafe extern "C" fn native_monster_class(raw: EntityRef, out: *mut bool) -> bool {
+    // SAFETY: entity and output are borrowed for the call.
+    let (Some(mob), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = pumpkin_core::entity::ai::target_match::TargetMatch::Monster
+        .matches(mob.get_entity().entity_type);
+    true
+}
+
 unsafe extern "C" fn native_name(raw: EntityRef, out: Sink) -> bool {
     // SAFETY: entity is borrowed for this call.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -1734,6 +1877,7 @@ pub struct Registration {
     bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
     egg_lay_table: Option<String>,
+    killer_looting_bonus: Option<u32>,
     lifecycle: Option<Lifecycle>,
     sounds: Option<Arc<MobSoundOverrides>>,
 }
@@ -2012,6 +2156,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         sounds: None,
         lifecycle: None,
         egg_lay_table: None,
+        killer_looting_bonus: None,
     });
     code::OK
 }
@@ -2050,6 +2195,31 @@ unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     if world.spawn_entity(mob) { id } else { -1 }
 }
 
+unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
+    // SAFETY: the world and identifier are borrowed for this call.
+    let (Some(world), kind) = (unsafe { world(raw) }.and_then(shared), unsafe {
+        kind.str()
+    }) else {
+        return -1;
+    };
+    let abi::Vec3([x, y, z]) = position;
+    if ![x, y, z].into_iter().all(f64::is_finite) || !types().contains_key(kind) {
+        return -1;
+    }
+    let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(native) = mob.get_mob() else {
+        return -1;
+    };
+    // A logical mob must not inherit unrelated species-specific carrier initialization
+    // such as spider jockeys or status effects.
+    native.get_mob_entity().finalize_spawn_base();
+    pumpkin_core::entity::mob::spawn::mark_spawn(mob.as_ref(), EntitySpawnReason::Conversion);
+    let id = mob.get_entity().entity_id;
+    if world.spawn_entity(mob) { id } else { -1 }
+}
+
 /// Initialize a mod mob before it is spawned in the world.
 pub fn create(
     kind: &str,
@@ -2084,6 +2254,11 @@ pub fn create(
                 living.set_health(*health as f32);
             }
         }
+    }
+    let logical = registered.is_some();
+    drop(types);
+    if logical && crate::mob_ai::has_carrier_breeding(kind) {
+        mob.get_mob()?.enable_logical_breeding();
     }
     Some(mob)
 }
@@ -2148,6 +2323,7 @@ pub fn install_natural_spawns() -> bool {
 
 pub fn install_breeding() -> bool {
     install_embedder_breeding(EmbedderBreeding {
+        enabled: |base| registered_kind(base).is_some_and(crate::mob_ai::has_carrier_breeding),
         kind: |base| match base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY) {
             Some(NbtTag::String(kind)) => Some(kind.into()),
             _ => None,

@@ -2982,6 +2982,7 @@ pub const PARTICLE_SIMPLE: u32 = 0;
 pub const PARTICLE_ITEM: u32 = 1;
 pub const PARTICLE_BLOCK: u32 = 2;
 pub const PARTICLE_DUST: u32 = 3;
+pub const PARTICLE_ENTITY_EFFECT: u32 = 4;
 
 /// Options for a parameterized particle. Only fields selected by `kind` are read.
 #[repr(C)]
@@ -2990,7 +2991,7 @@ pub struct ParticleOptions {
     pub item: Str,
     pub kind: u32,
     pub block_state: u32,
-    /// Packed 0xRRGGBB, without alpha.
+    /// Packed 0xRRGGBB for dust, or 0xAARRGGBB for entity effects.
     pub rgb: u32,
     pub scale: f32,
 }
@@ -5100,6 +5101,18 @@ pub struct MobsV1 {
     pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
     /// Observe a completed advancement before its native rewards are granted.
     pub on_advancement_completed: unsafe extern "C" fn(Reg, AdvancementCompletedFn) -> i32,
+    /// Spawn a registered logical mob as a conversion, with native base initialization.
+    pub spawn_conversion: unsafe extern "C" fn(WorldRef, Str, Vec3) -> i32,
+    /// Register logical breeding even when the carrier has no native baby form.
+    pub add_carrier_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
+    /// Configure a finite layout of stable passenger slots on a registered mob.
+    pub configure_stable_seats: unsafe extern "C" fn(EntityRef, *const Vec3, usize) -> bool,
+    /// Force admission into the requested vacant slot; the mod supplies admission rules.
+    pub mount_stable_seat: unsafe extern "C" fn(EntityRef, EntityRef, usize) -> bool,
+    /// Stable seat index for a direct passenger, or -1 when unassigned.
+    pub stable_passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Relative clicked hit during a registered mob interaction.
+    pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -5202,6 +5215,8 @@ pub struct MobLootV1 {
     pub suppress: unsafe extern "C" fn(entity: EntityRef) -> bool,
     /// Select an alternate native table only when the registered default is still active.
     pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
+    /// Register an additive Looting bonus for this logical mob's kills.
+    pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -5392,6 +5407,13 @@ pub struct MobLifecycleV1Physics {
     pub travel_state: unsafe extern "C" fn(EntityRef, *mut MobTravelState) -> bool,
 }
 
+#[repr(C)]
+pub struct MobLifecycleV1Classification {
+    pub base: MobLifecycleV1Physics,
+    pub no_ai: unsafe extern "C" fn(EntityRef, *mut bool) -> bool,
+    pub monster_class: unsafe extern "C" fn(EntityRef, *mut bool) -> bool,
+}
+
 /// Live movement-controller state at the native travel stage.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -5415,6 +5437,14 @@ mod mobs_layout {
     use std::mem::offset_of;
 
     #[test]
+    fn mob_loot_v1() {
+        assert_eq!(offset_of!(MobLootV1, suppress), 8);
+        assert_eq!(offset_of!(MobLootV1, select_default), 16);
+        assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 32);
+    }
+
+    #[test]
     fn mob_lifecycle_v1() {
         assert_eq!(offset_of!(MobLifecycleV1, configure), 8);
         assert_eq!(offset_of!(MobLifecycleV1, age), 16);
@@ -5431,6 +5461,10 @@ mod mobs_layout {
         assert_eq!(std::mem::size_of::<MobLifecycleV1Physics>(), 88);
         assert_eq!(offset_of!(MobTravelState, jumping), 4);
         assert_eq!(std::mem::size_of::<MobTravelState>(), 8);
+        assert_eq!(offset_of!(MobLifecycleV1Classification, base), 0);
+        assert_eq!(offset_of!(MobLifecycleV1Classification, no_ai), 88);
+        assert_eq!(offset_of!(MobLifecycleV1Classification, monster_class), 96);
+        assert_eq!(size_of::<MobLifecycleV1Classification>(), 104);
     }
 
     #[test]
@@ -5586,8 +5620,32 @@ mod mobs_layout {
             offset_of!(MobsV1, increment_custom_stat) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_conversion),
             offset_of!(MobsV1, on_advancement_completed) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, add_carrier_breeding_goal),
+            offset_of!(MobsV1, spawn_conversion) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, configure_stable_seats),
+            offset_of!(MobsV1, add_carrier_breeding_goal) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mount_stable_seat),
+            offset_of!(MobsV1, configure_stable_seats) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, stable_passenger_seat),
+            offset_of!(MobsV1, mount_stable_seat) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, mob_clicked_hit),
+            offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -5704,6 +5762,8 @@ pub struct MobAiV1 {
     pub navigation_score: unsafe extern "C" fn(EntityRef, Pos, *mut NavigationScore) -> bool,
     /// Read-only path search: 1 reached, 0 unreachable, -1 unavailable.
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
+    /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
+    pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
 }
 
 #[repr(C)]
@@ -5711,6 +5771,17 @@ pub struct MobAiV1 {
 pub struct NavigationScore {
     pub preference: f32,
     pub malus: f32,
+}
+
+#[repr(C)]
+pub struct VanillaAvoidDefinition {
+    pub kind: Str,
+    pub avoid_kind: Str,
+    pub priority: u8,
+    pub target_selector: bool,
+    pub distance: f64,
+    pub slow_speed: f64,
+    pub fast_speed: f64,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5767,8 +5838,11 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 216);
+        assert_eq!(size_of::<MobAiV1>(), 224);
         assert_eq!(size_of::<NavigationScore>(), 8);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
+        assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
+        assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);

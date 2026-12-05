@@ -166,6 +166,13 @@ pub fn with_clicked_hit<R>(
     })
 }
 
+pub fn clicked_hit_for(entity_id: i32) -> Option<[f64; 3]> {
+    CLICKED_HIT
+        .get()
+        .filter(|(id, _)| *id == entity_id)
+        .map(|(_, hit)| hit)
+}
+
 unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
     if out.is_null() {
         return false;
@@ -176,10 +183,7 @@ unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bo
     else {
         return false;
     };
-    let Some((_, hit)) = CLICKED_HIT
-        .get()
-        .filter(|(id, _)| *id == carrier.entity.entity_id)
-    else {
+    let Some(hit) = clicked_hit_for(carrier.entity.entity_id) else {
         return false;
     };
     // SAFETY: output is borrowed by the caller.
