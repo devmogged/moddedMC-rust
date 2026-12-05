@@ -185,8 +185,7 @@ impl Settings {
                 }
             }
         }
-        fn name(raw: &[u8], id: &str) -> String {
-            // The host does not expose native localized hover names yet.
+        fn fallback_name(raw: &[u8], id: &str) -> String {
             if let Some(Value::Compound(components)) =
                 stack_fields(raw).and_then(|mut fields| fields.remove("components"))
             {
@@ -204,18 +203,31 @@ impl Settings {
             }
             location_key(id).0.replace('_', " ")
         }
+        // Resolve each effective stack name once, before comparing groups.
+        let names: BTreeMap<_, _> = if matches!(self.sort_mode, SortMode::Name | SortMode::Mod) {
+            groups
+                .iter()
+                .map(|(raw, _, _)| {
+                    let id = item_id(raw)?;
+                    let name = native
+                        .hover_name(raw)
+                        .unwrap_or_else(|| fallback_name(raw, &id));
+                    Some((raw.clone(), name))
+                })
+                .collect::<Option<_>>()?
+        } else {
+            BTreeMap::new()
+        };
         groups.sort_by(|a, b| {
             let ai = item_id(&a.0).unwrap_or_default();
             let bi = item_id(&b.0).unwrap_or_default();
             match self.sort_mode {
                 SortMode::Count => b.1.cmp(&a.1).then_with(|| ai.cmp(&bi)),
-                SortMode::Name => name(&a.0, &ai)
-                    .to_lowercase()
-                    .cmp(&name(&b.0, &bi).to_lowercase()),
+                SortMode::Name => names[&a.0].to_lowercase().cmp(&names[&b.0].to_lowercase()),
                 SortMode::Mod => location_key(&ai)
                     .1
                     .cmp(location_key(&bi).1)
-                    .then_with(|| name(&a.0, &ai).cmp(&name(&b.0, &bi))),
+                    .then_with(|| names[&a.0].cmp(&names[&b.0])),
                 SortMode::Tags => {
                     if ai == bi {
                         return std::cmp::Ordering::Equal;
@@ -287,6 +299,30 @@ mod tests {
         }
         fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
             Some(false)
+        }
+        fn hover_name(&self, raw: &[u8]) -> Option<String> {
+            match item_id(raw)?.as_str() {
+                "minecraft:stone" => Some("A custom name".into()),
+                "minecraft:diamond" => Some("Z custom name".into()),
+                _ => None,
+            }
+        }
+    }
+    #[test]
+    fn name_sort_uses_native_names_before_registry_paths() {
+        let slots = ["minecraft:diamond", "minecraft:stone"].map(super::super::marker);
+        for sort_mode in [SortMode::Name, SortMode::Mod] {
+            let settings = Settings {
+                sort_mode,
+                ..Settings::default()
+            };
+            let sorted = settings
+                .sort(&slots, &Native, |_| Some(64), |_| None)
+                .unwrap();
+            assert_eq!(
+                item_id(sorted[0].as_deref().unwrap()).as_deref(),
+                Some("minecraft:stone")
+            );
         }
     }
     #[test]

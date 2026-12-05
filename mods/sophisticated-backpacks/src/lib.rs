@@ -6202,6 +6202,8 @@ impl Mod for Backpacks {
         let cursor = inventory_menu::require_cursor()?;
         let stacks = moddedmc_api::stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
+        stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
+        moddedmc_api::text_localization::require()?;
         let tags = moddedmc_api::tags::require()?;
         let _ = HOST.set(Host {
             entities,
