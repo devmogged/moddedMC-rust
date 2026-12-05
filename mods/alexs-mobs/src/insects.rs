@@ -18,6 +18,7 @@ const ROACH_BREED: &str = "alexsmobs:cockroach_breedables";
 const ROACH_FOOD_TAG: &str = "alexsmobs:cockroach_foodstuffs";
 const ROACH_TARGET: &str = "alexsmobs:cockroach_food_target";
 pub(super) const FLY: &str = "alexsmobs:fly";
+const BIRD: &str = "alexsmobs:hummingbird";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
 
@@ -100,13 +101,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    for kind in [FLY, ROACH, MOSQUITO, ANT] {
+    for kind in [FLY, BIRD, ROACH, MOSQUITO, ANT] {
         interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, kind, interact)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, ANT)?;
+    for kind in [FLY, BIRD] {
+        mobs.add_carrier_breeding_goal(reg, kind, 1, 1.)?;
+    }
+    mobs.on_bred(reg, FLY, fly_bred)?;
     mobs.add_breeding_goal(reg, ROACH, 2, 1.)?;
     mobs.on_bred(reg, ROACH, roach_bred)?;
     ai.add_goal(
@@ -285,6 +290,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::CarrierBreeding)?;
     mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
@@ -424,6 +430,12 @@ fn flag(state: &super::MobNbt, key: &str) -> bool {
 
 fn save_roach(mob: Entity<'_>, state: &super::MobNbt) -> bool {
     fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(ROACH, &bytes))
+}
+
+fn fly_bred(_: World<'_>, _: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
+    if let Ok(mobs) = mobs::require() {
+        mobs.make_persistent(baby);
+    }
 }
 
 fn roach_bred(_: World<'_>, _: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
@@ -821,7 +833,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         {
             feed_ant(click, mob, mobs)
         }
-        Some("alexsmobs:fly")
+        Some(FLY)
             if held.as_deref().is_some_and(|id| {
                 tags::require()
                     .is_ok_and(|tags| tags.contains("item", "alexsmobs:fly_foodstuffs", id))
@@ -835,6 +847,33 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
                 click.stack.shrink(1);
             }
             UseResult::Success
+        }
+        Some(kind @ (FLY | BIRD)) => {
+            let Some(id) = held.as_deref() else {
+                return UseResult::Pass;
+            };
+            let breed = if kind == FLY {
+                "alexsmobs:fly_breedables"
+            } else {
+                "alexsmobs:hummingbird_breedables"
+            };
+            if super::pack2_items::tagged(breed, id) {
+                if click
+                    .player
+                    .is_some_and(|player| mobs.feed_breeding(mob, player, &mut click.stack))
+                {
+                    return UseResult::Success;
+                }
+                return UseResult::Fail;
+            }
+            if kind == BIRD
+                && ["minecraft:parrot_food", "minecraft:parrot_poisonous_food"]
+                    .iter()
+                    .any(|tag| super::pack2_items::tagged(tag, id))
+            {
+                return UseResult::Fail;
+            }
+            UseResult::Pass
         }
         Some(MOSQUITO) => super::warped_mosco::feed_mixture(click, mob, held.as_deref()),
         Some(ROACH) => {

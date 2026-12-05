@@ -647,6 +647,7 @@ pub enum MobsExtension {
     CriterionTriggers,
     DeathSource,
     ConversionSpawn,
+    CarrierBreeding,
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -1301,6 +1302,10 @@ impl Mobs {
             MobsExtension::ConversionSpawn => (
                 std::mem::offset_of!(abi::MobsV1, spawn_conversion),
                 "moddedmc:mobs.spawn_conversion",
+            ),
+            MobsExtension::CarrierBreeding => (
+                std::mem::offset_of!(abi::MobsV1, add_carrier_breeding_goal),
+                "moddedmc:mobs.carrier_breeding",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2398,6 +2403,27 @@ impl Mobs {
         // SAFETY: the extension was checked; registration and the identifier are live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add_breeding_goal).read())(reg.reg, s(kind), priority, speed)
+        })
+    }
+
+    /// Register breeding for a logical species even if its carrier cannot be a baby.
+    pub fn add_carrier_breeding_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(MobsExtension::CarrierBreeding)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the extension was checked; registration and the identifier are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_carrier_breeding_goal).read())(
+                reg.reg,
+                s(kind),
+                priority,
+                speed,
+            )
         })
     }
 

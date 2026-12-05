@@ -687,6 +687,7 @@ pub struct TypeAi {
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     breeding: Option<(u8, f64)>,
+    carrier_breeding: bool,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
@@ -924,6 +925,10 @@ fn types() -> std::sync::MutexGuard<'static, BTreeMap<String, TypeAi>> {
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn has_carrier_breeding(kind: &str) -> bool {
+    types().get(kind).is_some_and(|ai| ai.carrier_breeding)
+}
+
 /// The staged AI for `kind`, when it names a mod mob type registered or staged by now.
 ///
 /// # Safety
@@ -1011,6 +1016,21 @@ unsafe fn stage_navigation(reg: Reg, kind: Str, navigation: NavigationGoal) -> i
 }
 
 pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, false) }
+}
+
+pub unsafe extern "C" fn add_carrier_breeding_goal(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, true) }
+}
+
+unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, carrier: bool) -> i32 {
     if !speed.is_finite() || speed <= 0.0 {
         return code::INVALID_DEFINITION;
     }
@@ -1022,6 +1042,7 @@ pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, sp
         return code::DUPLICATE_ID;
     }
     ai.breeding = Some((priority, speed));
+    ai.carrier_breeding = carrier;
     code::OK
 }
 
@@ -1841,6 +1862,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.breeding = entry.breeding.or(ai.breeding);
+        entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);

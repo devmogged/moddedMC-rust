@@ -120,6 +120,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     fire_criterion_trigger,
     death_source: crate::mob_ai::death_source,
     spawn_conversion,
+    add_carrier_breeding_goal: crate::mob_ai::add_carrier_breeding_goal,
 };
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
@@ -272,14 +273,19 @@ unsafe extern "C" fn feed_breeding(
     if registered_kind(base).is_none() {
         return false;
     }
-    let Some(animal) = base.get_mob().and_then(|mob| mob.as_animal()) else {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     let world = base.get_entity().world.load();
     let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
         return false;
     };
-    animal.animal_interact_with_food(&player, stack)
+    if mob.has_logical_breeding() {
+        mob.logical_breeding_interact(&player, stack)
+    } else {
+        mob.as_animal()
+            .is_some_and(|animal| animal.animal_interact_with_food(&player, stack))
+    }
 }
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
@@ -287,23 +293,31 @@ unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(ageable) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_ageable())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let age = if mob.has_logical_breeding() {
+        mob.get_entity().age.load(Ordering::Relaxed)
+    } else if let Some(ageable) = mob.as_ageable() {
+        ageable.get_age()
+    } else {
         return false;
     };
     // SAFETY: the caller provides a writable output for this call.
-    unsafe { out.write(ageable.get_age()) };
+    unsafe { out.write(age) };
     true
 }
 
 unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    let Some(ageable) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_ageable())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    if mob.has_logical_breeding() {
+        mob.get_entity().set_age(age);
+        return true;
+    }
+    let Some(ageable) = mob.as_ageable() else {
         return false;
     };
     if age < 0 && !ageable.can_be_a_baby() {
@@ -318,14 +332,14 @@ unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(animal) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_animal())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
+    if !mob.has_logical_breeding() && mob.as_animal().is_none() {
+        return false;
+    }
     // SAFETY: the caller provides a writable output for this call.
-    unsafe { out.write(animal.get_mob_entity().love_ticks.load(Ordering::Relaxed)) };
+    unsafe { out.write(mob.get_mob_entity().love_ticks.load(Ordering::Relaxed)) };
     true
 }
 
@@ -334,20 +348,19 @@ unsafe extern "C" fn set_love_ticks(raw: EntityRef, ticks: i32) -> bool {
         return false;
     }
     // SAFETY: the entity is borrowed for this call.
-    let Some(animal) = (unsafe { entity(raw) })
-        .and_then(EntityBase::get_mob)
-        .and_then(|mob| mob.as_animal())
-    else {
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
+    if !mob.has_logical_breeding() && mob.as_animal().is_none() {
+        return false;
+    }
     if ticks > 0
-        && animal
-            .as_ageable()
-            .is_some_and(|ageable| ageable.get_age() != 0)
+        && (mob.has_logical_breeding() || mob.as_ageable().is_some())
+        && mob.get_entity().age.load(Ordering::Relaxed) != 0
     {
         return false;
     }
-    animal.get_mob_entity().set_love_ticks(ticks, None);
+    mob.get_mob_entity().set_love_ticks(ticks, None);
     true
 }
 
@@ -1899,6 +1912,11 @@ pub fn create(
             }
         }
     }
+    let logical = registered.is_some();
+    drop(types);
+    if logical && crate::mob_ai::has_carrier_breeding(kind) {
+        mob.get_mob()?.enable_logical_breeding();
+    }
     Some(mob)
 }
 
@@ -1962,6 +1980,7 @@ pub fn install_natural_spawns() -> bool {
 
 pub fn install_breeding() -> bool {
     install_embedder_breeding(EmbedderBreeding {
+        enabled: |base| registered_kind(base).is_some_and(crate::mob_ai::has_carrier_breeding),
         kind: |base| match base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY) {
             Some(NbtTag::String(kind)) => Some(kind.into()),
             _ => None,

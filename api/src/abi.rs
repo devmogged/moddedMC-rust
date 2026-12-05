@@ -4915,6 +4915,8 @@ pub struct MobsV1 {
     pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
     /// Spawn a registered logical mob as a conversion, with native base initialization.
     pub spawn_conversion: unsafe extern "C" fn(WorldRef, Str, Vec3) -> i32,
+    /// Register logical breeding even when the carrier has no native baby form.
+    pub add_carrier_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
 }
 
 #[repr(C)]
@@ -5362,8 +5364,12 @@ mod mobs_layout {
             offset_of!(MobsV1, death_source) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, add_carrier_breeding_goal),
             offset_of!(MobsV1, spawn_conversion) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, add_carrier_breeding_goal) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
