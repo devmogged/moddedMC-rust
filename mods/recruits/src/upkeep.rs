@@ -583,9 +583,9 @@ fn replacement_container(
         let container = containers.at(world, pos, NO_FACE)?;
         let slots = container.slots().filter(|slots| *slots != 0)?;
         Some((0..slots).any(|slot| {
-            container.stack(slot).is_some_and(|stack| {
-                item_id(&stack).is_some_and(|id| food_eligible(&stack, &id))
-            })
+            container
+                .stack(slot)
+                .is_some_and(|stack| item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)))
         }))
     })
 }
@@ -907,8 +907,16 @@ mod tests {
     #[test]
     fn replacement_supply_prefers_first_eligible_food_and_excludes_old_source() {
         let origin = Pos { x: 0, y: 64, z: 0 };
-        let empty = Pos { x: -8, y: 56, z: -8 };
-        let first_food = Pos { x: -8, y: 56, z: -7 };
+        let empty = Pos {
+            x: -8,
+            y: 56,
+            z: -8,
+        };
+        let first_food = Pos {
+            x: -8,
+            y: 56,
+            z: -7,
+        };
         let later_food = Pos { x: 7, y: 71, z: 7 };
         let outside = Pos { x: 8, y: 64, z: 0 };
         let mut visits = 0;
