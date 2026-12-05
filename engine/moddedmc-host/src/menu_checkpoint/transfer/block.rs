@@ -420,7 +420,7 @@ fn settlement_edits(
     Ok(edits)
 }
 
-pub(crate) fn player_participant(player: uuid::Uuid, before: Vec<u8>, after: Vec<u8>) -> Edit {
+pub const fn player_participant(player: uuid::Uuid, before: Vec<u8>, after: Vec<u8>) -> Edit {
     Edit {
         target: Target::Player(player),
         before: Some(before),

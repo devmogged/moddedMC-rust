@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 mod archive_drops;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
+pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
 pub use archive_drops::transfer as archive_drop_batch_transfer;
 
 pub static TABLE: abi::BlockOutputV1BreakDrops = abi::BlockOutputV1BreakDrops {
@@ -218,7 +219,7 @@ pub fn ground_drop_plans(
     ground_drop_plans_with(world, position, stacks, crate::stacks::read_stack)
 }
 
-fn ground_drop_plans_with(
+pub fn ground_drop_plans_with(
     world: &World,
     position: Vector3<f64>,
     stacks: &[Str],

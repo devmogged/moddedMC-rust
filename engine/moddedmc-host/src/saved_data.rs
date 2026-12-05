@@ -1791,7 +1791,7 @@ mod tests {
         let source =
             Uuid::parse_str(&std::env::var("MODDEDMC_TEST_DEATH_SOURCE").unwrap()).unwrap();
         let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture"))?).unwrap();
-        let _ = super::commit_transfer(
+        let _ = super::commit_persisted_archive_transfer(
             &root.join("data.nbt"),
             &transfer,
             &mut DeathDropDisk {
@@ -1799,6 +1799,88 @@ mod tests {
                 source,
             },
         );
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn actor_discard_archive_and_drops_recover_together() -> std::io::Result<()> {
+        let source = Uuid::new_v4();
+        let target = Target::Entity(source);
+        let (journal, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let plan = journal.pending.drops[0].clone();
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", source);
+        record.put_string("id", "minecraft:donkey".into());
+        record.put(
+            "Items",
+            NbtTag::List(vec![NbtTag::Compound(
+                plan.record.get_compound("Item").unwrap().clone(),
+            )]),
+        );
+        let before =
+            crate::menu_checkpoint::transfer::entity::encode("world", source, &record).unwrap();
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-actor-discard-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:actor_claim";
+            let transfer = crate::entities::discard_drop_transfer(
+                TransferEdit {
+                    target: Target::Archive(owner.into()),
+                    before: None,
+                    after: Some(vec![1]),
+                },
+                source,
+                before.clone(),
+                std::slice::from_ref(&plan),
+            )
+            .unwrap();
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join(source.to_string()), &before)?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let child = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::mob_death_drops_crash_child",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_TEST_DEATH_SOURCE", source.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!child.status.success(), "{child:?}");
+            assert_ne!(child.status.code(), Some(101), "{child:?}");
+            let id = plan.id().unwrap();
+            let key = super::drop_key(id);
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert!(!staged.contains_key(&key));
+            let mut disk = DeathDropDisk {
+                root: &root,
+                source,
+            };
+            for _ in 0..2 {
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                let settled = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(disk.read(&target), Ok((!committed).then(|| before.clone())));
+                assert_eq!(settled.get(owner), committed.then_some(&vec![1]));
+                assert_eq!(settled.len(), if committed { 2 } else { 0 });
+                if committed {
+                    assert_eq!(
+                        super::DropPlan::decode(id, &settled[&key]).unwrap().record,
+                        plan.record
+                    );
+                }
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
         Ok(())
     }
 

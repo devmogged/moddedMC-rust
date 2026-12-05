@@ -4594,6 +4594,21 @@ pub struct ArchiveDropsV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2 {
+    pub base: ArchiveDropsV1,
+    /// Planner emits archive replacement at key zero and exact stacks at keys 1..N.
+    pub discard: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -4602,6 +4617,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<OutputCellGuard>(), 40);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
+    assert_eq!(size_of::<ArchiveDropsV2>(), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
