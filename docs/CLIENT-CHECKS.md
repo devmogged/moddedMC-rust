@@ -1151,6 +1151,8 @@ sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
 **[passed]** Tesla recipe goggles: [client scenario](../tests/client/createaddition-tesla-goggles.txt) passed 52/52 steps: actual survival book insertion, absent idle tooltip, stalled infinity, active 2m estimate, exhausted infinity, 36,000 FE debit, reset transient progress on restart and unequipped absence. Three inspected frames show the textured coil and expected HUD, including powered spark geometry. Exact selection shape and full animation parity remain open.
 
+**[passed]** Stationary connector goggles: [client scenario](../tests/client/createaddition-connector-goggles.txt) passed 71/71 on compatible retained artifacts, including all three connector types, four modes, live 1 FE/t and zero usage, restart, source removal and unequipped absence. Four inspected frames confirm the live rows; cube outlines and detached wire tips remain #1370. Relay bank selection still needs #1996 and integrated current-main acceptance remains open.
+
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
 20-block small and 40-block large wire pairs, check the powered light, and

@@ -23,6 +23,15 @@ client look_at {"pos":[1.15,100.5,1.5]}
 client-step 40 assert_block_tooltip {"rows":[]}
 cmd item replace entity TestClient armor.head with create:goggles
 client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull","Network Usage:","0⚡/t"]}
+# Establish the unlinked light's provider before wiring or changing its state.
+client camera {"pos":[4.7,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[4.7,100.5,1.5]}
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","0⚡/t"]}
+client camera {"pos":[7.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[7.8,100.5,1.5]}
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","Passive","Network Usage:","0⚡/t"]}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[1.15,100.5,1.5]}
 cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
 client hotbar_select {"slot":0}
 client-step 8 use {"ticks":1}
@@ -31,9 +40,13 @@ client-step 8 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.note_block.xylophone","since_tick":0}
 cmd createaddition_wire 4 100 1
 expect nodes=1 healthy=true
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","0⚡/t"]}
 cmd data merge block 0 100 1 {EnergyContent:{energy:10000}}
 client camera {"pos":[4.7,100,-1.5],"yaw":0,"pitch":18}
 client look_at {"pos":[4.7,100.5,1.5]}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 4 100 1 createaddition:small_light_connector[powered=true]
+expect Test passed
 client-step 100 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","1⚡/t"]}
 client screenshot {"name":"connector-goggles-light","hide_hud":false}
 client camera {"pos":[1.15,100,-1.5],"yaw":0,"pitch":18}

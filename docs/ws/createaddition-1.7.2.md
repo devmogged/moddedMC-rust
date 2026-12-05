@@ -2149,3 +2149,32 @@ other retained server/Create/companion/harness artifacts as above. Report
 `cache/ca-render-final/report-tesla-goggles-v1.json`, compact evidence
 `cache/ca-render-final/evidence/tesla-goggles-v1/`. Full run removed after
 archiving. Current integrated main refresh remains outstanding.
+
+Stationary connector goggles: the 1.7.2 connector, large connector and
+small light connector expose the release's mode and actual shared network
+pushed FE for the current tick, using read-only graph inspection. The
+provider refuses a stale endpoint/topology rather than rebuilding it.
+Changed-package gate passed all 108 tests and strict Clippy. Actual-client
+`tests/client/createaddition-connector-goggles.txt` v8 passed 71/71: all
+three unlinked providers, survival copper spool linking, zero usage before
+charging, powered light and pull connector each reporting 1 FE/t, passive
+and push modes, restart, source removal returning to zero and unequipped
+absence. Earlier v1-v4 failed HUD assertions; v5-v7 could not acquire the
+graphical slot. V8 adds separate unlinked/linked observations and waits for
+the actual powered block state before asserting the active readout; the
+run does not isolate the earlier failure's cause from the server change.
+All four frames inspected: correct live rows and textured connectors on a
+continuous floor, but cube outlines and detached wire tips remain (#1370).
+Relay bank selection requires the shared hit-position extension #1996.
+No new block states or ABI changes. Source `8b5e44e9a` with the strengthened
+scenario, retained server tree `90a39ee29555` SHA256
+`F97813ED9E16274A25E7B93B92B3FB3A76B4495ADB8954BB80322D6D44324653`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `90D8D5104230FD066B0006AC32BC00F080B71E70EC0A0E12B6088C2855A5C945`,
+matching packed DLL `F4EA21B91904F4CCD9BEE1FAEB41132A431260C648CF6F149C7EBA3470CE5CA7`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-connector-goggles-v8.json`, run
+`6be51fde547c2106f2dab7515bf1b5f3/run-000001a243c56500-269d6e46d00944729ceca1bb694094a2`;
+compact evidence `cache/ca-render-final/evidence/connector-goggles-v8/`.
+This is compatible retained-artifact acceptance, not the final integrated
+current-main release run.
