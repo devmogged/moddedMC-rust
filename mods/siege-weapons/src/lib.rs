@@ -127,24 +127,27 @@ struct SiegeProjectileFactory;
 
 impl ProjectileFactory for SiegeProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>> {
-        let ammunition = Ammunition::ALL
-            .into_iter()
-            .find(|ammo| ammo.projectile_id() == kind)?;
-        encode_actor(&ActorData::Projectile(Projectile::new_ownerless(
-            ammunition,
-            position,
-            config::get(),
-        )?))
+        factory_payload(kind, position, config::get())
     }
+}
+
+fn factory_payload(kind: &str, position: [f64; 3], config: config::Config) -> Option<Vec<u8>> {
+    let ammunition = Ammunition::ALL
+        .into_iter()
+        .find(|ammo| ammo.projectile_id() == kind)?;
+    encode_actor(&ActorData::Projectile(Projectile::new_ownerless(
+        ammunition, position, config,
+    )?))
 }
 
 #[test]
 fn named_projectiles_create_ownerless_release_defaults() {
+    let config: config::Config =
+        serde_json::from_str(r#"{"explosionPotDestruction":5.0}"#).unwrap();
     let mut ids = std::collections::HashSet::new();
     for ammo in Ammunition::ALL {
         assert!(ids.insert(ammo.projectile_id()));
-        let data =
-            SiegeProjectileFactory::default_payload(ammo.projectile_id(), [1., 2., 3.]).unwrap();
+        let data = factory_payload(ammo.projectile_id(), [1., 2., 3.], config).unwrap();
         let ActorData::Projectile(projectile) = serde_json::from_slice(&data).unwrap() else {
             panic!("wrong actor");
         };
@@ -154,14 +157,14 @@ fn named_projectiles_create_ownerless_release_defaults() {
         assert_eq!(projectile.velocity, [0.; 3]);
         assert_eq!(projectile.owner, [0; 16]);
         assert_eq!(projectile.team_owner, None);
-        assert_eq!(projectile.blast_power, config::get().factory_blast(ammo));
+        assert_eq!(projectile.blast_power, config.factory_blast(ammo));
         assert!(!projectile.allows_pickup());
         if ammo == Ammunition::BallistaBolt {
             assert_eq!(projectile.entity_hit_limit(), 1);
             assert_eq!(projectile.impact_damage(1.), projectile.damage.ceil());
         }
     }
-    assert!(SiegeProjectileFactory::default_payload("siegeweapons:unknown", [0.; 3]).is_none());
+    assert!(factory_payload("siegeweapons:unknown", [0.; 3], config).is_none());
 }
 
 impl Mod for SiegeWeapons {
