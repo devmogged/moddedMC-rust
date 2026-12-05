@@ -163,10 +163,10 @@ impl Plan {
                         || !std::ptr::eq(anchor, player.world().as_ref())
                         || checkpoint.player != player.gameprofile.id
                         || checkpoint.path != path
-                        || !server
+                        || server
                             .player_data_storage
                             .save_root()
-                            .is_some_and(|root| root == anchor.level.level_folder.root_folder)
+                            .is_none_or(|root| root != anchor.level.level_folder.root_folder)
                     {
                         return Err(ReplayError::Stale);
                     }

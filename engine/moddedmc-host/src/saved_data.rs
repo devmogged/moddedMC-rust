@@ -1205,7 +1205,7 @@ fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>
     true
 }
 
-pub(super) fn crash_at(boundary: &str) {
+pub fn crash_at(boundary: &str) {
     if std::env::var_os("MODDEDMC_CRASH_AT").is_some_and(|value| value == boundary) {
         tracing::error!("moddedmc: injected process termination at {boundary}");
         std::process::abort();
