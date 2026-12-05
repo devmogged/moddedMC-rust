@@ -21,6 +21,7 @@ struct Material {
     hardness: f32,
     blast_resistance: f32,
     map_color: Option<&'static str>,
+    sound_from: &'static str,
 }
 
 const GALENA: Material = Material {
@@ -29,6 +30,7 @@ const GALENA: Material = Material {
     hardness: 3.5,
     blast_resistance: 10.0,
     map_color: Some("color_purple"),
+    sound_from: DEEPSLATE,
 };
 const ENERGIZED_GALENA: Material = Material {
     hardness: 3.0,
@@ -39,6 +41,15 @@ const GALENA_IRON_ORE: Material = Material {
     hardness: 3.0,
     blast_resistance: 3.0,
     map_color: None,
+    sound_from: DEEPSLATE,
+};
+
+const NEODYMIUM: Material = Material {
+    template: "minecraft:iron_block",
+    hardness: 3.5,
+    blast_resistance: 10.0,
+    map_color: Some("snow"),
+    sound_from: "minecraft:iron_block",
 };
 
 struct Variant {
@@ -183,6 +194,21 @@ pub(crate) fn register_strata(
         )?;
         light.set_emission(registry, &format!("alexscaves:{path}"), 5)?;
     }
+    for (path, name) in [
+        ("block_of_scarlet_neodymium", "Block of Scarlet Neodymium"),
+        ("block_of_azure_neodymium", "Block of Azure Neodymium"),
+    ] {
+        register_block(
+            content,
+            physics,
+            registry,
+            (path, name),
+            &[whole_block(path, NEODYMIUM.template)],
+            None,
+            NEODYMIUM,
+        )?;
+        light.set_emission(registry, &format!("alexscaves:{path}"), 3)?;
+    }
     Ok(())
 }
 
@@ -233,7 +259,7 @@ fn register_block(
         material.hardness,
         material.blast_resistance,
         true,
-        DEEPSLATE,
+        material.sound_from,
     )
 }
 
