@@ -101,7 +101,7 @@ fn remove(data: &mut Data, target: Target) {
 
 /// Compare ownership rather than interpolated positions; the live package
 /// may have advanced along the strand since the last persisted position.
-fn same_items(a: &Data, b: &Data) -> bool {
+pub(super) fn same_items(a: &Data, b: &Data) -> bool {
     let equal = |a: &[ChainPackage], b: &[ChainPackage]| {
         a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.item == b.item)
     };
@@ -117,6 +117,9 @@ fn same_items(a: &Data, b: &Data) -> bool {
 pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
     if !ctx.may_build {
         return false;
+    }
+    if targeting::pre_use_ray(ctx) {
+        return true;
     }
     crate::with_world(ctx.world, |kinetics| {
         let Some(target) = pick(kinetics, ctx.eye, ctx.end) else {

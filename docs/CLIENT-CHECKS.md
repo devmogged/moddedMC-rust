@@ -395,6 +395,13 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   two-chain refund, repeat rejection, RPM split and restart persistence.
   Three inspected captures show the disconnect action bar and removed strands;
   package lighting and settled endpoint presentation remain separate checks.
+  The [background hit fixture](../tests/client/create-logistics-chain-background.txt)
+  passes 119/119 on the initial clipped-ray candidate: a background solid block
+  no longer steals Frogport selection or package insertion, a foreground block
+  prevents the offhand wrench interaction, and its removal permits one exact
+  refund and package drop. Four captures inspected. Final loop-fallback
+  candidate passes headless targeting/pickup; real-client rerun is pending
+  the occupied graphical slot. Straight-riding motion regression is unresolved.
   Connect an eight-block span with one chain in the selected slot, one in the
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts

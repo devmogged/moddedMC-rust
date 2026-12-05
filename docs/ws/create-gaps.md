@@ -519,7 +519,28 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   First attempt `run/70-chain-disconnect-client-v1.json` failed at package
   insertion while the vanilla pick hit a block behind the chain. The passing
   fixture removes that background hit and explicitly asserts a miss before
-  using the chain. Block-targeted strand input remains to investigate.
+  using the chain. The subsequent clipped-ray implementation fixes the
+  background hit and preserves genuine foreground occlusion. The new
+  `tests/client/create-logistics-chain-background.txt` passed 119/119 on
+  archive `A1E07A7C08AFDF16FD9EE06A223F3CDF62C992F8317EA51331FF2265EA44770B`,
+  DLL `7B7C458FD81CC535F6F672B0E96D006EA7E5A45E229A87444E97384FDF750DD2`
+  and the debug server above: actual block-hit selection, exact 11-emerald
+  package insertion, foreground obstruction, offhand wrench removal, single
+  refund and restart. All four captures inspected; package intersects the
+  floor in this fixture, so its dark appearance does not establish lighting
+  parity. The final follow-up restores exposed-loop Frogport air-use and
+  package/rider endpoint handling. Archive
+  `5BEDD9FFEDF4A10567ABA6C72B0F28C0F8773073BBBD93232B3713D15ED47263`,
+  DLL `A352B655E9AD3DADB670FAC5B6F955A105D1914D08DEA9BE886287850E00E351`:
+  strict Create gate 420/420; headless targeting and pickup pass including
+  restart, obstruction, overflow, and exact contents. The riding fixture
+  establishes the link and passes endpoint mount and loop selection/delivery,
+  but four initial straight-riding motion checks fail; baseline comparison
+  and final client rerun remain pending. The graphical slot was occupied.
+  Evidence: `run/70-chain-background-client-v1.json`,
+  `run/70-ray-final-v2-create-logistics-chain-target.log`,
+  `run/70-ray-final-v2-create-logistics-chain-pickup.log`, and
+  `run/70-ray-final-v2-create-logistics-chain-riding.log`.
   The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
   91/91 on the same archive, DLL and server. One main-inventory chain, one
   selected chain and one of three component-marked offhand chains buy the

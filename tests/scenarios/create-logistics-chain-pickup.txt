@@ -7,14 +7,16 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3094.5 104 3094.5
-wait 3
+await-cmd 45 ^Test passed$ && execute if loaded 3086 97 3086 if loaded 3104 110 3103
 cmd fill 3086 97 3086 3104 110 3103 minecraft:air
 cmd fill 3086 98 3086 3104 98 3103 minecraft:stone
 cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
 cmd setblock 3090 99 3090 create:creative_motor[facing=up]
 cmd setblock 3090 100 3090 create:chain_conveyor
 cmd setblock 3096 100 3090 create:chain_conveyor
-await-cmd 10 create:creative_motor.*Speed= && kinetics 3090 99 3090
+await-cmd 45 create:creative_motor.*Speed= && kinetics 3090 99 3090
+await-cmd 45 create:chain_conveyor.*Speed= && kinetics 3090 100 3090
+await-cmd 45 create:chain_conveyor.*Speed= && kinetics 3096 100 3090
 cmd kinetics 3090 99 3090 64
 cmd gamemode survival tester
 cmd tp tester 3090.5 100 3092.5 180 0
@@ -22,9 +24,9 @@ cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
 bot hotbar 0
 wait 1
 bot use 3090 100 3090 south main 0.5 0.5 1
-wait 1
+await 20 \[bot\] chat: Chain Conveyor selected
 cmd tp tester 3096.5 100 3092.5 180 0
-wait 1
+await 20 \[bot\] teleported to Vector3 \{ x: 3096\.5, y: 100\.0, z: 3092\.5 \}
 bot use 3096 100 3090 south main 0.5 0.5 1
 await-cmd 8 block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
 await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090

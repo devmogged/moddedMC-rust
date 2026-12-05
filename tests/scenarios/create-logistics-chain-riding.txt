@@ -4,25 +4,27 @@ mods target\mods\create.mmc
 start
 cmd difficulty peaceful
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3094.5 287 3094.5
-wait 3
+await-cmd 45 ^Test passed$ && execute if loaded 3075 279 3075 if loaded 3110 293 3110
 cmd fill 3086 277 3086 3104 293 3103 minecraft:air
 cmd fill 3075 279 3075 3110 279 3110 minecraft:stone
 cmd setblock 3090 283 3090 create:creative_motor[facing=up]
 cmd setblock 3090 284 3090 create:chain_conveyor
 cmd setblock 3096 284 3090 create:chain_conveyor
-await-cmd 35 create:creative_motor.*Speed= && kinetics 3090 283 3090
+await-cmd 90 create:creative_motor.*Speed= && kinetics 3090 283 3090
+await-cmd 45 create:chain_conveyor.*Speed= && kinetics 3090 284 3090
+await-cmd 45 create:chain_conveyor.*Speed= && kinetics 3096 284 3090
 cmd kinetics 3090 283 3090 16
 cmd tp tester 3090.5 284 3092.5 180 0
 cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
 bot hotbar 0
 wait 1
 bot use 3090 284 3090 south main 0.5 0.5 1
-wait 1
+await 20 \[bot\] chat: Chain Conveyor selected
 cmd tp tester 3096.5 284 3092.5 180 0
-wait 1
+await 20 \[bot\] teleported to Vector3 \{ x: 3096\.5, y: 284\.0, z: 3092\.5 \}
 bot use 3096 284 3090 south main 0.5 0.5 1
 await-cmd 20 create:chain_conveyor.*Speed=16 && kinetics 3096 284 3090
 cmd kinetics 3090 283 3090 0
@@ -54,7 +56,8 @@ await 10 Saved the game
 stop
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
+await-cmd 20 create:creative_motor.*Speed= && kinetics 3090 283 3090
 cmd kinetics 3090 283 3090 0
 await-cmd 8 create:chain_conveyor.*Speed=0 && kinetics 3096 284 3090
 cmd gamemode creative tester
@@ -101,7 +104,7 @@ await 10 Saved the game
 stop
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd tp tester 3090.5 282 3092.7
 await-cmd 12 block data:.*Loop.*minecraft:emerald && data get block 3090 284 3090 LoopingPackages
 # The Frogport uses the same exposed loop selection, rather than a block hit.
@@ -126,7 +129,7 @@ await 10 Saved the game
 stop
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd tp tester 3090.5 280 3093.5
 await-cmd 12 block data:.*chain_pos: 0f.*relative_pos: \[I; 0, 4, -2\].*create:chain_conveyor && data get block 3090 280 3092 Target
 await-cmd 12 block data:.*Loop.*count: 11, id: "minecraft:emerald" && data get block 3090 279 3092 Items
