@@ -155,6 +155,8 @@ impl Mod for CreateNewAge {
         crate::wiring::require()?;
         crate::machines::require()?;
         crate::motors::require()?;
+        crate::value_settings::require()?;
+        crate::goggles::require()?;
         crate::thermal::require()?;
         crate::energising::require()?;
         crate::radiation::require()?;
@@ -258,6 +260,8 @@ impl Mod for CreateNewAge {
             physics.set(registry, &id, hardness, hardness, true, sound)?;
         }
         crate::wiring::register(*items, *content, registry)?;
+        crate::value_settings::register(registry)?;
+        crate::goggles::register(registry)?;
         crate::stationary::register()?;
         // CNABlocks copies the respective vanilla properties, then overrides
         // sounds. The connector starts from Registrate's default properties

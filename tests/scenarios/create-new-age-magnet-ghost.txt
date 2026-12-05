@@ -1,0 +1,43 @@
+# The released helper chooses a free ring slot without editing the world or inventory.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+botstart observer
+await 15 \[bot\] joined as observer
+cmd gamemode creative tester
+cmd gamemode creative observer
+cmd tp tester 3142.5 301 3140.5
+cmd tp observer 3146.5 301 3140.5
+botselect tester
+await-cmd 30 ^Test passed && execute if loaded 3137 300 3137 if loaded 3148 305 3148
+cmd fill 3137 300 3137 3148 300 3148 minecraft:stone
+cmd fill 3137 301 3137 3148 305 3148 minecraft:air
+cmd setblock 3142 301 3143 create_new_age:generator_coil[axis=x]
+cmd setblock 3142 303 3144 minecraft:stone
+await-cmd 5 ^Test passed && execute if block 3142 301 3143 create_new_age:generator_coil if block 3142 303 3143 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_new_age:redstone_magnet 3
+await 5 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:stick
+await 5 Replaced a slot on tester
+bot hotbar 0
+bot look 0 20
+await 10 \[bot\] private mesh for tester
+reject \[bot\] private mesh for observer
+await-cmd 5 ^Test passed && execute if block 3142 303 3143 minecraft:air
+await-cmd 5 Found 3 matching && clear tester create_new_age:redstone_magnet 0
+bot input sneak
+wait 1
+bot input none
+await 10 \[bot\] private mesh for tester
+bot use 3142 301 3143 north
+await-cmd 5 ^Test passed && execute if block 3142 303 3143 create_new_age:redstone_magnet if block 3142 303 3142 minecraft:air
+await-cmd 5 Found 2 matching && clear tester create_new_age:redstone_magnet 0
+bot hotbar 1
+wait 1
+reject \[bot\] private mesh for observer
+await-cmd 5 ^Test passed && execute if block 3142 303 3142 minecraft:air
+reject (?i)panicked|trapped|failed to register|dependencies missing
+stop

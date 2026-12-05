@@ -3,6 +3,7 @@ use crate::machines::{FACES, face_axis, look_face, orientation, relative};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{CollisionBox, CollisionContext},
     block_displays::{self, BlockDisplay, BlockDisplays},
     block_physics::{self, BlockPhysics},
     content::{
@@ -31,6 +32,46 @@ const NAMES: [&str; 3] = [
 ];
 const CAPS: [i64; 3] = [10000, 100000, 1000000];
 const IMPACTS: [f32; 3] = [4., 8., 32.];
+// Create 6.0.10 AllShapes.CASING_14PX faces DOWN: two pixels of clearance below.
+const PLAYER_SHAPE: CollisionBox = CollisionBox {
+    min: [0., 2. / 16., 0.],
+    max: [1., 1., 1.],
+};
+// MECHANICAL_PROCESSOR_SHAPE: full block minus the central 8x16x8 shaft.
+const PROCESSOR_SHAPE: [CollisionBox; 4] = [
+    CollisionBox {
+        min: [0., 0., 0.],
+        max: [0.25, 1., 1.],
+    },
+    CollisionBox {
+        min: [0.75, 0., 0.],
+        max: [1., 1., 1.],
+    },
+    CollisionBox {
+        min: [0.25, 0., 0.],
+        max: [0.75, 1., 0.25],
+    },
+    CollisionBox {
+        min: [0.25, 0., 0.75],
+        max: [0.75, 1., 1.],
+    },
+];
+
+unsafe extern "C" fn energiser_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends the context and a writable buffer for this callback.
+    if capacity == 0
+        || out.is_null()
+        || !unsafe { context.as_ref() }.is_some_and(|ctx| ctx.is_player)
+    {
+        return usize::MAX;
+    }
+    unsafe { out.write(PLAYER_SHAPE) };
+    1
+}
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
@@ -100,6 +141,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
         .then_some(true)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_state_shapes()?;
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
     let _ = ASSEMBLIES.set(create_assembly::require()?);
@@ -173,7 +215,15 @@ pub fn register(
         // Released EnergiserBlock uses strength(2.5F, 1.0F).
         physics.set(registry, &id, 2.5, 1.0, true, "minecraft:iron_block")?;
         for face in 2..6 {
-            if !transport.declare_state(&Kind { tier, face }.selector(), process_transport) {
+            let selector = Kind { tier, face }.selector();
+            content.set_state_shapes(
+                registry,
+                &selector,
+                &PROCESSOR_SHAPE,
+                &PROCESSOR_SHAPE,
+                Some(energiser_collision),
+            )?;
+            if !transport.declare_state(&selector, process_transport) {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
@@ -347,6 +397,7 @@ fn reset_reservation(tag: &mut Tag, cap: i64) {
     tag.remove(HELD_INPUT);
     tag.remove(HELD_RECIPE);
     tag.remove(HELD_REFRESH);
+    tag.remove("LastCharged");
 }
 
 fn item_energy_provider(id: &str) -> Option<ItemEnergy> {
@@ -453,6 +504,7 @@ fn capacitor_proposal(
     tag.insert("needed".into(), Value::Long(i64::from(energy.capacity)));
     tag.insert(HELD_REFRESH.into(), Value::Byte(1));
     if !held {
+        tag.remove("LastCharged");
         return Proposal::Hold {
             entity: fastnbt::to_bytes(&tag).ok(),
         };
@@ -461,6 +513,7 @@ fn capacitor_proposal(
     let budget = stored
         .min(budget.max(0))
         .min(i64::from(energy.capacity - energy.stored)) as i32;
+    tag.insert("LastCharged".into(), Value::Long(0));
     if budget == 0 {
         return Proposal::Hold {
             entity: fastnbt::to_bytes(&tag).ok(),
@@ -496,6 +549,7 @@ fn capacitor_proposal(
     } else {
         tag.insert("charged".into(), Value::Long(i64::from(charged)));
     }
+    tag.insert("LastCharged".into(), Value::Long(i64::from(moved)));
     let Ok(entity) = fastnbt::to_bytes(&tag) else {
         return Proposal::Pass;
     };
@@ -574,6 +628,7 @@ fn paid_recipe(
         tag.remove(HELD_INPUT);
         tag.remove(HELD_RECIPE);
         tag.remove(HELD_REFRESH);
+        tag.remove("LastCharged");
         tag.insert("shouldCreateParticles".into(), Value::Byte(1));
         let Ok(entity) = fastnbt::to_bytes(&tag) else {
             return Proposal::Pass;
@@ -753,9 +808,11 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         l.beam
             .tick(content, world, pos, long(&tag, "charged"), needed);
         if needed <= 0 {
-            if feedback
+            let cleared = tag.remove("LastCharged").is_some();
+            if (feedback || cleared)
                 && let Ok(bytes) = fastnbt::to_bytes(&tag)
                 && world.compare_entity(pos, &s, &bytes)
+                && feedback
             {
                 completion(world, pos);
             }
@@ -771,6 +828,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         let expired = timeout.tick(needed);
         let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
+        let before = long(&tag, "Energy");
+        let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
         let (stored, charged, needed) = progress(
             long(&tag, "Energy"),
             long(&tag, "charged"),
@@ -778,15 +837,21 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
             CAPS[l.kind.tier],
             !expired,
-            matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0),
+            capacitor,
         );
         for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
             tag.insert(key.into(), Value::Long(v));
         }
         if expired {
             tag.insert("capacitorMode".into(), Value::Byte(0));
+            tag.remove("LastCharged");
             tag.remove(HELD_INPUT);
             tag.remove(HELD_RECIPE);
+        } else if !capacitor {
+            tag.insert(
+                "LastCharged".into(),
+                Value::Long(before.saturating_sub(stored).max(0)),
+            );
         }
         if let Ok(b) = fastnbt::to_bytes(&tag)
             && world.compare_entity(pos, &s, &b)
@@ -802,6 +867,48 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn energiser_player_and_processor_collision_follow_release() {
+        let mut context = CollisionContext {
+            world: std::ptr::null(),
+            entity: std::ptr::null(),
+            position: Pos { x: 0, y: 0, z: 0 },
+            state: 0,
+            feet_y: 0.,
+            sneaking: false,
+            is_player: true,
+        };
+        let mut out = [CollisionBox::default(); 1];
+        // SAFETY: the callback reads only the context flag and writes one box.
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, out.as_mut_ptr(), 1) },
+            1
+        );
+        assert_eq!(out[0], PLAYER_SHAPE);
+        context.is_player = false;
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, out.as_mut_ptr(), 1) },
+            usize::MAX
+        );
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, std::ptr::null_mut(), 0) },
+            usize::MAX
+        );
+        assert!(
+            PROCESSOR_SHAPE
+                .iter()
+                .all(|bounds| !(0..3).all(|axis| bounds.min[axis] < 0.5 && bounds.max[axis] > 0.5))
+        );
+        let volume: f64 = PROCESSOR_SHAPE
+            .iter()
+            .map(|bounds| {
+                (0..3)
+                    .map(|axis| bounds.max[axis] - bounds.min[axis])
+                    .product::<f64>()
+            })
+            .sum();
+        assert_eq!(volume, 0.75);
+    }
     #[test]
     fn beam_interpolates_and_fades_using_release_tick_arithmetic() {
         let first = beam_size(0.0, 500, 1000);
@@ -952,6 +1059,7 @@ mod tests {
         let tag: Tag = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(long(&tag, "Energy"), 1051);
         assert_eq!(long(&tag, "charged"), 4500);
+        assert!(!tag.contains_key("LastCharged"));
         let mut updated = stack.clone();
         updated.insert("test_marker".into(), Value::Int(4800));
         let Proposal::Replace {
@@ -968,6 +1076,7 @@ mod tests {
         stack = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(long(&tag, "Energy"), 751);
         assert_eq!(long(&tag, "charged"), 4800);
+        assert_eq!(long(&tag, "LastCharged"), 300);
         energy.stored = 4800;
         updated.insert("test_marker".into(), Value::Int(5000));
         let Proposal::Replace { entity, .. } =
@@ -983,5 +1092,6 @@ mod tests {
         assert_eq!(long(&tag, "charged"), 0);
         assert_eq!(long(&tag, "needed"), 0);
         assert_eq!(tag["capacitorMode"], Value::Byte(0));
+        assert_eq!(long(&tag, "LastCharged"), 200);
     }
 }

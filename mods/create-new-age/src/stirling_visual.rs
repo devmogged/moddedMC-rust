@@ -11,7 +11,12 @@ const MODEL: &str = "create_new_age:moddedmc/parts/stirling/flywheel";
 static STACK: LazyLock<Vec<u8>> = LazyLock::new(|| {
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper", "count": 1i32,
-        "components": {"minecraft:item_model": MODEL}
+        "components": {
+            "minecraft:item_model": MODEL,
+            // The miniature wheel occupies the opaque machine carrier.
+            // Its visible surfaces receive the surrounding world light.
+            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+        }
     }))
     .expect("fixed flywheel display stack")
 });

@@ -1,0 +1,73 @@
+# New Age providers: exact sided hit, signed motor, quantized extension,
+# light level, guarded stale menu and release clipboard keys after restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3052.5 104 3055.5
+await-cmd 30 Test passed && execute if loaded 3045 98 3045 if loaded 3059 109 3060
+cmd fill 3045 98 3045 3059 109 3060 minecraft:air
+cmd fill 3045 99 3045 3059 99 3060 minecraft:stone
+cmd setblock 3050 100 3054 create_new_age:basic_motor[facing=north]
+cmd setblock 3052 100 3054 create_new_age:advanced_motor_extension[facing=north]
+cmd setblock 3054 100 3054 create_new_age:street_light[light_level=0,mode=inert]
+cmd tp tester 3052.5 101 3056.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd item replace entity tester hotbar.1 with create:clipboard
+wait 1
+bot hotbar 0
+bot use 3050 100 3054 up main 0.5 0.875 0.5625
+wait 0.5
+bot click-label Reverse
+wait 0.5
+bot click-label 24
+await-cmd 8 following block data: -24$ && data get block 3050 100 3054 ScrollValue
+# Changing the saved setting invalidates an already-open board.
+bot use 3050 100 3054 up main 0.5 0.875 0.5625
+wait 0.5
+cmd data merge block 3050 100 3054 {ScrollValue:31}
+await-cmd 5 following block data: 31$ && data get block 3050 100 3054 ScrollValue
+bot click-label 20
+await-cmd 5 following block data: 31$ && data get block 3050 100 3054 ScrollValue
+bot use 3050 100 3054 up main 0.5 0.875 0.5625
+wait 0.5
+bot click-label Reverse
+wait 0.5
+bot click-label 27
+await-cmd 5 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+bot use 3052 100 3054 up main 0.5 0.875 0.4375
+wait 0.5
+bot click-label 112
+await-cmd 5 following block data: 112$ && data get block 3052 100 3054 ScrollValue
+bot use 3054 100 3054 south main 0.5 0.5625 0.78125
+wait 0.5
+bot click-label 7
+await-cmd 5 following block data: 7$ && data get block 3054 100 3054 ScrollValue
+bot hotbar 1
+wait 0.5
+bot use 3050 100 3054 up
+await 5 Copied settings to clipboard
+await-cmd 5 following entity data: 0$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+await-cmd 5 following entity data: 27$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+bot use 3052 100 3054 up
+await 5 Copied settings to clipboard
+await-cmd 5 following entity data: 112$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values."Stress Multiplier".Value
+bot use 3054 100 3054 south
+await 5 Copied settings to clipboard
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3052.5 101 3056.5
+await-cmd 10 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+await-cmd 5 following block data: 112$ && data get block 3052 100 3054 ScrollValue
+await-cmd 5 following block data: 7$ && data get block 3054 100 3054 ScrollValue
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
