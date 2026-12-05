@@ -64,6 +64,8 @@ const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
+        || page == processing::PAGE
+        || processing::is_choice_page(page)
         || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
         || (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
         || alchemy::extra_filter_slot(page).is_some()
@@ -803,20 +805,28 @@ impl Store {
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
         let (root, carrier_tier) = ctx.root();
         if let Some(cell) = ctx.placed {
-            if ctx.link.is_some()
+            if (ctx.parent.is_some() && ctx.link.is_some())
                 || !placed_page_supported(ctx.page)
                 || !self.placed.get(&root).is_some_and(|p| {
                     p.position == cell.position
                         && single_bag(&p.stack) == Some((root, carrier_tier))
                 })
                 || self.nested(root)
-                || self.group_view(root, carrier_tier).is_some()
+                || self.group_view(root, carrier_tier) != ctx.link
                 || !self
                     .bags
                     .get(&root)
                     .is_some_and(|bag| bag.valid() && bag.tier == carrier_tier)
             {
                 return Some("Placed backpack ownership changed.");
+            }
+            if ctx.link.is_some()
+                && !self
+                    .bags
+                    .get(&self.canonical(root))
+                    .is_some_and(|bag| bag.valid() && bag.tier == ctx.tier)
+            {
+                return Some("Linked backpack storage changed.");
             }
             if let Some(parent) = ctx.parent {
                 return self
@@ -1202,6 +1212,9 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
         Destination::Page(page) => placed_page_supported(page),
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::Parent => true,
+        Destination::Link | Destination::Unlink | Destination::ClearLinker => page == 0,
+        Destination::Process(_) => page == processing::PAGE,
+        Destination::RecipeChoice(_) => processing::is_choice_page(page),
         Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
             processing::craft_index(page).is_some()
         }
@@ -1631,7 +1644,7 @@ fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
         .filter(|(id, placement)| {
             placement.dimension == dimension
                 && everlasting_upgrade(&store, **id)
-                && pump::live_placement(world, &store, **id, placement)
+                && pump::live_endpoint(world, &store, **id, placement)
         })
         .map(|(_, placement)| placement.position)
         .collect();
@@ -1655,9 +1668,9 @@ fn active(context: Context) -> bool {
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(cell) = ctx.placed {
         placed_transfer::authorize(world, entity, ctx.root().0, ctx.root().1, cell)
+            && read(world).is_some_and(|store| store.valid_context(ctx))
             && (ctx.parent.is_none()
-                || (read(world).is_some_and(|store| store.valid_context(ctx))
-                    && !carries_id(entity, ctx.bag)
+                || (!carries_id(entity, ctx.bag)
                     && no_foreign_carrier(world, Some(entity.id()), ctx.bag)))
     } else {
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
@@ -3611,12 +3624,7 @@ fn open(
         if ctx.infinity == 0 {
             control(52, SORT_COUNT, "minecraft:comparator");
         }
-        if placed.is_none()
-            && page == 0
-            && parent.is_none()
-            && link.is_none()
-            && processing::enabled(&bag)
-        {
+        if page == 0 && parent.is_none() && link.is_none() && processing::enabled(&bag) {
             control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
         }
         if ctx.inception && parent.is_none() {
@@ -3635,7 +3643,7 @@ fn open(
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
-    if placed.is_none() && parent.is_none() && page == 0 {
+    if parent.is_none() && page == 0 {
         control(45, linked::LINK, linked::LINKER);
         control(46, linked::CLEAR, "minecraft:grindstone");
         if link.is_some_and(|view| view.canonical != bag_id) {
@@ -5257,7 +5265,7 @@ fn tick_cooking(
             || !store
                 .placed
                 .get(&id)
-                .is_some_and(|p| pump::live_placement(world, &store, id, p))
+                .is_some_and(|p| pump::live_endpoint(world, &store, id, p))
             || !active(ctx)
         {
             return 0;
@@ -5567,14 +5575,35 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
     let mut changed = false;
     let mut open_cooking = Vec::new();
     for (id, placement) in store.placed.clone() {
-        if placement.dimension != dimension || !pump::live_placement(world, &store, id, &placement)
-        {
+        if placement.dimension != dimension || !pump::live_endpoint(world, &store, id, &placement) {
             continue;
         }
+        let linked = store.group_view(id, 0);
+        let canonical = store.canonical(id);
         let Ok(views) = ACTIVE.lock() else { return };
         let active_context = views.get(&id).map(|view| view.context);
         let active_page = active_context.map(|ctx| ctx.page);
+        if linked.is_some()
+            && views.values().any(|view| {
+                view.context.root().0 != id && store.canonical(view.context.root().0) == canonical
+            })
+        {
+            continue;
+        }
         drop(views);
+        if linked.is_some() && active_context.is_none() {
+            let Ok(mut processed) = LINKED_PROCESSING.lock() else {
+                return;
+            };
+            let server_tick = moddedmc_api::tick_count();
+            if processed.0 != server_tick {
+                processed.0 = server_tick;
+                processed.1.clear();
+            }
+            if !processed.1.insert(canonical) {
+                continue;
+            }
+        }
         if now.is_multiple_of(20)
             && let Some(ctx) = active_context
             && ctx.placed.is_some()
@@ -5583,12 +5612,16 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         }
         // A child view shares the parent's admission. Never independently
         // mutate that archive while its native projection is open.
-        if active_context.is_some_and(|ctx| ctx.parent.is_some()) {
+        if active_context.is_some_and(|ctx| ctx.parent.is_some() || ctx.link.is_some()) {
             continue;
         }
-        let mut members = inception::members(&store, id);
+        let mut members = if linked.is_some() {
+            vec![canonical]
+        } else {
+            inception::members(&store, id)
+        };
         members.retain(|&member| {
-            member == id
+            member == canonical
                 || (no_foreign_carrier(world, None, member)
                     && ACTIVE
                         .lock()
@@ -7126,7 +7159,9 @@ mod tests {
             assert!(placed_destination_supported(page, action));
             assert!(!placed_destination_supported(0, action));
         }
-        assert!(!placed_destination_supported(0, Destination::Link));
+        assert!(placed_destination_supported(0, Destination::Link));
+        assert!(!placed_destination_supported(UPGRADES, Destination::Link));
+        assert!(placed_page_supported(processing::PAGE));
         let mut parent = Bag::new(0);
         parent.upgrades[0] = marker(INCEPTION);
         restored.bags.insert(8, parent);

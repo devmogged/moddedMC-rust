@@ -41,7 +41,7 @@ fn session_matches(
             && observed.state == cell.state
             && matches_entity(p, &observed.nbt)
             && !store.nested(id)
-            && store.group_view(id, tier).is_none()
+            && store.bags.get(&store.canonical(id)).is_some_and(Bag::valid)
     })
 }
 
