@@ -99,6 +99,7 @@ pub struct Tick {
     pub loaded: bool,
     pub ready: bool,
     pub using_item: bool,
+    pub using_gun: bool,
     pub hard: bool,
     pub path_delay: u16,
     pub ready_delay_roll: u8,
@@ -149,7 +150,7 @@ impl Goal {
     /// Called only while the native goal has a live target and a usable gun.
     /// The native goal owns look control, navigation, stack mutation and firing.
     pub fn tick(&mut self, input: Tick) -> Decision {
-        let release_use = input.using_item && input.loaded;
+        let release_use = input.using_item && input.using_gun && input.loaded;
         let loading = input.using_item && !release_use;
         let ready = input.ready || release_use;
         if release_use {
@@ -257,6 +258,7 @@ mod tests {
             loaded,
             ready: loaded && !using_item,
             using_item,
+            using_gun: using_item,
             hard: false,
             path_delay: 20,
             ready_delay_roll: 0,
@@ -380,5 +382,28 @@ mod tests {
             goal.tick(tick(true, false)).action,
             GunAction::Fire { .. }
         ));
+    }
+
+    #[test]
+    fn foreign_item_use_slows_approach_without_releasing_or_reloading() {
+        let mut goal = Goal::new(GunMob::Pillager);
+        let mut input = tick(false, true);
+        input.using_gun = false;
+        assert_eq!(goal.tick(input).movement, Movement::Approach(0.5));
+        for _ in 0..4 {
+            let mut input = tick(false, true);
+            input.using_gun = false;
+            let decision = goal.tick(input);
+            assert_eq!(decision.action, GunAction::None);
+            assert!(!decision.release_use);
+        }
+        assert_eq!(goal.tick(tick(false, false)).action, GunAction::Reload);
+
+        let mut input = tick(true, true);
+        input.using_gun = false;
+        input.ready = true;
+        let decision = goal.tick(input);
+        assert!(!decision.release_use);
+        assert!(matches!(decision.action, GunAction::Fire { .. }));
     }
 }
