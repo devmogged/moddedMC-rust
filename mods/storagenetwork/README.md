@@ -25,7 +25,12 @@ with a held stack attempts a deposit, preserving the accepted remainder. Invento
 expanded remotes can be bound to a root and use the same stock catalogue from any loaded location
 in that dimension. All six bindable tools have a maximum stack size of one. Rebinding preserves
 existing tool data and rejects malformed data; collector, picker and builder no longer open the
-inventory remote's menu. Their specialized actions still need implementation.
+inventory remote's menu. The collector remote routes ordinary pickups to its bound same-dimension
+network, using the host's durable ground-to-slot transaction for every accepted portion. It
+preserves components, honors link filters and priority, and leaves unaccepted items available
+for ordinary pickup. Selected-hand precedence and the saved enabled flag are supported; the
+toggle key, Curios/ender-chest discovery, cross-dimension pickup, picker and builder actions
+remain outstanding.
 
 Network discovery traverses loaded adjacent network nodes, rejects a missing or ambiguous root,
 and caps the graph at 4,096 nodes. It only exposes inventories reachable through explicit link
@@ -158,7 +163,15 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-multiplayer-stale-request-restart.txt`,
 `storagenetwork-double-chest-multilink-restart.txt`,
 `storagenetwork-copper-double-chest-restart.txt`,
-and `storagenetwork-collector-restart.txt`.
+`storagenetwork-collector-restart.txt`, `storagenetwork-cable-recipe.txt`, and
+`storagenetwork-collector-remote.txt`.
+
+With the collector implementation, 67/67 unit tests passed. Against the older local engine
+identified below, `run/w7-ssn-collector-remote-v3/scenario.log` verified full pickup, exact
+custom components, persisted binding after restart, a two-item partial deposit and three-item
+player remainder, a full network and missing root. The tested package SHA-256 was
+`696CC60CDC97EA6775A988CFB940BB9DCFE1DA1D45DFDA28FFB348413AFBEE3F`.
+These are diagnostic results, not current-main or graphical acceptance.
 
 The recovered port and remote binding changes passed 65/65 crate library tests after rebasing
 onto `c67dc8e3a`. A diagnostic run against W7's older local engine binary initially rejected

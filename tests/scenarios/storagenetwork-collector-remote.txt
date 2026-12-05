@@ -1,0 +1,91 @@
+# A bound collector routes actual pickups through durable ground-to-slot transfers.
+mods target/mods/storagenetwork.mmc
+start
+expect registered content block storagenetwork:kabel \(512 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd forceload add 1024 1024 1031 1031
+cmd tp tester 1025.5 101 1023.5
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1022 100 1022 1031 105 1030 minecraft:air
+cmd fill 1022 99 1022 1031 99 1030 minecraft:stone
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace entity tester hotbar.0 with storagenetwork:collector_remote
+await 10 Replaced a slot on tester with \[Collector Remote\]
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+wait 1
+bot hotbar 0
+bot use 1026 100 1025
+await 10 Storage remote bound to network root
+# Store a component-bearing drop without putting it into the player's inventory.
+cmd tp tester 1025.5 100 1023.5
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+await-cmd 15 has the following block data: 7\b && data get block 1028 100 1025 Items[0].count
+cmd data get block 1028 100 1025 Items[0].components."minecraft:custom_data".Marker
+await 5 has the following block data: 47\b
+await-cmd 5 No items were found on player tester && clear tester minecraft:diamond 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1025
+cmd data get block 1028 100 1025 Items[0].count
+await 5 has the following block data: 7\b
+# The persisted remote continues collecting after restart.
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+await-cmd 15 has the following block data: 12\b && data get block 1028 100 1025 Items[0].count
+await-cmd 5 No items were found on player tester && clear tester minecraft:diamond 0
+# Only two spaces remain in the matching stack, and every other slot is full.
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 62
+cmd item replace block 1028 100 1025 container.1 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.2 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.3 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.4 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.5 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.6 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.7 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.8 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.9 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.10 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.11 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.12 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.13 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.14 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.15 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.16 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.17 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.18 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.19 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.20 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.21 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.22 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.23 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.24 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.25 with minecraft:cobblestone 64
+cmd item replace block 1028 100 1025 container.26 with minecraft:cobblestone 64
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+await-cmd 15 has the following block data: 64\b && data get block 1028 100 1025 Items[0].count
+await-cmd 15 Found 3 matching item && clear tester minecraft:diamond 0
+cmd data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+await 5 following entity data: 47\b
+# A full network must allow ordinary pickup with no storage mutation.
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:gold_ingot",count:4},PickupDelay:0s}
+await-cmd 15 Found 4 matching item && clear tester minecraft:gold_ingot 0
+# A missing root allows vanilla pickup instead of consuming the item.
+cmd setblock 1026 100 1025 minecraft:air
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:emerald",count:3},PickupDelay:0s}
+await-cmd 15 Found 3 matching item && clear tester minecraft:emerald 0
+cmd data get block 1028 100 1025 Items[0].count
+await 5 has the following block data: 64\b
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
