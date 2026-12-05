@@ -334,6 +334,8 @@ pub struct ScoreboardV1 {
     pub set_team_member: unsafe extern "C" fn(Str, Str, bool) -> bool,
     /// Remove a team if present; missing teams are a successful no-op.
     pub remove_team: unsafe extern "C" fn(Str) -> bool,
+    /// Set only the friendly-fire option; an empty team name selects every existing team.
+    pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";

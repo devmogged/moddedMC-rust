@@ -204,4 +204,31 @@ impl Scoreboard {
         // SAFETY: the slot is size checked and the team name is borrowed.
         unsafe { ((&raw const (*api).remove_team).read())(crate::s(team)) }
     }
+
+    pub fn require_friendly_fire(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, set_friendly_fire))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:scoreboard.friendly_fire",
+                version: 1,
+            })
+    }
+
+    /// Update one existing team, or all existing teams when None is supplied.
+    pub fn set_friendly_fire(self, team: Option<&str>, enabled: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, set_friendly_fire))
+        else {
+            return false;
+        };
+        // SAFETY: the appended slot is size checked and the name is borrowed.
+        unsafe {
+            ((&raw const (*api).set_friendly_fire).read())(
+                crate::s(team.unwrap_or_default()),
+                enabled,
+            )
+        }
+    }
 }

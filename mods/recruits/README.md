@@ -345,6 +345,10 @@ configuration. NPC caps are recorded by `MaxNPCsInFaction`,
 `MaxRecruitsForPlayer` and `unit-limit <number>`, but are not enforced
 without an unloaded-entity ownership ledger.
 
+On startup, Recruits also applies the global friendly-fire and friendly-invisibility
+settings to all existing native scoreboard teams, as in the Java release.
+With the global override disabled, individual Recruits factions can set friendly fire.
+
 The faction ID is the native team name; creation rejects an existing native
 team of the same name. Saved players are reconciled after membership changes
 and periodically, including offline members and profile-name updates on login.

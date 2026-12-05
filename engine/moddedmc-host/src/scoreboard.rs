@@ -31,6 +31,7 @@ pub static TABLE: ScoreboardV1 = ScoreboardV1 {
     sync_team,
     set_team_member,
     remove_team,
+    set_friendly_fire,
 };
 
 fn server() -> Option<&'static Server> {
@@ -252,6 +253,16 @@ unsafe extern "C" fn remove_team(name: Str) -> bool {
 unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {
     // SAFETY: the name is borrowed for this call.
     let name = unsafe { name.str() };
+    set_team_flag(name, enabled, 0x02)
+}
+
+unsafe extern "C" fn set_friendly_fire(name: Str, enabled: bool) -> bool {
+    // SAFETY: the name is borrowed for this call.
+    let name = unsafe { name.str() };
+    set_team_flag(name, enabled, 0x01)
+}
+
+fn set_team_flag(name: &str, enabled: bool, mask: i8) -> bool {
     if !name.is_empty() && !valid_name(name) {
         return false;
     }
@@ -265,6 +276,16 @@ unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {
         .scoreboard
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    update_team_flag(&mut board, &world, name, enabled, mask)
+}
+
+fn update_team_flag(
+    board: &mut Scoreboard,
+    target: &impl ScoreboardTarget,
+    name: &str,
+    enabled: bool,
+    mask: i8,
+) -> bool {
     let teams = if name.is_empty() {
         board.get_teams().values().cloned().collect::<Vec<_>>()
     } else {
@@ -274,15 +295,15 @@ unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {
         vec![team.clone()]
     };
     for mut team in teams {
-        if team.can_see_friendly_invisibles() == enabled {
+        if (team.options & mask != 0) == enabled {
             continue;
         }
         if enabled {
-            team.options |= 0x02;
+            team.options |= mask;
         } else {
-            team.options &= !0x02;
+            team.options &= !mask;
         }
-        board.update_team(&world, team);
+        board.update_team(target, team);
     }
     true
 }
@@ -486,6 +507,46 @@ mod tests {
             board.get_team("blue").map(|team| team.players.len()),
             Some(0)
         );
+    }
+
+    #[test]
+    fn global_team_flags_preserve_other_options_and_members() {
+        let mut board = Scoreboard::new();
+        for (name, options) in [("red", 2), ("blue", 4)] {
+            board.add_team(
+                &NoTarget,
+                Team {
+                    name: name.into(),
+                    display_name: TextComponent::text(name),
+                    options,
+                    nametag_visibility: NameTagVisibility::Always,
+                    collision_rule: CollisionRule::Always,
+                    color: NamedColor::Red,
+                    player_prefix: TextComponent::empty(),
+                    player_suffix: TextComponent::empty(),
+                    players: vec![format!("{name}Player")],
+                },
+            );
+        }
+        assert!(update_team_flag(&mut board, &NoTarget, "", true, 1));
+        assert!(update_team_flag(&mut board, &NoTarget, "red", false, 2));
+        assert!(!update_team_flag(
+            &mut board, &NoTarget, "missing", false, 1
+        ));
+        assert_eq!(
+            board
+                .get_team("red")
+                .map(|team| (team.options, team.players.len())),
+            Some((1, 1))
+        );
+        assert_eq!(
+            board
+                .get_team("blue")
+                .map(|team| (team.options, team.players.len())),
+            Some((5, 1))
+        );
+        assert!(update_team_flag(&mut board, &NoTarget, "", false, 1));
+        assert_eq!(board.get_team("blue").map(|team| team.options), Some(4));
     }
 
     #[test]

@@ -460,6 +460,7 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let scoreboard = moddedmc_api::scoreboard::require()?;
     scoreboard.require_friendly_invisibles()?;
     scoreboard.require_team_membership()?;
+    scoreboard.require_friendly_fire()?;
     let _ = SCOREBOARD.set(scoreboard);
     player_transactions::require()?.require_archive_compare()?;
     Ok(())
@@ -474,7 +475,8 @@ pub(crate) fn tick_team_options(world: World<'_>, time: u64) {
     if let Ok(mut applied) = TEAM_OPTIONS_APPLIED.lock()
         && !*applied
     {
-        *applied = scoreboard.set_friendly_invisibles(None, enabled);
+        *applied = scoreboard.set_friendly_fire(None, rules.global_team && rules.friendly_fire)
+            && scoreboard.set_friendly_invisibles(None, enabled);
     }
     if !time.is_multiple_of(100) {
         return;
