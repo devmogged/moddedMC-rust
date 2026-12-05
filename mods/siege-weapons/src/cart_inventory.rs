@@ -9,11 +9,12 @@ use std::{
     },
 };
 
-use fastnbt::ByteArray;
+use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Player,
     abi::{MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES},
     content::World,
+    entities::Entity,
     inventory_menu::{Access, Action, ManagedChange, ManagedSlots, Validity},
 };
 
@@ -120,29 +121,27 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
     }
 }
 
-/// Move the released cart's inventory to item entities on lethal damage, or
-/// erase it on creative discard / disabled entity drops. Each exact stack
-/// moves from the archive to a persistent item through one journal decision.
+/// Remove the cart, its claim and every exact output in one journal decision.
+/// The host admits only a checkpointed root actor; callers dismount riders.
 pub(super) fn destroy(
     runtime: Runtime,
     world: World<'_>,
+    actor: Entity<'_>,
     uuid: [u8; 16],
-    position: [f64; 3],
+    expected_payload: &[u8],
     killed: bool,
 ) -> bool {
     let Ok(_guard) = ARCHIVE_LOCK.lock() else {
         return false;
     };
-    // A dead cart cannot continue accepting inventory clicks while a failed
-    // drop is being retried on its next tick.
-    if killed {
-        unloaded(world, uuid);
-    }
-    let Some(mut expected) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
-        unloaded(world, uuid);
-        return true;
+    unloaded(world, uuid);
+    let Some(expected) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
+        return actor.discard();
     };
-    let Ok(mut archive) = fastnbt::from_bytes::<Archive>(&expected) else {
+    if expected.len() > MAX_SAVED_DATA_BYTES {
+        return false;
+    }
+    let Ok(archive) = fastnbt::from_bytes::<Archive>(&expected) else {
         return false;
     };
     if !archive_valid(&archive) {
@@ -150,8 +149,8 @@ pub(super) fn destroy(
     }
     let key = uuid_key(&uuid);
     if !archive.contains_key(&key) {
-        unloaded(world, uuid);
-        return true;
+        // No item claim exists, so no cross-save disposition is needed.
+        return actor.discard();
     }
     let drop_contents = if killed {
         let Some(enabled) = runtime
@@ -165,60 +164,62 @@ pub(super) fn destroy(
     } else {
         false
     };
-    if drop_contents {
-        // Validate before publishing any stack. Every accepted transfer debits
-        // exactly one slot; a failed later transfer leaves only its remainder.
-        if slots(&archive, &uuid)
-            .into_iter()
-            .flatten()
-            .any(|stack| runtime.apis.stacks.info(&stack).is_none())
-        {
-            return false;
-        }
-        while let Some(stack) = take_drop(&mut archive, &key) {
-            let Ok(replacement) = fastnbt::to_bytes(&archive) else {
-                return false;
-            };
-            if !runtime.apis.archive_spawn.spawn(
-                world,
-                position,
-                [0.0, 0.2, 0.0],
-                &stack,
-                runtime.cart_inventory_key,
-                &expected,
-                &replacement,
-            ) {
-                return false;
-            }
-            expected = replacement;
-        }
+    let Some((replacement, drops)) = destruction_plan(archive, &key, drop_contents) else {
+        return false;
+    };
+    if drops
+        .iter()
+        .any(|stack| runtime.apis.stacks.info(stack).is_none())
+    {
+        return false;
     }
-    // A row may have started empty, or this is a deliberate no-drop discard.
-    if archive.remove(&key).is_some() {
-        let Ok(replacement) = fastnbt::to_bytes(&archive) else {
-            return false;
-        };
-        if runtime
-            .apis
-            .saved
-            .commit(&world, runtime.cart_inventory_key, &replacement)
-            != Some(true)
-        {
-            return false;
-        }
-    }
-    unloaded(world, uuid);
-    true
+    runtime.apis.archive_discard.discard(
+        world,
+        actor,
+        runtime.cart_inventory_key,
+        Some(&expected),
+        |record| checkpoint_matches(record, expected_payload).then_some((replacement, drops)),
+    )
 }
 
-fn take_drop(archive: &mut Archive, key: &str) -> Option<Vec<u8>> {
-    let row = archive.get_mut(key)?;
-    let slot = row.iter().position(|stack| !stack.is_empty())?;
-    let stack = std::mem::replace(&mut row[slot], ByteArray::new(Vec::new()));
-    if row.iter().all(|stack| stack.is_empty()) {
-        archive.remove(key);
+fn destruction_plan(
+    mut archive: Archive,
+    key: &str,
+    drop_contents: bool,
+) -> Option<(Vec<u8>, Vec<Vec<u8>>)> {
+    if !archive_valid(&archive) {
+        return None;
     }
-    Some(stack.iter().map(|byte| byte.cast_unsigned()).collect())
+    let row = archive.remove(key)?;
+    let drops = if drop_contents {
+        row.into_iter()
+            .filter(|stack| !stack.is_empty())
+            .map(|stack| stack.iter().map(|byte| byte.cast_unsigned()).collect())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    (replacement.len() <= MAX_SAVED_DATA_BYTES).then_some((replacement, drops))
+}
+
+fn checkpoint_matches(record: &[u8], expected: &[u8]) -> bool {
+    let Ok(record) = fastnbt::from_bytes::<BTreeMap<String, Value>>(record) else {
+        return false;
+    };
+    let Some(Value::Compound(data)) = record.get("data") else {
+        return false;
+    };
+    let Some(Value::Compound(namespace)) = data.get("moddedmc") else {
+        return false;
+    };
+    let Some(Value::ByteArray(payload)) = namespace.get("native_actor_data") else {
+        return false;
+    };
+    payload
+        .iter()
+        .map(|byte| byte.cast_unsigned())
+        .eq(expected.iter().copied())
 }
 
 pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<'_>) -> bool {
@@ -374,19 +375,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn destruction_debits_exact_stacks_and_resumes_after_a_partial_drop() {
+    fn destruction_plans_exact_stacks_and_preserves_other_claims() {
         let key = uuid_key(&[1; 16]);
+        let other = uuid_key(&[2; 16]);
         let mut row: Vec<_> = (0..SLOTS).map(|_| ByteArray::new(Vec::new())).collect();
         row[0] = ByteArray::new(vec![1, -2]);
         row[53] = ByteArray::new(vec![3, 4]);
-        let mut archive = Archive::from([(key.clone(), row)]);
-        assert_eq!(take_drop(&mut archive, &key), Some(vec![1, 254]));
-        // Simulate reload of the archive following the first committed transfer.
-        let mut restored: Archive =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&archive).unwrap()).unwrap();
-        assert_eq!(take_drop(&mut restored, &key), Some(vec![3, 4]));
+        let archive = Archive::from([(key.clone(), row.clone()), (other.clone(), row.clone())]);
+        let (replacement, drops) = destruction_plan(archive.clone(), &key, true).unwrap();
+        assert_eq!(drops, vec![vec![1, 254], vec![3, 4]]);
+        let restored: Archive = fastnbt::from_bytes(&replacement).unwrap();
         assert!(!restored.contains_key(&key));
-        assert_eq!(take_drop(&mut restored, &key), None);
+        assert_eq!(restored.get(&other), Some(&row));
+        assert!(destruction_plan(restored, &key, true).is_none());
+        let (discard, drops) = destruction_plan(archive.clone(), &key, false).unwrap();
+        assert!(drops.is_empty());
+        assert_eq!(discard, replacement);
+        assert_eq!(archive.get(&key), Some(&row)); // rejected plan leaves the preimage
+    }
+
+    #[test]
+    fn discard_checks_checkpointed_payload_bytes() {
+        let expected = [1, 128, 255];
+        let record = BTreeMap::from([(
+            "data",
+            Value::Compound(std::collections::HashMap::from([(
+                "moddedmc".to_owned(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "native_actor_data".to_owned(),
+                    Value::ByteArray(ByteArray::new(vec![1, -128, -1])),
+                )])),
+            )])),
+        )]);
+        let bytes = fastnbt::to_bytes(&record).unwrap();
+        assert!(checkpoint_matches(&bytes, &expected));
+        assert!(!checkpoint_matches(&bytes, &[1, 128, 0]));
+        assert!(!checkpoint_matches(&[], &expected));
     }
 
     #[test]

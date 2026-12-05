@@ -79,7 +79,7 @@ struct Apis {
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
-    archive_spawn: stacks::ArchiveSpawn,
+    archive_discard: moddedmc_api::block_output::ArchiveDiscard,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
@@ -186,7 +186,7 @@ impl Mod for SiegeWeapons {
             displays,
             saved,
             stacks: stacks::require()?,
-            archive_spawn: stacks::require_archive_spawn()?,
+            archive_discard: moddedmc_api::block_output::require_archive_discard()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
@@ -757,14 +757,15 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if cart.health <= 0.0 {
-                        vehicle_interactions::destroy_cart(
-                            runtime,
-                            event.world,
-                            event.actor.entity,
-                            event.actor.uuid,
-                            cart.kind,
-                            true,
-                        );
+                        if event.phase == Phase::Tick {
+                            vehicle_interactions::destroy_cart(
+                                runtime,
+                                event.world,
+                                event.actor,
+                                &cart,
+                                &bytes,
+                            );
+                        }
                         return true;
                     }
                     if event.phase == Phase::Loaded {

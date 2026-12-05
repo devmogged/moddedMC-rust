@@ -372,18 +372,39 @@ fn repair_amount(max_health: f32, bonus: u32) -> u32 {
 pub(super) fn destroy_cart(
     runtime: Runtime,
     world: World<'_>,
-    actor: moddedmc_api::entities::Entity<'_>,
-    uuid: [u8; 16],
-    kind: CartKind,
-    killed: bool,
+    actor: native_entity::Actor<'_>,
+    cart: &Cart,
+    expected: &[u8],
 ) {
-    if kind == CartKind::SmallHorse {
-        let Some(view) = actor.view() else { return };
-        if !cart_inventory::destroy(runtime, world, uuid, view.position, killed) {
+    if cart.kind == CartKind::SmallHorse {
+        cart_inventory::unloaded(world, actor.uuid);
+        // The host journal admits root entities only. Dismount living
+        // passengers before checkpointing; the dead cart remains closed if
+        // any dismount or the subsequent durable decision is rejected.
+        for id in runtime.apis.mobs.passengers(actor.entity) {
+            if !runtime
+                .apis
+                .entities
+                .with_entity(world, id, |rider| rider.stop_riding())
+                .unwrap_or(false)
+            {
+                return;
+            }
+        }
+        if !runtime.apis.mobs.passengers(actor.entity).is_empty() {
             return;
         }
+        let _ = cart_inventory::destroy(
+            runtime,
+            world,
+            actor.entity,
+            actor.uuid,
+            expected,
+            !cart.discard_without_drops,
+        );
+    } else {
+        actor.entity.discard();
     }
-    actor.discard();
 }
 
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
@@ -406,6 +427,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let Ok(mut data) = serde_json::from_slice::<ActorData>(&expected) else {
         return false;
     };
+    let creative_crouching = event.cause.is_some_and(|source| {
+        runtime.apis.mobs.game_mode(source) == Some(1)
+            && source.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0
+    });
     let key = uuid_key(&uuid);
     let dead = match &mut data {
         ActorData::Machine(machine) => {
@@ -422,21 +447,53 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         ActorData::Cart(cart) if cart.validate() && cart.health > 0.0 => cart.damage(event.amount),
         _ => return false,
     };
+    let outcome = destruction(dead, creative_crouching);
+    if outcome == Destruction::Discard
+        && let ActorData::Cart(cart) = &mut data
+    {
+        cart.mark_creative_discard();
+    }
     let Some(replacement) = encode_actor(&data) else {
         return false;
     };
-    if !runtime.apis.actor_transactions.compare(
-        event.world,
-        event.actor,
-        uuid,
-        None,
-        &[],
-        Some(PayloadEdit {
-            expected: &expected,
-            replacement: &replacement,
-        }),
-        &[],
-    ) {
+    // Serialized non-player passengers cannot participate in the root
+    // transaction. For damage-only state changes, preserve the existing live
+    // actor preimage and let the later root discard journal checkpoint it.
+    // No inventory transfer is performed on this path.
+    let has_npc_passenger = runtime
+        .apis
+        .mobs
+        .passengers(event.actor)
+        .into_iter()
+        .any(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(event.world, id, |rider| {
+                    rider
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_PLAYER == 0)
+                })
+                .unwrap_or(false)
+        });
+    let accepted = if has_npc_passenger {
+        runtime.apis.actors.data(event.actor).as_deref() == Some(expected.as_slice())
+            && runtime.apis.actors.set_data(event.actor, &replacement)
+    } else {
+        runtime.apis.actor_transactions.compare(
+            event.world,
+            event.actor,
+            uuid,
+            None,
+            &[],
+            Some(PayloadEdit {
+                expected: &expected,
+                replacement: &replacement,
+            }),
+            &[],
+        )
+    };
+    if !accepted {
         return false;
     }
     let cart_kind = match &data {
@@ -476,21 +533,13 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
             3.3,
         );
     }
-    let creative_crouching = event.cause.is_some_and(|source| {
-        runtime.apis.mobs.game_mode(source) == Some(1)
-            && source.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0
-    });
-    let outcome = destruction(dead, creative_crouching);
     if outcome != Destruction::Survive {
         if let Some(kind) = cart_kind {
-            destroy_cart(
-                runtime,
-                event.world,
-                event.actor,
-                uuid,
-                kind,
-                outcome == Destruction::Kill,
-            );
+            if kind == CartKind::SmallHorse {
+                cart_inventory::unloaded(event.world, uuid);
+            }
+            // The discard interface requires a serial world tick, outside
+            // this damage callback. The zero-health marker drives that retry.
         } else {
             event.actor.discard();
         }
