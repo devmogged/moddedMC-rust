@@ -32,9 +32,10 @@ cmd tick freeze
 botstart Gunner
 await 30 ^\[bot\] joined as Gunner
 cmd tick step 1
-await-cmd 5 ^Test passed\. Count: 3$ && execute positioned 8 151 12 if entity @e[type=minecraft:interaction,distance=..8]
+# The restored volley can advance before tick freeze reaches the server.
+await-cmd 5 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:interaction]
 cmd tick step 12
-await-cmd 10 ^Test passed && execute positioned 8 151 17 unless entity @e[type=minecraft:interaction,distance=..15]
-bot expect entity minecraft:item_display near 8 151 17 within 15 count 0
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:interaction]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display]
 await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
 stop
