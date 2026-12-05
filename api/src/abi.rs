@@ -5490,6 +5490,16 @@ pub struct MobsV1 {
     pub raid_wave_leader: unsafe extern "C" fn(EntityRef) -> bool,
     /// 1 in range of an occupied village POI, 0 outside, -1 unavailable.
     pub close_to_village: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
+    /// Read a live villager's same-dimension POI memory.
+    pub villager_poi: unsafe extern "C" fn(EntityRef, u8, *mut Pos) -> bool,
+    /// Start a villager hiding or return it to the native meeting activity.
+    pub set_villager_alarm: unsafe extern "C" fn(EntityRef, bool) -> bool,
+}
+
+pub mod villager_poi_kind {
+    pub const HOME: u8 = 0;
+    pub const JOB_SITE: u8 = 1;
+    pub const MEETING_POINT: u8 = 2;
 }
 
 #[repr(C)]
@@ -6033,8 +6043,16 @@ mod mobs_layout {
             offset_of!(MobsV1, raid_wave_leader) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, villager_poi),
             offset_of!(MobsV1, close_to_village) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, set_villager_alarm),
+            offset_of!(MobsV1, villager_poi) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_villager_alarm) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

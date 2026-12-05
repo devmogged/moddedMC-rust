@@ -1,6 +1,8 @@
 //! `moddedmc:mobs`: mod mob types carried by vanilla mobs. A spawned mob's custom data
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
+mod village_lifecycle;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Cursor,
@@ -132,6 +134,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     configure_raider_patrol,
     raid_wave_leader,
     close_to_village,
+    villager_poi: village_lifecycle::villager_poi,
+    set_villager_alarm: village_lifecycle::set_villager_alarm,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());

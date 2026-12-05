@@ -747,6 +747,16 @@ pub enum MobsExtension {
     StableSeats,
     RaiderPatrol,
     VillageProximity,
+    VillagerBrain,
+}
+
+/// A native villager's remembered point of interest.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VillagerPoi {
+    Home = abi::villager_poi_kind::HOME,
+    JobSite = abi::villager_poi_kind::JOB_SITE,
+    MeetingPoint = abi::villager_poi_kind::MEETING_POINT,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -1017,10 +1027,17 @@ mod combat_history_tests {
     }
 
     #[test]
-    fn patrol_and_village_proximity_require_their_complete_prefixes() {
+    fn raid_and_village_extensions_require_their_complete_prefixes() {
         let raid = std::mem::offset_of!(abi::MobsV1, raid_wave_leader) + size_of::<usize>();
         let village = std::mem::offset_of!(abi::MobsV1, close_to_village) + size_of::<usize>();
-        for size in [raid - size_of::<usize>(), raid, village] {
+        let brain = std::mem::offset_of!(abi::MobsV1, set_villager_alarm) + size_of::<usize>();
+        for size in [
+            raid - size_of::<usize>(),
+            raid,
+            village,
+            brain - size_of::<usize>(),
+            brain,
+        ] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
                 size,
@@ -1033,6 +1050,10 @@ mod combat_history_tests {
                 mobs.require_extension(MobsExtension::VillageProximity)
                     .is_ok(),
                 size >= village
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerBrain).is_ok(),
+                size >= brain
             );
         }
     }
@@ -1482,6 +1503,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, close_to_village),
                 "moddedmc:mobs.village_proximity",
             ),
+            MobsExtension::VillagerBrain => (
+                std::mem::offset_of!(abi::MobsV1, set_villager_alarm),
+                "moddedmc:mobs.villager_brain",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1838,6 +1863,33 @@ impl Mobs {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Read a native villager's remembered POI in its current dimension.
+    /// Use a world query to check whether the remembered block is loaded.
+    pub fn villager_poi(self, villager: Entity<'_>, kind: VillagerPoi) -> Option<abi::Pos> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, villager_poi))?;
+        let mut position = abi::Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: the field is size checked, the entity is borrowed and the output is writable.
+        unsafe {
+            ((&raw const (*api).villager_poi).read())(villager.raw(), kind as u8, &raw mut position)
+        }
+        .then_some(position)
+    }
+
+    /// Signal a village alarm to this villager or end it. The native brain
+    /// selects Hide or Meet and retains its usual scheduling and requirements.
+    pub fn set_villager_alarm(self, villager: Entity<'_>, alarm: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_villager_alarm))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).set_villager_alarm).read())(villager.raw(), alarm) }
     }
 
     /// Spawn a leased carrier that never applies native projectile effects.
