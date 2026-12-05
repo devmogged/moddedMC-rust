@@ -174,6 +174,7 @@ mod tests {
         if field == 43 {
             // SAFETY: capture provides a live token destination and a borrowed slice.
             let output = unsafe { &mut *ctx.cast::<[u8; 16]>() };
+            // SAFETY: the snapshot emitter keeps its token bytes alive for this call.
             output.copy_from_slice(unsafe { bytes.bytes() });
         }
     }
@@ -241,8 +242,8 @@ mod tests {
             let screen = player.current_screen_handler.lock().unwrap().clone();
             let screen = screen.lock().unwrap();
             *screen.get_behaviour().cursor_stack.lock().unwrap() =
-                ItemStack::new(2, &Item::GOLD_INGOT);
-        }
+                ItemStack::new(2, &Item::GOLD_INGOT)
+        };
         reject(token);
         let token = capture();
         {
@@ -257,8 +258,8 @@ mod tests {
                 .clone();
             let replacement = PlayerScreenHandler::new(player.inventory(), None, 0, None);
             *replacement.get_behaviour().cursor_stack.lock().unwrap() = cursor;
-            *player.current_screen_handler.lock().unwrap() = Arc::new(Mutex::new(replacement));
-        }
+            *player.current_screen_handler.lock().unwrap() = Arc::new(Mutex::new(replacement))
+        };
         reject(token);
         let superseded = capture();
         let fresh = capture();

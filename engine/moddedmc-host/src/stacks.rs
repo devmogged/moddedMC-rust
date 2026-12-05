@@ -553,7 +553,7 @@ pub fn ground_take_transfer(
     ))
 }
 
-pub(crate) fn ground_archive_transfer(
+pub fn ground_archive_transfer(
     dimension: &str,
     id: uuid::Uuid,
     record: &NbtCompound,
@@ -765,7 +765,7 @@ fn experience_remainder(snapshot: abi::ExperienceOrbSnapshot, amount: u64) -> Op
     let left = snapshot.total - amount;
     if left.is_multiple_of(value) {
         Some((snapshot.value, (left / value) as u32))
-    } else if left <= i16::MAX as u64 {
+    } else if i16::try_from(left).is_ok() {
         Some((left as u32, 1))
     } else {
         None
@@ -896,7 +896,7 @@ fn journal_experience(
     Some(())
 }
 
-pub(crate) fn experience_transfer(
+pub fn experience_transfer(
     dimension: &str,
     record: &NbtCompound,
     owner: String,
