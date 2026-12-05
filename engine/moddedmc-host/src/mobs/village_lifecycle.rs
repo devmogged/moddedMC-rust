@@ -113,11 +113,10 @@ mod tests {
         for (dimension, expected) in [(Dimension::OVERWORLD, 1), (Dimension::THE_NETHER, 0)] {
             let (world, root) = test_world(dimension);
             let raw = ptr::from_ref(world.as_ref()).cast();
-            // SAFETY: the world remains live and borrowed throughout both calls.
-            unsafe {
-                assert_eq!(raid_environment_allows_start(raw, pos), expected);
-                assert_eq!(raid_environment_allows_start(raw, Pos { x: 80, ..pos }), -1)
-            };
+            // SAFETY: the world remains live while this closure is used.
+            let allowed = |pos| unsafe { raid_environment_allows_start(raw, pos) };
+            assert_eq!(allowed(pos), expected);
+            assert_eq!(allowed(Pos { x: 80, ..pos }), -1);
             world.level.shutdown().await;
             drop(world);
             std::fs::remove_dir_all(root)?;
@@ -168,18 +167,22 @@ mod tests {
             .unwrap_or_else(PoisonError::into_inner)
             .time_of_day = 13_000;
 
-        // SAFETY: both entity handles live through these calls in the test world.
-        unsafe {
-            assert!(start_bed_sleep(first, bed));
-            assert_eq!(mob_sleeping(first), 1);
-            assert!(occupied(head) && occupied(foot));
-            assert!(!start_bed_sleep(second, bed));
-            assert_eq!(mob_sleeping(second), 0);
-            assert!(stop_bed_sleep(first));
-            assert!(!occupied(head) && !occupied(foot));
-            assert!(start_bed_sleep(second, bed));
-            assert!(stop_bed_sleep(second))
-        };
+        // SAFETY: both entity handles live through all the calls below.
+        let start = |mob| unsafe { start_bed_sleep(mob, bed) };
+        // SAFETY: both entity handles live through all the calls below.
+        let sleeping = |mob| unsafe { mob_sleeping(mob) };
+        // SAFETY: both entity handles live through all the calls below.
+        let stop = |mob| unsafe { stop_bed_sleep(mob) };
+
+        assert!(start(first));
+        assert_eq!(sleeping(first), 1);
+        assert!(occupied(head) && occupied(foot));
+        assert!(!start(second));
+        assert_eq!(sleeping(second), 0);
+        assert!(stop(first));
+        assert!(!occupied(head) && !occupied(foot));
+        assert!(start(second));
+        assert!(stop(second));
 
         world.level.shutdown().await;
         drop(world);
@@ -187,12 +190,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn patrol_leader_and_village_proximity_follow_native_state() -> std::io::Result<()> {
-        use crate::mobs::{
-            close_to_village, configure_raider_patrol, raid_member, raid_wave_leader,
-        };
+    async fn village_proximity_counts_only_occupied_pois() -> std::io::Result<()> {
+        use crate::mobs::close_to_village;
+        use pumpkin_data::poi_type::PoiType;
+
+        let (world, root) = test_world(Dimension::OVERWORLD);
+        let center = Pos { x: 8, y: 64, z: 8 };
+        let raw = ptr::from_ref(world.as_ref()).cast();
+        // SAFETY: the world remains live while this closure is used.
+        let near = |pos, sections| unsafe { close_to_village(raw, pos, sections) };
+        assert_eq!(near(center, 2), 0);
+        assert_eq!(near(Pos { x: 100, ..center }, 2), -1);
+        assert_eq!(near(center, u32::MAX), -1);
+
+        let home = BlockPos::new(6, 64, 7);
+        assert!(
+            world
+                .portal_poi
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .add_poi(home, PoiType::Home)
+        );
+        assert_eq!(near(center, 2), 0);
+        assert!(
+            world
+                .portal_poi
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .acquire_ticket(&home)
+        );
+        assert_eq!(near(center, 0), 1);
+
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[tokio::test]
+    async fn patrol_leadership_and_raid_assignment_use_native_state() -> std::io::Result<()> {
+        use crate::mobs::{configure_raider_patrol, raid_member, raid_wave_leader};
         use pumpkin_core::{entity::r#type::from_type, world::raid::Raid};
-        use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item, poi_type::PoiType};
+        use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item};
         use pumpkin_util::difficulty::Difficulty;
 
         let (world, root) = test_world(Dimension::OVERWORLD);
@@ -205,27 +243,29 @@ mod tests {
             .and_then(|mob| mob.as_raider())
             .ok_or_else(|| std::io::Error::other("pillager has no raider data"))?;
         let center = Pos { x: 8, y: 64, z: 8 };
-        let destination = Pos { x: 100, ..center };
+        let target = Pos { x: 100, ..center };
         let raw_world = ptr::from_ref(world.as_ref()).cast();
 
-        // SAFETY: the world and entity handles remain live for every call.
-        unsafe {
-            assert!(!configure_raider_patrol(
-                raw,
-                Pos {
-                    x: i32::MIN,
-                    ..center
-                },
-                true,
-                true
-            ));
-            assert!(!raider.is_patrolling());
-            assert!(configure_raider_patrol(raw, destination, true, true));
-            assert!(!raid_wave_leader(raw));
-            assert_eq!(close_to_village(raw_world, center, 2), 0);
-            assert_eq!(close_to_village(raw_world, destination, 2), -1);
-            assert_eq!(close_to_village(raw_world, center, u32::MAX), -1)
+        // SAFETY: the entity remains live while this closure is used.
+        let configure = |target, leader, eligible| unsafe {
+            configure_raider_patrol(raw, target, leader, eligible)
         };
+        // SAFETY: both handles remain live while this closure is used.
+        let is_member = || unsafe { raid_member(raw_world, raw) };
+        // SAFETY: the entity remains live while this closure is used.
+        let is_leader = || unsafe { raid_wave_leader(raw) };
+
+        assert!(!configure(
+            Pos {
+                x: i32::MIN,
+                ..center
+            },
+            true,
+            true
+        ));
+        assert!(!raider.is_patrolling());
+        assert!(configure(target, true, true));
+        assert!(!is_leader());
         assert!(raider.is_patrol_leader() && raider.is_patrolling() && raider.can_join_raid());
         assert_eq!(raider.get_patrol_target(), Some(BlockPos::new(100, 64, 8)));
         assert_eq!(
@@ -255,31 +295,9 @@ mod tests {
             .raid_map
             .insert(1, raid);
 
-        let home = BlockPos::new(6, 64, 7);
-        assert!(
-            world
-                .portal_poi
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .add_poi(home, PoiType::Home)
-        );
-        // SAFETY: the world and entity handles remain live for every call.
-        unsafe {
-            assert_eq!(close_to_village(raw_world, center, 2), 0);
-            assert!(raid_member(raw_world, raw));
-            assert!(raid_wave_leader(raw));
-            assert!(!configure_raider_patrol(raw, center, false, false))
-        };
-        assert!(
-            world
-                .portal_poi
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .acquire_ticket(&home)
-        );
-        // SAFETY: the world remains live during the call.
-        assert_eq!(unsafe { close_to_village(raw_world, center, 0) }, 1);
-
+        assert!(is_member());
+        assert!(is_leader());
+        assert!(!configure(center, false, false));
         if let Some(raid) = world
             .raids
             .lock()
@@ -289,11 +307,8 @@ mod tests {
             raid.stop(&world);
         }
         assert_eq!(raider.get_raider_data().raid_id.load(), None);
-        // SAFETY: the world and entity remain borrowed during both calls.
-        unsafe {
-            assert!(!raid_member(raw_world, raw));
-            assert!(!raid_wave_leader(raw))
-        };
+        assert!(!is_member());
+        assert!(!is_leader());
 
         drop(base);
         world.level.shutdown().await;
@@ -330,26 +345,22 @@ mod tests {
                     GlobalPos::new(&Dimension::OVERWORLD, BlockPos::new(9, 64, 9)),
                 );
             });
-        // SAFETY: the entity handle and output are live throughout these calls.
-        unsafe {
-            assert!(villager_poi(raw, villager_poi_kind::HOME, &raw mut out));
-            assert_eq!(out, Pos { x: 6, y: 64, z: 7 });
-            assert!(!villager_poi(
-                raw,
-                villager_poi_kind::JOB_SITE,
-                &raw mut out
-            ));
-            assert!(!villager_poi(raw, u8::MAX, &raw mut out));
-            assert!(set_villager_alarm(raw, true))
-        };
+        // SAFETY: the entity remains live and the output is writable during every call.
+        let poi = |kind, out| unsafe { villager_poi(raw, kind, out) };
+        // SAFETY: the entity remains live while this closure is used.
+        let alarm = |active| unsafe { set_villager_alarm(raw, active) };
+        assert!(poi(villager_poi_kind::HOME, &raw mut out));
+        assert_eq!(out, Pos { x: 6, y: 64, z: 7 });
+        assert!(!poi(villager_poi_kind::JOB_SITE, &raw mut out));
+        assert!(!poi(u8::MAX, &raw mut out));
+        assert!(alarm(true));
         villager
             .get_mob_entity()
             .with_brain(villager.as_ref(), |brain| {
                 assert!(brain.is_active(Activity::Hide));
                 assert!(brain.get(types::HEARD_BELL_TIME).is_some());
             });
-        // SAFETY: the entity remains borrowed for this call.
-        assert!(unsafe { set_villager_alarm(raw, false) });
+        assert!(alarm(false));
         villager
             .get_mob_entity()
             .with_brain(villager.as_ref(), |brain| {
