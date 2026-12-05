@@ -231,6 +231,8 @@ pub mod native_goal_kind {
     pub const ZOMBIE_ATTACK: u32 = 11;
     pub const LOOK_AT_ENTITY: u32 = 12;
     pub const WATER_AVOIDING_WANDER: u32 = 13;
+    /// Native crossbow attack at speed 1, with the supplied range in blocks.
+    pub const RANGED_CROSSBOW_ATTACK: u32 = 14;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -321,6 +323,19 @@ pub struct ScoreboardV1 {
     /// Snapshot online player scoreboard names and a registered vanilla statistic.
     /// False for an unavailable server or unknown category/statistic; zero is a valid value.
     pub online_statistics: unsafe extern "C" fn(Str, Str, *mut c_void, ScoreRowVisit) -> bool,
+    /// Set only the friendly-invisibility option; an empty team name selects every existing team.
+    pub set_friendly_invisibles: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Return FOUND, MISSING or UNAVAILABLE for a native team.
+    pub team_exists: unsafe extern "C" fn(Str) -> i32,
+    /// Create or update a team and reconcile its named player holders. Entity UUID
+    /// holders are retained. The borrowed player array is valid for this call only.
+    pub sync_team: unsafe extern "C" fn(Str, Str, u8, u8, *const Str, usize) -> bool,
+    /// Join a holder to an existing team, or remove it only from that team.
+    pub set_team_member: unsafe extern "C" fn(Str, Str, bool) -> bool,
+    /// Remove a team if present; missing teams are a successful no-op.
+    pub remove_team: unsafe extern "C" fn(Str) -> bool,
+    /// Set only the friendly-fire option; an empty team name selects every existing team.
+    pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";
@@ -888,7 +903,11 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
-        assert_eq!(size_of::<EntitiesV1>(), 696);
+        assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
+        assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
+        assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
+        assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
+        assert_eq!(size_of::<EntitiesV1>(), 728);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2516,6 +2535,14 @@ pub struct EntitiesV1 {
     pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Vanilla ON_GROUND placement for a vanilla entity type at a loaded position.
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
+    /// Discard loaded, non-pickup native arrows/tridents grounded longer than the threshold.
+    pub clean_grounded_arrows: unsafe extern "C" fn(WorldRef, u32) -> usize,
+    /// Register one global policy per mod for resetting the living entity's hurt cooldown.
+    pub on_hurt_cooldown: unsafe extern "C" fn(Reg, HurtCooldownFn) -> i32,
+    /// Discard a vanilla villager and release home/meeting POIs and optionally its job site.
+    pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// A burning dropped item matching the native raid captain banner, including count and components.
+    pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -2549,6 +2576,8 @@ pub struct NavigationState {
 pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
 pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
+/// The damage message ID (not registry key); true resets the current hurt cooldown.
+pub type HurtCooldownFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
@@ -2607,6 +2636,8 @@ pub const ENTITY_IN_WATER: u32 = 128;
 pub const ENTITY_ON_CLIMBABLE: u32 = 256;
 /// A living entity actively blocking with an item, after its blocking delay.
 pub const ENTITY_BLOCKING: u32 = 512;
+/// A mob whose native attacking flag is set.
+pub const ENTITY_AGGRESSIVE: u32 = 1024;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 

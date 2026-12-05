@@ -655,6 +655,20 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     && let Some(id) = target_id
                 {
                     ai.stop(mob);
+                    // MessengerEntity.arriveAtTargetPlayer announces arrival
+                    // with the second vanilla goat-horn variant, once.
+                    if let Some(effects) = crate::EFFECTS.get() {
+                        let seed = moddedmc_api::tick_count() ^ mob.id() as u64;
+                        let pitch = 0.8 + (seed % 401) as f32 / 1000.0;
+                        let _ = effects.play_sound(
+                            world,
+                            view.position,
+                            "minecraft:item.goat_horn.sound.1",
+                            moddedmc_api::effects::SOUND_NEUTRAL,
+                            20.0,
+                            pitch,
+                        );
+                    }
                     let sender = mobs
                         .by_uuid(world, &owner)
                         .and_then(|id| {

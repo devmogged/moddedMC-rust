@@ -5,13 +5,17 @@ use pumpkin_core::{
     server::Server,
     world::{
         World,
-        scoreboard::{Scoreboard, ScoreboardObjective},
+        scoreboard::{
+            CollisionRule, NameTagVisibility, Scoreboard, ScoreboardObjective, ScoreboardTarget,
+            Team,
+        },
     },
 };
 use pumpkin_data::statistic::StatisticCategory;
 use pumpkin_protocol::java::client::play::RenderType;
-use pumpkin_util::text::TextComponent;
+use pumpkin_util::text::{TextComponent, color::NamedColor};
 use std::{
+    collections::BTreeSet,
     ffi::c_void,
     sync::{Arc, PoisonError},
 };
@@ -22,6 +26,12 @@ pub static TABLE: ScoreboardV1 = ScoreboardV1 {
     ensure_dummy,
     set_dummy_score,
     online_statistics,
+    set_friendly_invisibles,
+    team_exists,
+    sync_team,
+    set_team_member,
+    remove_team,
+    set_friendly_fire,
 };
 
 fn server() -> Option<&'static Server> {
@@ -41,6 +51,261 @@ fn target(server: &Server) -> Option<Arc<World>> {
 // Vanilla strings are sent via the protocol's bounded string codec.
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 32_767 && !name.chars().any(char::is_control)
+}
+
+unsafe extern "C" fn team_exists(name: Str) -> i32 {
+    // SAFETY: the name is borrowed for the synchronous call.
+    let name = unsafe { name.str() };
+    let Some(server) = server().filter(|_| valid_name(name)) else {
+        return abi::SCOREBOARD_UNAVAILABLE;
+    };
+    let board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if board.get_team(name).is_some() {
+        abi::SCOREBOARD_FOUND
+    } else {
+        abi::SCOREBOARD_MISSING
+    }
+}
+
+fn team_color(color: u8) -> Option<NamedColor> {
+    [
+        NamedColor::Black,
+        NamedColor::DarkBlue,
+        NamedColor::DarkGreen,
+        NamedColor::DarkAqua,
+        NamedColor::DarkRed,
+        NamedColor::DarkPurple,
+        NamedColor::Gold,
+        NamedColor::Gray,
+        NamedColor::DarkGray,
+        NamedColor::Blue,
+        NamedColor::Green,
+        NamedColor::Aqua,
+        NamedColor::Red,
+        NamedColor::LightPurple,
+        NamedColor::Yellow,
+        NamedColor::White,
+    ]
+    .get(usize::from(color))
+    .copied()
+}
+
+fn reconcile_team(
+    board: &mut Scoreboard,
+    target: &impl ScoreboardTarget,
+    mut definition: Team,
+    players: &BTreeSet<&str>,
+) {
+    let name = definition.name.clone();
+    if let Some(existing) = board.get_team(&name) {
+        // Only the supplied metadata is owned by this operation.
+        let mut team = existing.clone();
+        let options = (team.options & !3) | definition.options;
+        if team.display_name != definition.display_name
+            || team.color != definition.color
+            || team.options != options
+        {
+            team.display_name = definition.display_name;
+            team.color = definition.color;
+            team.options = options;
+            board.update_team(target, team);
+        }
+    } else {
+        definition.players.clear();
+        board.add_team(target, definition);
+    }
+    // Non-player entities use UUID scoreboard holders. Preserve unloaded
+    // entities, which are reconciled independently when they next load.
+    let stale: Vec<_> = board
+        .get_team(&name)
+        .into_iter()
+        .flat_map(|team| team.players.iter())
+        .filter(|holder| {
+            !players.contains(holder.as_str()) && uuid::Uuid::parse_str(holder).is_err()
+        })
+        .cloned()
+        .collect();
+    for holder in stale {
+        board.remove_player_from_team(target, &name, &holder);
+    }
+    for &holder in players {
+        if board
+            .get_entity_team(holder)
+            .is_none_or(|team| team.name != name)
+        {
+            board.add_player_to_team(target, &name, holder.to_owned());
+        }
+    }
+}
+
+unsafe extern "C" fn sync_team(
+    name: Str,
+    display: Str,
+    color: u8,
+    options: u8,
+    players: *const Str,
+    count: usize,
+) -> bool {
+    // SAFETY: both names and the player array are borrowed for this call.
+    let (name, display) = unsafe { (name.str(), display.str()) };
+    let Some(color) = team_color(color) else {
+        return false;
+    };
+    if !valid_name(name)
+        || !valid_name(display)
+        || options > 3
+        || count > 32_767
+        || (count != 0 && players.is_null())
+    {
+        return false;
+    }
+    let players = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies count initialized Str values, borrowed until return.
+        unsafe { std::slice::from_raw_parts(players, count) }
+    };
+    let mut desired = BTreeSet::new();
+    for &player in players {
+        // SAFETY: each array element borrows its holder string for this call.
+        let player = unsafe { player.str() };
+        if !valid_name(player) || uuid::Uuid::parse_str(player).is_ok() {
+            return false;
+        }
+        desired.insert(player);
+    }
+    let Some(server) = server() else { return false };
+    let Some(world) = target(server) else {
+        return false;
+    };
+    let mut board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    reconcile_team(
+        &mut board,
+        &world,
+        Team {
+            name: name.to_owned(),
+            display_name: TextComponent::text(display.to_owned()),
+            options: options as i8,
+            nametag_visibility: NameTagVisibility::Always,
+            collision_rule: CollisionRule::Always,
+            color,
+            player_prefix: TextComponent::empty(),
+            player_suffix: TextComponent::empty(),
+            players: Vec::new(),
+        },
+        &desired,
+    );
+    true
+}
+
+unsafe extern "C" fn set_team_member(name: Str, holder: Str, present: bool) -> bool {
+    // SAFETY: both names are borrowed for the synchronous call.
+    let (name, holder) = unsafe { (name.str(), holder.str()) };
+    if !valid_name(name) || !valid_name(holder) {
+        return false;
+    }
+    let Some(server) = server() else { return false };
+    let Some(world) = target(server) else {
+        return false;
+    };
+    let mut board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let Some(team) = board.get_team(name) else {
+        return !present;
+    };
+    let already_present = team.players.iter().any(|player| player == holder);
+    if present && !already_present {
+        board.add_player_to_team(&world, name, holder.to_owned());
+    } else if !present && already_present {
+        board.remove_player_from_team(&world, name, holder);
+    }
+    true
+}
+
+unsafe extern "C" fn remove_team(name: Str) -> bool {
+    // SAFETY: the name is borrowed for the synchronous call.
+    let name = unsafe { name.str() };
+    if !valid_name(name) {
+        return false;
+    }
+    let Some(server) = server() else { return false };
+    let Some(world) = target(server) else {
+        return false;
+    };
+    let mut board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if board.get_team(name).is_some() {
+        board.remove_team(&world, name);
+    }
+    true
+}
+
+unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {
+    // SAFETY: the name is borrowed for this call.
+    let name = unsafe { name.str() };
+    set_team_flag(name, enabled, 0x02)
+}
+
+unsafe extern "C" fn set_friendly_fire(name: Str, enabled: bool) -> bool {
+    // SAFETY: the name is borrowed for this call.
+    let name = unsafe { name.str() };
+    set_team_flag(name, enabled, 0x01)
+}
+
+fn set_team_flag(name: &str, enabled: bool, mask: i8) -> bool {
+    if !name.is_empty() && !valid_name(name) {
+        return false;
+    }
+    let Some(server) = server() else {
+        return false;
+    };
+    let Some(world) = target(server) else {
+        return false;
+    };
+    let mut board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    update_team_flag(&mut board, &world, name, enabled, mask)
+}
+
+fn update_team_flag(
+    board: &mut Scoreboard,
+    target: &impl ScoreboardTarget,
+    name: &str,
+    enabled: bool,
+    mask: i8,
+) -> bool {
+    let teams = if name.is_empty() {
+        board.get_teams().values().cloned().collect::<Vec<_>>()
+    } else {
+        let Some(team) = board.get_team(name) else {
+            return false;
+        };
+        vec![team.clone()]
+    };
+    for mut team in teams {
+        if (team.options & mask != 0) == enabled {
+            continue;
+        }
+        if enabled {
+            team.options |= mask;
+        } else {
+            team.options &= !mask;
+        }
+        board.update_team(target, team);
+    }
+    true
 }
 
 fn snapshot(board: &Scoreboard, name: &str) -> Option<Vec<(String, i32)>> {
@@ -177,6 +442,112 @@ unsafe extern "C" fn online_statistics(
 mod tests {
     use super::*;
     use pumpkin_core::world::scoreboard::NoTarget;
+
+    #[test]
+    fn team_reconciliation_moves_players_and_preserves_entity_holders() {
+        let mut board = Scoreboard::new();
+        let definition = Team {
+            name: "red".into(),
+            display_name: TextComponent::text("Red"),
+            options: 2,
+            nametag_visibility: NameTagVisibility::Always,
+            collision_rule: CollisionRule::Always,
+            color: NamedColor::Red,
+            player_prefix: TextComponent::empty(),
+            player_suffix: TextComponent::empty(),
+            players: Vec::new(),
+        };
+        let mut other = definition.clone();
+        other.name = "blue".into();
+        other.players.push("Joining".into());
+        board.add_team(&NoTarget, other);
+        reconcile_team(
+            &mut board,
+            &NoTarget,
+            definition.clone(),
+            &BTreeSet::from(["Leaving"]),
+        );
+        let entity = "00010203-0405-0607-0809-0a0b0c0d0e0f";
+        board.add_player_to_team(&NoTarget, "red", entity.into());
+        let mut changed = definition;
+        changed.color = NamedColor::Gold;
+        changed.options = 1;
+        let desired = BTreeSet::from(["Joining", "Offline"]);
+        reconcile_team(&mut board, &NoTarget, changed.clone(), &desired);
+        reconcile_team(&mut board, &NoTarget, changed, &desired);
+        assert_eq!(
+            board
+                .get_entity_team("Leaving")
+                .map(|team| team.name.as_str()),
+            None
+        );
+        assert_eq!(
+            board
+                .get_entity_team("Joining")
+                .map(|team| team.name.as_str()),
+            Some("red")
+        );
+        assert_eq!(
+            board
+                .get_entity_team("Offline")
+                .map(|team| team.name.as_str()),
+            Some("red")
+        );
+        assert_eq!(
+            board.get_entity_team(entity).map(|team| team.name.as_str()),
+            Some("red")
+        );
+        assert_eq!(
+            board
+                .get_team("red")
+                .map(|team| (team.players.len(), team.color, team.options)),
+            Some((3, NamedColor::Gold, 1))
+        );
+        assert_eq!(
+            board.get_team("blue").map(|team| team.players.len()),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn global_team_flags_preserve_other_options_and_members() {
+        let mut board = Scoreboard::new();
+        for (name, options) in [("red", 2), ("blue", 4)] {
+            board.add_team(
+                &NoTarget,
+                Team {
+                    name: name.into(),
+                    display_name: TextComponent::text(name),
+                    options,
+                    nametag_visibility: NameTagVisibility::Always,
+                    collision_rule: CollisionRule::Always,
+                    color: NamedColor::Red,
+                    player_prefix: TextComponent::empty(),
+                    player_suffix: TextComponent::empty(),
+                    players: vec![format!("{name}Player")],
+                },
+            );
+        }
+        assert!(update_team_flag(&mut board, &NoTarget, "", true, 1));
+        assert!(update_team_flag(&mut board, &NoTarget, "red", false, 2));
+        assert!(!update_team_flag(
+            &mut board, &NoTarget, "missing", false, 1
+        ));
+        assert_eq!(
+            board
+                .get_team("red")
+                .map(|team| (team.options, team.players.len())),
+            Some((1, 1))
+        );
+        assert_eq!(
+            board
+                .get_team("blue")
+                .map(|team| (team.options, team.players.len())),
+            Some((5, 1))
+        );
+        assert!(update_team_flag(&mut board, &NoTarget, "", false, 1));
+        assert_eq!(board.get_team("blue").map(|team| team.options), Some(4));
+    }
 
     #[test]
     fn snapshots_distinguish_missing_and_empty_and_keep_offline_rows() {

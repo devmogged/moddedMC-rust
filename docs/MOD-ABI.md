@@ -158,7 +158,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
-| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
@@ -234,7 +234,7 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 
 ### Native scoreboard (`moddedmc:scoreboard` v1)
 
-The table begins with the byte size, then four C function pointers. The SDK is
+The table begins with the byte size, then append-only C function pointers. The SDK is
 `moddedmc_api::scoreboard::require()`. Operations target the native main-save
 scoreboard shared by the normal dimensions. A row is a borrowed UTF-8 holder
 name plus a signed 32-bit score. Visitors run synchronously on a copied,
@@ -249,6 +249,22 @@ offline or fake score holders; they are not entity handles.
 * `set_dummy_score` checks the criterion again under the mutation lock, updates
   only an existing dummy, preserves row metadata and does not broadcast an
   unchanged value.
+* `set_friendly_invisibles` (appended at byte 40) changes only the friendly-invisibility flag on an existing team, or all existing teams for an empty name; older hosts still support the original 40-byte scoreboard prefix.
+* `team_exists` (48), `sync_team` (56), `set_team_member` (64) and
+  `remove_team` (72) extend the table to 80 bytes on 64-bit hosts. Require
+  `Scoreboard::require_team_membership()` before using them. Team existence
+  returns the same three status codes as `rows`. Synchronization creates a
+  missing team or updates its plain-text display name, vanilla color (0–15),
+  friendly-fire and friendly-invisibility flags (bits 0–1). It reconciles
+  the borrowed array of player holder names, retaining UUID holders for
+  independently managed entities and preserving other native team metadata.
+  Joining a holder moves it from its previous team; leaving removes it only
+  from the specified team. Both leaving and deleting a missing team are
+  idempotent. Native scoreboard packets and normal scoreboard persistence
+  are used; unchanged membership and metadata do not rebroadcast.
+* `set_friendly_fire` (80) extends the table to 88 bytes. Require
+  `Scoreboard::require_friendly_fire()` before using it. An empty team name
+  selects every existing native team; only the friendly-fire bit is changed.
 * `online_statistics` reads an existing vanilla statistic by category and ID,
   for example `minecraft:custom` / `minecraft:deaths`, for each online player
   using their scoreboard name. Unknown IDs and unavailable servers fail; zero
@@ -2654,6 +2670,19 @@ at startup when the corresponding group is mandatory.
   return false. It does not check light, difficulty, entity AABB clearance or
   the entity's natural-spawn rules. Older hosts return false; require the
   extension at startup when this behavior is necessary.
+- `EntitiesExtension::GroundedArrowCleanup` requires
+  `clean_grounded_arrows(WorldRef, u32) -> usize` (appended at byte 696).
+  Discards loaded native arrows and tridents with disallowed pickup and ground
+  time strictly greater than the supplied tick threshold. Returns the number
+  removed; never loads chunks. The SDK returns None on older hosts.
+- `EntitiesExtension::HurtCooldown` requires `on_hurt_cooldown(Reg, HurtCooldownFn) -> i32`
+  (appended at byte 704). A mod may stage one global living-entity damage
+  policy, including players. Its callback receives the world, target and
+  native damage message ID (for example `inFire`), rather than the registry
+  key. Returning true resets the hurt cooldown before the native cooldown
+  check; it does not bypass invulnerability, shields or other damage rules.
+- `EntitiesExtension::VillagerPoiRelease` requires `discard_villager(EntityRef, bool) -> bool` (byte 712). Discards a native villager and releases its home and meeting POIs, and its job site if requested. Failed removal leaves POIs untouched.
+- `EntitiesExtension::BurningRaidBanner` requires `burning_raid_banner(EntityRef) -> bool` (byte 720), which checks a burning dropped item against the native raid captain banner including stack count and components. The entity flags also expose `ENTITY_AGGRESSIVE` (1024) for a mob with its native attacking flag set.
 - `EntitiesExtension::WaterContact` requires `water_contact(EntityRef) -> i32`
   (byte 600). Bits 0, 1 and 2 report native body water contact, underwater
   including fluid-surface-aware eye immersion, and body lava contact respectively.

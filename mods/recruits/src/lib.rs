@@ -10,20 +10,25 @@
 
 pub mod ai;
 mod ammo;
+mod chunk_loading;
 mod claim_commands;
 mod claim_protection;
 mod claims;
 mod config;
+mod eggs;
 pub mod factions;
 mod groups;
 pub mod model;
 mod noble;
 mod orders;
 mod patrols;
+mod pillagers;
+mod projectile_policy;
 mod ranged;
 mod routes;
 pub mod shield;
 mod special;
+mod unit_counts;
 pub mod units;
 mod upkeep;
 mod villages;
@@ -101,6 +106,7 @@ mod trades;
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        chunk_loading::initialize()?;
         if config::profession_block_trades() {
             moddedmc_api::villager_trades::require()?;
         }
@@ -108,8 +114,21 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        if !config::pillager_friendly_fire() {
+            mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+            mobs.require_extension(MobsExtension::PetsSeats)?;
+        }
         mobs.require_extension(MobsExtension::BedSleep)?;
         let entities = entities::require()?;
+        if config::arrow_cleaning() {
+            entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
+        }
+        if config::no_damage_immunity() {
+            entities.require_extension(EntitiesExtension::HurtCooldown)?;
+        }
+        if !config::pillager_friendly_fire() {
+            entities.require_extension(EntitiesExtension::Projectiles)?;
+        }
         for extension in [
             EntitiesExtension::Movement,
             EntitiesExtension::Carriers,
@@ -120,6 +139,7 @@ impl Mod for Recruits {
             EntitiesExtension::DamageAccepted,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::DisplayName,
+            EntitiesExtension::VillagerPoiRelease,
         ] {
             entities.require_extension(extension)?;
         }
@@ -140,6 +160,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        pillagers::initialize(ai)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
@@ -149,6 +170,7 @@ impl Mod for Recruits {
         commands.require_selectors()?;
         commands.require_branches()?;
         units::initialize()?;
+        unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
@@ -177,6 +199,17 @@ impl Mod for Recruits {
             return Err(RegistrationError::InvalidDefinition);
         };
         ai.on_goal(ai::goal)?;
+        eggs::register(reg, interaction)?;
+        pillagers::register(ai, reg)?;
+        if config::no_damage_immunity() {
+            ENTITIES
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .on_hurt_cooldown(reg, |_, _, id| config::reset_damage_cooldown(id))?;
+        }
+        if !config::pillager_friendly_fire() {
+            mobs.on_projectile_impact(reg, projectile_policy::impact)?;
+        }
         for class in CLASSES {
             let profile = class.profile();
             mobs.add_mob(
@@ -251,13 +284,23 @@ impl Mod for Recruits {
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
+            chunk_loading::sweep(moddedmc_api::tick_count());
+            if config::arrow_cleaning()
+                && moddedmc_api::tick_count().is_multiple_of(100)
+                && let Some(entities) = ENTITIES.get()
+            {
+                let _ = entities.clean_grounded_arrows(world, 300);
+            }
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
             claim_commands::tick(world, time);
             villages::tick(world);
+            pillagers::tick(world);
+            factions::tick_team_options(world, time);
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
+        unit_counts::register(reg)?;
         claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
@@ -471,6 +514,33 @@ impl Mod for Recruits {
         upkeep::register(&mut nodes, group + 1);
         let admin_start = nodes.len();
         patrols::register_commands(&mut nodes);
+        let admin = nodes.len() as u32;
+        nodes.push(Node {
+            parent: None,
+            name: "admin",
+            argument: Argument::Literal,
+            tag: None,
+        });
+        noble::register_admin(&mut nodes, admin);
+        factions::register_admin(&mut nodes, admin);
+        claim_commands::register_admin(&mut nodes, admin);
+        unit_counts::register_admin(&mut nodes, admin);
+        eggs::register_admin(&mut nodes, admin);
+        let teleport = nodes.len() as u32;
+        nodes.extend([
+            Node {
+                parent: Some(admin),
+                name: "tpRecruitsToOwner",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(teleport),
+                name: "Owner",
+                argument: Argument::Players,
+                tag: Some(units::ADMIN_TELEPORT),
+            },
+        ]);
         let branches: Vec<_> = nodes
             .into_iter()
             .enumerate()
@@ -490,6 +560,31 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag == eggs::ADMIN_SPAWN {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| eggs::command(command, *commands));
+        }
+        if matches!(tag, unit_counts::ADMIN_GET | unit_counts::ADMIN_SET) {
+            return COMMANDS.get().map_or(0, |commands| {
+                unit_counts::admin_command(tag, command, *commands)
+            });
+        }
+        if tag == units::ADMIN_TELEPORT {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| units::admin_teleport(command, *commands));
+        }
+        if factions::handles_admin(tag) {
+            return COMMANDS.get().map_or(0, |commands| {
+                factions::admin_command(tag, command, *commands)
+            });
+        }
+        if noble::handles_admin(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| noble::admin_command(tag, command, *commands));
+        }
         if upkeep::handles(tag) {
             return COMMANDS
                 .get()

@@ -148,6 +148,10 @@ pub enum EntitiesExtension {
     /// Read the live entity's display name as owned text.
     DisplayName,
     OnGroundSpawnPosition,
+    GroundedArrowCleanup,
+    HurtCooldown,
+    VillagerPoiRelease,
+    BurningRaidBanner,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -188,6 +192,26 @@ type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
+static HURT_COOLDOWN: OnceLock<HurtCooldown> = OnceLock::new();
+
+unsafe extern "C" fn hurt_cooldown(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    message_id: abi::Str,
+) -> bool {
+    guard("hurt cooldown", false, || {
+        let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            HURT_COOLDOWN.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: message ID is borrowed for this callback.
+        callback(world, entity, unsafe { message_id.str() })
+    })
+}
 
 unsafe extern "C" fn damage_observed(
     world: abi::WorldRef,
@@ -316,6 +340,26 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    /// Register a global hurt cooldown policy. Returning true clears the cooldown
+    /// for a living entity (including a player) before native damage mitigation.
+    pub fn on_hurt_cooldown(
+        self,
+        reg: &mut Registry<'_>,
+        callback: HurtCooldown,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        HURT_COOLDOWN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed, and the appended field is size checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_hurt_cooldown).read())(reg.reg, hurt_cooldown)
+        })
+    }
+
     pub fn on_damage_observed(
         self,
         reg: &mut Registry<'_>,
@@ -672,12 +716,38 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position),
                 "moddedmc:entities.on_ground_spawn_position",
             ),
+            EntitiesExtension::GroundedArrowCleanup => (
+                std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows),
+                "moddedmc:entities.clean_grounded_arrows",
+            ),
+            EntitiesExtension::HurtCooldown => (
+                std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown),
+                "moddedmc:entities.on_hurt_cooldown",
+            ),
+            EntitiesExtension::VillagerPoiRelease => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_villager),
+                "moddedmc:entities.villager_poi_release",
+            ),
+            EntitiesExtension::BurningRaidBanner => (
+                std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner),
+                "moddedmc:entities.burning_raid_banner",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
         } else {
             Err(InterfaceUnavailable { name, version: 1 })
         }
+    }
+
+    /// Remove loaded native arrows/tridents with disallowed pickup and ground time
+    /// strictly above the threshold. None on older hosts.
+    pub fn clean_grounded_arrows(self, world: World<'_>, threshold: u32) -> Option<usize> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows))?;
+        // SAFETY: the world is borrowed and the appended slot is size checked.
+        Some(unsafe { ((&raw const (*api).clean_grounded_arrows).read())(world.raw(), threshold) })
     }
 
     /// Check the proposed adult spawn box against loaded blocks, entities and the border.
@@ -1375,6 +1445,31 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).discard).read())(self.raw) }
+    }
+
+    /// Discard a vanilla villager and release its home and meeting POIs.
+    /// The job site is released only when requested; failed removal leaves POIs alone.
+    pub fn discard_villager(self, release_job_site: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_villager))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).discard_villager).read())(self.raw, release_job_site) }
+    }
+
+    /// Whether this is a burning dropped native raid captain banner.
+    pub fn burning_raid_banner(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).burning_raid_banner).read())(self.raw) }
     }
 
     /// Durably discard this saved root entity and replace the caller's archive.
