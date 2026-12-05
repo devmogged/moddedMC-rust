@@ -687,6 +687,9 @@ mod layout {
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
+        assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
+        assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
+        assert_eq!(size_of::<ItemsV1>(), 40);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
@@ -1451,6 +1454,9 @@ pub struct ItemsV1 {
     pub item_durability: unsafe extern "C" fn(reg: Reg, item: Str, max_damage: u16) -> i32,
     /// Set the crafting remainder of an already staged standalone item.
     pub crafting_remainder: unsafe extern "C" fn(reg: Reg, item: Str, remainder: Str) -> i32,
+    /// Set native ranged behavior for a staged bow or crossbow carrier.
+    pub ranged_profile:
+        unsafe extern "C" fn(reg: Reg, item: Str, pull_ticks: i32, projectile_speed: f32) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);

@@ -116,6 +116,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     add_item,
     item_durability,
     crafting_remainder,
+    ranged_profile,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -1669,6 +1670,7 @@ pub struct ItemRegistration {
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
+    ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
 }
 
@@ -3183,8 +3185,46 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
+        ranged: None,
         dispense: None,
     });
+    code::OK
+}
+
+unsafe extern "C" fn ranged_profile(
+    reg: Reg,
+    item: Str,
+    pull_ticks: i32,
+    projectile_speed: f32,
+) -> i32 {
+    use pumpkin_core::item::items::ranged_profile::RangedProfile;
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and item are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !matches!(entry.carrier.id, id if id == Item::BOW.id || id == Item::CROSSBOW.id) {
+        return code::INVALID_DEFINITION;
+    }
+    let profile = RangedProfile {
+        crossbow: entry.carrier.id == Item::CROSSBOW.id,
+        pull_ticks,
+        projectile_speed,
+    };
+    if !profile.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    if entry.ranged.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.ranged = Some(profile);
     code::OK
 }
 
@@ -4704,6 +4744,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
         .collect();
+    let ranged_profiles: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.ranged.take().map(|profile| (item.id.clone(), profile)))
+        .collect();
     let fluid_identities: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| item.fluid_pair.take())
@@ -4831,6 +4875,21 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
+    let ranged_profiles = ranged_profiles
+        .into_iter()
+        .map(|(id, profile)| {
+            Item::from_registry_key(&id)
+                .map(|item| (item.id, profile))
+                .ok_or_else(|| io::Error::other("ranged item missing after registration"))
+        })
+        .collect::<io::Result<HashMap<_, _>>>()?;
+    if !ranged_profiles.is_empty()
+        && !pumpkin_core::item::items::ranged_profile::install(ranged_profiles)
+    {
+        return Err(io::Error::other(
+            "invalid or repeated ranged item registration",
+        ));
+    }
     runtime.item_owners = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))

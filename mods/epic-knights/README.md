@@ -204,7 +204,11 @@ recipes or additional equipment.
   duplicate recovery from the release's repeated pre-wear break callback;
   ordinary wear and creative immunity are preserved. Fully blocked or rejected
   hits and model animation remain pending. Nonplayer melee, exact weapon parry
-  and shield overflow, and ranged draw/velocity remain pending. The release has no separate blunt
+  and shield overflow remain pending. The longbow now uses the release's 36-tick
+  quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
+  a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
+  speed. Both use native ammunition, durability and enchantment handling.
+  Client draw animation and live verification remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
@@ -316,8 +320,8 @@ recipes or additional equipment.
   `maxBlockDamage`, `repairable`.
   Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
   and slot-specific durability/defense (e.g. `chestplateDefense`).
-  Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
-  two currently affect lore only). Unspecified or invalid values preserve
+  Ranged fields: `durability`, `pullTime`, `projectileSpeed` affect native
+  gameplay. Unspecified or invalid values preserve
   defaults. Item profiles also accept `enabled=false` to omit
   registration after a restart: `pike.enabled=false` disables every material
   variant, and `iron_pike.enabled=true` overrides that family for one item.

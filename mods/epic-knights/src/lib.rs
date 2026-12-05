@@ -1006,7 +1006,9 @@ impl Mod for EpicKnights {
         moddedmc_api::villager_trades::require()?;
         moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
-        let _ = ITEMS.set(items::require()?);
+        let items = items::require()?;
+        items.require_ranged_profile()?;
+        let _ = ITEMS.set(items);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let _ = TRANSACTIONS.set(player_transactions::require()?);
         let entities = entities::require()?;
@@ -1162,7 +1164,7 @@ impl Mod for EpicKnights {
             "rabbit_hide",
             bag_components(),
         )?;
-        // Ranged charging/speed and automatic lance collision still need generic hooks.
+        // Native ranged profiles keep the release's timing and projectile speed.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
             if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
                 continue;
@@ -1176,6 +1178,7 @@ impl Mod for EpicKnights {
                 carrier,
                 ranged_components(durability, pull_ticks, speed),
             )?;
+            items.ranged_profile(reg, &format!("magistuarmory:{path}"), pull_ticks, speed)?;
         }
         pavise::register(reg)?;
         trades::register(reg)
