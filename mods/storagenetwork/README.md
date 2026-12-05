@@ -259,7 +259,7 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-double-chest-multilink-restart.txt`,
 `storagenetwork-copper-double-chest-restart.txt`,
 `storagenetwork-collector-restart.txt`, `storagenetwork-cable-recipe.txt`, and
-`storagenetwork-collector-remote.txt`.
+`storagenetwork-collector-remote.txt`, `storagenetwork-crafter-feeder.txt`.
 
 With the collector implementation, 67/67 unit tests passed. Against the older local engine
 identified below, `run/w7-ssn-collector-remote-v3/scenario.log` verified full pickup, exact

@@ -67,6 +67,28 @@ client-step 160 wait_ticks {"ticks":160}
 cmd data get block 0 150 -1 Items
 expect minecraft:oak_planks
 expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:0b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:1b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:2b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:3b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:4b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:4b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:5b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:6b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:7b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:7b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:8b}]
+expect Found no elements matching Items
 cmd data get block -3 150 0 Items
 expect Found no elements matching Items
 client assert_no_render_errors
