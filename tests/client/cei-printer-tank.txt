@@ -1,0 +1,53 @@
+# Real client: released PrinterRenderer's tank bounds, minimum fill and atlas sprite.
+seed 69
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":-12}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":0}
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1}}}]}
+client-step 60 wait_ticks {"ticks":60,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":1,"sprites":["create_enchantment_industry:block/moddedmc/fluid/fluid/experience_still"],"height":0.1203125,"widths":[0.6875],"min_sky_light":14}
+client screenshot {"name":"cei-printer-tank-minimum","hide_hud":true}
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2000}}}]}
+client-step 60 wait_ticks {"ticks":60,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":1,"sprites":["create_enchantment_industry:block/moddedmc/fluid/fluid/experience_still"],"height":0.34375,"widths":[0.6875],"min_sky_light":14}
+client screenshot {"name":"cei-printer-tank-half","hide_hud":true}
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:4000}}}]}
+client-step 60 wait_ticks {"ticks":60,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":1,"sprites":["create_enchantment_industry:block/moddedmc/fluid/fluid/experience_still"],"height":0.6875,"widths":[0.6875],"min_sky_light":14}
+client screenshot {"name":"cei-printer-tank-full","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":-12}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 4000$
+client assert_fluid_boxes {"pos":[0,151,0],"count":1,"sprites":["create_enchantment_industry:block/moddedmc/fluid/fluid/experience_still"],"height":0.6875,"widths":[0.6875],"min_sky_light":14}
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{}}]}
+client-step 60 wait_ticks {"ticks":60,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":0}
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:2000}}}]}
+client-step 60 wait_ticks {"ticks":60,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":1,"sprites":["minecraft:block/water_still"],"height":0.34375,"widths":[0.6875],"min_sky_light":14}
+client screenshot {"name":"cei-printer-tank-water","hide_hud":true}
+cmd setblock 0 151 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+client assert_fluid_boxes {"pos":[0,151,0],"count":0}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:fluid_box":{}}}}}]
+expect Test passed
+client assert_no_render_errors
+stop

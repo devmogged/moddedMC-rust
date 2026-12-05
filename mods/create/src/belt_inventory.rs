@@ -496,12 +496,15 @@ impl BeltInventory {
                     item.pos + limited,
                     no_movement,
                 ) {
-                    BeltProcessing::Replace(replacements) => {
+                    BeltProcessing::Replace(replacements, completion) => {
                         self.to_insert.extend(replacements);
                         remove_display(world, item);
                         self.items.remove(index - 1);
                         index -= 1;
                         changed = true;
+                        if let Some(notice) = completion {
+                            notice.complete();
+                        }
                         continue;
                     }
                     BeltProcessing::Held(updated) => {
@@ -674,7 +677,10 @@ impl BeltInventory {
 enum BeltProcessing {
     Pass,
     Held(bool),
-    Replace(Vec<TransportedItemStack>),
+    Replace(
+        Vec<TransportedItemStack>,
+        Option<crate::addon_transport::ConversionNotice>,
+    ),
 }
 
 /// `BeltInventory.handleBeltProcessingAndCheckIfRemoved`.
@@ -719,6 +725,7 @@ fn belt_processing(
                 outputs,
                 lock_belt_outputs,
                 hold_remainder,
+                completion,
             } => {
                 // Transport V2 locked conversion holds both output and remainder.
                 // SmithingCallbacks clears the old fan-processing state first.
@@ -746,7 +753,7 @@ fn belt_processing(
                         segment as f32 + 0.5 + if hold_remainder { side } else { -side };
                     converted.insert(0, remaining);
                 }
-                BeltProcessing::Replace(converted)
+                BeltProcessing::Replace(converted, completion)
             }
         };
     }

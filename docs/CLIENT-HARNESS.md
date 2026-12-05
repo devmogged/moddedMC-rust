@@ -114,7 +114,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
-| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`) or `advancement` ID | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`) or `advancement` ID | class/title, inventory slots and cursor when applicable; in the advancements screen, the actual selected `advancement_tab` root ID and `advancement_done` for a requested entry. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |
 | `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
 | `screen_click` | `dx` and `dy` in GUI pixels from screen center | dispatches a left click to the current screen and reports `handled` |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; returns current screen |

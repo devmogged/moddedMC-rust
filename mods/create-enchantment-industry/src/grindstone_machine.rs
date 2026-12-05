@@ -44,6 +44,7 @@ pub(crate) fn drain_kind(state: u32) -> Option<usize> {
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    c.require_external_nbt_events()?;
     let _ = CONTENT.set(c);
     let _ = KINETICS.set(create_kinetics::require()?);
     crate::drain_processing::require(c)?;
@@ -130,7 +131,7 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(place),
     )?;
     crate::drain_processing::register(c, reg)?;
-    c.on_tick(reg, tick)
+    c.on_tick_with_external_nbt(reg, tick)
 }
 
 // Horizontal direction opposite the player's look, as in MechanicalGrindStoneItem.PlaceContext.
@@ -233,6 +234,7 @@ pub fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
+    crate::advancements::placed(ctx.world, player, ctx.position, state);
     UseResult::Success
 }
 
@@ -248,7 +250,10 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
 fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
     crate::blaze_fuel::tick(world, ticks, events);
     crate::experience_lantern::tick(world, events);
+    crate::hatch_controls::tick(world, events);
     crate::drain_processing::flush_drops(world);
+    crate::printer::flush_criteria(world);
+    crate::printer_visuals::tick(world, events);
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };

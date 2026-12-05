@@ -497,6 +497,18 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    pub(super) fn tick_fluid_actors(&mut self, world: World<'_>) -> bool {
+        let (transform, translation) = self.transform();
+        if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            return false;
+        }
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        self.blocks.tick_fluid_actors(world, frame);
+        self.blocks.take_fluid_actor_dirty()
+    }
+
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
         if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty) {
             return false;

@@ -7,6 +7,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
     interaction::{self, BlockUseResult, PlayerExperience, UseBlock},
+    mobs::{self, Mobs, MobsExtension},
     services,
 };
 use std::{collections::HashMap, sync::OnceLock};
@@ -16,6 +17,9 @@ const XP: &str = "create_enchantment_industry:experience";
 const FACINGS: [&str; 4] = ["north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EXPERIENCE: OnceLock<PlayerExperience> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+const DEPOSIT_TRIGGER: &str = "create_enchantment_industry:spirit_taking";
+const WITHDRAW_TRIGGER: &str = "create_enchantment_industry:spiritual_return";
 
 #[repr(C)]
 struct Exchange {
@@ -27,6 +31,10 @@ static EXCHANGE: OnceLock<&'static Exchange> = OnceLock::new();
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     let _ = EXPERIENCE.set(interaction::require_player_experience()?);
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::CriterionTriggers)?;
+    let _ = MOBS.set(mobs);
+    crate::hatch_controls::require()?;
     // SAFETY: the version identifies the immutable service table.
     let _ = EXCHANGE.set(unsafe { services::require("create:unsided_fluid_exchange", 1)? });
     Ok(())
@@ -60,12 +68,16 @@ fn shape(facing: usize) -> [ShapeBox; 4] {
     })
 }
 
-pub(crate) fn is_state(id: u32) -> bool {
-    (0..4).any(|facing| {
+pub(crate) fn facing(id: u32) -> Option<usize> {
+    (0..4).find(|&facing| {
         [false, true]
             .into_iter()
             .any(|wet| state(facing, wet) == Some(id))
     })
+}
+
+pub(crate) fn is_state(id: u32) -> bool {
+    facing(id).is_some()
 }
 
 pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
@@ -80,6 +92,10 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for trigger in [DEPOSIT_TRIGGER, WITHDRAW_TRIGGER] {
+        mobs.register_criterion_trigger(registry, trigger)?;
+    }
     let rows: Vec<_> = (0..4)
         .flat_map(|facing| {
             [false, true].map(move |wet| {
@@ -101,7 +117,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             rotating_model: "",
             x: 0,
             y: [0, 180, 270, 90][*facing],
-            orientation: [0., 0., 0., 1.],
+            orientation: hatch_orientation(*facing),
             shape,
         })
         .collect();
@@ -116,6 +132,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::grindstone_machine::place),
     )
+}
+
+fn hatch_orientation(facing: usize) -> [f32; 4] {
+    // ItemDisplayRenderer applies another half-turn around Y before drawing
+    // the model. Cancel it so the released rear plate faces its support.
+    let yaw = 180.0 - f32::from([0i16, 180, 270, 90][facing]);
+    let (sin, cos) = (yaw.to_radians() * 0.5).sin_cos();
+    [0., sin, 0., cos]
 }
 
 fn attached(pos: Pos, facing: usize) -> Pos {
@@ -183,11 +207,7 @@ fn proposal(
 }
 
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some(facing) = (0..4).find(|&facing| {
-        [false, true]
-            .into_iter()
-            .any(|wet| state(facing, wet) == Some(ctx.state))
-    }) else {
+    let Some(facing) = facing(ctx.state) else {
         return BlockUseResult::Pass;
     };
     if let Some(result) = crate::hatch_controls::interact(ctx, facing) {
@@ -196,7 +216,10 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if ctx.stack.count() != 0 {
         return BlockUseResult::Pass;
     }
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+    let Some(entity) = ctx.player else {
+        return BlockUseResult::Pass;
+    };
+    let Some(player) = entity.as_player() else {
         return BlockUseResult::Pass;
     };
     let Some(xp) = EXPERIENCE.get() else {
@@ -253,6 +276,20 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         xp.compare(&player, balance + delta, -delta);
         return BlockUseResult::Fail;
     }
+    // The release awards the clicking player only after a nonempty transfer
+    // commits. Fire the original custom criterion so other datapacks can
+    // also subscribe, rather than directly granting just our own node.
+    if let Some(mobs) = MOBS.get() {
+        mobs.fire_criterion_trigger(
+            entity,
+            if ctx.sneaking {
+                WITHDRAW_TRIGGER
+            } else {
+                DEPOSIT_TRIGGER
+            },
+            "{}",
+        );
+    }
     BlockUseResult::Success
 }
 
@@ -304,6 +341,22 @@ impl HatchLimit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overflow_rotation_keeps_rear_plate_on_attached_face() {
+        for (facing, expected) in [[0., -1.], [0., 1.], [-1., 0.], [1., 0.]]
+            .into_iter()
+            .enumerate()
+        {
+            let [_, s, _, c] = hatch_orientation(facing);
+            // The item's built-in half-turn maps its north-facing normal
+            // to south before the supplied quaternion is applied.
+            let rendered = [2. * s * c, c * c - s * s];
+            for (actual, expected) in rendered.into_iter().zip(expected) {
+                assert!((actual - expected).abs() < 1e-6);
+            }
+        }
+    }
 
     #[test]
     fn no_filter_is_experience_and_zero_scroll_is_unlimited() {

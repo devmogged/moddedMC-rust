@@ -1,13 +1,18 @@
 //! Fabric CEI 2.5.4 printer, with default release fluid ingredients.
 //! Transport owns the input and applies the machine preimage before converting.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State},
+    content::{Block, Content, Placement, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock},
-    services::create_transport::{self, Offer, Proposal, Transport},
+    services::create_transport::{
+        self, CommittedConversion, Offer, OfferV2, Proposal, ProposalV2, TransportV3,
+    },
 };
 
 use crate::printer_config::{self, Settings, capacity};
@@ -44,17 +49,18 @@ const ACTIVE: &str = "ActivePrinting";
 const TICKS: &str = "ProcessingTicks";
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
-static TRANSPORT: OnceLock<Transport> = OnceLock::new();
+static TRANSPORT: OnceLock<TransportV3> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 static TAGS: OnceLock<moddedmc_api::tags::Tags> = OnceLock::new();
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
-    let _ = TRANSPORT.set(create_transport::require()?);
+    let _ = TRANSPORT.set(create_transport::require_v3()?);
     if let Ok(tags) = moddedmc_api::tags::require() {
         let _ = TAGS.set(tags);
     }
     crate::printer_recipes::require()?;
+    crate::printer_visuals::require()?;
     Ok(())
 }
 
@@ -66,7 +72,7 @@ fn state(face: usize) -> Option<u32> {
     CONTENT.get()?.state(&selector(face))
 }
 
-fn kind(id: u32) -> Option<usize> {
+pub(super) fn kind(id: u32) -> Option<usize> {
     STATES
         .get_or_init(|| std::array::from_fn(state))
         .iter()
@@ -121,7 +127,7 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     for face in 0..4 {
-        if !transport.declare_state(&selector(face), process) {
+        if !transport.declare_state(&selector(face), process_v3, committed) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -150,23 +156,72 @@ fn item_is(stack: &Tag, id: &str) -> bool {
     matches!(stack.get("id"), Some(Value::String(actual)) if actual == id)
 }
 
-// The released defaults have empty custom-cost and denylist maps.
 fn book_cost(template: &Tag) -> Option<i32> {
     book_cost_with(template, printer_config::get())
 }
 
 fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
+    book_plan(template, settings).map(|(cost, _)| cost)
+}
+
+fn book_plan(template: &Tag, settings: Settings) -> Option<(i32, Tag)> {
+    let costs = crate::data_maps::printing_costs()?;
+    book_plan_with(
+        template,
+        settings,
+        &|id, level| {
+            costs
+                .get(id)?
+                .iter()
+                .find(|(l, _)| *l == level)
+                .map(|(_, cost)| *cost)
+        },
+        &|id| {
+            TAGS.get().is_some_and(|tags| {
+                tags.contains(
+                    "enchantment",
+                    "create_enchantment_industry:printer/deny",
+                    id,
+                )
+            })
+        },
+    )
+}
+
+fn book_plan_with(
+    template: &Tag,
+    settings: Settings,
+    custom_cost: &impl Fn(&str, i32) -> Option<i32>,
+    denied: &impl Fn(&str) -> bool,
+) -> Option<(i32, Tag)> {
     if !item_is(template, "minecraft:enchanted_book") {
         return None;
     }
     let enchants = compound(compound(template.get("components"))?.get(ENCHANTMENTS))?;
     let registry = crate::effective_enchantments::entries()?;
     let mut total = 0i32;
+    let mut copied = Tag::new();
     for (id, value) in enchants {
         let Value::Int(level @ 1..=255) = value else {
             return None;
         };
         let entry = crate::effective_enchantments::get(&registry, id)?;
+        if denied(id) {
+            if settings.denylist_stop_copying {
+                return None;
+            }
+            continue;
+        }
+        copied.insert(id.clone(), value.clone());
+        // The first exact-level custom price replaces the complete default
+        // cost, and bypasses the global fallback multiplier.
+        if let Some(cost) = custom_cost(id, *level) {
+            total = total.checked_add(cost)?;
+            if total > settings.capacity {
+                return None;
+            }
+            continue;
+        }
         let mut enchantment_cost = 0i32;
         for l in 1..=*level {
             let min = crate::effective_enchantments::minimum_cost(entry, l);
@@ -186,7 +241,7 @@ fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
             return None;
         }
     }
-    (total > 0).then_some(total)
+    (total > 0 && !copied.is_empty()).then_some((total, copied))
 }
 
 fn template_valid(template: &Tag) -> bool {
@@ -573,9 +628,8 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     if fluid_id != XP || !item_is(input, "minecraft:book") {
         return None;
     }
-    let cost = book_cost(template)?;
-    let enchantments = compound(template.get("components"))?.get(ENCHANTMENTS)?;
-    components.insert(ENCHANTMENTS.into(), enchantments.clone());
+    let (cost, enchantments) = book_plan(template, printer_config::get())?;
+    components.insert(ENCHANTMENTS.into(), Value::Compound(enchantments));
     result.insert(
         "id".into(),
         Value::String("minecraft:enchanted_book".into()),
@@ -595,14 +649,14 @@ fn one(mut stack: Tag) -> Tag {
     stack
 }
 
-fn fluid(data: &Tag) -> Option<&Tag> {
+pub(super) fn fluid(data: &Tag) -> Option<&Tag> {
     let Value::List(segments) = data.get("Tanks")? else {
         return None;
     };
     compound(compound(segments.first())?.get("TankContent")).and_then(|c| compound(c.get("Fluid")))
 }
 
-fn amount(fluid: &Tag) -> Option<i32> {
+pub(super) fn amount(fluid: &Tag) -> Option<i32> {
     let Value::Int(n) = fluid.get("amount")? else {
         return None;
     };
@@ -663,6 +717,68 @@ fn plan(data: &Tag, input: &Tag) -> Option<Tag> {
 fn hold(data: &Tag) -> Proposal {
     Proposal::Hold {
         entity: fastnbt::to_bytes(data).ok(),
+    }
+}
+
+fn process_v3(offer: OfferV2<'_>) -> ProposalV2 {
+    ProposalV2::Standard(process(offer.base))
+}
+
+fn printing_criterion(active: &Tag) -> Option<&'static str> {
+    use crate::advancements::*;
+    let template = compound(active.get("Template"))?;
+    let result = compound(active.get("Result"))?;
+    // Released awardPrintingAdvancements orders the behavior checks before
+    // and after the result item checks exactly like this.
+    if template_name(template).is_some() {
+        Some(BRAND)
+    } else if item_is(result, "minecraft:written_book") {
+        Some(MASTERPIECE)
+    } else if item_is(result, "minecraft:enchanted_book") {
+        Some(MYSTERY)
+    } else if package(template) {
+        Some(if package_address(template).is_empty() {
+            AESTHETICS
+        } else {
+            SUPPLY_CHAIN
+        })
+    } else {
+        None
+    }
+}
+
+type PendingCriteria = HashMap<usize, Vec<([u8; 16], &'static str)>>;
+static PENDING_CRITERIA: LazyLock<Mutex<PendingCriteria>> = LazyLock::new(Mutex::default);
+
+fn committed(event: CommittedConversion<'_>) {
+    if event.consumed != 1 {
+        return;
+    }
+    let Ok(data) = fastnbt::from_bytes::<Tag>(event.before) else {
+        return;
+    };
+    let (Some(owner), Some(criterion)) = (
+        crate::advancements::owner(&data),
+        compound(data.get(ACTIVE)).and_then(printing_criterion),
+    ) else {
+        return;
+    };
+    // Create still owns its transport lock: only copy the committed event.
+    PENDING_CRITERIA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(event.world_id)
+        .or_default()
+        .push((owner, criterion));
+}
+
+pub(super) fn flush_criteria(world: World<'_>) {
+    let pending = PENDING_CRITERIA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    for (owner, criterion) in pending.into_iter().flatten() {
+        crate::advancements::fire_uuid(world, &owner, criterion);
     }
 }
 
@@ -765,9 +881,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return BlockUseResult::Pass;
     }
-    let [x, y, z] = ctx.hit;
-    let horizontal = if matches!(ctx.face, 2 | 3) { x } else { z };
-    if (horizontal - 0.5).abs() > 0.25 || (y - 0.5).abs() > 0.25 {
+    if !crate::printer_visuals::template_hit(facing, ctx.hit) {
         return BlockUseResult::Pass;
     }
     let Some(old) = ctx.world.entity_snapshot(ctx.position) else {
@@ -801,6 +915,89 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn committed_conversion_awards_only_released_modes_to_saved_owner() {
+        use crate::advancements::*;
+        let cases = [
+            (
+                stack(
+                    "minecraft:name_tag",
+                    tag(fastnbt::nbt!({"minecraft:custom_name": "Brand"})),
+                ),
+                "minecraft:written_book",
+                Some(BRAND),
+            ),
+            (
+                stack("minecraft:written_book", Tag::new()),
+                "minecraft:written_book",
+                Some(MASTERPIECE),
+            ),
+            (
+                stack("minecraft:enchanted_book", Tag::new()),
+                "minecraft:enchanted_book",
+                Some(MYSTERY),
+            ),
+            (
+                stack("create:rare_vector_package", Tag::new()),
+                "create:rare_vector_package",
+                Some(AESTHETICS),
+            ),
+            (
+                stack(
+                    "create:cardboard_package_10x8",
+                    tag(
+                        fastnbt::nbt!({"minecraft:custom_data": {"create:package": {"package_address": "Depot"}}}),
+                    ),
+                ),
+                "create:rare_vector_package",
+                Some(SUPPLY_CHAIN),
+            ),
+            (
+                stack("create:schematic", Tag::new()),
+                "create:schematic",
+                None,
+            ),
+        ];
+        let world_id = usize::MAX;
+        let mut expected = Vec::new();
+        for (template, result, criterion) in cases {
+            let active = Tag::from([
+                ("Template".into(), Value::Compound(template)),
+                ("Result".into(), Value::Compound(stack(result, Tag::new()))),
+            ]);
+            assert_eq!(printing_criterion(&active), criterion);
+            let owner = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+            let data = Tag::from([
+                (
+                    "Owner".into(),
+                    Value::IntArray(fastnbt::IntArray::new(vec![
+                        0x00010203, 0x04050607, 0x08090a0b, 0x0c0d0e0f,
+                    ])),
+                ),
+                (ACTIVE.into(), Value::Compound(active)),
+            ]);
+            let before = fastnbt::to_bytes(&data).unwrap();
+            for consumed in [0, 2, 1] {
+                committed(CommittedConversion {
+                    world_id,
+                    position: moddedmc_api::Pos { x: 0, y: 0, z: 0 },
+                    state: 1,
+                    incarnation: 1,
+                    consumed,
+                    before: &before,
+                });
+            }
+            if let Some(criterion) = criterion {
+                expected.push((owner, criterion));
+            }
+        }
+        assert_eq!(
+            PENDING_CRITERIA.lock().unwrap().remove(&world_id).unwrap(),
+            expected
+        );
+    }
+
     #[test]
     fn name_proposal_preserves_components_and_exact_cost() {
         let mut data:Tag = fastnbt::from_bytes(&fastnbt::to_bytes(&fastnbt::nbt!({
@@ -919,6 +1116,33 @@ mod tests {
             "components":{"minecraft:stored_enchantments":{"cei_test:unknown":1i32}}
         }));
         assert_eq!(book_cost(&unknown), None);
+    }
+
+    #[test]
+    fn book_custom_price_and_denylist_filter_the_actual_result() {
+        let template = tag(fastnbt::nbt!({
+            "id":"minecraft:enchanted_book","count":1i32,
+            "components":{"minecraft:stored_enchantments":{"minecraft:efficiency":2i32,"minecraft:mending":1i32}}
+        }));
+        let mut settings = printer_config::get();
+        settings.enchantment_cost_multiplier = 2.0;
+        let price = |id: &str, level| (id == "minecraft:efficiency" && level == 2).then_some(53);
+        let deny = |id: &str| id == "minecraft:mending";
+        assert!(book_plan_with(&template, settings, &price, &deny).is_none());
+        settings.denylist_stop_copying = false;
+        let (cost, result) = book_plan_with(&template, settings, &price, &deny).unwrap();
+        assert_eq!(cost, 53);
+        assert_eq!(
+            result,
+            Tag::from([("minecraft:efficiency".into(), Value::Int(2))])
+        );
+        assert!(book_plan_with(&template, settings, &price, &|_| true).is_none());
+        assert_eq!(
+            book_plan_with(&template, settings, &price, &|_| false)
+                .unwrap()
+                .0,
+            53 + 174
+        );
     }
 
     fn stack(id: &str, components: Tag) -> Tag {

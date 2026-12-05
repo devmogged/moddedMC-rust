@@ -79,6 +79,7 @@ pub fn polish(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     }
     player.player_item_ready(&id, 10);
+    crate::advancements::fire(player, crate::advancements::POLISH);
     if let Some(effects) = EFFECTS.get() {
         let center = [ctx.position.x, ctx.position.y, ctx.position.z].map(|v| f64::from(v) + 0.5);
         effects.play_sound(

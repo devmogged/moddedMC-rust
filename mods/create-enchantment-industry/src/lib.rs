@@ -1,3 +1,4 @@
+mod advancements;
 pub mod blaze_automation;
 mod blaze_cues;
 mod blaze_display;
@@ -6,6 +7,7 @@ mod blaze_forger;
 mod blaze_fuel;
 mod classic_enchanting;
 mod content;
+mod data_maps;
 mod disenchant;
 mod drain_processing;
 mod effective_enchantments;
@@ -25,6 +27,8 @@ mod modern_registry;
 mod printer;
 mod printer_config;
 mod printer_recipes;
+mod printer_tank_visual;
+mod printer_visuals;
 mod processing_config;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

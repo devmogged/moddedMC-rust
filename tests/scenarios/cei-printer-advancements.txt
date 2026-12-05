@@ -1,0 +1,73 @@
+# Fabric 2.5.4: printer awards the saved placer only after a paid conversion.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5 -90 0
+wait 3
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1032 102 1026 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:printer
+bot hotbar 0
+wait 1
+bot use 1032 102 1026 west
+await-cmd 5 Test passed && execute if block 1031 102 1026 create_enchantment_industry:printer[facing=west]
+await-cmd 5 Test passed && execute if data block 1031 102 1026 Owner
+cmd setblock 1032 102 1026 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="CEI Print"]
+bot use 1031 102 1026 west
+await-cmd 5 block data: "minecraft:name_tag" && data get block 1031 102 1026 PrintingTemplate.id
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:9}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 1031 100 1026 HeldItem.Item.id
+wait 3
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=false,create_enchantment_industry:copiable_masterpiece=false,create_enchantment_industry:copiable_mystery=false,create_enchantment_industry:supply_chain_refactor=false,create_enchantment_industry:assembly_aesthetics=false}]
+await-cmd 5 block data: 9$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:21}}}]}
+await-cmd 10 block data: 11$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 CEI Print && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=true,create_enchantment_industry:copiable_masterpiece=false,create_enchantment_industry:copiable_mystery=false,create_enchantment_industry:supply_chain_refactor=false,create_enchantment_industry:assembly_aesthetics=false}]
+cmd clear tester
+bot use 1031 100 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:iron_ingot 0
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+bot use 1031 102 1026 west
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 102 1026 PrintingTemplate.id
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:124}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Input name"}},PickupDelay:32767s}
+await-cmd 5 block data: "minecraft:book" && data get block 1031 100 1026 HeldItem.Item.id
+wait 3
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=true,create_enchantment_industry:copiable_mystery=false}]
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 Test passed && execute if data block 1031 102 1026 Owner
+await-cmd 5 block data: 124$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+await-cmd 10 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 minecraft:efficiency: 2 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 minecraft:mending: 1 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Input name && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=true,create_enchantment_industry:copiable_masterpiece=false,create_enchantment_industry:copiable_mystery=true,create_enchantment_industry:supply_chain_refactor=false,create_enchantment_industry:assembly_aesthetics=false}]
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=true,create_enchantment_industry:copiable_mystery=true}]
+await-cmd 5 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

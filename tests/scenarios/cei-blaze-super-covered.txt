@@ -11,7 +11,17 @@ cmd fill 1021 100 1021 1034 106 1032 minecraft:air
 cmd fill 1031 101 1026 1031 319 1026 minecraft:air
 cmd gamemode survival tester
 cmd clear tester
-cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd give tester create_enchantment_industry:super_experience_block
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:lightning_catalysis=true,create_enchantment_industry:probability_spike=false,create_enchantment_industry:osha_violation=false}]
+cmd tp tester 1029.5 100 1026.5 -90 40
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:blaze_enchanter
+bot hotbar 0
+wait 1
+bot use 1031 99 1026 up
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+await-cmd 5 Test passed && execute if data block 1031 100 1026 Owner
+cmd tp tester 1029.5 100 1026.5 90 0
+cmd clear tester
 cmd data merge block 1031 100 1026 {Seed:7L,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2156}}}]}
 await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
 bot use 1031 100 1026 west main 0.15625 0.5 0.5
@@ -31,6 +41,7 @@ cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_encha
 await-cmd 5 block data: 2157$ && data get block 1031 100 1026 ActiveEnchanting.Cost
 await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 ActiveEnchanting.Result.components
 await-cmd 5 minecraft:vanishing_curse: 1 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:probability_spike=false,create_enchantment_industry:osha_violation=false}]
 cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2156}}}]}
 wait 1
 bot quit
@@ -47,6 +58,7 @@ await-cmd 20 block data: 43$ && data get block 1031 100 1026 Tanks[1].TankConten
 await-cmd 5 block data: 3000$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 HeldItem.components
 await-cmd 5 minecraft:vanishing_curse: 1 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:probability_spike=true,create_enchantment_industry:osha_violation=false}]
 await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
 bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
@@ -60,6 +72,7 @@ wait 3
 await-cmd 5 block data: 43$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
 await-cmd 5 block data: 3000$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:probability_spike=true,create_enchantment_industry:osha_violation=false}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
 bot quit
 stop

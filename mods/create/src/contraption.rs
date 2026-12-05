@@ -371,6 +371,10 @@ pub struct Blocks {
     pub(crate) dock_actors: Option<Vec<usize>>,
     #[serde(skip)]
     pub(crate) docks: HashMap<usize, crate::addon_mounted_energy::Dock>,
+    #[serde(skip)]
+    pub(crate) fluid_actor_tick: Option<i64>,
+    #[serde(skip)]
+    fluid_actor_dirty: bool,
     #[serde(default, rename = "Superglue", skip_serializing_if = "Vec::is_empty")]
     superglue: Vec<GlueBox>,
     #[serde(skip)]
@@ -443,6 +447,7 @@ impl Blocks {
     }
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
+        self.tick_fluid_actors(world, before);
         let mut breakers = std::mem::take(&mut self.breakers);
         let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
@@ -462,6 +467,14 @@ impl Blocks {
         }
         self.breakers = breakers;
         stalled
+    }
+
+    pub(crate) fn tick_fluid_actors(&mut self, world: World<'_>, frame: Frame) {
+        self.fluid_actor_dirty |= crate::addon_mounted_fluid::tick(self, world, frame);
+    }
+
+    pub(crate) fn take_fluid_actor_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.fluid_actor_dirty)
     }
 
     fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {
@@ -1734,6 +1747,9 @@ impl ShapedBlockDisplay {
         if entry.is_mounted_chest() {
             return Self::chest(entry);
         }
+        if entry.name == "create_enchantment_industry:experience_lantern" {
+            return Self::lantern(entry);
+        }
         let path = entry.name.strip_prefix("create:")?;
         if decor::is_display_pane(path) || decor::uses_bar_display(path) {
             let kind = if path.ends_with("_bars") {
@@ -1785,6 +1801,26 @@ impl ShapedBlockDisplay {
         })
     }
 
+    fn lantern(entry: &PaletteEntry) -> Option<Self> {
+        // The release's item model inherits the exact lantern block geometry.
+        // Do not rely on the finite stock block-display carrier pool: the
+        // lantern may be represented by an invisible carrier plus an overlay.
+        let model = entry.name.clone();
+        let item = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 1i32,
+            "components": {"minecraft:item_model": &model},
+        }))
+        .ok()?;
+        let rotation = lantern_orientation(entry.facing()?);
+        Some(Self {
+            model,
+            item,
+            rotation,
+            display: ModelDisplay::default(),
+        })
+    }
+
     fn chest(entry: &PaletteEntry) -> Option<Self> {
         let material = entry.name.strip_prefix("minecraft:")?;
         let half = entry.properties.get("type")?;
@@ -1809,6 +1845,16 @@ impl ShapedBlockDisplay {
             display: ModelDisplay::default(),
         })
     }
+}
+
+/// Released blockstate rotations: X first, then Y, with Minecraft's
+/// clockwise blockstate angles converted to right-handed display rotations.
+fn lantern_orientation(face: u8) -> [f32; 4] {
+    use crate::steam_engine::{compose, spin};
+    let index = usize::from(face);
+    let x: f32 = [180.0, 0.0, 90.0, 90.0, 90.0, 90.0][index];
+    let y: f32 = [0.0, 0.0, 0.0, 180.0, 270.0, 90.0][index];
+    compose(spin(1, -y.to_radians()), spin(0, -x.to_radians()))
 }
 
 impl ContraptionDisplays {
@@ -3209,6 +3255,21 @@ mod tests {
 
     fn p(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn mounted_lantern_uses_released_model_and_all_six_facing_rotations() {
+        for (face, name) in DIRECTIONS.into_iter().enumerate() {
+            let entry = PaletteEntry::parse(&format!(
+                "create_enchantment_industry:experience_lantern[facing={name},light=11]"
+            ));
+            let part = ShapedBlockDisplay::new(&entry).unwrap();
+            assert_eq!(part.model, "create_enchantment_industry:experience_lantern");
+            let direction = crate::steam_engine::rotate_vector(part.rotation, [0.0, 1.0, 0.0]);
+            for (actual, expected) in direction.into_iter().zip(FACES[face]) {
+                assert!((actual - expected as f32).abs() < 0.0001);
+            }
+        }
     }
 
     #[test]

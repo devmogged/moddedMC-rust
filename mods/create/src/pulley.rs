@@ -641,7 +641,8 @@ impl RopePulley {
         } else {
             false
         };
-        let dirty = doors_changed
+        let dirty = self.data.blocks.take_fluid_actor_dirty()
+            || doors_changed
             || bell_changed
             || floor_changed
             || stalled
@@ -719,14 +720,28 @@ impl RopePulley {
             if self.disassemble(world, checks, pos, false) {
                 return true;
             }
+            self.data.blocks.tick_fluid_actors(
+                world,
+                collider::Frame::translated(
+                    below(pos, 1),
+                    [0.0, -f64::from(self.data.offset), 0.0],
+                ),
+            );
             self.show(world, pos);
-            return used;
+            return used | self.data.blocks.take_fluid_actor_dirty();
         }
         let speed = crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, speed);
         crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
         if speed == 0.0 {
+            self.data.blocks.tick_fluid_actors(
+                world,
+                collider::Frame::translated(
+                    below(pos, 1),
+                    [0.0, -f64::from(self.data.offset), 0.0],
+                ),
+            );
             self.show(world, pos);
-            return used;
+            return used | self.data.blocks.take_fluid_actor_dirty();
         }
         let next = self.data.offset + speed;
         let direction = if speed < 0.0 { UP } else { DOWN };

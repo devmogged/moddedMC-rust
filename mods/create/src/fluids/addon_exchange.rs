@@ -101,7 +101,7 @@ unsafe extern "C" fn exchange(
                 EndpointKind::ItemDrain if drain => item_drain::CAPACITY,
                 EndpointKind::CeiDrain(_) => cei_drain::CAPACITY,
                 EndpointKind::CeiLantern(_) if super::cei_lantern::accepts(id) => {
-                    super::cei_lantern::CAPACITY
+                    super::cei_lantern::capacity()
                 }
                 EndpointKind::Spout => spout::TANK_CAPACITY,
                 EndpointKind::CeiPrinter => super::cei_printer::capacity(),

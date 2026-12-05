@@ -97,6 +97,91 @@ fn rod_support(selector: &str) -> [i32; 3] {
     }
 }
 
+/// The release targets the top motion-blocking block only in dimensions
+/// with skylight and no ceiling. The outer None means unavailable world data;
+/// Some(None) means the dimension explicitly has no lightning target.
+pub(super) fn strike_target(world: World<'_>, source: Pos) -> Option<Option<Pos>> {
+    let flags = API.get()?.1.dimension_flags(world);
+    if !flags.skylight || flags.ceiling {
+        return Some(None);
+    }
+    Some(Some(Pos {
+        y: world
+            .surface_height(
+                source.x,
+                source.z,
+                moddedmc_api::abi::heightmap::MOTION_BLOCKING,
+            )?
+            .checked_sub(1)?,
+        ..source
+    }))
+}
+
+/// Prefer a surface native rod POI; the release's fallback scans loaded
+/// columns for tagged surface blocks, closest horizontal distance first.
+pub(super) fn redirect(world: World<'_>, target: Pos) -> Option<Option<Pos>> {
+    let &(content, lightning, tags, _) = API.get()?;
+    let surface = |x, z| {
+        world
+            .surface_height(x, z, moddedmc_api::abi::heightmap::WORLD_SURFACE)
+            .and_then(|y| y.checked_sub(1))
+    };
+    if let Some(rod) = lightning
+        .rods(world, target, 128)?
+        .into_iter()
+        .find(|rod| surface(rod.x, rod.z) == Some(rod.y))
+    {
+        return Some(Some(rod));
+    }
+    let ids = tags.values("block", RODS)?;
+    if ids.is_empty() {
+        return Some(None);
+    }
+    let mut closest = None;
+    let mut best = i32::MAX;
+    for dx in -128i32..=128 {
+        for dz in -128i32..=128 {
+            let distance = dx * dx + dz * dz;
+            if distance > 128 * 128 || distance >= best {
+                continue;
+            }
+            let Some(mut pos) = offset(target, [dx, 0, dz]) else {
+                continue;
+            };
+            let Some(y) = surface(pos.x, pos.z) else {
+                continue;
+            };
+            pos.y = y;
+            let Some(selector) = read(world, pos).and_then(|state| content.describe_state(state))
+            else {
+                continue;
+            };
+            if ids
+                .iter()
+                .any(|id| id == selector.split('[').next().unwrap_or(&selector))
+            {
+                closest = Some(pos);
+                best = distance;
+            }
+        }
+    }
+    Some(closest)
+}
+
+pub(super) fn spawn(world: World<'_>, target: Pos) -> bool {
+    API.get().is_some_and(|api| {
+        api.1.spawn(
+            world,
+            [
+                f64::from(target.x) + 0.5,
+                f64::from(target.y) + 1.0,
+                f64::from(target.z) + 0.5,
+            ],
+            MARKER,
+        )
+    })
+}
+
 fn on_strike(world: World<'_>, position: [f64; 3], marker: Option<u64>) {
     let Some(&(content, _, tags, effects)) = API.get() else {
         return;

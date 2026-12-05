@@ -35,16 +35,43 @@ cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
 expect block data: 124$
 client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
 client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/display/printer/0"}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top"}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom"}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/parts/printer/piston"}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1,"min_sky_light":14}
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
+expect entity data: 151\.5d?$
 client screenshot {"name":"cei-printer-insufficient","hide_hud":true}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
+cmd time set noon
+cmd weather clear
 cmd data get block 0 151 0 PrintingTemplate.id
 expect minecraft:enchanted_book
 cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
 expect block data: 124$
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1}
 cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+client assert_sound {"id":"create:spout","since_tick":0}
+cmd data get block 0 151 0 ProcessingTicks
+expect block data: ([1-3][0-9]|4[0-5])$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
+expect entity data: 151(\.0)?d?$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top"}}}] Pos[1]
+expect entity data: 151\.59375d?$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom"}}}] Pos[1]
+expect entity data: 151\.6875d?$
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1,"min_sky_light":14}
+client screenshot {"name":"cei-printer-active","hide_hud":true}
 client-step 100 wait_ticks {"ticks":100}
 cmd data get block 0 149 0 HeldItem.Item.id
 expect minecraft:enchanted_book
@@ -56,6 +83,8 @@ cmd data get block 0 149 0 HeldItem.Item.components
 expect Client Book
 cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
 expect block data: 5$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
+expect entity data: 151\.5d?$
 client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
 client screenshot {"name":"cei-printer-completed","hide_hud":true}
 client disconnect
@@ -66,5 +95,27 @@ cmd data get block 0 149 0 HeldItem.Item.id
 expect minecraft:enchanted_book
 cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
 expect block data: 5$
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/parts/printer/piston"}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1,"min_sky_light":14}
+cmd fill -6 155 -6 6 155 6 minecraft:stone
+cmd fill -6 149 -6 -6 154 6 minecraft:stone
+cmd fill 6 149 -6 6 154 6 minecraft:stone
+cmd fill -5 149 -6 5 154 -6 minecraft:stone
+cmd fill -5 149 6 5 154 6 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -6 155 -6 6 155 6 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,151,0],"model":"create_enchantment_industry:moddedmc/parts/printer/piston","count":1,"min_sky_light":14}
+cmd setblock 0 151 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top"}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom"}}}]
+expect Test passed
 client assert_no_render_errors
 stop

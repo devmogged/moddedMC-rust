@@ -255,6 +255,7 @@ fn choices_with_registry<'a>(
         .map(|i| experience::get_experience_for_next_level(level - i))
         .sum();
     let mut choices = Vec::new();
+    let rules = crate::data_maps::processing_rules()?;
     for entry in entries {
         let Some((name, value)) = template.get_key_value(&entry.id) else {
             continue;
@@ -280,8 +281,12 @@ fn choices_with_registry<'a>(
             *template_level
         };
         let extension = if special {
-            crate::processing_config::settings()
-                .extension(name, false)
+            rules
+                .extension(
+                    name,
+                    false,
+                    crate::processing_config::settings().default_extension(false),
+                )
                 .min(255 - maximum)
         } else {
             0
@@ -533,9 +538,11 @@ fn tick_with_settings(
             Some(Value::Byte(1)) => 1,
             _ => return Idle,
         };
-        if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
-            return Idle;
-        }
+        let strike = match active.get("StrikeLightning") {
+            Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return Idle,
+        };
         let Some(cost) = int(&active, "Cost")
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
@@ -563,15 +570,11 @@ fn tick_with_settings(
             }
             data.insert(HELD.into(), Value::Compound(output));
             cancel(data);
-            return Completed;
+            return if strike { Strike } else { Completed };
         }
         return Changed;
     }
     let special = heat == 3;
-    // Exposed lightning and custom dimensions need #883; do not invent a strike.
-    if special && !blocked {
-        return Idle;
-    }
     let Some((cost, output)) = result(data, &input, special, special && blocked, settings, rng)
     else {
         return Idle;
@@ -579,14 +582,24 @@ fn tick_with_settings(
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost {
         return Idle;
     }
-    let transcendent = registry::for_item(id(&output).unwrap_or_default()).is_some_and(|entries| {
-        enchantments(&output, APPLIED).is_some_and(|map| {
-            map.iter().any(|(id, v)| matches!(v, Value::Int(n) if registry::get(&entries, id).is_some_and(|entry| *n > entry.metadata.max_level)))
-        })
-    });
-    data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":0i8,"Transcendent":i8::from(transcendent)}));
+    let transcendent = is_transcendent(&input, &output);
+    data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":i8::from(special && !blocked),"Transcendent":i8::from(transcendent)}));
     data.insert(TIME.into(), Value::Int(200));
     Changed
+}
+
+fn is_transcendent(input: &Tag, output: &Tag) -> bool {
+    let (Some(before), Some(after), Some(entries)) = (
+        enchantments(input, APPLIED),
+        enchantments(output, APPLIED),
+        registry::for_item(id(output).unwrap_or_default()),
+    ) else {
+        return false;
+    };
+    after.iter().any(|(id, value)| {
+        matches!(value, Value::Int(level) if *level > int(&before, id).unwrap_or(0)
+            && registry::get(&entries, id).is_some_and(|entry| *level > entry.metadata.max_level))
+    })
 }
 pub(super) fn tick(
     data: &mut Tag,
@@ -639,6 +652,25 @@ mod tests {
             enabled: true,
             ..Settings::default()
         }
+    }
+    #[test]
+    fn transcendent_requires_a_new_above_cap_upgrade() {
+        let make = |efficiency, unbreaking| {
+            let mut item = stack("minecraft:diamond_pickaxe", 1);
+            item.insert(
+                "components".into(),
+                fastnbt::nbt!({"minecraft:enchantments":{
+                    "minecraft:efficiency":efficiency,
+                    "minecraft:unbreaking":unbreaking
+                }}),
+            );
+            item
+        };
+        assert!(is_transcendent(&make(5, 2), &make(6, 2)));
+        assert!(is_transcendent(&make(6, 2), &make(7, 2)));
+        assert!(!is_transcendent(&make(6, 2), &make(6, 3)));
+        assert!(!is_transcendent(&make(6, 2), &make(5, 2)));
+        assert!(!is_transcendent(&make(4, 2), &make(5, 2)));
     }
     #[test]
     fn released_feature_default_and_filter_rules() {

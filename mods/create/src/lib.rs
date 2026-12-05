@@ -40,6 +40,7 @@ mod addon_item_input;
 mod addon_item_output;
 mod addon_kinetics;
 mod addon_mounted_energy;
+mod addon_mounted_fluid;
 mod addon_pumps;
 mod addon_stationary_energy;
 mod addon_stationary_item_output;
@@ -361,6 +362,7 @@ impl Mod for Create {
         value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
+        addon_mounted_fluid::publish(registry)?;
         trains::schedule_conditions::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;

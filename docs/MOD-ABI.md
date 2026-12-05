@@ -2579,6 +2579,22 @@ in-process placement contract, not a crash-atomic transaction. Add-ons must
 ignore moved-removal destruction callbacks and rebuild caches from authoritative
 NBT on load.
 
+### Create mounted fluid actors v1
+
+`moddedmc_api::services::create_mounted_fluid` exposes
+`create:mounted_fluid_actors`. Require it during start and declare the exact
+actor block ID during registration. The block must also be mountable (e.g.
+through `create:contraption_hooks`). The active actuator and carriage update
+paths invoke enabled actors at their transformed block centers, at most once
+per body per world tick, including stalled native actuators.
+The callback borrows the world and the body's combined fluid storage; it can
+simulate or execute a plain-fluid fill in mB, bounded to signed 32-bit amounts.
+Simulation does not mutate storage. Actual fills return the accepted amount
+and preserve unrelated captured NBT; the actuator or train persists changes.
+No reentry into Create or retained borrows is permitted. A world-entity debit
+and a captured tank write are not crash-atomic; an actor must compensate
+in-process if credit fails after debit.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
@@ -3266,3 +3282,22 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+## Create transport processing completion (`create:transport_processing` v3)
+
+V3 preserves V1 and V2. Register an exact processor state through
+`services::create_transport::require_v3()`, providing the V2 proposal
+callback and a conversion completion callback. The proposal remains pure;
+V2's isolated smithing query and locked conversion semantics are unchanged.
+
+Create notifies the registered completion once after validating the result,
+successfully comparing and replacing the machine's saved preimage, and
+applying the input consumption and output insertion to the belt or depot.
+Rejected proposals, holds, failed preimage comparisons and replacements
+do not notify. The notification borrows the pre-conversion machine NBT and
+includes the world ID, machine position, state, incarnation and consumed
+count. It describes the live conversion, not a separate durable save.
+
+The callback runs under the transport lock. It must only copy the necessary
+event data for later handling in the add-on's own world tick; it must not
+reenter Create or invoke world operations, retain borrowed pointers, or
+unwind across the ABI. The SDK catches panics in the callback.

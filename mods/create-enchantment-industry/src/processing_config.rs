@@ -108,18 +108,21 @@ impl Settings {
         }
     }
 
-    pub fn extension(self, id: &str, forger: bool) -> i32 {
-        // The released rules.json overrides the global settings for these two.
-        if matches!(
-            id,
-            "minecraft:infinity" | "minecraft:mending" | "infinity" | "mending"
-        ) {
-            0
-        } else if forger {
+    pub fn default_extension(self, forger: bool) -> i32 {
+        if forger {
             self.forger_extension
         } else {
             self.enchanter_extension
         }
+    }
+
+    #[cfg(test)]
+    pub fn extension(self, id: &str, forger: bool) -> i32 {
+        crate::data_maps::processing_rules().unwrap().extension(
+            id,
+            forger,
+            self.default_extension(forger),
+        )
     }
 
     pub fn enchanter_multiplier(self, special: bool, template: bool) -> f32 {

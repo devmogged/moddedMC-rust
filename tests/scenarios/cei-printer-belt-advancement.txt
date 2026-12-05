@@ -1,0 +1,58 @@
+# Release printer conversion on a moving Create belt, owner-only criterion.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2163.5 100 2153.5 -90 0
+await-cmd 30 Test passed && execute if loaded 2156 99 2148 if loaded 2172 106 2161
+cmd fill 2156 99 2148 2172 99 2161 minecraft:stone
+cmd fill 2156 100 2148 2172 106 2161 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2166 102 2153 minecraft:stone
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:printer
+bot hotbar 0
+wait 1
+bot use 2166 102 2153 west
+await-cmd 5 Test passed && execute if block 2165 102 2153 create_enchantment_industry:printer[facing=west]
+await-cmd 5 Test passed && execute if data block 2165 102 2153 Owner
+cmd setblock 2166 102 2153 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="Belt Brand"]
+bot use 2165 102 2153 west
+await-cmd 5 block data: "minecraft:name_tag" && data get block 2165 102 2153 PrintingTemplate.id
+cmd data merge block 2165 102 2153 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:21}}}]}
+cmd setblock 2164 100 2150 create:creative_motor[facing=east]
+cmd setblock 2165 100 2150 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2154 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2155 create:depot
+cmd tp tester 2166.5 100 2152.5
+await 10 \[bot\] teleported to .*2166\.5.*2152\.5
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 0.5
+bot use 2165 100 2150
+await-cmd 6 entity data: \[B; && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+wait 0.5
+bot use 2165 100 2154
+await-cmd 12 Test passed && execute if block 2165 100 2152 create:belt
+cmd kinetics 2164 100 2150 128
+botstart observer
+await 10 \[bot\] joined as observer
+cmd tp observer 2167.5 100 2152.5
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=false}]
+await-cmd 5 Test passed && execute if entity @a[name=observer,advancements={create_enchantment_industry:brand_registry=false}]
+cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:69}}},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:iron_ingot" && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 5 Belt Brand && data get block 2165 100 2155 HeldItem.Item.components
+await-cmd 5 Marker: 69 && data get block 2165 100 2155 HeldItem.Item.components
+await-cmd 5 block data: 11$ && data get block 2165 102 2153 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:brand_registry=true}]
+await-cmd 5 Test passed && execute if entity @a[name=observer,advancements={create_enchantment_industry:brand_registry=false}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+botselect observer
+bot quit
+botselect tester
+bot quit
+stop

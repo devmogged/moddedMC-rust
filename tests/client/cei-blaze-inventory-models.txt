@@ -1,0 +1,62 @@
+# Released shared Blaze OBJ inventory geometry. Verify actual inventory and
+# advancement screen rendering, rather than only checking registration.
+seed 69
+properties save-player-data=true
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:blaze_burner
+cmd item replace entity TestClient hotbar.1 with create_enchantment_industry:blaze_enchanter
+cmd item replace entity TestClient hotbar.2 with create_enchantment_industry:blaze_forger
+cmd item replace entity TestClient hotbar.3 with create_enchantment_industry:classic_blaze_enchanter
+cmd item replace entity TestClient hotbar.4 with create:empty_blaze_burner
+cmd give TestClient create:experience_nugget
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"inventory"}
+# The companion presents custom items on a vanilla carrier. Check the
+# actual client tooltip identity, not the carrier's registry ID.
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Blaze Burner"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Blaze Enchanter"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/0","equals":"Blaze Forger"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip/0","equals":"Classic Blaze Enchanter"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Empty Blaze Burner"}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client screenshot {"name":"cei-blaze-inventory-models"}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"advancement":"create_enchantment_industry:blaze_enchantery"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client read_screen {"advancement":"create_enchantment_industry:born_talent_of_fire"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+# Root tab order depends on registration order. Check the selected root ID
+# rather than clicking a fixed screen coordinate.
+client assert_result {"pointer":"/advancement_tab","equals":"create_enchantment_industry:root"}
+client screenshot {"name":"cei-blaze-advancement-models"}
+client read_screen
+client assert_result {"pointer":"/advancement_tab","equals":"create_enchantment_industry:root"}
+client close_screen
+client assert_no_render_errors
+stop

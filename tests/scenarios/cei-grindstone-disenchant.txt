@@ -16,6 +16,7 @@ cmd setblock 1025 101 1026 create:creative_motor[facing=north]
 cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":1,"minecraft:vanishing_curse":1},minecraft:damage=42,minecraft:repair_cost=15,minecraft:custom_data={Marker:7}]
 bot hotbar 0
 wait 1
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:gone_with_the_foil=false}]
 cmd kinetics 1025 101 1026 64
 wait 1
 bot use 1025 101 1025 north
@@ -26,6 +27,7 @@ await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot
 await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:repair_cost"
 await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 10 tester has 1 experience points && experience query tester points
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:gone_with_the_foil=true}]
 cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1}]
 wait 1
 bot use 1025 101 1025 north
@@ -38,6 +40,7 @@ botstart tester
 wait 4
 await-cmd 5 following entity data: "minecraft:book" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 tester has 2 experience points && experience query tester points
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:gone_with_the_foil=true}]
 reject (?i)panicked|trapped|failed to register|dependencies missing
 bot quit
 stop

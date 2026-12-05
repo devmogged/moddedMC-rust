@@ -1,0 +1,40 @@
+# Regression for #1261: durable empty-hand retrieval of a completed multi-enchantment
+# stack, including levels above vanilla and custom data, without any lightning setup.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3005.5 305 3005.5
+await-cmd 30 Test passed && execute if loaded 2998 299 2998 if loaded 3010 305 3010
+cmd fill 2998 300 2998 3010 305 3010 minecraft:air
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd setblock 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 3001 300 3001 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":6,"minecraft:unbreaking":4},"minecraft:custom_data":{Marker:101}}}}
+await-cmd 5 Marker: 101 && data get block 3001 300 3001 HeldItem.components
+cmd tp tester 2999.5 300 3001.5 -90 0
+cmd gamemode survival tester
+cmd clear tester
+bot hotbar 0
+wait 1
+bot use 3001 300 3001 up main 0.5 0.875 0.5
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
+await-cmd 5 Found no elements matching HeldItem && data get block 3001 300 3001 HeldItem
+await-cmd 5 minecraft:efficiency: 6 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 minecraft:unbreaking: 4 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 Marker: 101 && data get entity tester Inventory[{Slot:0b}].components
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 30 Test passed && execute if loaded 3001 300 3001
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
+await-cmd 5 Found no elements matching HeldItem && data get block 3001 300 3001 HeldItem
+await-cmd 5 minecraft:efficiency: 6 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 minecraft:unbreaking: 4 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 Marker: 101 && data get entity tester Inventory[{Slot:0b}].components
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

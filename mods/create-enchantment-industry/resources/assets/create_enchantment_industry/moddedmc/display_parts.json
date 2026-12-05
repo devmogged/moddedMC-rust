@@ -1,0 +1,5 @@
+{
+  "printer/nozzle_top": "create_enchantment_industry:block/printer/nozzle_top",
+  "printer/nozzle_bottom": "create_enchantment_industry:block/printer/nozzle_bottom",
+  "printer/piston": "create_enchantment_industry:block/printer/piston"
+}

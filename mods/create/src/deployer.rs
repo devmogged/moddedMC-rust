@@ -475,6 +475,7 @@ pub fn process(
         outputs,
         lock_belt_outputs: false,
         hold_remainder: false,
+        completion: None,
     }
 }
 

@@ -33,6 +33,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.testkit.mixin.AdvancementScreenAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -331,11 +332,15 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
                 "title", screen == null ? null : screen.getTitle().getString(),
                 "container_id", null, "slots", null, "cursor", null);
-            if (screen instanceof AdvancementsScreen && a.has("advancement")) {
-                var advancements = mc.getConnection().getAdvancements();
-                var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
-                var progress = entry == null ? null : advancements.progress().get(entry);
-                info.addProperty("advancement_done", progress != null && progress.isDone());
+            if (screen instanceof AdvancementsScreen) {
+                var tab = ((AdvancementScreenAccess) screen).testkitSelectedTab();
+                info.addProperty("advancement_tab", tab == null ? null : tab.getRootAdvancement().id().toString());
+                if (a.has("advancement")) {
+                    var advancements = mc.getConnection().getAdvancements();
+                    var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
+                    var progress = entry == null ? null : advancements.progress().get(entry);
+                    info.addProperty("advancement_done", progress != null && progress.isDone());
+                }
             }
             if (screen instanceof AbstractContainerScreen<?> container) {
                 var menu = container.getMenu();
@@ -1086,22 +1091,28 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "open_screen" -> {
                 requireConnected();
-                ctx.runOnClient(mc -> mc.gui.setScreen(switch (Wire.string(a, "screen")) {
-                    case "inventory" -> new InventoryScreen(mc.player);
-                    case "chat" -> new ChatScreen("", false);
-                    case "pause" -> new PauseScreen(true);
-                    case "advancements" -> {
+                ctx.runOnClient(mc -> {
+                    Screen screen = switch (Wire.string(a, "screen")) {
+                        case "inventory" -> new InventoryScreen(mc.player);
+                        case "chat" -> new ChatScreen("", false);
+                        case "pause" -> new PauseScreen(true);
+                        case "advancements" -> new AdvancementsScreen(mc.getConnection().getAdvancements());
+                        default -> throw new IllegalArgumentException("Unsupported screen");
+                    };
+                    mc.gui.setScreen(screen);
+                    // The screen's initial advancement rebuild selects the first
+                    // root. Apply the requested root after that initialization.
+                    if (screen instanceof AdvancementsScreen && a.has("tab")) {
                         var advancements = mc.getConnection().getAdvancements();
-                        if (a.has("tab")) {
-                            var node = advancements.tree().get(Identifier.parse(Wire.string(a, "tab")));
-                            if (node == null || !node.isRoot())
-                                throw new IllegalArgumentException("Unknown advancement tab");
-                            advancements.setSelectedTab(node.holder(), true);
-                        }
-                        yield new AdvancementsScreen(advancements);
+                        var node = advancements.tree().get(Identifier.parse(Wire.string(a, "tab")));
+                        if (node == null || !node.isRoot())
+                            throw new IllegalArgumentException("Unknown advancement tab");
+                        advancements.setSelectedTab(node.holder(), true);
+                        var selected = ((AdvancementScreenAccess) screen).testkitSelectedTab();
+                        if (selected == null || !selected.getRootAdvancement().id().equals(node.holder().id()))
+                            throw fail("ASSERTION", "Requested advancement tab is not displayed");
                     }
-                    default -> throw new IllegalArgumentException("Unsupported screen");
-                }));
+                });
                 yield readScreen(a);
             }
             case "close_screen" -> {

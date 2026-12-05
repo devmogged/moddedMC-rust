@@ -165,6 +165,9 @@ impl Pool {
     pub fn available(&self, level: i32, special: bool) -> (i32, Vec<Candidate<'_>>) {
         let adjusted = enchanting::adjusted_level(level, self.enchantability);
         let settings = crate::processing_config::settings();
+        let Some(rules) = crate::data_maps::processing_rules() else {
+            return (adjusted, Vec::new());
+        };
         let tag = if special {
             &self.policies.special
         } else {
@@ -178,8 +181,8 @@ impl Pool {
             .filter_map(|entry| {
                 let meta = entry.metadata;
                 let extension = if special {
-                    settings
-                        .extension(&entry.id, false)
+                    rules
+                        .extension(&entry.id, false, settings.default_extension(false))
                         .min(255 - meta.max_level)
                 } else {
                     0

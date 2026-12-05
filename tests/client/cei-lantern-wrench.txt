@@ -1,0 +1,51 @@
+# Released directional wrench rotation, filled tank and goggles through a real client.
+seed 69
+area -8 145 -8 8 158 8
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 2 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd data merge block 0 149 2 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:750}}}]}
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient armor.head with create:goggles
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-0.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,149.5,2.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","750 mB / 1000 mB"]}
+client screenshot {"name":"lantern-before-rotation","hide_hud":false}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 2 create_enchantment_industry:experience_lantern[facing=east,light=11]
+expect Test passed
+cmd data get block 0 149 2 Tanks[0].TankContent.Fluid.amount
+expect block data: 750$
+client assert_sound {"id":"minecraft:block.wooden_trapdoor.close","since_tick":0}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","750 mB / 1000 mB"]}
+client screenshot {"name":"lantern-after-rotation","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-0.5],"yaw":0,"pitch":20}
+client look_at {"pos":[0.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","750 mB / 1000 mB"]}
+cmd execute if block 0 149 2 create_enchantment_industry:experience_lantern[facing=east,light=11]
+expect Test passed
+cmd data get block 0 149 2 Tanks[0].TankContent.Fluid.amount
+expect block data: 750$
+client screenshot {"name":"lantern-rotation-restarted","hide_hud":false}
+client assert_no_render_errors
+stop

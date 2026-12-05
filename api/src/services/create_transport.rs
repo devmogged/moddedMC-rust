@@ -13,6 +13,7 @@ pub const REPLACE: u32 = 2;
 pub const CONVERT: u32 = 3;
 pub const CONVERT_LOCKED: u32 = 4;
 pub const VERSION_V2: u32 = 2;
+pub const VERSION_V3: u32 = 3;
 pub const MAX_OUTPUTS: usize = 16;
 
 #[repr(C)]
@@ -63,6 +64,37 @@ pub struct TableV2 {
     pub declare: unsafe extern "C" fn(abi::Str, CallbackV2) -> bool,
 }
 
+/// Conversion notification after Create has accepted the machine preimage and
+/// changed the held transport stack. All bytes are borrowed for the call.
+#[repr(C)]
+pub struct CommitInput {
+    pub world_id: usize,
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub consumed: u32,
+    pub before: abi::Str,
+}
+
+pub type CommitCallback = unsafe extern "C" fn(*const CommitInput);
+
+#[repr(C)]
+pub struct TableV3 {
+    pub size: usize,
+    pub declare: unsafe extern "C" fn(abi::Str, CallbackV2, CommitCallback) -> bool,
+}
+
+pub struct CommittedConversion<'a> {
+    pub world_id: usize,
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub consumed: u32,
+    pub before: &'a [u8],
+}
+
+pub type Completion = fn(CommittedConversion<'_>);
+
 pub struct OfferV2<'a> {
     pub base: Offer<'a>,
     query_context: *mut std::ffi::c_void,
@@ -104,6 +136,36 @@ pub enum ProposalV2 {
 
 pub type ProcessorV2 = fn(OfferV2<'_>) -> ProposalV2;
 static PROCESSOR_V2: OnceLock<ProcessorV2> = OnceLock::new();
+static PROCESSOR_V3: OnceLock<(ProcessorV2, Completion)> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct TransportV3(&'static TableV3);
+
+pub fn require_v3() -> Result<TransportV3, InterfaceUnavailable> {
+    // SAFETY: this is the immutable V3 service table.
+    unsafe { services::require(NAME, VERSION_V3) }.map(TransportV3)
+}
+
+impl TransportV3 {
+    /// As in V2, proposals are pure. The notification is called once after
+    /// an accepted conversion, while Create still owns its transport lock.
+    /// Copy any necessary data into a queue; do not reenter world or Create APIs.
+    pub fn declare_state(
+        self,
+        selector: &str,
+        processor: ProcessorV2,
+        completion: Completion,
+    ) -> bool {
+        let &(old_processor, old_completion) = PROCESSOR_V3.get_or_init(|| (processor, completion));
+        if !std::ptr::fn_addr_eq(old_processor, processor)
+            || !std::ptr::fn_addr_eq(old_completion, completion)
+        {
+            return false;
+        }
+        // SAFETY: borrowed selector and process-lifetime callbacks.
+        unsafe { (self.0.declare)(abi::Str::from(selector), process_v3, committed) }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct TransportV2(&'static TableV2);
@@ -210,6 +272,36 @@ unsafe extern "C" fn process_v2(input: *const InputV2, sink: abi::Sink) -> Outco
     let (Some(input), Some(processor)) = (unsafe { input.as_ref() }, PROCESSOR_V2.get()) else {
         return Outcome::default();
     };
+    run_v2(input, sink, *processor)
+}
+
+unsafe extern "C" fn process_v3(input: *const InputV2, sink: abi::Sink) -> Outcome {
+    let (Some(input), Some((processor, _))) = (unsafe { input.as_ref() }, PROCESSOR_V3.get())
+    else {
+        return Outcome::default();
+    };
+    run_v2(input, sink, *processor)
+}
+
+unsafe extern "C" fn committed(input: *const CommitInput) {
+    let (Some(input), Some((_, completion))) = (unsafe { input.as_ref() }, PROCESSOR_V3.get())
+    else {
+        return;
+    };
+    // SAFETY: provider lends the preimage only for this synchronous notice.
+    let _ = catch_unwind(|| {
+        completion(CommittedConversion {
+            world_id: input.world_id,
+            position: input.position,
+            state: input.state,
+            incarnation: input.incarnation,
+            consumed: input.consumed,
+            before: unsafe { input.before.bytes() },
+        });
+    });
+}
+
+fn run_v2(input: &InputV2, sink: abi::Sink, processor: ProcessorV2) -> Outcome {
     let base = &input.base;
     let proposal = catch_unwind(|| {
         processor(OfferV2 {

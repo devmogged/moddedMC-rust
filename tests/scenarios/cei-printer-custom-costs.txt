@@ -1,0 +1,69 @@
+# Fabric 2.5.4: top resource overrides lower per-level price, denylist
+# refuses the complete book by default, and disabling the pack restores
+# the lower price and re-admits the formerly denied enchantment.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+datapack tests/fixtures/cei-printer-custom-costs cei-printer-custom-costs
+datapack tests/fixtures/cei-printer-custom-override cei-printer-custom-override
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 100 1026.5 -90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 create_enchantment_industry:printer[facing=west]
+cmd datapack disable "file/cei-printer-custom-override"
+wait 2
+cmd datapack enable "file/cei-printer-custom-override" last
+wait 2
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+bot hotbar 0
+wait 1
+bot use 1031 102 1026 west
+await-cmd 5 Found no elements matching PrintingTemplate && data get block 1031 102 1026 PrintingTemplate
+await-cmd 5 Found 1 matching item && clear tester minecraft:enchanted_book 0
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2}]
+wait 1
+bot use 1031 102 1026 west
+await-cmd 5 minecraft:efficiency: 2 && data get block 1031 102 1026 PrintingTemplate.components
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:66}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Override"}},PickupDelay:32767s}
+await-cmd 5 block data: "minecraft:book" && data get block 1031 100 1026 HeldItem.Item.id
+wait 3
+await-cmd 5 block data: 66$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:68}}}]}
+await-cmd 15 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 2 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Override && data get block 1031 100 1026 HeldItem.Item.components
+cmd clear tester
+bot use 1031 100 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:enchanted_book 0
+cmd datapack disable "file/cei-printer-custom-override"
+wait 3
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+wait 1
+bot use 1031 102 1026 west
+await-cmd 5 minecraft:mending: 1 && data get block 1031 102 1026 PrintingTemplate.components
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:134}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Lower"}},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 2 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 minecraft:mending: 1 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Lower && data get block 1031 100 1026 HeldItem.Item.components
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:mending: 1 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 Lower && data get block 1031 100 1026 HeldItem.Item.components
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

@@ -1,0 +1,111 @@
+# Fabric 2.5.4 special forging: separate over-cap and conflict advancement predicates.
+seed 69
+properties save-player-data=true
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd give TestClient create:experience_nugget
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:blaze_forger
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,149,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"advancement":"create_enchantment_industry:born_talent_of_fire"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client read_screen {"advancement":"create_enchantment_industry:blazing_fusion"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client read_screen {"advancement":"create_enchantment_industry:sigil_casting"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client read_screen {"advancement":"create_enchantment_industry:magic_unbinding"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 0 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+expect Test passed
+cmd execute if data block 0 149 0 Owner
+expect Test passed
+cmd setblock 0 153 0 minecraft:smooth_stone
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}]}
+tick 15
+cmd execute if block 0 149 0 create_enchantment_industry:blaze_forger[blaze=seething,facing=north]
+expect Test passed
+cmd data merge block 0 149 0 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5}}},Input1:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":5}}}}
+tick 15
+cmd data get block 0 149 0 ActiveForging.Cost
+expect block data: 72$
+cmd data get block 0 149 0 ActiveForging.OverCap
+expect block data: 1b$
+cmd data get block 0 149 0 ActiveForging.Conflicting
+expect block data: 0b$
+cmd execute if entity @a[name=TestClient,advancements={create_enchantment_industry:transcendent_overclock=false,create_enchantment_industry:paradox_fusion=false}]
+expect Test passed
+cmd data merge block 0 149 0 {ProcessingTime:0}
+tick 10
+cmd data get block 0 149 0 Tanks[1].TankContent.Fluid.amount
+expect block data: 928$
+cmd data get block 0 149 0 Output0.components
+expect minecraft:efficiency: 6
+cmd execute if entity @a[name=TestClient,advancements={create_enchantment_industry:transcendent_overclock=true,create_enchantment_industry:paradox_fusion=false}]
+expect Test passed
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:transcendent_overclock"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-forger-overcap"}
+client close_screen
+cmd data remove block 0 149 0 Output0
+cmd data merge block 0 149 0 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:silk_touch":1}}},Input1:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:fortune":3}}}}
+tick 15
+cmd data get block 0 149 0 ActiveForging.Conflicting
+expect block data: 1b$
+cmd data get block 0 149 0 ActiveForging.OverCap
+expect block data: 0b$
+cmd execute if entity @a[name=TestClient,advancements={create_enchantment_industry:paradox_fusion=false}]
+expect Test passed
+cmd data merge block 0 149 0 {ProcessingTime:0}
+tick 10
+cmd data get block 0 149 0 Output0.components
+expect minecraft:fortune: 3
+cmd data get block 0 149 0 Output0.components
+expect minecraft:silk_touch: 1
+cmd execute if entity @a[name=TestClient,advancements={create_enchantment_industry:transcendent_overclock=true,create_enchantment_industry:paradox_fusion=true}]
+expect Test passed
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:paradox_fusion"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-forger-paradox"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"advancement":"create_enchantment_industry:transcendent_overclock"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client read_screen {"advancement":"create_enchantment_industry:paradox_fusion"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-forger-special-restarted"}
+client close_screen
+client assert_no_render_errors
+stop

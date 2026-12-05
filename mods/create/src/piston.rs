@@ -861,7 +861,12 @@ impl MechanicalPiston {
                 FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
             );
         }
-        speed != 0.0 || used
+        self.data
+            .contraption
+            .as_mut()
+            .is_some_and(|body| body.blocks.take_fluid_actor_dirty())
+            || speed != 0.0
+            || used
     }
 }
 

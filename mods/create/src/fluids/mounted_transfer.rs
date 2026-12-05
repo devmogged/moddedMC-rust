@@ -12,11 +12,7 @@ use crate::{
 };
 
 use super::{
-    mounted_tank,
-    network::FluidHandler,
-    pipe_connection::FluidStack,
-    tank::TankInventory,
-    tank_runtime::{ID, from_tag},
+    mounted_tank, network::FluidHandler, pipe_connection::FluidStack, tank::TankInventory,
 };
 
 struct Body<'a> {
@@ -127,17 +123,7 @@ impl<'a> DockedFluids<'a> {
     ) -> Option<(Transfer, TankInventory)> {
         let body = *self.owners.get(&owner)?;
         let blocks = &self.bodies[body].blocks;
-        let tanks = blocks
-            .block_list
-            .iter()
-            .enumerate()
-            .filter_map(|(index, block)| {
-                let entry = blocks.palette.get(block.palette_index())?;
-                let tag = block.nbt.as_ref()?;
-                (entry.name == ID && !tag.contains_key("Controller"))
-                    .then(|| Some((index, from_tag(tag)?)))?
-            })
-            .collect::<Vec<_>>();
+        let tanks = inventories(blocks, &fluid.id);
         let mut request = fluid.clone();
         request.amount = i32::MAX as u32;
         let mut probe = tanks.clone();
@@ -177,13 +163,10 @@ impl Transfer {
         if exchange(&mut tanks, &fluid, tank.amount() < self.initial) != fluid.amount {
             return false;
         }
-        for ((index, previous), (_, next)) in self.tanks.iter().zip(tanks) {
-            if previous.amount() == next.amount() {
-                continue;
-            }
-            let tag = body.blocks.block_list[*index].nbt.as_mut().unwrap();
-            // A newly captured singleton may lack serialized controller fields.
-            tag.extend(next.write_controller_nbt());
+        let Some(changed) = store(body.blocks, &self.tanks, tanks) else {
+            return false;
+        };
+        if changed {
             mounted.changed.insert(body.controller);
         }
         for dock in body.blocks.docks.values_mut() {
@@ -191,6 +174,59 @@ impl Transfer {
         }
         true
     }
+}
+
+fn inventories(blocks: &Blocks, fluid: &str) -> Vec<(usize, TankInventory)> {
+    blocks
+        .block_list
+        .iter()
+        .enumerate()
+        .filter_map(|(index, block)| {
+            let entry = blocks.palette.get(block.palette_index())?;
+            let tag = block.nbt.as_ref()?;
+            if !mounted_tank::accepts_fluid(&entry.name, fluid) {
+                return None;
+            }
+            mounted_tank::read_inventory(&entry.name, tag).map(|tank| (index, tank))
+        })
+        .collect()
+}
+
+/// Validate all captured compounds before changing any of them.
+fn store(
+    blocks: &mut Blocks,
+    previous: &[(usize, TankInventory)],
+    next: Vec<(usize, TankInventory)>,
+) -> Option<bool> {
+    let mut writes = Vec::new();
+    for ((index, previous), (_, next)) in previous.iter().zip(next) {
+        if previous.amount() == next.amount() {
+            continue;
+        }
+        let block = blocks.block_list.get(*index)?;
+        let mut tag = block.nbt.clone()?;
+        let id = &blocks.palette.get(block.palette_index())?.name;
+        if !mounted_tank::store_inventory(id, &mut tag, &next) {
+            return None;
+        }
+        writes.push((*index, tag));
+    }
+    let changed = !writes.is_empty();
+    for (index, tag) in writes {
+        blocks.block_list[index].nbt = Some(tag);
+    }
+    Some(changed)
+}
+
+/// The same combined storage used by a dock, with no stationary endpoint.
+pub(crate) fn fill_body(blocks: &mut Blocks, fluid: &FluidStack, simulate: bool) -> u32 {
+    let previous = inventories(blocks, &fluid.id);
+    let mut next = previous.clone();
+    let accepted = exchange(&mut next, fluid, false);
+    if !simulate && accepted != 0 && store(blocks, &previous, next).is_none() {
+        return 0;
+    }
+    accepted
 }
 
 /// CombinedTankWrapper's typed drain and matching-tank-first fill.
@@ -228,7 +264,106 @@ fn exchange(tanks: &mut [(usize, TankInventory)], fluid: &FluidStack, drain: boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contraption::PaletteEntry;
+    use crate::{
+        contraption::PaletteEntry,
+        fluids::tank_runtime::{ID, from_tag},
+    };
+
+    #[test]
+    fn movement_actor_quotes_and_fills_shared_storage_without_losing_fluid() {
+        let mut blocks = Blocks::default();
+        let mut palette = HashMap::new();
+        let mut xp = FluidStack {
+            id: "create_enchantment_industry:experience".into(),
+            amount: 1000,
+            components: None,
+        };
+        let lantern = super::super::cei_lantern::ID;
+        let cell = blocks.push(
+            Pos { x: 0, y: 0, z: 0 },
+            PaletteEntry::parse(lantern),
+            &mut palette,
+        );
+        let mut tag = HashMap::from([("Marker".into(), fastnbt::Value::Int(69))]);
+        let mut tank = mounted_tank::read_inventory(lantern, &tag).unwrap();
+        assert_eq!(tank.fill(&xp, false), 1000);
+        assert!(mounted_tank::store_inventory(lantern, &mut tag, &tank));
+        cell.nbt = Some(tag);
+        xp.amount = 7998;
+        let mut tank = super::super::tank_runtime::new_tank().unwrap();
+        assert_eq!(tank.fill(&xp, false), 7998);
+        blocks
+            .push(
+                Pos { x: 1, y: 0, z: 0 },
+                PaletteEntry::parse(ID),
+                &mut palette,
+            )
+            .nbt = Some(tank.write_controller_nbt());
+        xp.amount = 7;
+        assert_eq!(fill_body(&mut blocks, &xp, true), 2);
+        assert_eq!(
+            from_tag(blocks.block_list[1].nbt.as_ref().unwrap())
+                .unwrap()
+                .amount(),
+            7998
+        );
+        assert_eq!(fill_body(&mut blocks, &xp, false), 2);
+        assert_eq!(fill_body(&mut blocks, &xp, false), 0);
+        assert_eq!(
+            from_tag(blocks.block_list[1].nbt.as_ref().unwrap())
+                .unwrap()
+                .amount(),
+            8000
+        );
+        assert_eq!(
+            blocks.block_list[0].nbt.as_ref().unwrap().get("Marker"),
+            Some(&fastnbt::Value::Int(69))
+        );
+    }
+
+    #[test]
+    fn mounted_lantern_dock_accepts_only_experience_and_keeps_saved_fields() {
+        let origin = Pos { x: 0, y: 0, z: 0 };
+        let mut blocks = Blocks::default();
+        let mut palette = HashMap::new();
+        let lantern = super::super::cei_lantern::ID;
+        let block = blocks.push(origin, PaletteEntry::parse(lantern), &mut palette);
+        block.nbt = Some(HashMap::from([("Marker".into(), fastnbt::Value::Int(69))]));
+        let mut docked = DockedFluids {
+            bodies: vec![Body {
+                blocks: &mut blocks,
+                controller: Controller::Actuator(origin),
+            }],
+            owners: HashMap::from([(origin, 0)]),
+            ..DockedFluids::default()
+        };
+        let mut fluid = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 1300,
+            components: None,
+        };
+        assert!(docked.prepare(origin, origin, &fluid, false).is_none());
+        fluid.id = "create_enchantment_industry:experience".into();
+        let (fill, mut tank) = docked.prepare(origin, origin, &fluid, false).unwrap();
+        assert_eq!(tank.fill(&fluid, false), 1000);
+        assert!(fill.save(&mut docked, &tank));
+        assert_eq!(
+            docked.provided_fluid(origin, |_| true).unwrap().amount,
+            1000
+        );
+        let (drain, mut tank) = docked.prepare(origin, origin, &fluid, true).unwrap();
+        fluid.amount = 375;
+        assert_eq!(tank.drain(&fluid, false).unwrap().amount, 375);
+        assert!(drain.save(&mut docked, &tank));
+        drop(docked);
+        let tag = blocks.block_list[0].nbt.as_ref().unwrap();
+        assert_eq!(tag.get("Marker"), Some(&fastnbt::Value::Int(69)));
+        assert_eq!(
+            mounted_tank::read_inventory(lantern, tag).unwrap().amount(),
+            625
+        );
+        assert!(!tag.contains_key("Size"));
+    }
 
     #[test]
     fn dock_preserves_distinct_components_and_refunds_the_original_tanks() {

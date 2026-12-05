@@ -144,6 +144,7 @@ impl Spout {
             outputs: vec![output.finish()],
             lock_belt_outputs: false,
             hold_remainder: false,
+            completion: None,
         }
     }
 }

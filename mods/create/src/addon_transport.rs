@@ -26,11 +26,16 @@ static TABLE_V2: TableV2 = TableV2 {
     size: std::mem::size_of::<TableV2>(),
     declare: declare_v2,
 };
+static TABLE_V3: TableV3 = TableV3 {
+    size: std::mem::size_of::<TableV3>(),
+    declare: declare_v3,
+};
 
 #[derive(Clone, Copy)]
 enum Processor {
     V1(Callback),
     V2(CallbackV2),
+    V3(CallbackV2, CommitCallback),
 }
 
 impl Processor {
@@ -38,6 +43,9 @@ impl Processor {
         match (self, other) {
             (Self::V1(a), Self::V1(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::V2(a), Self::V2(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::V3(a, x), Self::V3(b, y)) => {
+                std::ptr::fn_addr_eq(a, b) && std::ptr::fn_addr_eq(x, y)
+            }
             _ => false,
         }
     }
@@ -51,7 +59,8 @@ pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // SAFETY: immutable service table with process lifetime.
     unsafe {
         host.publish(reg, NAME, VERSION, (&raw const TABLE).cast())?;
-        host.publish(reg, NAME, VERSION_V2, (&raw const TABLE_V2).cast())
+        host.publish(reg, NAME, VERSION_V2, (&raw const TABLE_V2).cast())?;
+        host.publish(reg, NAME, VERSION_V3, (&raw const TABLE_V3).cast())
     }
 }
 
@@ -61,6 +70,40 @@ unsafe extern "C" fn declare(selector: abi::Str, callback: Callback) -> bool {
 
 unsafe extern "C" fn declare_v2(selector: abi::Str, callback: CallbackV2) -> bool {
     declare_processor(selector, Processor::V2(callback))
+}
+
+unsafe extern "C" fn declare_v3(
+    selector: abi::Str,
+    callback: CallbackV2,
+    completion: CommitCallback,
+) -> bool {
+    declare_processor(selector, Processor::V3(callback, completion))
+}
+
+pub struct ConversionNotice {
+    callback: CommitCallback,
+    world_id: usize,
+    position: Pos,
+    state: u32,
+    incarnation: u64,
+    consumed: u32,
+    before: Vec<u8>,
+}
+
+impl ConversionNotice {
+    pub(crate) fn complete(self) {
+        let input = CommitInput {
+            world_id: self.world_id,
+            position: self.position,
+            state: self.state,
+            incarnation: self.incarnation,
+            consumed: self.consumed,
+            before: abi::Str::new(&self.before),
+        };
+        // SAFETY: the registered callback lives for the process; input and
+        // preimage remain valid until it returns.
+        unsafe { (self.callback)(&raw const input) };
+    }
 }
 
 fn declare_processor(selector: abi::Str, callback: Processor) -> bool {
@@ -234,6 +277,7 @@ fn validate(
                 outputs: outputs(&out.stacks)?,
                 lock_belt_outputs: outcome.action == CONVERT_LOCKED,
                 hold_remainder: true,
+                completion: None,
             })
         }
         _ => None,
@@ -321,7 +365,7 @@ pub(crate) fn process(
             }
             result
         }
-        Processor::V2(call) => {
+        Processor::V2(call) | Processor::V3(call, _) => {
             let mut query_world = world;
             let input = InputV2 {
                 base: input,
@@ -331,7 +375,7 @@ pub(crate) fn process(
             unsafe { call(&raw const input, sink) }
         }
     };
-    let Some(result) = validate(outcome, &out, item) else {
+    let Some(mut result) = validate(outcome, &out, item) else {
         return Some(ProcessingResult::Pass);
     };
     if let Some(entity) = out.entity
@@ -341,6 +385,19 @@ pub(crate) fn process(
             ProcessingResult::Hold
         } else {
             ProcessingResult::Pass
+        });
+    }
+    if let Processor::V3(_, callback) = callback
+        && let ProcessingResult::Convert { completion, .. } = &mut result
+    {
+        *completion = Some(ConversionNotice {
+            callback,
+            world_id: world.id(),
+            position: pos,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            consumed: outcome.consumed,
+            before: snapshot.nbt,
         });
     }
     Some(result)
