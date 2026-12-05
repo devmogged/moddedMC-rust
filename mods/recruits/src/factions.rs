@@ -705,17 +705,31 @@ fn veto_player_damage(world: World<'_>, victim: Player<'_>, source: DamageSource
     let (Some(attacker), Some(mobs)) = (source.causing.or(source.direct), crate::MOBS.get()) else {
         return false;
     };
-    let Some(victim) = victim
-        .with_entity_context(|_, entity| mobs.uuid(entity))
+    let attacker_player = attacker.as_player().and_then(|_| mobs.uuid(attacker));
+    let attacker_recruit = crate::ai::state(attacker);
+    if attacker_player.is_none() && attacker_recruit.is_none() {
+        return false;
+    }
+    let Some((victim, health, game_mode)) = victim
+        .with_entity_context(|_, entity| {
+            Some((
+                mobs.uuid(entity)?,
+                mobs.health(entity)?,
+                mobs.game_mode(entity),
+            ))
+        })
         .flatten()
     else {
         return false;
     };
-    let attacker_player = attacker.as_player().and_then(|_| mobs.uuid(attacker));
-    let attacker_recruit = crate::ai::state(attacker);
-    if attacker_player == Some(victim) || (attacker_player.is_none() && attacker_recruit.is_none())
-    {
+    if attacker_player == Some(victim) {
         return false;
+    }
+    let recruit_owner = attacker_recruit.as_ref().and_then(|recruit| recruit.owner);
+    if attacker_recruit.is_some()
+        && (recruit_owner == Some(victim) || matches!(game_mode, Some(1 | 3)))
+    {
+        return true;
     }
     let Some(teams) = load(world) else {
         return false;
@@ -727,13 +741,42 @@ fn veto_player_damage(world: World<'_>, victim: Player<'_>, source: DamageSource
                 .as_ref()
                 .and_then(|recruit| teams.recruit_team(recruit))
         });
+    let victim_team = teams.team_of(victim);
     let rules = crate::config::faction_rules();
-    !teams.can_harm_factions(
+    if !teams.can_harm_factions(
         attacker_team,
-        teams.team_of(victim),
+        victim_team,
         now_seconds(),
         rules.global_team.then_some(rules.friendly_fire),
-    )
+    ) {
+        return true;
+    }
+    if !matches!(game_mode, Some(1 | 3))
+        && significant_hit(health, source.amount)
+        && let (Some(attacker), Some(a), Some(b)) = (
+            attacker_player.or(recruit_owner),
+            attacker_team,
+            victim_team,
+        )
+        && a != b
+        && (teams.relation(a, b) != Relation::Enemy || teams.relation(b, a) != Relation::Enemy)
+    {
+        declare_war(world, attacker, victim);
+    }
+    false
+}
+
+fn significant_hit((health, max): (f32, f32), incoming: f32) -> bool {
+    incoming.is_finite() && incoming > 0.0 && health > 0.0 && health - incoming < max * 0.75
+}
+
+#[test]
+fn significant_player_hit_uses_projected_health() {
+    assert!(!significant_hit((20.0, 20.0), 5.0));
+    assert!(significant_hit((20.0, 20.0), 5.1));
+    assert!(significant_hit((16.0, 20.0), 2.0));
+    assert!(!significant_hit((14.0, 20.0), 0.0));
+    assert!(!significant_hit((20.0, 20.0), f32::NAN));
 }
 
 /// Stable faction ID for claims and other Recruits systems.

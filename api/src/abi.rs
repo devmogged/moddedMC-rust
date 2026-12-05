@@ -6339,6 +6339,8 @@ pub struct PlayerDamageSource {
     pub damage_type: Str,
     pub direct: EntityRef,
     pub causing: EntityRef,
+    /// Incoming damage before native player scaling and mitigation.
+    pub amount: f32,
 }
 
 pub type PlayerPreDamageWithSourceFn =
@@ -6364,7 +6366,8 @@ fn player_damage_v1_layout() {
         24
     );
     assert_eq!(size_of::<PlayerDamageV1>(), 32);
-    assert_eq!(size_of::<PlayerDamageSource>(), 32);
+    assert_eq!(std::mem::offset_of!(PlayerDamageSource, amount), 32);
+    assert_eq!(size_of::<PlayerDamageSource>(), 40);
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";

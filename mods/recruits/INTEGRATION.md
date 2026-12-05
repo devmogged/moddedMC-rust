@@ -268,10 +268,10 @@ Do not report any tests run until their actual output is inspected.
    enchantment effects without relinquishing mod-controlled flight. Add **mounted
    entity/rider movement** for horsemen and siege operation. Controlled arrows
    and friendly interception use the existing host interfaces.
-3. Expose **host-wide player damage and faction/party permissions** to
-   enforce treaties on player-to-player damage and declare war on player
-   victims. Recruit target acquisition, melee/controlled arrow damage and
-   incoming recruit damage now consult Recruits' persisted faction policy.
+3. The source-aware **player pre-damage hook** enforces treaties on player
+   victims and applies the release's projected-health war threshold.
+   Recruit target acquisition, melee/controlled arrow damage and incoming
+   recruit damage consult Recruits' persisted faction policy.
    Native scoreboard team names, colors, player rosters and loaded recruit
    UUID membership are reconciled using the appended scoreboard interface.
    Faction archive and native scoreboard writes are not a cross-file

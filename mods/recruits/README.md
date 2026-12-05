@@ -366,7 +366,9 @@ players. Passive recruits never seek targets. Creative and spectator players
 are excluded. Player targets also require host PvP/team permission and a
 loaded owner in the same world. A significant
 allowed hit on a recruit (projected health below 75%) declares mutual war.
-Global player-to-player treaty protection is not yet available.
+The attributed player damage hook applies these faction protections to
+player victims, including projectiles with a known shooter. An allowed hit
+between factions can declare mutual war when projected health falls below 75%.
 
 ## Implementation boundaries
 

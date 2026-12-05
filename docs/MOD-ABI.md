@@ -1607,8 +1607,9 @@ The callback is independent of equipped items and applies to unarmored players.
 `on_pre_damage_with_source` at byte 24. Choose either veto registration per
 mod. The source-aware callback also receives optional borrowed direct and
 causing entities. A projectile is normally direct and its shooter is causing.
-Environmental damage may have neither entity. The handles describe this
-incoming hit and expire when the callback returns.
+Environmental damage may have neither entity. The incoming amount is
+available before player scaling or armor. The handles expire when the
+callback returns.
 `last_damage_type` copies the player's previous damage registry key through
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming

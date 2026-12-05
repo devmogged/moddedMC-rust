@@ -64,6 +64,7 @@ pub fn register(callback: Option<Veto>) {
 fn dispatch(
     player: &Player,
     damage: &DamageType,
+    amount: f32,
     direct: Option<&dyn EntityBase>,
     causing: Option<&dyn EntityBase>,
 ) -> bool {
@@ -83,6 +84,7 @@ fn dispatch(
         causing: causing
             .as_ref()
             .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+        amount,
     };
     // SAFETY: the world, player, source handles and registry key live through dispatch.
     callbacks.into_iter().any(|callback| unsafe {

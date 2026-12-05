@@ -17,6 +17,8 @@ pub struct DamageSource<'a> {
     pub damage_type: &'a str,
     pub direct: Option<Entity<'a>>,
     pub causing: Option<Entity<'a>>,
+    /// Incoming damage before difficulty scaling or armor.
+    pub amount: f32,
 }
 
 /// Return true to veto the incoming hit before damage processing.
@@ -136,6 +138,7 @@ unsafe extern "C" fn dispatch_with_source(
                 damage_type: unsafe { source.damage_type.str() },
                 direct: Entity::borrowed(source.direct),
                 causing: Entity::borrowed(source.causing),
+                amount: source.amount,
             },
         )
     })
