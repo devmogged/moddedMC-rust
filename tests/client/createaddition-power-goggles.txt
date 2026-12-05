@@ -14,6 +14,7 @@ cmd setblock 4 149 2 createaddition:alternator[facing=west]
 cmd setblock 5 149 2 create:creative_motor[facing=west]
 cmd setblock 8 149 2 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
 cmd setblock 9 149 2 createaddition:creative_energy
+cmd setblock -4 149 2 createaddition:servo_motor[facing=up,powered=false,roll=0]
 tick 20
 cmd kinetics 5 149 2 64
 client join
@@ -43,12 +44,21 @@ client screenshot {"name":"power-goggles-pump","hide_hud":false}
 cmd createaddition_energy 8 149 2 0
 client-step 30 assert_block_tooltip {"rows":["Energy Usage:","0⚡/t at current speed"]}
 cmd createaddition_energy 8 149 2 128
+client camera {"pos":[-3.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","0 su at current speed","Energy Usage:","60⚡/t at current speed"]}
+cmd setblock -5 149 2 createaddition:creative_energy
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","2048 su at current speed","Energy Usage:","60⚡/t at current speed"]}
+cmd createaddition_energy -4 149 2 -128
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","8192 su at current speed","Energy Usage:","240⚡/t at current speed"]}
+client screenshot {"name":"power-goggles-servo","hide_hud":false}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
 cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[-3.5,149,0.5],"yaw":0,"pitch":35}
+client-step 30 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","8192 su at current speed","Energy Usage:","240⚡/t at current speed"]}
 client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
 client-step 30 assert_block_tooltip {"rows":["Energy Usage:","60⚡/t at current speed"]}
 client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}

@@ -29,6 +29,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         crate::machines::MOTOR,
         crate::machines::ALTERNATOR,
         crate::machines::PUMP,
+        crate::machines::SERVO,
     ] {
         tooltips.register(registry, id, power_machine)?;
     }

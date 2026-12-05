@@ -2105,3 +2105,20 @@ harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
 Report `cache/ca-render-final/report-power-goggles-v1.json`, run
 `fc017e6e468a69f2738b00c03c245e0e/run-000001a24375d182-7d465746aa0b456a96975de43264c0ca`;
 compact evidence `cache/ca-render-final/evidence/power-goggles-v1/`.
+
+Servo goggles extension: the released generator inheritance reports capacity
+from active generated speed and the configured consumption even while idle.
+The same scenario now passes 69/69 with the additional servo: unpowered
+0 SU/60 FE/t, powered 2048 SU/60 FE/t, signed -128 RPM 8192 SU/240 FE/t,
+and the final readout after reconnect/restart. All five screenshots inspected;
+servo and pump bodies textured, floor continuous, motor and alternator body
+defect unchanged (#1992). Changed-package gate selected only createaddition
+and passed all 108 tests and strict Clippy. Scoped DLL build and package:
+Additions SHA256 `61912BD76EC033050CF60E98C71238E1B9244BD871CD8A77B46470656C5700E4`,
+DLL `13F951D69888D5CA95C00436976DCFF945F792044B13825CB71560B3824FDFBF`;
+other retained artifacts as above. Base `bf6295e7d`, no new states.
+Report `cache/ca-render-final/report-servo-goggles-v1.json`, compact evidence
+`cache/ca-render-final/evidence/servo-goggles-v1/`; run
+`fc017e6e468a69f2738b00c03c245e0e/run-000001a2438dea0d-ec4de140da1243d4a544ce935ed494ae`
+was removed after preserving its evidence. Current-main integration and
+non-default configuration still need their own runs.

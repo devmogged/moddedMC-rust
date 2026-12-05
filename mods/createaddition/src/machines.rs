@@ -28,7 +28,7 @@ pub(crate) const MOTOR: &str = "createaddition:electric_motor";
 pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
 pub(crate) const PUMP: &str = "createaddition:electric_pump";
-const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const SERVO: &str = "createaddition:servo_motor";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -575,7 +575,21 @@ pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> 
         Kind::Pump { .. } => Some(PowerReadout::Pump {
             rate: crate::electricity::pump_consumption(machine.rpm, cfg.pump_fe_at_max_rpm),
         }),
-        Kind::Creative | Kind::Servo { .. } => None,
+        Kind::Servo { .. } => Some(PowerReadout::Motor {
+            // The released servo inherits the generator tooltip. It has no
+            // external kinetic shaft; its generated speed is active ? rpm : 0.
+            capacity: if machine.servo.active {
+                stress_at_max_rpm(cfg.max_stress) * (machine.servo.rpm as f32).abs()
+            } else {
+                0.0
+            },
+            rate: motor_consumption(
+                machine.servo.rpm as f32,
+                cfg.fe_at_max_rpm,
+                cfg.motor_min_consumption,
+            ),
+        }),
+        Kind::Creative => None,
     }
 }
 
