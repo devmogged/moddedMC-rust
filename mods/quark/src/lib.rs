@@ -15,11 +15,13 @@ mod endermosh;
 mod framed_glass;
 mod glass_shards;
 mod gold_bars;
+mod ladders;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
+mod utility_items;
 mod vertical_planks;
 mod vertical_slabs;
 
@@ -325,8 +327,10 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::FluidId)?;
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
+        physics.require_sound_profile()?;
         let items = items::require()?;
         items::require_defaults()?;
+        items::require_vanilla_overrides()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
@@ -378,8 +382,10 @@ impl Mod for Quark {
             }
         }
         compressed_properties::register(registry)?;
+        utility_items::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        ladders::register(content, physics, registry)?;
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;

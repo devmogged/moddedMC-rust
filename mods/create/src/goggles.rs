@@ -131,7 +131,119 @@ fn kinetic_rows(be: &crate::kinetics::Be) -> Vec<Value> {
             be.kind.capacity() * be.generated_speed().abs(),
         ));
     }
+    if let crate::kinetics::Kind::Gauge(gauge) = be.kind {
+        use crate::kinetic_gauge::GaugeType;
+        rows.push(label(
+            "create.gui.gauge.info_header",
+            "Gauge Information:",
+            WHITE,
+        ));
+        match gauge.kind {
+            GaugeType::Speed => speed_rows(be, &mut rows),
+            GaugeType::Stress => stress_rows(be, &mut rows),
+        }
+    }
     rows
+}
+
+fn gauge_bar(filled: usize, color: u32) -> Value {
+    text(
+        &format!(" {}{} ", "█".repeat(filled), "▒".repeat(3 - filled)),
+        color,
+    )
+}
+
+fn speed_rows(be: &crate::kinetics::Be, rows: &mut Vec<Value>) {
+    let speed = be.speed.abs();
+    let level = crate::kinetic_gauge::speed_level(speed);
+    let (key, fallback, color) = [
+        ("none", "None", DARK),
+        ("slow", "Slow", GREEN),
+        ("medium", "Moderate", AQUA),
+        ("fast", "Fast", 0xff55ff),
+    ][level];
+    let color = if be.overstressed { DARK } else { color };
+    rows.push(label(
+        "create.gui.speedometer.title",
+        "Rotation Speed",
+        GRAY,
+    ));
+    rows.push(row(
+        0,
+        vec![
+            gauge_bar(level, color),
+            translated(
+                &format!("create.tooltip.speedRequirement.{key}"),
+                fallback,
+                color,
+            ),
+            text(" (", color),
+            number(f64::from(speed), color),
+            text(" ", color),
+            translated("create.generic.unit.rpm", "RPM", color),
+            text(") ", color),
+        ],
+    ));
+}
+
+fn stress_rows(be: &crate::kinetics::Be, rows: &mut Vec<Value>) {
+    rows.push(label(
+        "create.gui.stressometer.title",
+        "Network Stress",
+        GRAY,
+    ));
+    if be.speed == 0.0 {
+        rows.push(row(
+            0,
+            vec![
+                gauge_bar(0, DARK),
+                translated("create.gui.stressometer.no_rotation", "No Rotation", DARK),
+            ],
+        ));
+        return;
+    }
+    let capacity = f64::from(be.capacity);
+    let stress = f64::from(be.stress);
+    let fraction = stress / if capacity == 0.0 { 1.0 } else { capacity };
+    let (key, fallback, color, filled) = if fraction > 1.0 {
+        ("overstressed", "Overstressed", 0xff5555, 3)
+    } else if fraction > 0.75 {
+        ("high", "High", GOLD, 3)
+    } else if fraction > 0.5 {
+        ("medium", "Moderate", 0xffff55, 2)
+    } else {
+        ("low", "Low", GREEN, 1)
+    };
+    rows.push(row(
+        0,
+        vec![
+            gauge_bar(filled, color),
+            translated(
+                &format!("create.tooltip.stressImpact.{key}"),
+                fallback,
+                color,
+            ),
+            text(&format!(" ({}%) ", (fraction * 100.0) as i32), color),
+        ],
+    ));
+    rows.push(label(
+        "create.gui.stressometer.capacity",
+        "Remaining Capacity",
+        GRAY,
+    ));
+    let remaining = capacity - stress;
+    let mut parts = vec![
+        number(remaining, color),
+        translated("create.generic.unit.stress", "su", color),
+    ];
+    if remaining != capacity {
+        parts.extend([
+            text(" / ", GRAY),
+            number(capacity, DARK),
+            translated("create.generic.unit.stress", "su", DARK),
+        ]);
+    }
+    rows.push(row(1, parts));
 }
 
 fn name(id: &str, category: &str) -> Value {

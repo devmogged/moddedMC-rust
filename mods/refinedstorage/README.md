@@ -276,6 +276,15 @@ It saves nine independently editable ghost filter slots (including empty slots),
 the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
 stack copies its exact components without consuming it; an empty cursor clears
 the selected slot. Legacy compact filter lists load into their original indices.
+Slot 51 selects the fluid ghost factory for a plain filled bucket. A fluid ghost
+matches the fluid resource rather than the bucket item. The fluid strategy runs
+after block breaking and before item pickup. It accepts only complete liquid
+source blocks, stages the full 1000 mB across digital storage in insertion
+priority order, and commits the source removal and storage changes together
+through the durable mixed-fluid transfer interface. Insufficient total capacity
+or a rejected filter leaves the source intact. The transaction is bounded to
+eight digital cells; external fluid targets and completely voided transfers
+remain unsupported. The fluid filter and storage history survive restart.
 The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
@@ -343,8 +352,10 @@ debit with its task changes; other providers commit independently.
 An exhausted bound Wireless Autocrafting Monitor in range opens an inactive
 view and stays open after its last paid cancellation, hiding the tasks and
 disabling cancellation while empty. Menu identity still requires the exact
-opening item; actions require positive energy. An exhausted Grid still refuses
-opening. Unbound and out-of-range inactive screens remain unsupported.
+opening item; actions require positive energy. Exhausted Grids and unbound or
+unreachable wireless devices open a read-only empty screen with no network
+session or actionable slots. Ordinary devices debit the opening cost up to
+their available charge even when inactive, as in the released watcher logic.
 The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
 resolve this provider. Create Crafts & Additions Tesla and electrum amulet
@@ -480,7 +491,8 @@ full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
 interdimensional network bridges, external Disk Interface transfers, remaining Constructor strategies,
-Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+Destructor external fluid targets and fully voided source pickup, fuzzy ore
+normalization or multi-disk transactions.
 The native Disk Interface uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
 redstone, fuzzy matching and direction settings. Configuration Cards copy
@@ -518,15 +530,18 @@ fluid amounts are in mB. The stock wired, crafting and wireless Grids offer a se
 using it with a plain vanilla water or lava bucket deposits 1000 mB, and
 clicking a listed fluid exchanges a plain empty bucket in the player's
 inventory for the corresponding filled bucket. A stacked empty bucket
-requires a free inventory slot. Both sides of a bucket exchange commit in
-one exact-preimage player/block transaction. A bucket must fit entirely
-in one drive or storage block; cross-block partial transfers are pending
-#541. Other fluids' exact identifiers and component data are retained in
+requires a free inventory slot. A full bucket can span multiple drives and
+storage blocks in priority order. All participating cells (up to eight)
+and the exact player inventory edits commit in one durable transaction
+using the player-aware multi-cell CAS from #541. Insufficient aggregate
+capacity or stock, or an operation requiring more than eight cells, leaves
+all participants unchanged. Player data persistence must be enabled.
+Other fluids' exact identifiers and component data are retained in
 storage, but their containers,
 external fluid providers, additional fluid container types and graphics remain pending.
 Wireless deposit selection exchanges a supported filled bucket when the
 network has fluid capacity; wireless extraction uses the same whole-bucket
-operation. The exact remote slot, bucket edits and storage owner are committed
+operation. The exact remote slot, bucket edits and all storage owners are committed
 together, including the source's configured insert/extract FE cost. Opening
 the fluid page and returning to items do not charge a second opening fee.
 Every fluid action rechecks the binding, dimension, range, permissions and

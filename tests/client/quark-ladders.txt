@@ -1,0 +1,91 @@
+# Production Quark 4.1-489 ladders, native climbing and backing-block removal.
+# Stage quark.mmc and set MODDEDMC_ASSET_JARS to the exact local Quark release jar.
+seed 12345
+area -4 145 -17 20 160 8
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -3 150 -16 19 156 6 minecraft:air
+cmd fill -3 149 -16 19 149 6 minecraft:stone
+cmd fill 0 150 1 13 155 1 minecraft:stone
+cmd setblock 3 150 0 quark:acacia_ladder[facing=north,waterlogged=false]
+cmd setblock 4 150 0 quark:bamboo_ladder[facing=north,waterlogged=false]
+cmd setblock 5 150 0 quark:birch_ladder[facing=north,waterlogged=false]
+cmd setblock 6 150 0 quark:cherry_ladder[facing=north,waterlogged=false]
+cmd setblock 7 150 0 quark:crimson_ladder[facing=north,waterlogged=false]
+cmd setblock 8 150 0 quark:dark_oak_ladder[facing=north,waterlogged=false]
+cmd setblock 9 150 0 quark:iron_ladder[facing=north,waterlogged=false]
+cmd setblock 10 150 0 quark:jungle_ladder[facing=north,waterlogged=false]
+cmd setblock 11 150 0 quark:mangrove_ladder[facing=north,waterlogged=false]
+cmd setblock 12 150 0 quark:spruce_ladder[facing=north,waterlogged=false]
+cmd setblock 13 150 0 quark:warped_ladder[facing=north,waterlogged=false]
+cmd setblock 14 150 1 minecraft:stone
+cmd setblock 14 150 0 minecraft:ladder[facing=north,waterlogged=false]
+cmd fill 13 151 0 13 155 0 quark:warped_ladder[facing=north,waterlogged=false]
+cmd setblock 17 150 4 minecraft:stone
+cmd setblock 18 150 4 quark:mangrove_ladder[facing=east,waterlogged=true]
+cmd setblock 17 150 2 minecraft:stone
+cmd setblock 17 150 3 quark:spruce_ladder[facing=south,waterlogged=false]
+cmd setblock 19 150 5 minecraft:stone
+cmd setblock 18 150 5 quark:warped_ladder[facing=west,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/acacia_ladder"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/bamboo_ladder"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/birch_ladder"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/cherry_ladder"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/crimson_ladder"}
+client assert_model {"pos":[8,150,0],"expected":"quark:block/dark_oak_ladder"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/iron_ladder"}
+client assert_model {"pos":[10,150,0],"expected":"quark:block/jungle_ladder"}
+client assert_model {"pos":[11,150,0],"expected":"quark:block/mangrove_ladder"}
+client assert_model {"pos":[12,150,0],"expected":"quark:block/spruce_ladder"}
+client assert_model {"pos":[13,150,0],"expected":"quark:block/warped_ladder"}
+client assert_model {"pos":[14,150,0],"expected":"minecraft:block/ladder"}
+client screenshot {"name":"quark-ladders","hide_hud":true}
+client camera {"pos":[16.5,150,0.5],"yaw":-20,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[18,150,4],"expected":"quark:block/mangrove_ladder"}
+client assert_model {"pos":[17,150,3],"expected":"quark:block/spruce_ladder"}
+client assert_model {"pos":[18,150,5],"expected":"quark:block/warped_ladder"}
+client screenshot {"name":"facing-waterlogged","hide_hud":true}
+# Survival movement against the warped ladder must climb its native plane.
+client camera {"pos":[13.5,150,-0.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+# Allow the server to process movement packets even when rendering is slow.
+client-step 70 move {"direction":"forward","ticks":50}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if entity @a[name=TestClient,x=13,y=152,z=0,dx=0,dy=4,dz=0]
+expect ^Test passed\. Count: 1$
+cmd gamemode creative TestClient
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/acacia_ladder"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/bamboo_ladder"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/birch_ladder"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/cherry_ladder"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/crimson_ladder"}
+client assert_model {"pos":[8,150,0],"expected":"quark:block/dark_oak_ladder"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/iron_ladder"}
+client assert_model {"pos":[10,150,0],"expected":"quark:block/jungle_ladder"}
+client assert_model {"pos":[11,150,0],"expected":"quark:block/mangrove_ladder"}
+client assert_model {"pos":[12,150,0],"expected":"quark:block/spruce_ladder"}
+client assert_model {"pos":[13,150,0],"expected":"quark:block/warped_ladder"}
+client screenshot {"name":"quark-ladders-restart","hide_hud":true}
+cmd setblock 13 155 1 minecraft:air
+tick 10
+cmd execute if block 13 155 0 minecraft:air
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

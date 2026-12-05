@@ -55,6 +55,13 @@ wait 0.5
 expect A whole bucket and an available inventory slot are required
 await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 await-cmd 5 following block data: 1000L$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount
+# Split the existing water between two cells, without changing the total.
+cmd setblock 1026 100 1025 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount set value 400L
+await Modified block data
+cmd data merge block 1026 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:600L}]}}
+await Modified block data
 cmd item replace entity tester hotbar.1 with minecraft:bucket 2
 await Replaced a slot on tester
 bot inventory-click 0 left
@@ -62,6 +69,7 @@ wait 0.5
 expect Extracted 1000 mB
 await-cmd 5 following entity data: 15L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids
+await-cmd 5 following block data: \[\]$ && data get block 1026 100 1025 refinedstorage_storage_block.fluids
 bot inventory-click 49 left
 wait 0.5
 bot inventory-click 49 left
@@ -95,7 +103,9 @@ await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refineds
 bot inventory-close
 bot use-item off
 wait 0.5
-expect Wireless item has no energy
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

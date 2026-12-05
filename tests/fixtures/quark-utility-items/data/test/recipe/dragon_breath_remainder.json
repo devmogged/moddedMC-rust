@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["minecraft:dragon_breath"],
+  "result": { "id": "minecraft:paper" }
+}

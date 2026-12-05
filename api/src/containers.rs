@@ -5,6 +5,90 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+#[derive(Clone, Copy)]
+pub struct MixedItemTransfer(&'static abi::MixedItemTransferV1);
+
+pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 1) }.map(MixedItemTransfer)
+}
+
+impl MixedItemTransfer {
+    /// Settle the exact requested physical slot delta together with all opaque
+    /// digital participants. The caller accounts for the moved stack in their
+    /// replacement images. Re-read and retry if the operation rejects.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        container: &Container<'_>,
+        slot: u32,
+        expected_state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        self.compare_at(
+            container.world,
+            container.position,
+            container.face,
+            slot,
+            expected_state,
+            expected,
+            moved,
+            insert,
+            participants,
+        )
+    }
+
+    /// Coordinate-based variant: avoids discovering a live handler before
+    /// the transaction validates the loaded native endpoint.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if moved.is_empty()
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len())
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the world, descriptors and their images are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                face,
+                slot,
+                expected_state,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                insert,
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+}
+
 /// Exact native block inventory debit coupled to a durable mod mob state change.
 #[derive(Clone, Copy)]
 pub struct MobExtract(&'static abi::ContainerMobExtractV1);

@@ -456,6 +456,8 @@ pub const COMMAND_ENTITIES: u32 = 4;
 pub const COMMAND_PLAYER: u32 = 5;
 pub const COMMAND_PLAYERS: u32 = 6;
 pub const COMMAND_FLOAT: u32 = 7;
+pub const COMMAND_WORD: u32 = 8;
+pub const COMMAND_UUID: u32 = 9;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -498,7 +500,7 @@ pub struct CommandsV1 {
     pub integer: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut i32) -> bool,
     /// Send feedback, respecting the command source's feedback settings.
     pub feedback: unsafe extern "C" fn(source: *const c_void, message: Str),
-    /// Copy a parsed quotable string through the sink.
+    /// Copy a parsed string or word through the sink.
     pub string: unsafe extern "C" fn(source: *const c_void, name: Str, out: Sink) -> bool,
     /// Resolve a selector using its declared kind and visit borrowed entities and names.
     pub select: unsafe extern "C" fn(
@@ -526,6 +528,19 @@ pub struct CommandsV1 {
         count: usize,
     ) -> i32,
     pub float: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut f32) -> bool,
+    /// Register a tree with word and UUID arguments and an optional executable root.
+    pub add_tree: unsafe extern "C" fn(
+        reg: Reg,
+        name: Str,
+        description: Str,
+        op_level: u8,
+        root_executable: bool,
+        root_tag: u64,
+        nodes: *const CommandBranch,
+        count: usize,
+    ) -> i32,
+    /// Read a parsed UUID in network byte order.
+    pub uuid: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -684,7 +699,9 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, failure), 56);
         assert_eq!(offset_of!(CommandsV1, add_branches), 64);
         assert_eq!(offset_of!(CommandsV1, float), 72);
-        assert!(size_of::<CommandsV1>() >= 80);
+        assert_eq!(offset_of!(CommandsV1, add_tree), 80);
+        assert_eq!(offset_of!(CommandsV1, uuid), 88);
+        assert_eq!(size_of::<CommandsV1>(), 96);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -927,7 +944,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
         assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
         assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
-        assert_eq!(size_of::<EntitiesV1>(), 736);
+        assert_eq!(offset_of!(EntitiesV1, player_permission_level), 736);
+        assert_eq!(offset_of!(EntitiesV1, player_is_listed_operator), 744);
+        assert_eq!(size_of::<EntitiesV1>(), 752);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2565,6 +2584,10 @@ pub struct EntitiesV1 {
     pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native hit selection eligibility, including nonliving entities; excludes spectators.
     pub is_pickable: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Live numeric permission level (0 through 4), or -1 if unavailable.
+    pub player_permission_level: unsafe extern "C" fn(player: PlayerRef) -> i32,
+    /// Operator-list membership (1 or 0), or -1 if unavailable.
+    pub player_is_listed_operator: unsafe extern "C" fn(player: PlayerRef) -> i32,
 }
 
 #[repr(C)]
@@ -4491,6 +4514,53 @@ pub struct MultiEntityCasV1 {
     ) -> bool,
 }
 
+pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
+
+#[repr(C)]
+pub struct MixedItemTransferV1 {
+    pub size: usize,
+    /// Commit an exact native logical slot transfer and 1–8 registered content
+    /// entity edits in one world. Empty expected bytes mean an empty slot.
+    /// The nonempty moved stack specifies the exact accepted count/components;
+    /// partial acceptance is never silently substituted. False means rejected.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: Str,
+        moved: Str,
+        insert: bool,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
+pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
+
+#[repr(C)]
+pub struct MixedFluidTransferV1 {
+    pub size: usize,
+    /// Commit exactly amount mB with the caller's content entity edits.
+    /// World fluid cells use incarnation zero and empty expected_entity and
+    /// components. A registered tank uses its full exact entity snapshot.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        position: Pos,
+        face: u8,
+        expected_state: u32,
+        incarnation: u64,
+        expected_entity: Str,
+        fluid: Str,
+        components: Str,
+        amount: u32,
+        insert: bool,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_item_transaction_layout() {
@@ -4508,6 +4578,28 @@ pub struct MultiEntityCasV1Archive {
     /// Compare the cells and one registered archive in the same durable decision.
     pub compare_archive: unsafe extern "C" fn(
         WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+/// The v1 prefix plus a direct player participant outside managed menus.
+#[repr(C)]
+pub struct MultiEntityCasV2 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, usize) -> bool,
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
         *const ContentEntityEdit,
         usize,
         *const OutputArchiveEdit,
@@ -4575,6 +4667,21 @@ pub struct ArchiveDropsV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2 {
+    pub base: ArchiveDropsV1,
+    /// Planner emits archive replacement at key zero and exact stacks at keys 1..N.
+    pub discard: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -4583,6 +4690,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<OutputCellGuard>(), 40);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
+    assert_eq!(size_of::<ArchiveDropsV2>(), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
@@ -4703,6 +4812,34 @@ pub struct ActorTransactionV2 {
         data_count: usize,
         block: *const ContentEntityEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV3 {
+    pub base: ActorTransactionV2,
+    /// Replace an actor payload and archive and queue a batch of native actors.
+    pub compare_publish: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+        *const NativeEntitySpawn,
+        usize,
+    ) -> bool,
+}
+
+#[test]
+fn actor_transaction_v3_layout() {
+    assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3, compare_publish),
+        size_of::<ActorTransactionV2>()
+    );
+    assert_eq!(
+        size_of::<ActorTransactionV3>(),
+        size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
 }
 
 #[repr(C)]
@@ -7283,6 +7420,16 @@ pub struct PlayerExperienceV3 {
         unsafe extern "C" fn(PlayerRef, i32, i32, *const OutputArchiveEdit) -> bool,
 }
 
+/// Append-only synchronous Mending-aware award. No physical XP orbs.
+#[repr(C)]
+pub struct PlayerExperienceV4 {
+    pub base: PlayerExperienceV3,
+    /// Repair eligible equipped items at two durability per point, charging
+    /// max(1, repaired / 2) for each repair; give the player the remaining points.
+    /// Negative amounts and unavailable transactions fail without mutation.
+    pub award: unsafe extern "C" fn(PlayerRef, i32) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(PlayerExperienceV3, base) == 0);
     assert!(
@@ -7291,6 +7438,11 @@ const _: () = {
     );
     assert!(
         size_of::<PlayerExperienceV3>() == size_of::<PlayerExperienceV2>() + size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(PlayerExperienceV4, base) == 0);
+    assert!(std::mem::offset_of!(PlayerExperienceV4, award) == size_of::<PlayerExperienceV3>());
+    assert!(
+        size_of::<PlayerExperienceV4>() == size_of::<PlayerExperienceV3>() + size_of::<usize>()
     );
 };
 

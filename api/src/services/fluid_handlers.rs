@@ -18,6 +18,28 @@ pub struct Table {
     pub transfer: Transfer,
 }
 
+/// Pure saved-image planner for durable fluid exchange. Publish as
+/// `<block namespace>:fluid_transfer_plan` v1. Return true and emit exactly
+/// one complete replacement entity NBT at key zero only if the requested
+/// amount, fluid id/components and face can be honored exactly. No world
+/// calls, callbacks, side effects or mutations of other cells are permitted.
+#[repr(C)]
+pub struct PlanTable {
+    pub size: usize,
+    pub plan: unsafe extern "C" fn(
+        state: u32,
+        face: u8,
+        entity: abi::Str,
+        fluid: abi::Str,
+        components: abi::Str,
+        amount: u32,
+        insert: bool,
+        out: abi::Sink,
+    ) -> bool,
+}
+
+pub const PLAN_VERSION: u32 = 1;
+
 /// A provider publishes this same table as `<block namespace>:fluid_handlers`
 /// using Services::publish. Callbacks must handle all blocks of that namespace,
 /// respect the queried face, and never unwind or recursively call this service.

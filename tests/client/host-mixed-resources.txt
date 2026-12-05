@@ -1,0 +1,95 @@
+# Observe item insertion/extraction and fluid state from an actual Java client.
+seed 12345
+area 0 145 0 10 155 5
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 8 149 4 minecraft:stone
+cmd fill 0 150 0 8 152 4 minecraft:air
+cmd setblock 5 150 2 minecraft:stone
+cmd time set noon
+cmd weather clear
+cmd setblock 1 150 1 mixed_resource_probe:ledger
+cmd data merge block 1 150 1 {ItemsCount:10,Fluid:2000}
+cmd setblock 1 150 2 mixed_resource_probe:ledger
+cmd data merge block 1 150 2 {Transfers:0}
+cmd setblock 2 150 3 minecraft:barrel
+cmd setblock 3 150 3 minecraft:chest[facing=north,type=left]
+cmd setblock 4 150 3 minecraft:chest[facing=north,type=right]
+cmd setblock 5 150 3 minecraft:cauldron
+cmd setblock 6 150 3 mixed_resource_probe:tank
+cmd data merge block 6 150 3 {Amount:0}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp @a 2.5 150 1.5
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_insert"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=1 passed=true
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":30}
+client look_at {"pos":[2.5,150.5,3.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client screenshot {"name":"mixed-native-insert","wait_chunks":false}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_extract"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=2 passed=true
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":30}
+client look_at {"pos":[2.5,150.5,3.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client screenshot {"name":"mixed-native-extract","wait_chunks":false}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_double"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=3 passed=true
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":30}
+client look_at {"pos":[4.5,150.5,3.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/27/count","equals":2}
+client screenshot {"name":"mixed-double-chest","wait_chunks":false}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_cauldron_fill"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=4 passed=true
+cmd execute if block 5 150 3 minecraft:water_cauldron[level=1]
+expect Test passed
+client camera {"pos":[5.5,151,2.5],"yaw":0,"pitch":65}
+client look_at {"pos":[5.5,150.5,3.5]}
+client screenshot {"name":"mixed-filled-cauldron","wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_cauldron_drain"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=5 passed=true
+cmd execute if block 5 150 3 minecraft:cauldron
+expect Test passed
+client screenshot {"name":"mixed-drained-cauldron","wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_tank_fill"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=6 passed=true
+cmd data get block 6 150 3 Amount
+expect block data: 500$
+client open_screen {"screen":"chat"}
+client type_text {"text":"/mixed_tank_drain"}
+client-step 20 screen_key {"key":"enter"}
+expect mixed resource probe tag=7 passed=true
+cmd data get block 6 150 3 Amount
+expect block data: 0$
+cmd data get block 1 150 1 ItemsCount
+expect block data: 6$
+cmd data get block 1 150 1 Fluid
+expect block data: 2000$
+cmd data get block 1 150 2 Transfers
+expect block data: 7$
+client assert_no_render_errors
+stop

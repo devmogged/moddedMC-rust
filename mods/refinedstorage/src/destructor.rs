@@ -4,16 +4,18 @@
 
 use super::{Runtime, network_accepts, network_insert};
 use crate::{
+    fluid_storage::{self, BUCKET, Record, Resource},
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::Redstone,
+    storage_policy::{self, Redstone},
 };
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
+    multi_entity_cas::Participant,
 };
 
 const KEY: &str = "refinedstorage_destructor";
@@ -63,6 +65,8 @@ pub struct Destructor {
     /// The source's filter mode; `Filter` defaults to `BLOCK`.
     pub allowlist: bool,
     pub filters: [Option<Stack>; FILTER_SLOTS],
+    pub fluid_filters: [Option<Resource>; FILTER_SLOTS],
+    pub fluid_edit: bool,
     pub redstone: Redstone,
     pub pickup: bool,
     pub upgrades: Vec<Stack>,
@@ -88,7 +92,12 @@ impl Destructor {
         {
             return false;
         }
-        let Some(index) = self.filters.iter().position(Option::is_none) else {
+        let Some(index) = self
+            .filters
+            .iter()
+            .zip(&self.fluid_filters)
+            .position(|(item, fluid)| item.is_none() && fluid.is_none())
+        else {
             return false;
         };
         self.set_filter(index, Some(item))
@@ -99,7 +108,7 @@ impl Destructor {
             return false;
         };
         let Some(item) = item else {
-            return slot.take().is_some();
+            return slot.take().is_some() | self.fluid_filters[index].take().is_some();
         };
         let Some(item) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
             return false;
@@ -108,7 +117,46 @@ impl Destructor {
             return false;
         }
         *slot = Some(item);
+        self.fluid_filters[index] = None;
         true
+    }
+
+    pub fn allows_fluid(&self, fluid: &Resource) -> bool {
+        self.fluid_filters
+            .iter()
+            .flatten()
+            .any(|entry| entry == fluid)
+            == self.allowlist
+    }
+
+    pub fn set_ghost(
+        &mut self,
+        index: usize,
+        item: Option<&Stack>,
+        registry: Option<moddedmc_api::fluid_world::FluidRegistration>,
+    ) -> bool {
+        if let Some(fluid) = item.filter(|_| self.fluid_edit).and_then(|item| {
+            fluid_storage::from_bucket(item).or_else(|| {
+                if item.count != 1 || !item.same_item(&Stack::of(&item.id)?) {
+                    return None;
+                }
+                Some(Resource::vanilla(&registry?.by_bucket(&item.id)?.source))
+            })
+        }) {
+            let Some(slot) = self.fluid_filters.get_mut(index) else {
+                return false;
+            };
+            let changed = slot.as_ref() != Some(&fluid);
+            *slot = Some(fluid);
+            return self.filters[index].take().is_some() || changed;
+        }
+        self.set_filter(index, item)
+    }
+
+    pub fn clear_filters(&mut self) -> bool {
+        let items = std::mem::take(&mut self.filters);
+        let fluids = std::mem::take(&mut self.fluid_filters);
+        items.iter().any(Option::is_some) || fluids.iter().any(Option::is_some)
     }
 
     /// `UpgradeContainer.canPlaceItem`.
@@ -204,6 +252,12 @@ impl Settings for Destructor {
         let mut decoded = Self {
             allowlist: flag("allow")?,
             filters: Default::default(),
+            fluid_filters: Default::default(),
+            fluid_edit: match saved.get("fluid_edit") {
+                None | Some(Value::Byte(0)) => false,
+                Some(Value::Byte(1)) => true,
+                _ => return None,
+            },
             redstone: match saved.get("signal") {
                 Some(Value::Byte(id)) => Redstone::from_id(*id)?,
                 _ => return None,
@@ -229,10 +283,53 @@ impl Settings for Destructor {
                 return None;
             }
         }
+        if let Some(raw) = saved.get("fluid_filters") {
+            let Value::List(entries) = raw else {
+                return None;
+            };
+            if entries.len() != FILTER_SLOTS {
+                return None;
+            }
+            for (index, entry) in entries.iter().enumerate() {
+                let Value::Compound(fields) = entry else {
+                    return None;
+                };
+                if fields.is_empty() {
+                    continue;
+                }
+                if decoded.filters[index].is_some() {
+                    return None;
+                }
+                let mut records = fluid_storage::decode_records(&Value::List(vec![entry.clone()]))?;
+                let record = records.pop()?;
+                if record.amount != BUCKET {
+                    return None;
+                }
+                decoded.fluid_filters[index] = Some(record.resource);
+            }
+        }
         Some(decoded)
     }
 
     fn encode(&self, root: &mut Compound) -> Option<()> {
+        let mut fluids = Vec::with_capacity(FILTER_SLOTS);
+        for (fluid, item) in self.fluid_filters.iter().zip(&self.filters) {
+            let value = if let Some(resource) = fluid {
+                if item.is_some() || !resource.valid() {
+                    return None;
+                }
+                let Value::List(mut records) = fluid_storage::encode_records(&[Record {
+                    resource: resource.clone(),
+                    amount: BUCKET,
+                }]) else {
+                    return None;
+                };
+                records.pop()?
+            } else {
+                Value::Compound(Compound::new())
+            };
+            fluids.push(value);
+        }
         let filters = self
             .filters
             .iter()
@@ -257,6 +354,8 @@ impl Settings for Destructor {
                 ("signal".into(), Value::Byte(self.redstone.id())),
                 ("pickup".into(), Value::Byte(i8::from(self.pickup))),
                 ("filters".into(), Value::List(filters)),
+                ("fluid_filters".into(), Value::List(fluids)),
+                ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
                 ("upgrades".into(), Value::List(upgrades)),
             ])),
         );
@@ -272,8 +371,7 @@ pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Destructor) 
     settings::update(world, site, change)
 }
 
-/// `DestructorNetworkNode.doWork` with the source's strategy order: break the block,
-/// then (fluids being unsupported) pick up items.
+/// `DestructorNetworkNode.doWork`: break the block, drain a source, then pick up items.
 pub fn work(
     api: Runtime,
     world: World<'_>,
@@ -285,12 +383,91 @@ pub fn work(
     let Some(target) = network::neighbor(site, face) else {
         return;
     };
-    if break_block(api, world, target, net, destructor) {
+    if break_block(api, world, target, net, destructor)
+        || drain_source(api, world, target, face ^ 1, net, destructor)
+    {
         return;
     }
     if destructor.pickup {
         pick_up(api, world, target, net, destructor);
     }
+}
+
+/// A source is indivisible: stage the full bucket across digital cells, then
+/// commit the world drain and their exact replacements in one journal entry.
+fn drain_source(
+    api: Runtime,
+    world: World<'_>,
+    target: Pos,
+    face: u8,
+    net: &Network,
+    destructor: &Destructor,
+) -> bool {
+    let Some(cell) = api.fluid_world.inspect(world, target) else {
+        return false;
+    };
+    if !cell.source || !cell.liquid_block || cell.waterlogged {
+        return false;
+    }
+    let Some(id) = cell.fluid else {
+        return false;
+    };
+    let resource = Resource::vanilla(&id);
+    if !destructor.allows_fluid(&resource) {
+        return false;
+    }
+    let Some(targets) = storage_policy::targets(api, world, net, true) else {
+        return false;
+    };
+    // The released NetworkNodeActor names its node by the Java class name.
+    let Some(edits) = fluid_storage::prepare_bucket(
+        world,
+        &targets,
+        &resource,
+        true,
+        Some("com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode"),
+    ) else {
+        return false;
+    };
+    let participants: Vec<_> = edits
+        .iter()
+        .map(|cell| Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        })
+        .collect();
+    if !api.mixed_fluid.compare(
+        world,
+        target,
+        face,
+        cell.state,
+        None,
+        &id,
+        &[],
+        1000,
+        false,
+        &participants,
+    ) {
+        return false;
+    }
+    if let Some(sound) = match id.as_str() {
+        "minecraft:water" => Some("minecraft:item.bucket.fill"),
+        "minecraft:lava" => Some("minecraft:item.bucket.fill_lava"),
+        _ => None,
+    } {
+        api.effects.play_sound(
+            world,
+            center(target),
+            sound,
+            moddedmc_api::abi::SOUND_BLOCKS,
+            1.0,
+            1.0,
+        );
+    }
+    api.effects
+        .emit_game_event(world, "minecraft:fluid_pickup", center(target), None);
+    true
 }
 
 /// `BlockBreakDestructorStrategy.apply`.
@@ -428,6 +605,34 @@ mod tests {
         let legacy = Destructor::decode(&root).unwrap();
         assert!(legacy.filters[0].as_ref().unwrap().same_item(&damaged));
         assert!(legacy.filters[7].is_none());
+    }
+
+    #[test]
+    fn typed_fluid_ghosts_are_distinct_from_bucket_items_and_persist() {
+        let mut state = Destructor {
+            allowlist: true,
+            ..Default::default()
+        };
+        let bucket = Stack::of("minecraft:water_bucket").unwrap();
+        let water = Resource::vanilla("minecraft:water");
+        let lava = Resource::vanilla("minecraft:lava");
+        assert!(state.set_ghost(7, Some(&bucket), None));
+        assert!(state.allows(&bucket));
+        assert!(!state.allows_fluid(&water));
+        state.fluid_edit = true;
+        assert!(state.set_ghost(7, Some(&bucket), None));
+        assert!(!state.allows(&bucket));
+        assert!(state.allows_fluid(&water));
+        assert!(!state.allows_fluid(&lava));
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let mut restored = Destructor::decode(&root).unwrap();
+        assert_eq!(restored.fluid_filters[7], Some(water.clone()));
+        assert!(restored.filters[7].is_none());
+        assert!(restored.fluid_edit);
+        assert!(restored.set_ghost(7, None, None));
+        assert!(!restored.allows_fluid(&water));
+        assert!(!restored.clear_filters());
     }
 
     #[test]

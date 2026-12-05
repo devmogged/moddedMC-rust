@@ -8148,6 +8148,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     discard_villager: crate::entities::discard_villager,
     burning_raid_banner: crate::entities::burning_raid_banner,
     is_pickable: crate::entities::is_pickable,
+    player_permission_level: crate::entities::player_permission_level,
+    player_is_listed_operator: crate::entities::player_is_listed_operator,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
