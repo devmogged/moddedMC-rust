@@ -813,6 +813,10 @@ mod layout {
             offset_of!(MobStorageV1Lookup, lookup),
             size_of::<MobStorageV1Transfer>()
         );
+        assert_eq!(
+            offset_of!(MobStorageV1Clone, clone_snapshot),
+            size_of::<MobStorageV1Lookup>()
+        );
         assert_eq!(offset_of!(BlockWorldV1, size), 0);
         assert_eq!(offset_of!(BlockWorldV1, read), 8);
         assert_eq!(offset_of!(BlockWorldV1, write), 16);
@@ -5370,6 +5374,14 @@ pub struct MobStorageV1Lookup {
     /// -1 unknown/ambiguous, 0 absent, 1 live, 2 dormant. For 1 and 2,
     /// writes chunk coordinates and a save-relative dimension path to the sink.
     pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
+}
+
+#[repr(C)]
+pub struct MobStorageV1Clone {
+    pub base: MobStorageV1Lookup,
+    /// Clone saved mob data with a fresh UUID, without spawning the entity.
+    pub clone_snapshot:
+        unsafe extern "C" fn(Str, Str, *const [u8; 16], *mut [u8; 16], Sink) -> bool,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";

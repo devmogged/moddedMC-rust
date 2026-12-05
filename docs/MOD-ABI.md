@@ -1198,6 +1198,12 @@ dimension folder and signed chunk coordinates), absent, or unknown. An
 incomplete index, in-flight unload, or duplicate UUID returns unknown. No
 chunk is loaded or activated; the result is a snapshot, not a reservation.
 
+The appended `clone_snapshot(kind, nbt, original_uuid, out_uuid, out)` is
+available through `mobs::require_clone()`. It validates the saved carrier
+and UUID and copies the snapshot with a fresh UUID, leaving the original
+unchanged. It never spawns or reserves an entity. Callers must keep the new
+UUID distinct from their own archived entities.
+
 `moddedmc:interaction` v1 appends `on_use_item(reg, callback)`
 (`InteractionExtension::ItemUse`). One callback per mod receives the held
 content item, world and player, and the look angles for the action. It edits

@@ -613,11 +613,11 @@ impl Store {
             return self.clone_linked_endpoint(id, tier);
         }
         let mut bag = self.bags.get(&id)?.clone();
-        // Captured entities have globally meaningful UUIDs; copying their
-        // custody without a native entity-cloning operation is not safe.
-        if !bag.captured_mobs.is_empty() || !bag.grow(tier) {
+        let mut captured = mob_catcher::captured_identities(self);
+        if !bag.grow(tier) {
             return None;
         }
+        mob_catcher::clone_captured(&mut bag, &mut captured)?;
         let mut children = Vec::new();
         for (slot, stack) in bag.items.iter().enumerate() {
             let Some(raw) = stack.as_deref() else {
@@ -638,12 +638,10 @@ impl Store {
                     return None;
                 }
                 let mut contents = self.bags.get(&child)?.clone();
-                if contents.has_children()
-                    || !contents.captured_mobs.is_empty()
-                    || !contents.grow(child_tier)
-                {
+                if contents.has_children() || !contents.grow(child_tier) {
                     return None;
                 }
+                mob_catcher::clone_captured(&mut contents, &mut captured)?;
                 children.push((slot, raw.to_vec(), contents));
             }
         }
@@ -6720,6 +6718,22 @@ mod tests {
         store.bags.get_mut(&1).unwrap().upgrades.clear();
         assert!(!everlasting(&store, &raw));
     }
+    #[test]
+    fn tier_recipe_permission_identifies_only_the_upgraded_carrier() {
+        let base = identified("sophisticatedbackpacks:backpack", 7);
+        let upgrade = identified("sophisticatedbackpacks:iron_backpack", 7);
+        assert_eq!(tier_recipe_source(&base, &upgrade), Some(7));
+        assert_eq!(tier_recipe_source(&base, &base), None);
+        assert_eq!(tier_recipe_source(&upgrade, &base), None);
+        assert_eq!(
+            tier_recipe_source(
+                &base,
+                &identified("sophisticatedbackpacks:iron_backpack", 8)
+            ),
+            None
+        );
+    }
+
     #[test]
     fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

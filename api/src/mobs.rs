@@ -415,6 +415,36 @@ pub fn require_lookup() -> Result<MobLookup, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobLookup)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobClone(&'static abi::MobStorageV1Clone);
+
+pub fn require_clone() -> Result<MobClone, InterfaceUnavailable> {
+    // SAFETY: interface negotiation checks the complete appended table size.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobClone)
+}
+
+impl MobClone {
+    /// Copy the snapshot while assigning a new entity UUID, without spawning it.
+    pub fn snapshot(
+        self,
+        kind: &str,
+        nbt: &[u8],
+        original: [u8; 16],
+    ) -> Option<([u8; 16], Vec<u8>)> {
+        let mut uuid = [0; 16];
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: all buffers and the sink remain live for this synchronous call.
+        unsafe {
+            (self.0.clone_snapshot)(s(kind), abi::Str::new(nbt), &original, &raw mut uuid, sink)
+        }
+        .then_some((uuid, bytes))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobLocation {
     /// Save-relative dimension folder. Empty for the root dimension.
