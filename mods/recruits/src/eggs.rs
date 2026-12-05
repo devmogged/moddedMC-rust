@@ -38,7 +38,7 @@ fn uuid(value: &Value) -> Option<[u8; 16]> {
         return None;
     }
     let mut bytes = [0; 16];
-    for (dst, word) in bytes.chunks_exact_mut(4).zip(words.iter()) {
+    for (dst, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words.iter()) {
         dst.copy_from_slice(&word.to_be_bytes());
     }
     Some(bytes)
@@ -101,6 +101,16 @@ fn restored(
         state.owner = Some(owner);
     }
     state.group = id("Group");
+    if state.owner.is_none()
+        && let Some(Value::String(team)) = tag.get("Team")
+        && !team.is_empty()
+        && team.len() <= 32
+        && team
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        state.retained_faction = Some(team.clone());
+    }
     if let Some(order) = int("FollowState", 255).and_then(|n| Order::decode(n as u8)) {
         state.order = order;
     }
@@ -116,14 +126,18 @@ fn restored(
     state.cost = int("Cost", u32::from(u16::MAX)).map_or(state.cost, |n| n as u16);
     state.color = int("Color", 15).map_or(state.color, |n| n as u8);
     state.force_shield = flag("ShouldBlock");
-    if flag("ShouldMovePos") {
-        state.move_target = pos("MovePos");
+    if flag("ShouldMovePos")
+        && let Some(target) = pos("MovePos")
+    {
+        state.order = Order::Wander;
+        state.move_target = Some(target);
     }
     if state.owner.is_some()
         && flag("ShouldProtect")
         && let Some(target) = id("ProtectUUID")
     {
         state.order = Order::Protect;
+        state.move_target = None;
         state.target_order = Some(crate::orders::TargetOrder::Protect(target));
     }
     if state.owner.is_some()
@@ -131,6 +145,7 @@ fn restored(
         && let Some(target) = id("MountUUID")
     {
         state.order = Order::Hold;
+        state.move_target = None;
         state.target_order = Some(crate::orders::TargetOrder::Mount(target, 10));
     }
     if let (Some([x, y, z]), Some(dimension)) = (pos("UpkeepPos"), dimension) {
@@ -158,6 +173,15 @@ fn restored(
                 if crate::model::item_id(&raw).as_deref() == Some("minecraft:arrow") {
                     let count = crate::model::stack_count(&raw).unwrap_or_default();
                     state.add_arrows(count);
+                } else if moddedmc_api::stacks::require_inspection()
+                    .ok()
+                    .and_then(|inspection| inspection.food(&raw))
+                    .is_some()
+                    && state.food_reserve.len() < 8
+                    && state.food_reserve.len() + state.spare_equipment.len() < 9
+                    && state.encode().len() + raw.len() + 5 <= moddedmc_api::mobs::MAX_STATE - 512
+                {
+                    state.food_reserve.push(raw);
                 } else {
                     state.stock_equipment(raw);
                 }
