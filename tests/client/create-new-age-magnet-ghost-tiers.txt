@@ -88,11 +88,15 @@ client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":1
 client wait_ticks {"ticks":12}
 client screenshot {"name":"ghost-respawn-anchor","hide_hud":true,"wait_chunks":false}
 client sneak {"phase":"hold"}
+client assert_result {"pointer":"/phase","equals":"hold"}
 client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":0}
 client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
 client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
 client sneak {"phase":"release"}
+client assert_result {"pointer":"/phase","equals":"release"}
 client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_side0.png","quads":4,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_top_off.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_bottom.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
 freeze
 cmd execute if block 2 100 3 minecraft:air
 expect Test passed
