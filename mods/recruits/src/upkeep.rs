@@ -354,6 +354,19 @@ fn wage_shortfall(state: &Recruit, required: u16) -> u32 {
     u32::from(required.saturating_sub(state.payment_credit))
 }
 
+fn notify_owner(world: World<'_>, mob: Entity<'_>, owner: Option<[u8; 16]>, message: &str) {
+    let (Some(owner), Some(mobs), Some(entities)) = (owner, MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some(id) = mobs.by_uuid(world, &owner) else {
+        return;
+    };
+    let name = mobs.name(mob).unwrap_or_else(|| "Recruit".to_owned());
+    let _ = entities.with_entity(world, id, |player| {
+        mobs.message(player, &format!("{name}: {message}"), false)
+    });
+}
+
 pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let Some(mobs) = MOBS.get() else {
         return;
@@ -373,6 +386,12 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
                 !claim_protection::upkeep_allowed(world, owner, block_at(location))
             })
     }) {
+        let message = if upkeep.entity.is_some() {
+            "Cannot reach the assigned upkeep entity"
+        } else {
+            "Cannot reach the assigned upkeep container"
+        };
+        notify_owner(world, mob, state.owner, message);
         state.upkeep = None;
     } else if upkeep.cooldown != 0 {
         upkeep.cooldown = upkeep.cooldown.saturating_sub(20);
@@ -417,6 +436,16 @@ fn plain(stack: &[u8]) -> bool {
         .is_none_or(|v| matches!(v, fastnbt::Value::Compound(entries) if entries.is_empty()))
 }
 
+fn food_eligible(stack: &[u8], id: &str) -> bool {
+    !config::food_blacklisted(id)
+        && stacks::require_inspection()
+            .ok()
+            .and_then(|inspection| inspection.food(stack))
+            .is_some_and(|food| {
+                food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0
+            })
+}
+
 #[derive(Clone, Copy)]
 enum Supply {
     Wages(u32),
@@ -432,15 +461,7 @@ fn credit(state: &mut Recruit, stack: &[u8], count: u32, supply: Supply) -> u32 
         Supply::Wages(remaining) if id == units::hire_currency() && plain(stack) => {
             state.prepay(remaining.min(count))
         }
-        Supply::Food(remaining)
-            if !config::food_blacklisted(&id)
-                && stacks::require_inspection()
-                    .ok()
-                    .and_then(|inspection| inspection.food(stack))
-                    .is_some_and(|food| {
-                        food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0
-                    }) =>
-        {
+        Supply::Food(remaining) if food_eligible(stack, &id) => {
             units::single_item_stack(stack, count)
                 .map_or(0, |item| state.stock_food(item, remaining.min(count)))
         }
@@ -578,14 +599,30 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
     }
     let mut remaining = 3u32;
+    let mut found_food = false;
     for slot in 0..slots {
         if remaining == 0 {
             break;
         }
         if let Some(stack) = source.stack(slot) {
+            if item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)) {
+                found_food = true;
+            }
             remaining =
                 remaining.saturating_sub(debit(mob, source, slot, &stack, Supply::Food(remaining)));
         }
+    }
+    if remaining == 3 {
+        notify_owner(
+            world,
+            mob,
+            state.owner,
+            if found_food {
+                "Could not store food from the upkeep inventory"
+            } else {
+                "No edible food in the upkeep inventory"
+            },
+        );
     }
     if let Some(mut current) = ai::state(mob)
         && let Some(upkeep) = &mut current.upkeep
@@ -632,6 +669,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
         } else if !native_container(world, upkeep.position) {
             if let Some(mobs) = MOBS.get() {
                 let mut state = state.clone();
+                notify_owner(world, mob, state.owner, "The upkeep container is missing");
                 state.upkeep = None;
                 let _ = mobs.set_state(mob, &state.encode());
             }

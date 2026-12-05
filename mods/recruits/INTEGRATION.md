@@ -453,6 +453,8 @@ Do not report any tests run until their actual output is inspected.
   manual visit and restore its cooldown without deleting the assigned source
   (CommandEvents.java:183–190,302–306). Melee, ranged and strategic fire yield
   to a valid upkeep visit; recruits face their supply on arrival.
+  Owners receive a message when the destination is invalid, missing,
+  contains no eligible food, or fails to supply any food.
   The port uses prepaid credit before collecting the remaining wage
   balance, rather than preferring the chest like the Java code. This
   prevents charging a second time after a journaled debit and interrupted
