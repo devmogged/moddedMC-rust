@@ -71,12 +71,43 @@ pub(super) fn reset_transient(mob: Entity<'_>) {
     }
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 struct Strafe {
     seen: i32,
-    ticks: u8,
+    ticks: i32,
     clockwise: bool,
     backwards: bool,
+}
+
+impl Default for Strafe {
+    fn default() -> Self {
+        Self {
+            seen: 0,
+            ticks: -1,
+            clockwise: false,
+            backwards: false,
+        }
+    }
+}
+
+impl Strafe {
+    fn advance(&mut self, distance: f64, max: f64, visible: bool) -> bool {
+        if visible != (self.seen > 0) {
+            self.seen = 0;
+        }
+        self.seen = if visible {
+            self.seen.saturating_add(1)
+        } else {
+            self.seen.saturating_sub(1)
+        };
+        if distance <= max && self.seen >= 20 {
+            self.ticks = self.ticks.saturating_add(1);
+            true
+        } else {
+            self.ticks = -1;
+            false
+        }
+    }
 }
 
 fn strafe_direction(backwards: bool, distance: f64, max: f64) -> bool {
@@ -95,17 +126,8 @@ fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, vis
         .data(STRAFE)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    if visible != (state.seen > 0) {
-        state.seen = 0;
-    }
-    state.seen = if visible {
-        state.seen.saturating_add(1)
-    } else {
-        state.seen.saturating_sub(1)
-    };
-    if distance <= max && state.seen >= 20 {
+    if state.advance(distance, max, visible) {
         ai.stop(mob);
-        state.ticks = state.ticks.saturating_add(1);
         if state.ticks >= 20 {
             state.clockwise ^= super::random(10) < 3;
             state.backwards ^= super::random(10) < 3;
@@ -119,7 +141,6 @@ fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, vis
         );
     } else {
         ai.walk_to(mob, position, 1.);
-        state.ticks = 0;
     }
     if let Ok(data) = serde_json::to_vec(&state) {
         mob.set_data(STRAFE, &data);
@@ -509,10 +530,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !mounted {
         if ranged {
             ranged_move(mob, position, distance, ranged_stats(dart).2, visible);
-        } else if predicates & predicate::IN_MELEE_RANGE != 0 {
-            ai.stop(mob);
         } else {
-            ai.walk_to(mob, position, 1.);
+            if mob.data(STRAFE).is_some_and(|b| !b.is_empty()) {
+                mob.set_data(STRAFE, &[]);
+            }
+            if predicates & predicate::IN_MELEE_RANGE != 0 {
+                ai.stop(mob);
+            } else {
+                ai.walk_to(mob, position, 1.);
+            }
         }
     }
     true
@@ -536,6 +562,27 @@ mod tests {
         assert!(!strafe_direction(true, 169., 225.));
         assert!(strafe_direction(true, 100., 225.));
         assert!(!strafe_direction(false, 100., 225.));
+    }
+    #[test]
+    fn strafe_clock_starts_at_zero_after_twenty_visible_ticks() {
+        let mut state = Strafe::default();
+        for _ in 0..19 {
+            assert!(!state.advance(100., 225., true));
+            assert_eq!(state.ticks, -1);
+        }
+        assert!(state.advance(100., 225., true));
+        assert_eq!(state.ticks, 0);
+        for frame in 1..=20 {
+            assert!(state.advance(100., 225., true));
+            assert_eq!(state.ticks, frame);
+        }
+        assert!(!state.advance(100., 225., false));
+        assert_eq!((state.seen, state.ticks), (-1, -1));
+        assert!(!state.advance(100., 225., true));
+        assert_eq!(state.seen, 1);
+        state.seen = 20;
+        assert!(!state.advance(226., 225., true));
+        assert_eq!(state.ticks, -1);
     }
     #[test]
     fn tossed_item_saves_dart_and_uses_water_drag() {
