@@ -1047,21 +1047,6 @@ fn actor_event(event: Event<'_>) -> bool {
                     driver,
                     hull_motion,
                 );
-                if let Some(view) = actor.entity.view() {
-                    if cruising_swim(
-                        ship.speed,
-                        placement::in_water(event.world, &ship, view.position) == Some(true),
-                    ) {
-                        api.effects.play_sound(
-                            event.world,
-                            view.position,
-                            "minecraft:entity.generic.swim",
-                            SOUND_NEUTRAL,
-                            0.05,
-                            rand::random_range(0.8..1.2),
-                        );
-                    }
-                }
                 discharge(api, event.world, actor.entity, &ship);
             }
         }
@@ -1069,10 +1054,26 @@ fn actor_event(event: Event<'_>) -> bool {
     }
     if let Some(view) = actor.entity.view() {
         if matches!(event.phase, Phase::Tick) {
+            // Both effects observe the same post-movement water contact.
+            // Idle and wrecked hulls need neither another volume query nor
+            // a second identical query for the wake.
+            let wet = ship.wreck.afloat()
+                && ship.speed.abs() > 0.085
+                && placement::in_water(event.world, &ship, view.position) == Some(true);
+            if cruising_swim(ship.speed, wet) {
+                api.effects.play_sound(
+                    event.world,
+                    view.position,
+                    "minecraft:entity.generic.swim",
+                    SOUND_NEUTRAL,
+                    0.05,
+                    rand::random_range(0.8..1.2),
+                );
+            }
             wake_particles(
                 &ship,
                 view.position,
-                || placement::in_water(event.world, &ship, view.position) == Some(true),
+                || wet,
                 || rand::random_range(0.0..0.7),
                 |particle, position| {
                     api.effects
