@@ -1587,6 +1587,31 @@ unsafe extern "C" fn collect_event(
 }
 
 impl crate::Player<'_> {
+    /// The live numeric permission level (0 through 4), if supported by the host.
+    pub fn permission_level(&self) -> Option<u8> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_permission_level
+        ))?;
+        // SAFETY: checked field and callback-scoped player.
+        let level = unsafe { ((&raw const (*api).player_permission_level).read())(self.raw) };
+        u8::try_from(level).ok().filter(|level| *level <= 4)
+    }
+
+    /// Whether the player is currently listed as an operator, including level 0.
+    pub fn is_listed_operator(&self) -> Option<bool> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_is_listed_operator
+        ))?;
+        // SAFETY: checked field and callback-scoped player.
+        match unsafe { ((&raw const (*api).player_is_listed_operator).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Borrow the current world and player entity while handling a player callback.
     /// Requires `EntitiesExtension::Player`, and `None` until both [`require`] and
     /// [`crate::content::require`] have succeeded.

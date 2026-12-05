@@ -51,7 +51,7 @@ PORTS = [
     ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", None),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
     ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
-    ("Sophisticated Storage", "sophisticated-storage", "1.20.1-1.5.19.2243", "sophisticatedstorage", None),
+    ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", None),
     ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),

@@ -112,6 +112,8 @@ mod glue;
 mod goggles;
 mod hand_crank;
 mod harvester;
+mod kinetic_gauge;
+mod kinetic_gauge_visual;
 mod kinetics;
 mod large_water_wheel;
 mod list_filter;
@@ -567,11 +569,14 @@ impl Mod for Create {
         glue::register(registry)?;
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
+        kinetic_gauge::register(*content, registry)?;
         // The SDK has one dynamic comparator callback per module. Register
         // every affected block together, after their content exists.
         let comparator_blocks: Vec<_> = [
             backtank::COPPER,
             backtank::NETHERITE,
+            kinetic_gauge::SPEED,
+            kinetic_gauge::STRESS,
             logistics_stock::REQUESTER,
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
@@ -580,10 +585,10 @@ impl Mod for Create {
         .chain(logistics_port::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
-            if states().and_then(|ids| ids.kind(state)) == Some(Kind::Backtank) {
-                backtank::comparator_output(world, pos, state)
-            } else {
-                logistics_stock::logistics_comparator(world, pos, state)
+            match states().and_then(|ids| ids.kind(state)) {
+                Some(Kind::Backtank) => backtank::comparator_output(world, pos, state),
+                Some(Kind::Gauge(_)) => kinetic_gauge::comparator_output(world, pos),
+                _ => logistics_stock::logistics_comparator(world, pos, state),
             }
         })?;
         seat::register(*content, registry)?;
@@ -1454,6 +1459,7 @@ fn states() -> Option<&'static StateIds> {
         encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
+        kinetic_gauge::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1727,6 +1733,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         }
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
+        Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -2406,6 +2413,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 kinetics.backtanks.event(world, states, event);
             }
+            if matches!(states.kind(event.state), Some(Kind::Gauge(_)))
+                || matches!(states.kind(event.previous), Some(Kind::Gauge(_)))
+            {
+                kinetics.kinetic_gauges.event(world, states, event);
+            }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
             kinetics.portable_interfaces.event(world, event);
@@ -2736,6 +2748,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
         basin_visuals.tick(world, kinetics, time);
         kinetics.basin_visuals = basin_visuals;
+        let mut kinetic_gauges = std::mem::take(&mut kinetics.kinetic_gauges);
+        kinetic_gauges.tick(world, kinetics, time);
+        kinetics.kinetic_gauges = kinetic_gauges;
         flush(world, kinetics);
     });
     goggles::tick(world, time);
@@ -3509,6 +3524,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             display_board::save_kinetics(world, pos, &data)
         } else if be.kind == Kind::Backtank {
             backtank::save_kinetics(world, pos, &data)
+        } else if let Kind::Gauge(gauge) = be.kind {
+            kinetic_gauge::save_kinetics(world, pos, gauge, &be, &data)
         } else {
             fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
         };

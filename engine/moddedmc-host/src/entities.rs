@@ -29,6 +29,24 @@ static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new())
 static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
 static ITEM_EXPLOSION_IMMUNITY: Mutex<Vec<abi::ItemExplosionImmunityFn>> = Mutex::new(Vec::new());
 
+pub unsafe extern "C" fn player_permission_level(raw: abi::PlayerRef) -> i32 {
+    // SAFETY: player is borrowed for this call.
+    unsafe { crate::native::player(raw) }.map_or(-1, |player| player.permission_lvl.load() as i32)
+}
+
+pub unsafe extern "C" fn player_is_listed_operator(raw: abi::PlayerRef) -> i32 {
+    // SAFETY: player is borrowed for this call.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return -1;
+    };
+    let Some(server) = player.world().server.upgrade() else {
+        return -1;
+    };
+    server.data.operator_config.read().map_or(-1, |config| {
+        i32::from(config.get_entry(&player.gameprofile.id).is_some())
+    })
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {

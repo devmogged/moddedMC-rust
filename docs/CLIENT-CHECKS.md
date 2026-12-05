@@ -21,10 +21,10 @@ The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chu
 | Priority / check families | Missing capability or stronger assertion |
 | --- | --- |
 | First five: Create machinery, entity presentation | `assert_model` exposes baked model IDs, particle/quad sprite IDs, quad counts and missing-texture detection; `assert_renderer` exposes renderer identity, carrier renderer and custom texture resource. Still needed for broader coverage: expected signed direction/rate/angle, display counts/absence, and entity selection by tag/type/position when a fixture UUID is unavailable. |
-| All placement, Quark palettes, doors, pipes, scaffolds, wireless controls | `camera`/`look_at` return the hit type, position and block position or entity UUID; `move`, `jump`, `sneak`, `use`, `attack` and `key_press` provide basic input. Still needed: client-observed block state/properties and light, entity AABB/eye height and collision/outline boxes, exact ray-hit face/distance, first/third-person selection, simultaneous key chords, offhand use/attack, sustained use/release and movement/input combinations. A reported target alone is not proof of collision or outline parity. Client AABB and pick-ray observations are tracked in [#1512](https://github.com/devmogged/moddedMC-rust/issues/1512). |
+| All placement, Quark palettes, doors, pipes, scaffolds, wireless controls | `camera`/`look_at` return the hit type, position and block position or entity UUID; `move`, `jump`, `sneak`, `use`, `attack` and `key_press` provide basic input. Merged [#1512](https://github.com/devmogged/moddedMC-rust/issues/1512) adds live entity AABB/eye height, exact pick face/distance and scoped debug hitbox capture. Still needed: client-observed block state/properties and light, block collision/outline boxes, first/third-person selection, simultaneous key chords, offhand use/attack, sustained use/release and movement/input combinations. A reported target alone is not proof of collision or outline parity. |
 | Recipe books, Quark crafting/stonecutting, companion Creative tab, RS, CEI, Create logistics | `read_screen`, `slot_click`, `slot_drag`, `scroll`, `screen_key`, `type_text` and `assert_result` cover basic menus, slots, cursor and text entry. Still needed: recipe IDs and selected recipe/tab state, stable widget/control IDs and coordinates, hover observations, tooltip style/glint/full components, slot coordinates/menu revision, outside-window clicks, key chords and cursor corrections/flicker sampled across client ticks. |
 | Food, XP, compass, armor, radiation, Chunky | `ping` reports the current dimension and `read_screen` reads menu contents. Still needed: local health/food/saturation/XP/effects/equipment/cooldowns, compass target/needle angle and durability bar, HUD/chat/action-bar/subtitle text, statistics, and an explicit dimension-transition wait/assertion. |
-| Animated machines, overlays, custom mobs, trains, logistics | `assert_renderer` identifies the renderer, carrier class and custom texture; `assert_render_state_changes` checks a supported property (currently item-display `rotation`). Still needed: structured mob pose/keyframe, layer visibility, hurt overlay and animation progress; text/item display content, expected direction/rate, tracked-entity positions/counts and cleanup over bounded frame sequences. Mob render-state snapshots are tracked in [#1511](https://github.com/devmogged/moddedMC-rust/issues/1511). |
+| Animated machines, overlays, custom mobs, trains, logistics | `assert_renderer` identifies the renderer, carrier class and custom texture; `assert_render_state_changes` checks a supported property (currently item-display `rotation`). Merged [#1511](https://github.com/devmogged/moddedMC-rust/issues/1511) adds `entity_presentation` from completed world frames, including pose, keyframes, progress, layer visibility and hurt overlay. Still needed: text/item display content, expected direction/rate, tracked-entity positions/counts and cleanup over bounded frame sequences. |
 | Audio, particles, visual effects | `assert_sound` and `assert_particle` report observed IDs/counts and client ticks. Still needed: source/origin, position, sound category, volume, pitch, audience and loop start/stop; particle position and parameters; and timing windows that distinguish playback/creation from packet receipt. |
 | Restart, configurations, fixture variants and multi-player | The harness supports isolated `world-file` staging, graceful `restart`, reconnect, `client-step`, headless bots and frame/JVM/process resource reports. Still needed: generic pre-start config/datapack/saved-world/asset staging and forced-process-crash recovery. Use bots for additional players; a second simultaneous graphical view is manual only where the comparison truly requires it. Keep assets and goldens in ignored cache; never use production saves or global input. |
 
@@ -41,6 +41,15 @@ preserved on [the pending client scenario branch](https://github.com/devmogged/m
 The staged package failed registration before pack reload (#207); these
 checks remain open. The simultaneous two-client comparison remains manual.
 
+The merged [isolated timeline fixture](../tests/client/pack/entity-presentation-timeline.txt)
+passed 29/29 under #1511: the released rattlesnake model and texture, three
+bite keyframes, completed sequence, restored idle pose and ordinary rabbit
+control were observed from completed client frames. The inspected screenshot
+showed the textured snake and separate rabbit on stone. This validates the
+client presentation capability, not the full-port registration or bite AI;
+the [full-port timeline scenario](../tests/client/pack/entity-presentation-rattlesnake.txt)
+still requires that package to register.
+
 ## Farmer's Delight Nether Salad (issue #18)
 
 - **[review]** In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.
@@ -49,15 +58,36 @@ checks remain open. The simultaneous two-client comparison remains manual.
 
 Crafting, eating, the bowl return and the Nausea display passed on Fabric with Farmer's Delight 1.21.1-1.3.4 behavior. The server recorded `minecraft:nausea` at 237 ticks remaining. The Survival scenario and a deterministic component test cover the food values, bowl return and exact effect configuration.
 
-The [pending client scenario draft](https://github.com/devmogged/moddedMC-rust/blob/feat/client-first-scenarios-pending-1038/tests/client/farmersdelight/nether-salad.txt) adds
-crafting-table interaction, visible item evidence, full-hunger rejection, food
-values and bowl conservation. Execution, recipe unlock and client effect display
-observations remain pending.
+The [Nether Salad client scenario](../tests/client/farmersdelight/nether-salad.txt)
+passed 113/113 on 2026-12-05. Actual crafting-table input required all three
+ingredients; the output had the correct name and textured salad icon. Server
+checks proved exact ingredient consumption, full-hunger rejection, five food
+points and four saturation from empty, bowl return, and one remaining serving
+plus one bowl when eating from a stack of two. All three screenshots were
+inspected: the crafting result, held empty bowl with depleted hunger bar, and
+the remaining salad/bowl inventory. No render errors or focus stealing.
+Recipe-book unlock, effect display and a statistical Nausea comparison remain
+pending; the existing deterministic component test covers the source chance
+and duration. Tested server SHA-256
+`7DDBEA90CA44DB2F60D6A50DE0930BB178AC01D46F3303FD23217C149A92597E`,
+runner `CAC32C343A6DECDAF9BCD1D70AE1B39AC15BC4C539786425F17DC1F62242D121`,
+Farmer's Delight MMC `E99B721863FA31648DE10B7894326BF2F936F9E883D07D65CA988E2FADB28A5A`
+(retained package from `258bc5e28`, with unchanged port source at test base
+`07086e1e9`). Report: W8
+`cache/client-runs/w8-current-main-nether-salad-dec05-v1/842e688ee5e0f09958b1959b7ce94e6a/run-000001a247b67da5-195fa0eca452428f9b652e2d92ab3c66/report.json`,
+SHA-256 `19D53FCACD1739D51A8FF7100E8D52864C1FA99D9D4CE786D95EED6C80F2F4DC`.
 
 ## Saints Dragons carrier hitboxes
 
 - **[auto]** Run [the carrier geometry scenario](../tests/client/pack/saints-dragons-carrier-bounds.txt) with the Saints Dragons package and companion. It observes the adult and juvenile Atroxiia widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks, plus the ordinary Ravager control. Both dragon centers should pick their carrier, and only the adult should be picked at the offset. The juvenile must pick at that offset after growth and after leaving and returning to tracking range. The [vanilla control](../tests/client/pack/entity-bounds-vanilla.txt) also checks block face, ray distance, misses and restoration of the debug state.
 - **[review]** Capture the F3+B outlines for both sizes beside an ordinary Ravager in Java 26.3. Compare the dragon boxes to the 0.9.88 reference and confirm the ordinary Ravager keeps its vanilla outline. The [protocol fixture](../tests/scenarios/q-sd-client-carrier-hitbox.txt) exercises the underlying size updates.
+
+The real-client geometry scenario passed 51/51 in merged #1938 (handoff on
+#1512): adult 3.2 × 4.75, hatchling 0.48 × 0.7125, ordinary Ravager unchanged,
+center and offset picks, growth and retracking after traveling 512 blocks.
+The adult, hatchling and ordinary outlines were inspected on the no-original-assets
+package. Original 0.9.88 model appearance remains separate from this verified
+geometry; the fallback item-model warnings are tracked in #1936.
 
 ## Full-width runtime block states (issue #72)
 
@@ -71,6 +101,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 The [wide-state wall client scenario](../tests/client/create/wide-state-wall.txt) passed all 60 steps on 2026-12-04. The real 26.3 client loaded the required pack, resolved the exact Cut Andesite Wall display model before and after survival waterlogging, returned from outside tracking range, and resolved the model again after restart and reconnect. The server asserted the mixed wall/slab/pane states and exactly one custom display after waterlogging. All three framebuffer captures were inspected: the tall textured wall and its vanilla neighbors, water flowing from the low wall, and the retained waterlogged wall after restart; the render-error assertion passed. This covers the wall subset, not the remaining Crucible/add-on, existing-world, collision/drop or reference appearance comparisons.
 
 The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-registry.ps1) confirmed 29,758 unique Create states (425,982–455,739), including all 324 Cut Andesite Wall states, with the historical reservation unchanged. Registry SHA-256 `0F0A124F0910DBECF431B313041246A17858D86FF845EF0E84D7CAEB4F87BDF7`. Tested server `A2476671B18D9E9474B0482F16D833BE1DDAE7789BCE97B640B1ACA0E7999FCE`, runner `EDBE56B95F67E6AD8018A19F645EC7E6915EB91D2FF142F0E7780F3542F7C240`, Create MMC `6CFA045F36D1D8D4A72BEE90ED25283F3C7481C9F7C8A3819867B4D656D1B45B`, release asset jar `EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A`. Report: W8 `cache/client-runs/w8-current-main-wide-state-wall-20261204-v5/863614c9cdf95d65ca59519a5919bbec/run-000001a23ff6c431-f451c634c1834ffaa599076157e03938/report.json`. This evidence is pinned to those artifacts, not subsequent main builds.
+
+## Quark utility item rules (issue #2092)
+
+- **[auto]** [Real-client furnace scenario](../tests/client/quark-utility-items.txt) passed all 48 steps on Java 26.3. Survival inventory clicks inserted a torch, the furnace reported 400 fuel ticks, the client saw one iron ingot, and the same output was visible after restart. Both framebuffer captures were inspected. The first shows raw iron above the burning fuel indicator and the second shows the saved ingot. Render checks passed. The server scenarios cover soul torch fuel, both composter paths and crafting remainders with the defaults and disabled settings.
+
+Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA729724EAAA32`, harness `AE54ACBE434C2BDE8EE197CD98DD71F3C4AE75F0C7A1E86BAA5C0A4F20417AC7`, Quark MMC `CB60522B463D47F6377BDE26A30A3CC634A128F3E4622B8D3C468F18E1579C30`, release asset jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B` and report `83FCFC507A8D5744E30411B19AF4EDF58FA3B8E46771C77331836566B92F998C`.
 
 ## Quark Abacus (issue #1026)
 

@@ -173,6 +173,29 @@ impl PlayerExperienceArchive {
     }
 }
 
+/// A synchronous award with repeated equipped-item Mending before point credit.
+#[derive(Clone, Copy)]
+pub struct PlayerExperienceAward(&'static abi::PlayerExperienceV4);
+
+pub fn require_player_experience_award() -> Result<PlayerExperienceAward, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required before accessing award.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceAward)
+}
+
+impl PlayerExperienceAward {
+    /// Repair randomly selected damaged Mending equipment at two durability
+    /// per point (floor rounding, at least one point per repair), then credit
+    /// any remainder directly. Zero is a no-op. False leaves live state and
+    /// any staged block-use hand replacement unchanged.
+    pub fn award(self, player: &crate::Player<'_>, points: i32) -> bool {
+        if points < 0 {
+            return false;
+        }
+        // SAFETY: the player is borrowed for this synchronous call.
+        unsafe { (self.0.award)(player.raw, points) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PlayerStackData(&'static abi::PlayerStackDataV1);
 

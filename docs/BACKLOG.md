@@ -85,7 +85,7 @@ the issue, that pin governs.
 
 | Mod | Roster owner | Status / issue | Result / what remains |
 | --- | --- | --- | --- |
-| Alex's Caves | unclaimed | todo | No main crate; private snapshot draft only, survey 2.0.2 and worldgen/mob/boss APIs. |
+| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting and cooking are the first slice. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
 | Corpse | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #31) | Durable death inventory and personal history #257; owner recovery was exercised; remaining source/restart/client acceptance tracked in #31. |
@@ -108,14 +108,14 @@ the issue, that pin governs.
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
 | Nature's Compass | W8 | doing (W8, #34) | Paid biome search and persistent wear #433; #43/#432 and graphical checks. |
 | Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
-| Quark | W6 | doing (Noel-Alex, #270) | 4.1-489 pinned in issue; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged (94-block radius, seeded replay, native entity restart fixture); consuming mod rules, #408/#400 and remaining mechanics. |
+| Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides pass survival and restart scenarios. Remaining default modules tracked in #2092. |
 | Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
 | Refined Storage | W8 | doing (W8, #46) | 3.2.1 grids/autocrafting, controller #556, security #559, mixed fluid disks #562 (87 tests); network bridge, automation, Constructor #542 and #540/#541. |
 | Siege Weapons | sting-raider | doing (sting-raider, #202) | Native projectiles/ignition 39ca697b and release sound/inventory; complete equipment/impact/restart/client verification. |
 | Simple Storage Network | unclaimed (held by Noel-Alex, worker-23) | doing (Noel-Alex, #47) | Separate origin/ws/simple-storage-network; ghost-grid Crafter feeder draft, not main accepted; topology, transaction, terminal and runtime checks. |
 | Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom af9195da, pack assets; complete sailing, collision/passenger/cargo and client verification. |
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
-| Sophisticated Storage | unclaimed | todo | No main crate or dedicated issue found; snapshot notes only; share generic inventory capabilities, not Backpack-specific behavior. |
+| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Initial oak, copper and iron barrel inventories, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
 | Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
 
