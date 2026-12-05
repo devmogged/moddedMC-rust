@@ -151,6 +151,7 @@ pub enum EntitiesExtension {
     GroundedArrowCleanup,
     HurtCooldown,
     VillagerPoiRelease,
+    BurningRaidBanner,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -726,6 +727,10 @@ impl Entities {
             EntitiesExtension::VillagerPoiRelease => (
                 std::mem::offset_of!(abi::EntitiesV1, discard_villager),
                 "moddedmc:entities.villager_poi_release",
+            ),
+            EntitiesExtension::BurningRaidBanner => (
+                std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner),
+                "moddedmc:entities.burning_raid_banner",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1453,6 +1458,18 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is borrowed and the appended slot is size checked.
         unsafe { ((&raw const (*api).discard_villager).read())(self.raw, release_job_site) }
+    }
+
+    /// Whether this is a burning dropped native raid captain banner.
+    pub fn burning_raid_banner(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).burning_raid_banner).read())(self.raw) }
     }
 
     /// Durably discard this saved root entity and replace the caller's archive.

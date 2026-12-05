@@ -893,7 +893,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
         assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
-        assert_eq!(size_of::<EntitiesV1>(), 720);
+        assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
+        assert_eq!(size_of::<EntitiesV1>(), 728);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2514,6 +2515,8 @@ pub struct EntitiesV1 {
     pub on_hurt_cooldown: unsafe extern "C" fn(Reg, HurtCooldownFn) -> i32,
     /// Discard a vanilla villager and release home/meeting POIs and optionally its job site.
     pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// A burning dropped item matching the native raid captain banner, including count and components.
+    pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -2607,6 +2610,8 @@ pub const ENTITY_IN_WATER: u32 = 128;
 pub const ENTITY_ON_CLIMBABLE: u32 = 256;
 /// A living entity actively blocking with an item, after its blocking delay.
 pub const ENTITY_BLOCKING: u32 = 512;
+/// A mob whose native attacking flag is set.
+pub const ENTITY_AGGRESSIVE: u32 = 1024;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 

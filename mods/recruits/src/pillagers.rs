@@ -10,10 +10,13 @@ use moddedmc_api::{
     },
 };
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 
-pub(crate) const TARGET: u64 = 100;
+const TARGET: u64 = 100;
+const SHIELD: u64 = 101;
+const SHOUT: u64 = 102;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct Rules {
     attack_monsters: bool,
     monsters_attack: bool,
@@ -21,6 +24,21 @@ pub(crate) struct Rules {
     range: bool,
     pillager_items: bool,
     vindicator_items: bool,
+    quick_raid: bool,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            attack_monsters: false,
+            monsters_attack: false,
+            raid_animals: false,
+            range: false,
+            pillager_items: false,
+            vindicator_items: false,
+            quick_raid: true,
+        }
+    }
 }
 
 impl Rules {
@@ -33,6 +51,7 @@ impl Rules {
             ("PillagerIncreasedCombatRange", &mut r.range),
             ("PillagerSpawnItems", &mut r.pillager_items),
             ("VindicatorSpawnItems", &mut r.vindicator_items),
+            ("QuickStartPillagerRaid", &mut r.quick_raid),
         ] {
             if let Some(value) = object.get(key) {
                 *field = value.as_bool()?;
@@ -129,12 +148,101 @@ pub(crate) fn initialize(ai: MobAi) -> Result<(), InterfaceUnavailable> {
     ai.require_extension(mob_ai::MobAiExtension::VanillaGoals)?;
     mob_ai::require_goal_control()?;
     let r = crate::config::pillagers();
+    if r.quick_raid || r.range {
+        use moddedmc_api::{entities::EntitiesExtension, mobs::MobsExtension};
+        moddedmc_api::entities::require()?
+            .require_extension(EntitiesExtension::BurningRaidBanner)?;
+        moddedmc_api::mobs::require()?.require_extension(MobsExtension::RaidContext)?;
+    }
+    if r.quick_raid {
+        moddedmc_api::effects::require()?.require_custom_explosion()?;
+    }
     if r.pillager_items || r.vindicator_items || r.range {
         let equipment = equipment::require()?;
         equipment.require_vanilla_spawn()?;
         equipment.require_living_actions()?;
+        equipment.require_living_hands()?;
     }
     Ok(())
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    if !crate::config::pillagers().quick_raid {
+        return;
+    }
+    let (Some(entities), Some(mobs), Some(effects)) = (
+        crate::ENTITIES.get(),
+        crate::MOBS.get(),
+        crate::EFFECTS.get(),
+    ) else {
+        return;
+    };
+    if mobs.boolean_gamerule(world, "raids") != Some(true) {
+        return;
+    }
+    let players: Vec<_> = entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| {
+                    if mobs.game_mode(player) == Some(3) {
+                        return None;
+                    }
+                    player.view().map(|view| (id, view.position))
+                })
+                .flatten()
+        })
+        .collect();
+    let mut seen = BTreeSet::new();
+    for &(player, pos) in &players {
+        for id in entities.entities_in(world, pos.map(|v| v - 16.0), pos.map(|v| v + 16.0), player)
+        {
+            if !seen.insert(id) {
+                continue;
+            }
+            let _ = entities.with_entity(world, id, |banner| {
+                if !banner.burning_raid_banner() {
+                    return;
+                }
+                let Some(view) = banner.view() else {
+                    return;
+                };
+                let center = view.position;
+                let nearest = players
+                    .iter()
+                    .filter_map(|&(id, pos)| {
+                        let distance = (0..3).map(|i| (pos[i] - center[i]).powi(2)).sum::<f64>();
+                        (distance <= 256.0).then_some((id, distance))
+                    })
+                    .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+                let Some((nearest, _)) = nearest else {
+                    return;
+                };
+                let applied = entities
+                    .with_entity(world, nearest, |player| {
+                        let amplifier = effects
+                            .effect_instance(player, "minecraft:bad_omen")
+                            .map_or(0, |effect| effect.amplifier.saturating_add(1).min(4));
+                        let _ = player.remove_effect("minecraft:bad_omen");
+                        effects.add_effect_with_flags(
+                            player,
+                            "minecraft:bad_omen",
+                            120_000,
+                            amplifier,
+                            false,
+                            false,
+                            true,
+                        )
+                    })
+                    .unwrap_or(false);
+                if applied {
+                    let _ = effects.custom_explosion(banner, center, 0.5, true, &[], &[]);
+                    let _ = banner.discard();
+                }
+            });
+        }
+    }
 }
 
 pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -150,6 +258,33 @@ pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), Registra
         )?;
     }
     let r = crate::config::pillagers();
+    for (kind, enabled) in [
+        ("minecraft:pillager", r.pillager_items),
+        ("minecraft:vindicator", r.vindicator_items),
+    ] {
+        if enabled {
+            ai.add_vanilla_goal(
+                reg,
+                &Goal {
+                    kind,
+                    key: SHIELD,
+                    priority: 0,
+                    controls: 0,
+                },
+            )?;
+        }
+    }
+    if r.range {
+        ai.add_vanilla_goal(
+            reg,
+            &Goal {
+                kind: "minecraft:pillager",
+                key: SHOUT,
+                priority: 2,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
     if r.pillager_items || r.range {
         equipment::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -213,7 +348,16 @@ fn nearest(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<i32> {
         .map(|(id, _)| id)
 }
 
-pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+pub(crate) fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> Option<bool> {
+    match key {
+        TARGET => Some(target_goal(phase, world, mob)),
+        SHIELD => Some(shield_goal(phase, world, mob)),
+        SHOUT => Some(shout_goal(phase, world, mob)),
+        _ => None,
+    }
+}
+
+fn target_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = crate::MOB_AI.get() else {
         return false;
     };
@@ -239,6 +383,160 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             {
                 let _ = ai.set_target(world, mob, None);
             }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn shield_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(health), Ok(eq)) = (
+        crate::MOB_AI.get(),
+        crate::ENTITIES.get(),
+        crate::MOB_HEALTH.get(),
+        equipment::require(),
+    ) else {
+        return false;
+    };
+    if crate::MOBS.get().and_then(|m| m.kind(mob)).is_some() {
+        return false;
+    }
+    let offhand_shield = eq
+        .living_held_item(mob, false)
+        .is_some_and(|item| item == "minecraft:shield");
+    let threat = offhand_shield
+        && ai.target(mob).is_some_and(|target| {
+            let Some(origin) = mob.view().map(|view| view.position) else {
+                return false;
+            };
+            entities
+                .with_entity(world, target, |other| {
+                    let Some(pos) = other.view().map(|view| view.position) else {
+                        return false;
+                    };
+                    let distance = (0..3).map(|i| (pos[i] - origin[i]).powi(2)).sum::<f64>();
+                    let kind = other.type_id().trim_start_matches("minecraft:");
+                    let held = eq.living_held_item(other, true).unwrap_or_default();
+                    let ranged = matches!(
+                        kind,
+                        "pillager" | "skeleton" | "stray" | "bogged" | "witch" | "blaze" | "ghast"
+                    ) || held == "minecraft:crossbow"
+                        || held == "minecraft:bow";
+                    let danger = MONSTERS.contains(&kind)
+                        || ILLAGERS.contains(&kind)
+                        || held.ends_with("_axe")
+                        || held.ends_with("_sword")
+                        || held.ends_with("_pickaxe");
+                    (ranged && distance <= 225.0) || (danger && distance <= 3.75 * 3.75)
+                })
+                .unwrap_or(false)
+        });
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => threat,
+        goal_phase::START => {
+            let _ = eq.start_living_use(mob, false, 0);
+            let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.12);
+            true
+        }
+        goal_phase::TICK => {
+            let using_shield = eq
+                .living_use_state(mob)
+                .is_some_and(|state| state.main_hand == Some(false));
+            let _ = health.set_attribute(
+                mob,
+                "minecraft:movement_speed",
+                if using_shield { 0.16 } else { 0.3 },
+            );
+            true
+        }
+        goal_phase::STOP => {
+            if eq
+                .living_use_state(mob)
+                .is_some_and(|state| state.main_hand == Some(false))
+            {
+                let _ = eq.stop_living_use(mob);
+            }
+            let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.3);
+            false
+        }
+        _ => false,
+    }
+}
+
+fn shout_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(entities)) = (
+        crate::MOB_AI.get(),
+        crate::MOBS.get(),
+        crate::ENTITIES.get(),
+    ) else {
+        return false;
+    };
+    if mobs.kind(mob).is_some() {
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some(origin) = mob.view().map(|view| view.position) else {
+        return false;
+    };
+    let can_start = || {
+        mobs.raid_member(world, mob) == Some(false)
+            && mob.flags() & moddedmc_api::abi::ENTITY_AGGRESSIVE == 0
+            && !ai.last_hurt_by(mob).is_some_and(|(id, _)| {
+                entities
+                    .with_entity(world, id, |attacker| {
+                        attacker.type_id().trim_start_matches("minecraft:") == "player"
+                    })
+                    .unwrap_or(false)
+            })
+    };
+    let shout = |aggressive| {
+        for id in entities.entities_in(
+            world,
+            origin.map(|v| v - 8.0),
+            origin.map(|v| v + 8.0),
+            mob.id(),
+        ) {
+            let _ = entities.with_entity(world, id, |other| {
+                if mobs.kind(other).is_none()
+                    && (ILLAGERS.contains(&other.type_id().trim_start_matches("minecraft:"))
+                        || matches!(
+                            other.type_id().trim_start_matches("minecraft:"),
+                            "witch" | "ravager"
+                        ))
+                {
+                    let _ = ai.set_target(world, other, Some(target));
+                    if aggressive {
+                        let _ = ai.set_aggressive(other, true);
+                    }
+                }
+            });
+        }
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => can_start(),
+        goal_phase::START => {
+            ai.stop(mob);
+            shout(false);
+            true
+        }
+        goal_phase::TICK => {
+            let _ = entities.with_entity(world, target, |other| {
+                if let Some(pos) = other.view().map(|view| view.position) {
+                    let distance = (0..3).map(|i| (pos[i] - origin[i]).powi(2)).sum::<f64>();
+                    if distance <= 576.0 {
+                        let _ = ai.set_aggressive(mob, true);
+                    } else {
+                        let _ = ai.look_at(mob, pos);
+                    }
+                }
+            });
+            true
+        }
+        goal_phase::STOP => {
+            shout(true);
+            let _ = ai.set_aggressive(mob, true);
             false
         }
         _ => false,

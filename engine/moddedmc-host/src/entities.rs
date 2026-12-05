@@ -1386,6 +1386,12 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     }) {
         flags |= abi::ENTITY_BLOCKING;
     }
+    if base
+        .get_mob()
+        .is_some_and(|mob| mob.get_mob_entity().is_attacking())
+    {
+        flags |= abi::ENTITY_AGGRESSIVE;
+    }
     flags
 }
 
@@ -1876,6 +1882,24 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
         return false;
     }
     entity.world.load().discard_entity(base)
+}
+
+pub unsafe extern "C" fn burning_raid_banner(raw: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::{item::ItemEntity, mob::raider::create_ominous_banner};
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if !base.get_entity().is_on_fire() {
+        return false;
+    }
+    let Some(item) = base.cast_any().downcast_ref::<ItemEntity>() else {
+        return false;
+    };
+    item.get_item_stack()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .are_equal(&create_ominous_banner())
 }
 
 pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site: bool) -> bool {
