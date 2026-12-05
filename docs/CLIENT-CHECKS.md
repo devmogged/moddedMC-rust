@@ -1247,14 +1247,21 @@ and icon, reconnect/restart, sustained diamond pickaxe mining and recovery of
 exactly one item. All three screenshots inspected; no render diagnostics.
 This proves recovery, not exact mining duration or the optional peripheral.
 
+**[passed]** Digital adapter Display Link: [real-client scenario](../tests/client/createaddition-digital-display.txt)
+passed 81/81, including survival target binding, one-item placement debit,
+actual dialog selection of line 2, all three subsequent sign lines cleared,
+first line preserved, restart, and a fresh edit cleared by the restored link.
+All four screenshots inspected; the correct selection and visible sign text
+agree with the assertions. The shared Display Link still uses a generic dialog
+rather than the released Create screen (#71). Optional ComputerCraft interactions
+require the ComputerCraft provider.
+
 **[review]** Bind a Display Link on an accumulator member and select each
 of its five modes; confirm the value, SI suffix, percentage, bar width and
-label as stored FE changes. Bind the adapter to a sign and check that the
-initially empty lines clear its text. Restart and verify the source settings.
-The headless scenarios verify these sign values and persistence, plus a powered
-2x2 board's numeric and wide pixel cycles, saved FE label and three-glyph full
-bar after restart. Check the actual glyphs, width, flap animations and optional
-ComputerCraft interactions; the latter require the ComputerCraft provider.
+label as stored FE changes. Headless scenarios verify these sign values and
+persistence, plus a powered 2x2 board's numeric and wide pixel cycles, saved FE
+label and three-glyph full bar after restart. Check the actual glyphs, width
+and flap animations.
 
 **[review]** Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the

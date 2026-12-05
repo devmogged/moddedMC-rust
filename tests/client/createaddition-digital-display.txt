@@ -1,0 +1,88 @@
+# Real client: bind a digital adapter to a sign, select line 2, and verify
+# source/target persistence and bounded clearing of the remaining lines.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 100 1 createaddition:digital_adapter
+cmd setblock 3 100 1 minecraft:oak_sign[rotation=8]
+cmd data modify block 3 100 1 front_text.messages[0] set value '"keep"'
+cmd data modify block 3 100 1 front_text.messages[1] set value '"before1"'
+cmd data modify block 3 100 1 front_text.messages[2] set value '"before2"'
+cmd data modify block 3 100 1 front_text.messages[3] set value '"before3"'
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,100,-1.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client hotbar_select {"slot":0}
+client look_at {"pos":[3.5,100.75,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,100,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,100.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 101 1 create:display_link[facing=up]
+expect Test passed
+cmd clear TestClient create:display_link 0
+expect No items were found
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screenshot {"name":"digital-display-source-dialog","hide_hud":false}
+# Native multi-action dialog: warning and body precede the four line choices.
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screenshot {"name":"digital-display-line-focus","hide_hud":false}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 0 101 1 Source.Id
+expect following block data: "createaddition:digital_adapter"$
+cmd data get block 0 101 1 TargetLine
+expect following block data: 1$
+cmd data get block 3 100 1 front_text.messages[0]
+expect following block data: .*keep.*
+cmd data get block 3 100 1 front_text.messages[1]
+expect following block data: \{text: ""\}$
+cmd data get block 3 100 1 front_text.messages[2]
+expect following block data: \{text: ""\}$
+cmd data get block 3 100 1 front_text.messages[3]
+expect following block data: \{text: ""\}$
+client camera {"pos":[3.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"digital-display-sign","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[3.5,100,-0.5],"yaw":0,"pitch":30}
+cmd data get block 0 101 1 Source.Id
+expect following block data: "createaddition:digital_adapter"$
+cmd data get block 0 101 1 TargetLine
+expect following block data: 1$
+cmd data modify block 3 100 1 front_text.messages[2] set value '"after restart"'
+cmd data get block 3 100 1 front_text.messages[2]
+expect following block data: .*after restart.*
+tick 240
+cmd data get block 3 100 1 front_text.messages[2]
+expect following block data: \{text: ""\}$
+cmd data get block 3 100 1 front_text.messages[0]
+expect following block data: .*keep.*
+client screenshot {"name":"digital-display-sign-restarted","hide_hud":true}
+client assert_no_render_errors
+stop
