@@ -343,7 +343,7 @@ impl RecipeStorage {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: &impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<()> {
-        if self.infinity == 2 && !self.admin {
+        if (self.infinity == 2 && !self.admin) || !storage_allows(raw) {
             return None;
         }
         // Occupied infinity slots are immutable seeds. Only an authorized
@@ -803,6 +803,9 @@ impl Smithing {
         let mut items = items.to_vec();
         for slot in &mut next.slots {
             debit(slot, 1)?;
+        }
+        if !storage_allows(&preview.result) {
+            return None;
         }
         insert(&mut items, &preview.result, |raw| {
             Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
@@ -1462,6 +1465,9 @@ fn push_cooking_slot(
     let Some(raw) = slot.as_deref() else {
         return false;
     };
+    if !storage_allows(raw) {
+        return false;
+    }
     let Some(count) = amount(raw) else {
         return false;
     };
@@ -1740,6 +1746,9 @@ impl Anvil {
             next.name = None;
         }
         let mut items = items.to_vec();
+        if !storage_allows(&result.result) {
+            return None;
+        }
         insert(&mut items, &result.result, |raw| {
             Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
         })?;
@@ -2065,6 +2074,10 @@ fn insert(slots: &mut [Stack], raw: &[u8], max: impl Fn(&[u8]) -> Option<u32>) -
     insert_matching(slots, raw, same_item, max)
 }
 
+fn storage_allows(raw: &[u8]) -> bool {
+    item_id(raw).is_some_and(|id| storage_config::allows(&id))
+}
+
 fn insert_matching(
     slots: &mut [Stack],
     raw: &[u8],
@@ -2133,6 +2146,9 @@ impl Plan {
             debit(next.get_mut(slot)?, count)?;
         }
         for output in self.outputs {
+            if !storage_allows(&output) {
+                return None;
+            }
             insert_matching(&mut next, &output, &matches, &max)?;
         }
         Some(next)
@@ -2753,7 +2769,7 @@ fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>
     }
     let excess = ticks.saturating_sub(old);
     let mut items = bag.items.clone();
-    if insert(&mut items, &job.result, max).is_none() {
+    if !storage_allows(&job.result) || insert(&mut items, &job.result, max).is_none() {
         let burned = burn_idle_fuel(&mut bag.cooking, excess);
         return (old != 0 || burned, 0);
     }

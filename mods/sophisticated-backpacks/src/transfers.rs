@@ -26,7 +26,11 @@ fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
 }
 
 fn ordinary(raw: &[u8]) -> bool {
-    item_id(raw).is_some_and(|id| tier(&id).is_none() && storage_config::allows(&id))
+    item_id(raw).is_some_and(|id| tier(&id).is_none())
+}
+
+fn admissible(raw: &[u8]) -> bool {
+    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id))
 }
 
 fn insert(
@@ -48,7 +52,7 @@ fn insert_with_void(
     allow_void: bool,
 ) -> Option<u32> {
     use filters::VoidMode;
-    if limit == 0 || !ordinary(raw) || bag.infinity() != 0 {
+    if limit == 0 || !admissible(raw) || bag.infinity() != 0 {
         return Some(remaining);
     }
     if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
@@ -661,7 +665,7 @@ fn pickup_inner(
     raw: &[u8],
     remote: Option<(u64, usize)>,
 ) -> Option<bool> {
-    if !ordinary(raw) {
+    if !admissible(raw) {
         return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
@@ -1383,7 +1387,7 @@ fn placed_magnet_take(
         return Some(false);
     }
     let raw = host.stacks.entity_stack(entity)?;
-    if !ordinary(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
+    if !admissible(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
         return Some(false);
     }
     let count = amount(&raw)?;
@@ -1554,6 +1558,18 @@ mod tests {
                 _ => false,
             })
         }
+    }
+    #[test]
+    fn ordinary_extraction_can_remove_legacy_container_contents() {
+        let raw = marker("minecraft:red_shulker_box").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = Some(raw.clone());
+        assert!(ordinary(&raw));
+        assert_eq!(extract(&mut bag, &raw, 1, &Exact), Some(1));
+        assert!(bag.items[0].is_none());
+        assert!(!ordinary(
+            &marker("sophisticatedbackpacks:backpack").unwrap()
+        ));
     }
     #[test]
     fn tool_swap_preserves_components_and_rejects_partial_return() {

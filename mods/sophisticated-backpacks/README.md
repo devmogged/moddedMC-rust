@@ -83,7 +83,9 @@ Startup `config/sophisticated-backpacks/storage.json` accepts
 `{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["stack_upgrades|3","furnace_upgrades|1","jukebox_upgrades|1","magnet_upgrade|2"]}`.
 The container restriction recognizes vanilla shulker boxes; a generic native
 container-fit predicate is not yet available. Explicit item IDs also apply to
-automatic insertion. Upgrade slots enforce the configured item/group counts
+automatic insertion and storage-bound processing results, without preventing
+legacy items from being extracted by deposit, refill or block pick.
+Upgrade slots enforce the configured item/group counts
 and fixed upgrade-family conflicts. Previously stored items and excess upgrades
 can be removed without being trapped.
 Startup `nerfs.json` in the same directory supports
