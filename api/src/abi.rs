@@ -3165,6 +3165,10 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
     /// Debit exact XP only if the entire live snapshot still matches.
     pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+    /// Emit a native item particle using canonical named-root saved stack NBT.
+    /// Viewer -1 broadcasts; otherwise only the specified live player receives it.
+    pub item_stack_particles:
+        unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -3300,7 +3304,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, debit_experience_orb),
         projectile_prefix + 12 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 13 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, item_stack_particles),
+        projectile_prefix + 13 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 14 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

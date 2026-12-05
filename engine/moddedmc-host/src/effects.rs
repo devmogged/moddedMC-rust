@@ -972,6 +972,71 @@ unsafe extern "C" fn particles_with_options(
     let Some(data) = particle_payload(particle, options) else {
         return false;
     };
+    send_particle(
+        world, particle, position, spread, speed, count, &data, viewer,
+    )
+}
+
+fn item_stack_particle_payload(stack: Str) -> Option<Vec<u8>> {
+    if stack.len == 0 || stack.ptr.is_null() {
+        return None;
+    }
+    let stack = crate::stacks::read_stack(stack)?;
+    if stack.is_empty() {
+        return None;
+    }
+    let mut data = Vec::new();
+    // The template serializer applies the same native item projection as inventories.
+    ItemStackTemplateSerializer::from(stack)
+        .write(&mut data)
+        .ok()?;
+    Some(data)
+}
+
+unsafe extern "C" fn item_stack_particles(
+    raw: WorldRef,
+    stack: Str,
+    position: abi::Vec3,
+    spread: abi::Vec3,
+    speed: f32,
+    count: u32,
+    viewer: i32,
+) -> bool {
+    // SAFETY: world is borrowed for this call.
+    let (Some(world), Some(position), Some(spread), true) = (
+        unsafe { world(raw) },
+        finite(position),
+        particle_spread(spread),
+        speed.is_finite() && viewer >= -1,
+    ) else {
+        return false;
+    };
+    let Some(data) = item_stack_particle_payload(stack) else {
+        return false;
+    };
+    send_particle(
+        world,
+        Particle::Item,
+        position,
+        spread,
+        speed,
+        count,
+        &data,
+        viewer,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_particle(
+    world: &World,
+    particle: Particle,
+    position: Vector3<f64>,
+    spread: Vector3<f32>,
+    speed: f32,
+    count: u32,
+    data: &[u8],
+    viewer: i32,
+) -> bool {
     let packet = CParticle::new(
         false,
         false,
@@ -980,7 +1045,7 @@ unsafe extern "C" fn particles_with_options(
         speed,
         i32::try_from(count).unwrap_or(i32::MAX),
         VarInt(i32::from(particle.to_id())),
-        &data,
+        data,
     );
     if viewer == -1 {
         world.broadcast_packet_all(&packet);
@@ -1767,6 +1832,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     experience_orb_snapshot,
     debit_experience_orb,
     can_harm_player,
+    item_stack_particles,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
@@ -2321,5 +2387,43 @@ mod tests {
             particle_payload(Particle::Item, options(abi::PARTICLE_ITEM)),
             Some(expected)
         );
+    }
+
+    #[test]
+    fn stack_particle_payload_preserves_count_and_components()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_data::data_component_impl::DamageImpl;
+        use pumpkin_nbt::Nbt;
+        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+        use pumpkin_util::version::JavaMinecraftVersion;
+
+        let mut stack = ItemStack::new(3, &Item::IRON_PICKAXE);
+        stack.set_data_component(DamageImpl { damage: 17 });
+        stack.set_custom_name("Particle fixture".to_owned());
+        let saved = Nbt::from(stack.to_nbt().ok_or("missing stack NBT")?)
+            .write_canonical()
+            .to_vec();
+        let data = item_stack_particle_payload(Str::new(&saved)).ok_or("missing payload")?;
+        let mut wire = data.as_slice();
+        let decoded = ItemStackSerializer::read_template_with_version(
+            &mut wire,
+            &JavaMinecraftVersion::V_26_3,
+        )?
+        .to_stack();
+        assert!(wire.is_empty());
+        assert_eq!(decoded.item, stack.item);
+        assert_eq!(decoded.item_count, 3);
+        assert_eq!(
+            decoded.get_data_component::<DamageImpl>().map(|d| d.damage),
+            Some(17)
+        );
+        assert_eq!(decoded.to_nbt(), stack.to_nbt());
+
+        let mut trailing = saved;
+        trailing.push(0);
+        assert!(item_stack_particle_payload(Str::new(&trailing)).is_none());
+        assert!(item_stack_particle_payload(Str::EMPTY).is_none());
+        assert!(item_stack_particle_payload(Str::new(b"invalid")).is_none());
+        Ok(())
     }
 }
