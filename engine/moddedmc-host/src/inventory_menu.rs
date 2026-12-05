@@ -835,6 +835,7 @@ mod registration_tests {
         let registry = crate::Registry::default();
         let mut staging = crate::Staging {
             registry: &registry,
+            package: None,
             mod_idx: 0,
             entity_types: Vec::new(),
             blocks: Vec::new(),

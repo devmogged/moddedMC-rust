@@ -26,7 +26,7 @@ const MAX_DEPTH: usize = 16;
 const MAX_LISTED: usize = 1 << 16;
 
 /// Vanilla `ResourceLocation.isAllowedInResourceLocation` for paths.
-fn valid_path(path: &str) -> bool {
+pub(crate) fn valid_path(path: &str) -> bool {
     !path.is_empty()
         && path
             .bytes()
@@ -36,7 +36,7 @@ fn valid_path(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-fn valid_namespace(namespace: &str) -> bool {
+pub(crate) fn valid_namespace(namespace: &str) -> bool {
     // "." and ".." would join as path components and leave the data directory.
     !matches!(namespace, "" | "." | "..")
         && namespace

@@ -1430,10 +1430,17 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     smithing_ingredient,
     match_selected_placement,
     discover_recipe,
+    finish_packaged_recipe,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
 static FINISHERS: LazyLock<RwLock<Finishers>> = LazyLock::new(RwLock::default);
+
+pub(crate) struct FinisherRegistration {
+    id: String,
+    callback: abi::CraftingFinishFn,
+    packaged: bool,
+}
 
 unsafe extern "C" fn finish_recipe(
     reg: abi::Reg,
@@ -1442,31 +1449,83 @@ unsafe extern "C" fn finish_recipe(
 ) -> i32 {
     // SAFETY: the registration and recipe id are borrowed during the mod's register call.
     let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
+    stage_finisher(staging, recipe, callback, false)
+}
+
+unsafe extern "C" fn finish_packaged_recipe(
+    reg: abi::Reg,
+    recipe: Str,
+    callback: abi::CraftingFinishFn,
+) -> i32 {
+    // SAFETY: the registration and recipe ID are borrowed for the call.
+    let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
+    if !staging
+        .package
+        .is_some_and(|package| has_packaged_recipe(package, recipe))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
+    stage_finisher(staging, recipe, callback, true)
+}
+
+fn has_packaged_recipe(package: &std::path::Path, id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    namespace != "minecraft"
+        && crate::resources::valid_namespace(namespace)
+        && crate::resources::valid_path(path)
+        && package
+            .join("data")
+            .join(namespace)
+            .join("recipe")
+            .join(format!("{path}.json"))
+            .is_file()
+}
+
+fn stage_finisher(
+    staging: &mut crate::Staging<'_>,
+    recipe: &str,
+    callback: abi::CraftingFinishFn,
+    packaged: bool,
+) -> i32 {
     if recipe.is_empty()
         || staging
             .crafting_finishers
             .iter()
-            .any(|(id, _)| id == recipe)
+            .any(|entry| entry.id == recipe)
+        || FINISHERS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(recipe)
     {
         return abi::code::DUPLICATE_ID;
     }
-    staging
-        .crafting_finishers
-        .push((recipe.to_owned(), callback));
+    staging.crafting_finishers.push(FinisherRegistration {
+        id: recipe.to_owned(),
+        callback,
+        packaged,
+    });
     abi::code::OK
 }
 
-/// Commits a mod's finishers, keeping only recipe ids in its own namespace.
-pub fn register_finishers(module: &str, finishers: Vec<(String, abi::CraftingFinishFn)>) {
+/// Commit finishers for recipes in the mod's namespace or its exact packaged files.
+pub(crate) fn register_finishers(module: &str, finishers: Vec<FinisherRegistration>) {
     if finishers.is_empty() {
         return;
     }
     let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_crafting_finisher(finish);
     let mut table = FINISHERS.write().unwrap_or_else(PoisonError::into_inner);
-    for (recipe, callback) in finishers {
-        if recipe
-            .split_once(':')
-            .is_some_and(|(namespace, _)| namespace == module)
+    for FinisherRegistration {
+        id: recipe,
+        callback,
+        packaged,
+    } in finishers
+    {
+        if packaged
+            || recipe
+                .split_once(':')
+                .is_some_and(|(namespace, _)| namespace == module)
         {
             table.insert(recipe, callback);
         } else {
@@ -1544,6 +1603,29 @@ mod placement_tests {
     use super::*;
     use pumpkin_data::recipes::RecipeCategoryTypes;
     use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedRecipeResult};
+
+    #[test]
+    fn packaged_finishers_require_an_exact_non_vanilla_recipe() -> std::io::Result<()> {
+        let package = std::env::temp_dir().join(format!("mmc-recipe-{}", uuid::Uuid::new_v4()));
+        let recipes = package.join("data/storage/recipe/upgrade");
+        let vanilla = package.join("data/minecraft/recipe");
+        std::fs::create_dir_all(&recipes)?;
+        std::fs::create_dir_all(&vanilla)?;
+        std::fs::write(recipes.join("copper.json"), b"{}")?;
+        std::fs::write(vanilla.join("copper.json"), b"{}")?;
+        let accepted = has_packaged_recipe(&package, "storage:upgrade/copper");
+        let rejected = [
+            "minecraft:copper",
+            "storage:upgrade/iron",
+            "storage:upgrade/../upgrade/copper",
+            "storage:upgrade/copper.json",
+        ]
+        .into_iter()
+        .all(|id| !has_packaged_recipe(&package, id));
+        std::fs::remove_dir_all(&package)?;
+        assert!(accepted && rejected);
+        Ok(())
+    }
 
     struct Provider(OwnedCraftingRecipe);
 
