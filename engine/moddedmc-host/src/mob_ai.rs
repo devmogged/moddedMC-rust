@@ -5,7 +5,7 @@ use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
     ptr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Str, Vec3, WorldRef, code, goal_control};
@@ -1843,6 +1843,24 @@ impl EventRwHandler<EntityRegainHealthEvent> for HealHandler {
     }
 }
 
+static HURT_COOLDOWN: OnceLock<Mutex<Vec<abi::HurtCooldownFn>>> = OnceLock::new();
+
+pub unsafe extern "C" fn on_hurt_cooldown(reg: Reg, callback: abi::HurtCooldownFn) -> i32 {
+    // SAFETY: registration is active for this call.
+    let slot = &mut unsafe { native::staging(reg) }.hurt_cooldown;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_hurt_cooldown(callback: Option<abi::HurtCooldownFn>) {
+    if let Some(callback) = callback {
+        crate::lock(HURT_COOLDOWN.get_or_init(Mutex::default)).push(callback);
+    }
+}
+
 /// Asks a mod mob type's hurt callback about each hit as vanilla `hurt` starts.
 pub struct HurtHandler;
 
@@ -1853,40 +1871,59 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
         event: &'a mut EntityDamageEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.cancelled() || types().values().all(|ai| ai.hurt.is_none()) {
+            if event.cancelled()
+                || (HURT_COOLDOWN.get().is_none() && types().values().all(|ai| ai.hurt.is_none()))
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
-            let Some(callback) = mobs::registered_kind(entity.as_ref())
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
-            else {
-                return;
-            };
-            // Native hurt callbacks expect the stable Minecraft registry key.
-            // The display string is not a protocol identifier and can differ
-            // from the original resource location (or be locale-dependent).
-            // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
-            let name = damage_type_name(server, &event.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
-            let (take, amount) = with_damage_source(event, || {
-                INCOMING_DAMAGE.set(Some(event.damage));
-                // SAFETY: the world, the mob and the name outlive this synchronous callback.
-                let take = unsafe {
+            if let Some(callback) = mobs::registered_kind(base)
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
+            {
+                // Native hurt callbacks expect the stable Minecraft registry key.
+                // The display string is not a protocol identifier and can differ
+                // from the original resource location (or be locale-dependent).
+                // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
+                let name = damage_type_name(server, &event.damage_type);
+                let (take, amount) = with_damage_source(event, || {
+                    INCOMING_DAMAGE.set(Some(event.damage));
+                    // SAFETY: the world, the mob and the name outlive this synchronous callback.
+                    let take = unsafe {
+                        callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&base).cast(),
+                            Str::new(name.as_bytes()),
+                            event.damage,
+                        )
+                    };
+                    (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
+                });
+                if take {
+                    event.damage = amount;
+                } else {
+                    event.set_cancelled(true);
+                    return;
+                }
+            }
+            if let (Some(callbacks), Some(living)) = (HURT_COOLDOWN.get(), base.get_living_entity())
+            {
+                let callbacks = crate::lock(callbacks).clone();
+                let id = Str::new(event.damage_type.message_id.as_bytes());
+                // SAFETY: the world, entity and static damage message ID are live for the call.
+                if callbacks.iter().any(|callback| unsafe {
                     callback(
                         ptr::from_ref(world.as_ref()).cast(),
                         ptr::from_ref(&base).cast(),
-                        Str::new(name.as_bytes()),
-                        event.damage,
+                        id,
                     )
-                };
-                (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
-            });
-            if take {
-                event.damage = amount;
-            } else {
-                event.set_cancelled(true);
+                }) {
+                    living
+                        .hurt_cooldown
+                        .store(0, std::sync::atomic::Ordering::Relaxed);
+                }
             }
         })
     }

@@ -835,7 +835,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
         assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
-        assert_eq!(size_of::<EntitiesV1>(), 704);
+        assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
+        assert_eq!(size_of::<EntitiesV1>(), 712);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2400,6 +2401,8 @@ pub struct EntitiesV1 {
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
     /// Discard loaded, non-pickup native arrows/tridents grounded longer than the threshold.
     pub clean_grounded_arrows: unsafe extern "C" fn(WorldRef, u32) -> usize,
+    /// Register one global policy per mod for resetting the living entity's hurt cooldown.
+    pub on_hurt_cooldown: unsafe extern "C" fn(Reg, HurtCooldownFn) -> i32,
 }
 
 #[repr(C)]
@@ -2433,6 +2436,8 @@ pub struct NavigationState {
 pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
 pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
+/// The damage message ID (not registry key); true resets the current hurt cooldown.
+pub type HurtCooldownFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);

@@ -120,6 +120,9 @@ impl Mod for Recruits {
         if config::arrow_cleaning() {
             entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
         }
+        if config::no_damage_immunity() {
+            entities.require_extension(EntitiesExtension::HurtCooldown)?;
+        }
         if !config::pillager_friendly_fire() {
             entities.require_extension(EntitiesExtension::Projectiles)?;
         }
@@ -189,6 +192,12 @@ impl Mod for Recruits {
             return Err(RegistrationError::InvalidDefinition);
         };
         ai.on_goal(ai::goal)?;
+        if config::no_damage_immunity() {
+            ENTITIES
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .on_hurt_cooldown(reg, |_, _, id| config::reset_damage_cooldown(id))?;
+        }
         if !config::pillager_friendly_fire() {
             mobs.on_projectile_impact(reg, projectile_policy::impact)?;
         }
@@ -266,10 +275,11 @@ impl Mod for Recruits {
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
             chunk_loading::sweep(moddedmc_api::tick_count());
-            if config::arrow_cleaning() && moddedmc_api::tick_count().is_multiple_of(100) {
-                if let Some(entities) = ENTITIES.get() {
-                    let _ = entities.clean_grounded_arrows(world, 300);
-                }
+            if config::arrow_cleaning()
+                && moddedmc_api::tick_count().is_multiple_of(100)
+                && let Some(entities) = ENTITIES.get()
+            {
+                let _ = entities.clean_grounded_arrows(world, 300);
             }
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);

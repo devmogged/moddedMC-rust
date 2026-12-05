@@ -26,6 +26,8 @@ struct Settings {
     disable_chunk_loading: bool,
     disable_pillager_friendly_fire: bool,
     disable_arrow_cleaning: bool,
+    no_damage_immunity: bool,
+    accepted_damage_immunity: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -283,6 +285,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        no_damage_immunity: match object.get("NoDamageImmunity") {
+            Some(value) => value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -418,6 +424,15 @@ fn parse(text: &str) -> Option<Settings> {
                 .collect::<Option<Vec<_>>>()?,
         );
     }
+    if let Some(value) = object.get("AcceptedDamagesourceImmunity") {
+        settings.accepted_damage_immunity = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
     Some(settings)
 }
 
@@ -455,6 +470,38 @@ pub(crate) fn pillager_friendly_fire() -> bool {
 
 pub(crate) fn arrow_cleaning() -> bool {
     SETTINGS.get().is_none_or(|s| !s.disable_arrow_cleaning)
+}
+
+const DEFAULT_IMMUNITY_SOURCES: &[&str] = &[
+    "inFire",
+    "lava",
+    "sweetBerryBush",
+    "cactus",
+    "lightningBolt",
+    "inWall",
+    "hotFloor",
+    "outOfWorld",
+    "drown",
+];
+
+impl Settings {
+    fn reset_damage_cooldown(&self, message_id: &str) -> bool {
+        self.no_damage_immunity
+            && !self.accepted_damage_immunity.as_ref().map_or_else(
+                || DEFAULT_IMMUNITY_SOURCES.contains(&message_id),
+                |sources| sources.iter().any(|source| source == message_id),
+            )
+    }
+}
+
+pub(crate) fn no_damage_immunity() -> bool {
+    SETTINGS.get().is_some_and(|s| s.no_damage_immunity)
+}
+
+pub(crate) fn reset_damage_cooldown(message_id: &str) -> bool {
+    SETTINGS
+        .get()
+        .is_some_and(|s| s.reset_damage_cooldown(message_id))
 }
 
 pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
@@ -584,6 +631,21 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damage_cooldown_uses_source_message_ids_and_replaceable_exemptions() {
+        assert!(!parse("{}").unwrap().reset_damage_cooldown("arrow"));
+        let enabled = parse(r#"{"NoDamageImmunity":true}"#).unwrap();
+        assert!(enabled.reset_damage_cooldown("arrow"));
+        for source in DEFAULT_IMMUNITY_SOURCES {
+            assert!(!enabled.reset_damage_cooldown(source));
+        }
+        let custom =
+            parse(r#"{"NoDamageImmunity":true,"AcceptedDamagesourceImmunity":["arrow"]}"#).unwrap();
+        assert!(!custom.reset_damage_cooldown("arrow"));
+        assert!(custom.reset_damage_cooldown("inFire"));
+        assert!(parse(r#"{"AcceptedDamagesourceImmunity":[1]}"#).is_none());
+    }
 
     #[test]
     fn arrow_cleanup_defaults_to_enabled() {

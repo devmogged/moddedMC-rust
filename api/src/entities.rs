@@ -149,6 +149,7 @@ pub enum EntitiesExtension {
     DisplayName,
     OnGroundSpawnPosition,
     GroundedArrowCleanup,
+    HurtCooldown,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -189,6 +190,26 @@ type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
+static HURT_COOLDOWN: OnceLock<HurtCooldown> = OnceLock::new();
+
+unsafe extern "C" fn hurt_cooldown(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    message_id: abi::Str,
+) -> bool {
+    guard("hurt cooldown", false, || {
+        let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            HURT_COOLDOWN.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: message ID is borrowed for this callback.
+        callback(world, entity, unsafe { message_id.str() })
+    })
+}
 
 unsafe extern "C" fn damage_observed(
     world: abi::WorldRef,
@@ -317,6 +338,26 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    /// Register a global hurt cooldown policy. Returning true clears the cooldown
+    /// for a living entity (including a player) before native damage mitigation.
+    pub fn on_hurt_cooldown(
+        self,
+        reg: &mut Registry<'_>,
+        callback: HurtCooldown,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        HURT_COOLDOWN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed, and the appended field is size checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_hurt_cooldown).read())(reg.reg, hurt_cooldown)
+        })
+    }
+
     pub fn on_damage_observed(
         self,
         reg: &mut Registry<'_>,
@@ -676,6 +717,10 @@ impl Entities {
             EntitiesExtension::GroundedArrowCleanup => (
                 std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows),
                 "moddedmc:entities.clean_grounded_arrows",
+            ),
+            EntitiesExtension::HurtCooldown => (
+                std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown),
+                "moddedmc:entities.on_hurt_cooldown",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

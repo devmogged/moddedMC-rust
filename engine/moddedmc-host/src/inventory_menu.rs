@@ -858,6 +858,7 @@ mod registration_tests {
             brewed_potion: None,
             pre_actions: crate::interaction::PreActions::default(),
             projectile_impact: None,
+            hurt_cooldown: None,
             inventory_menu: Registration::default(),
             native_actor: None,
             services: Vec::new(),
