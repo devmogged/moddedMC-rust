@@ -23,7 +23,13 @@ const KEYS: [&str; 3] = [
     "create_new_age:magnet_ghost_top",
     "create_new_age:magnet_ghost_bottom",
 ];
-static VIEWERS: LazyLock<Mutex<HashMap<usize, HashMap<i32, usize>>>> =
+#[derive(Clone, Copy)]
+struct GhostLease {
+    count: usize,
+    started: u64,
+}
+
+static VIEWERS: LazyLock<Mutex<HashMap<usize, HashMap<i32, GhostLease>>>> =
     LazyLock::new(Mutex::default);
 
 // Face order: down, up, north, south, west, east. UVs are upright on
@@ -33,7 +39,9 @@ fn cube() -> [Quad; 6] {
         vertices: std::array::from_fn(|i| {
             let [x, y, z] = points[i];
             let [u, v] = [[0., 1.], [1., 1.], [1., 0.], [0., 0.]][i];
-            [x, y, z, u, v]
+            // Catnip's transparent ghost scales the baked model about its center.
+            let scale = |coordinate: f32| (coordinate - 0.5) * 0.85 + 0.5;
+            [scale(x), scale(y), scale(z), u, v]
         }),
     };
     [
@@ -66,10 +74,14 @@ fn textures(id: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-fn alpha(time: u64) -> u32 {
+fn alpha(time: u64, started: u64) -> u32 {
     // Catnip: 0.55 - 0.2 * cos(2*pi*t/2500ms).
     let phase = (time % 50) as f64 * std::f64::consts::TAU / 50.;
-    ((0.55 - 0.2 * phase.cos()) * 255.).round() as u32
+    // TransparentGhostBlockRenderer applies 0.75 and PlacementClient ramps
+    // its alpha from 1/10 to 1 over ten ticks. The lease is refreshed on the
+    // server cadence; actual frame-clock breathing remains a client concern.
+    let fade = time.saturating_sub(started).saturating_add(1).min(10) as f64 / 10.;
+    ((0.55 - 0.2 * phase.cos()) * 0.75 * fade * 255.).round() as u32
 }
 
 pub(crate) fn tick(
@@ -140,7 +152,9 @@ pub(crate) fn tick(
         } else {
             [&quads[2..], &quads[1..2], &quads[..1]]
         };
-        let old = previous.remove(&player).unwrap_or_default();
+        let old = previous.remove(&player);
+        let started = old.map_or(time, |lease| lease.started);
+        let old_count = old.map_or(0, |lease| lease.count);
         let sent = KEYS
             .iter()
             .zip(textures)
@@ -153,7 +167,7 @@ pub(crate) fn tick(
                     &Mesh {
                         texture,
                         origin,
-                        color: (alpha(time) << 24) | 0xffffff,
+                        color: (alpha(time, started) << 24) | 0xffffff,
                         ttl: 15,
                         first_person_only: false,
                         quads,
@@ -161,15 +175,21 @@ pub(crate) fn tick(
                 )
             });
         let keep = if sent { textures.len() } else { 0 };
-        for key in KEYS.iter().take(old.max(textures.len())).skip(keep) {
+        for key in KEYS.iter().take(old_count.max(textures.len())).skip(keep) {
             meshes.clear(world, player, key);
         }
         if sent {
-            next.insert(player, keep);
+            next.insert(
+                player,
+                GhostLease {
+                    count: keep,
+                    started,
+                },
+            );
         }
     }
-    for (player, count) in previous {
-        for key in KEYS.iter().take(count) {
+    for (player, lease) in previous {
+        for key in KEYS.iter().take(lease.count) {
             meshes.clear(world, player, key);
         }
     }
@@ -187,11 +207,31 @@ mod tests {
 
     #[test]
     fn ghost_uses_release_breathing_range_and_default_state_textures() {
-        assert_eq!(alpha(0), 89);
-        assert_eq!(alpha(25), 191);
-        assert_eq!(alpha(50), alpha(0));
+        assert_eq!(alpha(50, 0), 67);
+        assert_eq!(alpha(25, 0), 143);
+        assert_eq!(alpha(100, 0), alpha(50, 0));
+        assert_eq!(alpha(25, 25), 14);
+        assert!(alpha(30, 25) < alpha(30, 0));
+        assert_eq!(alpha(34, 25), alpha(34, 0));
         assert_eq!(textures("minecraft:respawn_anchor").unwrap().len(), 3);
         assert_eq!(textures("create_new_age:redstone_magnet").unwrap().len(), 1);
         assert!(textures("minecraft:stick").is_none());
+    }
+
+    #[test]
+    fn transparent_ghost_is_scaled_around_the_block_center() {
+        let quads = cube();
+        for axis in 0..3 {
+            let coords = quads
+                .iter()
+                .flat_map(|quad| quad.vertices.iter().map(|v| v[axis]));
+            let (min, max) = coords
+                .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), coord| {
+                    (min.min(coord), max.max(coord))
+                });
+            assert!((min - 0.075).abs() < 1e-6);
+            assert!((max - 0.925).abs() < 1e-6);
+            assert!((max + min - 1.).abs() < 1e-6);
+        }
     }
 }
