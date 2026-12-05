@@ -23,6 +23,7 @@ class PlacementPresentationsTest {
         out.write(valid ? 1 : 0);
         out.write(cue);
         out.writeBytes(ByteBuffer.allocate(4).putFloat(0.75f).array());
+        out.write(1);
         if (cue == 2) id(out, texture);
         out.writeBytes(ByteBuffer.allocate(24).putDouble(x).putDouble(y).putDouble(z).array());
         return out.toByteArray();
@@ -46,6 +47,7 @@ class PlacementPresentationsTest {
         assertTrue(decoded.valid());
         assertEquals(2, decoded.cue());
         assertEquals(0.75f, decoded.opacity());
+        assertTrue(decoded.pulse());
         assertEquals(64.0, decoded.target().y);
         assertNull(PlacementPresentations.decode(update("test:ghost", true, 2,
                 "test:placement.png", 1.0, 2.0, 3.0)));
@@ -64,6 +66,7 @@ class PlacementPresentationsTest {
         assertEquals(0.75, PlacementPresentations.alpha(10, 1250), 1e-6);
         assertEquals(0.175, PlacementPresentations.alpha(5, 0), 1e-6);
         assertEquals(0.2625, PlacementPresentations.alpha(10, 0, 0.75f), 1e-6);
+        assertEquals(0.75, PlacementPresentations.alpha(10, 0, 0.75f, false), 1e-6);
         int activation = 0;
         for (int i = 0; i < 20; i++) activation = PlacementPresentations.advanceActivation(activation, true);
         assertEquals(10, activation);

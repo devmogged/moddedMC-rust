@@ -32,12 +32,12 @@ public final class PlacementPresentations {
     private static long tick;
     private static volatile Map<String, Object> lastDraw = Map.of();
 
-    record Update(Identifier key, Identifier dimension, int ttl, boolean valid, int cue, float opacity,
+    record Update(Identifier key, Identifier dimension, int ttl, boolean valid, int cue, float opacity, boolean pulse,
                   Identifier texture, Vec3 target) {}
     record LeaseView(Identifier key, Identifier dimension, long deadline, boolean valid, int cue,
-                     float opacity, Identifier texture, Vec3 target, int activation, float angle) {
+                     float opacity, boolean pulse, Identifier texture, Vec3 target, int activation, float angle) {
         LeaseView withAnimation(int nextActivation, float nextAngle) {
-            return new LeaseView(key, dimension, deadline, valid, cue, opacity, texture, target, nextActivation, nextAngle);
+            return new LeaseView(key, dimension, deadline, valid, cue, opacity, pulse, texture, target, nextActivation, nextAngle);
         }
     }
     private record Lease(LeaseView view) {}
@@ -62,7 +62,7 @@ public final class PlacementPresentations {
                 int activation = old == null ? 0 : old.view().activation();
                 float angle = old == null ? 0 : old.view().angle();
                 var next = new LeaseView(update.key(), update.dimension(), tick + update.ttl(), update.valid(),
-                        update.cue(), update.opacity(), update.texture(), update.target(), activation, angle);
+                        update.cue(), update.opacity(), update.pulse(), update.texture(), update.target(), activation, angle);
                 leases.put(update.key(), new Lease(next));
             }
             publish();
@@ -117,7 +117,21 @@ public final class PlacementPresentations {
     static float alpha(Identifier key, long wallClockMillis) {
         LeaseView view = visible.get(key);
         if (view == null) return managedSnapshot.contains(key) ? 0.0f : 1.0f;
-        return alpha(view.activation(), wallClockMillis, view.opacity());
+        return alpha(view.activation(), wallClockMillis, view.opacity(), view.pulse());
+    }
+
+    static boolean manages(Identifier key) { return managedSnapshot.contains(key); }
+
+    static Map<String, Object> meshAlphaProbe(Identifier key, long wallClockMillis) {
+        LeaseView view = visible.get(key);
+        if (view == null) {
+            float alpha = managedSnapshot.contains(key) ? 0.0f : 1.0f;
+            return Map.of("mesh_placement_alpha", alpha, "mesh_activation", 0,
+                    "mesh_opacity", 0.0f, "mesh_periodic", false);
+        }
+        return Map.of("mesh_placement_alpha", alpha(view.activation(), wallClockMillis, view.opacity(), view.pulse()),
+                "mesh_activation", view.activation(), "mesh_opacity", view.opacity(),
+                "mesh_periodic", view.pulse());
     }
 
     static float alpha(int activation, long wallClockMillis) {
@@ -125,8 +139,13 @@ public final class PlacementPresentations {
     }
 
     static float alpha(int activation, long wallClockMillis, float opacity) {
+        return alpha(activation, wallClockMillis, opacity, true);
+    }
+
+    static float alpha(int activation, long wallClockMillis, float opacity, boolean pulse) {
         double phase = Math.floorMod(wallClockMillis, 2500L) / CYCLE_MILLIS;
-        return (float)((0.55 - 0.2 * Math.cos(2.0 * Math.PI * phase)) * opacity * Math.clamp(activation / 10.0, 0.0, 1.0));
+        double wave = pulse ? 0.55 - 0.2 * Math.cos(2.0 * Math.PI * phase) : 1.0;
+        return (float)(wave * opacity * Math.clamp(activation / 10.0, 0.0, 1.0));
     }
 
     static int advanceActivation(int activation, boolean valid) {
@@ -154,7 +173,7 @@ public final class PlacementPresentations {
         var current = visible.values().stream().filter(v -> v.cue() != 0 && tick < v.deadline())
                 .max((a, b) -> Long.compare(a.deadline(), b.deadline())).orElse(null);
         if (current == null) return;
-        float fade = alpha(current.activation(), System.currentTimeMillis());
+        float fade = alpha(current.activation(), System.currentTimeMillis(), current.opacity(), current.pulse());
         float cueAlpha = fade * fade;
         Vec3 toward = current.target().subtract(client.player.getEyePosition(partialTick)).normalize();
         double targetAngle = Math.atan2(toward.dot(right), toward.dot(look));
@@ -171,6 +190,7 @@ public final class PlacementPresentations {
                 Map.entry("visible", fade > 0),
                 Map.entry("alpha", fade),
                 Map.entry("opacity", current.opacity()),
+                Map.entry("periodic", current.pulse()),
                 Map.entry("cue_alpha", cueAlpha),
                 Map.entry("angle", angle),
                 Map.entry("frame", directionFrame(angle)),
@@ -201,8 +221,12 @@ public final class PlacementPresentations {
         }
     }
 
-    /** Reports the last HUD draw to the isolated client testkit. */
-    public static Map<String, Object> probe() { return lastDraw; }
+    /** Reports the last HUD draw and private-mesh alpha submitted to the isolated client testkit. */
+    public static Map<String, Object> probe() {
+        var result = new LinkedHashMap<String, Object>(lastDraw);
+        result.putAll(PrivateMeshes.presentationAlphaProbe());
+        return Map.copyOf(result);
+    }
 
     static Update decode(byte[] packet) {
         if (packet.length > MAX_PACKET) return null;
@@ -212,17 +236,19 @@ public final class PlacementPresentations {
             Identifier key = identifier(in);
             Identifier dimension = identifier(in);
             int ttl = Byte.toUnsignedInt(in.get());
-            if (ttl == 0) return in.hasRemaining() ? null : new Update(key, dimension, 0, false, 0, 0.0f, null, Vec3.ZERO);
+            if (ttl == 0) return in.hasRemaining() ? null : new Update(key, dimension, 0, false, 0, 0.0f, false, null, Vec3.ZERO);
             if (ttl > MAX_TTL) return null;
             int valid = Byte.toUnsignedInt(in.get()), cue = Byte.toUnsignedInt(in.get());
             if (valid > 1 || cue > 2) return null;
             float opacity = in.getFloat();
             if (!Float.isFinite(opacity) || opacity < 0.0f || opacity > 1.0f) return null;
+            int pulse = Byte.toUnsignedInt(in.get());
+            if (pulse > 1) return null;
             Identifier texture = cue == 2 ? identifier(in) : null;
             if (texture != null && (!texture.getPath().startsWith("textures/") || !texture.getPath().endsWith(".png"))) return null;
             Vec3 target = new Vec3(coordinate(in.getDouble()), coordinate(in.getDouble()), coordinate(in.getDouble()));
             if (in.hasRemaining()) return null;
-            return new Update(key, dimension, ttl, valid == 1, cue, opacity, texture, target);
+            return new Update(key, dimension, ttl, valid == 1, cue, opacity, pulse == 1, texture, target);
         } catch (RuntimeException invalid) {
             return null;
         }

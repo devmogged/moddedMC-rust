@@ -674,11 +674,33 @@ public final class Testkit implements FabricClientGameTest {
         int expectedFrame = r.args().has("frame") ? Wire.integer(r.args(), "frame", 0, 15) : -1;
         int minimumActivation = r.args().has("minimum_activation")
                 ? Wire.integer(r.args(), "minimum_activation", 0, 10) : 0;
+        boolean requireMeshAlpha = r.args().has("require_mesh_alpha")
+                && r.args().get("require_mesh_alpha").getAsBoolean();
+        String expectedMeshKey = r.args().has("mesh_key") ? r.args().get("mesh_key").getAsString() : null;
+        Boolean expectedPeriodic = r.args().has("periodic") ? r.args().get("periodic").getAsBoolean() : null;
         double alphaTolerance = r.args().has("alpha_tolerance") ? r.args().get("alpha_tolerance").getAsDouble() : 0.005;
         if (!Double.isFinite(alphaTolerance) || alphaTolerance < 0 || alphaTolerance > 0.1)
             throw new IllegalArgumentException("alpha_tolerance must be in 0..0.1");
         JsonObject observed = ctx.computeOnClient(mc -> PlacementPresentationProbe.sample());
         if (!PlacementPresentationProbe.installed()) throw blocked("UNSUPPORTED", "Placement presentation render probe unavailable");
+        if (requireMeshAlpha && (observed == null || !observed.has("mesh_alpha")))
+            throw fail("ASSERTION", "Expected submitted private-mesh alpha probe; observed " + observed);
+        if (observed != null && observed.has("mesh_alpha")) {
+            if (expectedMeshKey != null && !expectedMeshKey.equals(observed.get("mesh_key").getAsString()))
+                throw fail("ASSERTION", "Unexpected private-mesh key in alpha probe; observed " + observed);
+            long meshTime = observed.get("mesh_wall_clock_millis").getAsLong();
+            int meshActivation = observed.get("mesh_activation").getAsInt();
+            double meshOpacity = observed.get("mesh_opacity").getAsDouble();
+            boolean meshPeriodic = observed.get("mesh_periodic").getAsBoolean();
+            double meshPhase = Math.floorMod(meshTime, 2500L) / 2500.0;
+            double meshWave = meshPeriodic ? 0.55 - 0.2 * Math.cos(2 * Math.PI * meshPhase) : 1.0;
+            double expectedMeshPlacementAlpha = meshWave * meshOpacity * meshActivation / 10.0;
+            if (Math.abs(observed.get("mesh_placement_alpha").getAsDouble() - expectedMeshPlacementAlpha) > alphaTolerance)
+                throw fail("ASSERTION", "Private-mesh placement alpha does not match the client clock; observed " + observed);
+            int expectedMeshAlpha = Math.clamp((int)Math.round(observed.get("mesh_base_alpha").getAsInt() * expectedMeshPlacementAlpha), 0, 255);
+            if (observed.get("mesh_alpha").getAsInt() != expectedMeshAlpha)
+                throw fail("ASSERTION", "Submitted private-mesh vertex alpha does not match the client clock; observed " + observed);
+        }
         if (!expectedVisible) {
             if (observed != null && observed.has("visible") && observed.get("visible").getAsBoolean())
                 throw fail("ASSERTION", "Placement cue should be hidden; observed " + observed);
@@ -688,12 +710,16 @@ public final class Testkit implements FabricClientGameTest {
             throw fail("ASSERTION", "Expected visible placement cue; observed " + observed);
         if (expectedFrame >= 0 && observed.get("frame").getAsInt() != expectedFrame)
             throw fail("ASSERTION", "Expected direction frame " + expectedFrame + "; observed " + observed);
+        if (expectedPeriodic != null && observed.get("periodic").getAsBoolean() != expectedPeriodic)
+            throw fail("ASSERTION", "Expected placement periodic opacity " + expectedPeriodic + "; observed " + observed);
         if (observed.get("activation").getAsInt() < minimumActivation)
             throw fail("ASSERTION", "Placement activation below " + minimumActivation + "; observed " + observed);
         long phase = observed.get("phase_millis").getAsLong();
         int activation = observed.get("activation").getAsInt();
         double opacity = observed.get("opacity").getAsDouble();
-        double expectedAlpha = (0.55 - 0.2 * Math.cos(2 * Math.PI * phase / 2500.0)) * opacity * activation / 10.0;
+        boolean periodic = observed.get("periodic").getAsBoolean();
+        double wave = periodic ? 0.55 - 0.2 * Math.cos(2 * Math.PI * phase / 2500.0) : 1.0;
+        double expectedAlpha = wave * opacity * activation / 10.0;
         if (Math.abs(observed.get("alpha").getAsDouble() - expectedAlpha) > alphaTolerance)
             throw fail("ASSERTION", "Placement alpha does not match client wall-clock formula; observed " + observed);
         double expectedCueAlpha = expectedAlpha * expectedAlpha;

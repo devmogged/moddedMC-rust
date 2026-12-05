@@ -329,25 +329,27 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 
-`moddedmc:placement_presentation` v1 supplies `show(world, player_id, key,
-	target, ttl, valid, cue, texture, opacity)`. It refreshes a viewer-local target and
-direction cue without creating a world entity or transferring placement
-authority to the client. Use a mod-namespaced key; target coordinates must be
+`moddedmc:placement_presentation` v1 supplies
+`show(world, player_id, key, target, ttl, valid, cue, texture, opacity, pulse)`.
+It refreshes a viewer-local target and direction cue without creating a world
+entity or transferring placement authority to the client. Use a mod-namespaced
+key; target coordinates must be
 finite, within world bounds, and within 256 blocks of the recipient. TTL is
 1–40 client ticks; zero clears that key. The companion accepts at most eight
 leases, rejects updates for another dimension, and clears state on disconnect
 or level change. Renewing a key keeps its activation and cue angle; retargeting
 does not restart the fade. `valid` advances activation by one per client tick
-to ten; false reduces it by two to zero. The periodic alpha is
-	`(0.55 - 0.2*cos(2*pi*(timeMillis % 2500)/2500)) * opacity * activation/10`.
-	Opacity must be finite and within 0–1; the mod supplies its release-specific
-	multiplier so the generic renderer does not duplicate model tint or scale.
+to ten; false reduces it by two to zero. When `pulse` is true, the opacity
+multiplier is `0.55 - 0.2*cos(2*pi*(timeMillis % 2500)/2500)`; when false it is
+1. Both modes multiply by `opacity * activation/10`. Opacity must be finite and
+within 0–1; the mod supplies its release-specific multiplier so the generic
+renderer does not duplicate model tint or scale.
 The directional cue uses the player's partial-tick view, alpha squared, a
 0.25 angular chase, and sixteen 22.5-degree frames. Cue mode is disabled,
 triangle, or a vertically stacked 16-frame texture atlas. A true return means
 the target packet was sent to a loaded player; it does not prove client
 acceptance or rendering. SDK: `placement_presentation::require()`,
-`PlacementPresentation::show/clear`, and `Cue`.
+`PlacementPresentation::show/clear`, `Update`, and `Cue`.
 
 | Interface | Function | Contract |
 | --- | --- | --- |

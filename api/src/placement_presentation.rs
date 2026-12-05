@@ -18,34 +18,36 @@ pub enum Cue {
     Texture = 2,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Update<'a> {
+    pub target: [f64; 3],
+    pub ttl: u8,
+    pub valid: bool,
+    pub cue: Cue,
+    pub texture: &'a str,
+    pub opacity: f32,
+    pub pulse: bool,
+}
+
 impl PlacementPresentation {
     /// Refresh a target for one viewer. TTL is 1–40 client ticks; zero clears the named lease.
     /// `valid` advances the client fade in, while false fades it out. Texture cues require a
-    /// namespaced `textures/...png` atlas with sixteen vertically stacked 16×16 frames.
-    pub fn show(
-        self,
-        world: World<'_>,
-        player: i32,
-        key: &str,
-        target: [f64; 3],
-        ttl: u8,
-        valid: bool,
-        cue: Cue,
-        texture: &str,
-        opacity: f32,
-    ) -> bool {
+    /// namespaced `textures/...png` atlas with sixteen vertically stacked 16×16 frames. `pulse`
+    /// enables the 2500 ms breathing opacity wave; when false, opacity remains constant after fade.
+    pub fn show(self, world: World<'_>, player: i32, key: &str, update: Update<'_>) -> bool {
         // SAFETY: all buffers are borrowed for this synchronous host call.
         unsafe {
             (self.0.show)(
                 world.raw(),
                 player,
                 key.into(),
-                abi::Vec3(target),
-                ttl,
-                valid,
-                cue as u8,
-                texture.into(),
-                opacity,
+                abi::Vec3(update.target),
+                update.ttl,
+                update.valid,
+                update.cue as u8,
+                update.texture.into(),
+                update.opacity,
+                update.pulse,
             )
         }
     }
@@ -55,12 +57,15 @@ impl PlacementPresentation {
             world,
             player,
             key,
-            [0.0; 3],
-            0,
-            false,
-            Cue::Disabled,
-            "",
-            0.0,
+            Update {
+                target: [0.0; 3],
+                ttl: 0,
+                valid: false,
+                cue: Cue::Disabled,
+                texture: "",
+                opacity: 0.0,
+                pulse: false,
+            },
         )
     }
 }

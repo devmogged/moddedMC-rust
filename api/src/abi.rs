@@ -3237,7 +3237,8 @@ pub struct PrivateMeshV1 {
 pub struct PlacementPresentationV1 {
     pub size: usize,
     /// Refresh or clear a named placement lease. Cue is 0 (disabled), 1 (triangle), or 2 (texture).
-    pub show: unsafe extern "C" fn(WorldRef, i32, Str, Vec3, u8, bool, u8, Str, f32) -> bool,
+    /// Pulse selects the 2500 ms breathing opacity wave; opacity scales that wave and the activation fade.
+    pub show: unsafe extern "C" fn(WorldRef, i32, Str, Vec3, u8, bool, u8, Str, f32, bool) -> bool,
 }
 
 #[cfg(test)]

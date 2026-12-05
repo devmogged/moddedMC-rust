@@ -17,6 +17,7 @@ fn valid_id(id: &str) -> bool {
     id.len() <= MAX_KEY && id.contains(':') && crate::content_pack::valid_model(id)
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the wire payload fields in protocol order.
 fn encode(
     key: &str,
     dimension: &str,
@@ -26,6 +27,7 @@ fn encode(
     cue: u8,
     texture: &str,
     opacity: f32,
+    pulse: bool,
 ) -> Option<Vec<u8>> {
     if !valid_id(key) || !valid_id(dimension) || ttl > MAX_TTL || cue > 2 {
         return None;
@@ -72,6 +74,7 @@ fn encode(
     payload.extend_from_slice(dimension.as_bytes());
     payload.extend_from_slice(&[ttl, u8::from(valid), cue]);
     payload.extend_from_slice(&opacity.to_be_bytes());
+    payload.push(u8::from(pulse));
     if cue == 2 {
         payload.extend_from_slice(&(texture.len() as u16).to_be_bytes());
         payload.extend_from_slice(texture.as_bytes());
@@ -82,6 +85,7 @@ fn encode(
     Some(payload)
 }
 
+#[allow(clippy::too_many_arguments)] // Stable C ABI callback; field order is part of v1.
 unsafe extern "C" fn show(
     raw: WorldRef,
     player_id: i32,
@@ -92,6 +96,7 @@ unsafe extern "C" fn show(
     cue: u8,
     texture: Str,
     opacity: f32,
+    pulse: bool,
 ) -> bool {
     if key.len > MAX_KEY || texture.len > MAX_TEXTURE {
         return false;
@@ -123,6 +128,7 @@ unsafe extern "C" fn show(
         cue,
         texture,
         opacity,
+        pulse,
     ) else {
         return false;
     };
@@ -148,9 +154,12 @@ mod tests {
             2,
             "test:textures/placement.png",
             0.75,
+            true,
         )
         .expect("valid placement update");
         assert_eq!(encoded[0], 1);
+        let pulse_offset = 1 + 2 + "test:ghost".len() + 2 + "minecraft:overworld".len() + 3 + 4;
+        assert_eq!(encoded[pulse_offset], 1);
         assert_eq!(
             encoded[encoded.len() - 24..],
             [
@@ -167,6 +176,7 @@ mod tests {
             0,
             "",
             0.0,
+            false,
         )
         .expect("clear packet");
         assert_eq!(clear.last(), Some(&0));
@@ -179,7 +189,8 @@ mod tests {
                 true,
                 0,
                 "",
-                1.5
+                1.5,
+                true
             )
             .is_none()
         );
@@ -192,7 +203,8 @@ mod tests {
                 true,
                 0,
                 "",
-                0.75
+                0.75,
+                true
             )
             .is_none()
         );
@@ -205,7 +217,8 @@ mod tests {
                 true,
                 2,
                 "test:foo.png",
-                0.75
+                0.75,
+                true
             )
             .is_none()
         );
@@ -218,7 +231,8 @@ mod tests {
                 true,
                 0,
                 "",
-                f32::NAN
+                f32::NAN,
+                true
             )
             .is_none()
         );
@@ -231,7 +245,8 @@ mod tests {
                 true,
                 3,
                 "",
-                0.75
+                0.75,
+                true
             )
             .is_none()
         );
