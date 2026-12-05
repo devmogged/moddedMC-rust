@@ -1902,7 +1902,8 @@ of its owner. Require `EntitiesExtension::ProjectileIdentity`.
 `on_damage_accepted` at offset 552 registers a non-vetoing per-mob
 observer after an accepted native living hit, including absorbed hits, with
 the pre-mitigation amount, health loss, absorbed amount and scoped damage
-source. Require `EntitiesExtension::DamageAccepted`.
+source. Pass `minecraft:player` to observe the same accepted damage event on
+players. Each mod can register one player observer. Require `EntitiesExtension::DamageAccepted`.
 
 `drop_damage_loot` at offset 560 rolls a native entity loot table using the
 current scoped damage source, victim, position, damage type and attacker luck.

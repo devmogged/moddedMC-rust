@@ -611,6 +611,7 @@ impl Entities {
         })
     }
 
+    /// Observe accepted damage to a registered mob kind or `minecraft:player`.
     pub fn on_damage_accepted(
         self,
         reg: &mut Registry<'_>,
