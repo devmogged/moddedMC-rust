@@ -44,7 +44,7 @@ struct ExitLease {
 }
 
 static HELD: LazyLock<Mutex<HashMap<i32, Hold>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static EXITS: LazyLock<Mutex<HashMap<[u8; 16], ChunkTicket>>> =
+static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], [ChunkTicket; 2]>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
@@ -85,17 +85,22 @@ fn lease(chunk: &(String, i32, i32)) -> Option<ChunkTicket> {
         .acquire(&chunk.0, chunk.1, chunk.2, 0, true)
 }
 
-pub(super) fn retain_exit(id: [u8; 16], dimension: &str, position: [f64; 3]) {
-    let mut exits = EXITS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let std::collections::hash_map::Entry::Vacant(entry) = exits.entry(id)
-        && let Some(ticket) = lease(&destination_chunk(dimension, position))
+pub(super) fn retain_pair(
+    id: [u8; 16],
+    (source_dimension, source): (&str, [f64; 3]),
+    (destination_dimension, destination): (&str, [f64; 3]),
+) {
+    let mut portals = PORTALS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let std::collections::hash_map::Entry::Vacant(entry) = portals.entry(id)
+        && let Some(source) = lease(&destination_chunk(source_dimension, source))
+        && let Some(destination) = lease(&destination_chunk(destination_dimension, destination))
     {
-        entry.insert(ticket);
+        entry.insert([source, destination]);
     }
 }
 
-pub(super) fn release_exit(id: [u8; 16]) {
-    EXITS
+pub(super) fn release_pair(id: [u8; 16]) {
+    PORTALS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
@@ -324,7 +329,7 @@ fn finish(
     player: Entity<'_>,
     entrance: [f64; 3],
     exit: &CarverExit,
-    ticket: ChunkTicket,
+    destination_ticket: ChunkTicket,
 ) -> ItemUseControl {
     let Some(expected) = ctx.stack.read() else {
         return ItemUseControl::Stop;
@@ -340,6 +345,13 @@ fn finish(
         };
         damaged
     };
+    let Some(source_ticket) = ctx
+        .world
+        .dimension_id()
+        .and_then(|dimension| lease(&destination_chunk(dimension, entrance)))
+    else {
+        return ItemUseControl::Stop;
+    };
     if let Some(id) = void_portal::spawn_carver(
         ctx,
         player,
@@ -350,11 +362,11 @@ fn finish(
             replacement: &replacement,
         },
     ) {
-        EXITS
+        PORTALS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(id)
-            .or_insert(ticket);
+            .or_insert([source_ticket, destination_ticket]);
         player.player_item_ready(ctx.item, CHARGE);
         if let Ok(fx) = effects::require() {
             fx.play_sound(

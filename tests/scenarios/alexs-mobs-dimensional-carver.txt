@@ -30,6 +30,9 @@ bot release-item
 wait 2
 cmd tp tester 1027.9 105 1028.5
 await-cmd 15 ^Test passed && execute if entity @a[name=tester,x=1036.5,y=105,z=1028.5,distance=..2]
+wait 1
+cmd tp tester 1034.5 105 1028.5
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,x=1025.9,y=105,z=1028.5,distance=..2]
 reject (?i)panic|failed to register|\[bot\] error
 bot quit
 stop

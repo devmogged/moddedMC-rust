@@ -183,7 +183,8 @@ pub(super) fn spawn_carver(
             ticket_dimension: Some(exit.dimension.clone()),
         },
     )?;
-    let return_direction = if ctx.world.dimension_id()? == exit.dimension {
+    let source_dimension = ctx.world.dimension_id()?;
+    let return_direction = if source_dimension == exit.dimension {
         exit.direction.map(|offset| -offset)
     } else {
         [0, 1, 0]
@@ -194,7 +195,7 @@ pub(super) fn spawn_carver(
         Link {
             sister: first,
             direction: return_direction,
-            ticket_dimension: None,
+            ticket_dimension: Some(source_dimension.to_owned()),
         },
     )?;
     let entrance_data = serde_json::to_vec(&portal).ok()?;
@@ -211,7 +212,7 @@ pub(super) fn spawn_carver(
                 edit,
             )
         })?
-        .then_some(first)
+        .then_some(first.min(second))
 }
 
 fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
@@ -287,21 +288,25 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     };
     match event.phase {
         Phase::Loaded => {
-            if let Some(dimension) = portal
-                .link
-                .as_ref()
-                .and_then(|link| link.ticket_dimension.as_deref())
+            if let Some(link) = portal.link
+                && let Some(dimension) = link.ticket_dimension.as_deref()
+                && let (Some(here), Some(view)) =
+                    (event.world.dimension_id(), event.actor.entity.view())
             {
-                super::carver::retain_exit(
-                    event.actor.uuid,
-                    dimension,
-                    portal.void_portal_destination,
+                super::carver::retain_pair(
+                    event.actor.uuid.min(link.sister),
+                    (here, view.position),
+                    (dimension, portal.void_portal_destination),
                 );
             }
             return false;
         }
         Phase::Unloaded | Phase::Removed => {
-            super::carver::release_exit(event.actor.uuid);
+            if let Some(link) = portal.link
+                && link.ticket_dimension.is_some()
+            {
+                super::carver::release_pair(event.actor.uuid.min(link.sister));
+            }
             return false;
         }
         Phase::Used => return false,
