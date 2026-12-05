@@ -205,7 +205,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| `moddedmc:scoreboard` | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
@@ -229,6 +229,30 @@ Calls are the functions in the newest version's table.
 <!-- interface-index:end -->
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
+
+### Native scoreboard (`moddedmc:scoreboard` v1)
+
+The table begins with the byte size, then four C function pointers. The SDK is
+`moddedmc_api::scoreboard::require()`. Operations target the native main-save
+scoreboard shared by the normal dimensions. A row is a borrowed UTF-8 holder
+name plus a signed 32-bit score. Visitors run synchronously on a copied,
+name-sorted snapshot after the scoreboard lock is released. Names may refer to
+offline or fake score holders; they are not entity handles.
+
+* `rows` returns -1 if unavailable/invalid, 0 if missing, 1 if found (including
+  an empty objective). `ObjectiveRows` exposes those three cases.
+* `ensure_dummy` creates a missing dummy objective with the supplied plain-text
+  display name, accepts an existing dummy without changing its metadata, and
+  rejects a non-dummy objective.
+* `set_dummy_score` checks the criterion again under the mutation lock, updates
+  only an existing dummy, preserves row metadata and does not broadcast an
+  unchanged value.
+* `online_statistics` reads an existing vanilla statistic by category and ID,
+  for example `minecraft:custom` / `minecraft:deaths`, for each online player
+  using their scoreboard name. Unknown IDs and unavailable servers fail; zero
+  and an empty online set are valid. Updating those rows does not delete offline
+  scores. The native world save persists the objective and score rows through
+  regular save and graceful shutdown.
 
 `moddedmc:enchantments` v1 is a separate 32-byte table (64-bit), with
 `snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
@@ -2825,6 +2849,17 @@ An attack on a registered setting with copied data is handled even if the key
 is absent or the provider declines the write; unrelated or sneaking attacks
 pass through. The clipboard stack is not consumed.
 
+Version 2 of `create:value_settings` uses the same read/write callbacks and
+publishes an independent table with a registration flags word and an
+`open_empty` entry. `REQUIRE_WRENCH` (bit 0) restricts editor access to wrench
+interactions; unknown flags are rejected. Version-1 external registrations
+retain their wrench-only behavior. Owners that allow empty-hand editing
+call the SDK's `open_empty` from their own block-use callback. It accepts
+only non-sneaking main-hand empty-stack interactions, verifies the live
+selected inventory slot, and uses the same sided provider read and guarded
+editor session as wrench interaction. Clipboard operations do not depend
+on the editor input policy.
+
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
 
 ### Sided fluid handlers (version 1)
@@ -2934,7 +2969,7 @@ staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
 the mod's content. Duplicate or foreign registrations are rejected.
 
-The callback receives a borrowed `Context` (size 64 on 64-bit hosts):
+The callback receives a borrowed `Context` prefix (size 64 on 64-bit hosts):
 world, block position, live state ID, block entity incarnation, viewer
 sneaking state and canonical block entity NBT. Return false for no tooltip,
 or emit one JSON object at sink key zero using `block_tooltips::emit`.
@@ -2942,6 +2977,16 @@ Do not mutate gameplay state, retain pointers or unwind across the callback.
 Use `services::with_borrowed_world` for synchronous read-only queries;
 copy data needed beyond the callback. The host rechecks the target's live
 state and incarnation before sending.
+
+Hosts supporting the hit extension append `abi::Vec3` at offset 64
+(`HitContext`, size 88 on 64-bit hosts) and advertise the extended size.
+`unsafe { block_tooltips::hit_location(context_ptr) }` reads the exact
+world-space intersection of the already validated, loaded-only viewer ray,
+or returns `None` on an original-size host. Pass the original raw callback
+pointer; do not construct a pointer from a borrowed prefix or assume a
+missing location is the block center. Existing callbacks and table offsets
+are unchanged. The intersection is borrowed inspection data only; it does
+not expose a player handle or grant permission to mutate the world.
 
 The JSON schema is:
 
