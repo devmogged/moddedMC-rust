@@ -541,6 +541,13 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.observers.contains_key(&id) {
         return Some("create:count_items");
     }
+    if let Some(crate::kinetics::Kind::Gauge(gauge)) = states.kind(id) {
+        use crate::kinetic_gauge::GaugeType;
+        return Some(match gauge.kind {
+            GaugeType::Speed => "create:kinetic_speed",
+            GaugeType::Stress => "create:kinetic_stress",
+        });
+    }
     if states.tunnels.contains_key(&id) {
         return Some("create:accumulate_items");
     }
@@ -588,6 +595,29 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
         "create:entity_name" => &[("create:entity_name", 0, "Entity Name")],
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
+        "create:kinetic_speed" => &[
+            (
+                "create:kinetic_speed",
+                0,
+                "Rotation Speed (RPM) - Ignore Direction",
+            ),
+            (
+                "create:kinetic_speed",
+                1,
+                "Rotation Speed (RPM) - Include Direction",
+            ),
+        ],
+        "create:kinetic_stress" => &[
+            ("create:kinetic_stress", 0, "Network Stress - Progress Bar"),
+            ("create:kinetic_stress", 1, "Network Stress - Percentage"),
+            ("create:kinetic_stress", 2, "Network Stress - Stress in SU"),
+            (
+                "create:kinetic_stress",
+                3,
+                "Network Stress - Total Capacity",
+            ),
+            ("create:kinetic_stress", 4, "Network Stress - Remaining SU"),
+        ],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
         "create:gauge_status" => &[
             ("create:gauge_status", 0, "Factory Gauge Status"),
@@ -949,6 +979,12 @@ fn fill_text(level: f32, columns: usize, label: &str, mode: i32, scale: (usize, 
     )
 }
 
+fn unit_number(value: f32, unit: &str) -> String {
+    let value = format!("{value:.2}");
+    let value = value.trim_end_matches('0').trim_end_matches('.');
+    format!("{}{unit}", if value == "-0" { "0" } else { value })
+}
+
 fn label(source: &Compound) -> &str {
     match source.get("Label") {
         Some(Value::String(label)) => label,
@@ -969,6 +1005,8 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:enchant_power"
             | "create:accumulate_items"
             | "create:item_throughput"
+            | "create:kinetic_speed"
+            | "create:kinetic_stress"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -1042,12 +1080,15 @@ fn board_layout(id: &str, mode: i32, value: &str) -> crate::display_board::Singl
     use crate::display_board::SingleLayout;
     match id {
         "create:redstone_power" | "create:fill_level" if mode != 0 => SingleLayout::Progress,
+        "create:kinetic_stress" if mode == 0 => SingleLayout::Progress,
         "create:redstone_power"
         | "create:fill_level"
         | "create:count_items"
         | "create:enchant_power"
         | "create:accumulate_items"
-        | "create:item_throughput" => SingleLayout::Number,
+        | "create:item_throughput"
+        | "create:kinetic_speed"
+        | "create:kinetic_stress" => SingleLayout::Number,
         "create:nixie_tube" => {
             let mut text = String::new();
             if let Ok(component) = serde_json::from_str::<serde_json::Value>(value) {
@@ -1391,6 +1432,49 @@ fn source_text(
             serde_json::to_string(&format_throughput(throughput_rate(source))).ok()?,
             label(source),
         ),
+        "create:kinetic_speed" => {
+            let speed = kinetics.get(pos)?.get_speed();
+            let directional = source.get("Directional") == Some(&Value::Int(1));
+            let speed = if directional { speed } else { speed.abs() };
+            prepend_label(
+                serde_json::to_string(&unit_number(speed, " RPM")).ok()?,
+                label(source),
+            )
+        }
+        "create:kinetic_stress" => {
+            let be = kinetics.get(pos)?;
+            let percent = if be.capacity > 0.0 {
+                be.stress / be.capacity
+            } else {
+                0.0
+            };
+            if matches!(mode, 0 | 1) {
+                let (columns, scale) = progress_width(world, states, dest);
+                return serde_json::to_string(&fill_text(
+                    percent,
+                    columns,
+                    label(source),
+                    i32::from(mode == 0),
+                    scale,
+                ))
+                .ok();
+            }
+            let stress = match mode {
+                2 if be.capacity > 0.0 => be.stress,
+                3 => be.capacity,
+                4 if be.capacity > 0.0 => be.capacity - be.stress,
+                _ => 0.0,
+            };
+            let unit = if crate::display_board::target_width(world, states, dest).is_some() {
+                " su"
+            } else {
+                "su"
+            };
+            prepend_label(
+                serde_json::to_string(&unit_number(stress, unit)).ok()?,
+                label(source),
+            )
+        }
         "create:current_floor" => {
             let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
             let name = match fields.get("LastReportedCurrentFloor") {
@@ -1694,8 +1778,13 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
         };
-        if matches!(id, "create:fill_level" | "create:redstone_power")
-            || external_source(session.source, id, mode).is_some()
+        if id == "create:kinetic_speed" {
+            source.insert("Directional".into(), Value::Int(mode));
+        }
+        if matches!(
+            id,
+            "create:fill_level" | "create:redstone_power" | "create:kinetic_stress"
+        ) || external_source(session.source, id, mode).is_some()
         {
             source.insert("Mode".into(), Value::Int(mode));
         }

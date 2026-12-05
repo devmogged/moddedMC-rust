@@ -111,6 +111,7 @@ pub enum Kind {
     Crafter(crate::crafter::CrafterBlock),
     DisplayBoard(u8),
     Gearbox(u8),
+    Gauge(crate::kinetic_gauge::Gauge),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -287,6 +288,7 @@ impl Kind {
             Self::Pump(facing) => face_axis(facing),
             Self::DisplayBoard(facing) => face_axis(facing),
             Self::Saw(block) => block.axis(),
+            Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
             Self::HosePulley(facing) => face_axis(crate::fluids::hose_pulley::shaft_side(facing)),
             Self::Motor(facing)
@@ -828,6 +830,7 @@ pub struct Kinetics {
     pub(crate) steam_displays: HashMap<Pos, crate::steam_engine::SteamDisplays>,
     pub(crate) steam_whistles: HashMap<Pos, crate::steam_whistle::Whistle>,
     pub(crate) backtanks: crate::backtank::Runtime,
+    pub(crate) kinetic_gauges: crate::kinetic_gauge_visual::Visuals,
     pub chutes: crate::chute::Chutes,
     pub funnels: crate::funnel::Funnels,
     pub(crate) tunnels: HashMap<Pos, crate::belt_tunnel::Tunnel>,
