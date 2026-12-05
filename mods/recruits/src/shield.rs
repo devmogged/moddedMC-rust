@@ -432,6 +432,9 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                 true,
             )
         {
+            if updated.equipment[1].is_none() {
+                crate::units::play_recruit_sound(world, mob, "minecraft:item.shield.break", 0.8);
+            }
             let _ = persist(mob, &state, updated.equipment[1].take());
         }
     }
