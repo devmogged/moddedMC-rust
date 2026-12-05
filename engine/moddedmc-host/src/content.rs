@@ -8320,7 +8320,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
     true
 }
 
-fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
+pub fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
     let runtime = RUNTIME.get()?;
     let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
     runtime.use_block.get(&owner).copied()

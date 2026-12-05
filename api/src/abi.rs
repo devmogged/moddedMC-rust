@@ -957,7 +957,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
         assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
         assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
-        assert_eq!(size_of::<InteractionV1>(), 360);
+        assert_eq!(offset_of!(InteractionV1, start_held_block_use), 360);
+        assert_eq!(size_of::<InteractionV1>(), 368);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -2867,6 +2868,7 @@ pub struct InteractionV1 {
     /// Filter affected explosion positions before block effects and fire.
     pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
     pub on_item_use_control: unsafe extern "C" fn(Reg, ItemUseControlFn) -> i32,
+    pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
 }
 
 /// Borrowed synchronous, read-only placement or destruction decision.
@@ -7165,6 +7167,16 @@ pub struct PrivateContainersV1 {
     /// Read the unchanged private source of a borrowed live entity owned by
     /// this namespace. Sink key is its family.
     pub inspect: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+    /// Publish a private frame claim and its exact outputs in one durable
+    /// decision, guarded by the live reserved source and its saved identity.
+    pub claim_drops: unsafe extern "C" fn(
+        EntityRef,
+        Str,
+        Str,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -7172,8 +7184,9 @@ mod private_container_layout {
     use super::*;
     #[test]
     fn native_container_table_layout() {
-        assert_eq!(size_of::<PrivateContainersV1>(), 24);
+        assert_eq!(size_of::<PrivateContainersV1>(), 32);
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
+        assert_eq!(std::mem::offset_of!(PrivateContainersV1, claim_drops), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, entity_id), 40);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, nbt), 56);
