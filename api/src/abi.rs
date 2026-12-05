@@ -758,6 +758,11 @@ mod layout {
             offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
             size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
         );
+        assert_eq!(offset_of!(JournaledGroundTakeV1ItemCustody, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1ItemCustody, compare_guarded_item),
+            size_of::<JournaledGroundTakeV1Custody>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3407,6 +3412,22 @@ pub struct JournaledGroundTakeV1Custody {
         u64,
         ExperienceOrbSnapshot,
         u64,
+        Str,
+        Str,
+        *const [u8; 16],
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1ItemCustody {
+    pub base: JournaledGroundTakeV1Custody,
+    /// Debit an exact ground stack while the captured player custody remains current.
+    pub compare_guarded_item: unsafe extern "C" fn(
+        EntityRef,
+        EntityRef,
+        u64,
+        Str,
+        u32,
         Str,
         Str,
         *const [u8; 16],

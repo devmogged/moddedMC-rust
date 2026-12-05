@@ -116,6 +116,48 @@ pub struct JournaledGroundExperience(&'static abi::JournaledGroundTakeV1Experien
 #[derive(Clone, Copy)]
 pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
+
+pub fn require_journaled_ground_item_custody()
+-> Result<JournaledGroundItemCustody, InterfaceUnavailable> {
+    // SAFETY: require the complete appended item custody table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundItemCustody)
+}
+
+impl JournaledGroundItemCustody {
+    pub fn snapshot(self, player: Entity<'_>) -> Option<GroundCustodySnapshot> {
+        JournaledGroundCustody(&self.0.base).snapshot(player)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        entity: Entity<'_>,
+        player: Entity<'_>,
+        custody: GroundCustodySnapshot,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: handles, token and bytes remain live during the call.
+        unsafe {
+            (self.0.compare_guarded_item)(
+                entity.raw(),
+                player.raw(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                &raw const custody.token,
+            )
+        }
+    }
+}
+
 pub struct GroundCustodySnapshot {
     pub inventory: crate::player_transactions::InventorySnapshot,
     token: [u8; 16],

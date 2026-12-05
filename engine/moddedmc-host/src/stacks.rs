@@ -553,6 +553,7 @@ pub fn ground_take_transfer(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn ground_archive_transfer(
     dimension: &str,
     id: uuid::Uuid,
@@ -561,6 +562,7 @@ pub fn ground_archive_transfer(
     expected: &[u8],
     count: u32,
     archive: (&[u8], &[u8]),
+    custody: Option<Edit>,
 ) -> Option<(Transfer, ItemStack)> {
     let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
     let count = u8::try_from(count).ok()?;
@@ -575,21 +577,23 @@ pub fn ground_archive_transfer(
         Some(record) => Some(records::encode(dimension, id, record)?),
         None => None,
     };
+    let mut edits = vec![
+        Edit {
+            target: Target::Entity(id),
+            before: Some(records::encode(dimension, id, record)?),
+            after: entity_after,
+        },
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(archive.0.to_vec()),
+            after: Some(archive.1.to_vec()),
+        },
+    ];
+    edits.extend(custody);
     Some((
         Transfer {
             id: uuid::Uuid::new_v4(),
-            edits: vec![
-                Edit {
-                    target: Target::Entity(id),
-                    before: Some(records::encode(dimension, id, record)?),
-                    after: entity_after,
-                },
-                Edit {
-                    target: Target::Archive(owner),
-                    before: Some(archive.0.to_vec()),
-                    after: Some(archive.1.to_vec()),
-                },
-            ],
+            edits,
         },
         remaining,
     ))
@@ -607,12 +611,16 @@ fn journal_take(
     raw: EntityRef,
     key: u64,
     expected: &[u8],
+    custody: Option<&World>,
     plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
 ) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
     let item = item_entity(raw)?;
     let base = item.get_entity();
     let world = base.world.load_full();
+    if custody.is_some_and(|expected| !std::ptr::eq(expected, world.as_ref())) {
+        return None;
+    }
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
     let gate = world.try_entity_checkpoint()?;
@@ -704,7 +712,7 @@ unsafe extern "C" fn take_one_journaled(
         // SAFETY: nonempty input was checked for a null pointer above.
         unsafe { destination.bytes() }
     };
-    journal_take(raw, key, expected, |dimension, id, record, owner| {
+    journal_take(raw, key, expected, None, |dimension, id, record, owner| {
         ground_take_transfer(dimension, id, record, owner, expected, destination)
     })
     .is_some()
@@ -734,7 +742,7 @@ unsafe extern "C" fn compare_ground_archive(
     // SAFETY: nonempty bounded inputs were checked for null and are borrowed for this call.
     let (stack, expected, replacement) =
         unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
-    journal_take(raw, key, stack, |dimension, id, record, owner| {
+    journal_take(raw, key, stack, None, |dimension, id, record, owner| {
         ground_archive_transfer(
             dimension,
             id,
@@ -743,6 +751,7 @@ unsafe extern "C" fn compare_ground_archive(
             stack,
             count,
             (expected, replacement),
+            None,
         )
     })
     .is_some()
@@ -990,20 +999,77 @@ unsafe extern "C" fn compare_guarded_experience(
     .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Custody = abi::JournaledGroundTakeV1Custody {
-    base: abi::JournaledGroundTakeV1Experience {
-        base: abi::JournaledGroundTakeV1Archive {
-            base: abi::JournaledGroundTakeV1 {
-                size: size_of::<abi::JournaledGroundTakeV1Custody>(),
-                take_one: take_one_journaled,
+unsafe extern "C" fn compare_guarded_item(
+    raw: EntityRef,
+    player: EntityRef,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+    token: *const [u8; 16],
+) -> bool {
+    if count == 0
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+        || !valid_experience_archive(expected, replacement)
+    {
+        return false;
+    }
+    // SAFETY: the handles, bounded bytes and token are borrowed for this call.
+    let (Some(item), Some(player), Some(token)) = (
+        item_entity(raw),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+        unsafe { token.as_ref() },
+    ) else {
+        return false;
+    };
+    // SAFETY: the nonempty bounded inputs were checked above.
+    let (stack, expected, replacement) =
+        unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
+    let world = item.get_entity().world.load_full();
+    crate::player_transactions::custody::with_guarded_player(&world, player, *token, |edit| {
+        journal_take(
+            raw,
+            key,
+            stack,
+            Some(&world),
+            |dimension, id, record, owner| {
+                ground_archive_transfer(
+                    dimension,
+                    id,
+                    record,
+                    owner,
+                    stack,
+                    count,
+                    (expected, replacement),
+                    Some(edit),
+                )
             },
-            compare_archive: compare_ground_archive,
+        )
+    })
+    .is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1ItemCustody =
+    abi::JournaledGroundTakeV1ItemCustody {
+        base: abi::JournaledGroundTakeV1Custody {
+            base: abi::JournaledGroundTakeV1Experience {
+                base: abi::JournaledGroundTakeV1Archive {
+                    base: abi::JournaledGroundTakeV1 {
+                        size: size_of::<abi::JournaledGroundTakeV1ItemCustody>(),
+                        take_one: take_one_journaled,
+                    },
+                    compare_archive: compare_ground_archive,
+                },
+                compare_experience: compare_ground_experience,
+            },
+            snapshot_custody: crate::player_transactions::custody::snapshot,
+            compare_guarded_experience,
         },
-        compare_experience: compare_ground_experience,
-    },
-    snapshot_custody: crate::player_transactions::custody::snapshot,
-    compare_guarded_experience,
-};
+        compare_guarded_item,
+    };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal

@@ -2988,6 +2988,7 @@ mod tests {
                 &image,
                 count,
                 (before, after),
+                None,
             )
         };
         assert!(plan(0).is_none());
@@ -4759,6 +4760,121 @@ mod tests {
                 std::fs::remove_dir_all(root)?;
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::too_many_lines)]
+    fn guarded_ground_item_recovers_with_exact_player_custody() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-item-custody-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let owner = "fixture:backpack";
+        let player = Uuid::new_v4();
+        let item = Uuid::new_v4();
+        let player_target = Target::Player(player);
+        let item_target = Target::Entity(item);
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        image.cursor = ItemStack::new(2, &Item::DIAMOND);
+        image.revision = 1;
+        image.write_nbt(&mut nbt).unwrap();
+        let before = image.encode().unwrap();
+        image.revision += 1;
+        let after = image.encode().unwrap();
+        let storage = death_player_storage(&root);
+        storage
+            .save_menu_snapshot(&player, None, nbt.clone())
+            .unwrap();
+        let stack = ItemStack::new(5, &Item::DIAMOND).to_nbt().unwrap();
+        let stack_bytes = Nbt::from(stack.clone()).write_canonical().to_vec();
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", item);
+        record.put_string("id", "minecraft:item".into());
+        record.put_short("PickupDelay", 10);
+        record.put_compound("Item", stack);
+        let (transfer, remaining) = crate::stacks::ground_archive_transfer(
+            "world",
+            item,
+            &record,
+            owner.into(),
+            &stack_bytes,
+            3,
+            (b"0", b"3"),
+            Some(TransferEdit {
+                target: player_target.clone(),
+                before: Some(before.clone()),
+                after: Some(after.clone()),
+            }),
+        )
+        .unwrap();
+        assert_eq!(remaining.item_count, 2);
+        let actor_before = transfer.edits[0].before.as_ref().unwrap();
+        let actor_after = transfer.edits[0].after.clone();
+        persist(&path, &HashMap::from([(owner.into(), b"0".to_vec())]))?;
+        std::fs::write(root.join("actor.nbt"), actor_before)?;
+        std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+        let mut stale = Image::decode(player, &before).unwrap();
+        stale.cursor = ItemStack::EMPTY.clone();
+        let mut stale_nbt = nbt.clone();
+        stale.write_nbt(&mut stale_nbt).unwrap();
+        storage
+            .save_menu_snapshot(&player, None, stale_nbt)
+            .unwrap();
+        let mut disk = HandEntityDisk {
+            player: PlayerStorage(&storage),
+            actor: ActorPayloadDisk {
+                path: root.join("actor.nbt"),
+                target: item_target.clone(),
+                writes: 0,
+            },
+        };
+        assert_eq!(
+            crate::stacks::commit_ground_take(&path, &transfer, &mut disk),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        assert_eq!(disk.read(&item_target), Ok(Some(actor_before.clone())));
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], b"0");
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        drop(storage);
+        saves().remove(&path);
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::hand_entity_crash_child",
+            ])
+            .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+            .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+            .env("MODDEDMC_CRASH_AT", "host_after_hand_entity_participant")
+            .current_dir(&root)
+            .output()?;
+        assert!(!result.status.success(), "{result:?}");
+        assert_ne!(result.status.code(), Some(101), "{result:?}");
+        let storage = death_player_storage(&root);
+        let mut disk = HandEntityDisk {
+            player: PlayerStorage(&storage),
+            actor: ActorPayloadDisk {
+                path: root.join("actor.nbt"),
+                target: item_target.clone(),
+                writes: 0,
+            },
+        };
+        assert_eq!(disk.read(&item_target), Ok(actor_after.clone()));
+        assert_eq!(disk.read(&player_target), Ok(Some(before)));
+        for _ in 0..2 {
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.read(&item_target), Ok(actor_after.clone()));
+            assert_eq!(disk.read(&player_target), Ok(Some(after.clone())));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.into(), b"3".to_vec())])
+            );
+        }
+        assert_eq!(disk.actor.writes, 0);
+        saves().remove(&path);
+        drop(storage);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 
