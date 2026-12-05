@@ -22,7 +22,8 @@ use moddedmc_api::{
     container_loot::{self, ContainerLoot},
     enchantments::{self, Enchantments},
     interaction::{
-        self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+        self, Interaction, InteractionExtension, ItemUse, ItemUseControl, ItemUseResult,
+        ItemUseStagePhase,
     },
     items::{self, Item, ItemDefaults, Items},
     lifecycle::{self, Lifecycle},
@@ -120,7 +121,7 @@ impl Mod for MusketMod {
         enchantments.require_admission()?;
         let _ = ENCHANTMENTS.set(enchantments);
         let interaction = interaction::require()?;
-        interaction.require_extension(InteractionExtension::ItemUseStages)?;
+        interaction.require_extension(InteractionExtension::ItemUseControl)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
@@ -192,7 +193,7 @@ impl Mod for MusketMod {
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .on_item_use_stages(registry, use_item)?;
+            .on_item_use_control(registry, use_control)?;
         projectiles::register(registry)?;
         reload_inventory::register(registry)?;
         mob_guns::runtime::register(registry)?;
@@ -203,6 +204,48 @@ impl Mod for MusketMod {
     }
 }
 
+fn use_control(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    // GunItem.getUseDuration is 72000 ticks. Complete at the current
+    // enchantment-adjusted stage boundary, not a timer fixed at START:
+    // a live change to the Quick Charge reduction must not truncate a reload.
+    let elapsed = elapsed.min(u32::from(u16::MAX)) as u16;
+    if ctx.phase == ItemUseStagePhase::Tick && gun(ctx.item).is_some() {
+        let ReloadState::Loading(progress) = reload_state(ctx.stack.data().as_deref()) else {
+            return ItemUseControl::Stop;
+        };
+        let quick_charge = ctx
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+            .map_or(0, |nbt| {
+                reload::enchantment_level(&nbt, "minecraft:quick_charge")
+            });
+        let timing = reload::Timing::for_quick_charge(quick_charge);
+        if progress.reload_complete(timing, elapsed) {
+            finish_reload(ctx, elapsed);
+            return ItemUseControl::Stop;
+        }
+        if let Some(player) = ctx.player
+            && let Some(cue) = reload_cue(
+                u16::from(progress.stage.max(1)),
+                u16::from(timing.stages),
+                timing.stage_ticks,
+                elapsed,
+            )
+        {
+            projectiles::reload_sound(ctx.world, player, cue);
+        }
+        return ItemUseControl::Handled;
+    }
+    match use_item(ctx, elapsed) {
+        ItemUseResult::Start(_) => ItemUseControl::Start(
+            std::num::NonZeroU32::new(reload::USE_DURATION_TICKS)
+                .expect("source use duration is positive"),
+        ),
+        result => result.into(),
+    }
+}
+
 fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
     let Some((_, _, _, _, two_handed)) = gun(ctx.item) else {
         return ItemUseResult::Pass;
@@ -210,27 +253,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     let Some(player) = ctx.player else {
         return ItemUseResult::Handled;
     };
-    if ctx.phase == ItemUseStagePhase::Tick {
-        if let ReloadState::Loading(progress) = reload_state(ctx.stack.data().as_deref()) {
-            let quick_charge = ctx
-                .stack
-                .read()
-                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-                .map_or(0, |nbt| {
-                    reload::enchantment_level(&nbt, "minecraft:quick_charge")
-                });
-            let timing = reload::Timing::for_quick_charge(quick_charge);
-            if let Some(cue) = reload_cue(
-                u16::from(progress.stage.max(1)),
-                u16::from(timing.stages),
-                timing.stage_ticks,
-                elapsed,
-            ) {
-                projectiles::reload_sound(ctx.world, player, cue);
-            }
-        }
-        return ItemUseResult::Handled;
-    }
     if ctx.phase == ItemUseStagePhase::Start
         && !projectiles::can_use(ctx.world, player, ctx.creative)
     {
@@ -287,18 +309,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
-    let infinity = item_nbt
-        .as_ref()
-        .is_some_and(|nbt| reload::enchantment_level(nbt, "minecraft:infinity") > 0);
-    let quick_charge = item_nbt.as_ref().map_or(0, |nbt| {
-        reload::enchantment_level(nbt, "minecraft:quick_charge")
-    });
-    let free = ctx.creative || infinity;
-    let cartridge = (!free)
-        .then(|| reload_inventory::find(ctx, player))
-        .flatten();
-    let ammo = free || cartridge.is_some();
-    let timing = reload::Timing::for_quick_charge(quick_charge);
     match ctx.phase {
         ItemUseStagePhase::Start => {
             if loaded {
@@ -322,6 +332,15 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             let ReloadState::Loading(progress) = state else {
                 return ItemUseResult::Handled;
             };
+            let free = ctx.creative
+                || item_nbt
+                    .as_ref()
+                    .is_some_and(|nbt| reload::enchantment_level(nbt, "minecraft:infinity") > 0);
+            let ammo =
+                progress.ammo_committed || free || reload_inventory::find(ctx, player).is_some();
+            let timing = reload::Timing::for_quick_charge(item_nbt.as_ref().map_or(0, |nbt| {
+                reload::enchantment_level(nbt, "minecraft:quick_charge")
+            }));
             let Some(progress) = progress.begin(timing, ammo) else {
                 ctx.action_bar("A paper cartridge is required to reload.");
                 return ItemUseResult::Handled;
@@ -330,41 +349,61 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         }
         ItemUseStagePhase::Tick => ItemUseResult::Handled,
         ItemUseStagePhase::Finish | ItemUseStagePhase::Release => {
-            let ReloadState::Loading(progress) = state else {
-                return ItemUseResult::Handled;
-            };
-            let Some(progress) = progress.begin(timing, ammo) else {
-                ctx.action_bar("Reload cancelled: no paper cartridge remains.");
-                return ItemUseResult::Handled;
-            };
-            let reload::Change::Update(next, debit) = progress.release(timing, elapsed) else {
-                return ItemUseResult::Handled;
-            };
-            if next == reload::Progress::empty() || next == progress {
-                return ItemUseResult::Handled;
-            }
-            if debit && !ammo {
-                return ItemUseResult::Handled;
-            }
-            let capsule = next.encode();
-            let bytes = if next.ready { &[LOADED][..] } else { &capsule };
-            let saved = if debit && !free {
-                cartridge.as_ref().is_some_and(|cartridge| {
-                    reload_inventory::commit(ctx, player, cartridge, bytes)
-                })
-            } else {
-                ctx.stack.set_data(bytes)
-            };
-            if !saved {
-                ctx.action_bar("Reload failed; the firearm state could not be saved.");
-            } else {
-                if next.ready {
-                    projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
-                    ctx.action_bar("Loaded");
-                }
-            }
+            finish_reload(ctx, elapsed);
             ItemUseResult::Handled
         }
+    }
+}
+
+fn finish_reload(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
+    let Some(player) = ctx.player else { return };
+    let ReloadState::Loading(saved_progress) = reload_state(ctx.stack.data().as_deref()) else {
+        return;
+    };
+    let item_nbt = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+    let free = ctx.creative
+        || item_nbt
+            .as_ref()
+            .is_some_and(|nbt| reload::enchantment_level(nbt, "minecraft:infinity") > 0);
+    let timing = reload::Timing::for_quick_charge(item_nbt.as_ref().map_or(0, |nbt| {
+        reload::enchantment_level(nbt, "minecraft:quick_charge")
+    }));
+    // The original start already admitted the use; the first-stage debit must
+    // still compare the actual cartridge at completion, even if it moved.
+    let Some(progress) = saved_progress.begin(timing, true) else {
+        return;
+    };
+    let reload::Change::Update(next, debit) = progress.release(timing, elapsed) else {
+        return;
+    };
+    if next == saved_progress {
+        return;
+    }
+    let capsule = next.encode();
+    let bytes: &[u8] = if next.ready {
+        &[LOADED]
+    } else if next == reload::Progress::empty() {
+        &[]
+    } else {
+        &capsule
+    };
+    let saved = if debit && !free {
+        let Some(cartridge) = reload_inventory::find(ctx, player) else {
+            ctx.action_bar("Reload cancelled: no paper cartridge remains.");
+            return;
+        };
+        reload_inventory::commit(ctx, player, &cartridge, bytes)
+    } else {
+        ctx.stack.set_data(bytes)
+    };
+    if !saved {
+        ctx.action_bar("Reload failed; the firearm state could not be saved.");
+    } else if next.ready {
+        projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
+        ctx.action_bar("Loaded");
     }
 }
 
