@@ -331,6 +331,11 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
                 "title", screen == null ? null : screen.getTitle().getString(),
                 "container_id", null, "slots", null, "cursor", null);
+            if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
+                if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
+                info.add("experience", Wire.object("level", mc.player.experienceLevel,
+                    "progress", mc.player.experienceProgress));
+            }
             if (screen instanceof AdvancementsScreen && a.has("advancement")) {
                 var advancements = mc.getConnection().getAdvancements();
                 var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
@@ -345,6 +350,8 @@ public final class Testkit implements FabricClientGameTest {
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
+                    if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
+                        item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
                         item.add("bar", Wire.object("visible", value.isBarVisible(),
                             "width", value.getBarWidth(), "color", value.getBarColor()));

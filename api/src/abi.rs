@@ -7397,6 +7397,16 @@ pub struct PlayerExperienceV3 {
         unsafe extern "C" fn(PlayerRef, i32, i32, *const OutputArchiveEdit) -> bool,
 }
 
+/// Append-only synchronous Mending-aware award. No physical XP orbs.
+#[repr(C)]
+pub struct PlayerExperienceV4 {
+    pub base: PlayerExperienceV3,
+    /// Repair eligible equipped items at two durability per point, charging
+    /// max(1, repaired / 2) for each repair; give the player the remaining points.
+    /// Negative amounts and unavailable transactions fail without mutation.
+    pub award: unsafe extern "C" fn(PlayerRef, i32) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(PlayerExperienceV3, base) == 0);
     assert!(
@@ -7405,6 +7415,11 @@ const _: () = {
     );
     assert!(
         size_of::<PlayerExperienceV3>() == size_of::<PlayerExperienceV2>() + size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(PlayerExperienceV4, base) == 0);
+    assert!(std::mem::offset_of!(PlayerExperienceV4, award) == size_of::<PlayerExperienceV3>());
+    assert!(
+        size_of::<PlayerExperienceV4>() == size_of::<PlayerExperienceV3>() + size_of::<usize>()
     );
 };
 

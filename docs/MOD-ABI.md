@@ -199,7 +199,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
-| `moddedmc:player_experience` | v1, v2, v3 | `compare_archive` |
+| `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
@@ -377,6 +377,21 @@ the client accepted or rendered it. SDK: `private_mesh::require()`,
 | | `compare_lodestone(player, item, expected, new, dimension, pos)` | Atomically replace matching stack data and its untracked lodestone target. Empty dimension clears tracking. |
 | | `compare_lodestone_debit(player, ..., levels)` | `compare_lodestone` that also takes `levels` in the same step, behind the player's experience lock. Too few levels, a stale match or lock contention changes neither the stack nor the levels. Creative players pay nothing. Appended: use `interaction::require_player_stack_data_debit()` in `Mod::start` so older hosts fail. |
 | `moddedmc:player_experience` v1 | `balance(player)`, `compare(player, expected, delta)`; optional appended `compare_with(player, expected, delta, commit)` and `compare_archive(player, expected, replacement, archive)` | Read total spendable XP points (levels plus current-level points, not lifetime XP); -1 if unavailable. Apply a signed exact point change under the player's experience lock only if the expected total still matches. Negative balances, overflow and stale values fail without mutation; zero is a read-only comparison. Direct point exchange has no Mending, creative exemption or plugin-adjusted amount. Require `interaction::require_player_experience()` at startup. The extended table, required with `interaction::require_player_experience_transaction()`, rejects zero deltas and invokes a synchronous fallible second-participant commit under the experience lock before publishing the new point balance. The callback must not reenter experience operations or wait for locks held by other experience writers. This provides live atomicity, not cross-file crash durability. Require `interaction::require_player_experience_archive()` for the durable extension: compare the exact nonnegative XP total and a registered saved-data preimage (including absence), then journal both replacements together. Equal totals, unchanged archives, stale images, disabled player saves and unavailable checkpoint locks fail. Recovery updates the saved XP fields without altering inventory or unrelated player data. |
+
+The optional `moddedmc:player_experience` award extension is required with
+`interaction::require_player_experience_award()`. Its `award(player, points)`
+repairs randomly selected damaged Mending stacks in the selected hand, offhand
+and worn armor at two durability per point, charging at least one point per
+repair (rounding down), repeating while points remain, and credits the exact
+remainder to the player. No physical orbs, creative exemption or plugin-adjusted
+amount. Zero points succeeds without changing anything. Negative amounts,
+unavailable locks, stale hands, unsupported borrowed-hand contexts and XP
+overflow refuse without partial publication. A single staged block-use hand
+replacement participates in the award: its original live preimage must still
+match, and success commits and mirrors the repaired replacement. The callback
+must not subsequently edit that committed stack. This is a live transaction
+with normal player-save persistence, not a cross-file crash journal. Earlier
+point-exchange operations retain their existing no-Mending behavior.
 
 Chunk requests take chunk coordinates and return immediately. A false return means the request was rejected with no callback. For an accepted request the host returns the opaque context exactly once, possibly before submission returns, on a server runtime thread. Keep callbacks short. Chunky uses a coordinator thread per active dimension to plan work, receive callbacks, log progress and save task files. The server stops accepting chunk requests on shutdown and drains accepted work before it saves worlds.
 
