@@ -33,13 +33,16 @@ client-step 50 attack {"ticks":45}
 cmd execute if block 2 151 0 minecraft:air
 expect ^Test passed$
 client assert_sound {"id":"minecraft:block.metal.break"}
+cmd setblock 2 151 1 minecraft:stone
 cmd item replace entity TestClient hotbar.0 with quark:iron_ladder 1
 client hotbar_select {"slot":0}
-client look_at {"pos":[2.5,151.5,1.0]}
+client camera {"pos":[2.5,150,-1.5],"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[2.5,151.5,1.01]}
 client-step 10 use {"ticks":1}
-client assert_sound {"id":"minecraft:block.metal.place"}
 cmd execute if block 2 151 0 quark:iron_ladder[facing=north,waterlogged=false]
 expect ^Test passed$
+client assert_sound {"id":"minecraft:block.metal.place"}
 client camera {"pos":[2.5,150,-0.5],"yaw":0,"pitch":0}
 client-step 70 move {"direction":"forward","ticks":50}
 client assert_sound {"id":"minecraft:block.ladder.step"}
