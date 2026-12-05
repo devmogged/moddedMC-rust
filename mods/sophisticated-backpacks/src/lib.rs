@@ -76,6 +76,7 @@ fn placed_page_supported(page: u8) -> bool {
         || battery::index(page).is_some()
         || xp::index(page).is_some()
         || pump::index(page).is_some()
+        || (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&page)
 }
 // Native ticking tabs mutate their live projection. Two endpoints must not
 // tick the same archive through independent native menus.
@@ -113,6 +114,14 @@ const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
 const SORT_MODE: u64 = 323;
+const DISPLAY_PAGE: u8 = 147;
+const DISPLAY_SLOT: u64 = 7100;
+const DISPLAY_ROTATE_LEFT: u64 = 7150;
+const DISPLAY_ROTATE_RIGHT: u64 = 7151;
+const DISPLAY_DEPTH_DOWN: u64 = 7152;
+const DISPLAY_DEPTH_UP: u64 = 7153;
+const DISPLAY_DEPTH_RESET: u64 = 7154;
+const DISPLAY_COLOR: u64 = 7155;
 const JUKEBOX_PAGE: u8 = 34;
 const TANK_OPEN: u64 = 6000;
 const BATTERY_OPEN: u64 = 6010;
@@ -1072,9 +1081,14 @@ impl Context {
             Some((true, self.page - MEMORY_PAGE))
         } else if (NOSORT_PAGE..NOSORT_PAGE + UPGRADES).contains(&self.page) {
             Some((false, self.page - NOSORT_PAGE))
+        } else if (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&self.page) {
+            Some((false, self.page - DISPLAY_PAGE))
         } else {
             None
         }
+    }
+    fn display_page(self) -> bool {
+        (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&self.page)
     }
 }
 fn jukebox_slot(page: u8) -> Option<usize> {
@@ -2805,6 +2819,8 @@ fn open(
         page - MEMORY_PAGE
     } else if (NOSORT_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) {
         page - NOSORT_PAGE
+    } else if (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&page) {
+        page - DISPLAY_PAGE
     } else {
         page
     };
@@ -2824,6 +2840,7 @@ fn open(
         && xp_slot.is_none()
         && pump_slot.is_none()
         && !(MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page)
+        && !(DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&page)
     {
         return false;
     }
@@ -3069,6 +3086,26 @@ fn open(
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         for (slot, raw) in contents.iter().enumerate() {
             let index = usize::from(storage_page) * PAGE_SIZE + slot;
+            if ctx.display_page() {
+                let selected = bag.settings.display.slot == Some(index);
+                stacks[slot] = if selected {
+                    linked::control_icon(
+                        raw.as_ref()
+                            .and_then(|r| item_id(r))
+                            .as_deref()
+                            .unwrap_or("minecraft:lime_stained_glass_pane"),
+                        "Displayed slot",
+                    )
+                } else {
+                    raw.clone()
+                        .or_else(|| marker("minecraft:gray_stained_glass_pane"))
+                };
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: DISPLAY_SLOT + slot as u64,
+                });
+                continue;
+            }
             stacks[slot] = if memory {
                 bag.settings
                     .memory
@@ -3134,6 +3171,15 @@ fn open(
             linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
             linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
             linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            DISPLAY_ROTATE_LEFT => linked::control_icon(icon, "Rotate display counterclockwise"),
+            DISPLAY_ROTATE_RIGHT => linked::control_icon(icon, "Rotate display clockwise"),
+            DISPLAY_DEPTH_DOWN => linked::control_icon(icon, "Decrease display depth"),
+            DISPLAY_DEPTH_UP => linked::control_icon(icon, "Increase display depth"),
+            DISPLAY_DEPTH_RESET => linked::control_icon(icon, "Reset display depth"),
+            DISPLAY_COLOR => linked::control_icon(icon, "Cycle display selection color"),
+            tag if (u64::from(DISPLAY_PAGE)..u64::from(DISPLAY_PAGE + UPGRADES)).contains(&tag) => {
+                linked::control_icon(icon, "Item display settings")
+            }
             SORT_MODE => linked::control_icon(
                 icon,
                 &format!(
@@ -3318,7 +3364,14 @@ fn open(
         }
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         control(45, u64::from(storage_page), "minecraft:arrow");
-        if memory {
+        if ctx.display_page() {
+            control(46, DISPLAY_ROTATE_LEFT, "minecraft:arrow");
+            control(47, DISPLAY_ROTATE_RIGHT, "minecraft:arrow");
+            control(48, DISPLAY_DEPTH_DOWN, "minecraft:stone_button");
+            control(49, DISPLAY_DEPTH_UP, "minecraft:stone_button");
+            control(50, DISPLAY_DEPTH_RESET, "minecraft:barrier");
+            control(51, DISPLAY_COLOR, "minecraft:red_dye");
+        } else if memory {
             control(
                 49,
                 MEMORY_COMPONENTS,
@@ -3498,6 +3551,7 @@ fn open(
         if !bag.upgrades.is_empty() {
             control(49, u64::from(UPGRADES), "minecraft:smithing_table");
         }
+        control(46, u64::from(DISPLAY_PAGE + page), "minecraft:item_frame");
         control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
         control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
         if ctx.infinity == 0 {
@@ -3876,6 +3930,17 @@ fn open(
                 || "No result".into(),
                 |preview| format!("{} levels", preview.levels)
             )
+        )
+    } else if ctx.display_page() {
+        let display = &bag.settings.display;
+        format!(
+            "Display | slot {} | {} degrees | depth {} | color {}",
+            display
+                .slot
+                .map_or_else(|| "-".into(), |s| (s + 1).to_string()),
+            display.rotation,
+            display.depth,
+            display.color
         )
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         format!(
@@ -4433,7 +4498,8 @@ fn action(event: Action<'_>) {
         Destination::Page(pump::FIRST_PAGE + (event.tag - pump::OPEN) as u8)
     } else if (ctx.page < UPGRADES
         && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
-            || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
+            || event.tag == u64::from(NOSORT_PAGE + ctx.page)
+            || event.tag == u64::from(DISPLAY_PAGE + ctx.page)))
         || (ctx.page == UPGRADES
             && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + MAX_UPGRADES))
                 .contains(&event.tag)
@@ -4524,6 +4590,23 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
         return;
     }
     match event.tag {
+        tag if ctx.display_page()
+            && (DISPLAY_SLOT..DISPLAY_SLOT + PAGE_SIZE as u64).contains(&tag) =>
+        {
+            let index = usize::from(page) * PAGE_SIZE + (tag - DISPLAY_SLOT) as usize;
+            if index >= bag.items.len() {
+                return;
+            }
+            bag.settings.display.toggle(index);
+        }
+        DISPLAY_ROTATE_LEFT if ctx.display_page() => bag.settings.display.rotate(false),
+        DISPLAY_ROTATE_RIGHT if ctx.display_page() => bag.settings.display.rotate(true),
+        DISPLAY_DEPTH_DOWN if ctx.display_page() => bag.settings.display.offset(-1),
+        DISPLAY_DEPTH_UP if ctx.display_page() => bag.settings.display.offset(1),
+        DISPLAY_DEPTH_RESET if ctx.display_page() => bag.settings.display.depth = 0,
+        DISPLAY_COLOR if ctx.display_page() => {
+            bag.settings.display.color = (bag.settings.display.color % 16 + 1) % 16
+        }
         SORT_COUNT if ctx.page < UPGRADES => {
             // Infinite inventory slots cannot be cleared or overwritten.
             if bag.infinity() != 0 {

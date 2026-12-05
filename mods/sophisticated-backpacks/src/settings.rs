@@ -32,6 +32,54 @@ impl SortMode {
     }
 }
 
+/// Backpacks display at most one inventory slot. Selection is independent
+/// of the stack currently occupying that slot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Display {
+    pub slot: Option<usize>,
+    pub rotation: u16,
+    pub depth: i8,
+    pub color: u8,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self {
+            slot: None,
+            rotation: 0,
+            depth: 0,
+            color: 14,
+        }
+    }
+}
+
+impl Display {
+    pub fn toggle(&mut self, slot: usize) {
+        if self.slot == Some(slot) {
+            self.slot = None;
+            self.rotation = 0;
+            self.depth = 0;
+        } else if self.slot.is_none() {
+            self.slot = Some(slot);
+            self.rotation = 0;
+            self.depth = 0;
+        }
+    }
+
+    pub fn rotate(&mut self, clockwise: bool) {
+        if self.slot.is_some() {
+            self.rotation = (self.rotation % 360 + if clockwise { 45 } else { 315 }) % 360;
+        }
+    }
+
+    pub fn offset(&mut self, delta: i8) {
+        if self.slot.is_some() {
+            self.depth = self.depth.saturating_add(delta).clamp(-16, 16);
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Settings {
@@ -39,6 +87,7 @@ pub(super) struct Settings {
     pub no_sort: BTreeSet<usize>,
     pub ignore_components: bool,
     pub sort_mode: SortMode,
+    pub display: Display,
 }
 
 impl Default for Settings {
@@ -48,6 +97,7 @@ impl Default for Settings {
             no_sort: BTreeSet::new(),
             ignore_components: true,
             sort_mode: SortMode::default(),
+            display: Display::default(),
         }
     }
 }
@@ -239,6 +289,25 @@ mod tests {
             Some(false)
         }
     }
+    #[test]
+    fn display_selection_rotation_and_depth_survive_reload() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.display, Display::default());
+        settings.display.toggle(46);
+        settings.display.toggle(2);
+        settings.display.rotate(false);
+        for _ in 0..20 {
+            settings.display.offset(1);
+        }
+        let mut restored: Settings =
+            serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+        assert_eq!(restored.display.slot, Some(46));
+        assert_eq!(restored.display.rotation, 315);
+        assert_eq!(restored.display.depth, 16);
+        restored.display.toggle(46);
+        assert_eq!(restored.display, Display::default());
+    }
+
     #[test]
     fn tag_sort_uses_membership_count_then_native_identifier_order() {
         let settings = Settings {
