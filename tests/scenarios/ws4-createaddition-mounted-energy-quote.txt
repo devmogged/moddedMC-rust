@@ -1,0 +1,82 @@
+# Two New Age wire routes terminate at two docks of one mounted CCA body.
+# The two 1024 FE routes may jointly offer only the body's 1500 FE room.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1036 108 1033
+cmd fill 1020 99 1018 1036 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1036 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 minecraft:slime_block
+cmd setblock 1025 101 1024 minecraft:slime_block
+cmd setblock 1025 101 1026 minecraft:slime_block
+cmd setblock 1026 101 1025 createaddition:modular_accumulator
+cmd setblock 1026 101 1024 minecraft:slime_block
+cmd setblock 1026 101 1026 minecraft:slime_block
+cmd data merge block 1026 101 1025 {EnergyContent:{energy:1998500}}
+await-cmd 8 block data: 1998500$ && data get block 1026 101 1025 EnergyContent.energy
+cmd setblock 1027 101 1026 createaddition:portable_energy_interface[facing=east]
+cmd setblock 1027 101 1024 createaddition:portable_energy_interface[facing=east]
+cmd setblock 1029 101 1026 createaddition:portable_energy_interface[facing=west]
+cmd setblock 1029 101 1024 createaddition:portable_energy_interface[facing=west]
+cmd fill 1029 102 1024 1029 102 1026 minecraft:redstone_block
+cmd setblock 1030 101 1026 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd setblock 1030 101 1024 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd setblock 1032 101 1025 create_new_age:electrical_connector[facing=up,mode=pull]
+cmd tp tester 1031.5 101 1023.5
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+bot hotbar 0
+wait 0.5
+bot use 1032 101 1025
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1030 101 1026
+await-cmd 5 block data: "COPPER"$ && data get block 1032 101 1025 connections[0].wire
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+wait 0.5
+bot use 1032 101 1025
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1030 101 1024
+await-cmd 5 block data: "COPPER"$ && data get block 1032 101 1025 connections[1].wire
+cmd tp tester 1025.5 100 1023.5
+cmd setblock 1024 100 1025 createaddition:creative_energy
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 servo_active
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1026 101 1025 minecraft:air if block 1027 101 1026 minecraft:air if block 1027 101 1024 minecraft:air
+await-cmd 5 new_age_fe 1032 101 1025 access=1 receive=0 extract=0$ && new_age_state 1032 101 1025
+# Freeze after renewing both docks so the transient docking timeout does
+# not make the two read-only quote checks dependent on wall-clock load.
+cmd tick freeze
+cmd fill 1029 102 1024 1029 102 1026 minecraft:air
+cmd tick step 3t
+wait 1
+await-cmd 5 new_age_fe 1029 101 1024 access=3 receive=1500 extract=5000$ && new_age_state 1029 101 1024
+await-cmd 5 new_age_fe 1029 101 1026 access=3 receive=1500 extract=5000$ && new_age_state 1029 101 1026
+await-cmd 5 new_age_fe 1032 101 1025 access=1 receive=1500 extract=0$ && new_age_state 1032 101 1025
+await-cmd 5 new_age_fe 1032 101 1025 access=1 receive=1500 extract=0$ && new_age_state 1032 101 1025
+# Finite source must pay exactly 1500, not 2048 and not 3000.
+cmd setblock 1032 100 1025 create_new_age:basic_energiser[facing=east]
+cmd data merge block 1032 100 1025 {Energy:5000L}
+cmd tick unfreeze
+await-cmd 10 block data: 3500L$ && data get block 1032 100 1025 Energy
+await-cmd 5 new_age_fe 1032 101 1025 access=1 receive=0 extract=0$ && new_age_state 1032 101 1025
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1023.5
+await-cmd 15 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 3500L$ && data get block 1032 100 1025 Energy
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 2000000$ && data get block 1026 101 1025 EnergyContent.energy
+await-cmd 8 block data: 2000000$ && data get block 1026 101 1025 EnergyCapacity
+await-cmd 8 Test passed && execute if block 1027 101 1026 createaddition:portable_energy_interface[facing=east] if block 1027 101 1024 createaddition:portable_energy_interface[facing=east]
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing|\[bot\] error
+stop

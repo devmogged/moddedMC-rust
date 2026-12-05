@@ -1,0 +1,40 @@
+# Released barbed wire strength and tool requirement; metal/kelp inheritance.
+# Exercise different emitting and wet physical carriers without changing
+# the native material properties of the actual registered custom blocks.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 104 2159 minecraft:air
+cmd setblock 2158 100 2150 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=false]
+cmd setblock 2159 100 2150 createaddition:barbed_wire[facing=east,vertical=false,waterlogged=true]
+cmd setblock 2160 100 2150 createaddition:portable_energy_interface[facing=north]
+cmd setblock 2161 100 2150 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2162 100 2150 createaddition:electrum_block
+cmd setblock 2163 100 2150 createaddition:biomass_pellet_block
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2158 100 2150
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2159 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2160 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2161 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2162 100 2150
+await-cmd 8 hardness=0\.5 resistance=2\.5$ && createaddition_material 2163 100 2150
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2158 100 2150
+await-cmd 8 hardness=4 resistance=4$ && createaddition_material 2159 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2160 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2161 100 2150
+await-cmd 8 hardness=3 resistance=6$ && createaddition_material 2162 100 2150
+await-cmd 8 hardness=0\.5 resistance=2\.5$ && createaddition_material 2163 100 2150
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

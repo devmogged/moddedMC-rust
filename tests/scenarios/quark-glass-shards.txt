@@ -8,10 +8,11 @@ cmd difficulty peaceful
 cmd gamemode creative tester
 cmd tp tester 1028.5 105 1028.5 180 0
 await 10 \[bot\] teleported to .*1028\.5.*1028\.5
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 110 1035
 cmd fill 1024 105 1024 1035 110 1035 minecraft:air
 cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
 cmd setblock 1029 105 1030 minecraft:crafting_table
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1030 minecraft:crafting_table if block 1027 104 1028 minecraft:stone
 cmd gamemode survival tester
 cmd recipe give tester quark:tweaks/crafting/glass/clear_glass
 await 5 Unlocked 1 recipe
@@ -19,17 +20,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:clear_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -45,17 +49,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:red_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -71,17 +78,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:dirty_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -115,9 +125,7 @@ stop
 start
 botstart tester
 await 10 \[bot\] joined as tester
-wait 2
-cmd execute if block 1027 105 1028 quark:dirty_glass
-await 5 Test passed
+await-cmd 60 ^Test passed$ && execute if loaded 1027 105 1028 if block 1027 105 1028 quark:dirty_glass
 bot expect entity minecraft:item_display near 1027.5 105.5 1028.5 within 0.25 count 1
 await 5 \[bot\] expect entity ok minecraft:item_display
 cmd clear tester quark:clear_shard 0

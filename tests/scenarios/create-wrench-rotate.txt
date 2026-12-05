@@ -27,9 +27,7 @@ cmd setblock 3205 100 3202 create:deployer[facing=up]
 cmd setblock 3206 100 3202 create:mechanical_saw[facing=up]
 cmd setblock 3207 100 3202 create:mechanical_bearing[facing=up]
 wait 1
-cmd kinetics 3201 100 3200
-wait 0.3
-expect shaft\[axis=x,waterlogged=false\] at 3201 100 3200 Speed=16
+await-cmd 8 shaft\[axis=x,waterlogged=false\] at 3201 100 3200 Speed=16 && kinetics 3201 100 3200
 
 # Turning the shaft off the motor's axis stops it, and turning it back reconnects it.
 bot use 3201 100 3200 up
@@ -39,9 +37,7 @@ wait 0.3
 expect shaft\[axis=z,waterlogged=false\] at 3201 100 3200 Speed=0
 bot use 3201 100 3200 up
 wait 0.5
-cmd kinetics 3201 100 3200
-wait 0.3
-expect shaft\[axis=x,waterlogged=false\] at 3201 100 3200 Speed=16
+await-cmd 8 shaft\[axis=x,waterlogged=false\] at 3201 100 3200 Speed=16 && kinetics 3201 100 3200
 bot use 3202 100 3200 north
 wait 0.5
 cmd kinetics 3202 100 3200

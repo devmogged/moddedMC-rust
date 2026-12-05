@@ -39,6 +39,8 @@ enum Rule {
     Bearing,
     /// BeltBlock removes a pulley's shaft.
     Belt,
+    SequencedGearshift,
+    RedstoneContact,
     /// DeployerBlock switches mode from its front half, otherwise turns.
     Deployer,
     Fail,
@@ -160,6 +162,8 @@ fn rule(block: &str) -> Option<Rule> {
             Rule::Bearing
         }
         "create:belt" => Rule::Belt,
+        crate::sequenced_gearshift::ID => Rule::SequencedGearshift,
+        "create:redstone_contact" | "create:elevator_contact" => Rule::RedstoneContact,
         "create:deployer" => Rule::Deployer,
         "create:andesite_casing"
         | "create:brass_casing"
@@ -353,6 +357,9 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
         return None;
     }
+    if let Some(result) = crate::item_vault::wrench(context, states) {
+        return Some(result);
+    }
     let content = *CONTENT.get()?;
     let world = context.world;
     let pos = context.position;
@@ -379,13 +386,21 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
                 state.set_direction("facing", facing ^ 1);
             }
         }
+        Rule::SequencedGearshift if face_axis(face) != Y => {
+            if state.axis("axis") != Some(face_axis(face)) {
+                state.cycle_bool("vertical");
+            }
+        }
         _ => default_rotation(content, &mut state, face),
     }
     // SawBlock.getRotatedBlockState flips the blade between floor and ceiling.
     if flips_blade && face < 2 && state.direction("facing").is_some_and(|facing| facing < 2) {
         state.cycle_bool("flipped");
     }
-    let rotated = state.state(content)?;
+    let mut rotated = state.state(content)?;
+    if rule == Rule::RedstoneContact {
+        rotated = crate::elevator::rotated_contact(world, pos, rotated)?;
+    }
     if world.can_survive(pos, rotated) != Some(true) {
         return Some(UseResult::Pass);
     }

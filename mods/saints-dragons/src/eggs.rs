@@ -147,9 +147,26 @@ struct Egg {
     hatch_progress: f64,
     #[serde(rename = "OwnerUUID", skip_serializing_if = "Option::is_none")]
     owner: Option<IntArray>,
+    #[serde(
+        rename = "HatchAdvancementOwnerUUID",
+        skip_serializing_if = "Option::is_none"
+    )]
+    hatch_advancement_owner: Option<IntArray>,
     #[serde(skip_serializing_if = "Option::is_none")]
     baby_gender: Option<i8>,
     paused_hatching_particles_shown: bool,
+}
+
+fn read_egg(bytes: &[u8]) -> Option<Egg> {
+    let mut egg: Egg = fastnbt::from_bytes(bytes).ok()?;
+    let tag: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(bytes).ok()?;
+    if !tag.contains_key("HatchProgress")
+        && let Some(fastnbt::Value::Int(ticks)) = tag.get("HatchProgressTicks")
+    {
+        egg.hatch_progress = f64::from(*ticks) / 18_000.0;
+    }
+    egg.hatch_progress = egg.hatch_progress.clamp(0.0, 1.0);
+    Some(egg)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -162,6 +179,21 @@ struct Growth {
     /// `GrowthStunted`: raw moop keeps a tamed juvenile small for good.
     #[serde(default)]
     stunted: bool,
+}
+
+impl Growth {
+    fn stunt(&mut self) {
+        self.remaining = GROW_TICKS;
+        self.stunted = true;
+    }
+
+    fn advance(&mut self, ticks: i32) -> bool {
+        if self.stunted {
+            return false;
+        }
+        self.remaining = self.remaining.saturating_sub(ticks).max(0);
+        self.remaining == 0
+    }
 }
 
 fn properties(species: &Species) -> Vec<String> {
@@ -327,7 +359,15 @@ fn center(pos: Pos, y_offset: f64) -> [f64; 3] {
 
 fn sound(world: World<'_>, pos: Pos, name: &str) {
     if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(world, center(pos, 0.5), name, SOUND_BLOCKS, 0.7, 1.0);
+        let pitch = if matches!(
+            name,
+            "minecraft:entity.turtle.egg_hatch" | "minecraft:entity.turtle.egg_crack"
+        ) {
+            0.9 + random(1 << 24) as f32 / (1 << 24) as f32 * 0.2
+        } else {
+            1.0
+        };
+        effects.play_sound(world, center(pos, 0.5), name, SOUND_BLOCKS, 0.7, pitch);
     }
 }
 
@@ -361,6 +401,32 @@ fn juvenile_scale(hitbox_scale: f64) -> f64 {
     0.5 * hitbox_scale
 }
 
+// DragonEntity.applyConfiguredFlyingHealthAndArmor: only Nulljaw retains its
+// configured flying speed as a baby. The other flyers restore it at age zero.
+fn flight_speed(species: &str, juvenile: bool) -> Option<f64> {
+    let fallback = match species {
+        "cindervane" => 0.60,
+        "raevyx" => 0.50,
+        "ignivorus" => 0.35,
+        "volitans" => 0.38,
+        "nulljaw" => 0.42,
+        _ => return None,
+    };
+    Some(if juvenile && species != "nulljaw" {
+        0.0
+    } else {
+        crate::dragon_config::attribute(species, "minecraft:flying_speed", fallback)
+    })
+}
+
+fn flight_attribute(mob: Entity<'_>, species: &str, juvenile: bool) -> bool {
+    flight_speed(species, juvenile).is_none_or(|speed| {
+        MOB_HEALTH
+            .get()
+            .is_some_and(|health| health.set_attribute(mob, "minecraft:flying_speed", speed))
+    })
+}
+
 fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
     let (max, armor, scale) = if juvenile {
         (
@@ -376,12 +442,17 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
         )
     };
     growth_attributes(mob, max, armor, scale)
+        && flight_attribute(mob, species.name, juvenile)
         && species.attack.is_none_or(|attack| {
             MOB_HEALTH.get().is_some_and(|health| {
                 health.set_attribute(
                     mob,
                     "minecraft:attack_damage",
-                    if juvenile { 0.0 } else { attack },
+                    if juvenile {
+                        0.0
+                    } else {
+                        crate::dragon_config::ability_number(species.name, "bite", "damage", attack)
+                    },
                 )
             })
         })
@@ -397,7 +468,12 @@ fn growth_attributes(mob: Entity<'_>, max: f64, armor: f64, scale: f64) -> bool 
 }
 
 /// NulljawBreedBehaviour creates a live juvenile with the coordinating parent's owner.
-pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) -> bool {
+pub fn birth_nulljaw(
+    world: World<'_>,
+    at: [f64; 3],
+    owner: Option<[u8; 16]>,
+    mother: Option<[u8; 16]>,
+) -> bool {
     let (Some(entities), Some(health)) = (ENTITIES.get(), MOB_HEALTH.get()) else {
         return false;
     };
@@ -406,6 +482,7 @@ pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) ->
     };
     entities.with_entity(world, id, |mob| {
         if !growth_attributes(mob, 70.0, 4.0, juvenile_scale(0.55))
+            || !flight_attribute(mob, "nulljaw", true)
             || !health.set(mob, 70.0)
             || !save_growth(
                 mob,
@@ -420,12 +497,16 @@ pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) ->
             mob.discard();
             return false;
         }
-        Appearance::set_female(random(2) == 1, mob);
+        if !Appearance::initialize_baby(world, mob, "nulljaw", random(2) == 1, None) {
+            mob.discard();
+            return false;
+        }
         if let Some(uuid) = owner {
             taming::inherit_owner(mob, uuid);
             crate::codex::remember(world, mob, None);
         }
-        // Wild juveniles resolve a nearby parent through the family goal.
+        // DragonEntity.java:819-827, 888-899 assigns the mother even to tame offspring.
+        crate::cindervane_wild::save_link(mob, crate::cindervane_wild::PARENT, mother);
         true
     }) == Some(true)
 }
@@ -470,6 +551,14 @@ fn hatch(
         }]) == 1
     {
         sound(world, pos, "minecraft:entity.turtle.egg_hatch");
+        for id in spawned {
+            entities.with_entity(world, id, |mob| {
+                if taming::owner(mob).is_some() {
+                    crate::codex::remember(world, mob, None);
+                }
+                world.emit_game_event("minecraft:entity_place", center(pos, 0.5), Some(id));
+            });
+        }
         let advancement = format!("hatch_{}", species.name);
         award_hatch(world, pos, egg, &advancement, "hatch_dragon");
         return true;
@@ -480,7 +569,12 @@ fn hatch(
     false
 }
 
-pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> bool {
+pub(crate) fn init_family_baby(
+    world: World<'_>,
+    mob: Entity<'_>,
+    name: &str,
+    female: bool,
+) -> bool {
     let (Some(species), Some(health)) = (
         SPECIES.iter().find(|species| species.name == name),
         MOB_HEALTH.get(),
@@ -501,8 +595,7 @@ pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> boo
     {
         return false;
     }
-    Appearance::set_female(female, mob);
-    true
+    Appearance::initialize_baby(world, mob, name, female, None)
 }
 
 fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Egg) -> bool {
@@ -513,13 +606,19 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
         || mobs.uuid(mob).is_some_and(|id| id[15] & 1 != 0),
         |gender| gender == 1,
     );
-    let piebald_on_maturity =
-        species.name == "cindervane" && cindervane_piebald(female, crate::ai::random(100));
+    let variant_override = if species.name == "cindervane"
+        && cindervane_piebald(female, crate::ai::random(100))
+    {
+        Some("saintsdragons:piebald")
+    } else if species.name == "varasuchus" && world.dimension_id() == Some("minecraft:the_end") {
+        Some("saintsdragons:void_kissed")
+    } else {
+        None
+    };
     let Ok(age) = fastnbt::to_bytes(&Growth {
         remaining: GROW_TICKS,
-        piebald_on_maturity,
-        void_kissed_on_maturity: species.name == "varasuchus"
-            && world.dimension_id() == Some("minecraft:the_end"),
+        piebald_on_maturity: false,
+        void_kissed_on_maturity: false,
         stunted: false,
     }) else {
         return false;
@@ -527,19 +626,24 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
     if !attributes(mob, species, true)
         || !health.set(mob, species.juvenile.0)
         || !mob.set_data(AGE, &age)
+        || !Appearance::initialize_baby(world, mob, species.name, female, variant_override)
     {
         return false;
     }
-    Appearance::set_female(female, mob);
     if let Some(uuid) = owner_uuid(egg) {
         taming::inherit_owner(mob, uuid);
-        crate::codex::remember(world, mob, None);
     }
     true
 }
 
 fn owner_uuid(egg: &Egg) -> Option<[u8; 16]> {
-    let owner = egg.owner.as_ref().filter(|owner| owner.len() == 4)?;
+    decode_uuid(egg.owner.as_ref()?)
+}
+
+fn decode_uuid(owner: &IntArray) -> Option<[u8; 16]> {
+    if owner.len() != 4 {
+        return None;
+    }
     let mut uuid = [0; 16];
     for (dst, value) in uuid.as_chunks_mut::<4>().0.iter_mut().zip(owner.iter()) {
         dst.copy_from_slice(&value.to_be_bytes());
@@ -547,11 +651,54 @@ fn owner_uuid(egg: &Egg) -> Option<[u8; 16]> {
     Some(uuid)
 }
 
-/// `awardHatchAdvancement`: the egg's owner when online, otherwise every player within 32 blocks.
+fn encode_uuid(uuid: [u8; 16]) -> IntArray {
+    IntArray::new(
+        uuid.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| i32::from_be_bytes(*chunk))
+            .collect(),
+    )
+}
+
+fn advancement_owner(egg: &Egg) -> Option<[u8; 16]> {
+    egg.hatch_advancement_owner
+        .as_ref()
+        .and_then(decode_uuid)
+        .or_else(|| owner_uuid(egg))
+}
+
+fn record_placer(egg: &mut Egg, uuid: [u8; 16]) {
+    egg.hatch_advancement_owner = Some(encode_uuid(uuid));
+}
+
+/// Placement grants hatch credit, but does not make a wild hatchling tame.
+pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if !ids().is_some_and(|ids| ids.stages.iter().any(|stages| stages.contains(&state))) {
+        return;
+    }
+    let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(player)) else {
+        return;
+    };
+    let Some(mut egg) = world.entity(pos).and_then(|bytes| read_egg(&bytes)) else {
+        return;
+    };
+    record_placer(&mut egg, uuid);
+    save(world, pos, &egg);
+}
+
+/// `awardHatchAdvancement`: prefer the placer (or inherited owner) in any dimension.
 fn award_hatch(world: World<'_>, pos: Pos, egg: &Egg, advancement: &str, criterion: &str) {
-    if owner_uuid(egg)
-        .is_some_and(|uuid| crate::advancements::award_uuid(world, uuid, advancement, criterion))
-    {
+    if advancement_owner(egg).is_some_and(|uuid| {
+        ENTITIES
+            .get()
+            .and_then(|entities| {
+                entities.with_entity_uuid(world, uuid, |_, player| {
+                    crate::advancements::award(player, advancement, criterion);
+                })
+            })
+            .is_some()
+    }) {
         return;
     }
     let center = [pos.x, pos.y, pos.z].map(|c| f64::from(c) + 0.5);
@@ -594,6 +741,10 @@ pub fn stack_clutch(click: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if !click.creative {
         click.stack.shrink(1);
+    }
+    // Java calls setPlacedBy even when placement grows an existing clutch.
+    if let Some(player) = click.player {
+        placed(click.world, player, click.position, stages[index + 3]);
     }
     sound(click.world, click.position, "minecraft:block.metal.place");
     BlockUseResult::Success
@@ -696,24 +847,55 @@ pub fn is_stunted(mob: Entity<'_>) -> bool {
 
 pub fn stunt(mob: Entity<'_>) -> bool {
     growth(mob).is_some_and(|mut growth| {
-        growth.stunted = true;
+        growth.stunt();
         save_growth(mob, &growth)
     })
 }
 
-/// `applyBabyGrowth`: brings a juvenile `ticks` closer to adulthood. `Some(true)` when that
-/// finishes its growth (it matures on its next tick), `None` when it is stunted.
-pub fn feed_growth(mob: Entity<'_>, ticks: i32) -> Option<bool> {
+/// `applyBabyGrowth`: reaching age zero changes the dragon to an adult immediately.
+/// `None` means growth is stunted.
+pub fn feed_growth(world: World<'_>, mob: Entity<'_>, name: &str, ticks: i32) -> Option<bool> {
     let mut growth = growth(mob)?;
     if growth.stunted {
         return None;
     }
-    growth.remaining = (growth.remaining - ticks).max(1);
+    if growth.advance(ticks) && mature(world, mob, name, &growth) {
+        return Some(true);
+    }
     save_growth(mob, &growth);
-    Some(growth.remaining == 1)
+    Some(false)
 }
 
-pub fn grow(mob: Entity<'_>, name: &str) -> bool {
+fn mature(world: World<'_>, mob: Entity<'_>, name: &str, growth: &Growth) -> bool {
+    let applied = if name == "nulljaw" {
+        growth_attributes(
+            mob,
+            crate::dragon_config::attribute(name, "minecraft:max_health", 70.0),
+            crate::dragon_config::attribute(name, "minecraft:armor", 4.0),
+            1.0,
+        ) && flight_attribute(mob, name, false)
+    } else {
+        SPECIES
+            .iter()
+            .find(|species| species.name == name)
+            .is_some_and(|species| attributes(mob, species, false))
+    };
+    if !applied
+        || (growth.piebald_on_maturity && !Appearance::mature_with_variant(mob, 2))
+        || (growth.void_kissed_on_maturity && !Appearance::mature_with_variant(mob, 1))
+        || !mob.set_data(AGE, &[])
+    {
+        return false;
+    }
+    crate::visuals::invalidate_appearance(mob.id());
+    taming::feed_particles(world, mob, true);
+    if taming::owner(mob).is_some() {
+        crate::codex::remember(world, mob, None);
+    }
+    true
+}
+
+pub fn grow(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
     let Some(mut growth) = growth(mob) else {
         return false;
     };
@@ -735,32 +917,22 @@ pub fn grow(mob: Entity<'_>, name: &str) -> bool {
     {
         health.set_attribute(mob, "minecraft:scale", juvenile_scale(old_scale));
     }
+    // Old saves kept the adult flying-speed base on juvenile flyers.
+    if matches!(name, "cindervane" | "raevyx" | "ignivorus" | "volitans")
+        && mob
+            .attribute_value("minecraft:flying_speed")
+            .is_some_and(|speed| speed != 0.0)
+    {
+        flight_attribute(mob, name, true);
+    }
     if growth.stunted {
         return true;
     }
-    if growth.remaining <= 0 {
+    if growth.advance(1) && mature(world, mob, name, &growth) {
         return false;
     }
-    growth.remaining -= 1;
-    if growth.remaining == 0
-        && (!(if name == "nulljaw" {
-            growth_attributes(mob, 70.0, 4.0, 1.0)
-        } else {
-            SPECIES
-                .iter()
-                .find(|species| species.name == name)
-                .is_some_and(|species| attributes(mob, species, false))
-        }) || (growth.piebald_on_maturity && !Appearance::mature_with_variant(mob, 2))
-            || (growth.void_kissed_on_maturity && !Appearance::mature_with_variant(mob, 1)))
-    {
-        return true;
-    }
-    if growth.remaining == 0 {
-        mob.set_data(AGE, &[]);
-    } else {
-        save_growth(mob, &growth);
-    }
-    growth.remaining > 0
+    save_growth(mob, &growth);
+    true
 }
 
 fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
@@ -783,6 +955,51 @@ fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
         })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum HatchCause {
+    Lightning,
+    Timed,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HatchStep {
+    Wait,
+    Crack(usize),
+    Hatch(HatchCause),
+}
+
+fn hatch_stage(progress: f64) -> usize {
+    ((progress * 3.0) as usize).min(2)
+}
+
+// Both AbstractTimedDragonEggBlock and RaevyxEggBlock increment the actual
+// block stage once when incubation crosses a threshold, before testing completion.
+fn hatch_step(
+    previous_progress: f64,
+    next_progress: f64,
+    block_stage: usize,
+    nearby_lightning: bool,
+) -> HatchStep {
+    if nearby_lightning {
+        HatchStep::Hatch(HatchCause::Lightning)
+    } else if hatch_stage(previous_progress) != hatch_stage(next_progress) {
+        if block_stage < 2 {
+            HatchStep::Crack(block_stage + 1)
+        } else {
+            HatchStep::Hatch(HatchCause::Timed)
+        }
+    } else if next_progress >= 1.0 {
+        HatchStep::Hatch(HatchCause::Timed)
+    } else {
+        HatchStep::Wait
+    }
+}
+
+fn hatch_ticks(normal: f64, thunder: Option<f64>) -> f64 {
+    let normal = normal.round().max(1.0);
+    thunder.map_or(normal, |ticks| ticks.round().clamp(1.0, normal))
+}
+
 fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let below = Pos {
         y: pos.y - 1,
@@ -801,21 +1018,37 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     };
     let species = &SPECIES[index];
     let stages = &ids.stages[index];
-    let group = stages
+    let mut group = stages
         .iter()
         .position(|&stage| stage == states[0])
         .unwrap_or_default()
         / 3;
+    if species.name == "volitans"
+        && group == 0
+        && world.fluid_id(pos).as_deref() == Some("minecraft:water")
+    {
+        let stage = stages
+            .iter()
+            .position(|&state| state == states[0])
+            .unwrap_or_default();
+        let wet = stages[stage + 3];
+        if world.write(&[BlockUpdate {
+            position: pos,
+            state: wet,
+            flags: UPDATE_CLIENTS,
+        }]) == 1
+        {
+            group = 1;
+            states[0] = wet;
+        }
+    }
     let waterlogged = species.name == "volitans" && group == 1;
     let count = if species.name == "cindervane" {
         group + 1
     } else {
         1
     };
-    let Some(mut egg) = world
-        .entity(pos)
-        .and_then(|bytes| fastnbt::from_bytes::<Egg>(&bytes).ok())
-    else {
+    let Some(mut egg) = world.entity(pos).and_then(|bytes| read_egg(&bytes)) else {
         return true;
     };
     let paused = match species.name {
@@ -832,23 +1065,33 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         return true;
     }
     egg.paused_hatching_particles_shown = false;
-    if egg.hatch_progress <= 0.0 {
-        particles(world, pos, true);
-    }
     let raevyx = species.name == "raevyx";
-    let ticks = if raevyx && world.is_thundering() {
-        crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
-    } else {
+    let lightning = raevyx && nearby_lightning(world, pos);
+    let ticks = hatch_ticks(
         crate::dragon_config::extra(
             species.name,
             "egg_hatch_time_ticks_normal",
             f64::from(species.ticks),
-        )
+        ),
+        (raevyx && world.is_thundering()).then(|| {
+            crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
+        }),
+    );
+    let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
+    let current_stage = stages
+        .iter()
+        .position(|&state| state == states[0])
+        .unwrap_or_default()
+        % 3;
+    let step = hatch_step(egg.hatch_progress, next_progress, current_stage, lightning);
+    // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
+    if !lightning {
+        if egg.hatch_progress <= 0.0 {
+            particles(world, pos, true);
+        }
+        egg.hatch_progress = next_progress;
     }
-    .max(1.0);
-    egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
-    if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
-        let by_lightning = egg.hatch_progress < 1.0;
+    if let HatchStep::Hatch(cause) = step {
         let hatched = hatch(
             world,
             pos,
@@ -857,7 +1100,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
             if waterlogged { ids.water } else { ids.air },
             count,
         );
-        if hatched && by_lightning {
+        if hatched && cause == HatchCause::Lightning {
             award_hatch(
                 world,
                 pos,
@@ -866,17 +1109,24 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
                 "raevyx_lightning_hatch",
             );
         }
+        if !hatched && !lightning {
+            save(world, pos, &egg);
+        }
         return !hatched;
     }
-    let stage = ((egg.hatch_progress * 3.0) as usize).min(2) + group * 3;
-    if stages[stage] != states[0]
-        && world.write(&[BlockUpdate {
+    if let HatchStep::Crack(stage) = step {
+        if world.write(&[BlockUpdate {
             position: pos,
-            state: stages[stage],
+            state: stages[stage + group * 3],
             flags: UPDATE_ALL,
         }]) == 1
-    {
-        sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        {
+            sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        } else {
+            // Keep the previous progress so a failed state write can retry
+            // the same threshold on the next loaded tick.
+            return true;
+        }
     }
     save(world, pos, &egg);
     true
@@ -887,9 +1137,21 @@ fn block(world: World<'_>, pos: Pos) -> Option<u32> {
     world.read(&[pos], &mut state).then_some(state[0])
 }
 
-/// `DragonBreedBehaviour.findGroundBelow`: the air block over the first sturdy block within 8
+/// `DragonBreedBehaviour.findGroundBelow`: the air block over the first solid-render block within 8
 /// blocks down.
 fn ground_below(world: World<'_>, pos: Pos, air: u32) -> Option<Pos> {
+    land_floor(
+        pos,
+        |check| world.block_solid_render(check),
+        |above| block(world, above) == Some(air),
+    )
+}
+
+fn land_floor(
+    pos: Pos,
+    solid_render: impl Fn(Pos) -> Option<bool>,
+    air: impl Fn(Pos) -> bool,
+) -> Option<Pos> {
     (0..=8).find_map(|depth| {
         let check = Pos {
             y: pos.y - depth,
@@ -899,10 +1161,7 @@ fn ground_below(world: World<'_>, pos: Pos, air: u32) -> Option<Pos> {
             y: check.y + 1,
             ..check
         };
-        (block(world, check).is_some_and(|state| state != air && state != UNLOADED_STATE)
-            && world.face_sturdy(check, 1)
-            && block(world, above) == Some(air))
-        .then_some(above)
+        (solid_render(check) == Some(true) && air(above)).then_some(above)
     })
 }
 
@@ -945,13 +1204,18 @@ pub fn water_at(world: World<'_>, pos: Pos) -> bool {
 /// VolitansUnderwaterBreedBehaviour: nearest water block above a solid floor,
 /// within eight blocks horizontally and twelve down.
 fn underwater_spot(world: World<'_>, center: Pos) -> Option<Pos> {
-    nearest_underwater_spot(center, |floor, egg| {
-        // shortcut: sturdy top face approximates Java isSolidRender until the SDK exposes it.
-        world.face_sturdy(floor, 1) && water_at(world, egg)
-    })
+    nearest_underwater_spot(
+        center,
+        |floor| world.block_solid_render(floor),
+        |egg| water_at(world, egg),
+    )
 }
 
-fn nearest_underwater_spot(center: Pos, suitable: impl Fn(Pos, Pos) -> bool) -> Option<Pos> {
+fn nearest_underwater_spot(
+    center: Pos,
+    solid_render: impl Fn(Pos) -> Option<bool>,
+    water: impl Fn(Pos) -> bool,
+) -> Option<Pos> {
     let mut best: Option<(i32, Pos)> = None;
     for x in -8_i32..=8 {
         for z in -8_i32..=8 {
@@ -965,7 +1229,7 @@ fn nearest_underwater_spot(center: Pos, suitable: impl Fn(Pos, Pos) -> bool) -> 
                     y: floor.y + 1,
                     ..floor
                 };
-                if suitable(floor, egg) {
+                if solid_render(floor) == Some(true) && water(egg) {
                     let distance = x.pow(2) + (1 - depth).pow(2) + z.pow(2);
                     if best.is_none_or(|(closest, _)| distance < closest) {
                         best = Some((distance, egg));
@@ -1002,15 +1266,7 @@ pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, owner: Option<[u8
     {
         return false;
     }
-    let owner = owner.map(|uuid| {
-        IntArray::new(
-            uuid.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|chunk| i32::from_be_bytes(*chunk))
-                .collect(),
-        )
-    });
+    let owner = owner.map(encode_uuid);
     save(
         world,
         pos,
@@ -1062,11 +1318,153 @@ mod tests {
     use super::*;
 
     #[test]
+    fn feeding_reaches_adulthood_at_zero_and_stunting_resets_age() {
+        let mut growth = Growth {
+            remaining: 2401,
+            piebald_on_maturity: true,
+            void_kissed_on_maturity: false,
+            stunted: false,
+        };
+        assert!(!growth.advance(2400));
+        assert_eq!(growth.remaining, 1);
+        assert!(growth.advance(1));
+        assert!(growth.advance(4800));
+        assert_eq!(growth.remaining, 0);
+        growth.remaining = 120;
+        growth.stunt();
+        assert_eq!(growth.remaining, GROW_TICKS);
+        assert!(!growth.advance(4800));
+        assert_eq!(growth.remaining, GROW_TICKS);
+        let restored: Growth = fastnbt::from_bytes(&fastnbt::to_bytes(&growth).unwrap()).unwrap();
+        assert!(restored.stunted);
+        assert!(restored.piebald_on_maturity);
+        assert_eq!(restored.remaining, GROW_TICKS);
+    }
+
+    #[test]
+    fn legacy_egg_progress_and_thunder_incubation_match_release() {
+        let tag = HashMap::from([("HatchProgressTicks", 9000i32)]);
+        let egg = read_egg(&fastnbt::to_bytes(&tag).unwrap()).unwrap();
+        assert_eq!(egg.hatch_progress, 0.5);
+        assert_eq!(hatch_ticks(500.0, Some(9600.0)), 500.0);
+        assert_eq!(hatch_ticks(18000.0, Some(9600.0)), 9600.0);
+        assert_eq!(hatch_ticks(18000.0, Some(0.0)), 1.0);
+    }
+
+    #[test]
+    fn lightning_takes_priority_over_completed_incubation() {
+        assert_eq!(
+            hatch_step(0.0, 1.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.0, 0.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.99, 1.0, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        assert_eq!(hatch_step(0.98, 0.99, 2, false), HatchStep::Wait);
+    }
+
+    #[test]
+    fn incubation_crosses_one_crack_stage_before_hatching() {
+        assert_eq!(hatch_step(0.33, 0.34, 0, false), HatchStep::Crack(1));
+        assert_eq!(hatch_step(0.66, 0.67, 1, false), HatchStep::Crack(2));
+        assert_eq!(hatch_step(0.0, 1.0, 0, false), HatchStep::Crack(1));
+        assert_eq!(
+            hatch_step(1.0, 1.0, 1, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        // A state already at maximum hatches on the next progress threshold.
+        assert_eq!(
+            hatch_step(0.66, 0.67, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+    }
+
+    #[test]
+    fn land_nest_requires_solid_render_and_air_within_eight_blocks() {
+        // DragonBreedBehaviour.java:440-452.
+        let start = Pos { x: 0, y: 20, z: 0 };
+        let glass = Pos { y: 19, ..start };
+        let stone = Pos { y: 12, ..start };
+        assert_eq!(
+            land_floor(
+                start,
+                |p| {
+                    if p == glass {
+                        Some(false)
+                    } else if p == stone {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                },
+                |p| p.y == 13 || p.y == 20
+            ),
+            Some(Pos { y: 13, ..start })
+        );
+        assert_eq!(land_floor(start, |p| Some(p == stone), |_| false), None);
+        assert_eq!(land_floor(start, |p| Some(p.y == 11), |_| true), None);
+    }
+
+    #[test]
+    fn placed_egg_credit_is_independent_of_hatchling_ownership() {
+        let mut egg = Egg {
+            owner: Some(encode_uuid([1; 16])),
+            ..Egg::default()
+        };
+        assert_eq!(advancement_owner(&egg), Some([1; 16]));
+        egg.hatch_advancement_owner = Some(encode_uuid([2; 16]));
+        let egg: Egg = fastnbt::from_bytes(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+        assert_eq!(owner_uuid(&egg), Some([1; 16]));
+        assert_eq!(advancement_owner(&egg), Some([2; 16]));
+        let wild = Egg {
+            hatch_advancement_owner: Some(encode_uuid([2; 16])),
+            ..Egg::default()
+        };
+        assert_eq!(owner_uuid(&wild), None);
+        assert_eq!(advancement_owner(&wild), Some([2; 16]));
+    }
+
+    #[test]
+    fn stacking_eggs_transfers_hatch_credit_without_resetting_incubation() {
+        let mut egg = Egg {
+            hatch_progress: 0.5,
+            owner: Some(encode_uuid([1; 16])),
+            baby_gender: Some(1),
+            ..Egg::default()
+        };
+        record_placer(&mut egg, [2; 16]);
+        record_placer(&mut egg, [3; 16]);
+        let egg: Egg = fastnbt::from_bytes(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+        assert_eq!(advancement_owner(&egg), Some([3; 16]));
+        assert_eq!(owner_uuid(&egg), Some([1; 16]));
+        assert!((egg.hatch_progress - 0.5).abs() < f64::EPSILON);
+        assert_eq!(egg.baby_gender, Some(1));
+    }
+
+    #[test]
     fn juvenile_dimensions_include_both_age_and_species_scale() {
         assert_eq!(juvenile_scale(1.0), 0.5);
         assert_eq!(juvenile_scale(0.55), 0.275);
         assert_eq!(juvenile_scale(0.4), 0.2);
         assert_eq!(juvenile_scale(0.30), 0.15);
+    }
+
+    #[test]
+    fn juvenile_flight_speed_follows_released_species_policy() {
+        for name in ["cindervane", "raevyx", "ignivorus", "volitans"] {
+            assert_eq!(flight_speed(name, true), Some(0.0));
+            assert!(flight_speed(name, false).unwrap() > 0.0);
+        }
+        assert_eq!(
+            flight_speed("nulljaw", true),
+            flight_speed("nulljaw", false)
+        );
+        assert_eq!(flight_speed("stegonaut", true), None);
     }
 
     #[test]
@@ -1077,15 +1475,47 @@ mod tests {
         let beyond_radius = Pos { x: 9, y: 20, z: 0 };
         let beyond_depth = Pos { x: 0, y: 7, z: 0 };
         assert_eq!(
-            nearest_underwater_spot(center, |floor, _| [near, far, beyond_radius, beyond_depth]
-                .contains(&floor)),
+            nearest_underwater_spot(
+                center,
+                |floor| Some([near, far, beyond_radius, beyond_depth].contains(&floor)),
+                |_| true,
+            ),
             Some(Pos { y: 19, ..near })
         );
         assert_eq!(
-            nearest_underwater_spot(center, |floor, _| [beyond_radius, beyond_depth]
-                .contains(&floor)),
+            nearest_underwater_spot(
+                center,
+                |floor| Some([beyond_radius, beyond_depth].contains(&floor)),
+                |_| true,
+            ),
             None
         );
+    }
+
+    #[test]
+    fn underwater_nest_requires_solid_render_and_water() {
+        let center = Pos { x: 0, y: 20, z: 0 };
+        let glass = Pos { x: 0, y: 19, z: 0 };
+        let dry = Pos { x: 1, y: 19, z: 0 };
+        let stone = Pos { x: 2, y: 19, z: 0 };
+        let stone_egg = Pos { y: 20, ..stone };
+        assert_eq!(
+            nearest_underwater_spot(
+                center,
+                |floor| {
+                    if floor == glass {
+                        Some(false)
+                    } else if floor == dry || floor == stone {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                },
+                |egg| egg == center || egg == stone_egg,
+            ),
+            Some(stone_egg)
+        );
+        assert_eq!(nearest_underwater_spot(center, |_| None, |_| true), None);
     }
 
     #[test]

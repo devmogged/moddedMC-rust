@@ -23,6 +23,14 @@ struct Stream {
 }
 static STREAMS: LazyLock<Mutex<HashMap<Key, Stream>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+// DragonUtilities.lastDirectCookingTick is shared by every dragon, not by stream.
+type CookingTicks = HashMap<(usize, Pos), i64>;
+static COOKING_TICKS: LazyLock<Mutex<CookingTicks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn claim_cooking_hit(hits: &mut CookingTicks, world: usize, pos: Pos, now: i64) -> bool {
+    hits.retain(|_, tick| *tick == now);
+    hits.insert((world, pos), now).is_none()
+}
 
 struct Section {
     origin: Vec3,
@@ -44,8 +52,32 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
 fn half(distance: f64) -> f64 {
     (0.6 + 0.3 * distance).min(8.0)
 }
+// ExpandingBreathSection.java:116-131 uses Minecraft's BlockCollisions,
+// which also visits adjacent cells whose collision shapes can protrude into the sweep.
+fn terrain_cells(bounds: CollisionBox) -> impl Iterator<Item = (Pos, bool)> {
+    let lo = crate::flight::cell(bounds.min);
+    let hi = crate::flight::cell(bounds.max);
+    (lo.x - 1..=hi.x + 1).flat_map(move |x| {
+        (lo.y - 1..=hi.y + 1).flat_map(move |y| {
+            (lo.z - 1..=hi.z + 1).map(move |z| {
+                let inside = (lo.x..=hi.x).contains(&x)
+                    && (lo.y..=hi.y).contains(&y)
+                    && (lo.z..=hi.z).contains(&z);
+                (Pos { x, y, z }, inside)
+            })
+        })
+    })
+}
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
     Some((world.id(), MOBS.get()?.uuid(mob)?))
+}
+pub(super) fn clear(world: World<'_>, mob: Entity<'_>) {
+    if let Some(key) = key(world, mob) {
+        STREAMS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
+    }
 }
 pub(super) fn emit(
     world: World<'_>,
@@ -156,32 +188,28 @@ impl Section {
             min: std::array::from_fn(|i| start[i].min(end[i]) - extent[i]),
             max: std::array::from_fn(|i| start[i].max(end[i]) + extent[i]),
         };
-        let lo = crate::flight::cell(bounds.min);
-        let hi = crate::flight::cell(bounds.max);
         let mut obstacles = Vec::new();
-        for x in lo.x..=hi.x {
-            for y in lo.y..=hi.y {
-                for z in lo.z..=hi.z {
-                    let pos = Pos { x, y, z };
-                    let Some(shapes) = cache
-                        .entry(pos)
-                        .or_insert_with(|| world.collision_shape(pos))
-                    else {
-                        self.open.fill(false);
-                        return None;
-                    };
-                    let offset = [f64::from(x), f64::from(y), f64::from(z)];
-                    obstacles.extend(shapes.iter().map(|b| {
-                        (
-                            pos,
-                            CollisionBox {
-                                min: add(b.min, offset),
-                                max: add(b.max, offset),
-                            },
-                        )
-                    }));
+        for (pos, inside) in terrain_cells(bounds) {
+            let Some(shapes) = cache
+                .entry(pos)
+                .or_insert_with(|| world.collision_shape(pos))
+            else {
+                if inside {
+                    self.open.fill(false);
+                    return None;
                 }
-            }
+                continue;
+            };
+            let offset = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            obstacles.extend(shapes.iter().filter_map(|b| {
+                let shape = CollisionBox {
+                    min: add(b.min, offset),
+                    max: add(b.max, offset),
+                };
+                (0..3)
+                    .all(|i| shape.min[i] <= bounds.max[i] && shape.max[i] >= bounds.min[i])
+                    .then_some((pos, shape))
+            }));
         }
         let from = self.extent(half(self.distance) / 5.0);
         let to = self.extent(half(next) / 5.0);
@@ -220,6 +248,10 @@ impl Section {
         self.distance = next;
         Some((bounds, sweeps))
     }
+}
+
+fn target_kind_allowed(kind: &str, juvenile: bool) -> bool {
+    !abilities::village_defender(kind) && !(kind == "saintsdragons:ignivorus" && juvenile)
 }
 
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -280,6 +312,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     if !abilities::enemy(world, mob, target) {
                         return;
                     }
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    if !target_kind_allowed(kind, crate::eggs::is_juvenile(target)) {
+                        return;
+                    }
                     let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {
                         return;
                     };
@@ -296,10 +332,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         return;
                     }
                     attempted.insert(uuid);
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
-                    if kind == "saintsdragons:ignivorus" && crate::eggs::is_juvenile(target) {
-                        return;
-                    }
                     let immune = crate::TAGS.get().is_some_and(|tags| {
                         tags.contains("entity_type", "saintsdragons:immune_to/fire", kind)
                     });
@@ -312,7 +344,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 });
             }
         }
-        apply_terrain(world, breaking, cooking, ignition);
+        apply_terrain(world, mob, breaking, cooking, ignition);
         stream.sections.retain(|s| !s.finished());
     }
     // Keep the hit cooldown and emission guard after the last section expires.
@@ -330,6 +362,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 
 fn apply_terrain(
     world: World<'_>,
+    mob: Entity<'_>,
     breaking: Vec<(Pos, u32)>,
     cooking: HashSet<Pos>,
     ignition: Vec<Vec3>,
@@ -339,25 +372,18 @@ fn apply_terrain(
             .get()
             .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true));
     if griefing {
-        let (mut broken, mut attempts) = (0, 0);
-        for (pos, expected) in breaking {
-            if broken >= 8 || attempts >= 16 {
-                break;
-            }
+        break_impacts(breaking, |pos, expected| {
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             if !world.read(&[pos], &mut state)
                 || state[0] != expected
                 || !world.destroy_speed(pos).is_some_and(|h| h >= 0.0)
                 || world.block_entity(pos).is_some()
             {
-                continue;
+                return None;
             }
-            let Some(name) = crate::CONTENT
+            let name = crate::CONTENT
                 .get()
-                .and_then(|c| c.describe_state(state[0]))
-            else {
-                continue;
-            };
+                .and_then(|c| c.describe_state(state[0]))?;
             let id = name.split('[').next().unwrap_or(&name);
             if matches!(
                 id,
@@ -366,15 +392,13 @@ fn apply_terrain(
                 .get()
                 .is_some_and(|tags| tags.contains("block", "minecraft:dragon_immune", id))
             {
-                continue;
+                return None;
             }
-            attempts += 1;
-            if world.destroy(pos, true) {
-                broken += 1;
-            }
-        }
+            Some(world.break_block_as_entity(mob, pos, expected, true) == Some(true))
+        });
     }
     if let Some(containers) = crate::CONTAINERS.get() {
+        let mut completed = false;
         for pos in cooking {
             if let Some(state) = containers.furnace_heat(world, pos, 0, 0) {
                 let boost = match state.kind {
@@ -382,15 +406,70 @@ fn apply_terrain(
                     2 | 3 => 20,
                     _ => continue,
                 };
-                if state.total > 0 {
-                    containers.furnace_heat(world, pos, boost, 40);
+                if state.total > 0
+                    && claim_cooking_hit(
+                        &mut COOKING_TICKS.lock().unwrap_or_else(|e| e.into_inner()),
+                        world.id(),
+                        pos,
+                        super::now(),
+                    )
+                {
+                    completed |= containers
+                        .furnace_heat(world, pos, boost, 40)
+                        .is_some_and(|result| result.reached_end);
                 }
+            }
+        }
+        if completed {
+            let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+            let awarded = rider.is_some_and(|id| {
+                ENTITIES.get().is_some_and(|entities| {
+                    entities
+                        .with_entity(world, id, |player| {
+                            if player.as_player().is_none() {
+                                return false;
+                            }
+                            crate::advancements::award(
+                                player,
+                                "cook_with_fire_dragon",
+                                "cook_with_fire_dragon",
+                            );
+                            true
+                        })
+                        .unwrap_or(false)
+                })
+            });
+            if !awarded && let Some(owner) = crate::taming::owner(mob) {
+                crate::advancements::award_uuid(
+                    world,
+                    owner,
+                    "cook_with_fire_dragon",
+                    "cook_with_fire_dragon",
+                );
             }
         }
     }
     if griefing && crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
         for point in ignition {
             ignite_impact(world, point);
+        }
+    }
+}
+
+// None means ineligible; a veto or unavailable host consumes an attempt, but
+// only a successful exact-state removal consumes the break budget.
+fn break_impacts(
+    impacts: impl IntoIterator<Item = (Pos, u32)>,
+    mut attempt: impl FnMut(Pos, u32) -> Option<bool>,
+) {
+    let (mut broken, mut attempts) = (0, 0);
+    for (pos, expected) in impacts {
+        if broken >= 8 || attempts >= 16 {
+            break;
+        }
+        if let Some(success) = attempt(pos, expected) {
+            attempts += 1;
+            broken += usize::from(success);
         }
     }
 }
@@ -450,6 +529,80 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn direct_cooking_is_shared_between_streams_but_not_worlds_or_ticks() {
+        let mut hits = HashMap::new();
+        let pos = Pos { x: 1, y: 2, z: 3 };
+        assert!(claim_cooking_hit(&mut hits, 1, pos, 10));
+        assert!(!claim_cooking_hit(&mut hits, 1, pos, 10));
+        assert!(claim_cooking_hit(&mut hits, 2, pos, 10));
+        assert!(claim_cooking_hit(&mut hits, 1, pos, 11));
+        assert_eq!(hits.len(), 1);
+    }
+    #[test]
+    fn breath_queries_protruding_terrain_from_adjacent_cells() {
+        // ExpandingBreathSection.java:116-131, 242-245: the terrain query
+        // includes protruding shapes, and terrain wins ties with entity hits.
+        let bounds = CollisionBox {
+            min: [0., 1.2, 0.],
+            max: [4., 1.4, 0.9],
+        };
+        let fence = Pos { x: 2, y: 0, z: 0 };
+        assert!(terrain_cells(bounds).any(|(pos, inside)| pos == fence && !inside));
+        assert!(
+            terrain_cells(bounds).any(|(pos, inside)| pos == Pos { x: 2, y: 1, z: 0 } && inside)
+        );
+        let sweep = Sweep {
+            start: [0., 1.3, 0.5],
+            end: [4., 1.3, 0.5],
+            from: [0.1; 3],
+            to: [0.1; 3],
+            stop: f64::INFINITY,
+            impact: None,
+        };
+        let stop = sweep.contact(CollisionBox {
+            min: [2.375, 0., 0.375],
+            max: [2.625, 1.5, 0.625],
+        });
+        let target = sweep.contact(CollisionBox {
+            min: [3., 1.2, 0.4],
+            max: [3.5, 1.4, 0.6],
+        });
+        assert!(stop.is_finite() && stop < target && target <= 1.0);
+    }
+    #[test]
+    fn breath_excludes_village_defenders_and_only_ignivorus_hatchlings() {
+        for kind in [
+            "minecraft:villager",
+            "minecraft:wandering_trader",
+            "minecraft:iron_golem",
+        ] {
+            assert!(!target_kind_allowed(kind, false));
+        }
+        assert!(!target_kind_allowed("saintsdragons:ignivorus", true));
+        assert!(target_kind_allowed("saintsdragons:ignivorus", false));
+        assert!(target_kind_allowed("saintsdragons:raevyx", true));
+        assert!(target_kind_allowed("minecraft:zombie_villager", false));
+    }
+
+    #[test]
+    fn break_budget_counts_vetoes_as_attempts_and_preserves_expected_state() {
+        let impacts = (0..32).map(|x| (Pos { x, y: 0, z: 0 }, 42));
+        let mut seen = Vec::new();
+        break_impacts(impacts.clone(), |pos, expected| {
+            assert_eq!(expected, 42);
+            seen.push(pos.x);
+            (pos.x >= 2).then_some(false)
+        });
+        assert_eq!(seen, (0..18).collect::<Vec<_>>());
+        seen.clear();
+        break_impacts(impacts, |pos, _| {
+            seen.push(pos.x);
+            Some(pos.x % 2 == 1)
+        });
+        assert_eq!(seen, (0..16).collect::<Vec<_>>());
+    }
+
     #[test]
     fn expanding_lane_contact_is_continuous() {
         let sweep = Sweep {

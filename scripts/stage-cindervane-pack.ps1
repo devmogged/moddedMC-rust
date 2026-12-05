@@ -62,11 +62,17 @@ if ($AllDragons) {
     # The ordinary registered effect item references each pack texture so the
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
+    $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
+    $copies["$assets/particles/draconian_nucleus_particle.json"] = "$assets/particles/draconian_nucleus_particle.json"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"
     foreach ($series in @(
         @{ path = 'raevyx/beam/lightning_beam'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_swirl'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_second_swirl'; frames = 1 },
+        @{ path = 'raevyx/beam/fast_lines/fast_lines'; frames = 16 },
+        @{ path = 'raevyx/default/lightning_storm_'; frames = 8 },
         @{ path = 'shared/stars/star'; frames = 1 },
         @{ path = 'shared/lightning/lightning_zap/lightning_zap'; frames = 16 },
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
@@ -77,6 +83,7 @@ if ($AllDragons) {
         @{ path = 'shared/rings/sonic_ring'; frames = 1 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
+        @{ path = 'shared/explosions/sharp_impact/sharp_impact'; frames = 8 },
         @{ path = 'shared/ground/ground_crack_fissure'; frames = 1 },
         @{ path = 'shared/explosions/fire_explosion/fire_explosion'; frames = 7 },
         @{ path = 'shared/explosions/smaller_fire_explosion/smaller_fire_explosion'; frames = 5 },
@@ -143,6 +150,25 @@ foreach ($name in $species) {
         yaw_offset = 180
         author = 'Leon Saint'
     }
+    if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
+    if ($name -eq 'varasuchus') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'varasuchusAction'; transition_ticks = 4 }
+            @{ name = 'varasuchusFastAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
+    if ($name -eq 'volitans') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'volitansAction'; transition_ticks = 4 }
+            @{ name = 'volitansFastAction'; transition_ticks = 1 }
+            @{ name = 'flight'; transition_ticks = 6 }
+            @{ name = 'volitansAirAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
         $rig.equipment_layers = @()
@@ -171,10 +197,24 @@ foreach ($name in $species) {
     if ($name -notin @('moop', 'mossback')) {
         $copies["$assets/geo/${entity}_baked.geo.json"] = "$assets/geckolib/models/${entity}_baked.geo.json"
         $rig.preview_geometry = "saintsdragons:${entity}_baked"
-        # Released renderer locator offsets are in model pixels; Nulljaw hangs 1.65 blocks below.
-        $seat = @{ bone = 'passengerBone'; y = -3 }
+        # Renderer locators use pixels. RiderConfig positions the unscaled rider in blocks.
+        $rider = switch ($name) {
+            'atroxiia'   { @{ x = 0; y = -0.66875; z = 0.2625; yaw = -180 } }
+            'cindervane' { @{ x = 0; y = -0.5194225; z = 0.45941937; yaw = -180 } }
+            'ignivorus'  { @{ x = -0.004126875; y = -0.703125; z = 0.690625; yaw = -180 } }
+            'nulljaw'    { @{ x = 0; y = -0.9; z = 0.14375; yaw = -180 } }
+            'raevyx'     { @{ x = 0; y = -0.595; z = 0.59375; yaw = -180 } }
+            'stegonaut'  { @{ x = 0; y = -0.575; z = 0.0625; yaw = -180 } }
+            'varasuchus' { @{ x = 0; y = -0.568065; z = 0.231365; yaw = -180 } }
+            'volitans'   { @{ x = 0; y = -0.5375; z = 0.725; yaw = -180 } }
+        }
+        $seat = @{ bone = 'passengerBone'; y = -3; rider_transform = $rider }
         if ($name -eq 'cindervane') {
-            $rig.rider_seats = @(@{ bone = 'passengerBone1'; y = -3 }, @{ bone = 'passengerBone2'; y = -3 })
+            $seat.bone = 'passengerBone1'
+            $rig.rider_seats = @($seat, @{
+                bone = 'passengerBone2'; y = -3
+                rider_transform = @{ x = 0; y = -0.5194225; z = 0.9131694; yaw = -180 }
+            })
             $rig.report_bone = 'automountBoneRight'
         } else {
             if ($name -eq 'nulljaw') {
@@ -199,7 +239,7 @@ foreach ($name in $species) {
             }
         }
     }
-    $files["$assets/moddedmc/rigs/${name}_display.json"] = $rig | ConvertTo-Json -Compress
+    $files["$assets/moddedmc/rigs/${name}_display.json"] = $rig | ConvertTo-Json -Depth 5 -Compress
     if ($name -notin @('moop', 'mossback')) {
         $baby = "entity/$name/baby_$name"
         $copies["$assets/geo/$baby.geo.json"] = "$assets/geckolib/models/$baby.geo.json"
@@ -207,7 +247,7 @@ foreach ($name in $species) {
         $copies["$assets/animations/$baby.animation.json"] = "$assets/geckolib/animations/$baby.animation.json"
         $copies["$assets/textures/$baby.png"] = "$assets/textures/$baby.png"
         $copies["$assets/textures/${baby}_female.png"] = "$assets/textures/${baby}_female.png"
-        $files["$assets/moddedmc/rigs/baby_${name}_display.json"] = [ordered]@{
+        $babyRig = [ordered]@{
             geometry = "saintsdragons:$baby"
             preview_geometry = "saintsdragons:${baby}_baked"
             animations = "saintsdragons:$baby"
@@ -216,7 +256,9 @@ foreach ($name in $species) {
             clip = "animation.$name.idle"
             yaw_offset = 180
             author = 'Leon Saint'
-        } | ConvertTo-Json -Compress
+        }
+        if ($name -eq 'nulljaw') { $babyRig.transition_ticks = 2 }
+        $files["$assets/moddedmc/rigs/baby_${name}_display.json"] = $babyRig | ConvertTo-Json -Compress
     }
 }
 if ($AllDragons) {

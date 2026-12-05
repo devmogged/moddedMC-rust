@@ -140,23 +140,31 @@ pub(crate) fn placement_axis(
     neighbors: &[u32; 7],
 ) -> (u8, bool) {
     let facing = look ^ u8::from(!args.sneak);
+    let horizontal_is_x = face_axis(crate::nearest_looking_direction(args.yaw, 0.0)) == 0;
+    (
+        facing,
+        shaft_alignment(facing, horizontal_is_x, states, neighbors),
+    )
+}
+
+pub(crate) fn shaft_alignment(
+    facing: u8,
+    default_along_first: bool,
+    states: &StateIds,
+    neighbors: &[u32; 7],
+) -> bool {
     let shaft_towards = |side: u8| {
         states
             .kind(neighbors[usize::from(side)])
             .is_some_and(|kind| kind.has_shaft_towards(side ^ 1))
     };
-    let along_first = if facing < 2 {
+    if facing < 2 {
         let x = shaft_towards(4) || shaft_towards(5);
         let z = shaft_towards(2) || shaft_towards(3);
-        if x == z {
-            face_axis(crate::nearest_looking_direction(args.yaw, 0.0)) == 0
-        } else {
-            x
-        }
+        if x == z { default_along_first } else { x }
     } else {
         (face_axis(facing) == 2) ^ (shaft_towards(0) || shaft_towards(1))
-    };
-    (facing, along_first)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -438,13 +446,18 @@ pub fn process(
         return Hold;
     }
     if matches!(recipe, Deployment::Polishing(_)) {
-        let Some(durability) = item_id(held).and_then(crate::sandpaper::durability) else {
+        let Some(durability) = item_id(held)
+            .filter(|id| crate::sandpaper::is_sandpaper(id))
+            .and_then(|_| fastnbt::to_bytes(held).ok())
+            .as_deref()
+            .and_then(crate::sandpaper::stack_durability)
+        else {
             return Pass;
         };
         let Some(Value::Compound(held)) = &mut deployer.held_item else {
             return Pass;
         };
-        match crate::wear_stack(held, i32::from(durability)) {
+        match crate::wear_stack(held, durability) {
             Some(true) => {}
             Some(false) => deployer.held_item = None,
             None => return Pass,

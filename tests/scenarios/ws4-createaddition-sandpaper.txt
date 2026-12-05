@@ -16,13 +16,8 @@ cmd item replace entity tester weapon.mainhand with createaddition:diamond_grit_
 cmd item replace entity tester weapon.offhand with create:rose_quartz 2
 wait 0.5
 bot use-item main
-wait 2.25
-cmd clear tester create:polished_rose_quartz 0
-wait 0.5
-expect Found 1 matching item
-cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
-wait 0.5
-expect has the following entity data: 1023$
+await-cmd 10 Found 1 matching item && clear tester create:polished_rose_quartz 0
+await-cmd 5 has the following entity data: 1023$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
 bot use-item main
 wait 0.25
 bot quit
@@ -31,13 +26,8 @@ start
 botstart tester
 wait 4
 bot use-item main
-wait 2.25
-cmd clear tester create:polished_rose_quartz 0
-wait 0.5
-expect Found 2 matching item
-cmd clear tester createaddition:diamond_grit_sandpaper 0
-wait 0.5
-expect No items were found
+await-cmd 10 Found 2 matching item && clear tester create:polished_rose_quartz 0
+await-cmd 5 No items were found && clear tester createaddition:diamond_grit_sandpaper 0
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
 stop

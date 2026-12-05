@@ -4,28 +4,32 @@ start
 expect registered content block create:andesite_belt_funnel
 botstart tester
 await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
 cmd tp tester 2121.5 101 2112.5 0 0
 await 10 \[bot\] teleported to .*2121\.5.*101\.0.*2112\.5
-wait 2
+await-cmd 30 ^Test passed && execute if loaded 2116 99 2109 if loaded 2127 105 2118
 cmd fill 2116 99 2109 2127 99 2118 minecraft:stone
 cmd fill 2116 100 2109 2127 105 2118 minecraft:air
-cmd gamemode survival tester
 cmd tp tester 2121.5 100 2112.5 0 0
+cmd gamemode survival tester
 await 10 \[bot\] teleported to .*2121\.5.*100\.0.*2112\.5
 cmd setblock 2119 100 2110 create:creative_motor[facing=east]
 cmd setblock 2120 100 2110 create:shaft[axis=x,waterlogged=false]
 cmd setblock 2120 100 2114 create:shaft[axis=x,waterlogged=false]
 cmd execute if block 2120 100 2110 create:shaft if block 2120 100 2114 create:shaft
 await 5 Test passed
-cmd item replace entity tester hotbar.0 with create:belt_connector
+await-cmd 10 create:shaft\[.* at 2120 100 2110 Speed=16 && kinetics 2120 100 2110
+await-cmd 10 create:shaft\[.* at 2120 100 2114 Speed=0 && kinetics 2120 100 2114
+cmd item replace entity tester weapon.mainhand with create:belt_connector
 await 5 Replaced a slot on tester with .*Mechanical Belt
 wait 0.5
-bot use 2120 100 2110
-wait 1
-bot use 2120 100 2114
-wait 1
-cmd execute if block 2120 100 2112 create:belt[part=middle,slope=horizontal]
-await 5 Test passed
+bot use 2120 100 2110 east
+await-cmd 8 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+bot use 2120 100 2114 east
+await-cmd 10 create:belt\[.* at 2120 100 2112 Speed=16 && kinetics 2120 100 2112
 
 cmd setblock 2119 101 2111 minecraft:chest
 cmd setblock 2121 101 2113 minecraft:barrel
@@ -129,5 +133,20 @@ wait 0.5
 bot expect slot 36 minecraft:gold_ingot 1
 wait 0.5
 expect ^\[bot\] expect inventory ok
+reject (?i)panicked|trapped|\[bot\] error
+stop
+
+# The funnels recover their directions and transfer another item after restart.
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2121.5 100 2112.5
+await 10 \[bot\] teleported to .*2121\.5.*100\.0.*2112\.5
+await-cmd 30 create:belt\[.* at 2120 100 2112 Speed=16 && kinetics 2120 100 2112
+await-cmd 10 ^Test passed && execute if block 2120 101 2111 create:andesite_belt_funnel[shape=pushing] if block 2120 101 2113 create:andesite_belt_funnel[shape=pulling]
+cmd item replace block 2119 101 2111 container.0 with minecraft:iron_ingot
+await-cmd 15 block data: .*count: 3.*minecraft:iron_ingot && data get block 2121 101 2113 Items
+cmd data get block 2119 101 2111 Items
+await 5 block data: \[\]$
 reject (?i)panicked|trapped|\[bot\] error
 stop

@@ -1,6 +1,5 @@
 package dev.moddedmc.companion;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.companion.mixin.OptionsAccessor;
 import dev.moddedmc.companion.mixin.KeyMappingAccessor;
 import dev.moddedmc.companion.mixin.KeyCategoryAccessor;
@@ -25,22 +24,26 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.EntityHitResult;
 
 public final class PlayerActions {
     private static final int VERSION = 1, PRESSED = 1, HELD = 2, RELEASED = 4;
     private static final int MAX_ACTIONS = 128, MAX_PACKET = 42000;
     private static volatile boolean enabled;
-    private static final Map<String, KeyMapping> known = new HashMap<>();
-    private static final Map<String, KeyMapping.Category> categories = new HashMap<>();
+    private static final ActionKeyMappings keys = new ActionKeyMappings();
     private static final Map<String, Binding> active = new LinkedHashMap<>();
     private static final Map<String, Definition> mounted = new HashMap<>();
     private static final String ATTACK = "moddedmc:mounted_attack", USE = "moddedmc:mounted_use";
@@ -52,6 +55,7 @@ public final class PlayerActions {
     private static boolean confirmedVehicle;
     private static boolean mountReplyReceived;
     private static int queryTicks;
+    private static SneakAction sneakAction;
     private static int boostTicks;
     private static int boostGrace;
     private static int lastBoneReportTick = Integer.MIN_VALUE;
@@ -70,15 +74,20 @@ public final class PlayerActions {
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> enabled = false);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             MultipartTargeting.clear();
+            WideMenuCounts.clear();
             clearBindings(client);
             resetMounted();
             boostTicks = 0;
             lastBoneReportTick = Integer.MIN_VALUE;
             lastBoneReportEntity = -1;
-            if (enabled) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
+            if (enabled) {
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 9})));
+            }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             MultipartTargeting.clear();
+            WideMenuCounts.clear();
             clearBindings(client);
             resetMounted();
             boostTicks = 0;
@@ -86,6 +95,12 @@ public final class PlayerActions {
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             byte[] bytes = packet.bytes();
+            if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 32) {
+                context.client().execute(() -> {
+                    if (enabled) WideMenuCounts.receive(context.client(), bytes);
+                });
+                return;
+            }
             if (bytes.length >= 23 && bytes[0] == VERSION && bytes[1] == 7) {
                 context.client().execute(() -> {
                     if (enabled) MultipartTargeting.receive(context.client(), bytes);
@@ -122,7 +137,9 @@ public final class PlayerActions {
         ClientTickEvents.END_CLIENT_TICK.register(PlayerActions::tick);
     }
 
-    private record Definition(String id, String translation, String key, int phases) {}
+    private record Definition(String id, String translation, String key, int phases, boolean targeted) {}
+
+    private record SneakAction(Entity vehicle, int tick, String id) {}
 
     private static List<Definition> decode(byte[] bytes) {
         try {
@@ -135,10 +152,12 @@ public final class PlayerActions {
             for (int i = 0; i < count; i++) {
                 String id = field(data), translation = field(data), key = field(data);
                 int phases = Byte.toUnsignedInt(data.get());
+                boolean targeted = (phases & 128) != 0;
+                phases &= 127;
                 if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !ids.add(id)
                         || id.length() > 128 || translation.isEmpty() || translation.length() > 128
                         || key.isEmpty() || key.length() > 64 || phases == 0 || (phases & ~7) != 0) return null;
-                result.add(new Definition(id, translation, key, phases));
+                result.add(new Definition(id, translation, key, phases, targeted));
             }
             return data.hasRemaining() ? null : result;
         } catch (RuntimeException invalid) { return null; }
@@ -164,24 +183,8 @@ public final class PlayerActions {
             }
             boolean ctrl = action.key.startsWith("ctrl+");
             String keyName = ctrl ? action.key.substring(5) : action.key;
-            var mapping = known.get(action.id);
-            if (mapping == null) {
-                if (KeyMapping.get(action.translation) != null) continue;
-                String namespace = action.id.substring(0, action.id.indexOf(':'));
-                var category = categories.computeIfAbsent(namespace, name ->
-                        KeyMapping.Category.register(Identifier.fromNamespaceAndPath("moddedmc", "actions." + name)));
-                try {
-                    var key = keyName.equals("key.keyboard.unknown") ? InputConstants.UNKNOWN : InputConstants.getKey(keyName);
-                    mapping = new KeyMapping(action.translation, key.getType(), key.getValue(), category);
-                    String previous = saved.getProperty(action.id);
-                    if (previous != null) {
-                        try { mapping.setKey(InputConstants.getKey(previous)); }
-                        catch (IllegalArgumentException ignored) {}
-                    }
-                    known.put(action.id, mapping);
-                    mappings.add(mapping);
-                } catch (IllegalArgumentException invalid) { continue; }
-            }
+            var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
+            if (mapping == null) continue;
             active.put(action.id, new Binding(action, mapping, ctrl));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
@@ -191,17 +194,10 @@ public final class PlayerActions {
     private static void clearBindings(Minecraft client) {
         persist();
         active.clear();
-        if (known.isEmpty() && categories.isEmpty()) return;
+        if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
-        mappings.removeAll(known.values());
+        keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
-        for (var mapping : known.values()) {
-            KeyMappingAccessor.moddedmc$getAll().remove(mapping.getName(), mapping);
-        }
-        KeyCategoryAccessor.moddedmc$getSortOrder().removeAll(categories.values());
-        known.clear();
-        categories.clear();
-        KeyMapping.resetMapping();
     }
 
     private static void resetMounted() {
@@ -210,12 +206,46 @@ public final class PlayerActions {
         confirmedVehicle = false;
         mountReplyReceived = false;
         queryTicks = 0;
+        sneakAction = null;
         mountedInput.reset();
     }
 
     private static int vehicleId(Minecraft client) {
         if (client.player == null || !client.player.isAlive() || client.player.getVehicle() == null) return 0;
         return client.player.getVehicle().getId();
+    }
+
+    private static String mountedSneakAction(LocalPlayer player) {
+        Entity mount = player.getVehicle();
+        if (!enabled || mount == null || mount.getFirstPassenger() != player) return "";
+        if (sneakAction == null || sneakAction.vehicle() != mount || sneakAction.tick() != player.tickCount) {
+            var action = displaySneakAction(mount);
+            sneakAction = new SneakAction(mount, player.tickCount, active.containsKey(action) ? action : "");
+        }
+        return sneakAction.id();
+    }
+
+    /** A rig can route the controlling passenger's sneak key to a mounted action. */
+    private static String displaySneakAction(Entity mount) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || mount.level() != level) return "";
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.isRemoved() || display.itemRenderState() == null) continue;
+            var data = display.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA);
+            if (data == null) continue;
+            var tag = data.copyTag();
+            if (tag.getIntOr("moddedmc:rig_mount", -1) == mount.getId()) {
+                var action = tag.getStringOr("moddedmc:rig_sneak_action", "");
+                if (!action.isEmpty()) return action;
+            }
+        }
+        return "";
+    }
+
+    public static Input ridingInput(LocalPlayer player, Input input) {
+        if (!input.shift() || mountedSneakAction(player).isEmpty()) return input;
+        return new Input(input.forward(), input.backward(), input.left(), input.right(),
+                input.jump(), false, input.sprint());
     }
 
     private static boolean mountedEligible(Minecraft client) {
@@ -318,12 +348,14 @@ public final class PlayerActions {
                 boostTicks = 0;
             }
         }
+        if (sneakAction != null && sneakAction.vehicle() != client.player.getVehicle()) sneakAction = null;
+        String sneak = client.player.input.keyPresses.shift() ? mountedSneakAction(client.player) : "";
         for (var binding : active.values()) {
             boolean clicked = binding.mapping.consumeClick();
             while (binding.mapping.consumeClick()) {}
             boolean eligible = client.gui.screen() == null && client.player.isAlive()
                     && (!binding.ctrl || client.hasControlDown());
-            boolean down = eligible && binding.mapping.isDown();
+            boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));
             if (!binding.down && (down || (eligible && clicked))) {
                 send(client, binding.definition, PRESSED);
                 binding.ticks = 0;
@@ -339,6 +371,16 @@ public final class PlayerActions {
     private static void send(Minecraft client, Definition action, int phase) {
         if ((action.phases & phase) == 0) return;
         byte[] id = action.id.getBytes(StandardCharsets.UTF_8);
+        if (action.targeted) {
+            if (!(client.hitResult instanceof EntityHitResult hit)) return;
+            Entity target = hit.getEntity();
+            UUID uuid = target.getUUID();
+            var data = ByteBuffer.allocate(24 + id.length);
+            data.put((byte) VERSION).put((byte) 10).put((byte) phase).put((byte) id.length).put(id)
+                    .putInt(target.getId()).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits());
+            client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+            return;
+        }
         var data = ByteBuffer.allocate(4 + id.length);
         data.put((byte) VERSION).put((byte) 2).put((byte) phase).put((byte) id.length).put(id);
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
@@ -351,6 +393,13 @@ public final class PlayerActions {
                 .putInt(parent.getId()).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
         return true;
+    }
+
+    public static void preUseGesture(Minecraft client, boolean active) {
+        if (Companion.canUsePreUseRay() && client.getConnection() != null) {
+            client.getConnection().send(new ServerboundCustomPayloadPacket(
+                    new Packet(new byte[] {VERSION, 11, (byte) (active ? 1 : 0)})));
+        }
     }
 
     /** Report an animated world-space locator from the controlling rider, at most once per tick. */
@@ -369,17 +418,7 @@ public final class PlayerActions {
     }
 
     private static void persist() {
-        boolean dirty = false;
-        for (var entry : known.entrySet()) {
-            String key = entry.getValue().saveString();
-            if (entry.getValue().isDefault()) {
-                dirty |= saved.remove(entry.getKey()) != null;
-            } else if (!key.equals(saved.getProperty(entry.getKey()))) {
-                saved.setProperty(entry.getKey(), key);
-                dirty = true;
-            }
-        }
-        if (dirty) {
+        if (keys.updatePreferences(saved)) {
             try {
                 Files.createDirectories(SAVE.getParent());
                 try (var output = Files.newOutputStream(SAVE)) { saved.store(output, "moddedMC player action keys"); }

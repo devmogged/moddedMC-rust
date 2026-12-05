@@ -8,8 +8,9 @@ use std::{
 
 use moddedmc_api::{
     Pos,
+    abi::EntityBody,
     content::World,
-    entities::{Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, ENTITY_FLYING, Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
     tick_count,
@@ -25,6 +26,11 @@ const LOVE_TICKS: u64 = 600;
 const COOLDOWN_TICKS: u64 = 6000;
 const FEED_COOLDOWN: u64 = 61;
 const MAX_ATTEMPT_TICKS: u64 = 300;
+// DragonBreedBehaviour.java:39-40, 199-203.
+const MIN_RETRY_TICKS: u64 = 40;
+const MAX_RETRY_TICKS: u64 = 80;
+// DragonBreedBehaviour.java:33, 152-163. All six ground profiles use BREED_SPEED = 1.0.
+const GROUND_COURTSHIP_SPEED: f64 = 0.55;
 
 /// A species' `BREED_PARTNER_RANGE` and `BREED_DISTANCE_SQR`.
 struct Breeder {
@@ -85,10 +91,11 @@ impl Breeder {
     }
 
     fn feed_ticks(&self) -> u64 {
-        if self.name == "nulljaw" {
-            24
-        } else {
-            FEED_COOLDOWN
+        match self.name {
+            "nulljaw" => 24,
+            "atroxiia" => 40,
+            "stegonaut" => 0,
+            _ => FEED_COOLDOWN,
         }
     }
 }
@@ -105,6 +112,42 @@ struct Courtship {
 struct State {
     fed: HashMap<i32, u64>,
     courting: HashMap<i32, Courtship>,
+    retry_until: HashMap<i32, u64>,
+}
+
+impl State {
+    fn retry_ready(&mut self, id: i32, now: u64) -> bool {
+        if self.retry_until.get(&id).is_some_and(|&until| now < until) {
+            return false;
+        }
+        self.retry_until.remove(&id);
+        true
+    }
+
+    // The host pair reservation is shared. Lock both participants before releasing it
+    // so neither can be reserved again in the gap between their STOP callbacks.
+    fn stop_courtship(&mut self, id: i32, now: u64, delays: [u64; 2]) {
+        self.retry_until.entry(id).or_insert(now + delays[0]);
+        if let Some(court) = self.courting.get(&id)
+            && self
+                .courting
+                .get(&court.partner)
+                .is_some_and(|other| other.partner == id)
+        {
+            self.retry_until
+                .entry(court.partner)
+                .or_insert(now + delays[1]);
+        }
+        release(self, id);
+    }
+}
+
+fn retry_delay() -> u64 {
+    MIN_RETRY_TICKS + random(MAX_RETRY_TICKS - MIN_RETRY_TICKS + 1)
+}
+
+fn ground_courtship_speed(speed_modifier: f64) -> f64 {
+    speed_modifier.min(GROUND_COURTSHIP_SPEED)
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -181,6 +224,7 @@ pub fn breeds(species: &str) -> bool {
 pub fn forget(id: i32) {
     with(|state| {
         state.fed.remove(&id);
+        state.retry_until.remove(&id);
         release(state, id);
     });
 }
@@ -202,6 +246,17 @@ fn message(player: Entity<'_>, template: &str, name: &str) {
     }
 }
 
+// DragonBreedingInteractionHelper.java:29-34 checks food eligibility first.
+fn breeding_access(game_mode: Option<i32>, enabled: bool) -> Result<(), UseResult> {
+    if game_mode == Some(3) {
+        Err(UseResult::Pass)
+    } else if !enabled {
+        Err(UseResult::Consume)
+    } else {
+        Ok(())
+    }
+}
+
 /// `DragonBreedingInteractionHelper.handleBreeding`, for a crouching player with the species'
 /// food. None leaves the click to the other handlers.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -211,12 +266,15 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.sneaking || !taming::is_tamed(mob) || !TAGS.get()?.contains("item", &foods, item) {
         return None;
     }
-    if !crate::config::gameplay("dragonBreedingEnabled") {
+    if let Err(result) = breeding_access(
+        MOBS.get()?.game_mode(player),
+        crate::config::gameplay("dragonBreedingEnabled"),
+    ) {
+        if result == UseResult::Pass {
+            return None;
+        }
         message(player, "Dragon breeding is disabled on this server", "");
-        return Some(UseResult::Success);
-    }
-    if breeder.name == "varasuchus" && crate::MOBS.get()?.game_mode(player) == Some(3) {
-        return None;
+        return Some(result);
     }
     let name = crate::roster::display(breeder.name);
     let now = tick_count();
@@ -225,7 +283,20 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    if busy || (breeder.name == "varasuchus" && !crate::baby::start_eating(id, 0)) {
+    let shared_cooldown = matches!(
+        breeder.name,
+        "varasuchus"
+            | "nulljaw"
+            | "stegonaut"
+            | "volitans"
+            | "ignivorus"
+            | "atroxiia"
+            | "raevyx"
+            | "cindervane"
+    );
+    if (breeder.name != "volitans" && busy)
+        || (shared_cooldown && !crate::baby::start_eating(mob, 0))
+    {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -242,7 +313,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if breeder.name == "varasuchus" && !crate::baby::start_eating(id, FEED_COOLDOWN) {
+    if shared_cooldown && !crate::baby::start_eating(mob, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -250,7 +321,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
+    if breeder.name != "volitans" && breeder.feed_ticks() > 0 {
+        with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
+    }
     breeding.love = LOVE_TICKS as i32;
     breeding.cause = MOBS.get().and_then(|mobs| mobs.uuid(player)).map(|uuid| {
         std::array::from_fn(|i| i32::from_be_bytes(uuid[i * 4..i * 4 + 4].try_into().unwrap()))
@@ -263,30 +336,50 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// `breedingAllowed` and the age half of `canMate`.
 fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
+    let wet = mob.water_contact().map_or_else(
+        || position(mob).is_some_and(|at| crate::eggs::water_at(world, block(at))),
+        |(water, _, _)| water,
+    );
     crate::config::gameplay("dragonBreedingEnabled")
         && taming::is_tamed(mob)
+        && mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
-        && (breeder.name != "volitans"
-            || (position(mob).is_some_and(|at| crate::eggs::water_at(world, block(at)))
+        && breeding_medium(
+            breeder.name,
+            wet,
+            breeder.name == "volitans" && crate::combat_volitans::is_burrowing(mob),
+            breeder.name == "volitans" && crate::roost::sleep_clip(mob.id()).is_some(),
+            breeder.name == "volitans"
                 && MOBS
                     .get()
-                    .is_some_and(|mobs| mobs.passengers(mob).is_empty())))
-        && MOBS
-            .get()
-            .and_then(|mobs| mobs.health(mob))
-            .is_some_and(|(health, _)| health > 0.0)
+                    .is_some_and(|mobs| !mobs.passengers(mob).is_empty()),
+        )
         && {
             let state = Breeding::load(mob);
             state.love > 0 && state.cooldown == 0
         }
 }
 
-fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
-    mob.view().map(|view| view.position)
+/// DragonBreedBehaviour.java:205-214 and DragonEntity.java:798-816 do not
+/// invoke the species' canBreed() health predicate. The two overrides differ
+/// only in medium/locks (VolitansUnderwaterBreedBehaviour.java:65-75,
+/// NulljawBreedBehaviour.java:28-34).
+fn breeding_medium(name: &str, wet: bool, burrowing: bool, sleeping: bool, mounted: bool) -> bool {
+    match name {
+        "nulljaw" => true,
+        "volitans" => wet && !burrowing && !sleeping && !mounted,
+        _ => !wet,
+    }
 }
 
-fn width(mob: Entity<'_>) -> f64 {
-    mob.body().map_or(1.0, |body| body.max[0] - body.min[0])
+fn aerial(mob: Entity<'_>) -> bool {
+    mob.flags() & ENTITY_FLYING != 0
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), tick_count())
+}
+
+fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
+    mob.view().map(|view| view.position)
 }
 
 /// `findMate`: the nearest ready dragon of the same species and the other sex that hasn't paired
@@ -296,9 +389,16 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
     let kind = mobs.kind(mob)?;
     let at = position(mob)?;
     let female = Appearance::is_female(mob);
-    let reach = breeder.range + width(mob) / 2.0;
+    let body = mob.body()?;
+    let now = tick_count();
     let mut best: Option<(f64, i32)> = None;
-    for id in entities.entities_in(world, at.map(|c| c - reach), at.map(|c| c + reach), -1) {
+    // DragonBreedBehaviour.java:227-232 inflates the entire body on all axes.
+    for id in entities.entities_in(
+        world,
+        body.min.map(|c| c - breeder.range),
+        body.max.map(|c| c + breeder.range),
+        mob.id(),
+    ) {
         if id == mob.id() {
             continue;
         }
@@ -307,10 +407,11 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
                 && Appearance::is_female(other) != female
                 && ready(world, other, breeder)
                 && with(|state| {
-                    state
-                        .courting
-                        .get(&id)
-                        .is_none_or(|court| court.partner == mob.id())
+                    state.retry_ready(id, now)
+                        && state
+                            .courting
+                            .get(&id)
+                            .is_none_or(|court| court.partner == mob.id())
                 });
             fits.then(|| position(other)).flatten()
         });
@@ -328,9 +429,18 @@ fn distance_sqr(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+/// DragonBreedBehaviour.java:352-360: center distance or intersection with
+/// the first dragon's box inflated by (2, 0.5, 2).
+fn close_enough(distance: f64, limit: f64, body: EntityBody, other: EntityBody) -> bool {
+    distance <= limit.min(16.0)
+        || [2.0, 0.5, 2.0].into_iter().enumerate().all(|(i, margin)| {
+            body.min[i] - margin < other.max[i] && body.max[i] + margin > other.min[i]
+        })
+}
+
 /// Whether a ready dragon has a mate to court, so it gets up from sitting.
 pub fn wants_mate(world: World<'_>, mob: Entity<'_>) -> bool {
-    if Breeding::load(mob).love == 0 {
+    if Breeding::load(mob).love == 0 || !with(|state| state.retry_ready(mob.id(), tick_count())) {
         return false;
     }
     with(|state| state.courting.contains_key(&mob.id()))
@@ -346,6 +456,17 @@ fn courtship(mob: Entity<'_>) -> Option<Courtship> {
     })
 }
 
+/// DragonBreedBehaviour.java:125: Java UUID.compareTo compares signed 64-bit halves.
+fn coordinates(first: [u8; 16], second: [u8; 16]) -> bool {
+    let key = |uuid: [u8; 16]| {
+        (
+            i64::from_be_bytes(uuid[..8].try_into().unwrap()),
+            i64::from_be_bytes(uuid[8..].try_into().unwrap()),
+        )
+    };
+    key(first) < key(second)
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let now = tick_count();
     let Some(breeder) = breeder(mob) else {
@@ -353,7 +474,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     match phase {
         goal_phase::CAN_START => {
-            if !ready(world, mob, breeder) {
+            if !ready(world, mob, breeder) || !with(|state| state.retry_ready(mob.id(), now)) {
                 return false;
             }
             if courtship(mob).is_some() {
@@ -362,10 +483,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(partner) = find_mate(world, mob, breeder) else {
                 return false;
             };
-            // `start`: the dragon with the lower id lays the egg after 60 to 109 ticks.
+            let Some(mobs) = MOBS.get() else {
+                return false;
+            };
+            let Some(first_uuid) = mobs.uuid(mob) else {
+                return false;
+            };
+            let Some(Some(second_uuid)) = ENTITIES.get().and_then(|entities| {
+                entities.with_entity(world, partner, |other| mobs.uuid(other))
+            }) else {
+                return false;
+            };
+            // `start`: the dragon with the lower Java UUID coordinates the pair.
             let egg_at = now + breeder.courtship_ticks();
             let ends = now + MAX_ATTEMPT_TICKS;
-            let (first, second) = if mob.id() < partner {
+            let (first, second) = if coordinates(first_uuid, second_uuid) {
                 (egg_at, u64::MAX)
             } else {
                 (u64::MAX, egg_at)
@@ -411,9 +543,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
-            with(|state| release(state, mob.id()));
+            // DragonBehaviour.java:118-124 sets cooldown when a behavior stops.
+            with(|state| state.stop_courtship(mob.id(), now, [retry_delay(), retry_delay()]));
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
+            }
+            // VolitansUnderwaterBreedBehaviour.stop damps residual swim motion.
+            if breeder.name == "volitans"
+                && mob.water_contact().is_some_and(|(water, _, _)| water)
+                && let Some(view) = mob.view()
+            {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: view.motion.map(|v| v * 0.8),
+                    ..EntityChange::default()
+                });
             }
             false
         }
@@ -427,16 +571,20 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
     else {
         return;
     };
-    let Some(Some((other, other_width))) = entities.with_entity(world, court.partner, |other| {
-        position(other).map(|position| (position, width(other)))
+    let Some(body) = mob.body() else {
+        return;
+    };
+    let Some(Some((other, other_body))) = entities.with_entity(world, court.partner, |other| {
+        Some((position(other)?, other.body()?))
     }) else {
         return;
     };
-    // `closeEnough`: centers within the breed distance, or boxes within two blocks.
-    let horizontal = (at[0] - other[0]).hypot(at[2] - other[2]);
-    let close = distance_sqr(at, other) <= breeder.distance_sqr.min(16.0)
-        || (horizontal <= (width(mob) + other_width) / 2.0 + 2.0
-            && (at[1] - other[1]).abs() <= 2.5);
+    let close = close_enough(
+        distance_sqr(at, other),
+        breeder.distance_sqr,
+        body,
+        other_body,
+    );
     ai.look_at(mob, other);
     if close {
         ai.stop(mob);
@@ -454,7 +602,17 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
         } else {
             1.42 * 0.20
         };
-        let delta = crate::flight::offset(other, at);
+        // Nulljaw courts toward the middle of its partner's body, not its feet.
+        let destination = if breeder.name == "nulljaw" {
+            [
+                other[0],
+                other[1] + (other_body.max[1] - other_body.min[1]) * 0.5,
+                other[2],
+            ]
+        } else {
+            other
+        };
+        let delta = crate::flight::offset(destination, at);
         let motion =
             delta.map(|v| v * speed / crate::flight::length_squared(delta).sqrt().max(speed));
         if mob
@@ -469,11 +627,16 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
             });
         }
     } else if (now + mob.id() as u64).is_multiple_of(10) {
-        ai.walk_to(mob, other, 1.0);
+        ai.walk_to(mob, other, ground_courtship_speed(1.0));
     }
     if close && now >= court.egg_at {
         entities.with_entity(world, court.partner, |partner| {
-            lay(world, mob, partner, breeder)
+            // DragonBreedBehaviour.java:216-224 rejects aerial egg laying;
+            // the underwater/live-birth behaviours override that requirement.
+            if matches!(breeder.name, "volitans" | "nulljaw") || (!aerial(mob) && !aerial(partner))
+            {
+                lay(world, mob, partner, breeder);
+            }
         });
     }
 }
@@ -486,7 +649,17 @@ fn block(at: [f64; 3]) -> Pos {
     }
 }
 
-/// `breed`: the egg goes between the pair, or near the mother.
+// DragonBreedBehaviour.java:409-415 uses the female and the stored partner,
+// which are the same dragon when the male coordinates the courtship.
+fn ground_egg_center(female: [f64; 3], partner: [f64; 3]) -> [f64; 3] {
+    [
+        (female[0] + partner[0]) * 0.5,
+        female[1].min(partner[1]),
+        (female[2] + partner[2]) * 0.5,
+    ]
+}
+
+/// `breed`: find a laying spot, falling back to the mother.
 fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder) {
     let (Some(at), Some(other)) = (position(mob), position(partner)) else {
         return;
@@ -499,20 +672,21 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
     let Some(mother_at) = position(mother) else {
         return;
     };
-    let midpoint = [
-        (at[0] + other[0]) * 0.5,
-        if matches!(breeder.name, "volitans" | "nulljaw") {
-            (at[1] + other[1]) * 0.5
-        } else {
-            at[1].min(other[1])
-        },
-        (at[2] + other[2]) * 0.5,
-    ];
+    let midpoint = if breeder.name == "nulljaw" {
+        std::array::from_fn(|i| (at[i] + other[i]) * 0.5)
+    } else if breeder.name == "volitans" {
+        // Like ground breeding, the release searches from the female and
+        // the coordinating dragon's stored partner, even if both are her.
+        std::array::from_fn(|i| (mother_at[i] + other[i]) * 0.5)
+    } else {
+        ground_egg_center(mother_at, other)
+    };
     let born = if breeder.name == "nulljaw" {
         crate::eggs::birth_nulljaw(
             world,
             midpoint,
             taming::owner(mob).or_else(|| taming::owner(partner)),
+            MOBS.get().and_then(|mobs| mobs.uuid(mother)),
         )
     } else {
         crate::eggs::lay(
@@ -584,6 +758,96 @@ mod tests {
     use super::*;
 
     #[test]
+    fn breeding_rejects_spectators_before_checking_the_config() {
+        assert_eq!(breeding_access(Some(3), false), Err(UseResult::Pass));
+        assert_eq!(breeding_access(Some(3), true), Err(UseResult::Pass));
+        assert_eq!(breeding_access(Some(0), false), Err(UseResult::Consume));
+        assert_eq!(breeding_access(Some(0), true), Ok(()));
+    }
+
+    #[test]
+    fn ground_egg_search_uses_female_and_coordinators_partner() {
+        let female = [10.0, 4.0, 20.0];
+        let male = [14.0, 2.0, 24.0];
+        for (actual, expected) in [
+            (ground_egg_center(female, male), [12.0, 2.0, 22.0]),
+            (ground_egg_center(female, female), female),
+        ] {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn coordinator_uses_java_signed_uuid_order() {
+        // DragonBreedBehaviour.java:125, including UUID.compareTo's signed halves.
+        let zero = [0; 16];
+        let mut negative_high = zero;
+        negative_high[0] = 0x80;
+        let mut negative_low = zero;
+        negative_low[8] = 0x80;
+        assert!(coordinates(negative_high, negative_low));
+        assert!(coordinates(negative_low, zero));
+        assert!(!coordinates(zero, negative_low));
+        assert!(!coordinates(zero, zero));
+    }
+
+    #[test]
+    fn ground_courtship_caps_the_species_speed_without_speeding_up_slower_dragons() {
+        // DragonBreedBehaviour.java:33, 152-163.
+        assert_eq!(ground_courtship_speed(1.0), 0.55);
+        assert_eq!(ground_courtship_speed(0.4), 0.4);
+    }
+
+    #[test]
+    fn contact_uses_inflated_boxes_not_radial_or_fixed_height_distance() {
+        // DragonBreedBehaviour.java:352-360.
+        let body = EntityBody {
+            min: [-1.0, 0.0, -1.0],
+            max: [1.0, 5.0, 1.0],
+            ..Default::default()
+        };
+        let diagonal = EntityBody {
+            min: [2.9, 4.0, 2.9],
+            max: [4.9, 6.0, 4.9],
+            ..Default::default()
+        };
+        assert!(close_enough(50.0, 16.0, body, diagonal));
+        let touching = EntityBody {
+            min: [3.0, 4.0, 2.9],
+            ..diagonal
+        };
+        assert!(!close_enough(50.0, 16.0, body, touching));
+        assert!(close_enough(16.0, 2500.0, body, touching));
+        assert!(!close_enough(16.1, 2500.0, body, touching));
+    }
+
+    #[test]
+    fn breeding_medium_and_locks_match_the_actual_brain_predicates() {
+        // DragonBreedBehaviour.java:205-214, VolitansUnderwaterBreedBehaviour.java:65-75,
+        // NulljawBreedBehaviour.java:28-34. Species canBreed() is not called here.
+        for name in [
+            "raevyx",
+            "stegonaut",
+            "ignivorus",
+            "varasuchus",
+            "cindervane",
+            "atroxiia",
+        ] {
+            assert!(breeding_medium(name, false, false, false, false));
+            assert!(!breeding_medium(name, true, false, false, false));
+        }
+        assert!(breeding_medium("nulljaw", true, false, false, false));
+        assert!(breeding_medium("nulljaw", false, false, false, false));
+        assert!(breeding_medium("volitans", true, false, false, false));
+        assert!(!breeding_medium("volitans", false, false, false, false));
+        assert!(!breeding_medium("volitans", true, true, false, false));
+        assert!(!breeding_medium("volitans", true, false, true, false));
+        assert!(!breeding_medium("volitans", true, false, false, true));
+    }
+
+    #[test]
     fn breeding_countdowns_and_cause_survive_nbt_roundtrip() {
         let mut state = Breeding {
             love: 2,
@@ -626,7 +890,38 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_pair_cannot_restart_during_retry_cooldown() {
+        // DragonBreedBehaviour.java:39-40, 199-203; DragonBehaviour.java:118-124.
+        let mut state = State::default();
+        let court = |partner| Courtship {
+            partner,
+            egg_at: 160,
+            ends: 400,
+        };
+        state.courting.insert(1, court(2));
+        state.courting.insert(2, court(1));
+        state.stop_courtship(1, 100, [MIN_RETRY_TICKS, MAX_RETRY_TICKS]);
+        assert!(state.courting.is_empty());
+        // The other goal's delayed STOP must not extend its existing cooldown.
+        state.stop_courtship(2, 101, [MAX_RETRY_TICKS, MAX_RETRY_TICKS]);
+        assert!(!state.retry_ready(1, 139));
+        assert!(state.retry_ready(1, 140));
+        assert!(!state.retry_ready(2, 179));
+        assert!(state.retry_ready(2, 180));
+        assert!(state.retry_ready(3, 100));
+        assert!(state.retry_until.is_empty());
+    }
+
+    #[test]
     fn aquatic_and_live_birth_courtship_use_fixed_released_timings() {
+        assert_eq!(
+            BREEDERS
+                .iter()
+                .find(|b| b.name == "atroxiia")
+                .unwrap()
+                .feed_ticks(),
+            40
+        );
         for (name, range, distance, feed) in
             [("volitans", 20.0, 16.0, 61), ("nulljaw", 24.0, 9.0, 24)]
         {

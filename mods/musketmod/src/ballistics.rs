@@ -3,14 +3,12 @@
 //! The live projectile callback uses these rules with host-provided swept hits.
 //! Never apply `hit_damage` without checking target permissions.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 pub const GRAVITY: f64 = 0.05;
 pub const AIR_FRICTION: f64 = 0.99;
 pub const WATER_FRICTION: f64 = 0.6;
 pub const LIFETIME_TICKS: u16 = 100;
-pub const RANGE_BLOCKS: f64 = 256.0;
-pub const HEADSHOT_MULTIPLIER: f64 = 1.3;
 const MAGIC: [u8; 4] = *b"MSKT";
 const VERSION: u8 = 1;
 
@@ -24,32 +22,33 @@ pub struct Profile {
 }
 
 pub fn profile(path: &str) -> Option<Profile> {
+    let config = crate::config::get();
     match path.trim_start_matches("musketmod:") {
         "musket" | "musket_with_bayonet" => Some(Profile {
-            muzzle_speed: 180.0,
-            spread_degrees: 1.0,
-            base_damage: 16.0,
+            muzzle_speed: config.musket_bullet_speed,
+            spread_degrees: config.musket_bullet_std_dev,
+            base_damage: config.musket_damage,
             pellets: 1,
             drop_reduction: 0.0,
         }),
         "musket_with_scope" => Some(Profile {
-            muzzle_speed: 180.0,
-            spread_degrees: 0.2,
-            base_damage: 16.0,
+            muzzle_speed: config.musket_bullet_speed,
+            spread_degrees: config.scoped_musket_bullet_std_dev,
+            base_damage: config.musket_damage,
             pellets: 1,
-            drop_reduction: 0.5,
+            drop_reduction: 1.0 - config.bullet_gravity_multiplier,
         }),
         "blunderbuss" => Some(Profile {
-            muzzle_speed: 160.0,
-            spread_degrees: 2.5,
-            base_damage: 21.0,
-            pellets: 9,
+            muzzle_speed: config.blunderbuss_bullet_speed,
+            spread_degrees: config.blunderbuss_bullet_std_dev,
+            base_damage: config.blunderbuss_damage,
+            pellets: config.blunderbuss_pellet_count,
             drop_reduction: 0.0,
         }),
         "pistol" => Some(Profile {
-            muzzle_speed: 140.0,
-            spread_degrees: 1.5,
-            base_damage: 12.0,
+            muzzle_speed: config.pistol_bullet_speed,
+            spread_degrees: config.pistol_bullet_std_dev,
+            base_damage: config.pistol_damage,
             pellets: 1,
             drop_reduction: 0.0,
         }),
@@ -60,10 +59,11 @@ pub fn profile(path: &str) -> Option<Profile> {
 /// Source cartridge dispenser behavior uses a distinct projectile profile,
 /// rather than inheriting player pistol or musket damage and spread.
 pub fn dispenser_profile() -> Profile {
+    let config = crate::config::get();
     Profile {
-        muzzle_speed: 120.0,
-        spread_degrees: 2.0,
-        base_damage: 10.0,
+        muzzle_speed: config.dispenser_bullet_speed,
+        spread_degrees: config.dispenser_bullet_std_dev,
+        base_damage: config.dispenser_damage,
         pellets: 1,
         drop_reduction: 0.0,
     }
@@ -115,6 +115,19 @@ pub(crate) fn random_unit(seed: &mut u64) -> f64 {
     bits as f64 / ((1u64 << 53) as f64)
 }
 
+/// GunItem.java:436-445: ten forward-moving muzzle puffs, biased toward
+/// the near end of the plume, with a small independent positional jitter.
+pub(crate) fn muzzle_puffs(origin: Vec3, direction: Vec3, seed: &mut u64) -> [(Vec3, Vec3); 10] {
+    std::array::from_fn(|_| {
+        let t = random_unit(seed).powf(1.5);
+        let jitter = Vec3(std::array::from_fn(|_| (random_unit(seed) - 0.5) * 0.1));
+        (
+            origin.plus(direction.scale(1.25 + t)).plus(jitter),
+            direction.scale(0.1 * (1.0 - t)),
+        )
+    })
+}
+
 /// A seeded normal angular error with the source's four-sigma cap. This is a
 /// unit direction and never changes the projectile's muzzle speed.
 pub fn spread(aim: Vec3, stddev_degrees: f64, seed: &mut u64) -> Option<Vec3> {
@@ -127,7 +140,15 @@ pub fn spread(aim: Vec3, stddev_degrees: f64, seed: &mut u64) -> Option<Vec3> {
     }
     let gauss = (-2.0 * random_unit(seed).max(f64::MIN_POSITIVE).ln()).sqrt()
         * (TAU * random_unit(seed)).cos();
-    let error = gauss.abs().min(4.0) * stddev_degrees * PI / 180.0;
+    angular_error(aim, gauss.abs().min(4.0) * stddev_degrees, seed)
+}
+
+pub(crate) fn uniform_spread(aim: Vec3, max_degrees: f64, seed: &mut u64) -> Option<Vec3> {
+    angular_error(aim.normalized()?, max_degrees * random_unit(seed), seed)
+}
+
+fn angular_error(aim: Vec3, degrees: f64, seed: &mut u64) -> Option<Vec3> {
+    let error = degrees.to_radians();
     let azimuth = TAU * random_unit(seed);
     let xz = Vec3([-aim.0[2], 0.0, aim.0[0]]);
     let normal = if let Some(n) = xz.normalized() {
@@ -194,7 +215,7 @@ impl Flight {
     /// the new position, or use its own segment solver to detect impacts.
     pub fn advance(&mut self, in_water: bool) -> Option<Segment> {
         if self.ticks >= LIFETIME_TICKS
-            || self.travelled > RANGE_BLOCKS
+            || self.travelled > crate::config::get().bullet_max_distance
             || !self
                 .velocity
                 .0
@@ -248,13 +269,14 @@ impl Flight {
         if self.touched_water {
             damage *= energy;
         }
+        let config = crate::config::get();
         if shooter_is_mob {
-            damage *= 0.5;
+            damage *= config.mob_damage_multiplier;
         }
         if self.pellets > 1 {
             damage /= f64::from(self.pellets);
         } else if headshot {
-            damage *= HEADSHOT_MULTIPLIER;
+            damage *= config.headshot_damage_multiplier;
         }
         Some(damage)
     }
@@ -341,6 +363,24 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muzzle_puffs_travel_forward_and_slow_with_distance() {
+        let origin = Vec3([10.0, 64.0, -5.0]);
+        let direction = Vec3([0.0, 0.0, -1.0]);
+        let puffs = muzzle_puffs(origin, direction, &mut 42);
+        assert_eq!(puffs.len(), 10);
+        for (position, velocity) in puffs {
+            assert!((position.0[0] - origin.0[0]).abs() <= 0.05);
+            assert!((position.0[1] - origin.0[1]).abs() <= 0.05);
+            assert_eq!(velocity.0[0], 0.0);
+            assert_eq!(velocity.0[1], 0.0);
+            let speed = -velocity.0[2];
+            assert!((0.0..=0.1).contains(&speed));
+            let distance = origin.0[2] - position.0[2];
+            assert!((distance - (2.25 - 10.0 * speed)).abs() <= 0.05);
+        }
+    }
 
     #[test]
     fn source_profiles_preserve_ballistic_strength_and_spread() {

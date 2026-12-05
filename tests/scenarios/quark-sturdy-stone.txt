@@ -1,0 +1,145 @@
+# Quark 4.1-489 SturdyStoneModule: compression and immovable piston reaction.
+mods target/mods/quark.mmc
+start
+expect registered content block quark:sturdy_stone \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 110 1035
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1030 minecraft:crafting_table if block 1027 104 1028 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester quark:building/crafting/sturdy_stone
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/sturdy_stone_uncompress
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 9
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:sturdy_stone 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:cobblestone 0
+await 5 No items were found
+cmd clear tester quark:sturdy_stone
+cmd item replace entity tester hotbar.0 with quark:sturdy_stone
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+cmd execute if block 1027 105 1028 quark:sturdy_stone if block 1027 105 1028 #minecraft:mineable/pickaxe unless block 1027 105 1028 #minecraft:needs_diamond_tool unless block 1027 105 1028 #minecraft:needs_iron_tool unless block 1027 105 1028 #minecraft:needs_stone_tool
+await 5 Test passed
+cmd clear tester quark:sturdy_stone 0
+await 5 No items were found
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+wait 0.5
+cmd clear tester quark:sturdy_stone 0
+await 5 Found 1 matching item
+
+# Side-by-side ordinary piston control and sturdy stone.
+cmd setblock 1026 105 1028 minecraft:piston[facing=east]
+cmd setblock 1026 105 1026 minecraft:piston[facing=east]
+cmd setblock 1027 105 1026 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:redstone_block
+cmd setblock 1025 105 1028 minecraft:redstone_block
+wait 2
+cmd execute if block 1026 105 1026 minecraft:piston[extended=true] if block 1028 105 1026 minecraft:stone
+await 5 Test passed
+cmd execute if block 1026 105 1028 minecraft:piston[extended=false] if block 1027 105 1028 quark:sturdy_stone if block 1028 105 1028 minecraft:air
+await 5 Test passed
+
+# Vanilla lodestone and obsidian must also refuse a push.
+cmd setblock 1026 105 1032 minecraft:piston[facing=east]
+cmd setblock 1027 105 1032 minecraft:lodestone
+cmd setblock 1026 105 1034 minecraft:piston[facing=east]
+cmd setblock 1027 105 1034 minecraft:obsidian
+cmd setblock 1025 105 1032 minecraft:redstone_block
+cmd setblock 1025 105 1034 minecraft:redstone_block
+wait 2
+await-cmd 20 ^Test passed$ && execute if block 1026 105 1032 minecraft:piston[extended=false] if block 1027 105 1032 minecraft:lodestone if block 1028 105 1032 minecraft:air if block 1026 105 1034 minecraft:piston[extended=false] if block 1027 105 1034 minecraft:obsidian if block 1028 105 1034 minecraft:air
+
+# An extended sticky piston can retract without pulling an immovable block.
+# A normal stone control in the same arrangement must be pulled.
+cmd setblock 1026 108 1026 minecraft:sticky_piston[facing=east]
+cmd setblock 1026 108 1028 minecraft:sticky_piston[facing=east]
+cmd setblock 1026 108 1030 minecraft:sticky_piston[facing=east]
+cmd setblock 1026 108 1032 minecraft:sticky_piston[facing=east]
+cmd setblock 1025 108 1026 minecraft:redstone_block
+cmd setblock 1025 108 1028 minecraft:redstone_block
+cmd setblock 1025 108 1030 minecraft:redstone_block
+cmd setblock 1025 108 1032 minecraft:redstone_block
+await-cmd 20 ^Test passed$ && execute if block 1026 108 1026 minecraft:sticky_piston[extended=true] if block 1026 108 1028 minecraft:sticky_piston[extended=true] if block 1026 108 1030 minecraft:sticky_piston[extended=true] if block 1026 108 1032 minecraft:sticky_piston[extended=true] if block 1027 108 1026 minecraft:piston_head if block 1027 108 1028 minecraft:piston_head if block 1027 108 1030 minecraft:piston_head if block 1027 108 1032 minecraft:piston_head
+cmd setblock 1028 108 1026 minecraft:stone
+cmd setblock 1028 108 1028 quark:sturdy_stone
+cmd setblock 1028 108 1030 minecraft:lodestone
+cmd setblock 1028 108 1032 minecraft:obsidian
+cmd setblock 1025 108 1026 minecraft:air
+cmd setblock 1025 108 1028 minecraft:air
+cmd setblock 1025 108 1030 minecraft:air
+cmd setblock 1025 108 1032 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 1026 108 1026 minecraft:sticky_piston[extended=false] if block 1027 108 1026 minecraft:stone if block 1028 108 1026 minecraft:air if block 1026 108 1028 minecraft:sticky_piston[extended=false] if block 1027 108 1028 minecraft:air if block 1028 108 1028 quark:sturdy_stone if block 1026 108 1030 minecraft:sticky_piston[extended=false] if block 1027 108 1030 minecraft:air if block 1028 108 1030 minecraft:lodestone if block 1026 108 1032 minecraft:sticky_piston[extended=false] if block 1027 108 1032 minecraft:air if block 1028 108 1032 minecraft:obsidian
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1026 105 1028 minecraft:piston[extended=false] if block 1027 105 1028 quark:sturdy_stone
+await 5 Test passed
+cmd setblock 1025 105 1028 minecraft:air
+wait 0.5
+cmd setblock 1025 105 1028 minecraft:redstone_block
+wait 1
+cmd execute if block 1026 105 1028 minecraft:piston[extended=false] if block 1027 105 1028 quark:sturdy_stone
+await 5 Test passed
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:sturdy_stone
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:cobblestone 0
+await 5 Found 9 matching item
+cmd clear tester quark:sturdy_stone 0
+await 5 No items were found
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

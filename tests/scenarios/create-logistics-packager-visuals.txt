@@ -1,0 +1,57 @@
+# Transient released partial models, actual redstone output, restart, extraction and cleanup.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 105 3054.5
+wait 3
+cmd fill 3045 97 3045 3060 110 3060 minecraft:air
+cmd fill 3045 97 3045 3060 99 3060 minecraft:stone
+cmd tp tester 3050.5 100 3054.5
+cmd setblock 3050 100 3049 minecraft:chest
+cmd setblock 3050 100 3050 create:packager[facing=south,powered=false]
+cmd setblock 3056 100 3049 minecraft:chest
+cmd setblock 3056 100 3050 create:repackager[facing=south,powered=false]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3050.5,y=100.5,z=3050.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/hatch_closed"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3050.5,y=100.5,z=3050.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/tray"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3056.5,y=100.5,z=3050.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/repackager/tray"}}}]
+cmd item replace block 3050 100 3049 container.0 with minecraft:diamond 17
+cmd item replace block 3056 100 3049 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+cmd setblock 3051 100 3050 minecraft:redstone_block
+cmd setblock 3057 100 3050 minecraft:redstone_block
+await-cmd 8 following block data: 0$ && data get block 3050 100 3050 AnimationTicks
+await-cmd 8 following block data: 0$ && data get block 3056 100 3050 AnimationTicks
+await-cmd 8 following block data:.*count: 17.*minecraft:diamond && data get block 3050 100 3050 HeldBox
+await-cmd 8 following block data:.*Depot.*count: 11.*minecraft:emerald && data get block 3056 100 3050 HeldBox
+cmd setblock 3051 100 3050 minecraft:air
+cmd setblock 3057 100 3050 minecraft:air
+# At rest the rendered package is the only display centred 2/16 above the tray.
+await-cmd 8 following entity data: "create:moddedmc/parts/logistics/package/.*" && data get entity @e[type=minecraft:item_display,x=3050.5,y=100.625,z=3050.5,distance=..0.025,limit=1] item.components."minecraft:item_model"
+await-cmd 8 following entity data: "create:moddedmc/parts/logistics/package/.*" && data get entity @e[type=minecraft:item_display,x=3056.5,y=100.625,z=3050.5,distance=..0.025,limit=1] item.components."minecraft:item_model"
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3054.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3050.5,y=100.625,z=3050.5,distance=..0.025]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3056.5,y=100.625,z=3050.5,distance=..0.025]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3050.5,y=100.5,z=3050.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/hatch_closed"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3056.5,y=100.5,z=3050.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/repackager/tray"}}}]
+cmd setblock 3050 99 3050 minecraft:hopper[facing=down]
+cmd setblock 3050 98 3050 minecraft:chest
+cmd setblock 3056 99 3050 minecraft:hopper[facing=down]
+cmd setblock 3056 98 3050 minecraft:chest
+await-cmd 12 following block data:.*count: 17.*minecraft:diamond && data get block 3050 98 3050 Items
+await-cmd 12 following block data:.*Depot.*count: 11.*minecraft:emerald && data get block 3056 98 3050 Items
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3050.5,y=100.625,z=3050.5,distance=..0.025]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3056.5,y=100.625,z=3050.5,distance=..0.025]
+cmd setblock 3050 100 3050 minecraft:air
+cmd setblock 3056 100 3050 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3050.5,y=100.5,z=3050.5,distance=..2]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3056.5,y=100.5,z=3050.5,distance=..2]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

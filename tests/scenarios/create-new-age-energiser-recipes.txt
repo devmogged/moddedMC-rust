@@ -33,6 +33,7 @@ cmd tp tester 2672.5 101 2672.5
 await-cmd 10 block data: 1000L$ && data get block 2670 102 2672 charged
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2670,y=102,z=2672,distance=..0.2]
 cmd data merge block 2670 102 2672 {Energy:1001L}
+await 15 \[bot\] sound: entity\.ender_eye\.death$
 await-cmd 10 block data: "create_new_age:overcharged_iron"$ && data get block 2670 100 2672 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
 await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
@@ -60,6 +61,7 @@ bot use 2675 100 2674
 await-cmd 12 ^Test passed && execute if block 2675 100 2672 create:belt
 cmd kinetics 2674 100 2670 128
 cmd summon minecraft:item 2675.5 101.1 2672.5 {Item:{id:"minecraft:gold_ingot",count:2},PickupDelay:32767s}
+await 15 \[bot\] sound: entity\.ender_eye\.death$
 await-cmd 15 block data: "create_new_age:overcharged_gold"$ && data get block 2675 100 2675 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 2675 100 2675 HeldItem.Item.count
 await-cmd 5 block data: 1L$ && data get block 2675 102 2673 Energy

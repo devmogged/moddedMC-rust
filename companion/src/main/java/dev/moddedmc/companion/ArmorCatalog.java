@@ -15,7 +15,10 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.slf4j.LoggerFactory;
 
 import java.lang.ref.WeakReference;
@@ -29,10 +32,32 @@ public final class ArmorCatalog {
     private static final Map<LivingEntity, Flap> flaps = new WeakHashMap<>();
     private static long flapSequence;
 
+    private static final Identifier EMPTY_SLOT = Identifier.withDefaultNamespace("air");
+
+    public record ItemPart(Identifier model, List<Float> offset, float yaw,
+                           List<Float> pivot, float spinX) {}
+
+    public record AirBar(String dataKey, int base, int perLevel, Identifier enchantment, int color) {
+        public int width(ItemStack stack) {
+            int air = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getIntOr(dataKey, 0);
+            int maximum = base;
+            if (enchantment != null) {
+                var enchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+                for (var entry : enchantments.entrySet()) {
+                    if (entry.getKey().is(enchantment)) {
+                        maximum += perLevel * entry.getIntValue();
+                        break;
+                    }
+                }
+            }
+            return Math.round(13.0f * Mth.clamp(air / (float) maximum, 0.0f, 1.0f));
+        }
+    }
+
     public record Definition(List<Identifier> items, List<Identifier> textures, Identifier innerTexture,
                              int frameMs, Identifier geometry, Identifier animations, String headBone,
                              String glide, String flap, Identifier flapSound, Identifier glow,
-                             Map<String, List<Float>> dive) {
+                             Map<String, List<Float>> dive, List<ItemPart> itemParts, AirBar airBar) {
         public Identifier texture(EquipmentSlot slot) {
             if (slot == EquipmentSlot.LEGS && innerTexture != null) return innerTexture;
             int frame = (int) Math.floorMod(System.nanoTime() / 1_000_000 / frameMs, textures.size());
@@ -62,7 +87,9 @@ public final class ArmorCatalog {
                 for (var entry : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
                     try {
                         var definition = parse(entry.getValue().getAsJsonObject(), resources);
-                        for (var item : definition.items()) next.put(item, definition);
+                        for (var item : definition.items()) {
+                            if (!EMPTY_SLOT.equals(item)) next.put(item, definition);
+                        }
                     } catch (RuntimeException e) {
                         LoggerFactory.getLogger("moddedmc").warn("Invalid armor set {} in {}", entry.getKey(), resource.getKey(), e);
                     }
@@ -92,12 +119,27 @@ public final class ArmorCatalog {
 
     private static Definition parse(JsonObject json, ResourceManager resources) {
         var items = ids(json, "items");
-        var textures = ids(json, "textures");
+        var textures = json.has("textures") ? ids(json, "textures") : List.<Identifier>of();
+        var itemParts = new ArrayList<ItemPart>();
+        if (json.has("item_parts")) {
+            var parts = json.getAsJsonArray("item_parts");
+            if (parts.isEmpty() || parts.size() > 16) throw new IllegalArgumentException("invalid armor item parts");
+            for (var value : parts) {
+                var part = value.getAsJsonObject();
+                itemParts.add(new ItemPart(Identifier.parse(part.get("model").getAsString()),
+                    vector(part, "offset"), bounded(part, "yaw", 360),
+                    vector(part, "pivot"), bounded(part, "spin_x", 360)));
+            }
+        }
         var inner = id(json, "inner_texture");
         var glow = id(json, "glow");
         var geometry = id(json, "geometry");
         var animations = id(json, "animations");
-        if (items.size() != 4 || new HashSet<>(items).size() != 4 || textures.isEmpty() ||
+        var used = items.stream().filter(item -> !EMPTY_SLOT.equals(item)).toList();
+        if (items.size() != 4 || used.isEmpty() || new HashSet<>(used).size() != used.size() ||
+                (itemParts.isEmpty() && textures.isEmpty()) ||
+                (!itemParts.isEmpty() && (used.size() != 1 || EMPTY_SLOT.equals(items.get(1)) || geometry != null)) ||
+                (!itemParts.isEmpty() && inner != null && textures.isEmpty()) ||
                 textures.stream().anyMatch(texture -> resources.getResource(texture).isEmpty()) ||
                 (inner != null && resources.getResource(inner).isEmpty()) ||
                 (glow != null && resources.getResource(glow).isEmpty()) ||
@@ -112,7 +154,46 @@ public final class ArmorCatalog {
         if (frameMs <= 0) throw new IllegalArgumentException("invalid frame interval");
         return new Definition(items, textures, inner, frameMs, geometry, animations,
                 json.has("head_bone") ? string(json, "head_bone") : "armorHead", string(json, "glide"),
-                string(json, "flap"), id(json, "flap_sound"), glow, Map.copyOf(dive));
+                string(json, "flap"), id(json, "flap_sound"), glow, Map.copyOf(dive), List.copyOf(itemParts), airBar(json));
+    }
+
+    private static List<Float> vector(JsonObject json, String key) {
+        if (!json.has(key)) return List.of(0f, 0f, 0f);
+        var array = json.getAsJsonArray(key);
+        if (array.size() != 3) throw new IllegalArgumentException("invalid armor part " + key);
+        var result = new ArrayList<Float>(3);
+        for (var value : array) {
+            float coordinate = value.getAsFloat();
+            if (!Float.isFinite(coordinate) || Math.abs(coordinate) > 4)
+                throw new IllegalArgumentException("invalid armor part coordinate");
+            result.add(coordinate);
+        }
+        return List.copyOf(result);
+    }
+
+    private static float bounded(JsonObject json, String key, float bound) {
+        float value = json.has(key) ? json.get(key).getAsFloat() : 0;
+        if (!Float.isFinite(value) || Math.abs(value) > bound)
+            throw new IllegalArgumentException("invalid armor part " + key);
+        return value;
+    }
+
+    private static AirBar airBar(JsonObject json) {
+        if (!json.has("air_bar")) return null;
+        var bar = json.getAsJsonObject("air_bar");
+        String key = Identifier.parse(bar.get("data_key").getAsString()).toString();
+        int base = bar.get("base").getAsInt();
+        int perLevel = bar.get("per_level").getAsInt();
+        int color = bar.get("color").getAsInt();
+        if (base <= 0 || perLevel < 0 || perLevel > (Integer.MAX_VALUE - base) / 255
+                || color < 0 || color > 0xffffff) throw new IllegalArgumentException("invalid armor air bar");
+        return new AirBar(key, base, perLevel, id(bar, "enchantment"), color);
+    }
+
+    public static AirBar airBar(ItemStack stack) {
+        var item = stack.get(DataComponents.ITEM_MODEL);
+        var definition = item == null ? null : definitions.get(item);
+        return definition == null ? null : definition.airBar();
     }
 
     public static Definition get(ItemStack stack, EquipmentSlot slot) {

@@ -12,6 +12,14 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 moddedmc-api = { path = "api" }
 
+# Line tables keep backtraces readable; full debug info made every worktree's build cache
+# several times larger. Use a debugger build locally if you need one.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
 codegen-units = 1

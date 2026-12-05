@@ -1,0 +1,48 @@
+# Released correct-tool requirement: a wooden shovel cannot harvest wire,
+# whereas an iron pickaxe yields the exact custom block item.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 301 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 299 2148 if loaded 2168 304 2159
+cmd fill 2156 299 2148 2168 299 2159 minecraft:stone
+cmd fill 2156 300 2148 2168 304 2159 minecraft:air
+cmd setblock 2162 300 2151 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=false]
+cmd setblock 2165 300 2151 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=false]
+cmd tp tester 2162.5 300 2152.5
+cmd gamemode survival tester
+# Haste accelerates the otherwise very slow wrong-tool break without
+# changing whether the held item is correct for drops.
+cmd effect give tester minecraft:haste 120 99 true
+cmd item replace entity tester hotbar.0 with minecraft:wooden_shovel
+bot hotbar 0
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 8
+bot dig finish
+await-cmd 20 Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 2
+await-cmd 5 No items were found && clear tester createaddition:barbed_wire 0
+cmd effect clear tester minecraft:haste
+cmd tp tester 2165.5 300 2152.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+wait 0.5
+bot dig start 2165 300 2151 south
+wait 5
+bot dig finish
+await-cmd 10 Test passed && execute if block 2165 300 2151 minecraft:air
+cmd tp tester 2165.5 300 2151.5
+wait 2
+await-cmd 5 Found 1 matching && clear tester createaddition:barbed_wire 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Found 1 matching && clear tester createaddition:barbed_wire 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

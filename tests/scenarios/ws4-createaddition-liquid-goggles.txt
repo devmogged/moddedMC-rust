@@ -1,0 +1,45 @@
+# Released burner goggles are reusable; empty-hand removal does not drop an item.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2321 100 2319 createaddition:liquid_blaze_burner[blaze=none,facing=west]
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 block data: 1b && data get block 2319 100 2319 Goggles
+bot use 2319 100 2319 north
+await-cmd 8 block data: 1b && data get block 2319 100 2319 Goggles
+bot use 2321 100 2319 north
+await-cmd 8 ^2321, 100, 2319 has the following block data: 1b$ && data get block 2321 100 2319 Goggles
+await-cmd 8 Found 1 matching && clear tester create:goggles 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 ^2319, 100, 2319 has the following block data: 1b$ && data get block 2319 100 2319 Goggles
+await-cmd 8 ^2321, 100, 2319 has the following block data: 1b$ && data get block 2321 100 2319 Goggles
+await-cmd 8 Found 1 matching && clear tester create:goggles 0
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 Found no elements matching Goggles && data get block 2319 100 2319 Goggles
+await-cmd 8 ^2321, 100, 2319 has the following block data: 1b$ && data get block 2321 100 2319 Goggles
+await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item,x=2319.5,y=100.5,z=2319.5,distance=..3]
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Found no elements matching Goggles && data get block 2319 100 2319 Goggles
+await-cmd 8 ^2321, 100, 2319 has the following block data: 1b$ && data get block 2321 100 2319 Goggles
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

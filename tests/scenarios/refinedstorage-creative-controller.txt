@@ -63,6 +63,8 @@ await Changed the block
 bot use-item main
 wait 0.5
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 cmd setblock 1027 100 1025 minecraft:air
 await Changed the block
 bot quit

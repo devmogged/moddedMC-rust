@@ -1,0 +1,24 @@
+[general]
+fe_at_max_rpm = 960
+max_stress = 8192
+
+[electric_motor]
+motor_rpm_range = 64
+motor_min_consumption = 12
+motor_capacity = 1200
+motor_max_input = 600
+
+[electric_pump]
+pump_rpm_range = 48
+pump_fe_at_max_rpm = 240
+pump_capacity = 320
+pump_max_input = 160
+
+[alternator]
+generator_max_output = 100
+generator_capacity = 900
+generator_efficiency = 0.5
+
+[rolling_mill]
+rolling_mill_processing_duration = 40
+rolling_mill_stress = 4

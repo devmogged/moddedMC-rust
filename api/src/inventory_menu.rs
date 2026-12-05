@@ -24,6 +24,9 @@ pub struct Actions(&'static abi::InventoryMenuV1Actions);
 pub struct Validated(&'static abi::InventoryMenuV1Validity);
 
 #[derive(Clone, Copy)]
+pub struct Ghost(&'static abi::InventoryMenuV1Ghost);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
@@ -37,6 +40,25 @@ pub struct MenuKind(u64);
 pub struct Access {
     pub take: bool,
     pub insert: bool,
+}
+
+/// Managed slot extraction policy. Infinite slots retain a saved seed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Infinity {
+    #[default]
+    Finite,
+    Survival,
+    Admin,
+}
+
+impl Infinity {
+    fn bits(self) -> u8 {
+        match self {
+            Self::Finite => 0,
+            Self::Survival => abi::MENU_INFINITE,
+            Self::Admin => abi::MENU_INFINITE_ADMIN,
+        }
+    }
 }
 
 pub struct ActionSlots<'a> {
@@ -57,6 +79,35 @@ pub struct ValiditySlots<'a> {
     pub world: World<'a>,
     pub access: &'a [Access],
     pub context: &'a [u8],
+}
+
+/// A private, immutable projection of an item's samples and controls.
+pub struct GhostSlots<'a> {
+    pub world: World<'a>,
+    pub rows: u8,
+    pub samples: u64,
+    pub context: &'a [u8],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GhostClickKind {
+    Pickup,
+    QuickMove,
+    Drag,
+}
+
+pub struct GhostClick<'a> {
+    pub player: Player<'a>,
+    pub world: World<'a>,
+    pub inventory: u64,
+    pub context: &'a [u8],
+    pub kind: GhostClickKind,
+    pub slot: Option<usize>,
+    pub player_slot: Option<usize>,
+    pub button: i32,
+    pub drag_slots: u64,
+    pub stack: Option<&'a [u8]>,
+    pub cursor: Option<&'a [u8]>,
 }
 
 pub struct ManagedSlots<'a> {
@@ -128,9 +179,62 @@ pub struct ManagedChange<'a> {
     raw: &'a abi::InventoryMenuManagedChange,
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedMobTransactions(&'static abi::ManagedMobTransactionsV1);
+
+pub struct MobStateEdit<'a> {
+    pub uuid: [u8; 16],
+    pub position: [f64; 3],
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+pub fn require_managed_mob_transactions() -> Result<ManagedMobTransactions, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:managed_mob_transactions v1.
+    unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 1) }.map(ManagedMobTransactions)
+}
+
+impl ManagedMobTransactions {
+    /// Commit the proposed menu click and exact registered mob state together.
+    /// The caller validates menu ownership and maps its backing slot images to
+    /// the opaque state. Supply the current mob UUID and position alongside it.
+    pub fn commit(
+        self,
+        change: &mut ManagedChange<'_>,
+        mob: crate::entities::Entity<'_>,
+        edit: MobStateEdit<'_>,
+    ) -> bool {
+        let edit = abi::ManagedMobStateEdit {
+            uuid: edit.uuid,
+            position: abi::Vec3(edit.position),
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the managed change, mob and edit are borrowed for this call.
+        unsafe { (self.0.commit)(change.change.raw.transaction, mob.raw(), &raw const edit) }
+    }
+}
+
 impl ManagedChange<'_> {
+    /// Commit block entity data under the menu transaction lock. The snapshot must
+    /// belong to this view's original incarnation, and its decoded slots must
+    /// match the click's preimage. A concurrent write or replacement rejects the click.
+    /// Hosts with the managed block checkpoint support journal the player image
+    /// and backing cell together before publishing the click.
+    pub fn commit_block_entity(
+        &mut self,
+        position: abi::Pos,
+        expected: &content::EntitySnapshot,
+        replacement: &[u8],
+    ) -> bool {
+        let world = self.change.world;
+        self.commit_external(|| world.compare_entity(position, expected, replacement))
+    }
+
     /// Write the backing record while the host holds the inventory transaction lock.
     /// A false return must leave the record unchanged.
+    /// A successful legacy callback can checkpoint the host-owned player image,
+    /// but does not guarantee atomic durability of the separate backing record.
     pub fn commit_external<F: FnOnce() -> bool>(&mut self, persist: F) -> bool {
         let mut persist = Some(persist);
         // SAFETY: the host calls the borrowed closure synchronously, at most once.
@@ -159,6 +263,8 @@ pub type OnAction = fn(Action<'_>);
 static ON_ACTION: OnceLock<OnAction> = OnceLock::new();
 pub type OnValidity = fn(Validity<'_>) -> bool;
 static ON_VALIDITY: OnceLock<OnValidity> = OnceLock::new();
+pub type OnGhostClick = fn(GhostClick<'_>);
+static ON_GHOST: OnceLock<(OnValidity, OnGhostClick)> = OnceLock::new();
 pub type OnManagedChange = fn(ManagedChange<'_>);
 pub type OnAccept = fn(&[u8], u8, &[u8]) -> bool;
 pub type OnRoute = fn(&[u8], &[u8]) -> u64;
@@ -184,6 +290,12 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: require the append-only table including the validity extension.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Validated)
+}
+
+/// Require private held-item ghost editing with immutable owner validation.
+pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
+    // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
 }
 
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
@@ -275,7 +387,9 @@ impl Cursor {
             .then_some(out)
     }
 
-    /// Replaces the cursor only while it still equals `expected`. Empty bytes are an empty stack.
+    /// Checks an unchanged cursor preimage on current hosts. Empty bytes are an empty stack.
+    /// Actual replacements must use a durable participant transaction, such as
+    /// [crate::player_transactions::ArchiveTransfers::compare], with the cursor edit.
     pub fn replace(
         self,
         player: &Player<'_>,
@@ -298,6 +412,342 @@ impl Cursor {
 }
 
 impl Managed {
+    pub fn require_conversion(self) -> Result<(), InterfaceUnavailable> {
+        (self.0.size >= size_of::<abi::InventoryMenuV1Conversion>())
+            .then_some(())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.conversion",
+                version: 1,
+            })
+    }
+
+    /// Like open_capacity, with a pure, opt-in right-click conversion. The
+    /// callback maps a single installed item and the cursor template to a
+    /// replacement item. The host consumes one cursor item and commits the
+    /// conversion with the normal durable menu transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_conversion<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        capacity: Capacity,
+        conversion: Conversion,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_conversion().is_err()
+            || limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        if !std::ptr::fn_addr_eq(*ON_CAPACITY.get_or_init(|| capacity), capacity)
+            || !std::ptr::fn_addr_eq(*ON_CONVERSION.get_or_init(|| conversion), conversion)
+        {
+            return false;
+        }
+        let api = self.0.ptr.cast::<abi::InventoryMenuV1Conversion>();
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: checked table size and borrowed inputs.
+                unsafe {
+                    ((*api).open_conversion)(
+                        &request,
+                        limits.as_ptr(),
+                        dispatch_capacity,
+                        dispatch_conversion,
+                    )
+                }
+            },
+        )
+    }
+    pub fn require_capacity(self) -> Result<(), InterfaceUnavailable> {
+        (self.0.size >= size_of::<abi::InventoryMenuV1Capacity>())
+            .then_some(())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.capacity",
+                version: 1,
+            })
+    }
+
+    /// Open a wide menu with candidate-specific limits. The pure callback
+    /// receives the native max count and a one-item template. Fixed limits
+    /// remain the fallback for ordinary controls and empty slots.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_capacity<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        capacity: fn(&[u8], u8, &[u8], u32) -> u32,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_capacity().is_err()
+            || limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        let installed = ON_CAPACITY.get_or_init(|| capacity);
+        if !std::ptr::fn_addr_eq(*installed, capacity) {
+            return false;
+        }
+        let api = self.0.ptr.cast::<abi::InventoryMenuV1Capacity>();
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: extension size checked; all inputs borrowed for this call.
+                unsafe { ((*api).open_capacity)(&request, limits.as_ptr(), dispatch_capacity) }
+            },
+        )
+    }
+    /// Require the opt-in u32 logical storage extension.
+    pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
+        self.wide_api().map(|_| ())
+    }
+
+    /// Require the append-only durable archive/cell replacement extension.
+    pub fn require_journal_replacement(self) -> Result<(), InterfaceUnavailable> {
+        self.journal_replacement_api().map(|_| ())
+    }
+
+    fn journal_replacement_api(
+        self,
+    ) -> Result<*const abi::InventoryMenuV1JournalReplacement, InterfaceUnavailable> {
+        if self.0.size >= size_of::<abi::InventoryMenuV1JournalReplacement>() {
+            Ok(self.0.ptr.cast())
+        } else {
+            Err(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.journal_replacement",
+                version: 1,
+            })
+        }
+    }
+
+    /// Compare and durably replace the backing archive and/or cell before
+    /// publishing the new shared slots. Pass capacities for a wide menu.
+    /// The caller owns the correspondence between slots and backing records.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_journaled(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        stacks: &[Option<Vec<u8>>],
+        limits: Option<&[u32]>,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+        cell: Option<crate::block_output::CellEdit<'_>>,
+    ) -> bool {
+        let Ok(api) = self.journal_replacement_api() else {
+            return false;
+        };
+        if access.len() != stacks.len()
+            || limits.is_some_and(|limits| limits.len() != stacks.len())
+            || (archive.is_none() && cell.is_none())
+        {
+            return false;
+        }
+        if cell.as_ref().is_some_and(|cell| {
+            (cell.incarnation == 0) != cell.expected.is_none()
+                || cell.expected.is_some_and(<[u8]>::is_empty)
+                || cell.replacement.is_some_and(<[u8]>::is_empty)
+        }) {
+            return false;
+        }
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        let stacks: Vec<_> = stacks
+            .iter()
+            .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+            .collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let cell = cell.map(|edit| abi::OutputCellEdit {
+            position: edit.position,
+            state: edit.state,
+            incarnation: edit.incarnation,
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement_state: edit.replacement_state,
+            replacement: abi::Str::new(edit.replacement.unwrap_or_default()),
+        });
+        // SAFETY: the appended table field and every borrowed descriptor are live.
+        unsafe {
+            ((*api).replace_journaled)(&abi::InventoryMenuReplacement {
+                world: world.raw(),
+                kind: kind.0,
+                inventory,
+                stacks: stacks.as_ptr(),
+                access: access.as_ptr(),
+                count: stacks.len(),
+                limits: limits.map_or(std::ptr::null(), <[u32]>::as_ptr),
+                archive: archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                cell: cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            })
+        }
+    }
+
+    fn wide_api(self) -> Result<*const abi::InventoryMenuV1Wide, InterfaceUnavailable> {
+        if self.0.size >= size_of::<abi::InventoryMenuV1Wide>() {
+            Ok(self.0.ptr.cast())
+        } else {
+            Err(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.wide",
+                version: 1,
+            })
+        }
+    }
+
+    /// Open a managed page with exact logical counts. Stack NBT uses the usual
+    /// item identity/components, with an int count or a long for values beyond
+    /// i32::MAX. A zero limit uses the item's native maximum. Only this
+    /// extension accepts counts larger than ordinary saved ItemStacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_wide<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        let Ok(api) = self.wide_api() else {
+            return false;
+        };
+        if limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: table size checked; request and limits borrowed synchronously.
+                unsafe { ((*api).open_wide)(&request, limits.as_ptr()) }
+            },
+        )
+    }
+
+    /// Change exact slots and their logical capacities with a guarded backing
+    /// record write. A downgrade that would leave any overfull slot fails.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mutate_wide<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        stacks: &[Option<Vec<u8>>],
+        limits: &[u32],
+        persist: F,
+    ) -> bool {
+        let Ok(api) = self.wide_api() else {
+            return false;
+        };
+        if access.len() != stacks.len() || limits.len() != stacks.len() {
+            return false;
+        }
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        let stacks: Vec<_> = stacks
+            .iter()
+            .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+            .collect();
+        let mut persist = Some(persist);
+        // SAFETY: all arrays and persistence context are live for the synchronous call.
+        unsafe {
+            ((*api).mutate_wide)(
+                &abi::InventoryMenuMutation {
+                    world: world.raw(),
+                    kind: kind.0,
+                    inventory,
+                    stacks: stacks.as_ptr(),
+                    access: access.as_ptr(),
+                    count: stacks.len(),
+                    persist_context: (&raw mut persist).cast(),
+                    persist: persist_external::<F>,
+                },
+                limits.as_ptr(),
+            )
+        }
+    }
+
+    pub fn require_infinity(self) -> Result<(), InterfaceUnavailable> {
+        infinity_api().map(|_| ())
+    }
+
+    pub fn gamemaster(self, player: &Player<'_>) -> bool {
+        // SAFETY: the checked extension borrows a live player for this call.
+        infinity_api().is_ok_and(|api| unsafe { (api.gamemaster)(player.raw) })
+    }
+
     pub fn require_limits(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -366,7 +816,7 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        self.open_inner(player, kind, inventory, title, slots, None, load)
+        self.open_inner(player, kind, inventory, title, slots, None, None, load)
     }
 
     /// Limits contain one entry per container slot. Zero keeps the native limit.
@@ -387,7 +837,56 @@ impl Managed {
         if limits.len() != slots.access.len() {
             return false;
         }
-        self.open_inner(player, kind, inventory, title, slots, Some(limits), load)
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            None,
+            load,
+        )
+    }
+
+    /// Open managed slots with extraction policies. Limits and policies must cover every slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_infinite<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u8],
+        policies: &[Infinity],
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_infinity().is_err()
+            || limits.len() != slots.access.len()
+            || policies.len() != slots.access.len()
+        {
+            return false;
+        }
+        let encoded: Vec<_> = slots
+            .access
+            .iter()
+            .zip(policies)
+            .map(|(access, policy)| encode_access(access) | policy.bits())
+            .collect();
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            Some(&encoded),
+            load,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -399,6 +898,7 @@ impl Managed {
         title: &str,
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
+        encoded: Option<&[u8]>,
         load: F,
     ) -> bool
     where
@@ -426,7 +926,10 @@ impl Managed {
                 // SAFETY: the host borrows this request and copies the view context.
                 unsafe {
                     let request = abi::InventoryMenuManagedOpen {
-                        base: abi::InventoryMenuOpen { ..*request },
+                        base: abi::InventoryMenuOpen {
+                            access: encoded.map_or(request.access, |access| access.as_ptr()),
+                            ..*request
+                        },
                         world: slots.world.raw(),
                         controls: slots.controls.as_ptr(),
                         control_count: slots.controls.len(),
@@ -455,6 +958,42 @@ impl Managed {
         stacks: &[Option<Vec<u8>>],
         persist: F,
     ) -> bool {
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
+    }
+
+    /// Change saved seeds and shared extraction policies in the same guarded write.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mutate_infinite<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        policies: &[Infinity],
+        stacks: &[Option<Vec<u8>>],
+        persist: F,
+    ) -> bool {
+        if self.require_infinity().is_err() || access.len() != policies.len() {
+            return false;
+        }
+        let access: Vec<_> = access
+            .iter()
+            .zip(policies)
+            .map(|(access, policy)| encode_access(access) | policy.bits())
+            .collect();
+        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
+    }
+
+    fn mutate_encoded<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[u8],
+        stacks: &[Option<Vec<u8>>],
+        persist: F,
+    ) -> bool {
         let Some(api) = self
             .0
             .upto(std::mem::offset_of!(abi::InventoryMenuV1Managed, mutate))
@@ -464,7 +1003,6 @@ impl Managed {
         if access.len() != stacks.len() {
             return false;
         }
-        let access: Vec<_> = access.iter().map(encode_access).collect();
         let stacks: Vec<_> = stacks
             .iter()
             .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
@@ -484,6 +1022,52 @@ impl Managed {
             })
         }
     }
+}
+
+fn infinity_api() -> Result<&'static abi::InventoryMenuV1Infinity, InterfaceUnavailable> {
+    // SAFETY: the full append-only extension is required before flags are sent.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }
+}
+
+type Capacity = fn(&[u8], u8, &[u8], u32) -> u32;
+type Conversion = fn(&[u8], u8, &[u8], &[u8]) -> Option<Vec<u8>>;
+static ON_CAPACITY: OnceLock<Capacity> = OnceLock::new();
+static ON_CONVERSION: OnceLock<Conversion> = OnceLock::new();
+unsafe extern "C" fn dispatch_conversion(
+    context: abi::Str,
+    slot: u8,
+    old: abi::Str,
+    token: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    guard("inventory menu conversion", false, || {
+        // SAFETY: all inputs live for this synchronous call.
+        let Some(bytes) = ON_CONVERSION
+            .get()
+            .and_then(|f| unsafe { f(context.bytes(), slot, old.bytes(), token.bytes()) })
+        else {
+            return false;
+        };
+        if bytes.is_empty() || bytes.len() > abi::MAX_STACK_BYTES {
+            return false;
+        }
+        // SAFETY: the sink borrows these bytes synchronously.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
+        true
+    })
+}
+unsafe extern "C" fn dispatch_capacity(
+    context: abi::Str,
+    slot: u8,
+    stack: abi::Str,
+    native: u32,
+) -> u32 {
+    guard("inventory menu capacity", 0, || {
+        // SAFETY: the host borrows both descriptors for this synchronous call.
+        ON_CAPACITY.get().map_or(0, |f| unsafe {
+            f(context.bytes(), slot, stack.bytes(), native)
+        })
+    })
 }
 
 impl Validated {
@@ -535,6 +1119,62 @@ impl Validated {
                 }
             },
         )
+    }
+}
+
+impl Ghost {
+    /// Bind the read-only validity and deferred click handlers for this mod.
+    /// The menu kind can be registered through the existing Menus API.
+    pub fn bind(self, validity: OnValidity, click: OnGhostClick) -> Result<(), RegistrationError> {
+        ON_GHOST
+            .set((validity, click))
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Each open loads a fresh display. Samples never take or insert real items.
+    /// The selected stack must be nonempty and stay equal to its opening preimage.
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: GhostSlots<'_>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if ON_GHOST.get().is_none()
+            || !(1..=6).contains(&slots.rows)
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        let count = usize::from(slots.rows) * 9;
+        if slots.samples == 0 || slots.samples >> count != 0 {
+            return false;
+        }
+        let access = vec![
+            Access {
+                take: false,
+                insert: false
+            };
+            count
+        ];
+        open_menu(player, kind, inventory, title, &access, load, |request| {
+            // SAFETY: the host copies the context and borrows the request until open returns.
+            unsafe {
+                (self.0.open_ghost)(
+                    request,
+                    slots.world.raw(),
+                    abi::Str::new(slots.context),
+                    dispatch_ghost_validity,
+                    slots.samples,
+                    dispatch_ghost_click,
+                )
+            }
+        })
     }
 }
 
@@ -766,6 +1406,50 @@ unsafe extern "C" fn dispatch_validity(raw: *const abi::InventoryMenuValidity) -
     dispatch_validity_with(raw, ON_VALIDITY.get())
 }
 
+unsafe extern "C" fn dispatch_ghost_validity(raw: *const abi::InventoryMenuValidity) -> bool {
+    dispatch_validity_with(raw, ON_GHOST.get().map(|(validity, _)| validity))
+}
+
+unsafe extern "C" fn dispatch_ghost_click(raw: *const abi::InventoryMenuGhostClick) {
+    guard("inventory menu ghost click", (), || {
+        // SAFETY: the host borrows the complete event for this synchronous call.
+        let (Some(raw), Some((_, callback))) = (unsafe { raw.as_ref() }, ON_GHOST.get()) else {
+            return;
+        };
+        let (Some(player), Some(world)) = (Player::new(raw.player), World::borrowed(raw.world))
+        else {
+            return;
+        };
+        let kind = match raw.kind {
+            abi::MENU_GHOST_PICKUP => GhostClickKind::Pickup,
+            abi::MENU_GHOST_QUICK_MOVE => GhostClickKind::QuickMove,
+            abi::MENU_GHOST_DRAG => GhostClickKind::Drag,
+            _ => return,
+        };
+        // SAFETY: context and saved stacks remain borrowed until the callback returns.
+        let (context, stack, cursor) = unsafe {
+            (
+                raw.context.bytes(),
+                (raw.stack.len != 0).then(|| raw.stack.bytes()),
+                (raw.cursor.len != 0).then(|| raw.cursor.bytes()),
+            )
+        };
+        callback(GhostClick {
+            player,
+            world,
+            inventory: raw.inventory,
+            context,
+            kind,
+            slot: usize::try_from(raw.slot).ok(),
+            player_slot: usize::try_from(raw.player_slot).ok(),
+            button: raw.button,
+            drag_slots: raw.drag_slots,
+            stack,
+            cursor,
+        });
+    });
+}
+
 unsafe extern "C" fn dispatch_managed_validity(raw: *const abi::InventoryMenuValidity) -> bool {
     dispatch_validity_with(raw, ON_MANAGED_VALIDITY.get())
 }
@@ -869,6 +1553,31 @@ mod preimage_tests {
                 checkpoint_version
             ))
             .is_none()
+        );
+    }
+
+    #[test]
+    fn wide_storage_requires_both_new_fields() {
+        for size in [
+            size_of::<abi::InventoryMenuV1Checkpoint>(),
+            std::mem::offset_of!(abi::InventoryMenuV1Wide, mutate_wide),
+        ] {
+            assert!(
+                Managed(InterfacePrefix {
+                    ptr: std::ptr::null(),
+                    size
+                })
+                .require_wide()
+                .is_err()
+            );
+        }
+        assert!(
+            Managed(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size: size_of::<abi::InventoryMenuV1Wide>()
+            })
+            .require_wide()
+            .is_ok()
         );
     }
 }

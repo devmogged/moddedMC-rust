@@ -468,6 +468,13 @@ pub fn merchant_close(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) {
     if let Some(resume) = pending.get_mut(&owner) {
         resume.close(merchant, world.dimension_id(), moddedmc_api::tick_count());
     }
+    drop(pending);
+    FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(ivy.id())
+        .or_default()
+        .chatter_trade_stop = 29;
 }
 
 /// IvyTheDragonMerchant.tickDialogueTradeResume: wait for the trade close to reach the client.
@@ -965,6 +972,9 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
         chatter_speak(click.world, ivy, "rename_refusal", None, 90, 120);
         return UseResult::Consume;
     }
+    if ivy.flags() & ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
     let mut downed = downed_state(ivy);
     if downed.active() {
         if downed.downed
@@ -983,7 +993,7 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
                 );
             }
             if downed.downed_revive_progress >= 60 {
-                revive(ivy, &mut downed);
+                revive(click.world, ivy, &mut downed);
             }
             save_downed(ivy, &downed);
         }
@@ -991,6 +1001,15 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
     }
     if underwater(click.world, ivy) {
         chatter_speak(click.world, ivy, "underwater", Some(viewer), 90, 80);
+        return UseResult::Consume;
+    }
+    if chatter_busy(ivy, moddedmc_api::tick_count())
+        || FIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&ivy.id())
+            .is_some_and(|state| state.stance || state.chatter_trade_stop > 0)
+    {
         return UseResult::Consume;
     }
     if click.sneaking && taming::is_owner(ivy, viewer) {
@@ -1298,7 +1317,7 @@ fn save_downed(ivy: Entity<'_>, state: &DownedState) {
     }
 }
 
-fn revive(ivy: Entity<'_>, state: &mut DownedState) {
+fn revive(world: World<'_>, ivy: Entity<'_>, state: &mut DownedState) {
     if let (Some(vitals), Some((_, max))) = (
         crate::MOB_HEALTH.get(),
         MOBS.get().and_then(|mobs| mobs.health(ivy)),
@@ -1308,17 +1327,18 @@ fn revive(ivy: Entity<'_>, state: &mut DownedState) {
             arise: 30,
             ..DownedState::default()
         };
+        clear_chatter(world, ivy);
     }
 }
 
 /// IvyTheDragonMerchant.hurtDowned.
-pub fn heal(_world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
+pub fn heal(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
     let mut state = downed_state(ivy);
     if state.hit_pending {
         return false;
     }
     if state.downed && amount > 0.0 {
-        revive(ivy, &mut state);
+        revive(world, ivy, &mut state);
         if !state.downed {
             save_downed(ivy, &state);
             return false;
@@ -1608,14 +1628,14 @@ fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
 
 /// IvyTheDragonMerchant.tickPassiveUse: 20 ticks, consume on tick 14, 100 tick cooldown.
 fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
-    if !taming::is_tamed(ivy) {
+    if !taming::is_tamed(ivy) || ivy.flags() & ENTITY_ALIVE == 0 {
         return;
     }
     let now = moddedmc_api::tick_count();
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(ivy)) else {
         return;
     };
-    let (start, ready, kind) = {
+    let (start, ready, kind, clutch_until) = {
         let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(state) = states.get(&ivy.id()) else {
             return;
@@ -1624,8 +1644,14 @@ fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
             state.recovery_start,
             state.recovery_ready,
             state.recovery_kind,
+            state.clutch_clip_until,
         )
     };
+    // Java's water clutch occupies the passive-use controller and returns
+    // before recovery food or milk is considered.
+    if now < clutch_until {
+        return;
+    }
     if start.is_none() && (blocked || now < ready) {
         return;
     }
@@ -1739,7 +1765,7 @@ pub fn hurt_final(
             ..DownedState::default()
         },
     );
-    chatter_speak(world, ivy, "downed", None, 1800, 80);
+    chatter_speak(world, ivy, "downed", None, 1800, 0);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(ivy);
         ai.set_target(world, ivy, None);
@@ -1800,7 +1826,7 @@ pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
             .and_then(|mobs| mobs.health(ivy))
             .is_some_and(|(health, _)| health > 1.0)
         {
-            revive(ivy, &mut state);
+            revive(world, ivy, &mut state);
             save_downed(ivy, &state);
             return;
         }
@@ -1827,6 +1853,7 @@ pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     }
     let arising = state.arise == 1;
     if state.tick() {
+        clear_chatter(world, ivy);
         save_downed(ivy, &DownedState::default());
         ivy.hurt("minecraft:generic_kill", f32::MAX);
     } else {
@@ -1897,6 +1924,14 @@ struct Hit {
     lift: f64,
     sword: bool,
     reset: bool,
+    nudge: f64,
+}
+
+impl Hit {
+    const fn with_nudge(mut self, strength: f64) -> Self {
+        self.nudge = strength;
+        self
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1924,6 +1959,7 @@ const fn hit(
         lift,
         sword,
         reset,
+        nudge: 0.0,
     }
 }
 
@@ -1946,7 +1982,7 @@ const BOXING: [Move; 5] = [
         duration: 20,
         hits: &[
             hit(5, 2.0, 2.55, 0.02, 0.0, false, true),
-            hit(13, 4.0, 2.95, 0.16, 0.04, false, true),
+            hit(13, 4.0, 2.95, 0.16, 0.04, false, true).with_nudge(1.0),
         ],
         cooldown: 5,
     },
@@ -1956,7 +1992,7 @@ const BOXING: [Move; 5] = [
         hits: &[
             hit(5, 1.8, 2.45, 0.0, 0.0, false, true),
             hit(11, 1.8, 2.45, 0.0, 0.0, false, true),
-            hit(19, 5.5, 3.05, 0.24, 0.06, false, true),
+            hit(19, 5.5, 3.05, 0.24, 0.06, false, true).with_nudge(0.55),
         ],
         cooldown: 5,
     },
@@ -1965,7 +2001,7 @@ const BOXING: [Move; 5] = [
         duration: 25,
         hits: &[
             hit(8, 4.0, 2.55, 0.015, 0.0, false, true),
-            hit(16, 6.0, 3.05, 0.12, 0.50, false, true),
+            hit(16, 6.0, 3.05, 0.12, 0.50, false, true).with_nudge(0.55),
         ],
         cooldown: 15,
     },
@@ -1989,7 +2025,7 @@ const SWORD: [Move; 6] = [
         duration: 20,
         hits: &[
             hit(5, 2.0, 2.55, 0.02, 0.0, false, true),
-            hit(13, 4.0, 3.50, 0.16, 0.04, true, true),
+            hit(13, 4.0, 3.50, 0.16, 0.04, true, true).with_nudge(1.25),
         ],
         cooldown: 20,
     },
@@ -1999,7 +2035,7 @@ const SWORD: [Move; 6] = [
         hits: &[
             hit(5, 1.8, 2.45, 0.0, 0.0, false, true),
             hit(11, 1.8, 2.45, 0.0, 0.0, false, true),
-            hit(19, 5.5, 3.60, 0.24, 0.06, true, true),
+            hit(19, 5.5, 3.60, 0.24, 0.06, true, true).with_nudge(0.80),
         ],
         cooldown: 20,
     },
@@ -2008,7 +2044,7 @@ const SWORD: [Move; 6] = [
         duration: 19,
         hits: &[
             hit(6, 4.0, 2.55, 0.015, 0.0, true, true),
-            hit(16, 6.0, 3.60, 0.12, 0.50, true, true),
+            hit(16, 6.0, 3.60, 0.12, 0.50, true, true).with_nudge(0.80),
         ],
         cooldown: 20,
     },
@@ -2016,9 +2052,9 @@ const SWORD: [Move; 6] = [
         clip: "sword_slash_stab_stab",
         duration: 27,
         hits: &[
-            hit(6, 4.5, 3.1, 0.10, 0.0, true, true),
-            hit(14, 3.5, 2.85, 0.02, 0.0, true, true),
-            hit(22, 3.5, 2.85, 0.12, 0.0, true, true),
+            hit(6, 4.5, 3.1, 0.10, 0.0, true, true).with_nudge(0.25),
+            hit(14, 3.5, 2.85, 0.02, 0.0, true, true).with_nudge(0.2),
+            hit(22, 3.5, 2.85, 0.12, 0.0, true, true).with_nudge(0.3),
         ],
         cooldown: 30,
     },
@@ -2029,13 +2065,13 @@ const DASH: [Move; 2] = [
     Move {
         clip: "orthodox_dash_forward_right_cross",
         duration: 20,
-        hits: &[hit(8, 5.0, 3.2, 0.28, 0.04, false, true)],
+        hits: &[hit(8, 5.0, 3.2, 0.28, 0.04, false, true).with_nudge(0.2)],
         cooldown: 30,
     },
     Move {
         clip: "sword_dash_forward_spin_slash",
         duration: 19,
-        hits: &[hit(13, 5.0, 3.2, 0.28, 0.04, true, true)],
+        hits: &[hit(13, 5.0, 3.2, 0.28, 0.04, true, true).with_nudge(0.2)],
         cooldown: 30,
     },
 ];
@@ -2107,6 +2143,7 @@ struct Fight {
     chatter: Option<Chatter>,
     chatter_cooldown: Option<u64>,
     chatter_target: Option<i32>,
+    chatter_trade_stop: u32,
     armor_synced: bool,
     self_hurt: Option<(i32, i64)>,
     owner_hurt: Option<(i32, i64)>,
@@ -2123,6 +2160,7 @@ struct Fight {
     projectile_punish_until: u64,
     owner_synced: bool,
     target: Option<i32>,
+    impact_target: Option<i32>,
     start: u64,
     ready: u64,
     hook_ready: u64,
@@ -2137,6 +2175,16 @@ struct Fight {
     sword_damage: Option<f32>,
     stance: bool,
     entering_until: u64,
+}
+
+impl Fight {
+    fn apply_committed_impact(&mut self, hit: impl FnOnce(i32) -> bool) {
+        if let Some(target) = self.impact_target
+            && !hit(target)
+        {
+            self.impact_target = None;
+        }
+    }
 }
 
 static FIGHTS: LazyLock<Mutex<HashMap<i32, Fight>>> = LazyLock::new(Mutex::default);
@@ -2269,13 +2317,23 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32) {
 struct Chatter {
     key: String,
     name: String,
-    until: u64,
+    remaining: u32,
+}
+
+impl Chatter {
+    /// Java skips tickIdleChatter entirely while downed or arising.
+    fn tick(&mut self, paused: bool) -> bool {
+        if !paused {
+            self.remaining = self.remaining.saturating_sub(1);
+        }
+        self.remaining != 0
+    }
 }
 
 fn chatter_name(world: World<'_>, ivy: Entity<'_>, viewer: Option<Entity<'_>>) -> String {
     fn name(world: World<'_>, viewer: Entity<'_>) -> String {
         let name = memory(world, viewer).name;
-        if name.is_empty() {
+        if name.trim().is_empty() {
             viewer
                 .as_player()
                 .map_or_else(String::new, |player| player.name().to_owned())
@@ -2283,15 +2341,17 @@ fn chatter_name(world: World<'_>, ivy: Entity<'_>, viewer: Option<Entity<'_>>) -
             name
         }
     }
-    if let Some(viewer) = viewer {
+    if let Some(viewer) = viewer.filter(|viewer| viewer.as_player().is_some()) {
         return name(world, viewer);
     }
     taming::owner(ivy)
         .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
         .and_then(|id| {
-            ENTITIES
-                .get()?
-                .with_entity(world, id, |owner| name(world, owner))
+            ENTITIES.get()?.with_entity(world, id, |owner| {
+                owner
+                    .as_player()
+                    .map_or_else(String::new, |_| name(world, owner))
+            })
         })
         .unwrap_or_default()
 }
@@ -2304,9 +2364,7 @@ fn chatter_speak(
     duration: u32,
     cooldown: u64,
 ) {
-    let Some(key) = crate::ivy_chatter::choose(pool) else {
-        return;
-    };
+    let key = crate::ivy_chatter::choose(pool).unwrap_or_default();
     let name = chatter_name(world, ivy, viewer);
     if let Some(effects) = EFFECTS.get() {
         effects.entity_chatter(
@@ -2318,44 +2376,77 @@ fn chatter_speak(
             duration,
         );
     }
-    let now = moddedmc_api::tick_count();
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = states.entry(ivy.id()).or_default();
     state.chatter = Some(Chatter {
         key,
         name,
-        until: now + u64::from(duration),
+        remaining: duration,
     });
-    state.chatter_cooldown = Some(state.chatter_cooldown.unwrap_or(0).max(cooldown));
+    let previous = state
+        .chatter_cooldown
+        .get_or_insert_with(|| 600 + crate::ai::random(801));
+    *previous = if pool == "idle" {
+        cooldown
+    } else {
+        (*previous).max(cooldown)
+    };
+}
+
+fn clear_chatter(world: World<'_>, ivy: Entity<'_>) {
+    if let Some(state) = FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut(&ivy.id())
+    {
+        state.chatter = None;
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.entity_chatter(world, ivy.id(), "", "", "", 0);
+    }
+}
+
+// The expiry tick belongs to the current line, not to the next idle cooldown.
+fn idle_chatter_ready(cooldown: &mut u64, eligible: bool) -> bool {
+    if !eligible {
+        *cooldown = (*cooldown).max(80);
+        false
+    } else if *cooldown > 0 {
+        *cooldown -= 1;
+        false
+    } else {
+        true
+    }
 }
 
 fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
-    ivy.view().is_some_and(|view| {
-        let mut at = view.position;
-        at[1] += 1.0;
-        matches!(
-            world.fluid_id(flight::cell(at)).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        )
-    })
+    let Some((body, eyes, _)) = ivy.water_contact() else {
+        return false;
+    };
+    eyes || (body
+        && !ivy.view().is_some_and(|view| {
+            let feet = flight::cell(view.position);
+            view.on_ground
+                && crate::eggs::water_at(world, feet)
+                && !crate::eggs::water_at(
+                    world,
+                    moddedmc_api::Pos {
+                        y: feet.y + 1,
+                        ..feet
+                    },
+                )
+                && !crate::eggs::water_at(
+                    world,
+                    moddedmc_api::Pos {
+                        y: feet.y - 1,
+                        ..feet
+                    },
+                )
+        }))
 }
 
-fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
-    let now = moddedmc_api::tick_count();
-    let target = MOB_AI.get().and_then(|ai| ai.target(ivy));
-    let downed = downed_state(ivy);
-    let owner_near = taming::owner(ivy)
-        .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
-        .and_then(|id| {
-            ENTITIES.get()?.with_entity(world, id, |owner| {
-                owner.view().zip(ivy.view()).is_some_and(|(a, b)| {
-                    flight::length_squared(flight::offset(a.position, b.position)) <= 100.0
-                })
-            })
-        })
-        .unwrap_or(false);
-    let busy = MOBS
-        .get()
+fn chatter_busy(ivy: Entity<'_>, now: u64) -> bool {
+    MOBS.get()
         .and_then(|mobs| mobs.uuid(ivy))
         .is_some_and(|uuid| {
             SESSIONS
@@ -2368,13 +2459,55 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
                     .unwrap_or_else(PoisonError::into_inner)
                     .values()
                     .any(|session| session.ivy == uuid)
-        });
+        })
+}
+
+fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
+    let now = moddedmc_api::tick_count();
+    let raw_target = MOB_AI.get().and_then(|ai| ai.target(ivy));
+    let target = raw_target.filter(|&id| {
+        ENTITIES
+            .get()
+            .and_then(|entities| {
+                entities.with_entity(world, id, |entity| {
+                    entity.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                })
+            })
+            .unwrap_or(false)
+    });
+    let downed = downed_state(ivy);
+    let alive = ivy.flags() & ENTITY_ALIVE != 0;
+    let owner_near = taming::owner(ivy)
+        .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
+        .and_then(|id| {
+            ENTITIES.get()?.with_entity(world, id, |owner| {
+                taming::is_owner(ivy, owner)
+                    && owner.view().zip(ivy.view()).is_some_and(|(a, b)| {
+                        flight::length_squared(flight::offset(a.position, b.position)) <= 100.0
+                    })
+            })
+        })
+        .unwrap_or(false);
+    let busy = chatter_busy(ivy, now);
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = states.entry(ivy.id()).or_default();
+    if !downed.active() {
+        state.chatter_trade_stop = state.chatter_trade_stop.saturating_sub(1);
+    }
+    let busy = busy || state.chatter_trade_stop > 0;
     let changed = state.chatter_target != target;
-    state.chatter_target = target;
-    if let Some(chatter) = &state.chatter {
-        if now >= chatter.until || downed.arise > 0 {
+    if !downed.active() {
+        state.chatter_target = target;
+    }
+    // Combat chatter is chosen before the idle timer runs, and consumes that
+    // tick even when it replaces a still-visible line.
+    if alive && !busy && !downed.active() && target.is_some() && changed {
+        drop(states);
+        chatter_speak(world, ivy, "combat", None, 89, 0);
+        return;
+    }
+    if let Some(chatter) = &mut state.chatter {
+        if !alive || !chatter.tick(downed.active()) {
             state.chatter = None;
             if let Some(effects) = EFFECTS.get() {
                 effects.entity_chatter(world, ivy.id(), "", "", "", 0);
@@ -2388,35 +2521,62 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
                 &chatter.key,
                 &chatter.name,
                 "saintsdragons:ivy_voice_blip",
-                (chatter.until - now) as u32,
+                chatter.remaining,
             );
         }
+        return;
     }
-    let mut pool = None;
-    if !busy && !downed.active() && target.is_some() && changed {
-        pool = Some(("combat", 0));
-    } else if state.chatter.is_none() {
+    let mut idle = false;
+    if !downed.active() {
         let cooldown = state
             .chatter_cooldown
             .get_or_insert_with(|| 600 + crate::ai::random(801));
-        if !owner_near
-            || busy
-            || target.is_some()
-            || downed.active()
-            || state.stance
-            || state.recovery_start.is_some()
-        {
-            *cooldown = (*cooldown).max(80);
-        } else if *cooldown > 0 {
-            *cooldown -= 1;
-        } else {
-            pool = Some(("idle", 600 + crate::ai::random(801)));
+        if idle_chatter_ready(
+            cooldown,
+            owner_near
+                && !busy
+                && raw_target.is_none()
+                && !state.stance
+                && state.recovery_start.is_none()
+                && alive,
+        ) {
+            idle = true;
         }
     }
     drop(states);
-    if let Some((pool, cooldown)) = pool {
-        chatter_speak(world, ivy, pool, None, 90, cooldown);
+    if idle {
+        chatter_speak(world, ivy, "idle", None, 90, 600 + crate::ai::random(801));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn chatter_cooldown_pauses_and_counts_eligible_ticks() {
+    let mut cooldown = 1;
+    assert!(!idle_chatter_ready(&mut cooldown, false));
+    assert_eq!(cooldown, 80);
+    for _ in 0..80 {
+        assert!(!idle_chatter_ready(&mut cooldown, true));
+    }
+    assert!(idle_chatter_ready(&mut cooldown, true));
+}
+
+#[cfg(test)]
+#[test]
+fn chatter_lifetime_pauses_while_downed() {
+    let mut line = Chatter {
+        key: String::new(),
+        name: String::new(),
+        remaining: 90,
+    };
+    for _ in 0..1800 {
+        assert!(line.tick(true));
+    }
+    assert_eq!(line.remaining, 90);
+    for _ in 0..89 {
+        assert!(line.tick(false));
+    }
+    assert!(!line.tick(false));
 }
 
 fn block_name(world: World<'_>, pos: moddedmc_api::Pos) -> Option<String> {
@@ -2481,6 +2641,9 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
     if now < ready
         || view.on_ground
         || view.motion[1] > -0.55
+        || ivy
+            .water_contact()
+            .is_some_and(|(water, eyes, lava)| water || eyes || lava)
         || ivy.flags() & ENTITY_ALIVE == 0
         || !taming::is_tamed(ivy)
         || !EFFECTS
@@ -2496,7 +2659,7 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
         feet[1] = body.min[1];
     }
     let feet = flight::cell(feet);
-    if world.fluid_id(feet).as_deref() != Some("minecraft:empty") {
+    if ivy.water_contact().is_none() && world.fluid_id(feet).as_deref() != Some("minecraft:empty") {
         return;
     }
     let (Some(pos), Some(water)) = (
@@ -2574,6 +2737,7 @@ fn retreat_recovery_tick(
     {
         // Urgent food overrides an ongoing attack and the retreat cooldown.
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = Some(Retreat {
             kind,
             ticks: 0,
@@ -2649,22 +2813,40 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
 }
 
 pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
-    crate::abilities::enemy(world, ivy, target)
-        && (target.as_player().is_none() || taming::is_tamed(ivy))
-        && !matches!(
-            target.type_id().trim_start_matches("minecraft:"),
-            "iron_golem" | "villager" | "wandering_trader"
-        )
-        && !(taming::owner(target).is_some() && taming::owner(ivy) == taming::owner(target))
+    let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
+        return false;
+    };
+    view.kind & moddedmc_api::entities::ENTITY_LIVING != 0
+        && target.flags() & ENTITY_ALIVE != 0
+        && !friendly(world, ivy, target)
+        && (target.as_player().is_none()
+            || (taming::is_tamed(ivy) && !matches!(mobs.game_mode(target), Some(1 | 3))))
 }
 
 fn friendly(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
-    target.id() == ivy.id()
-        || crate::allies::is_ally(world, ivy, target)
+    ivy_friendly(
+        target.type_id(),
+        target.id() == ivy.id(),
+        || taming::owner(ivy).is_some_and(|owner| crate::allies::trusts(world, owner, target)),
+        || MOBS.get().is_some_and(|mobs| mobs.allied(ivy, target)),
+    )
+}
+
+// IvyTheDragonMerchant.java:1909-1916: owner trust and native alliances,
+// without the Cindervane-specific kin exception used by the dragon AI.
+fn ivy_friendly(
+    target_type: &str,
+    same_entity: bool,
+    trusted: impl FnOnce() -> bool,
+    allied: impl FnOnce() -> bool,
+) -> bool {
+    same_entity
+        || trusted()
         || matches!(
-            target.type_id().trim_start_matches("minecraft:"),
+            target_type.trim_start_matches("minecraft:"),
             "iron_golem" | "villager" | "wandering_trader"
         )
+        || allied()
 }
 
 fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
@@ -2692,6 +2874,7 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         && state.stance
     {
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = None;
         state.stance = false;
         state.target = None;
@@ -2786,6 +2969,7 @@ fn begin_reactive_stance(world: World<'_>, ivy: Entity<'_>, target: i32, now: u6
         state.stance = true;
         state.sword_damage = sword;
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = None;
         state.dodging = false;
         state.ready = now + if sword.is_some() { 17 } else { 10 };
@@ -2969,6 +3153,7 @@ fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u6
     let state = states.entry(ivy.id()).or_default();
     state.sword_damage = sword_damage;
     state.move_ = Some(action);
+    state.impact_target = state.target;
     state.dodging = true;
     state.start = now;
     state.dodge_ready = now + if counter { 26 } else { 20 };
@@ -3445,14 +3630,8 @@ fn update_armor(world: World<'_>, ivy: Entity<'_>) {
     }
 }
 
-fn impact(
-    world: World<'_>,
-    ivy: Entity<'_>,
-    id: i32,
-    hit: Hit,
-    sword_damage: Option<f32>,
-    dash: bool,
-) {
+// Java clears impactTargetId after a miss so later combo frames cannot hit.
+fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Option<f32>) -> bool {
     let (Some(ai), Some(mobs), Some(entities), Some(body), Some(from)) = (
         MOB_AI.get(),
         MOBS.get(),
@@ -3460,71 +3639,80 @@ fn impact(
         ivy.body(),
         ivy.view(),
     ) else {
-        return;
+        return false;
     };
-    entities.with_entity(world, id, |target| {
-        let (Some(other), Some(view)) = (target.body(), target.view()) else {
-            return;
-        };
-        let range = [hit.range, 1.15, hit.range];
-        if !enemy(world, ivy, target)
-            || !(0..3).all(|i| {
-                body.min[i] - range[i] <= other.max[i] && body.max[i] + range[i] >= other.min[i]
-            })
-        {
-            return;
-        }
-        if dash {
-            ivy.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: forward_impulse(from.position, view.position, from.motion, 0.2, 0.02),
-                ..EntityChange::default()
-            });
-        }
-        if hit.reset {
-            mobs.reset_hurt_cooldown(target);
-        }
-        let damage = if hit.sword {
-            sword_damage.unwrap_or(4.0)
-        } else {
-            hit.damage
-        };
-        let damaged = ai.attack(world, ivy, id, damage);
-        if damaged && hit.sword {
-            let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
-            if fire_aspect > 0 {
-                mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+    entities
+        .with_entity(world, id, |target| {
+            let (Some(other), Some(view)) = (target.body(), target.view()) else {
+                return false;
+            };
+            let range = [hit.range, 1.15, hit.range];
+            if !enemy(world, ivy, target)
+                || !(0..3).all(|i| {
+                    body.min[i] - range[i] < other.max[i] && body.max[i] + range[i] > other.min[i]
+                })
+            {
+                return false;
             }
-            wear_weapon(world, ivy);
-        }
-        if damaged
-            && target.flags() & ENTITY_ALIVE == 0
-            && let Some(effects) = EFFECTS.get()
-        {
-            let xp = effects.mob_experience_reward(target);
-            let remaining = apply_mending(world, ivy, xp);
-            if remaining > 0 {
-                mobs.award_experience(world, view.position, remaining);
+            if hit.nudge > 0.0 {
+                ivy.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: forward_impulse(
+                        from.position,
+                        view.position,
+                        from.motion,
+                        hit.nudge,
+                        0.02,
+                    ),
+                    ..EntityChange::default()
+                });
             }
-        }
-        let delta = flight::offset(view.position, from.position);
-        if delta[0].hypot(delta[2]) > 0.01 {
-            let knockback = hit.knockback
-                + if hit.sword {
-                    f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
-                } else {
-                    0.0
-                };
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: flight::add(
-                    view.motion,
-                    [delta[0] * knockback, hit.lift, delta[2] * knockback],
-                ),
-                ..EntityChange::default()
-            });
-        }
-    });
+            if hit.reset {
+                mobs.reset_hurt_cooldown(target);
+            }
+            let damage = if hit.sword {
+                sword_damage.unwrap_or(4.0)
+            } else {
+                hit.damage
+            };
+            let damaged = ai.attack(world, ivy, id, damage);
+            if damaged && hit.sword {
+                let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
+                if fire_aspect > 0 {
+                    mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+                }
+                wear_weapon(world, ivy);
+            }
+            if damaged
+                && target.flags() & ENTITY_ALIVE == 0
+                && let Some(effects) = EFFECTS.get()
+            {
+                let xp = effects.mob_experience_reward(target);
+                let remaining = apply_mending(world, ivy, xp);
+                if remaining > 0 {
+                    mobs.award_experience(world, view.position, remaining);
+                }
+            }
+            let delta = flight::offset(view.position, from.position);
+            if delta[0].hypot(delta[2]) > 0.01 {
+                let knockback = hit.knockback
+                    + if hit.sword {
+                        f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
+                    } else {
+                        0.0
+                    };
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(
+                        view.motion,
+                        [delta[0] * knockback, hit.lift, delta[2] * knockback],
+                    ),
+                    ..EntityChange::default()
+                });
+            }
+            true
+        })
+        .unwrap_or(false)
 }
 
 /// IvyCombatBrain's melee stance, timed attacks and cooldowns.
@@ -3545,6 +3733,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(state) = states.get_mut(&ivy.id()) {
                 state.move_ = None;
+                state.impact_target = None;
                 state.retreat = None;
                 state.stance = false;
                 state.dodging = false;
@@ -3566,11 +3755,15 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
         states.remove(&ivy.id()).unwrap_or_default()
     };
-    if state.target != Some(id) || !state.stance {
+    if state.target != Some(id) {
         state.target = Some(id);
+        state.dash_read = DashRead::default();
+    }
+    if !state.stance {
         state.sword_damage = equipped_weapon(world, ivy);
         state.stance = true;
         state.move_ = None;
+        state.impact_target = None;
         state.dodging = false;
         state.retreat = None;
         state.dash_read = DashRead::default();
@@ -3587,10 +3780,16 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let elapsed = now.saturating_sub(state.start);
         let sword_dash = action.clip == DASH[1].clip;
         if THROW.iter().any(|throw| throw.clip == action.clip) {
-            if matches!(elapsed, 6 | 14) {
-                throw_venom(world, ivy, id);
+            if matches!(elapsed, 6 | 14)
+                && let Some(target) = state.impact_target
+            {
+                throw_venom(world, ivy, target);
             }
-            if elapsed == 19 {
+            if elapsed == 19
+                && let Some(at) = state
+                    .impact_target
+                    .and_then(|target| target_position(world, ivy, target))
+            {
                 ivy.change(&EntityChange {
                     mask: SET_MOTION,
                     motion: forward_impulse(view.position, at, view.motion, 0.82, 0.03),
@@ -3601,7 +3800,11 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 state.ready = now + 30;
             }
         }
-        if (action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4) {
+        if ((action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4))
+            && let Some(at) = state
+                .impact_target
+                .and_then(|target| target_position(world, ivy, target))
+        {
             ivy.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: forward_impulse(
@@ -3615,17 +3818,24 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             });
         }
         for &hit in action.hits.iter().filter(|hit| hit.tick == elapsed) {
-            impact(
-                world,
-                ivy,
-                id,
-                hit,
-                state.sword_damage,
-                sword_dash || action.clip == DASH[0].clip,
-            );
+            let sword_damage = state.sword_damage;
+            state.apply_committed_impact(|target| impact(world, ivy, target, hit, sword_damage));
+        }
+        if elapsed == 15
+            && (action.clip == BOXING[2].clip || action.clip == SWORD[2].clip)
+            && let Some(at) = state
+                .impact_target
+                .and_then(|target| target_position(world, ivy, target))
+        {
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: forward_impulse(at, view.position, view.motion, 1.25, 0.04),
+                ..EntityChange::default()
+            });
         }
         if elapsed >= action.duration {
             state.move_ = None;
+            state.impact_target = None;
             state.dodging = false;
         }
     } else if distance > 2.45 {
@@ -3634,6 +3844,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             ai.stop(ivy);
             state.sword_damage = equipped_weapon(world, ivy);
             state.move_ = Some(THROW[usize::from(state.sword_damage.is_some())]);
+            state.impact_target = Some(id);
             state.start = now;
             state.projectile_ready = now + 100;
             state.combo_ready = now + 30;
@@ -3648,6 +3859,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 ai.stop(ivy);
                 state.sword_damage = equipped_weapon(world, ivy);
                 state.move_ = Some(DASH[usize::from(state.sword_damage.is_some())]);
+                state.impact_target = Some(id);
                 state.start = now;
                 state.ready = now + 30;
                 state.combo_ready = now + 30;
@@ -3692,6 +3904,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 state.combo_ready = now + 30;
             }
             state.move_ = Some(action);
+            state.impact_target = Some(id);
         }
     }
     FIGHTS
@@ -3809,6 +4022,21 @@ fn custom_data(stack: &mut Compound) -> Option<&mut Compound> {
     Some(custom)
 }
 
+// IvyOctopusPlushieItem.findLoadedIvy rejects invalid targets before summoning.
+fn plushie_failure(result: Option<bool>) -> Option<(&'static str, &'static str)> {
+    match result {
+        Some(true) => None,
+        Some(false) => Some((
+            "message.saintsdragons.ivy_plushie.no_safe_position",
+            "The plushie's magic fizzles out.",
+        )),
+        None => Some((
+            "message.saintsdragons.ivy_plushie.not_loaded",
+            "Ivy is too far away for the plushie's magic to reach.",
+        )),
+    }
+}
+
 pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
     let (Some(viewer), Some(mobs), Some(entities)) = (click.player, MOBS.get(), ENTITIES.get())
     else {
@@ -3817,11 +4045,10 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
     let Some(owner) = mobs.uuid(viewer) else {
         return UseResult::Fail;
     };
-    let Some(mut stack) = click
-        .stack
-        .read()
-        .and_then(|nbt| fastnbt::from_bytes::<Compound>(&nbt).ok())
-    else {
+    let Some(original) = click.stack.read() else {
+        return UseResult::Fail;
+    };
+    let Ok(mut stack) = fastnbt::from_bytes::<Compound>(&original) else {
         return UseResult::Fail;
     };
     let Some(custom) = custom_data(&mut stack) else {
@@ -3856,10 +4083,10 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             || ivy.flags() & ENTITY_ALIVE == 0
             || !taming::is_owner(ivy, viewer)
         {
-            return false;
+            return None;
         }
         let (Some(from), Some(to), Some(body)) = (ivy.view(), viewer.view(), ivy.body()) else {
-            return false;
+            return Some(false);
         };
         let Some(at) = [
             [1.0, 0.0, 0.0],
@@ -3872,15 +4099,15 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
         .flat_map(|[x, _, z]| [0.0, 0.5, 1.0, 2.0].map(move |y| [x, y, z]))
         .map(|offset| flight::add(to.position, offset))
         .find(|at| flight::clear_body(click.world, body, flight::offset(*at, from.position))) else {
-            return false;
+            return Some(false);
         };
         let Some(custom) = custom_data(&mut stack) else {
-            return false;
+            return Some(false);
         };
         custom.insert("BoundOwnerUUID".into(), uuid_value(owner));
         custom.insert("BoundIvyUUID".into(), uuid_value(uuid));
         if !fastnbt::to_bytes(&stack).is_ok_and(|nbt| click.stack.write(&nbt)) {
-            return false;
+            return Some(false);
         }
         if source.id() == click.world.id() {
             ivy.stop_riding();
@@ -3896,7 +4123,8 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             .and_then(|transfer| transfer.transfer(ivy, click.world, at))
             .is_none()
         {
-            return false;
+            click.stack.write(&original);
+            return Some(false);
         }
         if let Some(effects) = EFFECTS.get() {
             for (world, pos) in [(source, from.position), (click.world, at)] {
@@ -3918,31 +4146,57 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
                 );
             }
         }
-        true
+        Some(true)
     });
-    if result == Some(true) {
-        click.cooldown(40);
-        UseResult::Success
-    } else if result.is_none() {
-        speak(
-            viewer,
-            "message.saintsdragons.ivy_plushie.not_loaded",
-            "Ivy is too far away for the plushie's magic to reach.",
-        );
+    if let Some((key, fallback)) = plushie_failure(result.flatten()) {
+        speak(viewer, key, fallback);
         UseResult::Fail
     } else {
-        speak(
-            viewer,
-            "message.saintsdragons.ivy_plushie.no_safe_position",
-            "The plushie's magic fizzles out.",
-        );
-        UseResult::Fail
+        click.cooldown(40);
+        UseResult::Success
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plushie_distinguishes_unavailable_ivy_from_failed_summon() {
+        for unavailable in [None, Some(None)] {
+            assert_eq!(
+                plushie_failure(unavailable.flatten()).map(|(key, _)| key),
+                Some("message.saintsdragons.ivy_plushie.not_loaded")
+            );
+        }
+        assert_eq!(
+            plushie_failure(Some(false)).map(|(key, _)| key),
+            Some("message.saintsdragons.ivy_plushie.no_safe_position")
+        );
+        assert!(plushie_failure(Some(true)).is_none());
+    }
+
+    #[test]
+    fn ivy_friendly_hits_do_not_inherit_dragon_kin() {
+        // IvyTheDragonMerchant.java:1579-1585,1909-1916;
+        // DragonTargetingHelper.java:101-103.
+        let friendly =
+            |kind, same, trusted, allied| ivy_friendly(kind, same, || trusted, || allied);
+        assert!(!friendly(crate::CINDERVANE_CARRIER, false, false, false));
+        assert!(friendly(crate::CINDERVANE_CARRIER, false, true, false));
+        assert!(friendly(crate::CINDERVANE_CARRIER, false, false, true));
+        assert!(friendly("minecraft:player", false, true, false));
+        assert!(friendly("minecraft:iron_golem", false, false, false));
+        assert!(friendly("minecraft:villager", false, false, false));
+        assert!(friendly("minecraft:wandering_trader", false, false, false));
+        assert!(friendly(
+            "saintsdragons:ivy_the_merchant",
+            true,
+            false,
+            false
+        ));
+        assert!(!friendly("minecraft:zombie", false, false, false));
+    }
 
     #[test]
     fn refuses_only_custom_named_tags() {
@@ -4083,6 +4337,49 @@ mod tests {
             forward_impulse(from, [3.0, 0.0, 0.0], [0.0; 3], 0.85, 0.03),
             [0.85, 0.03, 0.0]
         );
+    }
+
+    #[test]
+    fn committed_combo_keeps_original_target_until_a_miss() {
+        let mut fight = Fight {
+            target: Some(8),
+            impact_target: Some(4),
+            ..Default::default()
+        };
+        fight.apply_committed_impact(|id| {
+            assert_eq!(id, 4);
+            true
+        });
+        fight.apply_committed_impact(|id| {
+            assert_eq!(id, 4);
+            false
+        });
+        fight.apply_committed_impact(|_| panic!("missed combo must not hit again"));
+        assert_eq!(fight.target, Some(8));
+        assert_eq!(fight.impact_target, None);
+    }
+
+    #[test]
+    fn combo_impact_nudges_follow_java_frames() {
+        for (action, expected) in [
+            (BOXING[2], &[(13, 1.0)][..]),
+            (BOXING[3], &[(19, 0.55)][..]),
+            (BOXING[4], &[(16, 0.55)][..]),
+            (SWORD[2], &[(13, 1.25)][..]),
+            (SWORD[3], &[(19, 0.80)][..]),
+            (SWORD[4], &[(16, 0.80)][..]),
+            (SWORD[5], &[(6, 0.25), (14, 0.2), (22, 0.3)][..]),
+            (DASH[0], &[(8, 0.2)][..]),
+            (DASH[1], &[(13, 0.2)][..]),
+        ] {
+            let actual: Vec<_> = action
+                .hits
+                .iter()
+                .filter(|hit| hit.nudge > 0.0)
+                .map(|hit| (hit.tick, hit.nudge))
+                .collect();
+            assert_eq!(actual.as_slice(), expected);
+        }
     }
 
     #[test]

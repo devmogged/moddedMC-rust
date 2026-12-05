@@ -152,13 +152,20 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
                     path.display()
                 );
                 if let Some(resources) = resources {
-                    if resources.join("data").is_dir() {
-                        pumpkin_core::data::datapack::register_builtin_datapack(
-                            format!("mod/{}", module.id),
-                            resources.clone(),
-                        );
+                    let has_data = resources.join("data").is_dir();
+                    if has_data || resources.join("pack.mcmeta").is_file() {
+                        match crate::resources::filtered_pack(module.id, &resources) {
+                            Ok(pack) => pumpkin_core::data::datapack::register_builtin_datapack(
+                                format!("mod/{}", module.id),
+                                pack,
+                            ),
+                            Err(error) => tracing::error!(
+                                "moddedmc: {}: cannot filter packaged datapack: {error}",
+                                module.id
+                            ),
+                        }
                     }
-                    if resources.join("assets").is_dir() {
+                    if has_data || resources.join("assets").is_dir() {
                         crate::content_pack::add_asset_root(resources);
                     }
                 }
@@ -224,7 +231,7 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
 }
 
 /// Marks fully extracted resources, so an interrupted extraction is redone.
-const EXTRACTED: &str = ".extracted";
+const EXTRACTED: &str = ".extracted-v2";
 
 fn extract_resources<R: Read + std::io::Seek>(
     zip: &mut zip::ZipArchive<R>,
@@ -239,7 +246,11 @@ fn extract_resources<R: Read + std::io::Seek>(
             let name = entry.name().unwrap_or_default();
             return Err(format!("unsafe path in mod package: {name}"));
         };
-        if !(relative.starts_with("data") || relative.starts_with("assets")) || entry.is_dir() {
+        if !(relative.starts_with("data")
+            || relative.starts_with("assets")
+            || relative == Path::new("pack.mcmeta"))
+            || entry.is_dir()
+        {
             continue;
         }
         let target = pack.join(relative);
@@ -371,7 +382,7 @@ unsafe fn validate_mod_api(api: *const ModApi) -> Result<(), String> {
 // ---------------------------------------------------------------- host functions
 
 /// The host table handed to one mod.
-fn host_api(id: &str) -> HostApi {
+pub fn host_api(id: &str) -> HostApi {
     let dir = Path::new("config").join(id);
     // Mods used to be Pumpkin plugins with their data in plugins/<id>; keep it.
     let old = Path::new("plugins").join(id);
@@ -403,6 +414,8 @@ fn host_api(id: &str) -> HostApi {
         tick_count,
         dimension,
         get_interface: crate::interfaces::get_interface,
+        mob_goal_control: &raw const crate::mob_ai::GOAL_CONTROL,
+        actor_path_malus: crate::mob_ai::actor_path_malus,
     }
 }
 

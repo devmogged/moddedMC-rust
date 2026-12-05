@@ -1,0 +1,102 @@
+# Tunnel throughput: first observation, rate samples, interval selection, inactivity and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2052.5 105 2012.5
+wait 3
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+wait 4
+cmd setblock 2049 100 2010 create:creative_motor[facing=east]
+cmd setblock 2050 100 2010 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2050 100 2014 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.4 with create:belt_connector
+wait 1
+bot hotbar 4
+wait 1
+bot use 2050 100 2010 east
+wait 1
+bot use 2050 100 2014 east
+await-cmd 12 create:belt\[facing=south,part=middle,slope=horizontal,waterlogged=false\].*Speed=16 && kinetics 2050 100 2012
+cmd setblock 2050 100 2015 create:depot
+cmd item replace entity tester hotbar.0 with create:andesite_tunnel
+bot hotbar 0
+wait 1
+bot use 2050 100 2011 up
+await-cmd 5 Test passed && execute if block 2050 101 2011 create:andesite_tunnel[axis=z]
+cmd item replace entity tester hotbar.0 with create:brass_tunnel
+wait 0.5
+bot use 2050 100 2013 up
+await-cmd 5 Test passed && execute if block 2050 101 2013 create:brass_tunnel[axis=z]
+cmd setblock 2053 100 2011 minecraft:oak_sign[rotation=0]
+cmd setblock 2053 100 2013 minecraft:oak_sign[rotation=0]
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 0.5
+bot use 2053 100 2011 west
+wait 0.5
+bot use 2050 101 2011 up
+await-cmd 5 Test passed && execute if block 2050 102 2011 create:display_link[facing=up]
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 1
+bot use 2053 100 2013 west
+wait 0.5
+bot use 2050 101 2013 up
+await-cmd 5 Test passed && execute if block 2050 102 2013 create:display_link[facing=up]
+bot hotbar 1
+wait 0.5
+bot use 2050 102 2011 east
+wait 0.5
+bot click-label Item Throughput - Second - Line 2
+await-cmd 5 following block data: "create:item_throughput" && data get block 2050 102 2011 Source.Id
+bot use 2050 102 2013 east
+wait 0.5
+bot click-label Item Throughput - Minute - Line 2
+await-cmd 5 following block data: 1$ && data get block 2050 102 2013 Source.Interval
+cmd summon minecraft:item 2050.5 101.1 2010.5 {Item:{id:"minecraft:iron_ingot",count:5},PickupDelay:32767s}
+await-cmd 12 following block data: [0-9]+L && data get block 2050 102 2011 Source.LastReceived
+await-cmd 12 following block data: [0-9]+L && data get block 2050 102 2013 Source.LastReceived
+await-cmd 8 following block data: 5$ && data get block 2050 100 2015 HeldItem.Item.count
+cmd tp tester 2052.5 100 2012.5
+bot use 2050 100 2015 up
+await-cmd 5 Found no elements matching HeldItem && data get block 2050 100 2015 HeldItem
+cmd summon minecraft:item 2050.5 101.1 2010.5 {Item:{id:"minecraft:gold_ingot",count:12},PickupDelay:32767s}
+await-cmd 12 following block data: 1$ && data get block 2050 102 2011 Source.Index
+await-cmd 12 following block data: 1$ && data get block 2050 102 2013 Source.Index
+await-cmd 5 following block data: 12$ && data get block 2050 102 2011 Source.LastReceivedAmount
+await-cmd 5 following block data: [0-9]+\.[0-9]+f && data get block 2050 102 2013 Source.Rate
+await-cmd 8 following block data: .*"[1-9][0-9,.]*".* && data get block 2053 100 2013 front_text.messages[1]
+await-cmd 8 following block data: 12$ && data get block 2050 100 2015 HeldItem.Item.count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 1$ && data get block 2050 102 2011 Source.Index
+await-cmd 5 following block data: 1$ && data get block 2050 102 2013 Source.Index
+cmd tp tester 2052.5 100 2012.5
+bot hotbar 2
+wait 0.5
+bot use 2050 102 2013 east
+wait 0.5
+bot click-label Item Throughput - Hour - Line 2
+await-cmd 5 following block data: 2$ && data get block 2050 102 2013 Source.Interval
+await-cmd 5 following block data: 1$ && data get block 2050 102 2013 Source.Index
+await-cmd 25 following block data: (?:1b|1)$ && data get block 2050 102 2013 Source.Inactive
+await-cmd 35 following block data: .*"0".* && data get block 2053 100 2013 front_text.messages[1]
+cmd setblock 2051 102 2011 minecraft:redstone_block
+await-cmd 15 Test passed && execute if block 2050 102 2011 create:display_link[powered=true]
+bot use 2050 100 2015 up
+await-cmd 5 Found no elements matching HeldItem && data get block 2050 100 2015 HeldItem
+cmd summon minecraft:item 2050.5 101.1 2010.5 {Item:{id:"minecraft:diamond",count:8},PickupDelay:32767s}
+await-cmd 12 following block data: 2$ && data get block 2050 102 2013 Source.Index
+await-cmd 5 following block data: 1$ && data get block 2050 102 2011 Source.Index
+await-cmd 5 following block data: 8$ && data get block 2050 102 2013 Source.LastReceivedAmount
+cmd setblock 2051 102 2011 minecraft:air
+await-cmd 15 Test passed && execute if block 2050 102 2011 create:display_link[powered=false]
+await-cmd 5 following block data: 1$ && data get block 2050 102 2011 Source.Index
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

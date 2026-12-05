@@ -1,0 +1,291 @@
+{
+  "credit": "Cuboid conversion of Create 6.0.10 blaze_rods_small.obj; original geometry and face UVs.",
+  "textures": {
+    "rod": "create:block/blaze_active",
+    "particle": "#rod"
+  },
+  "elements": [
+    {
+      "from": [
+        1.5,
+        4.5,
+        5
+      ],
+      "to": [
+        3.5,
+        8.5,
+        7
+      ],
+      "shade": false,
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            0,
+            6,
+            2,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "texture": "#rod",
+          "rotation": 180
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        4.5,
+        12.5
+      ],
+      "to": [
+        7,
+        8.5,
+        14.5
+      ],
+      "shade": false,
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            0,
+            6,
+            2,
+            8
+          ],
+          "texture": "#rod",
+          "rotation": 90
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "texture": "#rod",
+          "rotation": 90
+        }
+      }
+    },
+    {
+      "from": [
+        12.5,
+        4.5,
+        9
+      ],
+      "to": [
+        14.5,
+        8.5,
+        11
+      ],
+      "shade": false,
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            0,
+            6,
+            2,
+            8
+          ],
+          "texture": "#rod",
+          "rotation": 180
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "from": [
+        9,
+        4.5,
+        1.5
+      ],
+      "to": [
+        11,
+        8.5,
+        3.5
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            0,
+            6,
+            2,
+            8
+          ],
+          "texture": "#rod",
+          "rotation": 270
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            2,
+            2
+          ],
+          "texture": "#rod",
+          "rotation": 270
+        }
+      }
+    }
+  ]
+}

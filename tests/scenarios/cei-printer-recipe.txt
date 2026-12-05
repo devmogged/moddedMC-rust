@@ -1,0 +1,61 @@
+# A synthetic datapack recipe (CEI itself ships no printing recipes).
+# 2025 Fabric droplets = 25 mB. One base consumed, ghost template retained.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+datapack tests/fixtures/cei-printer-recipe cei-recipe
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd gamemode creative tester
+cmd tp tester 1022.5 103 1026.5
+wait 4
+cmd fill 1020 100 1020 1034 110 1032 minecraft:air
+cmd fill 1020 99 1020 1034 99 1032 minecraft:stone
+cmd setblock 1023 102 1023 create:creative_motor[facing=east]
+cmd setblock 1024 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1025 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1024 102 1026 create:depot
+cmd setblock 1024 104 1026 create_enchantment_industry:printer[facing=west]
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 1026 104 1026 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1027 104 1026 create:fluid_tank
+await-cmd 5 Speed=16\b && kinetics 1023 102 1023
+cmd kinetics 1023 102 1023 0
+await-cmd 5 Tank\(empty 0/4000 mB\) && fluidpipe 1024 104 1026
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot hotbar 0
+wait 1
+bot use 1024 104 1026 west
+await-cmd 5 block data: "minecraft:stick" && data get block 1024 104 1026 PrintingTemplate.id
+await-cmd 5 Found 1 matching item && clear tester minecraft:stick 0
+cmd summon minecraft:item 1024.5 103.2 1026.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:32767s}
+await-cmd 5 block data: "minecraft:paper" && data get block 1024 102 1026 HeldItem.Item.id
+wait 3
+await-cmd 5 block data: "minecraft:paper" && data get block 1024 102 1026 HeldItem.Item.id
+cmd tp tester 1029.5 103 1026.5
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 1
+bot use 1027 104 1026 east
+await-cmd 5 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd kinetics 1023 102 1023 64
+await-cmd 15 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 15 block data: "minecraft:book" && data get block 1024 102 1026 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 1024 102 1026 HeldItem.Item.count
+await-cmd 5 Tank\(minecraft:water 975/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 5 block data: "minecraft:stick" && data get block 1024 104 1026 PrintingTemplate.id
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1022.5 103 1026.5
+wait 3
+await-cmd 5 Tank\(minecraft:water 975/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 5 block data: "minecraft:book" && data get block 1024 102 1026 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 1024 102 1026 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

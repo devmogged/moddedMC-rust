@@ -1,0 +1,9 @@
+{
+  "type": "create:splashing",
+  "ingredient": "#minecraft:terracotta",
+  "results": [
+    {
+      "id": "minecraft:terracotta"
+    }
+  ]
+}

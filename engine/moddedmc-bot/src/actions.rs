@@ -70,6 +70,9 @@ impl State {
     }
 
     fn click(&self, slot: i16, button: &str) -> Result<SClickSlot, String> {
+        if slot < 0 && (slot != -999 || !matches!(button, "left" | "right")) {
+            return Err("invalid inventory slot".into());
+        }
         let (button, mode) = match button {
             "left" => (0, SlotActionType::Pickup),
             "right" => (1, SlotActionType::Pickup),
@@ -178,11 +181,7 @@ pub async fn perform(
         }
         ("use-display", coords) => use_display(player, writer, coords).await,
         ("inventory-click", [slot, button]) => {
-            let slot = slot
-                .parse::<i16>()
-                .ok()
-                .filter(|slot| *slot >= 0)
-                .ok_or("invalid inventory slot")?;
+            let slot = slot.parse::<i16>().map_err(|_| "invalid inventory slot")?;
             let mut writer = writer.lock().await;
             let packet = {
                 let mut state = state.lock().await;
@@ -217,16 +216,22 @@ async fn use_display(
     writer: &Writer,
     parts: &[&str],
 ) -> Result<(), String> {
-    let (coords, state) = match parts {
-        [coords @ .., state] if parts.len() == 4 => (coords, Some(*state)),
-        _ => (parts, None),
+    let id = {
+        let player = player.lock().await;
+        match parts {
+            [x, y, z, "offset", dx, dy, dz] => player
+                .entities
+                .target_display_offset(vector(&[*x, *y, *z])?, vector(&[*dx, *dy, *dz])?)?,
+            [coords @ .., state] if parts.len() == 4 => player.entities.target_state(
+                "minecraft:block_display",
+                vector(coords)?,
+                Some(*state),
+            )?,
+            _ => player
+                .entities
+                .target_state("minecraft:block_display", vector(parts)?, None)?,
+        }
     };
-    let anchor = vector(coords)?;
-    let id = player
-        .lock()
-        .await
-        .entities
-        .target_state("minecraft:block_display", anchor, state)?;
     send(
         writer,
         &SCustomPayload {
@@ -319,6 +324,19 @@ mod tests {
         assert_eq!(click.mode, SlotActionType::QuickMove);
         state.observe(p::CONTAINER_CLOSE.0, &[7])?;
         assert_eq!(state.click(2, "left")?.sync_id.0, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn outside_click_uses_protocol_pickup_sentinel() -> Result<(), String> {
+        let state = State::default();
+        for (button, expected) in [("left", 0), ("right", 1)] {
+            let click = state.click(-999, button)?;
+            assert_eq!((click.slot, click.button), (-999, expected));
+            assert_eq!(click.mode, SlotActionType::Pickup);
+        }
+        assert!(state.click(-999, "drop").is_err());
+        assert!(state.click(-1, "left").is_err());
         Ok(())
     }
 }

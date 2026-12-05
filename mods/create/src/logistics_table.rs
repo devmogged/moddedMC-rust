@@ -12,15 +12,18 @@ use moddedmc_api::{
     },
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    stacks::ItemDisplay,
 };
 
 use crate::{
     CONTENT, EFFECTS, STACKS, StateIds,
     belt_inventory::{self, TransportedItemStack, count, with_count},
-    belt_tunnel::read,
+    belt_tunnel::{read, shift},
+    display_model::ModelDisplay,
     filtering::{self, Compound},
     logistics_shop::{self, RequestData},
     processing_recipes::item_id,
+    steam_engine::{compose, rotate_vector, spin},
 };
 
 const ENTITY: &str = "create:table_cloth";
@@ -328,14 +331,108 @@ fn sound(world: World<'_>, pos: Pos, name: &str) {
     }
 }
 
-type Visible = [Option<TransportedItemStack>; SLOTS];
+#[derive(Default)]
+struct Visible {
+    items: [Option<TransportedItemStack>; SLOTS],
+    price_tag: ModelDisplay,
+    currency: Option<TransportedItemStack>,
+    shop_pose: Option<(i32, bool)>,
+}
+
+/// Direction and placement are from TableClothRenderer and TableClothFilterSlot.
+/// The host's sturdy-face predicate is the closest available equivalent to the
+/// released full occlusion-face predicate.
+fn price_tag_occluded(world: World<'_>, pos: Pos, facing: i32) -> bool {
+    let facing = facing.rem_euclid(4);
+    let side = [3, 4, 2, 5][facing as usize];
+    let front = shift(pos, side);
+    state(read(world, front)).is_some() || world.face_sturdy(shift(front, 0), side ^ 1)
+}
+
+fn price_tag_offset(facing: i32, top: bool) -> [f64; 3] {
+    let local = if top {
+        [0.5, 0.75 / 16., 15.25 / 16.]
+    } else {
+        [12. / 16., -2.75 / 16., 16.75 / 16.]
+    };
+    let angle = -f64::from(facing.rem_euclid(4)) * std::f64::consts::FRAC_PI_2;
+    let x = local[0] - 0.5;
+    let z = local[2] - 0.5;
+    [
+        0.5 + x * angle.cos() + z * angle.sin(),
+        local[1],
+        0.5 - x * angle.sin() + z * angle.cos(),
+    ]
+}
+
+fn price_tag_contains_hit(facing: i32, top: bool, hit: [f64; 3]) -> bool {
+    let offset = price_tag_offset(facing, top);
+    hit.iter()
+        .zip(offset)
+        .map(|(actual, expected)| (actual - expected).powi(2))
+        .sum::<f64>()
+        < 0.25_f64.powi(2)
+}
+
+pub(crate) fn targets_price_tag(
+    world: World<'_>,
+    pos: Pos,
+    fields: &Compound,
+    hit: [f32; 3],
+) -> bool {
+    let facing = match fields.get("Facing") {
+        Some(Value::Int(n)) => n.rem_euclid(4),
+        _ => 0,
+    };
+    price_tag_contains_hit(
+        facing,
+        price_tag_occluded(world, pos, facing),
+        hit.map(f64::from),
+    )
+}
+
+fn price_tag_pose(pos: Pos, facing: i32) -> ItemDisplay {
+    ItemDisplay {
+        position: [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+        rotation: spin(1, ((180 - facing * 90) as f32).to_radians()),
+        scale: 1.,
+        context: 0,
+        interpolation: 0,
+    }
+}
+
+fn currency_pose(mut shown: ItemDisplay, facing: i32, top: bool, block: bool) -> ItemDisplay {
+    let local = if top {
+        [0., -7.25, 7.25]
+    } else {
+        [4., -10.75, 8.75]
+    };
+    let offset = rotate_vector(
+        spin(1, (-(facing.rem_euclid(4) * 90) as f32).to_radians()),
+        local.map(|v| v / 16.),
+    );
+    shown.rotation = compose(
+        shown.rotation,
+        spin(0, if top { std::f32::consts::FRAC_PI_2 } else { 0. }),
+    );
+    shown.scale = 0.5 * (if block { 1. } else { 0.5 } + 1. / 64.);
+    let item_offset = rotate_vector(
+        shown.rotation,
+        [0., 0., if block { 0. } else { -0.15 * shown.scale }],
+    );
+    for i in 0..3 {
+        shown.position[i] += f64::from(offset[i] + item_offset[i]);
+    }
+    shown.context = 8; // FIXED
+    shown
+}
 #[derive(Default)]
 struct Active {
     displays: HashMap<Pos, Visible>,
     dirty: HashSet<Pos>,
 }
 static ACTIVE: LazyLock<Mutex<HashMap<usize, Active>>> = LazyLock::new(Mutex::default);
-fn dirty(world: World<'_>, pos: Pos) {
+pub(crate) fn dirty(world: World<'_>, pos: Pos) {
     ACTIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -477,12 +574,13 @@ pub(crate) fn wrench_pickup(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
-fn remove(world: World<'_>, visible: Visible) {
-    for item in visible.into_iter().flatten() {
+fn remove(world: World<'_>, mut visible: Visible) {
+    for item in visible.items.into_iter().flatten().chain(visible.currency) {
         belt_inventory::remove_display(world, &item);
     }
+    visible.price_tag.clear(world);
 }
-pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let active = all.entry(world.id()).or_default();
     for event in events {
@@ -494,8 +592,21 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             active.dirty.remove(&pos);
         }
     }
+    // Release lazyTick samples neighbor occlusion every ten ticks, including
+    // ordinary vanilla neighbor changes which do not emit content events.
+    if time.is_multiple_of(10) {
+        active
+            .dirty
+            .extend(active.displays.iter().filter_map(|(&pos, visible)| {
+                let (facing, top) = visible.shop_pose?;
+                (price_tag_occluded(world, pos, facing) != top).then_some(pos)
+            }));
+    }
     for pos in active.dirty.drain() {
         let Some((_, cloth, fields)) = snapshot(world, pos) else {
+            if let Some(visible) = active.displays.remove(&pos) {
+                remove(world, visible);
+            }
             continue;
         };
         if !cloth.entity {
@@ -504,7 +615,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
             continue;
         }
-        let Some(items) = RequestData::from_fields(&fields)
+        let request = RequestData::from_fields(&fields);
+        let is_shop = request.is_some();
+        let Some(items) = request
             .map(|request| {
                 request
                     .encoded_request
@@ -520,11 +633,43 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             continue;
         };
         let visible = active.displays.entry(pos).or_default();
-        let yaw = match fields.get("Facing") {
-            Some(Value::Int(n)) => 180 - n.rem_euclid(4) * 90,
-            _ => 180,
+        let facing = match fields.get("Facing") {
+            Some(Value::Int(n)) => n.rem_euclid(4),
+            _ => 0,
         };
-        for (index, display) in visible.iter_mut().enumerate() {
+        let yaw = 180 - facing * 90;
+        if is_shop {
+            let top = price_tag_occluded(world, pos, facing);
+            let shown = price_tag_pose(pos, facing);
+            visible.shop_pose = Some((facing, top));
+            visible.price_tag.show(
+                world,
+                if top {
+                    "create:moddedmc/parts/logistics/table_cloth/price_top"
+                } else {
+                    "create:moddedmc/parts/logistics/table_cloth/price_side"
+                },
+                &shown,
+            );
+            let currency = fields.get("Filter").filter(|item| count(item) > 0);
+            let block = currency
+                .and_then(|item| fastnbt::to_bytes(item).ok())
+                .and_then(|bytes| STACKS.get()?.info(&bytes))
+                .is_some_and(|info| info.block);
+            filtering::render(
+                world,
+                currency,
+                &mut visible.currency,
+                currency_pose(shown, facing, top, block),
+            );
+        } else {
+            visible.shop_pose = None;
+            visible.price_tag.clear(world);
+            if let Some(currency) = visible.currency.take() {
+                belt_inventory::remove_display(world, &currency);
+            }
+        }
+        for (index, display) in visible.items.iter_mut().enumerate() {
             let item = items.get(index);
             let mut center = [
                 f64::from(pos.x) + 0.5,
@@ -576,6 +721,35 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn price_tag_hit_tracks_facing_and_occlusion() {
+        let exposed = [
+            [0.75, 0., 1.],
+            [0., 0., 0.75],
+            [0.25, 0., 0.],
+            [1., 0., 0.25],
+        ];
+        let covered = [
+            [0.5, 0.0625, 0.95],
+            [0.05, 0.0625, 0.5],
+            [0.5, 0.0625, 0.05],
+            [0.95, 0.0625, 0.5],
+        ];
+        for facing in 0..4 {
+            assert!(price_tag_contains_hit(
+                facing,
+                false,
+                exposed[facing as usize]
+            ));
+            assert!(price_tag_contains_hit(
+                facing,
+                true,
+                covered[facing as usize]
+            ));
+            assert!(!price_tag_contains_hit(facing, false, [0.5, 0.0625, 0.5]));
+            assert!(!price_tag_contains_hit(facing, true, [0.5, 0.0625, 0.5]));
+        }
+    }
     #[test]
     fn released_variants_and_owned_stack_limits() {
         assert_eq!(CLOTHS.len(), 19);

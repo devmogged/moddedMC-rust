@@ -1,4 +1,4 @@
-//! The released rim and drain models on straight fluid pipes.
+//! The released rim and drain models for fluid pipes.
 
 use std::collections::HashMap;
 
@@ -12,6 +12,7 @@ use super::network_graph::BlockFace;
 pub(super) enum Fitting {
     Rim,
     Drain,
+    DrainWithConnector,
 }
 
 impl Fitting {
@@ -19,6 +20,7 @@ impl Fitting {
         let part = match self {
             Self::Rim => "rim",
             Self::Drain => "drain",
+            Self::DrainWithConnector => "drain_with_connector",
         };
         let side = DIRECTIONS[usize::from(side)];
         format!("create:moddedmc/parts/fluid_pipe/{part}/{side}")
@@ -70,6 +72,12 @@ pub(crate) struct Mounted {
     local: [i32; 3],
     model: String,
     display: ModelDisplay,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MountedPipes {
+    pub(crate) visual_states: HashMap<usize, u32>,
+    pub(crate) parts: Vec<Mounted>,
 }
 
 impl Mounted {

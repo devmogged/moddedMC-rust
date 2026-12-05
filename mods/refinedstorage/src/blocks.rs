@@ -41,6 +41,12 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/barrel",
     },
     Definition {
+        id: "refinedstorage:disk_interface",
+        label: "Disk Interface",
+        role: Role::DiskInterface,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
         id: "refinedstorage:1k_storage_block",
         label: "1k Storage Block",
         role: Role::Storage,
@@ -67,6 +73,36 @@ pub const BLOCKS: &[Definition] = &[
     Definition {
         id: "refinedstorage:creative_storage_block",
         label: "Creative Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:64b_fluid_storage_block",
+        label: "64B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:256b_fluid_storage_block",
+        label: "256B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:1024b_fluid_storage_block",
+        label: "1024B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:4096b_fluid_storage_block",
+        label: "4096B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:creative_fluid_storage_block",
+        label: "Creative Fluid Storage Block",
         role: Role::Storage,
         model: "minecraft:block/barrel",
     },
@@ -125,6 +161,18 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/observer",
     },
     Definition {
+        id: "refinedstorage:storage_monitor",
+        label: "Storage Monitor",
+        role: Role::StorageMonitor,
+        model: "minecraft:block/observer",
+    },
+    Definition {
+        id: "refinedstorage:constructor",
+        label: "Constructor",
+        role: Role::Constructor,
+        model: "minecraft:block/dropper",
+    },
+    Definition {
         id: "refinedstorage:destructor",
         label: "Destructor",
         role: Role::Destructor,
@@ -136,6 +184,24 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::Detector,
         model: "minecraft:block/target",
     },
+    Definition {
+        id: crate::security_manager::ID,
+        label: "Security Manager",
+        role: Role::SecurityManager,
+        model: "minecraft:block/iron_block",
+    },
+    Definition {
+        id: crate::bridge::RECEIVER,
+        label: "Network Receiver",
+        role: Role::NetworkReceiver,
+        model: "minecraft:block/emerald_block",
+    },
+    Definition {
+        id: crate::bridge::TRANSMITTER,
+        label: "Network Transmitter",
+        role: Role::NetworkTransmitter,
+        model: "minecraft:block/lapis_block",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
@@ -143,9 +209,10 @@ const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     let detector = def.role == Role::Detector;
     let powered: &[bool] = if detector { &[false, true] } else { &[false] };
-    FACING
+    let mut states: Vec<_> = FACING
         .iter()
         .zip(0u8..)
+        .filter(|(_, face)| def.role != Role::SecurityManager || *face >= 2)
         .flat_map(|(name, face)| {
             powered.iter().map(move |&on| {
                 let properties = if detector {
@@ -156,15 +223,55 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
                 (properties, face, on)
             })
         })
-        .collect()
+        .collect();
+    // Keep the exact old property maps registered for existing saved chunks.
+    // The released Transmitter is not directional; its live states use only
+    // the status property. Legacy placements normalize on their first tick.
+    if def.role == Role::NetworkTransmitter {
+        states.extend(
+            crate::bridge::Status::ALL
+                .iter()
+                .map(|status| (format!("state={}", status.name()), 0, false)),
+        );
+    }
+    if def.role == Role::Controller {
+        states.extend(
+            crate::energy::DisplayState::ALL
+                .iter()
+                .map(|status| (format!("energy_type={}", status.name()), 0, false)),
+        );
+    }
+    states
 }
 
 /// The state of `def` facing `face`; only a Detector can be powered.
 pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
+    if def.role == Role::NetworkTransmitter {
+        return transmitter_state(content, crate::bridge::Status::Inactive);
+    }
+    if def.role == Role::Controller {
+        return controller_state(content, def.id, crate::energy::DisplayState::Off);
+    }
     let (properties, _, _) = variants(def)
         .into_iter()
         .find(|(_, at, on)| *at == face && *on == powered)?;
     content.state(&format!("{}[{properties}]", def.id))
+}
+
+pub fn transmitter_state(content: Content, status: crate::bridge::Status) -> Option<u32> {
+    content.state(&format!(
+        "{}[state={}]",
+        crate::bridge::TRANSMITTER,
+        status.name()
+    ))
+}
+
+pub fn controller_state(
+    content: Content,
+    id: &str,
+    status: crate::energy::DisplayState,
+) -> Option<u32> {
+    content.state(&format!("{id}[energy_type={}]", status.name()))
 }
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
@@ -197,7 +304,22 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             .map(|((properties, _, _), physical)| State {
                 properties,
                 physical,
-                model: def.model,
+                model: if def.role == Role::NetworkTransmitter {
+                    match properties.as_str() {
+                        "state=active" => "minecraft:block/emerald_block",
+                        "state=error" => "minecraft:block/redstone_block",
+                        _ => def.model,
+                    }
+                } else if def.role == Role::Controller {
+                    match properties.as_str() {
+                        "energy_type=off" => "minecraft:block/coal_block",
+                        "energy_type=nearly_off" => "minecraft:block/redstone_block",
+                        "energy_type=nearly_on" => "minecraft:block/gold_block",
+                        _ => def.model,
+                    }
+                } else {
+                    def.model
+                },
                 rotating_model: "",
                 x: 0,
                 y: 0,
@@ -211,7 +333,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 id: def.id,
                 display_name: def.label,
                 entity: def.id,
-                item_model: "minecraft:item/barrel",
+                // The vanilla barrel item definition points to the block model;
+                // there is no baked `minecraft:item/barrel` model in Java 26.3.
+                // Keep the existing placeholder until released item artwork is ported.
+                item_model: "minecraft:block/barrel",
                 states: &states,
             },
             Some(placed),
@@ -273,6 +398,17 @@ pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
     mapping(content, state).map(|mapping| (mapping.def, mapping.face))
 }
 
+/// Only nondirectional device display transitions may retain an open view.
+/// The exact registered block ID must still match, not merely its role.
+pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
+    before == after
+        || kind(content, before)
+            .zip(kind(content, after))
+            .is_some_and(|((a, _), (b, _))| {
+                a.id == b.id && matches!(a.role, Role::Controller | Role::NetworkTransmitter)
+            })
+}
+
 /// Whether `state` is a powered Detector.
 pub fn powered(content: Content, state: u32) -> bool {
     mapping(content, state).is_some_and(|mapping| mapping.powered)
@@ -301,6 +437,42 @@ mod tests {
             "refinedstorage:wireless_transmitter",
         ] {
             assert!(names.contains(id), "missing {id}");
+        }
+    }
+
+    #[test]
+    fn transmitter_preserves_legacy_states_and_registers_released_statuses() {
+        let transmitter = BLOCKS
+            .iter()
+            .find(|def| def.role == Role::NetworkTransmitter)
+            .unwrap();
+        let properties: Vec<_> = variants(transmitter)
+            .into_iter()
+            .map(|(props, _, _)| props)
+            .collect();
+        assert_eq!(properties.len(), 9);
+        for face in FACING {
+            assert!(properties.contains(&format!("facing={face}")));
+        }
+        for status in ["inactive", "error", "active"] {
+            assert!(properties.contains(&format!("state={status}")));
+        }
+    }
+
+    #[test]
+    fn controllers_keep_legacy_states_and_register_four_charge_states() {
+        for def in BLOCKS.iter().filter(|def| def.role == Role::Controller) {
+            let properties: Vec<_> = variants(def)
+                .into_iter()
+                .map(|(props, _, _)| props)
+                .collect();
+            assert_eq!(properties.len(), 10);
+            for face in FACING {
+                assert!(properties.contains(&format!("facing={face}")));
+            }
+            for status in ["off", "nearly_off", "nearly_on", "on"] {
+                assert!(properties.contains(&format!("energy_type={status}")));
+            }
         }
     }
 }

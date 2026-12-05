@@ -138,6 +138,9 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseVisual {
                     && Arc::ptr_eq(&parent.get_entity().world.load(), &event.player.world())
                     && event.player.can_interact_with_entity(parent.as_ref(), 1.0)
             }) {
+                event.target_position = event.target_position.map(|hit| {
+                    hit + event.target.get_entity().pos.load() - parent.get_entity().pos.load()
+                });
                 event.target = parent;
             } else {
                 event.set_cancelled(true);

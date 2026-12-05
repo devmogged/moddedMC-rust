@@ -1,0 +1,37 @@
+# Exact player-slot and custom entity CAS from a real occupied-hand block use.
+mods target\fixtures\host_player_transaction_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:11}] 3
+cmd item replace entity tester weapon.offhand with minecraft:diamond[minecraft:custom_data={Marker:12}] 3
+bot hotbar 0
+wait 2
+bot use 3004 300 3004
+await abi staged tx main_hand=true passed=true
+bot expect slot 36 minecraft:diamond 1
+bot use 3004 300 3004 north off
+await abi staged tx main_hand=false passed=true
+bot expect slot 45 minecraft:diamond 1
+await-cmd 5 following entity data: 11 && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 12 && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+bot expect slot 36 minecraft:diamond 1
+bot expect slot 45 minecraft:diamond 1
+await-cmd 5 following entity data: 11 && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 12 && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 2 && data get block 3004 300 3004 Hand11
+await-cmd 5 following block data: 2 && data get block 3004 300 3004 Hand12
+reject (?i)panicked|\[bot\] error:
+stop

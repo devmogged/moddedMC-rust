@@ -1,0 +1,78 @@
+# Real goggles on the two separate networks of a floor relay and both banks of a wall relay.
+seed 12345
+area -8 96 -8 12 112 12
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 12 99 12 minecraft:smooth_stone
+cmd fill -8 100 -8 12 112 12 minecraft:air
+cmd setblock -4 100 1 createaddition:modular_accumulator
+cmd setblock -3 100 1 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 5 100 1 minecraft:stone
+cmd setblock 4 100 1 createaddition:small_light_connector[facing=east,mode=none,variant=default,rotation=none,powered=false]
+cmd setblock 0 100 1 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd setblock 0 100 6 minecraft:stone
+cmd setblock 0 100 5 createaddition:redstone_relay[facing=south,vertical=true,powered=false,rotation=none]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.5,100.4375,1.1875]}
+client-step 30 assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Pull","Network Usage:","0⚡/t"]}
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":18}
+client look_at {"pos":[0.5,100.4375,1.8125]}
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Push","Network Usage:","0⚡/t"]}
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-2.85,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire -3 100 1
+expect nodes=1 healthy=true
+cmd item replace entity TestClient hotbar.1 with createaddition:copper_spool
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,100.4375,1.8125]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[3.5,100,3.5],"yaw":180,"pitch":18}
+client look_at {"pos":[4.7,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 0 100 1
+expect nodes=2 healthy=true
+cmd data merge block -4 100 1 {EnergyContent:{energy:10000}}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if block 4 100 1 createaddition:small_light_connector[powered=true]
+expect Test passed
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":18}
+client look_at {"pos":[0.5,100.4375,1.8125]}
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Push","Network Usage:","1⚡/t"]}
+client screenshot {"name":"relay-goggles-input","hide_hud":false}
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.5,100.4375,1.1875]}
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Pull","Network Usage:","0⚡/t"]}
+client screenshot {"name":"relay-goggles-output","hide_hud":false}
+client camera {"pos":[0.5,100,3.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.8125,100.5,5.5625]}
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Pull","Network Usage:","0⚡/t"]}
+client look_at {"pos":[0.1875,100.5,5.5625]}
+client-step 30 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Push","Network Usage:","0⚡/t"]}
+client screenshot {"name":"relay-goggles-wall","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":18}
+client look_at {"pos":[0.5,100.4375,1.8125]}
+client-step 100 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Push","Network Usage:","1⚡/t"]}
+cmd setblock -4 100 1 minecraft:stone
+client-step 40 assert_block_tooltip {"rows":["Relay Info:","Focused Connector:","Push","Network Usage:","0⚡/t"]}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

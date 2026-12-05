@@ -1,0 +1,139 @@
+//! Shared sided fluid handlers. Amounts are in millibuckets.
+use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
+use std::ffi::c_void;
+
+/// Each sink call describes one tank, including empty tanks.
+pub type TankVisit = unsafe extern "C" fn(*mut c_void, abi::Str, u32, u32);
+pub type Query =
+    unsafe extern "C" fn(abi::WorldRef, Pos, u8, *mut std::ffi::c_void, TankVisit) -> bool;
+pub type Transfer = unsafe extern "C" fn(abi::WorldRef, Pos, u8, abi::Str, u32, bool, bool) -> u32;
+
+pub const NAME: &str = "moddedmc:fluid_handlers";
+pub const VERSION: u32 = 1;
+
+#[repr(C)]
+pub struct Table {
+    pub size: usize,
+    pub query: Query,
+    pub transfer: Transfer,
+}
+
+/// Pure saved-image planner for durable fluid exchange. Publish as
+/// `<block namespace>:fluid_transfer_plan` v1. Return true and emit exactly
+/// one complete replacement entity NBT at key zero only if the requested
+/// amount, fluid id/components and face can be honored exactly. No world
+/// calls, callbacks, side effects or mutations of other cells are permitted.
+#[repr(C)]
+pub struct PlanTable {
+    pub size: usize,
+    pub plan: unsafe extern "C" fn(
+        state: u32,
+        face: u8,
+        entity: abi::Str,
+        fluid: abi::Str,
+        components: abi::Str,
+        amount: u32,
+        insert: bool,
+        out: abi::Sink,
+    ) -> bool,
+}
+
+pub const PLAN_VERSION: u32 = 1;
+
+/// A provider publishes this same table as `<block namespace>:fluid_handlers`
+/// using Services::publish. Callbacks must handle all blocks of that namespace,
+/// respect the queried face, and never unwind or recursively call this service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tank {
+    pub fluid: String,
+    pub amount: u32,
+    pub capacity: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct FluidHandlers(&'static Table);
+
+pub fn require() -> Result<FluidHandlers, InterfaceUnavailable> {
+    // SAFETY: the name and version identify the published C table.
+    unsafe { services::require(NAME, VERSION) }.map(FluidHandlers)
+}
+
+impl FluidHandlers {
+    /// Empty fluid id denotes an empty tank. None means no accessible handler.
+    pub fn tanks(self, world: World<'_>, pos: Pos, face: u8) -> Option<Vec<Tank>> {
+        if face >= 6 {
+            return None;
+        }
+        let mut tanks = Vec::<Tank>::new();
+        // SAFETY: the visitor and borrowed context remain live for the call.
+        unsafe { (self.0.query)(world.raw(), pos, face, (&raw mut tanks).cast(), collect) }
+            .then_some(tanks)
+    }
+
+    /// Returns the accepted amount; simulation must not mutate the endpoint.
+    pub fn insert(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+        fluid: &str,
+        amount: u32,
+        simulate: bool,
+    ) -> u32 {
+        self.transfer(world, pos, face, fluid, amount, true, simulate)
+    }
+
+    /// Extract only the requested fluid, returning the actual amount.
+    pub fn extract(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+        fluid: &str,
+        amount: u32,
+        simulate: bool,
+    ) -> u32 {
+        self.transfer(world, pos, face, fluid, amount, false, simulate)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn transfer(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+        fluid: &str,
+        amount: u32,
+        insert: bool,
+        simulate: bool,
+    ) -> u32 {
+        if face >= 6 || fluid.is_empty() || amount == 0 {
+            return 0;
+        }
+        // SAFETY: world and fluid id are borrowed synchronously.
+        let accepted = unsafe {
+            (self.0.transfer)(
+                world.raw(),
+                pos,
+                face,
+                abi::Str::from(fluid),
+                amount,
+                insert,
+                simulate,
+            )
+        };
+        if accepted <= amount { accepted } else { 0 }
+    }
+}
+
+unsafe extern "C" fn collect(ctx: *mut c_void, id: abi::Str, amount: u32, capacity: u32) {
+    // SAFETY: ctx is the caller's borrowed vector, and id lives for this visit.
+    let (tanks, fluid) = unsafe { (&mut *ctx.cast::<Vec<Tank>>(), id.str()) };
+    if capacity > 0 && amount <= capacity && (amount == 0) == fluid.is_empty() {
+        tanks.push(Tank {
+            fluid: fluid.to_owned(),
+            amount,
+            capacity,
+        });
+    }
+}

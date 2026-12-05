@@ -14,12 +14,16 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<Tab> tabs, List<Rows> lists, List<Label> labels, List<Layer> layers,
                         List<Control> controls, Input input, Pages pages, String refreshAction, int refreshInterval,
                         List<RigPreview> previews, int backgroundY, int backgroundV,
-                        int backgroundHeight, boolean bottomAligned, Dialogue dialogue) {
+                        int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
+                        int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound) {
     record Dialogue(String field, int delayMs, int intervalMs, int slideMs, String voice,
                     int voiceIntervalMs, String speakerField, int cameraMs, Arrow arrow) {}
     record Arrow(int x, int y, int u, int v, int width, int height, int delayMs, int fadeMs,
                  int ellipsisDelayMs, int ellipsisFadeMs) {}
-    record Atlas(String texture, int width, int height) {}
+    record Atlas(String texture, int width, int height, int u, int v, int textureWidth, int textureHeight) {
+        int sourceWidth() { return textureWidth == 0 ? width : textureWidth; }
+        int sourceHeight() { return textureHeight == 0 ? height : textureHeight; }
+    }
     record Tab(String key, String active, String inactive, int x, int y, int width, int height) {}
     record Rows(String source, String tab, int x, int y, int width, int count, int spacing,
                 String field, boolean select, String empty, String actionField,
@@ -31,6 +35,10 @@ record StandaloneLayout(int version, String title, int width, int height, String
     record Control(String tab, String atlas, int x, int y, String label, String action,
                    boolean selected, boolean input, String confirm) {}
     record Input(String tab, int x, int y, int width, int height, int maxLength, String visibleWhen) {}
+    record Form(String action, List<Field> fields, Choice choice, List<FormIcon> icons) {}
+    record Field(String name, String label, int x, int y, int width, int height, int maxLength, boolean center) {}
+    record Choice(String name, String label, int x, int y, int width, int height, List<String> options) {}
+    record FormIcon(String model, int x, int y, int size) {}
     record Pages(String tab, String field, int x, int y, int width, int lines, int spacing, int navX, int navY,
                  String sections, int sectionX, int sectionY, int sectionWidth, String itemField) {}
 
@@ -60,11 +68,12 @@ record StandaloneLayout(int version, String title, int width, int height, String
 
     private boolean valid() {
         if (version != 2 || title == null || width < 1 || width > 512 || height < 1 || height > 512
-                || textureWidth < width || textureHeight < height || textureWidth > 4096 || textureHeight > 4096
+                || textureWidth < cropWidth() || textureHeight < height || textureWidth > 4096 || textureHeight > 4096
                 || !texture(texture) || atlases == null || atlases.size() > 64 || tabs == null || tabs.size() > 16
                 || lists == null || lists.size() > 16 || labels == null || labels.size() > 64
                 || layers == null || layers.size() > 64 || controls == null || controls.size() > 64) return false;
-        if (backgroundHeight < 0 || backgroundY < 0 || backgroundV < 0
+        if (backgroundHeight < 0 || backgroundY < 0 || backgroundV < 0 || backgroundU < 0
+                || backgroundWidth < 0 || backgroundWidth > width || backgroundU > textureWidth - cropWidth()
                 || backgroundHeight > 0 && (backgroundHeight > height || backgroundY > height - backgroundHeight
                 || backgroundHeight > textureHeight || backgroundV > textureHeight - backgroundHeight)) return false;
         if (dialogue != null && (!bottomAligned || !key(dialogue.field)
@@ -83,7 +92,16 @@ record StandaloneLayout(int version, String title, int width, int height, String
                     || a.ellipsisDelayMs < 0 || a.ellipsisDelayMs > 5000
                     || a.ellipsisFadeMs < 1 || a.ellipsisFadeMs > 5000) return false;
         }
-        for (var atlas : atlases.values()) if (!texture(atlas.texture) || atlas.width < 1 || atlas.width > 512 || atlas.height < 1 || atlas.height > 512) return false;
+        for (var atlas : atlases.values()) if (!texture(atlas.texture) || atlas.width < 1 || atlas.width > 512 || atlas.height < 1 || atlas.height > 512
+                || atlas.sourceWidth() < atlas.width || atlas.sourceWidth() > 4096
+                || atlas.sourceHeight() < atlas.height || atlas.sourceHeight() > 4096 || atlas.u < 0 || atlas.v < 0
+                || atlas.u > atlas.sourceWidth() - atlas.width || atlas.v > atlas.sourceHeight() - atlas.height) return false;
+        if (rangeSound != null && (!rangeBoard || Identifier.tryParse(rangeSound) == null)) return false;
+        if (rangeBoard && (form != null || input != null || dialogue != null || pages != null
+                || !tabs.isEmpty() || !labels.isEmpty() || !layers.isEmpty() || !controls.isEmpty()
+                || !atlases.keySet().containsAll(List.of("outer", "bar_bg", "bar", "milestone", "label",
+                    "frame_tl", "frame_tr", "frame_bl", "frame_br", "frame_left", "frame_right",
+                    "frame_top", "frame_bottom", "cursor_left", "cursor", "cursor_right")))) return false;
         var keys = new java.util.HashSet<String>();
         for (var tab : tabs) if (!key(tab.key) || !keys.add(tab.key) || !atlases.containsKey(tab.active) || !atlases.containsKey(tab.inactive)
                 || !fits(tab.x, tab.y, tab.width, tab.height) || !atlasFits(tab.active, tab.x, tab.y) || !atlasFits(tab.inactive, tab.x, tab.y)) return false;
@@ -107,6 +125,23 @@ record StandaloneLayout(int version, String title, int width, int height, String
         for (var control : controls) if (!tab(control.tab) || !atlasFits(control.atlas, control.x, control.y) || !key(control.action)
                 || control.label == null || control.input && input == null) return false;
         if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
+        if (form != null) {
+            if (dialogue != null || input != null || !tabs.isEmpty() || !key(form.action) || form.fields == null
+                    || form.fields.isEmpty() || form.fields.size() > 4 || form.choice == null
+                    || controls.stream().noneMatch(control -> form.action.equals(control.action) && !control.selected)) return false;
+            var choice = form.choice;
+            if (!key(choice.name) || choice.label == null || !fits(choice.x, choice.y, choice.width, choice.height)
+                    || choice.options == null || choice.options.isEmpty() || choice.options.size() > 16
+                    || choice.options.stream().anyMatch(option -> option == null || option.length() > 40)) return false;
+            keys.add(choice.name);
+            for (var field : form.fields) if (!key(field.name) || !keys.add(field.name) || field.label == null
+                    || field.maxLength < 1 || field.maxLength > 64 || !fits(field.x, field.y, field.width, field.height)) return false;
+            if (form.icons != null) {
+                if (form.icons.size() > 4) return false;
+                for (var icon : form.icons) if (icon.model == null || Identifier.tryParse(icon.model) == null
+                        || icon.size < 1 || icon.size > 64 || !fits(icon.x, icon.y, icon.size, icon.size)) return false;
+            }
+        }
         if (refreshAction != null && (!key(refreshAction) || refreshInterval < 10 || refreshInterval > 1200)) return false;
         return pages == null || tab(pages.tab) && key(pages.field) && pages.lines > 0 && pages.lines <= 32 && pages.spacing > 0 && pages.spacing <= 32
                 && fits(pages.x, pages.y, pages.width, pages.lines * pages.spacing) && fits(pages.navX - 25, pages.navY, 50, 10)
@@ -114,6 +149,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 && (pages.sections == null || key(pages.sections) && fits(pages.sectionX, pages.sectionY, pages.sectionWidth, 30));
     }
     private boolean tab(String key) { return key == null || tabs.stream().anyMatch(t -> t.key.equals(key)); }
+    int cropWidth() { return backgroundWidth == 0 ? width : backgroundWidth; }
     private boolean atlasFits(String name, int x, int y) {
         var a = atlases.get(name);
         return a != null && fits(x, y, a.width, a.height);

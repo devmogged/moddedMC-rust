@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "GPG",
+                    "RRR"
+                ],
+    "key":  {
+                "G":  "minecraft:gold_ingot",
+                "P":  "sophisticatedbackpacks:filter_upgrade",
+                "R":  "minecraft:redstone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:advanced_filter_upgrade",
+                   "count":  1
+               }
+}

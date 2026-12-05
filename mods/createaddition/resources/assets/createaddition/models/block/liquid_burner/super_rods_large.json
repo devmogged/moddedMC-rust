@@ -1,0 +1,6 @@
+{
+  "parent": "createaddition:block/liquid_burner/rods_large",
+  "textures": {
+    "rod": "create:block/blaze_super"
+  }
+}

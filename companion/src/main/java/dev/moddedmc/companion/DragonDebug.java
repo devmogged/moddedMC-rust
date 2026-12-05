@@ -5,6 +5,7 @@ import com.google.gson.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -88,20 +90,65 @@ public final class DragonDebug {
         return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z) ? new Vec3(x,y,z) : null;
     }
     private static void line(Vec3 a, Vec3 b, int color) {
-        if (a != null && b != null) Gizmos.line(a,b,color,2);
+        if (a != null && b != null && a.distanceToSqr(b) >= 1e-8)
+            Gizmos.line(a,b,color,2).setAlwaysOnTop();
     }
-    private static void marker(Vec3 p, int color) {
-        if (p != null) Gizmos.cuboid(new AABB(p.x-.15,p.y-.15,p.z-.15,p.x+.15,p.y+.15,p.z+.15),GizmoStyle.stroke(color,2));
+    private static void marker(Vec3 p, double radius, int color) {
+        if (p != null) Gizmos.cuboid(AABB.ofSize(p,radius*2,radius*2,radius*2),GizmoStyle.stroke(color,2)).setAlwaysOnTop();
     }
-    private static void nodes(JsonElement e, Vec3 previous, int color, boolean connect) {
+    private static void nodes(JsonElement e, double radius, int color) {
         if (e == null || !e.isJsonArray()) return;
         int count = 0;
         for (var node : e.getAsJsonArray()) {
             if (++count > 512) break;
+            marker(vec(node),radius,color);
+        }
+    }
+    private static int rgb(float r, float g, float b) {
+        return 0xFF000000 | ((int)(r*255)<<16) | ((int)(g*255)<<8) | (int)(b*255);
+    }
+    private static final int CURRENT = rgb(1,.9f,.1f), TRAVERSED = rgb(1,.45f,.05f);
+    static int pathColor(String mode, boolean landing) {
+        if ("swim".equals(mode)) return rgb(.1f,.85f,1);
+        if (landing) return rgb(1,.68f,.12f);
+        return "flight".equals(mode) ? rgb(.75f,.35f,1) : rgb(.2f,1,.25f);
+    }
+    static int nodeColor(int index, int next, int color) {
+        return index < next ? TRAVERSED : index == next ? CURRENT : color;
+    }
+    static int segmentColor(int previous, int next, int color) {
+        return previous < next ? TRAVERSED : color;
+    }
+    private static void renderPath(JsonElement e, int next, int color) {
+        if (e == null || !e.isJsonArray()) return;
+        int index = 0;
+        Vec3 previous = null;
+        for (var node : e.getAsJsonArray()) {
+            if (index >= 512) break;
             var p = vec(node);
-            marker(p,color);
-            if (connect) line(previous,p,color);
+            marker(p,.18,nodeColor(index,next,color));
+            if (index > 0) line(previous,p,segmentColor(index-1,next,color));
             previous = p;
+            index++;
+        }
+    }
+    private static boolean flag(JsonObject object, String key) {
+        var value = object.get(key);
+        return value != null && !value.isJsonNull() && value.getAsBoolean();
+    }
+    static int awarenessColor(long age, String reason, boolean recognized) {
+        return age > 4 || !"visible".equals(reason) ? 0xFFAAAAAA
+            : recognized ? 0xFF45FF65 : 0xFFFFBB38;
+    }
+    private static Vec3 circlePoint(int plane, double angle, double radius) {
+        double a = Math.cos(angle)*radius, b = Math.sin(angle)*radius;
+        return plane == 0 ? new Vec3(a,0,b) : plane == 1 ? new Vec3(a,b,0) : new Vec3(0,a,b);
+    }
+    private static void sphere(Vec3 center, double radius, int color) {
+        if (center == null || !Double.isFinite(radius) || radius < 0) return;
+        for (int plane=0;plane<3;plane++) for (int i=0;i<48;i++) {
+            line(center.add(circlePoint(plane,i*Math.PI/24,radius)),
+                center.add(circlePoint(plane,(i+1)*Math.PI/24,radius)),color);
         }
     }
     private static double angle(double[] p, double distance, boolean retained, boolean vertical) {
@@ -143,20 +190,43 @@ public final class DragonDebug {
         try {
             if (path != null) {
                 var route = object(path.get("route"));
-                var origin = vec(path.get("position"));
-                nodes(route.get("route"),origin,0xFF55FF88,true);
-                nodes(route.get("open"),null,0xFF55AAFF,false);
-                nodes(route.get("closed"),null,0xFFFF5555,false);
-                marker(vec(route.get("target")),0xFFFFFF55);
-                marker(vec(route.get("best")),0xFFFFAA00);
-                marker(vec(route.get("goal")),0xFF55FFFF);
+                var client = Minecraft.getInstance();
+                var selected = client.level == null ? null : client.level.getEntity(path.get("entity").getAsInt());
+                if (selected != null)
+                    Gizmos.cuboid(selected.getBoundingBox().inflate(.05),GizmoStyle.stroke(0xFFFFFFFF,2)).setAlwaysOnTop();
+                String mode = route.has("mode") ? route.get("mode").getAsString() : "";
+                boolean landing = flag(path,"landing");
+                boolean swim = "swim".equals(mode);
+                nodes(route.get("candidates"),.055,rgb(.48f,.48f,.52f));
+                nodes(route.get("closed"),.075,rgb(.1f,.5f,.75f));
+                nodes(route.get("open"),.105,rgb(.45f,1,.15f));
+                marker(vec(route.get("start")),.24,rgb(.1f,1,.65f));
+                marker(vec(route.get("goal")),.30,flag(route,"reached") ? rgb(1,.45f,.9f) : rgb(1,.05f,.05f));
+                // Older hosts send only remaining ground nodes.
+                var next = route.get("next");
+                renderPath(route.get("route"),next == null || next.isJsonNull() ? 0 : next.getAsInt(),pathColor(mode,landing));
+                marker(vec(route.get("target")),swim ? .36 : landing ? .52 : .42,
+                    swim ? rgb(.15f,.35f,1) : landing ? rgb(1,.92f,.25f) : rgb(1,.2f,.9f));
+                if (swim) marker(vec(route.get("endpoint")),.30,rgb(.85f,1,1));
+                marker(vec(path.get("combatTarget")),.42,rgb(1,.2f,.1f));
+                if (brain != null && selected != null) {
+                    var targetId = brain.get("target");
+                    var target = targetId == null || targetId.isJsonNull() ? null
+                        : client.level.getEntity(targetId.getAsInt());
+                    var position = vec(path.get("combatTarget"));
+                    int color = rgb(1,.12f,.08f);
+                    if (target != null)
+                        Gizmos.cuboid(target.getBoundingBox().inflate(.08),GizmoStyle.stroke(color,2)).setAlwaysOnTop();
+                    else marker(position,.45,color);
+                    line(selected.getBoundingBox().getCenter(),position,color);
+                }
             }
             if (vision != null) {
                 int layers = vision.get("layers").getAsInt();
                 var eye = vec(vision.get("eye")); var forward = vec(vision.get("forward"));
                 var memory = object(vision.get("memory"));
                 if ((layers & 1) != 0 && eye != null && forward != null) {
-                    marker(eye,0xFF35E7EB);
+                    marker(eye,.15,0xFF35E7EB);
                     line(eye,eye.add(forward.scale(4)),0xFFFFFFFF);
                     boundary(eye,forward,vision.get("profile"),false,0xFF35E7EB);
                     boundary(eye,forward,vision.get("profile"),true,0xFF477EFF);
@@ -167,16 +237,46 @@ public final class DragonDebug {
                         boolean clear=ray.get("clear").getAsBoolean();
                         Vec3 end=vec(ray.get("to"));
                         line(vec(ray.get("from")),end,clear ? 0xFF45FF65 : 0xFFFF4545);
-                        if (!clear) marker(end,0xFFFF4545);
+                        if (!clear) marker(end,.08,0xFFFF4545);
                     }
                 }
                 if ((layers & 4) != 0) {
-                    marker(vec(object(memory.get("track")).get("position")),0xFFFFAA00);
-                    marker(vec(memory.get("attention")),0xFFAA55FF);
+                    if (forward != null && memory.has("markers") && memory.get("markers").isJsonArray()) {
+                        Vec3 right = new Vec3(forward.z,0,-forward.x);
+                        right = right.lengthSqr()<1e-6 ? new Vec3(1,0,0) : right.normalize();
+                        for (var element : memory.getAsJsonArray("markers")) {
+                            var contact = object(element);
+                            var position = vec(contact.get("position"));
+                            if (position == null) continue;
+                            int color = awarenessColor(contact.get("age").getAsLong(),
+                                contact.get("reason").getAsString(),flag(contact,"recognized"));
+                            marker(position,.2,color);
+                            Vec3 start = position.add(0,.65,0).subtract(right.scale(.6));
+                            line(start,start.add(right.scale(1.2)),0xFFAAAAAA);
+                            Vec3 progress = start.add(0,.04,0);
+                            double awareness = Math.clamp(contact.get("awareness").getAsDouble(),0,1);
+                            line(progress,progress.add(right.scale(1.2*awareness)),color);
+                            String label = Math.round(awareness*100)+"% "+(flag(contact,"recognized")?"recognized ":"")
+                                +contact.get("reason").getAsString()+" "+contact.get("age").getAsLong()+"t";
+                            Gizmos.billboardText(label,position.add(0,1,0),TextGizmo.Style.whiteAndCentered());
+                        }
+                    }
                 }
                 if ((layers & 8) != 0) {
-                    marker(vec(memory.get("projectile")),0xFFFF5555);
-                    marker(vec(memory.get("intercept")),0xFF55FFFF);
+                    var evidence = object(memory.get("projectileEvidence"));
+                    var observed = vec(evidence.get("observed"));
+                    var origin = vec(evidence.get("origin"));
+                    if (observed != null && origin != null) {
+                        double uncertainty = evidence.get("uncertainty").getAsDouble();
+                        line(vec(evidence.get("previous")),observed,0xFF45FF65);
+                        line(observed,vec(evidence.get("predicted")),0xFFFFBB38);
+                        line(observed,origin,0xFFF05BFF);
+                        marker(observed,.16,0xFF45FF65);
+                        sphere(origin,uncertainty,0xFFF05BFF);
+                        String label = String.format(Locale.ROOT,"Estimated source: %.0f%% +/-%.1fm",
+                            evidence.get("confidence").getAsDouble()*100,uncertainty);
+                        Gizmos.billboardText(label,origin.add(0,1,0),TextGizmo.Style.forColorAndCentered(0xFFFF88FF));
+                    }
                 }
             }
             for (var box : boxes) Gizmos.cuboid(box.bounds,GizmoStyle.stroke(box.color,2));

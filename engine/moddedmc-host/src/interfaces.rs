@@ -3,7 +3,10 @@
 use std::{
     ffi::c_void,
     ptr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, ChunkCompletion, Reg, StopCallback, Str, code};
@@ -11,14 +14,18 @@ use pumpkin_core::{
     command::{
         argument_builder::{ArgumentBuilder, argument, command, literal},
         argument_types::{
-            core::{integer::IntegerArgumentType, string::StringArgumentType},
+            core::{
+                float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
+            },
             entity::EntityArgumentType,
+            uuid::UuidArgumentType,
         },
-        context::CommandContext,
+        context::{CommandContext, command_source::CommandSource},
         node::detached::DetachedNode,
     },
     entity::EntityBase,
     server::Server,
+    world::ChunkLoadTicket,
 };
 use pumpkin_util::{
     PermissionLvl,
@@ -42,6 +49,25 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     is_generated,
     ensure_generated,
 };
+static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
+    size: size_of::<abi::ChunkTicketsV1>(),
+    acquire: acquire_ticket,
+    release: release_ticket,
+    count: ticket_count,
+};
+static DIMENSION_TRAVEL: abi::DimensionTravelV1 = abi::DimensionTravelV1 {
+    size: size_of::<abi::DimensionTravelV1>(),
+    teleport: dimension_teleport,
+};
+
+struct OwnedTicket {
+    owner: String,
+    id: u64,
+    _chunks: Vec<ChunkLoadTicket>,
+}
+
+static TICKETS: Mutex<Vec<OwnedTicket>> = Mutex::new(Vec::new());
+static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     size: size_of::<abi::CommandsV1>(),
     add: add_command,
@@ -51,12 +77,20 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     select,
     online_player,
     failure,
+    add_branches,
+    float,
+    add_tree,
+    uuid,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
     on_stopping,
+    on_player_join,
+    send_component,
+    on_config_reload,
 };
 
+#[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
 pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void {
     // SAFETY: the name is borrowed for this call.
     match (unsafe { name.str() }, version) {
@@ -76,28 +110,122 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()
         }
+        (abi::COMPOSTABILITY, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::COMPOSTABILITY).cast()
+        }
+        (abi::VANILLA_ITEM_OVERRIDES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::VANILLA_ITEM_OVERRIDES).cast()
+        }
+        (abi::WANDERING_TRADES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()
+        }
+        (abi::VILLAGER_TRADES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::VILLAGER_TRADES).cast()
+        }
         (abi::ARROW_AMMO, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::MULTI_ENTITY_CAS, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
+        }
+        (abi::MULTI_ENTITY_CAS, 2) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V2).cast()
+        }
+        (abi::MIXED_ITEM_TRANSFER, 1) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 1) => {
+            ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
+        }
         (abi::BLOCK_PHYSICS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
         }
+        (abi::BLOCK_LIGHT, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::BLOCK_LIGHT).cast()
+        }
+        (abi::BLOCK_FIRE, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
+        }
+        (abi::PROJECTILE_WORLD, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()
+        }
+        (abi::BLOCK_PLACEMENT, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
+        }
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
+        (moddedmc_api::services::fluid_handlers::NAME, 1) => {
+            ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
+        }
+        (abi::LOADED_VOLUME, 1) => ptr::from_ref(&crate::loaded_volume::LOADED_VOLUME).cast(),
+        (abi::LOADED_VOLUME, 2) => ptr::from_ref(&crate::loaded_volume::ROTATED_VOLUME).cast(),
+        (abi::VOLUME_CONTACTS, 1) => ptr::from_ref(&crate::loaded_volume::CONTACTS).cast(),
+        (abi::LOADED_CELL_REPLACE, 1) => ptr::from_ref(&crate::loaded_volume::CELL_REPLACE).cast(),
+        (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
+        (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
+        (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
+        (abi::GROUND_CONTAINER_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
+        }
+        (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
+        (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
+        (abi::ITEM_TRANSFER_HOOKS, 1) => {
+            ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 1) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V2).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 3) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V3).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
+        }
+        (abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::EQUIPPED_ARCHIVE_TRANSACTIONS).cast()
+        }
+        (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
+        (abi::PRIVATE_MESH, 1) => ptr::from_ref(&crate::private_mesh::TABLE).cast(),
+        (abi::LIGHTNING, 1) => ptr::from_ref(&crate::effects::LIGHTNING).cast(),
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::FISH_BUCKETS, 1) => ptr::from_ref(&crate::content::FISH_BUCKETS).cast(),
+        (abi::SPAWN_EGGS, 1) => ptr::from_ref(&crate::content::SPAWN_EGGS).cast(),
         (abi::MOB_LOOT, 1) => ptr::from_ref(&crate::mobs::MOB_LOOT).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
+        (abi::ATTRIBUTE_MODIFIERS, 1) => ptr::from_ref(&crate::mobs::ATTRIBUTE_MODIFIERS).cast(),
+        (abi::MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::mobs::MOB_LIFECYCLE).cast(),
+
+        (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
+        (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
+            ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
+        }
+        (moddedmc_api::block_tooltips::NAME, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::block_tooltips::TABLE).cast()
+        }
+        (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
+        (abi::MOB_TARGET_VETO, 1) => ptr::from_ref(&crate::mob_ai::TARGET_VETO).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::resources::RESOURCES).cast()
@@ -111,6 +239,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_death::PLAYER_DEATH).cast()
         }
+        (abi::PLAYER_DAMAGE, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
+        }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
@@ -119,33 +251,99 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
+        }
+        (abi::STAGED_ACTOR_SPAWN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
+        }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
         }
         (abi::CONTAINER_TRANSFER, 1) => ptr::from_ref(&crate::containers::TRANSFER).cast(),
+        (abi::CONTAINER_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::JOURNALED_TRANSFER).cast()
+        }
+        (abi::CONTAINER_MOB_EXTRACT, 1) => {
+            ptr::from_ref(&crate::mobs::CONTAINER_MOB_EXTRACT).cast()
+        }
+        (abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) => {
+            ptr::from_ref(&crate::mobs::ENTITY_CONTAINER_MOB_EXTRACT).cast()
+        }
+        (abi::VILLAGER_REPUTATION, 1) => ptr::from_ref(&crate::mobs::VILLAGER_REPUTATION).cast(),
+        (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
+        }
+        (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
+        }
         (abi::PLAYER_ITEM_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSACTIONS).cast()
         }
+        (abi::ATOMIC_GIVE, 1) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE).cast(),
+        (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
+        (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
+        (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
+        (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
+        (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
+        (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
+        (abi::ACTOR_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
+        }
+        (abi::ACTOR_TRANSACTION, 2) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS_V2).cast()
+        }
+        (abi::ACTOR_TRANSACTION, 3) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS_V3).cast()
+        }
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
+        (abi::JOURNALED_CONTAINER_EXTRACT, 1) => {
+            ptr::from_ref(&crate::containers::JOURNALED_EXTRACT).cast()
+        }
+        (abi::JOURNALED_CONTAINER_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::JOURNALED_INSERT).cast()
+        }
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
         }
+        (abi::PRIVATE_CONTAINERS, 1) => ptr::from_ref(&crate::private_container::TABLE).cast(),
         (abi::CONTAINER_LOOT, 1) => ptr::from_ref(&crate::container_loot::CONTAINER_LOOT).cast(),
         (abi::ITEM_INPUT, 1) => ptr::from_ref(&crate::content::ITEM_INPUT).cast(),
         (abi::TAGS, 1) => ptr::from_ref(&crate::tags::TAGS).cast(),
+        (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
+        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
+        (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
+        (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
+        (abi::WORLDGEN_FEATURES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_features::TABLE).cast()
+        }
+        (abi::WORLDGEN_STRUCTURE_REPLACEMENTS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_structure_replacements::TABLE).cast()
+        }
         (abi::WORLDGEN_STRUCTURES, 1) => ptr::from_ref(&crate::worldgen_lookup::STRUCTURES).cast(),
         (abi::WORLDGEN_STRUCTURE_GROUPS, 1) => {
             ptr::from_ref(&crate::worldgen_groups::GROUPS).cast()
         }
         (abi::CHUNKS, 1) => ptr::from_ref(&CHUNKS).cast(),
+        (abi::CHUNK_TICKETS, 1) => ptr::from_ref(&CHUNK_TICKETS).cast(),
+        (abi::DIMENSION_TRAVEL, 1) => ptr::from_ref(&DIMENSION_TRAVEL).cast(),
+        (abi::SAVED_CHUNK_SNAPSHOTS, 1) => {
+            ptr::from_ref(&crate::saved_chunk_snapshots::TABLE).cast()
+        }
         (abi::COMMANDS, 1) => ptr::from_ref(&COMMANDS).cast(),
         (abi::LIFECYCLE, 1) => ptr::from_ref(&LIFECYCLE).cast(),
         (name, version) => crate::services::lookup(name, version),
@@ -184,7 +382,146 @@ unsafe extern "C" fn ensure_generated(
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
-static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+
+unsafe extern "C" fn dimension_teleport(
+    raw: abi::EntityRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the entity and dimension ID are borrowed during submission.
+    let (Some(entity), dimension) = (unsafe { crate::content::entity(raw) }, unsafe {
+        dimension.str()
+    }) else {
+        return false;
+    };
+    if ![x, y, z]
+        .iter()
+        .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return false;
+    }
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(destination) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || destination.level.cancel_token.is_cancelled() {
+        return false;
+    }
+    let base = entity.get_entity();
+    if base.is_removed() || base.get_vehicle().is_some() {
+        return false;
+    }
+    let source = base.world.load_full();
+    let mut completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.request_dimension_teleport(
+        source,
+        base.entity_id,
+        destination.clone(),
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        (yaw, pitch),
+        move |transferred| {
+            completion.generated = transferred;
+            drop(completion);
+        },
+    );
+    true
+}
+
+unsafe extern "C" fn acquire_ticket(
+    owner: Str,
+    dimension: Str,
+    x: i32,
+    z: i32,
+    radius: u8,
+    ticking: bool,
+) -> u64 {
+    const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
+    // SAFETY: the IDs are borrowed only during this call.
+    let (owner, dimension) = unsafe { (owner.str(), dimension.str()) };
+    if !crate::valid_mod_id(owner)
+        || radius > 8
+        || x.unsigned_abs() > LIMIT
+        || z.unsigned_abs() > LIMIT
+    {
+        return 0;
+    }
+    let Some(server) = SERVER.get() else {
+        return 0;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return 0;
+    }
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(world) = matches.next() else {
+        return 0;
+    };
+    if matches.next().is_some() || world.level.cancel_token.is_cancelled() {
+        return 0;
+    }
+    let mut tickets = lock(&TICKETS);
+    let radius = i32::from(radius);
+    let mut chunks = Vec::new();
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            chunks.push(world.chunk_load_ticket(Vector2::new(x + dx, z + dz), ticking));
+        }
+    }
+    let id = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);
+    tickets.push(OwnedTicket {
+        owner: owner.to_owned(),
+        id,
+        _chunks: chunks,
+    });
+    id
+}
+
+unsafe extern "C" fn release_ticket(owner: Str, id: u64) -> bool {
+    // SAFETY: the owner is borrowed during this call.
+    let owner = unsafe { owner.str() };
+    let mut tickets = lock(&TICKETS);
+    let Some(index) = tickets
+        .iter()
+        .position(|ticket| ticket.id == id && ticket.owner == owner)
+    else {
+        return false;
+    };
+    drop(tickets.swap_remove(index));
+    true
+}
+
+unsafe extern "C" fn ticket_count(owner: Str) -> usize {
+    // SAFETY: the owner is borrowed during this call.
+    let owner = unsafe { owner.str() };
+    lock(&TICKETS)
+        .iter()
+        .filter(|ticket| ticket.owner == owner)
+        .count()
+}
 
 fn submit(
     dimension: &str,
@@ -258,6 +595,87 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     code::OK
 }
 
+static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> =
+    Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_config_reload(reg: Reg, callback: abi::ConfigReloadCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_config_reload;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_config_reload(id: &'static str, callback: abi::ConfigReloadCallback) {
+    lock(&CONFIG_RELOAD_CALLBACKS).push((id, callback));
+}
+
+pub fn reload_configs() {
+    let callbacks = lock(&CONFIG_RELOAD_CALLBACKS).clone();
+    for (id, callback) in callbacks {
+        // SAFETY: successfully registered mods stay loaded for the server lifetime.
+        if unsafe { callback() } {
+            tracing::info!("moddedmc: {id} configuration reloaded");
+        } else {
+            tracing::warn!("moddedmc: {id} configuration reload rejected");
+        }
+    }
+}
+
+static JOIN_CALLBACKS: Mutex<Vec<abi::PlayerJoinCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_player_join(reg: Reg, callback: abi::PlayerJoinCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_player_join;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_join(callback: abi::PlayerJoinCallback) {
+    lock(&JOIN_CALLBACKS).push(callback);
+}
+
+pub fn player_join(player: &Arc<pumpkin_core::entity::player::Player>) {
+    let callbacks = lock(&JOIN_CALLBACKS).clone();
+    let world = player.world();
+    for callback in callbacks {
+        // SAFETY: both Arc handles and the profile UUID live throughout the call.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                native::player_ref(player),
+                ptr::from_ref(player.gameprofile.id.as_bytes()),
+            );
+        }
+    }
+}
+
+unsafe extern "C" fn send_component(
+    player: abi::PlayerRef,
+    component: Str,
+    action_bar: bool,
+) -> bool {
+    // SAFETY: the player and component string are borrowed for this call.
+    let (Some(player), component) = (unsafe { native::player(player) }, unsafe {
+        component.str()
+    }) else {
+        return false;
+    };
+    if component.len() > 64 * 1024 {
+        return false;
+    }
+    let Ok(component) = serde_json::from_str::<TextComponent>(component) else {
+        return false;
+    };
+    player.send_system_message_raw(&component, action_bar);
+    true
+}
+
 pub fn register_stopping(callback: StopCallback) {
     if let Some(callbacks) = lock(&STOP).as_mut() {
         callbacks.push(callback);
@@ -280,6 +698,7 @@ pub fn watch_shutdown(server: &Arc<Server>) {
         {
             tracing::error!("moddedmc: stopping callbacks failed: {error}");
         }
+        lock(&TICKETS).clear();
         crate::saved_data::flush_all();
     });
 }
@@ -288,6 +707,7 @@ pub struct CommandTree {
     name: String,
     description: String,
     level: PermissionLvl,
+    root_tag: Option<u64>,
     nodes: Vec<TreeNode>,
 }
 
@@ -297,10 +717,31 @@ struct TreeNode {
     kind: u32,
     bounds: (i32, i32),
     tag: Option<u64>,
+    level: PermissionLvl,
 }
+
+// Bound registration and packet construction while allowing larger mod
+// command trees (e.g. Recruits orders, formations, routes and administration).
+const MAX_COMMAND_NODES: usize = 256;
 
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
+}
+
+const fn permission_level(level: u8) -> Option<PermissionLvl> {
+    match level {
+        0 => Some(PermissionLvl::Zero),
+        1 => Some(PermissionLvl::One),
+        2 => Some(PermissionLvl::Two),
+        3 => Some(PermissionLvl::Three),
+        4 => Some(PermissionLvl::Four),
+        _ => None,
+    }
+}
+
+fn float_bounds(min: i32, max: i32) -> Option<(f32, f32)> {
+    let (min, max) = (f32::from_bits(min as u32), f32::from_bits(max as u32));
+    (min.is_finite() && max.is_finite() && min <= max).then_some((min, max))
 }
 
 unsafe extern "C" fn add_command(
@@ -312,17 +753,9 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=128).contains(&count) || nodes.is_null() {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
-    let level = match op_level {
-        0 => PermissionLvl::Zero,
-        1 => PermissionLvl::One,
-        2 => PermissionLvl::Two,
-        3 => PermissionLvl::Three,
-        4 => PermissionLvl::Four,
-        _ => return code::INVALID_DEFINITION,
-    };
     // SAFETY: all definitions are borrowed for the call.
     let (name, description, nodes) = unsafe {
         (
@@ -331,38 +764,136 @@ unsafe extern "C" fn add_command(
             std::slice::from_raw_parts(nodes, count),
         )
     };
-    if !valid_word(&name) {
+    if nodes.iter().any(|node| {
+        matches!(
+            node.kind,
+            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID
+        )
+    }) {
         return code::INVALID_DEFINITION;
     }
-    let mut tree: Vec<TreeNode> = Vec::with_capacity(count);
-    for (index, node) in nodes.iter().enumerate() {
+    let tree = match command_tree(
+        name,
+        description,
+        op_level,
+        None,
+        nodes.iter().map(|node| (node, 0)),
+    ) {
+        Ok(tree) => tree,
+        Err(error) => return error,
+    };
+    // SAFETY: live staging for this registration.
+    unsafe { staging(reg) }.command_trees.push(tree);
+    code::OK
+}
+
+unsafe extern "C" fn add_branches(
+    reg: Reg,
+    name: Str,
+    description: Str,
+    op_level: u8,
+    nodes: *const abi::CommandBranch,
+    count: usize,
+) -> i32 {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
+    if unsafe { std::slice::from_raw_parts(nodes, count) }
+        .iter()
+        .any(|branch| matches!(branch.node.kind, abi::COMMAND_WORD | abi::COMMAND_UUID))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: preserves the borrowed definitions and count validated above.
+    unsafe { add_tree(reg, name, description, op_level, false, 0, nodes, count) }
+}
+
+unsafe extern "C" fn add_tree(
+    reg: Reg,
+    name: Str,
+    description: Str,
+    op_level: u8,
+    root_executable: bool,
+    root_tag: u64,
+    nodes: *const abi::CommandBranch,
+    count: usize,
+) -> i32 {
+    if count > MAX_COMMAND_NODES
+        || (count == 0 && !root_executable)
+        || (count != 0 && nodes.is_null())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let branches: &[abi::CommandBranch] = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the definitions are borrowed for this call and pointer/count are valid.
+        unsafe { std::slice::from_raw_parts(nodes, count) }
+    };
+    // SAFETY: name and description are borrowed for this call.
+    let (name, description) = unsafe { (text(name), text(description)) };
+    let tree = match command_tree(
+        name,
+        description,
+        op_level,
+        root_executable.then_some(root_tag),
+        branches
+            .iter()
+            .map(|branch| (&branch.node, branch.op_level)),
+    ) {
+        Ok(tree) => tree,
+        Err(error) => return error,
+    };
+    // SAFETY: live staging for this registration.
+    unsafe { staging(reg) }.command_trees.push(tree);
+    code::OK
+}
+
+fn command_tree<'a>(
+    name: String,
+    description: String,
+    op_level: u8,
+    root_tag: Option<u64>,
+    nodes: impl ExactSizeIterator<Item = (&'a abi::CommandNode, u8)>,
+) -> Result<CommandTree, i32> {
+    let level = permission_level(op_level).ok_or(code::INVALID_DEFINITION)?;
+    if !valid_word(&name) {
+        return Err(code::INVALID_DEFINITION);
+    }
+    let mut tree: Vec<TreeNode> = Vec::with_capacity(nodes.len());
+    for (index, (node, op_level)) in nodes.enumerate() {
+        let node_level = permission_level(op_level).ok_or(code::INVALID_DEFINITION)?;
         let parent = if node.parent == abi::COMMAND_ROOT {
             None
         } else if (node.parent as usize) < index {
             Some(node.parent as usize)
         } else {
-            return code::INVALID_DEFINITION;
+            return Err(code::INVALID_DEFINITION);
         };
         match node.kind {
             abi::COMMAND_LITERAL
             | abi::COMMAND_STRING
+            | abi::COMMAND_WORD
+            | abi::COMMAND_UUID
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
             | abi::COMMAND_PLAYERS => (),
             abi::COMMAND_INTEGER if node.min <= node.max => (),
-            _ => return code::INVALID_DEFINITION,
+            abi::COMMAND_FLOAT if float_bounds(node.min, node.max).is_some() => (),
+            _ => return Err(code::INVALID_DEFINITION),
         }
         // SAFETY: node names are borrowed for the call.
         let name = unsafe { text(node.name) };
         if !valid_word(&name) {
-            return code::INVALID_DEFINITION;
+            return Err(code::INVALID_DEFINITION);
         }
         if tree
             .iter()
             .any(|node| node.parent == parent && node.name == name)
         {
-            return code::DUPLICATE_ID;
+            return Err(code::DUPLICATE_ID);
         }
         tree.push(TreeNode {
             name,
@@ -370,16 +901,16 @@ unsafe extern "C" fn add_command(
             kind: node.kind,
             bounds: (node.min, node.max),
             tag: node.executable.then_some(node.tag),
+            level: node_level,
         });
     }
-    // SAFETY: live staging for this registration.
-    unsafe { staging(reg) }.command_trees.push(CommandTree {
+    Ok(CommandTree {
         name,
         description,
         level,
+        root_tag,
         nodes: tree,
-    });
-    code::OK
+    })
 }
 
 pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
@@ -400,13 +931,23 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
         return;
     }
     let mut root = command(tree.name.clone(), tree.description).requires(permission);
+    if let Some(tag) = tree.root_tag {
+        root = root.executes(Forward { module, tag });
+    }
     let mut children = vec![Vec::new(); tree.nodes.len()];
     for (index, node) in tree.nodes.into_iter().enumerate().rev() {
         let descendants = std::mem::take(&mut children[index]);
         let exec = node.tag.map(|tag| Forward { module, tag });
+        let level = node.level;
         macro_rules! build {
             ($builder:expr) => {{
                 let mut arg = $builder;
+                if level != PermissionLvl::Zero {
+                    // A root permission grant must not bypass a branch's operator level.
+                    arg = arg.requires(move |source: &CommandSource| {
+                        source.output.has_permission_lvl(level)
+                    });
+                }
                 if let Some(exec) = exec {
                     arg = arg.executes(exec);
                 }
@@ -421,7 +962,15 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
                 node.name,
                 IntegerArgumentType::new(node.bounds.0, node.bounds.1)
             )),
+            abi::COMMAND_FLOAT => {
+                let Some((min, max)) = float_bounds(node.bounds.0, node.bounds.1) else {
+                    return;
+                };
+                build!(argument(node.name, FloatArgumentType::new(min, max)))
+            }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
+            abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
+            abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
             abi::COMMAND_PLAYER => build!(argument(node.name, EntityArgumentType::Player)),
@@ -447,6 +996,34 @@ unsafe extern "C" fn integer(source: *const c_void, name: Str, out: *mut i32) ->
     unsafe {
         if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
             && let Ok(value) = IntegerArgumentType::get(context, name.str())
+            && let Some(out) = out.as_mut()
+        {
+            *out = value;
+            return true;
+        }
+    }
+    false
+}
+
+unsafe extern "C" fn uuid(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool {
+    // SAFETY: source and name live throughout the call; out is null or writable for 16 bytes.
+    unsafe {
+        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
+            && let Ok(value) = UuidArgumentType::get(context, name.str())
+            && let Some(out) = out.as_mut()
+        {
+            *out = value.into_bytes();
+            return true;
+        }
+    }
+    false
+}
+
+unsafe extern "C" fn float(source: *const c_void, name: Str, out: *mut f32) -> bool {
+    // SAFETY: source and name live throughout the call, out may be null or room for one f32.
+    unsafe {
+        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
+            && let Ok(value) = FloatArgumentType::get(context, name.str())
             && let Some(out) = out.as_mut()
         {
             *out = value;
@@ -568,5 +1145,64 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
                 .source
                 .send_error(TextComponent::text(text(message)));
         }
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
+        let bits = |value: f32| value.to_bits() as i32;
+        assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
+        assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
+        assert_eq!(float_bounds(bits(1.0), bits(0.0)), None);
+        assert_eq!(float_bounds(bits(f32::NAN), bits(1.0)), None);
+        assert_eq!(float_bounds(bits(0.0), bits(f32::INFINITY)), None);
+
+        let nodes = [
+            abi::CommandNode {
+                name: Str::from("change"),
+                parent: abi::COMMAND_ROOT,
+                kind: abi::COMMAND_LITERAL,
+                min: 0,
+                max: 0,
+                executable: false,
+                tag: 0,
+            },
+            abi::CommandNode {
+                name: Str::from("value"),
+                parent: 0,
+                kind: abi::COMMAND_FLOAT,
+                min: bits(0.0),
+                max: bits(1.0),
+                executable: true,
+                tag: 7,
+            },
+        ];
+        let tree = command_tree(
+            "test".into(),
+            String::new(),
+            0,
+            Some(0),
+            nodes.iter().zip([2, 0]),
+        )?;
+        assert_eq!(tree.root_tag, Some(0));
+        assert_eq!(tree.level, PermissionLvl::Zero);
+        assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
+        assert_eq!(tree.nodes[1].parent, Some(0));
+        assert_eq!(tree.nodes[1].tag, Some(7));
+        assert!(matches!(
+            command_tree(
+                "test".into(),
+                String::new(),
+                0,
+                None,
+                nodes.iter().zip([5, 0])
+            ),
+            Err(code::INVALID_DEFINITION)
+        ));
+        Ok(())
     }
 }

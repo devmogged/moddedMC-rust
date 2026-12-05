@@ -1,5 +1,4 @@
 //! Electrum amulet: an independent one-in-300 server tick chance in either hand.
-use crate::capacitor;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
@@ -16,7 +15,6 @@ use std::{
 
 pub const ID: &str = "createaddition:electrum_amulet";
 const CHANCE: u64 = 300;
-const REQUEST: i32 = 600;
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
@@ -33,14 +31,19 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 fn charge(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut stack = fastnbt::from_bytes::<HashMap<String, Value>>(bytes).ok()?;
-    if capacitor::transfer(&mut stack, REQUEST, true, false) == 0 {
-        return None;
-    }
-    fastnbt::to_bytes(&stack).ok()
+    crate::item_charge::charge(
+        bytes,
+        crate::config::get()
+            .amulet_rate
+            .saturating_mul(CHANCE as i32),
+    )
+    .map(|(_, replacement)| replacement)
 }
 
 pub fn tick(world: World<'_>, tick: u64) {
+    if !crate::config::get().amulet_effect_enabled {
+        return;
+    }
     let (Some(api), Some(transactions), Some(effects)) =
         (ENTITIES.get(), TRANSACTIONS.get(), EFFECTS.get())
     else {
@@ -61,8 +64,8 @@ pub fn tick(world: World<'_>, tick: u64) {
                 player.player_inventory_item(main).as_deref(),
                 player.player_inventory_item(off).as_deref(),
             ) {
-                (Some(ID), Some(capacitor::ID)) => (main, off),
-                (Some(capacitor::ID), Some(ID)) => (off, main),
+                (Some(ID), Some(_)) => (main, off),
+                (Some(_), Some(ID)) => (off, main),
                 _ => return,
             };
             let (Some(held), Some(before)) = (
@@ -107,7 +110,9 @@ pub fn tick(world: World<'_>, tick: u64) {
                     true,
                     true,
                 );
-                if let Some(view) = player.view() {
+                if crate::config::get().audio_enabled
+                    && let Some(view) = player.view()
+                {
                     effects.play_sound(
                         world,
                         view.position.map(|n| n.floor() + 0.5),
@@ -125,6 +130,7 @@ pub fn tick(world: World<'_>, tick: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capacitor;
     #[test]
     fn amulet_requests_six_hundred_but_capacitor_accepts_five_hundred() {
         let mut stack = HashMap::from([

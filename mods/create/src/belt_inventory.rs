@@ -720,6 +720,11 @@ fn belt_processing(
                 lock_belt_outputs,
                 hold_remainder,
             } => {
+                // Transport V2 locked conversion holds both output and remainder.
+                // SmithingCallbacks clears the old fan-processing state first.
+                if lock_belt_outputs && hold_remainder {
+                    item.fan_processing = None;
+                }
                 let mut converted: Vec<_> = outputs
                     .into_iter()
                     .map(|value| {
@@ -1303,8 +1308,9 @@ pub fn fan_process(
     world: World<'_>,
     kinetics: &mut Kinetics,
     pos: Pos,
-    kind: FanProcessingType,
+    kind: &FanProcessingType,
     recipes: &RecipeBook,
+    catalyst: &impl Fn() -> Option<crate::addon_fan::Catalyst>,
 ) {
     let Some(segment) = kinetics.get(pos) else {
         return;
@@ -1324,8 +1330,8 @@ pub fn fan_process(
         if (item.pos - center).abs() >= 0.51 {
             return true;
         }
-        let old = item.fan_processing;
-        let products = fan::process_transported(kind, recipes, item);
+        let old = item.fan_processing.clone();
+        let products = fan::process_transported(kind, recipes, catalyst, item);
         be.dirty |= old != item.fan_processing;
         let Some(products) = products else {
             return true;

@@ -89,8 +89,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         State {
             properties: &props[row][index % FACINGS.len()],
             physical: "minecraft:copper_block",
-            // shortcut: use a vanilla cage model until the pack can resolve NeoForge OBJ geometry.
-            model: "minecraft:block/cauldron",
+            model: "create:block/blaze_burner/block",
             rotating_model: Heat::VALUES[row].model(),
             x: 0,
             y: 0,
@@ -167,12 +166,6 @@ pub fn placed(args: &Placement<'_>) -> Option<u32> {
         .state(&format!("{ID}[{}]", properties(Heat::Smouldering, facing)))
 }
 
-pub fn heat_at(world: World<'_>, pos: Pos) -> Heat {
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[pos], &mut state);
-    heat_for_state(state[0]).unwrap_or(Heat::None)
-}
-
 pub(crate) fn heat_for_state(state: u32) -> Option<Heat> {
     states()
         .and_then(|states| states.get(&state))
@@ -185,12 +178,19 @@ pub(crate) fn heat_for_state(state: u32) -> Option<Heat> {
                 Shared::Fading => Heat::Fading,
                 Shared::Kindled => Heat::Kindled,
                 Shared::Seething => Heat::Seething,
+                Shared::Cooled | Shared::Frozen => Heat::None,
             })
         })
 }
 
 pub fn is_burner(state: u32) -> bool {
     states().is_some_and(|states| states.contains_key(&state))
+}
+
+/// The native burner's head currently follows the block's facing.
+pub(crate) fn living_facing(state: u32) -> Option<u8> {
+    let &(heat, facing) = states()?.get(&state)?;
+    (heat != Heat::None).then_some(facing)
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]

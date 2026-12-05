@@ -9,7 +9,7 @@ use crate::{
 };
 use moddedmc_api::{
     content::World,
-    entities::{Entity, EntityChange, EntityView, SET_MOTION},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
 };
 use std::{
     collections::HashMap,
@@ -19,6 +19,27 @@ use std::{
 type Point = [f64; 3];
 const SPEED: f64 = 0.35;
 const FIRING_RANGE: f64 = 96.0 * 0.65;
+const TAKEOFF_TICKS: i64 = 27;
+
+fn ranged_opening(
+    breath: bool,
+    fireball: bool,
+    airborne: bool,
+    favor: bool,
+    weights: [f64; 2],
+    roll: f64,
+) -> Option<Attack> {
+    let base = if favor { 0.50 } else { 0.35 };
+    let [breath_weight, fireball_weight] = weights;
+    let chance = base * fireball_weight / (base * fireball_weight + (1.0 - base) * breath_weight);
+    if fireball && (!breath || !airborne && roll < chance) {
+        Some(Attack::Fireball)
+    } else if breath {
+        Some(Attack::Breath)
+    } else {
+        None
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Phase {
@@ -29,6 +50,37 @@ enum Phase {
     FireballPass,
     BitePass,
     Egress,
+}
+
+#[derive(Clone, Copy, Default)]
+enum RouteLeg {
+    #[default]
+    Tactical,
+    Chase,
+    Dive,
+    Surface,
+}
+
+impl RouteLeg {
+    // IgnivorusAirCombatBehaviour.java:133,197-199,266,380,509;
+    // DragonSurfaceAttackFlight.java:137-142.
+    fn request(self, phase: Phase) -> (bool, bool, f64, shared::AirPurpose) {
+        match self {
+            Self::Chase => (false, false, 0.0, shared::AirPurpose::Track),
+            Self::Dive => (false, true, 0.0, shared::AirPurpose::Dive),
+            Self::Surface => (false, false, 1.5, shared::AirPurpose::Maneuver),
+            Self::Tactical => (
+                !matches!(phase, Phase::BitePass | Phase::Egress),
+                false,
+                3.0,
+                if matches!(phase, Phase::Approach | Phase::FireballPass) {
+                    shared::AirPurpose::Track
+                } else {
+                    shared::AirPurpose::Maneuver
+                },
+            ),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -42,6 +94,7 @@ struct Flight {
     next_attack: i64,
     next_approach: i64,
     route: Option<Point>,
+    route_leg: RouteLeg,
     route_speed: f64,
     route_at: i64,
     approach: Option<Point>,
@@ -51,10 +104,22 @@ struct Flight {
     tactic: shared::TacticalFlight,
     target_air: bool,
     flying: bool,
+    takeoff_until: i64,
+    maneuver_until: i64,
+    landing: bool,
     last_visible: Option<Point>,
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, Flight>>> = Mutex::new(None);
+
+pub(super) fn active(mob: Entity<'_>) -> bool {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|f| f.flying)
+}
 
 pub(super) fn reset(mob: Entity<'_>) {
     if let Some(all) = FLIGHTS
@@ -91,6 +156,17 @@ fn turned(from: Point, toward: Point, max_degrees: f64) -> Point {
     [angle.cos(), 0.0, angle.sin()]
 }
 
+// DragonCombatAim.applyFacing/flightYaw: the shot owns the head and pitch,
+// while the torso approaches the same heading at six degrees per tick.
+fn breath_facing(yaw: f32, direction: Point) -> (f32, f32, f32) {
+    let head = (-direction[0]).atan2(direction[2]).to_degrees() as f32;
+    let pitch = (-direction[1])
+        .atan2(direction[0].hypot(direction[2]))
+        .to_degrees() as f32;
+    let delta = (head - yaw + 180.0).rem_euclid(360.0) - 180.0;
+    (yaw + delta.clamp(-6.0, 6.0), head, pitch)
+}
+
 fn high_above_floor(world: World<'_>, at: Point) -> bool {
     (1..=3).all(|dy| {
         world
@@ -100,6 +176,37 @@ fn high_above_floor(world: World<'_>, at: Point) -> bool {
 }
 
 impl Flight {
+    fn taking_off(&self, tick: i64) -> bool {
+        tick < self.takeoff_until
+    }
+
+    fn hold_flight(&mut self, tick: i64, duration: i64) {
+        self.maneuver_until = self.maneuver_until.max(tick + duration);
+    }
+
+    fn clear_route(&mut self) {
+        self.route = None;
+        self.approach = None;
+        self.run = None;
+        self.blocked = false;
+        self.phase(Phase::Chase);
+    }
+
+    fn takeoff_step(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView) {
+        self.steer(world, mob, view, None);
+        // DragonTakeoff sustains 0.12 upward velocity while its animation runs.
+        if let (Some(body), Some(current)) = (mob.body(), mob.view()) {
+            let mut motion = current.motion;
+            motion[1] = motion[1].max(0.12);
+            if flight_route::motion_clear(world, mob, body, current.position, motion) {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+            }
+        }
+    }
     fn phase(&mut self, phase: Phase) {
         self.phase = phase;
         self.since = now();
@@ -117,6 +224,7 @@ impl Flight {
             self.blocked = false;
         }
         self.route = destination;
+        self.route_leg = RouteLeg::Tactical;
         self.route_speed = speed;
     }
     fn failed(&self) -> bool {
@@ -171,6 +279,7 @@ impl Flight {
             });
             return;
         };
+        let (brake, diving, tolerance, purpose) = self.route_leg.request(self.phase);
         self.blocked = !shared::steer_flight(
             world,
             mob,
@@ -179,12 +288,62 @@ impl Flight {
             aim,
             self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
             6.0,
-            !matches!(self.phase, Phase::BitePass | Phase::Egress),
-            false,
+            brake,
+            diving,
+            tolerance,
+            purpose,
         );
+    }
+    fn steer_breath(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        direction: Point,
+    ) {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        if let Some(mobs) = MOBS.get() {
+            mobs.set_no_gravity(mob, true);
+        }
+        let (motion, clear) = self.route.map_or(([0.0; 3], false), |destination| {
+            shared::route_motion(
+                world,
+                mob,
+                view,
+                destination,
+                self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
+                false,
+                false,
+                3.0,
+                shared::AirPurpose::Maneuver,
+            )
+        });
+        self.blocked = !clear;
+        let (yaw, head_yaw, pitch) = breath_facing(view.yaw, direction);
+        // The movement executor only turns the body when moving horizontally;
+        // applyFacing also turns it when the dragon is nearly stationary.
+        let yaw = if motion[0].hypot(motion[2]) > 0.01 || view.motion[0].hypot(view.motion[2]) < 0.1
+        {
+            yaw
+        } else {
+            view.yaw
+        };
+        mob.reset_fall_distance();
+        mob.change(&EntityChange {
+            mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            motion,
+            yaw,
+            body_yaw: yaw,
+            head_yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(pitch);
     }
     fn egress(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, feet: Point) {
         self.phase(Phase::Egress);
+        self.hold_flight(now(), 20);
         let heading = self
             .run
             .unwrap_or_else(|| horizontal(view.motion, forward(view.body_yaw)));
@@ -225,7 +384,7 @@ pub(super) fn tick(
         all.retain(|_, f| now().saturating_sub(f.touched) < 200);
         all.remove(&mob.id()).unwrap_or_default()
     };
-    if flight.uuid != uuid || flight.target != target {
+    if flight.uuid != uuid || flight.touched == 0 {
         flight = Flight {
             uuid,
             target,
@@ -233,14 +392,22 @@ pub(super) fn tick(
             since: now(),
             ..Default::default()
         };
+    } else if flight.target != target {
+        flight.target = target;
+        flight.side = if random(2) == 0 { -1.0 } else { 1.0 };
+        flight.next_approach = 0;
+        flight.last_visible = None;
+        if !flight.taking_off(now()) {
+            flight.clear_route();
+        }
     }
     flight.touched = now();
     let anchor = shared::movement_view(world, target, tv);
     let surface =
         visible && crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
     flight.observe(anchor, visible);
-    let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
-        || s.ready[Attack::Fireball.index()] <= now();
+    let prey = super::bite_only_prey(world, mob, target);
+    let ranged = !prey && s.ranged_flight_ready(now());
     let tactic = flight.tactic.plan(
         world,
         mob,
@@ -248,9 +415,16 @@ pub(super) fn tick(
         target,
         tv,
         visible,
-        s.attack.is_some(),
+        s.attack.is_some()
+            || flight.taking_off(now())
+            || now() < flight.maneuver_until
+            || now() < s.locked_until
+            || s.bulldoze
+            || now() < s.leap.recovery_until
+            || s.skyfall_wait_landing
+            || (view.on_ground && !prey && super::skyfall::wild_ready(mob, s)),
         ranged,
-        false,
+        prey,
         surface,
         shared::FlightProfile::ignivorus(s.phase_two),
     );
@@ -306,6 +480,9 @@ fn tick_flight(
             shared::stop(mob);
         }
         f.flying = false;
+        f.takeoff_until = 0;
+        f.landing = false;
+        f.clear_route();
         return Tick::Ground;
     }
     let Some(body) = mob.body() else {
@@ -316,36 +493,59 @@ fn tick_flight(
     let gap = (length(sub(feet, view.position)) - (own_width + width) * 0.5).max(0.0);
     let target_range = length(sub(feet, view.position));
     let target_motion = if visible { target_motion } else { [0.0; 3] };
-    let favor = !f.target_air && world.fluid_id(cell(feet)).as_deref() == Some("minecraft:empty");
-    let breath_ready = s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
-    let fireball_ready = (s.phase_two || favor) && s.ready[Attack::Fireball.index()] <= now();
+    let prey = super::bite_only_prey(world, mob, f.target);
+    let favor = !prey
+        && !f.target_air
+        && !crate::combat_volitans::water::anchor(world, f.target).is_some_and(|a| a.wet);
+    let breath_ready = !prey
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && s.ready[Attack::Breath.index()] <= now()
+        && s.can_start_ai_breath();
+    let fireball_ready = !prey
+        && (s.phase_two || favor)
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && s.ready[Attack::Fireball.index()] <= now();
     let ranged = breath_ready || fireball_ready;
-    if s.attack.is_none()
-        && !s.ultimate_used
-        && !crate::taming::is_tamed(mob)
-        && MOBS
-            .get()
-            .and_then(|m| m.health(mob))
-            .is_some_and(|(hp, max)| hp <= max * 0.6)
-    {
-        super::begin_ai_attack(
-            world,
-            mob,
-            s,
-            Attack::Skyfall,
-            f.target,
-            view,
-            gap,
-            length(target_motion),
-            expectation,
-        );
-        return Tick::Moved;
+    if f.taking_off(now()) {
+        if view.on_ground || clear_body(world, body, [0.0, 1.5, 0.0]) {
+            f.takeoff_step(world, mob, view);
+            return Tick::Moved;
+        }
+        f.takeoff_until = now();
+    }
+    if f.takeoff_until != 0 {
+        f.takeoff_until = 0;
+        f.clear_route();
+        if view.on_ground {
+            f.flying = false;
+            shared::stop(mob);
+        }
     }
     if tactic == shared::Tactic::Land && !view.on_ground && s.attack.is_none() {
-        shared::land(world, mob, view, movement_anchor, 0.45);
+        f.tactic.land(
+            world,
+            mob,
+            view,
+            movement_anchor,
+            2.4 * shared::flight_speed(mob, "ignivorus", SPEED),
+        );
         f.flying = true;
+        f.landing = true;
         f.route = None;
         return Tick::Moved;
+    }
+    if f.landing {
+        f.landing = false;
+        f.clear_route();
+        if view.on_ground {
+            f.flying = false;
+            shared::stop(mob);
+            // Shared landing recovery owns the subsequent 18/20-tick lock.
+            crate::landing::note_descent(mob);
+            return Tick::Moved;
+        }
     }
     if view.on_ground && tactic != shared::Tactic::Air && f.flying && s.attack.is_none() {
         shared::stop(mob);
@@ -380,14 +580,37 @@ fn tick_flight(
             return Tick::Ground;
         };
         f.flying = true;
+        f.takeoff_until = now() + TAKEOFF_TICKS;
         f.issue(Some(dest), 2.4);
-        f.steer(world, mob, view, None);
+        f.takeoff_step(world, mob, view);
         return Tick::Moved;
     }
     if !f.flying && !crate::flight::active(mob.id()) && !high_above_floor(world, view.position) {
         return Tick::Ground;
     }
     f.flying = true;
+    if visible
+        && !prey
+        && s.attack.is_none()
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && super::skyfall::wild_ready(mob, s)
+    {
+        super::begin_ai_attack(
+            world,
+            mob,
+            s,
+            Attack::Skyfall,
+            f.target,
+            view,
+            gap,
+            length(target_motion),
+            expectation,
+            true,
+        );
+        s.record_air_attack(Attack::Skyfall, now(), favor);
+        return Tick::Moved;
+    }
     let focus = if visible {
         movement_anchor
     } else {
@@ -413,32 +636,46 @@ fn tick_flight(
     let heading = horizontal(view.motion, forward(view.body_yaw));
     let toward = horizontal(sub(focus, view.position), heading);
     let aligned = dot(forward(view.body_yaw), toward) >= 0.1;
+    let bite_aligned = dot(
+        super::look_direction(view.head_yaw, view.pitch),
+        unit(sub(
+            ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, f.target, |e| e.body()))
+                .flatten()
+                .map_or(focus, |b| scale(add(b.min, b.max), 0.5)),
+            scale(add(body.min, body.max), 0.5),
+        )),
+    ) > 0.1;
     let breath_shot = s.attack.is_none()
         && visible
         && breath_ready
-        && super::breath_shot_ready(world, mob, s, f.target);
+        && gap >= 10.0 + expectation.spacing()
+        && super::ai_breath_shot(world, mob, s, f.target, true, FIRING_RANGE)
+            .is_some_and(|shot| shot.0);
+    let fireball_shot = s.attack.is_none()
+        && visible
+        && fireball_ready
+        && super::fireball_shot_ready(world, mob, s, f.target);
+    let bite_ready = now() >= s.air_cadence_ready && s.ready[Attack::Bite.index()] <= now();
     let mut start = None;
     let opening = |f: &mut Flight| {
-        if !visible || now() < f.next_attack || !aligned {
+        if !visible || now() < f.next_attack {
             return None;
         }
-        let breath =
-            breath_shot && gap >= 10.0 + expectation.spacing() && target_range <= FIRING_RANGE;
-        let fireball = fireball_ready && target_range <= 64.0;
-        if !breath && !fireball {
+        if !breath_shot && !fireball_shot {
             return None;
         }
         f.next_attack = now() + 16;
-        let base = if favor { 0.50 } else { 0.35 };
         let fw = learning::projectile_expectation(mob, true).weight();
         let bw = expectation.weight();
-        let chance = base * fw / (base * fw + (1.0 - base) * bw);
-        Some(
-            if fireball && (!breath || !f.target_air && random(10_000) as f64 / 10_000.0 < chance) {
-                Attack::Fireball
-            } else {
-                Attack::Breath
-            },
+        ranged_opening(
+            breath_shot,
+            fireball_shot,
+            f.target_air,
+            favor,
+            [bw, fw],
+            random(10_000) as f64 / 10_000.0,
         )
     };
     if let Some(attack) = s.attack {
@@ -466,14 +703,21 @@ fn tick_flight(
                     let look = (view.motion[0].hypot(view.motion[2]) * 16.0).clamp(16.0, 32.0);
                     let delta = sub(predicted(3.0), view.position);
                     let h = delta[0].hypot(delta[2]);
+                    let shot_heading = s.breath_visual_direction.map_or(heading, |direction| {
+                        if direction[0].hypot(direction[2]) > 0.001 {
+                            horizontal(direction, heading)
+                        } else {
+                            heading
+                        }
+                    });
                     let course = turned(
                         heading,
                         horizontal(
                             add(
-                                scale(toward, look.max(h)),
-                                scale(lateral(toward), 6.0 * f.side),
+                                scale(shot_heading, look.max(h)),
+                                scale(lateral(shot_heading), 6.0 * f.side),
                             ),
-                            toward,
+                            shot_heading,
                         ),
                         36.0,
                     );
@@ -491,6 +735,7 @@ fn tick_flight(
                 }
             }
             Attack::Fireball => {
+                f.hold_flight(now(), 20);
                 if f.phase != Phase::FireballPass {
                     f.phase(Phase::FireballPass);
                     f.next_course = 0;
@@ -513,6 +758,7 @@ fn tick_flight(
                 if f.failed() && f.age() > 3 {
                     learning::finish(mob, learning::Outcome::Cancelled);
                     s.attack = None;
+                    s.finish_ai_cooldown(Attack::Fireball, now());
                     f.egress(world, mob, view, focus);
                 }
             }
@@ -525,7 +771,13 @@ fn tick_flight(
             }
             _ => unreachable!(),
         }
-        f.steer(world, mob, view, visible.then_some(feet));
+        if f.phase == Phase::BreathPass
+            && let Some(direction) = s.breath_visual_direction
+        {
+            f.steer_breath(world, mob, view, direction);
+        } else {
+            f.steer(world, mob, view, visible.then_some(feet));
+        }
         return if s.attack.is_some() {
             Tick::AdvanceAttack
         } else {
@@ -534,6 +786,8 @@ fn tick_flight(
     }
     if matches!(f.phase, Phase::BreathPass | Phase::FireballPass) {
         f.egress(world, mob, view, focus);
+        f.steer(world, mob, view, visible.then_some(feet));
+        return Tick::Moved;
     }
     if f.phase == Phase::Egress
         && (f.failed()
@@ -546,9 +800,12 @@ fn tick_flight(
         f.run = None;
         f.side = -f.side;
     }
+    if f.phase == Phase::Approach && f.target_air {
+        f.clear_route();
+    }
     match f.phase {
         Phase::Chase => {
-            if f.target_air && gap >= 10.0 && ranged {
+            if f.target_air && gap >= 10.0 && target_range <= FIRING_RANGE && ranged {
                 start = opening(f);
             }
             if start.is_none() {
@@ -561,6 +818,7 @@ fn tick_flight(
                             shared::surface_lane(world, mob, view, focus, 32.0, 14.0, f.side),
                             0.7 / SPEED,
                         );
+                        f.route_leg = RouteLeg::Surface;
                     }
                     start = opening(f);
                 } else if visible
@@ -576,7 +834,7 @@ fn tick_flight(
                     f.run = Some(toward);
                     let dest = add(predicted(4.0), scale(toward, 14.0));
                     f.issue(f.fit(world, mob, view, dest, focus, 5.0), 3.5);
-                    if aligned && s.ready[Attack::Bite.index()] <= now() {
+                    if bite_aligned && bite_ready {
                         start = Some(Attack::Bite);
                     }
                 } else if !f.target_air
@@ -600,6 +858,12 @@ fn tick_flight(
                     f.phase(Phase::Approach);
                     f.approach = Some(focus);
                     f.issue(f.fit(world, mob, view, dest, focus, 14.0), 2.4);
+                    if f.route.is_none() {
+                        f.next_approach = now() + 120;
+                        s.ranged_flight_deferred_until =
+                            s.ranged_flight_deferred_until.max(f.next_approach);
+                        f.egress(world, mob, view, focus);
+                    }
                 } else if visible || f.route.is_none() {
                     let dest = predicted(5.0);
                     let dive =
@@ -615,6 +879,11 @@ fn tick_flight(
                         ),
                         if dive { 7.0 } else { 6.25 },
                     );
+                    f.route_leg = if dive {
+                        RouteLeg::Dive
+                    } else {
+                        RouteLeg::Chase
+                    };
                 }
             }
         }
@@ -629,13 +898,24 @@ fn tick_flight(
                 || f.approach.is_none_or(|p| length(sub(p, focus)) > 20.0)
             {
                 f.next_approach = now() + 120;
+                s.ranged_flight_deferred_until =
+                    s.ranged_flight_deferred_until.max(f.next_approach);
                 f.egress(world, mob, view, focus);
             } else {
                 start = opening(f);
+                let flight_speed = shared::flight_speed(mob, "ignivorus", SPEED).max(0.01);
+                f.route_speed = if f.route.is_some_and(|p| {
+                    let delta = sub(p, view.position);
+                    length(delta) > 1.0 && dot(unit(delta), unit(sub(focus, view.position))) < 0.6
+                }) {
+                    0.4 / flight_speed
+                } else {
+                    2.4
+                };
             }
         }
         Phase::BitePass => {
-            if visible && gap <= 7.0 && aligned && s.ready[Attack::Bite.index()] <= now() {
+            if visible && gap <= 7.0 && bite_aligned && bite_ready {
                 start = Some(Attack::Bite);
             }
             if f.failed() || f.reached(view.position) || f.age() >= 32 {
@@ -655,27 +935,121 @@ fn tick_flight(
             gap,
             length(target_motion),
             expectation,
+            true,
         );
+        s.record_air_attack(a, now(), favor);
         match a {
             Attack::Breath => {
+                f.hold_flight(now(), 40);
                 s.breath_air_target = f.target_air;
                 f.phase(Phase::BreathPass);
                 f.next_course = 0;
             }
             Attack::Fireball => {
+                f.hold_flight(now(), 60);
                 f.phase(Phase::FireballPass);
                 f.next_course = 0;
             }
             _ => {}
         }
     }
-    f.steer(world, mob, view, visible.then_some(feet));
+    if f.phase == Phase::BreathPass
+        && let Some(direction) = s.breath_visual_direction
+    {
+        f.steer_breath(world, mob, view, direction);
+    } else {
+        f.steer(world, mob, view, visible.then_some(feet));
+    }
     Tick::Moved
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chase_and_tactical_routes_use_distinct_arrival_distances() {
+        // IgnivorusAirCombatBehaviour.java:197-199,266,380,509.
+        assert_eq!(
+            RouteLeg::Chase.request(Phase::Chase),
+            (false, false, 0.0, shared::AirPurpose::Track)
+        );
+        assert_eq!(
+            RouteLeg::Dive.request(Phase::Chase),
+            (false, true, 0.0, shared::AirPurpose::Dive)
+        );
+        assert_eq!(
+            RouteLeg::Tactical.request(Phase::Approach),
+            (true, false, 3.0, shared::AirPurpose::Track)
+        );
+        assert_eq!(
+            RouteLeg::Tactical.request(Phase::Egress),
+            (false, false, 3.0, shared::AirPurpose::Maneuver)
+        );
+    }
+
+    #[test]
+    fn breath_pass_head_and_pitch_follow_shot_while_body_turns_six_degrees() {
+        let direction = super::super::look_direction(-170.0, 35.0);
+        let (body, head, pitch) = breath_facing(175.0, direction);
+        assert!((body - 181.0).abs() < 1e-4);
+        assert!((head + 170.0).abs() < 1e-4);
+        assert!((pitch - 35.0).abs() < 1e-4);
+        let (body, _, _) = breath_facing(-173.0, direction);
+        assert!((body + 170.0).abs() < 1e-4);
+    }
+    #[test]
+    fn java_takeoff_and_maneuver_windows_do_not_expire_early() {
+        let mut f = Flight {
+            takeoff_until: 100 + TAKEOFF_TICKS,
+            ..Default::default()
+        };
+        assert!(f.taking_off(126));
+        assert!(!f.taking_off(127));
+        f.hold_flight(127, 60);
+        f.hold_flight(130, 20);
+        assert_eq!(f.maneuver_until, 187);
+        f.hold_flight(180, 20);
+        assert_eq!(f.maneuver_until, 200);
+    }
+
+    #[test]
+    fn fireball_cooldown_is_measured_from_start_and_repeat_is_per_ability() {
+        let mut s = State::default();
+        s.record_air_attack(Attack::Fireball, 100, true);
+        assert_eq!(s.ready[Attack::Fireball.index()], 340);
+        assert_eq!(s.ready[Attack::Bite.index()], 0);
+        s.finish_ai_cooldown(Attack::Fireball, 140);
+        assert_eq!(s.ready[Attack::Fireball.index()], 340);
+        assert_eq!(s.air_major_ready, 160);
+        assert_eq!(s.air_cadence_ready, 150);
+    }
+    #[test]
+    fn java_ranged_opening_uses_independent_shots_and_air_target_priority() {
+        assert_eq!(
+            ranged_opening(false, true, true, false, [1.0, 1.0], 0.99),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(true, true, true, false, [1.0, 10.0], 0.0),
+            Some(Attack::Breath)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, true, [1.0, 1.0], 0.49),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, true, [1.0, 1.0], 0.50),
+            Some(Attack::Breath)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, false, [1.0, 2.0], 0.50),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(false, false, false, true, [1.0, 1.0], 0.0),
+            None
+        );
+    }
     #[test]
     fn air_course_turn_is_bounded() {
         let heading = [1.0, 0.0, 0.0];

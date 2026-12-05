@@ -4,20 +4,498 @@
 //! binary, so a mod can store it in its block entity data as is.
 
 use std::mem::offset_of;
+use std::sync::OnceLock;
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, abi, content::World, entities::Entity, require_interface,
+    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
+    entities::Entity, guard, require_interface,
 };
 
+pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+pub use abi::{TextDisplay, TextDisplayHandle};
 
-type Table = abi::ItemStacksV1Damage;
+#[derive(Clone, Copy)]
+pub struct GroundEntities(&'static abi::GroundEntitiesV1);
+
+type GroundVoid = fn(World<'_>, Entity<'_>) -> bool;
+static GROUND_VOID: OnceLock<GroundVoid> = OnceLock::new();
+
+unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> bool {
+    guard("ground item void", false, || {
+        let (Some(world), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(item),
+            GROUND_VOID.get(),
+        ) else {
+            return false;
+        };
+        callback(world, item)
+    })
+}
+
+pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
+    // SAFETY: this is the complete published version 1 table.
+    unsafe { require_interface(abi::GROUND_ENTITIES, 1) }.map(GroundEntities)
+}
+
+impl GroundEntities {
+    /// Observe a live item immediately before native void removal. Return true to veto.
+    pub fn on_void(
+        self,
+        reg: &mut Registry<'_>,
+        callback: GroundVoid,
+    ) -> Result<(), RegistrationError> {
+        GROUND_VOID
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration is borrowed and the trampoline is static.
+        RegistrationError::from_code(unsafe { (self.0.on_void)(reg.reg, ground_void) })
+    }
+
+    /// IDs of live item entities (or XP orbs when `orbs` is true) intersecting the box.
+    pub fn query(self, world: World<'_>, min: [f64; 3], max: [f64; 3], orbs: bool) -> Vec<i32> {
+        let mut ids = vec![0; 64];
+        loop {
+            // SAFETY: the world and writable array are borrowed for the call.
+            let count = unsafe {
+                (self.0.query)(
+                    world.raw(),
+                    abi::Vec3(min),
+                    abi::Vec3(max),
+                    orbs,
+                    ids.as_mut_ptr(),
+                    ids.len(),
+                )
+            };
+            if count <= ids.len() {
+                ids.truncate(count);
+                return ids;
+            }
+            ids.resize(count, 0);
+        }
+    }
+
+    /// Remaining pickup delay in ticks, including the never-pickup sentinel (32767).
+    pub fn pickup_delay(self, entity: Entity<'_>) -> Option<i32> {
+        let mut delay = 0;
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.pickup_delay)(entity.raw(), &raw mut delay) }.then_some(delay)
+    }
+
+    /// Debit an exact count from an unchanged item stack. This is a live operation,
+    /// not a durable cross-file transfer; use archive transfers for persistent storage.
+    pub fn take_items(
+        self,
+        entity: Entity<'_>,
+        expected: &[u8],
+        count: u32,
+        allow_finite_delay: bool,
+    ) -> bool {
+        // SAFETY: the entity and bytes are borrowed for the call.
+        unsafe {
+            (self.0.take_items)(
+                entity.raw(),
+                abi::Str::new(expected),
+                count,
+                allow_finite_delay,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundArchive(&'static abi::JournaledGroundTakeV1Archive);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundExperience(&'static abi::JournaledGroundTakeV1Experience);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
+
+#[derive(Clone, Copy)]
+pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
+
+pub fn require_journaled_ground_placed() -> Result<JournaledGroundPlaced, InterfaceUnavailable> {
+    // SAFETY: require the full append-only placed storage table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundPlaced)
+}
+
+impl JournaledGroundPlaced {
+    fn cell(edit: crate::player_transactions::BlockEntityEdit<'_>) -> abi::ContentEntityEdit {
+        abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        }
+    }
+
+    /// Settle an exact item debit against an archive and the placed carrier.
+    /// Pass the original cell NBT as the replacement for a read-only guard.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cell: crate::player_transactions::BlockEntityEdit<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let cell = Self::cell(cell);
+        // SAFETY: handles, cell descriptor and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_placed_item)(
+                world.raw(),
+                entity.raw(),
+                &raw const cell,
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+
+    /// Same exact placed carrier compare for a native experience orb.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_experience(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cell: crate::player_transactions::BlockEntityEdit<'_>,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let cell = Self::cell(cell);
+        // SAFETY: handles, cell descriptor and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_placed_experience)(
+                world.raw(),
+                entity.raw(),
+                &raw const cell,
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+pub fn require_journaled_ground_item_custody()
+-> Result<JournaledGroundItemCustody, InterfaceUnavailable> {
+    // SAFETY: require the complete appended item custody table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundItemCustody)
+}
+
+impl JournaledGroundItemCustody {
+    pub fn snapshot(self, player: Entity<'_>) -> Option<GroundCustodySnapshot> {
+        JournaledGroundCustody(&self.0.base).snapshot(player)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        entity: Entity<'_>,
+        player: Entity<'_>,
+        custody: GroundCustodySnapshot,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: handles, token and bytes remain live during the call.
+        unsafe {
+            (self.0.compare_guarded_item)(
+                entity.raw(),
+                player.raw(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                &raw const custody.token,
+            )
+        }
+    }
+}
+
+pub struct GroundCustodySnapshot {
+    pub inventory: crate::player_transactions::InventorySnapshot,
+    token: [u8; 16],
+}
+
+pub fn require_journaled_ground_custody() -> Result<JournaledGroundCustody, InterfaceUnavailable> {
+    // SAFETY: require the full append-only custody table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundCustody)
+}
+
+impl JournaledGroundCustody {
+    pub fn snapshot(self, player: Entity<'_>) -> Option<GroundCustodySnapshot> {
+        unsafe extern "C" fn field(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the host borrows the output array and bytes for this call.
+            let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 44]>() };
+            if let Some(field) = usize::try_from(key).ok().and_then(|i| fields.get_mut(i)) {
+                *field = Some(unsafe { value.bytes() }.to_vec());
+            }
+        }
+        let mut fields: [Option<Vec<u8>>; 44] = std::array::from_fn(|_| None);
+        let sink = abi::Sink {
+            ctx: (&raw mut fields).cast(),
+            put: field,
+        };
+        // SAFETY: the player and sink are borrowed during this call.
+        if !unsafe { (self.0.snapshot_custody)(player.raw(), sink) } {
+            return None;
+        }
+        let token = fields[43].take()?.try_into().ok()?;
+        let selected = fields[42].take()?;
+        if selected.len() != 1 || selected[0] > 8 {
+            return None;
+        }
+        let cursor = fields[41].take()?;
+        let slots = fields.into_iter().take(41).collect::<Option<Vec<_>>>()?;
+        Some(GroundCustodySnapshot {
+            inventory: crate::player_transactions::InventorySnapshot {
+                slots,
+                selected: selected[0],
+                cursor,
+            },
+            token,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_experience(
+        self,
+        entity: Entity<'_>,
+        player: Entity<'_>,
+        custody: GroundCustodySnapshot,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: handles, token and bytes remain live during the call.
+        unsafe {
+            (self.0.compare_guarded_experience)(
+                entity.raw(),
+                player.raw(),
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                &raw const custody.token,
+            )
+        }
+    }
+}
+
+pub fn require_journaled_ground_experience()
+-> Result<JournaledGroundExperience, InterfaceUnavailable> {
+    // SAFETY: the complete appended experience table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundExperience)
+}
+
+pub fn require_journaled_ground_archive() -> Result<JournaledGroundArchive, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundArchive)
+}
+
+impl JournaledGroundArchive {
+    /// Commit the exact entity debit and opaque archive credit in one journal.
+    pub fn compare(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all bytes are borrowed during the call.
+        unsafe {
+            (self.0.compare_archive)(
+                entity.raw(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+impl JournaledGroundExperience {
+    /// Journal an exact orb debit and the archive replacement together.
+    pub fn compare_experience(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: all borrowed inputs remain valid for this call.
+        unsafe {
+            (self.0.compare_experience)(
+                entity.raw(),
+                key.0,
+                orb,
+                amount,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)
+}
+
+impl JournaledGroundTake {
+    /// Transfer one item into a durable saved-data stack. Empty destination
+    /// bytes mean an initialized empty key. A successful call owns the credit;
+    /// read the key rather than applying a second increment locally.
+    pub fn take_one(
+        self,
+        entity: Entity<'_>,
+        destination: crate::saved_data::Key,
+        expected: &[u8],
+        expected_destination: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and both preimages are borrowed for the call.
+        unsafe {
+            (self.0.take_one)(
+                entity.raw(),
+                destination.0,
+                abi::Str::new(expected),
+                abi::Str::new(expected_destination),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PotionEffect {
+    pub id: String,
+    pub duration: i32,
+    pub amplifier: u8,
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemInspection(&'static abi::ItemInspectionV1);
+
+#[derive(Clone, Copy)]
+pub struct Mending(&'static abi::ItemInspectionV1Mending);
+
+pub fn require_mending() -> Result<Mending, InterfaceUnavailable> {
+    // SAFETY: requiring the complete appended table leaves older hosts usable
+    // by consumers of the original inspection prefix.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(Mending)
+}
+
+impl Mending {
+    /// Returns a native repair proposal without touching the live inventory.
+    /// The caller must commit the original stack and its repair cost together.
+    pub fn repair(self, stack: &[u8], max_damage: i32) -> Option<(u32, Vec<u8>)> {
+        if !(1..=1024).contains(&max_damage) || stack.is_empty() || stack.len() > MAX_STACK_BYTES {
+            return None;
+        }
+        let mut after = Vec::new();
+        // SAFETY: the input bytes and output sink remain live for the call.
+        let restored = unsafe {
+            (self.0.mending_repair)(
+                abi::Str::new(stack),
+                max_damage,
+                crate::content::sink(&mut after),
+            )
+        };
+        ((1..=max_damage).contains(&restored)
+            && !after.is_empty()
+            && after.len() <= MAX_STACK_BYTES)
+            .then_some((restored as u32, after))
+    }
+}
+
+pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
+    // SAFETY: this is the complete published inspection table.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)
+}
+
+impl ItemInspection {
+    pub fn food(self, stack: &[u8]) -> Option<FoodInfo> {
+        let mut info = FoodInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.food)(abi::Str::new(stack), &raw mut info) }.then_some(info)
+    }
+
+    pub fn hunger(self, player: Entity<'_>) -> Option<HungerInfo> {
+        let mut info = HungerInfo::default();
+        // SAFETY: player and output are live for the synchronous call.
+        unsafe { (self.0.hunger)(player.raw(), &raw mut info) }.then_some(info)
+    }
+
+    pub fn tool(self, stack: &[u8], state: u32) -> Option<ToolInfo> {
+        let mut info = ToolInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.tool)(abi::Str::new(stack), state, &raw mut info) }.then_some(info)
+    }
+
+    pub fn potion_effects(self, stack: &[u8]) -> Option<Vec<PotionEffect>> {
+        unsafe extern "C" fn collect(
+            ctx: *mut std::ffi::c_void,
+            id: abi::Str,
+            duration: i32,
+            amplifier: u8,
+        ) {
+            // SAFETY: the host invokes synchronously with the caller's Vec and a borrowed id.
+            let effects = unsafe { &mut *ctx.cast::<Vec<PotionEffect>>() };
+            effects.push(PotionEffect {
+                id: unsafe { id.str() }.to_owned(),
+                duration,
+                amplifier,
+            });
+        }
+        let mut effects = Vec::<PotionEffect>::new();
+        // SAFETY: both the vector and input stack remain live during callbacks.
+        unsafe { (self.0.potion_effects)(abi::Str::new(stack), (&raw mut effects).cast(), collect) }
+            .then_some(effects)
+    }
+}
+
+type Table = abi::ItemStacksV1Match;
 
 // Fields appended after the first ABI 1 release, each checked on its own.
-const COMPONENT: usize = offset_of!(Table, base.base.base.component);
-const FUEL: usize = offset_of!(Table, base.base.fuel);
-const MAX_ENCHANTMENT: usize = offset_of!(Table, base.has_maxed_enchantment);
-const DAMAGE: usize = offset_of!(Table, damage);
+const COMPONENT: usize = offset_of!(Table, base.base.base.base.base.component);
+const FUEL: usize = offset_of!(Table, base.base.base.base.fuel);
+const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.base.has_maxed_enchantment);
+const DAMAGE: usize = offset_of!(Table, base.base.damage);
+const PORTABLE: usize = offset_of!(Table, base.portable_block_entity);
+const PICKUP: usize = offset_of!(Table, base.take_one);
 
 #[derive(Clone, Copy)]
 pub struct ItemStacks(InterfacePrefix<Table>);
@@ -29,11 +507,54 @@ pub fn require() -> Result<ItemStacks, InterfaceUnavailable> {
         .map(ItemStacks)
 }
 
+/// Opt-in durable ground drops from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveSpawn(&'static abi::GroundArchiveSpawnV1);
+
+pub fn require_archive_spawn() -> Result<ArchiveSpawn, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::GROUND_ARCHIVE_SPAWN, 1) }.map(ArchiveSpawn)
+}
+
+impl ArchiveSpawn {
+    /// Commit the exact source archive debit and queue one persistent item entity.
+    /// The caller owns accounting in the opaque archive image. True means the
+    /// drop is durably queued, not necessarily visible yet. Do not debit again.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        motion: [f64; 3],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: &[u8],
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(archive_before),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world and borrowed stack and archive bytes live through the call.
+        unsafe {
+            (self.0.spawn)(
+                world.raw(),
+                abi::Vec3(position),
+                abi::Vec3(motion),
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl ItemStacks {
     /// The original table, which every host has.
     fn base(self) -> *const abi::ItemStacksV1 {
         // SAFETY: the base table starts the allocation and `require` checked its size.
-        unsafe { &raw const (*self.0.ptr).base.base.base }
+        unsafe { &raw const (*self.0.ptr).base.base.base.base.base }
     }
 
     /// Apply vanilla durability wear, including Unbreaking. Empty bytes indicate a broken stack.
@@ -45,8 +566,43 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        unsafe { ((&raw const (*table).damage).read())(abi::Str::new(stack), amount, sink) }
-            .then_some(data)
+        unsafe {
+            ((&raw const (*table).base.base.damage).read())(abi::Str::new(stack), amount, sink)
+        }
+        .then_some(data)
+    }
+
+    pub fn require_pickup(self) -> Result<(), InterfaceUnavailable> {
+        self.0.upto(PICKUP).map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:item_stacks.take_one",
+            version: 1,
+        })
+    }
+
+    pub fn thrower(self, entity: Entity<'_>) -> Option<[u8; 16]> {
+        let table = self.0.upto(PICKUP)?;
+        let mut uuid = [0; 16];
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { ((&raw const (*table).base.thrower).read())(entity.raw(), &raw mut uuid) }
+            .then_some(uuid)
+    }
+
+    pub fn take_one(self, entity: Entity<'_>, expected: &[u8]) -> Option<Vec<u8>> {
+        let table = self.0.upto(PICKUP)?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the entity, expected bytes and sink are borrowed for the call.
+        unsafe {
+            ((&raw const (*table).base.take_one).read())(
+                entity.raw(),
+                abi::Str::new(expected),
+                sink,
+            )
+        }
+        .then_some(data)
     }
 
     pub fn require_damage(self) -> Result<(), InterfaceUnavailable> {
@@ -54,6 +610,36 @@ impl ItemStacks {
             name: "moddedmc:item_stacks.damage",
             version: 1,
         })
+    }
+
+    pub fn require_portable_block_entity(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(PORTABLE)
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:item_stacks.portable_block_entity",
+                version: 1,
+            })
+    }
+
+    /// Attach full saved custom block entity NBT to a matching single block item.
+    /// Normal placement restores it at the new position. Does not remove the source.
+    pub fn portable_block_entity(self, stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+        let table = self.0.upto(PORTABLE)?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the prefix covers the field, inputs and sink are borrowed synchronously.
+        unsafe {
+            ((&raw const (*table).base.portable_block_entity).read())(
+                abi::Str::new(stack),
+                abi::Str::new(saved),
+                sink,
+            )
+        }
+        .then_some(data)
     }
     /// The stack an item entity carries; `None` for other entities.
     pub fn entity_stack(self, entity: Entity<'_>) -> Option<Vec<u8>> {
@@ -111,6 +697,9 @@ impl ItemStacks {
         let field = match extension {
             StacksExtension::Component => COMPONENT,
             StacksExtension::Fuel => FUEL,
+            StacksExtension::Match => offset_of!(Table, in_tag),
+            StacksExtension::RegistryId => offset_of!(Table, registry_id),
+            StacksExtension::RegistryName => offset_of!(Table, registry_name),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -119,6 +708,9 @@ impl ItemStacks {
                 name: match extension {
                     StacksExtension::Component => "moddedmc:item_stacks.component",
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
+                    StacksExtension::Match => "moddedmc:item_stacks.match",
+                    StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
+                    StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
                 },
                 version: 1,
             })
@@ -138,7 +730,7 @@ impl ItemStacks {
         // SAFETY: the size check covers the appended field; the inputs are borrowed and the
         // sink collects into the local Vec for the call.
         unsafe {
-            ((&raw const (*table).base.base.base.component).read())(
+            ((&raw const (*table).base.base.base.base.base.component).read())(
                 abi::Str::new(stack),
                 abi::Str::new(component.as_bytes()),
                 sink,
@@ -156,8 +748,9 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        let ticks =
-            unsafe { ((&raw const (*table).base.base.fuel).read())(abi::Str::new(stack), sink) };
+        let ticks = unsafe {
+            ((&raw const (*table).base.base.base.base.fuel).read())(abi::Str::new(stack), sink)
+        };
         (ticks > 0).then_some((ticks, data))
     }
 
@@ -166,8 +759,76 @@ impl ItemStacks {
     pub fn has_maxed_enchantment(self, stack: &[u8]) -> bool {
         // SAFETY: the size check covers the field; the stack is borrowed for the call.
         self.0.upto(MAX_ENCHANTMENT).is_some_and(|table| unsafe {
-            ((&raw const (*table).base.has_maxed_enchantment).read())(abi::Str::new(stack))
+            ((&raw const (*table).base.base.base.has_maxed_enchantment).read())(abi::Str::new(
+                stack,
+            ))
         })
+    }
+
+    /// Compare effective native components ignoring damage values, and/or compare damage.
+    /// Item identity is deliberately independent of this comparison.
+    pub fn matches_components(
+        self,
+        a: &[u8],
+        b: &[u8],
+        components: bool,
+        damage: bool,
+    ) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, match_components))?;
+        // SAFETY: the field is size-checked and both byte slices are borrowed.
+        match unsafe {
+            ((&raw const (*table).match_components).read())(
+                abi::Str::new(a),
+                abi::Str::new(b),
+                components,
+                damage,
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Current native item tag membership, including datapack additions.
+    pub fn in_tag(self, stack: &[u8], tag: &str) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, in_tag))?;
+        // SAFETY: the field is size-checked and inputs are borrowed.
+        match unsafe {
+            ((&raw const (*table).in_tag).read())(
+                abi::Str::new(stack),
+                abi::Str::new(tag.as_bytes()),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The live numeric ID of a canonical namespaced item identifier, independent of its carrier.
+    /// Returns None for an unknown item or a host without the appended operation.
+    pub fn registry_id(self, item: &str) -> Option<u32> {
+        let table = self.0.upto(offset_of!(Table, registry_id))?;
+        // SAFETY: the field is size-checked and the item identifier is borrowed for the call.
+        let id =
+            unsafe { ((&raw const (*table).registry_id).read())(abi::Str::new(item.as_bytes())) };
+        u32::try_from(id).ok()
+    }
+
+    /// Resolve a live numeric registry ID to its canonical namespaced item identifier.
+    /// Returns None for an unknown ID or a host without the appended operation.
+    pub fn registry_name(self, id: u32) -> Option<String> {
+        let table = self.0.upto(offset_of!(Table, registry_name))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size-checked and the sink borrows data for the call.
+        unsafe { ((&raw const (*table).registry_name).read())(id, sink) }
+            .then(|| String::from_utf8(data).ok())
+            .flatten()
     }
 }
 
@@ -176,6 +837,40 @@ impl ItemStacks {
 pub enum StacksExtension {
     Component,
     Fuel,
+    Match,
+    RegistryId,
+    RegistryName,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_id_requires_appended_field() {
+        let old = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_id),
+        });
+        assert!(old.require_extension(StacksExtension::Match).is_ok());
+        assert!(old.require_extension(StacksExtension::RegistryId).is_err());
+        assert_eq!(old.registry_id("minecraft:paper"), None);
+        let forward_only = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_name),
+        });
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryId)
+                .is_ok()
+        );
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryName)
+                .is_err()
+        );
+        assert_eq!(forward_only.registry_name(0), None);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -208,5 +903,51 @@ impl Displays {
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
         unsafe { (self.0.remove)(world.raw(), id) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct TextDisplays(&'static abi::DisplaysV1Text);
+
+pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {
+    // SAFETY: the full extended v1 table is required; older hosts reject it.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(TextDisplays)
+}
+
+impl TextDisplays {
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        text: &str,
+        color: u32,
+        display: &TextDisplay,
+    ) -> Option<TextDisplayHandle> {
+        let mut id = TextDisplayHandle::default();
+        // SAFETY: world, text, display and output are borrowed for the call.
+        unsafe {
+            (self.0.spawn_text)(
+                world.raw(),
+                abi::Str::new(text.as_bytes()),
+                color,
+                display,
+                &mut id,
+            )
+        }
+        .then_some(id)
+    }
+
+    pub fn update(self, world: World<'_>, id: TextDisplayHandle, display: &TextDisplay) -> bool {
+        // SAFETY: world and display are borrowed for the call.
+        unsafe { (self.0.update_text)(world.raw(), id, display) }
+    }
+
+    pub fn set_text(self, world: World<'_>, id: TextDisplayHandle, text: &str, color: u32) -> bool {
+        // SAFETY: world and text are borrowed for the call.
+        unsafe { (self.0.set_text)(world.raw(), id, abi::Str::new(text.as_bytes()), color) }
+    }
+
+    pub fn remove(self, world: World<'_>, id: TextDisplayHandle) -> bool {
+        // SAFETY: world is borrowed for the call.
+        unsafe { (self.0.remove_text)(world.raw(), id) }
     }
 }

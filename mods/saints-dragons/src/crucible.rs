@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use fastnbt::Value;
@@ -35,16 +35,86 @@ const OPEN: Access = Access {
     take: true,
     insert: true,
 };
-const CAPACITY: [i32; 4] = [0, 5, 11, 17];
-const COST: [i32; 4] = [0, 1, 2, 6];
+#[derive(Clone, Copy)]
+struct Thermal {
+    capacity: [i32; 4],
+    cost: [i32; 4],
+}
+
+impl Thermal {
+    const DEFAULT: Self = Self {
+        capacity: [0, 5, 11, 17],
+        cost: [0, 1, 2, 6],
+    };
+
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let root: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let mut thermal = Self::DEFAULT;
+        for tier in 1..=3 {
+            let entry = root.get(format!("level_{tier}"))?;
+            let positive = |key| {
+                let number = entry.get(key)?.as_i64()?;
+                (1..=i64::from(i16::MAX))
+                    .contains(&number)
+                    .then_some(number as i32)
+            };
+            thermal.capacity[tier] = positive("charge_capacity")?;
+            thermal.cost[tier] = positive("processing_cost")?;
+            if thermal.capacity[tier] < thermal.capacity[tier - 1] + thermal.cost[tier] {
+                return None;
+            }
+        }
+        Some(thermal)
+    }
+}
+
+fn thermal() -> Thermal {
+    static CACHE: Mutex<Option<(u64, Thermal)>> = Mutex::new(None);
+    let Some(resources) = crate::RESOURCES.get() else {
+        return Thermal::DEFAULT;
+    };
+    let generation = resources.generation();
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
+        let loaded = resources
+            .read("saintsdragons:draconic_crucible/thermal.json")
+            .and_then(|bytes| Thermal::parse(&bytes));
+        if loaded.is_none() && generation != 0 {
+            moddedmc_api::warn(
+                "Saint's Dragons: missing or invalid Crucible thermal data; using release defaults",
+            );
+        }
+        *cache = Some((generation, loaded.unwrap_or(Thermal::DEFAULT)));
+    }
+    cache
+        .as_ref()
+        .map_or(Thermal::DEFAULT, |(_, values)| *values)
+}
 type Stack = HashMap<String, Value>;
 
-static RECIPES: OnceLock<Vec<Recipe>> = OnceLock::new();
+static RECIPES: Mutex<Option<(u64, Arc<[Recipe]>)>> = Mutex::new(None);
 static BLOCK_STATES: OnceLock<[u32; 8]> = OnceLock::new();
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
+const JAW_DURATION_TICKS: i64 = 20;
+
+fn jaw_clip(was_lit: bool, lit: bool) -> Option<&'static str> {
+    match (was_lit, lit) {
+        (false, true) => Some("close"),
+        (true, false) => Some("open"),
+        _ => None,
+    }
+}
+
+fn jaw_end_tick(start: i64) -> i64 {
+    start.saturating_add(JAW_DURATION_TICKS)
+}
+
+fn jaw_sound_pitch(roll: f32) -> f32 {
+    0.9 + roll * 0.1
+}
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 
@@ -63,28 +133,128 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 #[derive(Deserialize)]
-struct Ingredient {
-    item: String,
+#[serde(untagged)]
+enum Ingredient {
+    Item { item: String },
+    Tag { tag: String },
+    Any(Vec<Ingredient>),
+}
+
+fn normalize_id(id: &str) -> String {
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
+}
+
+impl Ingredient {
+    fn normalize(&mut self) {
+        match self {
+            Self::Item { item } => *item = normalize_id(item),
+            Self::Tag { tag } => *tag = normalize_id(tag),
+            Self::Any(items) => items.iter_mut().for_each(Self::normalize),
+        }
+    }
+
+    fn matches(&self, id: &str) -> bool {
+        self.matches_with(id, &|tag, item| {
+            TAGS.get()
+                .is_some_and(|tags| tags.contains("item", tag, item))
+        })
+    }
+
+    fn matches_with(&self, id: &str, contains: &impl Fn(&str, &str) -> bool) -> bool {
+        match self {
+            Self::Item { item } => item == id,
+            Self::Tag { tag } => contains(tag, id),
+            Self::Any(items) => items
+                .iter()
+                .any(|ingredient| ingredient.matches_with(id, contains)),
+        }
+    }
+}
+
+const fn one() -> i32 {
+    1
+}
+const fn default_heat() -> usize {
+    1
+}
+const fn default_time() -> i32 {
+    200
 }
 
 #[derive(Deserialize)]
 struct ResultStack {
+    #[serde(alias = "id")]
     item: String,
+    #[serde(default = "one")]
     count: i32,
 }
 
 #[derive(Deserialize)]
+enum RecipeType {
+    #[serde(rename = "saintsdragons:draconic_crucible")]
+    Shaped,
+    #[serde(rename = "saintsdragons:draconic_crucible_smelting")]
+    Smelting,
+}
+
+#[derive(Deserialize)]
 struct Recipe {
+    #[serde(rename = "type")]
+    kind: RecipeType,
     pattern: Option<Vec<String>>,
     #[serde(default)]
     key: HashMap<char, Ingredient>,
     ingredient: Option<Ingredient>,
     result: ResultStack,
+    #[serde(default = "default_heat")]
     required_heat_level: usize,
+    #[serde(default = "default_time")]
     processing_time: i32,
+    #[serde(default)]
+    priority: i32,
 }
 
 impl Recipe {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let mut recipe: Self = serde_json::from_slice(bytes).ok()?;
+        if !(1..=3).contains(&recipe.required_heat_level)
+            || recipe.processing_time <= 0
+            || recipe.result.count <= 0
+        {
+            return None;
+        }
+        match recipe.kind {
+            RecipeType::Shaped => {
+                let pattern = recipe.pattern.as_ref()?;
+                let width = pattern.first()?.chars().count();
+                if !(1..=3).contains(&width)
+                    || pattern.len() > 3
+                    || recipe.key.contains_key(&' ')
+                    || pattern.iter().any(|row| row.chars().count() != width)
+                    || !pattern.iter().any(|row| row.chars().any(|c| c != ' '))
+                    || pattern
+                        .iter()
+                        .flat_map(|row| row.chars())
+                        .any(|c| c != ' ' && !recipe.key.contains_key(&c))
+                {
+                    return None;
+                }
+                recipe.ingredient = None;
+            }
+            RecipeType::Smelting => {
+                recipe.ingredient.as_mut()?.normalize();
+                recipe.pattern = None;
+            }
+        }
+        recipe.key.values_mut().for_each(Ingredient::normalize);
+        recipe.result.item = normalize_id(&recipe.result.item);
+        Some(recipe)
+    }
+
     fn result_stack(&self) -> Stack {
         stack(&self.result.item, self.result.count)
     }
@@ -93,7 +263,7 @@ impl Recipe {
         let Some(pattern) = &self.pattern else {
             return false;
         };
-        let width = pattern[0].len();
+        let width = pattern[0].chars().count();
         let height = pattern.len();
         for top in 0..=3 - height {
             for left in 0..=3 - width {
@@ -109,14 +279,17 @@ impl Recipe {
                             } else {
                                 col - left
                             };
-                            let code = pattern[row - top].as_bytes()[x] as char;
-                            self.key
-                                .get(&code)
-                                .map(|ingredient| ingredient.item.as_str())
+                            let code = pattern[row - top].chars().nth(x).unwrap_or(' ');
+                            self.key.get(&code)
                         } else {
                             None
                         };
-                        item_id(stack) == expected
+                        match expected {
+                            Some(ingredient) => {
+                                item_id(stack).is_some_and(|id| ingredient.matches(id))
+                            }
+                            None => item_id(stack).is_none(),
+                        }
                     });
                     if matches {
                         return true;
@@ -135,6 +308,10 @@ struct Crucible {
     fuel: Stack,
     output: Stack,
     charge: i32,
+    // Saved separately from active charge; the released machine restores this
+    // reserve before consuming a new fuel item once active charge runs out.
+    reserved_charge: i32,
+    reserved_tier: usize,
     job: Option<Job>,
 }
 
@@ -142,12 +319,46 @@ struct Crucible {
 struct Job {
     result: Stack,
     minimum_charge: i32,
+    #[serde(default)]
+    required_heat_level: Option<usize>,
     cost: i32,
     ticks: i32,
     elapsed: i32,
 }
 
+impl Job {
+    fn advance_charge(&mut self, charge: &mut i32, thermal: Thermal) -> bool {
+        // The released job saves its processing cost, but obtains its minimum
+        // remaining charge from the currently loaded thermal definition.
+        let minimum = self
+            .required_heat_level
+            .and_then(|level| level.checked_sub(1))
+            .filter(|&tier| tier < 3)
+            .map_or(self.minimum_charge, |tier| thermal.capacity[tier]);
+        let next = self.elapsed.saturating_add(1);
+        let spent_at = |elapsed: i32| {
+            i64::from(self.cost) * i64::from(elapsed.min(self.ticks)) / i64::from(self.ticks)
+        };
+        let spent = (spent_at(next) - spent_at(self.elapsed)) as i32;
+        if *charge <= minimum || *charge - spent < minimum {
+            return false;
+        }
+        *charge -= spent;
+        self.elapsed = next;
+        true
+    }
+}
+
 impl Crucible {
+    fn can_accept_result(&self, result: &Stack, max_count: impl Fn(&Stack) -> i32) -> bool {
+        if item_id(result).is_none_or(|id| id == "minecraft:air") || count(result) <= 0 {
+            return false;
+        }
+        self.output.is_empty()
+            || (same_item(&self.output, result)
+                && count(result).saturating_add(count(&self.output)) <= max_count(&self.output))
+    }
+
     /// The released container is unsided: output, fuel, then the nine input slots.
     /// canPlaceItem refuses every automated insertion while processing.
     fn insert_one(&mut self, offered: &Stack, limit: i32, is_fuel: bool) -> bool {
@@ -239,7 +450,7 @@ impl Crucible {
         let can_start = self.job.is_none()
             && self
                 .clone()
-                .start(recipes(), max_count, smelting::find, fuel_level);
+                .start(&recipes(), max_count, smelting::find, fuel_level);
         HashMap::from([
             (
                 "processing".into(),
@@ -253,12 +464,34 @@ impl Crucible {
     }
 
     fn store_fuel(&mut self, fuel_level: impl Fn(&str) -> Option<usize>) {
+        let thermal = thermal();
+        if self.charge <= 0 && self.reserved_charge > 0 {
+            self.charge = self.reserved_charge.min(
+                thermal
+                    .capacity
+                    .get(self.reserved_tier)
+                    .copied()
+                    .unwrap_or(0),
+            );
+            self.reserved_charge = 0;
+            self.reserved_tier = 0;
+        }
         if self.charge == 0
             && let Some(level) = item_id(&self.fuel).and_then(fuel_level)
         {
-            self.charge = CAPACITY[level];
+            self.load_fuel(thermal, level);
             decrement(&mut self.fuel);
         }
+    }
+
+    fn load_fuel(&mut self, thermal: Thermal, level: usize) {
+        self.charge = thermal.capacity[level];
+        self.reserved_charge = 0;
+        self.reserved_tier = 0;
+    }
+
+    fn has_waiting_fuel(&self) -> bool {
+        self.charge <= 0 && (self.reserved_charge > 0 || !self.fuel.is_empty())
     }
 
     fn start(
@@ -273,7 +506,7 @@ impl Crucible {
         }
         self.store_fuel(&fuel_level);
 
-        // Released shaped recipes have equal priority and are stored in recipe-id order.
+        // The cache orders by descending priority, then ascending recipe ID.
         let shaped = recipes
             .iter()
             .find(|recipe| recipe.matches_grid(&self.input));
@@ -293,7 +526,7 @@ impl Crucible {
                         recipe
                             .ingredient
                             .as_ref()
-                            .is_some_and(|input| input.item == id)
+                            .is_some_and(|input| input.matches(id))
                     }) {
                         return Some((
                             recipe.result_stack(),
@@ -308,23 +541,21 @@ impl Crucible {
         let Some((result, level, ticks, slot)) = matched else {
             return false;
         };
-        let total = count(&result) + count(&self.output);
-        if (!self.output.is_empty() && !same_item(&self.output, &result))
-            || total > max_count(&result)
-        {
+        if !self.can_accept_result(&result, &max_count) {
             return false;
         }
 
-        let minimum_charge = CAPACITY[level - 1];
-        let cost = COST[level];
+        let thermal = thermal();
+        let minimum_charge = thermal.capacity[level - 1];
+        let cost = thermal.cost[level];
         if self.charge < minimum_charge + cost {
             let Some(fuel) = item_id(&self.fuel).and_then(fuel_level) else {
                 return false;
             };
-            if CAPACITY[fuel] < minimum_charge + cost {
+            if thermal.capacity[fuel] < minimum_charge + cost {
                 return false;
             }
-            self.charge = CAPACITY[fuel];
+            self.load_fuel(thermal, fuel);
             decrement(&mut self.fuel);
         }
         if let Some(slot) = slot {
@@ -337,6 +568,7 @@ impl Crucible {
         self.job = Some(Job {
             result,
             minimum_charge,
+            required_heat_level: Some(level),
             cost,
             ticks,
             elapsed: 0,
@@ -355,15 +587,15 @@ impl Crucible {
         let Some(job) = &mut self.job else {
             return;
         };
-        let next = job.elapsed + 1;
-        let spent = job.cost * next / job.ticks - job.cost * job.elapsed / job.ticks;
-        if self.charge <= job.minimum_charge || self.charge - spent < job.minimum_charge {
+        if !job.advance_charge(&mut self.charge, thermal()) {
             return;
         }
-
-        self.charge -= spent;
-        job.elapsed = next;
-        if next == job.ticks {
+        if job.elapsed >= job.ticks
+            && self
+                .job
+                .as_ref()
+                .is_some_and(|job| self.can_accept_result(&job.result, &max_count))
+        {
             let Some(job) = self.job.take() else {
                 return;
             };
@@ -383,11 +615,16 @@ fn stack(id: &str, count: i32) -> Stack {
 }
 
 fn gauge_height(charge: i32) -> i32 {
+    gauge_height_with(charge, thermal())
+}
+
+fn gauge_height_with(charge: i32, thermal: Thermal) -> i32 {
+    let capacity = thermal.capacity;
     let heights = [0, 21, 42, 56];
-    let charge = charge.clamp(0, CAPACITY[3]);
-    let tier = (1..=3).find(|&tier| charge <= CAPACITY[tier]).unwrap_or(3);
-    let range = CAPACITY[tier] - CAPACITY[tier - 1];
-    let progress = charge - CAPACITY[tier - 1];
+    let charge = charge.clamp(0, capacity[3]);
+    let tier = (1..=3).find(|&tier| charge <= capacity[tier]).unwrap_or(3);
+    let range = capacity[tier] - capacity[tier - 1];
+    let progress = charge - capacity[tier - 1];
     heights[tier - 1] + ((heights[tier] - heights[tier - 1]) * progress + range - 1) / range
 }
 
@@ -471,17 +708,50 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
     Some(states()?[facing_index(args.yaw)])
 }
 
-fn recipes() -> &'static [Recipe] {
-    RECIPES.get().map_or(&[], Vec::as_slice)
+fn ordered_recipes(entries: impl IntoIterator<Item = (String, Recipe)>) -> Arc<[Recipe]> {
+    let mut entries: Vec<_> = entries.into_iter().collect();
+    entries
+        .sort_by(|(a_id, a), (b_id, b)| b.priority.cmp(&a.priority).then_with(|| a_id.cmp(b_id)));
+    entries.into_iter().map(|(_, recipe)| recipe).collect()
+}
+
+fn recipes() -> Arc<[Recipe]> {
+    let Some(resources) = crate::RESOURCES.get() else {
+        return Arc::from([]);
+    };
+    let generation = resources.generation();
+    if generation == 0 {
+        return Arc::from([]);
+    }
+    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((previous, recipes)) = cache.as_ref()
+        && *previous == generation
+    {
+        return Arc::clone(recipes);
+    }
+    let Some(ids) = resources.list("recipe") else {
+        return Arc::from([]);
+    };
+    let recipes = ordered_recipes(ids.into_iter().filter_map(|id| {
+        if !id.ends_with(".json") {
+            return None;
+        }
+        let recipe = Recipe::parse(&resources.read(&id)?)?;
+        let (namespace, path) = id.split_once(':')?;
+        let recipe_id = format!(
+            "{namespace}:{}",
+            path.strip_prefix("recipe/")?.strip_suffix(".json")?
+        );
+        Some((recipe_id, recipe))
+    }));
+    *cache = Some((generation, Arc::clone(&recipes)));
+    recipes
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let kind = menus.register(registry, changed, action, valid, accepts, route)?;
     let _ = KIND.set(kind);
-    let recipes = serde_json::from_str(include_str!("crucible_recipes.json"))
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
-    let _ = RECIPES.set(recipes);
     let model = if cfg!(feature = "original-assets") {
         "saintsdragons:block/draconic_crucible"
     } else {
@@ -524,7 +794,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             item_model: if cfg!(feature = "original-assets") {
                 "saintsdragons:item/draconic_crucible"
             } else {
-                "minecraft:item/blast_furnace"
+                "minecraft:block/blast_furnace"
             },
             states: &states,
         },
@@ -677,14 +947,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some((before, mut machine)) = snapshot(world, pos) else {
             continue;
         };
-        if !dirty.contains(&pos)
-            && machine.job.is_none()
-            && (machine.charge != 0 || machine.fuel.is_empty())
-        {
+        if !dirty.contains(&pos) && machine.job.is_none() && !machine.has_waiting_fuel() {
             sync_lit(world, pos, before.state, false);
             continue;
         }
-        machine.advance(recipes(), max_count, smelting::find, fuel_level);
+        machine.advance(&recipes(), max_count, smelting::find, fuel_level);
         if mutate(world, pos, &before, &machine) {
             sync_lit(world, pos, before.state, machine.job.is_some());
         } else if dirty.contains(&pos) {
@@ -701,7 +968,7 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
         return false;
     };
     let next = states[index % 4 + usize::from(lit) * 4];
-    if next == previous {
+    let Some(clip) = jaw_clip(index >= 4, lit) else {
         if cfg!(feature = "original-assets")
             && let Some(now) = world.game_time()
             && let Some(effects) = crate::EFFECTS.get()
@@ -717,20 +984,20 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
             }
         }
         return false;
-    }
+    };
     if !world.compare_state(pos, previous, next) {
         return false;
     }
     if let Some(effects) = crate::EFFECTS.get() {
         if cfg!(feature = "original-assets")
             && let Some(now) = world.game_time()
-            && effects.block_animation(world, pos, if lit { "close" } else { "open" })
+            && effects.block_animation(world, pos, clip)
         {
             ANIMATING
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_or_insert_with(HashMap::new)
-                .insert((world.id(), pos), now.saturating_add(20));
+                .insert((world.id(), pos), jaw_end_tick(now));
         }
         let sound = if cfg!(feature = "original-assets") {
             if lit {
@@ -753,7 +1020,7 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
             sound,
             moddedmc_api::effects::SOUND_BLOCKS,
             0.5,
-            0.9 + crate::ai::random(1000) as f32 * 0.0001,
+            jaw_sound_pitch(crate::ai::random(1 << 24) as f32 / (1 << 24) as f32),
         );
     }
     true
@@ -917,7 +1184,7 @@ fn action(event: Action<'_>) {
             return;
         }
         let charge = machine.charge;
-        let started = machine.start(recipes(), max_count, smelting::find, fuel_level);
+        let started = machine.start(&recipes(), max_count, smelting::find, fuel_level);
         if (started || machine.charge != charge) && mutate(event.world, pos, &before, &machine) {
             sync_lit(event.world, pos, before.state, machine.job.is_some());
         }
@@ -1005,8 +1272,28 @@ pub fn break_block(context: &PlayerWillDestroy<'_>) {
 mod tests {
     use super::*;
 
-    fn released_recipes() -> Vec<Recipe> {
-        serde_json::from_str(include_str!("crucible_recipes.json")).unwrap()
+    fn released_recipes() -> Arc<[Recipe]> {
+        macro_rules! released {
+            ($($name:literal),+ $(,)?) => {
+                ordered_recipes([$(($name.to_owned(), Recipe::parse(include_bytes!(concat!("../resources/data/saintsdragons/recipe/", $name, ".json"))).unwrap())),+])
+            };
+        }
+        released!(
+            "blood_tempest_boots",
+            "blood_tempest_chestplate",
+            "blood_tempest_helmet",
+            "blood_tempest_katana",
+            "blood_tempest_leggings",
+            "dragon_binder_core",
+            "dragonheart_alloy",
+            "dragonlord_boots",
+            "dragonlord_chestplate",
+            "dragonlord_helmet",
+            "dragonlord_leggings",
+            "dragonlord_sword",
+            "ignivorus_incubator_block",
+            "worldroot_ingot",
+        )
     }
 
     #[test]
@@ -1034,12 +1321,26 @@ mod tests {
         machine.job = Some(Job {
             result: stack("minecraft:iron_ingot", 1),
             minimum_charge: 1,
+            required_heat_level: None,
             cost: 1,
             ticks: 200,
             elapsed: 0,
         });
         assert!(!machine.insert_one(&fuel, 64, true));
         assert!(!machine.insert_one(&input, 64, false));
+    }
+
+    #[test]
+    fn jaw_transition_follows_processing_lock_for_twenty_ticks() {
+        assert_eq!(jaw_clip(false, false), None);
+        assert_eq!(jaw_clip(true, true), None);
+        assert_eq!(jaw_clip(false, true), Some("close"));
+        assert_eq!(jaw_clip(true, false), Some("open"));
+        assert_eq!(jaw_end_tick(100), 120);
+        assert_eq!(jaw_end_tick(i64::MAX), i64::MAX);
+        assert!((jaw_sound_pitch(0.0) - 0.9).abs() < 1e-6);
+        assert!((jaw_sound_pitch(0.5) - 0.95).abs() < 1e-6);
+        assert!((jaw_sound_pitch(1.0) - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -1116,10 +1417,150 @@ mod tests {
     }
 
     #[test]
+    fn saved_reserved_fuel_restores_before_consuming_the_slot() {
+        let mut machine = Crucible {
+            reserved_charge: 23,
+            reserved_tier: 2,
+            fuel: stack("minecraft:coal", 2),
+            ..Default::default()
+        };
+        let bytes = fastnbt::to_bytes(&machine).unwrap();
+        machine = fastnbt::from_bytes(&bytes).unwrap();
+        machine.store_fuel(|_| Some(1));
+        assert_eq!(machine.charge, 11);
+        assert_eq!(machine.reserved_charge, 0);
+        assert_eq!(machine.reserved_tier, 0);
+        assert_eq!(count(&machine.fuel), 2);
+        machine.charge = 0;
+        machine.store_fuel(|_| Some(1));
+        assert_eq!(machine.charge, 5);
+        assert_eq!(count(&machine.fuel), 1);
+    }
+
+    #[test]
+    fn idle_crucible_activates_saved_reserve_even_with_empty_fuel_slot() {
+        let mut machine = Crucible {
+            reserved_charge: 4,
+            reserved_tier: 1,
+            ..Default::default()
+        };
+        assert!(machine.has_waiting_fuel());
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(machine.charge, 4);
+        assert_eq!(machine.reserved_charge, 0);
+        assert!(!machine.has_waiting_fuel());
+    }
+
+    #[test]
+    fn processing_uses_live_heat_threshold_but_retains_saved_cost_after_reload() {
+        let mut job = Job {
+            result: stack("minecraft:iron_ingot", 1),
+            minimum_charge: 5,
+            required_heat_level: Some(2),
+            cost: 2,
+            ticks: 2,
+            elapsed: 0,
+        };
+        let reloaded = Thermal {
+            capacity: [0, 10, 22, 34],
+            cost: [0, 2, 4, 12],
+        };
+        let mut charge = 11;
+        assert!(job.advance_charge(&mut charge, reloaded));
+        assert_eq!(charge, 10);
+        assert!(!job.advance_charge(&mut charge, reloaded));
+        assert_eq!(job.elapsed, 1);
+        assert!(job.advance_charge(&mut charge, Thermal::DEFAULT));
+        assert_eq!(charge, 9);
+        assert_eq!(job.elapsed, 2);
+    }
+
+    #[test]
+    fn output_acceptance_matches_java_empty_and_merge_rules() {
+        let mut machine = Crucible::default();
+        let result = stack("minecraft:iron_ingot", 65);
+        assert!(!machine.can_accept_result(&Stack::new(), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:iron_ingot", 0), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:air", 1), |_| 64));
+        assert!(machine.can_accept_result(&result, |_| 64));
+        machine.output = stack("minecraft:iron_ingot", 63);
+        assert!(machine.can_accept_result(&stack("minecraft:iron_ingot", 1), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:iron_ingot", 2), |_| 64));
+        assert!(!machine.can_accept_result(&stack("minecraft:gold_ingot", 1), |_| 64));
+    }
+
+    #[test]
+    fn completed_job_waits_for_output_space_without_spending_more_fuel() {
+        let mut machine = Crucible {
+            charge: 5,
+            ..Default::default()
+        };
+        machine.input[0] = stack("minecraft:raw_iron", 1);
+        assert!(machine.start(
+            &[],
+            |_| 64,
+            |_| Some((stack("minecraft:iron_ingot", 1), 2)),
+            |_| None
+        ));
+        machine.output = stack("minecraft:iron_ingot", 64);
+        for _ in 0..5 {
+            machine.advance(&[], |_| 64, |_| None, |_| None);
+        }
+        assert_eq!(machine.charge, 4);
+        assert_eq!(count(&machine.output), 64);
+        assert!(machine.job.is_some());
+        machine.output = stack("minecraft:gold_ingot", 1);
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(item_id(&machine.output), Some("minecraft:gold_ingot"));
+        assert!(machine.job.is_some());
+        machine.output.clear();
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(machine.charge, 4);
+        assert_eq!(item_id(&machine.output), Some("minecraft:iron_ingot"));
+        assert_eq!(count(&machine.output), 1);
+        assert!(machine.job.is_none());
+    }
+
+    #[test]
+    fn new_fuel_discards_legacy_reserve_as_in_release() {
+        let mut machine = Crucible {
+            charge: 1,
+            reserved_charge: 5,
+            reserved_tier: 1,
+            ..Default::default()
+        };
+        machine.load_fuel(Thermal::DEFAULT, 3);
+        assert_eq!(machine.charge, 17);
+        assert_eq!(machine.reserved_charge, 0);
+        assert_eq!(machine.reserved_tier, 0);
+    }
+
+    #[test]
+    fn reloadable_thermal_values_validate_every_tier_and_scale_the_gauge() {
+        let mut root = serde_json::json!({
+            "level_1": {"charge_capacity": 10, "processing_cost": 2},
+            "level_2": {"charge_capacity": 22, "processing_cost": 4},
+            "level_3": {"charge_capacity": 34, "processing_cost": 12}
+        });
+        let parse = |root: &serde_json::Value| Thermal::parse(&serde_json::to_vec(root).unwrap());
+        let values = parse(&root).unwrap();
+        assert_eq!(values.capacity, [0, 10, 22, 34]);
+        assert_eq!(values.cost, [0, 2, 4, 12]);
+        assert_eq!(gauge_height_with(10, values), 21);
+        assert_eq!(gauge_height_with(22, values), 42);
+        assert_eq!(gauge_height_with(34, values), 56);
+        root["level_3"]["processing_cost"] = 13.into();
+        assert!(parse(&root).is_none());
+        root["level_3"]["processing_cost"] = 12.into();
+        root["level_1"]["charge_capacity"] = 32768.into();
+        assert!(parse(&root).is_none());
+    }
+
+    #[test]
     fn released_shaped_recipes_match_mirrored_and_translated() {
         let recipes = released_recipes();
         assert_eq!(recipes.len(), 14);
-        for recipe in &recipes {
+        for recipe in recipes.iter() {
             let Some(pattern) = &recipe.pattern else {
                 continue;
             };
@@ -1128,8 +1569,8 @@ mod tests {
             let mut grid: [Stack; GRID_SIZE] = Default::default();
             for (row, line) in pattern.iter().enumerate() {
                 for (col, code) in line.chars().rev().enumerate() {
-                    if let Some(ingredient) = recipe.key.get(&code) {
-                        grid[left + col + (top + row) * 3] = stack(&ingredient.item, 1);
+                    if let Some(Ingredient::Item { item }) = recipe.key.get(&code) {
+                        grid[left + col + (top + row) * 3] = stack(item, 1);
                     }
                 }
             }
@@ -1202,5 +1643,68 @@ mod tests {
         assert_eq!(count(&machine.output), 2);
         assert!(machine.job.is_none());
         assert_eq!(count(&machine.input[1]), 1);
+    }
+
+    #[test]
+    fn custom_recipe_priority_then_id_selects_the_released_winner() {
+        let recipe = |priority, result| {
+            Recipe::parse(
+                &serde_json::to_vec(&serde_json::json!({
+                    "type": "saintsdragons:draconic_crucible_smelting",
+                    "ingredient": {"item": "raw_iron"},
+                    "result": {"item": result},
+                    "priority": priority,
+                }))
+                .unwrap(),
+            )
+            .unwrap()
+        };
+        let recipes = ordered_recipes([
+            ("z:low".into(), recipe(0, "gold_ingot")),
+            ("z:high".into(), recipe(5, "copper_ingot")),
+            ("a:high".into(), recipe(5, "iron_ingot")),
+        ]);
+        let mut machine = Crucible {
+            charge: 5,
+            ..Default::default()
+        };
+        machine.input[0] = stack("minecraft:raw_iron", 1);
+        assert!(machine.start(&recipes, |_| 64, |_| None, |_| None));
+        let job = machine.job.unwrap();
+        assert_eq!(item_id(&job.result), Some("minecraft:iron_ingot"));
+        assert_eq!(job.ticks, 200);
+        assert_eq!(job.required_heat_level, Some(1));
+    }
+
+    #[test]
+    fn recipe_parser_supports_tags_alternatives_and_rejects_invalid_patterns() {
+        let mut ingredient: Ingredient =
+            serde_json::from_str(r#"[{"item":"stick"},{"tag":"planks"}]"#).unwrap();
+        ingredient.normalize();
+        let tags =
+            |tag: &str, item: &str| tag == "minecraft:planks" && item == "minecraft:oak_planks";
+        assert!(ingredient.matches_with("minecraft:stick", &tags));
+        assert!(ingredient.matches_with("minecraft:oak_planks", &tags));
+        assert!(!ingredient.matches_with("minecraft:stone", &tags));
+        let mut value = serde_json::json!({
+            "type": "saintsdragons:draconic_crucible",
+            "pattern": ["A"], "key": {"A":{"item":"stick"}},
+            "result":{"item":"torch"}
+        });
+        let parse = |v: &serde_json::Value| Recipe::parse(&serde_json::to_vec(v).unwrap());
+        assert!(parse(&value).is_some());
+        for pattern in [
+            serde_json::json!([]),
+            serde_json::json!(["AAAA"]),
+            serde_json::json!(["A", "AA"]),
+            serde_json::json!(["B"]),
+            serde_json::json!([" "]),
+        ] {
+            value["pattern"] = pattern;
+            assert!(parse(&value).is_none());
+        }
+        value["pattern"] = serde_json::json!(["A"]);
+        value["required_heat_level"] = 0.into();
+        assert!(parse(&value).is_none());
     }
 }

@@ -1,0 +1,21 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "TGF",
+                    "IBI",
+                    "RPR"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "F":  "minecraft:fermented_spider_eye",
+                "G":  "minecraft:glass_bottle",
+                "I":  "minecraft:iron_ingot",
+                "P":  "minecraft:ender_pearl",
+                "R":  "minecraft:blaze_rod",
+                "T":  "minecraft:ghast_tear"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:alchemy_upgrade",
+                   "count":  1
+               }
+}

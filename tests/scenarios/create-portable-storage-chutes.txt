@@ -1,0 +1,67 @@
+# -Seed 20261126
+# Smart Chutes move an exact stack into and out of a bearing-mounted Depot.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2921.5 282 2938.5
+await-cmd 20 ^Test passed$ && execute if loaded 2916 279 2932 if loaded 2926 285 2940
+cmd fill 2916 279 2932 2926 285 2940 minecraft:air
+cmd fill 2916 280 2932 2926 280 2940 minecraft:stone
+cmd setblock 2916 281 2935 create:creative_motor[facing=east]
+await-cmd 8 at 2916 281 2935 Speed=16\b && kinetics 2916 281 2935
+cmd kinetics 2916 281 2935 0
+await-cmd 8 at 2916 281 2935 Speed=0\b && kinetics 2916 281 2935
+cmd setblock 2917 281 2935 create:mechanical_bearing[facing=east]
+cmd setblock 2918 281 2935 create:depot
+cmd tp tester 2918.5 282 2937.5
+await 6 \[bot\] teleported to .*2918\.5.*2937\.5
+cmd item replace entity tester weapon.mainhand with minecraft:iron_ingot[minecraft:custom_data={Cargo:42}] 2
+await 6 Replaced a slot on tester with \[Iron Ingot\]
+bot use 2918 281 2935 up
+await-cmd 8 block data: 2$ && data get block 2918 281 2935 HeldItem.Item.count
+cmd setblock 2919 280 2935 minecraft:obsidian
+cmd setblock 2919 281 2935 minecraft:slime_block
+cmd setblock 2920 281 2935 create:portable_storage_interface[facing=east]
+cmd setblock 2922 281 2935 create:portable_storage_interface[facing=west]
+cmd setblock 2922 281 2934 minecraft:redstone_block
+cmd setblock 2922 279 2935 minecraft:barrel
+cmd setblock 2923 280 2935 minecraft:redstone_block
+cmd setblock 2922 280 2935 create:smart_chute[powered=true]
+cmd setblock 2923 282 2935 minecraft:redstone_block
+cmd setblock 2922 282 2935 create:smart_chute[powered=true]
+cmd setblock 2922 283 2935 minecraft:barrel
+cmd item replace block 2922 283 2935 container.0 with minecraft:iron_ingot[minecraft:custom_data={Cargo:42}] 5
+await-cmd 8 block data: 5$ && data get block 2922 283 2935 Items[0].count
+cmd kinetics 2916 281 2935 1
+await-cmd 8 ^Test passed$ && execute if block 2918 281 2935 minecraft:air if block 2920 281 2935 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2918.5,y=281.5,z=2935.5,distance=..2]
+await-cmd 8 block data: 5$ && data get block 2922 283 2935 Items[0].count
+cmd setblock 2922 281 2934 minecraft:air
+cmd setblock 2923 282 2935 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west,connected=true]
+await-cmd 12 block data: 7$ && data get block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.HeldItem.Item.count
+await-cmd 8 block data: 42$ && data get block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.HeldItem.Item.components."minecraft:custom_data".Cargo
+await-cmd 8 block data: \[\]$ && data get block 2922 283 2935 Items
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2918.5,y=282,z=2935.5,distance=..1,nbt={item:{id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{Cargo:42}}}}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 7$ && data get block 2917 281 2935 Bearing.Contraption.Blocks.BlockList[].Data.HeldItem.Item.count
+cmd setblock 2922 281 2934 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2935 create:portable_storage_interface[facing=west]
+cmd setblock 2923 280 2935 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2922 280 2935 create:smart_chute[powered=false]
+cmd setblock 2922 281 2934 minecraft:air
+await-cmd 12 block data: 7$ && data get block 2922 279 2935 Items[0].count
+await-cmd 8 block data: 42$ && data get block 2922 279 2935 Items[0].components."minecraft:custom_data".Cargo
+cmd kinetics 2916 281 2935 0
+await-cmd 8 ^Test passed$ && execute if block 2918 281 2935 create:depot if block 2920 281 2935 create:portable_storage_interface
+await-cmd 8 Found no elements matching HeldItem && data get block 2918 281 2935 HeldItem
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,22 @@
+# 64 loaded idle burners, one nearby bot. Compare with previous Additions package
+# by changing only its mods path; keep seed, engine and Create package constant.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2319.5 102 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2325 104 2325
+cmd fill 2316 99 2316 2325 99 2325 minecraft:stone
+cmd fill 2316 100 2316 2325 104 2325 minecraft:air
+cmd fill 2317 100 2317 2324 100 2324 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+await-cmd 20 ^Test passed\. Count: 64$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/inert"}}}]
+wait 5
+measure 5
+cmd tick sprint 200t
+await 30 commands.tick.sprint.report
+cmd tick sprint 200t
+await 30 commands.tick.sprint.report
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

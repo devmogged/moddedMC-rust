@@ -57,8 +57,8 @@ cmd item replace entity tester hotbar.0 with quark:vertical_crimson_planks
 await 5 Replaced a slot on tester with .*Vertical Crimson Planks
 bot place 2711 104 2707 up
 wait 0.75
-# The source's non_flammable_wood block tag is not recognized by the current host.
-# This verifies identity and plank membership, not fire immunity (tracked in #279).
+# Runtime command support for non_flammable_wood is tracked separately in #399.
+# Fire immunity and fuel are exercised by quark-vertical-planks-properties.txt.
 cmd execute if block 2711 105 2707 quark:vertical_crimson_planks if block 2711 105 2707 #minecraft:planks
 await 5 Test passed
 cmd save-all flush

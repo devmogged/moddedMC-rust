@@ -1,0 +1,19 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:elytra"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:phantom_membrane"
+    },
+    {
+      "count": 4,
+      "id": "minecraft:leather"
+    }
+  ],
+  "processing_time": 100
+}

@@ -1,0 +1,149 @@
+# Release recipe advancement criteria acquired by real client item pickup, not grants.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=false,createaddition:recipes/misc/crafting/connector=false,createaddition:recipes/food/smoking/cake_base_baked=false}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:electrum_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=true,createaddition:recipes/misc/crafting/electrum_nugget=true,createaddition:recipes/misc/crafting/connector=false}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"create:andesite_alloy",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/connector=true,createaddition:recipes/misc/crafting/large_connector=true,createaddition:recipes/misc/crafting/rolling_mill=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:cake_base",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/food/smoking/cake_base_baked=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:spool",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/copper_spool=true,createaddition:recipes/redstone/crafting/electrum_spool=true,createaddition:recipes/redstone/crafting/gold_spool=true,createaddition:recipes/misc/crafting/spool=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"minecraft:redstone_torch",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/capacitor_1=true,createaddition:recipes/misc/crafting/capacitor_2=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:biomass_pellet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/biomass_pallet_block=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:electrum_amulet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/combat/crafting/electrum_amulet=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:barbed_wire",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/barbed_wire=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:biomass_pellet_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/biomass_pellet_from_biomass_pallet_block=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/diamond_grit_sandpaper=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:electrum_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_electrum_block=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:electrum_nugget",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_nugget=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:biomass",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/festive_spool=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:connector",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/small_light_connector=true,createaddition:recipes/redstone/crafting/redstone_relay=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"create:brass_casing",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/modular_accumulator=true,createaddition:recipes/redstone/crafting/portable_energy_interface=true}]
+expect ^Test passed
+cmd summon minecraft:item -4.5 100 -2.5 {Item:{id:"createaddition:electric_motor",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/servo_motor=true}]
+expect ^Test passed
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"release-recipe-pickups","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/biomass_pallet_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/combat/crafting/electrum_amulet=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/food/smoking/cake_base_baked=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/barbed_wire=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/biomass_pellet_from_biomass_pallet_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/capacitor_1=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/capacitor_2=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/diamond_grit_sandpaper=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_electrum_block=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_nugget=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/electrum_nugget=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/festive_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/large_connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/rolling_mill=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/small_light_connector=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/misc/crafting/spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/copper_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/electrum_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/gold_spool=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/modular_accumulator=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/portable_energy_interface=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/redstone_relay=true}]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={createaddition:recipes/redstone/crafting/servo_motor=true}]
+expect ^Test passed
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"release-recipe-persisted","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop

@@ -1,5 +1,4 @@
-//! 0.9.88 taming for the two species without a stun: Stegonaut takes food, and Varasuchus is
-//! ridden until it either gives in or bucks the rider off.
+//! 0.9.88 adult food taming and care for Nulljaw, Stegonaut and Varasuchus.
 
 use std::{
     collections::HashMap,
@@ -8,16 +7,16 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
+use crate::{ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
 
 pub const GOAL: u64 = 14;
 const STEGONAUT: &str = "saintsdragons:stegonaut";
+const NULLJAW: &str = "saintsdragons:nulljaw";
 pub const VARASUCHUS: &str = "saintsdragons:varasuchus";
 const VARASUCHUS_FOODS: &str = "saintsdragons:foods/varasuchus";
 pub(crate) const VARASUCHUS_FEED_COOLDOWN: u64 = 50;
@@ -59,6 +58,14 @@ impl Rodeo {
     fn clear_ride(&mut self) {
         self.remaining = 0;
     }
+
+    fn tick_attempt(&mut self) -> bool {
+        if self.remaining <= 0 {
+            return false;
+        }
+        self.remaining -= 1;
+        self.remaining == 0
+    }
 }
 
 pub fn forget(id: i32) {
@@ -66,6 +73,49 @@ pub fn forget(id: i32) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
+}
+
+pub(crate) fn active(mob: Entity<'_>) -> bool {
+    Rodeo::load(mob).remaining > 0
+        && wild_adult(mob)
+        && MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+}
+
+pub(crate) fn ride_clip(wet: bool) -> &'static str {
+    if wet {
+        "thrashing_underwater"
+    } else {
+        "bucking"
+    }
+}
+
+fn stop_ride_motion(mob: Entity<'_>) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    mob.reset_fall_distance();
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    });
+}
+
+fn start_ride(world: World<'_>, mob: Entity<'_>, state: &mut Rodeo) {
+    state.remaining = RIDE_TICKS as i32;
+    state.save(mob);
+    stop_ride_motion(mob);
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    let sound = if cfg!(feature = "original-assets") {
+        "saintsdragons:varasuchus_bucking"
+    } else {
+        "minecraft:entity.ravager.roar"
+    };
+    crate::audio::moving(world, mob, sound, 1.0, 1.0);
 }
 
 fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
@@ -84,6 +134,12 @@ fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
     let mut state = Rodeo::load(mob);
     if !wild_adult(mob) || crate::dragon_config::legacy_taming(VARASUCHUS) {
+        if state.remaining > 0 {
+            stop_ride_motion(mob);
+            if taming::is_tamed(mob) {
+                taming::set_follow(mob);
+            }
+        }
         if state.remaining > 0 || state.cooldown > 0 {
             Rodeo::default().save(mob);
         }
@@ -93,14 +149,25 @@ pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
         state.cooldown -= 1;
         state.save(mob);
     }
-    let rider = mounted_rider(world, mob);
-    if rider.is_some() {
+    if let Some(rider) = mounted_rider(world, mob) {
         if state.remaining <= 0 {
             // Java also restarts an untamed ride if a loaded mount already has a rider.
-            state.remaining = RIDE_TICKS as i32;
-            state.save(mob);
+            start_ride(world, mob, &mut state);
+        }
+        stop_ride_motion(mob);
+        let finished = state.tick_attempt();
+        state.save(mob);
+        if let Some(entities) = ENTITIES.get() {
+            entities.with_entity(world, rider, |rider| {
+                crate::combat_varasuchus::rider_breathing(rider);
+                rider.reset_fall_distance();
+                if finished {
+                    finish(world, mob, rider);
+                }
+            });
         }
     } else if state.remaining > 0 {
+        stop_ride_motion(mob);
         state.clear_ride();
         state.save(mob);
     }
@@ -111,7 +178,7 @@ fn roll(percent: f64) -> bool {
 }
 
 fn wild_adult(mob: Entity<'_>) -> bool {
-    !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
+    mob.flags() & ENTITY_ALIVE != 0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
 }
 
 /// `VarasuchusInteractionHandler.handleUntamedInteraction`: all ordinary clicks
@@ -133,8 +200,20 @@ pub fn sleep_refusal(click: &UseMob<'_>) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
-fn feeding(hearty: bool, health: f32, max: f32, hungry: bool) -> (f32, &'static str) {
-    let heal = if hearty { 35.0 } else { 10.0 };
+fn feeding(
+    hearty: bool,
+    untamed: bool,
+    health: f32,
+    max: f32,
+    hungry: bool,
+) -> (f32, &'static str) {
+    let heal = if hearty {
+        35.0
+    } else if untamed {
+        5.0
+    } else {
+        10.0
+    };
     let message = if health + heal < max {
         "Varasuchus is being healed..."
     } else if hungry {
@@ -145,10 +224,20 @@ fn feeding(hearty: bool, health: f32, max: f32, hungry: bool) -> (f32, &'static 
     (heal, message)
 }
 
+// VarasuchusInteractionHandler.java:75-95, 182-189: the Java handler
+// inspects the held stack after consuming one item. An empty stack is air.
+fn remaining_varasuchus_food(item: &str, remaining: u32) -> &str {
+    if remaining == 0 { "" } else { item }
+}
+
 /// `VarasuchusInteractionHandler.handleFeeding` for a tamed adult.
 /// Crouching with food belongs to breeding, and any non-spectator may feed.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
+    let kind = mobs.kind(mob)?;
+    if matches!(kind, NULLJAW | STEGONAUT) {
+        return feed_ground_pet(click, item, kind);
+    }
     if mobs.kind(mob)? != VARASUCHUS
         || !taming::is_tamed(mob)
         || crate::eggs::is_juvenile(mob)
@@ -159,7 +248,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return None;
     }
     let (health, max) = mobs.health(mob)?;
-    if !crate::baby::start_eating(mob.id(), VARASUCHUS_FEED_COOLDOWN) {
+    if !crate::baby::start_eating(mob, VARASUCHUS_FEED_COOLDOWN) {
         mobs.message(player, "Varasuchus is still eating...", true);
         return Some(UseResult::Consume);
     }
@@ -167,9 +256,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    let hearty = item == taming::HEARTY_MEAL;
+    let hearty = remaining_varasuchus_food(item, click.stack.count()) == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
-    let (heal, message) = feeding(hearty, health, max, hungry);
+    let (heal, message) = feeding(hearty, false, health, max, hungry);
     mobs.heal(mob, heal);
     if hearty {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -179,12 +268,83 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
+/// Nulljaw and Stegonaut use their own food, healing and cooldown rules.
+fn feed_ground_pet(click: &mut UseMob<'_>, item: &str, kind: &str) -> Option<UseResult> {
+    let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
+    let species = kind.strip_prefix("saintsdragons:")?;
+    if !taming::is_tamed(mob)
+        || crate::eggs::is_juvenile(mob)
+        || click.sneaking
+        || mobs.game_mode(player) == Some(3)
+        || (kind == NULLJAW && player.vehicle() == Some(mob.id()))
+        || !TAGS
+            .get()?
+            .contains("item", &format!("saintsdragons:foods/{species}"), item)
+    {
+        return None;
+    }
+    let (health, max) = mobs.health(mob)?;
+    let name = crate::binders::saved_name(mob)
+        .unwrap_or_else(|| crate::roster::display(species).to_owned());
+    if kind == NULLJAW && !crate::baby::start_eating(mob, 24) {
+        mobs.message(player, &format!("{name} is still eating..."), true);
+        return Some(UseResult::Consume);
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    crate::audio::eat(click.world, mob, item);
+    let hearty = ground_pet_hearty(kind, item, click.stack.count());
+    let heal = ground_pet_heal(kind, hearty);
+    let hungry = crate::hunger::feed(mob, hearty);
+    mobs.heal(mob, heal);
+    if kind == STEGONAUT {
+        taming::feed_particles(click.world, mob, false);
+    }
+    taming::feed_particles(click.world, mob, true);
+    let message = if health + heal < max {
+        format!("{name} is being healed...")
+    } else if hungry {
+        format!("Feeding {name}...")
+    } else {
+        format!("{name} is fully healed!")
+    };
+    mobs.message(player, &message, true);
+    Some(UseResult::Success)
+}
+
+// StegonautInteractionHandler.handleFeeding checks the held stack after shrinking it.
+fn ground_pet_hearty(kind: &str, item: &str, remaining: u32) -> bool {
+    kind == STEGONAUT && item == taming::HEARTY_MEAL && remaining > 0
+}
+
+fn ground_pet_heal(kind: &str, hearty: bool) -> f32 {
+    match (kind, hearty) {
+        (STEGONAUT, true) => 18.0,
+        (STEGONAUT, false) => 8.0,
+        _ => 6.0,
+    }
+}
+
 /// Stegonaut and Varasuchus clicks on a wild adult. None leaves the click to the other handlers.
 pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
     let kind = mobs.kind(mob)?;
     if !wild_adult(mob) {
         return None;
+    }
+    if kind == NULLJAW
+        && TAGS
+            .get()?
+            .contains("item", "saintsdragons:foods/nulljaw", item)
+    {
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        crate::audio::eat(click.world, mob, item);
+        let success = random(5) == 0 && taming::tame(click.world, mob, mobs.uuid(player)?);
+        taming::feed_particles(click.world, mob, success);
+        return Some(UseResult::Success);
     }
     if kind == STEGONAUT
         && TAGS
@@ -216,10 +376,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         let legacy = crate::dragon_config::legacy_taming(kind);
         let (health, max) = mobs.health(mob)?;
         if TAGS.get()?.contains("item", VARASUCHUS_FOODS, item) && (legacy || health < max) {
-            if !crate::baby::start_eating(
-                mob.id(),
-                if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN },
-            ) {
+            if !crate::baby::start_eating(mob, if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN }) {
                 mobs.message(player, "Varasuchus is still eating...", true);
                 return Some(UseResult::Consume);
             }
@@ -227,16 +384,17 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 click.stack.shrink(1);
             }
             crate::audio::eat(click.world, mob, item);
-            let hearty = item == taming::HEARTY_MEAL;
+            let remaining_food = remaining_varasuchus_food(item, click.stack.count());
+            let hearty = remaining_food == taming::HEARTY_MEAL;
             let hungry = crate::hunger::feed(mob, hearty);
-            let heal = if hearty { 35.0 } else { 5.0 };
+            let (heal, message) = feeding(hearty, true, health, max, hungry);
             mobs.heal(mob, heal);
             if hearty {
                 mob.add_effect("minecraft:regeneration", 200, 1, false, true);
             }
             if legacy {
                 let base = crate::dragon_config::extra(kind, "taming_chance", RODEO_CHANCE);
-                let chance = match item {
+                let chance = match remaining_food {
                     taming::HEARTY_MEAL => (base * 2.0).min(100.0),
                     "minecraft:tropical_fish" => {
                         crate::dragon_config::food_chance(kind, "tropical", 25.0)
@@ -249,13 +407,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 let success = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
                 taming::feed_particles(click.world, mob, success);
             } else {
-                let message = if health + heal < max {
-                    "Varasuchus is being healed..."
-                } else if hungry {
-                    "Feeding Varasuchus..."
-                } else {
-                    "Varasuchus is fully healed!"
-                };
+                taming::feed_particles(click.world, mob, true);
                 mobs.message(player, message, true);
             }
             return Some(UseResult::Success);
@@ -282,63 +434,19 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !mobs.passengers(mob).is_empty() || !player.start_riding(mob.id(), false) {
         return Some(UseResult::Fail);
     }
-    state.remaining = RIDE_TICKS as i32;
-    state.save(mob);
-    if let Some(ai) = MOB_AI.get() {
-        ai.stop(mob);
-        ai.set_target(click.world, mob, None);
-    }
-    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-        let sound = if cfg!(feature = "original-assets") {
-            "saintsdragons:varasuchus_bucking"
-        } else {
-            "minecraft:entity.ravager.roar"
-        };
-        effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
-    }
+    start_ride(click.world, mob, &mut state);
     Some(UseResult::Success)
 }
 
 /// `tickWildRideState`, as a goal that holds the Varasuchus still while it bucks.
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let mut state = Rodeo::load(mob);
-    if state.remaining <= 0 {
-        return false;
-    }
-    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
-        return false;
-    };
-    let rider = mounted_rider(world, mob);
-    if !wild_adult(mob) || rider.is_none() {
-        state.clear_ride();
-        state.save(mob);
+    if !active(mob) || mounted_rider(world, mob).is_none() {
         return false;
     }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            ai.stop(mob);
-            mob.reset_fall_distance();
-            let Some(rider) = rider else {
-                return false;
-            };
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: [0.0; 3],
-                ..EntityChange::default()
-            });
-            if phase == goal_phase::START {
-                return false;
-            }
-            state.remaining -= 1;
-            if state.remaining > 0 {
-                state.save(mob);
-                entities.with_entity(world, rider, |rider| rider.reset_fall_distance());
-                return false;
-            }
-            state.clear_ride();
-            state.save(mob);
-            entities.with_entity(world, rider, |rider| finish(world, mob, rider));
+            stop_ride_motion(mob);
             false
         }
         _ => false,
@@ -368,31 +476,38 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     .save(mob);
     rider.stop_riding();
-    let (Some(at), Some(from)) = (mob.view(), rider.view()) else {
-        return;
-    };
-    let (dx, dz) = (
-        from.position[0] - at.position[0],
-        from.position[2] - at.position[2],
-    );
+    if rider.vehicle().is_none()
+        && rider.flags() & ENTITY_ALIVE != 0
+        && let (Some(at), Some(from)) = (mob.view(), rider.view())
+    {
+        rider.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: buck_velocity(at.position, from.position, at.yaw),
+            ..EntityChange::default()
+        });
+    }
+    rider.reset_fall_distance();
+    taming::feed_particles(world, mob, false);
+    // `triggerFailedTamingAggro` skips creative and spectator riders.
+    if crate::combat_varasuchus::wild_aggression(mob)
+        && mobs.health(rider).is_some_and(|(hp, _)| hp > 0.0)
+        && !matches!(mobs.game_mode(rider), Some(1 | 3))
+    {
+        crate::combat_varasuchus::clear_baby_protection(mob);
+        ai.set_target(world, mob, Some(rider.id()));
+    }
+}
+
+fn buck_velocity(at: [f64; 3], from: [f64; 3], yaw: f32) -> [f64; 3] {
+    let (dx, dz) = (from[0] - at[0], from[2] - at[2]);
     let length = dx.hypot(dz);
     let (dx, dz) = if length > 1.0e-2 {
         (dx / length, dz / length)
     } else {
-        let yaw = f64::from(at.yaw).to_radians();
+        let yaw = f64::from(yaw).to_radians();
         (yaw.sin(), -yaw.cos())
     };
-    rider.change(&EntityChange {
-        mask: SET_MOTION,
-        motion: [dx, 1.25, dz],
-        ..EntityChange::default()
-    });
-    rider.reset_fall_distance();
-    taming::feed_particles(world, mob, false);
-    // `triggerFailedTamingAggro` skips creative and spectator riders.
-    if !matches!(mobs.game_mode(rider), Some(1 | 3)) {
-        ai.set_target(world, mob, Some(rider.id()));
-    }
+    [dx, 1.25, dz]
 }
 
 #[cfg(test)]
@@ -400,23 +515,95 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wild_ride_finishes_once_after_90_ticks_and_uses_water_clip() {
+        let mut state = Rodeo {
+            remaining: 90,
+            cooldown: 0,
+        };
+        for _ in 0..89 {
+            assert!(!state.tick_attempt());
+        }
+        assert!(state.tick_attempt());
+        assert!(!state.tick_attempt());
+        assert_eq!(ride_clip(false), "bucking");
+        assert_eq!(ride_clip(true), "thrashing_underwater");
+        let actual = buck_velocity([0.0; 3], [3.0, 2.0, 4.0], 0.0);
+        for (a, b) in actual.into_iter().zip([0.6, 1.25, 0.8]) {
+            assert!((a - b).abs() < 1e-9);
+        }
+        let actual = buck_velocity([0.0; 3], [0.0; 3], 0.0);
+        for (a, b) in actual.into_iter().zip([0.0, 1.25, -1.0]) {
+            assert!((a - b).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn adult_ground_pet_food_uses_species_healing() {
+        assert_eq!(ground_pet_heal(NULLJAW, false), 6.0);
+        assert_eq!(ground_pet_heal(STEGONAUT, false), 8.0);
+        assert_eq!(ground_pet_heal(STEGONAUT, true), 18.0);
+    }
+
+    #[test]
+    fn stegonaut_last_hearty_meal_uses_normal_food_healing_and_hunger() {
+        for (remaining, expected_hearty, expected_heal) in [(0, false, 8.0), (1, true, 18.0)] {
+            let hearty = ground_pet_hearty(STEGONAUT, taming::HEARTY_MEAL, remaining);
+            assert_eq!(hearty, expected_hearty);
+            assert!((ground_pet_heal(STEGONAUT, hearty) - expected_heal).abs() < 1e-6);
+        }
+        assert!(!ground_pet_hearty(STEGONAUT, "minecraft:beef", 1));
+        assert!(!ground_pet_hearty(NULLJAW, taming::HEARTY_MEAL, 1));
+    }
+
+    #[test]
     fn varasuchus_food_amounts_and_messages() {
         assert_eq!(
-            feeding(false, 180.0, 200.0, false),
+            feeding(false, false, 180.0, 200.0, false),
             (10.0, "Varasuchus is being healed...")
         );
         assert_eq!(
-            feeding(true, 165.0, 200.0, true),
+            feeding(true, false, 165.0, 200.0, true),
             (35.0, "Feeding Varasuchus...")
         );
         assert_eq!(
-            feeding(false, 195.0, 200.0, false),
+            feeding(false, false, 195.0, 200.0, false),
             (10.0, "Varasuchus is fully healed!")
         );
         assert_eq!(
-            feeding(true, 100.0, 200.0, true),
+            feeding(true, false, 100.0, 200.0, true),
             (35.0, "Varasuchus is being healed...")
         );
+    }
+
+    #[test]
+    fn untamed_varasuchus_normal_food_heals_five_and_hearty_meals_heal_thirty_five() {
+        assert_eq!(
+            feeding(false, true, 194.0, 200.0, true),
+            (5.0, "Varasuchus is being healed...")
+        );
+        assert_eq!(
+            feeding(false, true, 195.0, 200.0, true),
+            (5.0, "Feeding Varasuchus...")
+        );
+        assert_eq!(
+            feeding(true, true, 165.0, 200.0, false),
+            (35.0, "Varasuchus is fully healed!")
+        );
+    }
+
+    #[test]
+    fn varasuchus_consumed_final_food_uses_base_healing_and_taming_food_type() {
+        for item in [
+            taming::HEARTY_MEAL,
+            "minecraft:tropical_fish",
+            "minecraft:beef",
+        ] {
+            assert_eq!(remaining_varasuchus_food(item, 0), "");
+            assert_eq!(remaining_varasuchus_food(item, 1), item);
+        }
+        let hearty = remaining_varasuchus_food(taming::HEARTY_MEAL, 0) == taming::HEARTY_MEAL;
+        assert!((feeding(hearty, false, 100.0, 200.0, false).0 - 10.0).abs() < 1e-6);
+        assert!((feeding(hearty, true, 100.0, 200.0, false).0 - 5.0).abs() < 1e-6);
     }
 
     #[test]

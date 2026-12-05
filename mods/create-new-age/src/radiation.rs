@@ -150,7 +150,9 @@ fn effect_tick(world: World<'_>, entity: Entity<'_>, instance: EffectInstance) -
         crate::config::get(),
         i32::from(instance.amplifier),
         age,
-        entity.type_id() == "minecraft:player",
+        entity
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_PLAYER != 0),
         effects.effect_instance(entity, NAUSEA).map(|e| e.duration),
         effects.effect_instance(entity, FATIGUE).map(|e| e.duration),
         || rng.random(),

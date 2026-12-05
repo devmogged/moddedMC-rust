@@ -60,6 +60,8 @@ bot use 3000 100 3008 north
 wait 0.5
 bot click-label Forward
 wait 0.5
+bot use-item main
+wait 0.25
 bot action create:controller_forward pressed
 wait 0.25
 cmd execute if block 3000 100 3008 create:redstone_link[powered=true]
@@ -88,4 +90,31 @@ wait 0.5
 cmd execute if block 3000 100 3008 create:redstone_link[powered=false]
 wait 0.25
 expect Test passed
+# Selecting a non-controller slot exits active mode, even if the player returns.
+bot hotbar 2
+wait 0.5
+bot hotbar 0
+wait 0.5
+bot action create:controller_forward pressed
+wait 0.25
+await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false]
+# Use a separate fresh empty-frequency receiver; the old bound receiver remains.
+cmd setblock 3002 100 3008 create:redstone_link[receiver=true,powered=false,facing=up]
+await-cmd 5 following block data: \{\}$ && data get block 3002 100 3008 FrequencyFirst
+bot action create:controller_forward released
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester weapon.offhand with create:linked_controller
+wait 0.5
+bot use-item off
+wait 0.5
+bot action create:controller_forward pressed
+await-cmd 1 Test passed && execute if block 3002 100 3008 create:redstone_link[receiver=true,powered=true] if block 3000 100 3008 create:redstone_link[powered=false]
+cmd gamemode spectator tester
+await-cmd 2 Test passed && execute if block 3002 100 3008 create:redstone_link[powered=false]
+cmd gamemode creative tester
+wait 0.5
+bot action create:controller_forward pressed
+wait 0.25
+await-cmd 1 Test passed && execute if block 3002 100 3008 create:redstone_link[powered=false]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop

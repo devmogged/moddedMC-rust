@@ -21,8 +21,94 @@ const NULLJAW: &str = "saintsdragons:nulljaw";
 const NULLJAW_COOLDOWN: u64 = 24;
 const NULLJAW_TAME_DENOMINATOR: u64 = 5;
 
-// `setFeedingCooldown` per juvenile and Varasuchus, kept off disk like the adult cooldowns.
+// Transient eating animation and feeding cooldowns for species without saved counters.
 static FED: Mutex<Option<HashMap<i32, (u64, u64)>>> = Mutex::new(None);
+
+const RAEVYX_FEEDING: &str = "saintsdragons:raevyx_feeding";
+const CINDERVANE_FEEDING: &str = "saintsdragons:cindervane_feeding";
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct SavedFeeding {
+    remaining: i32,
+}
+
+impl SavedFeeding {
+    fn load(mob: moddedmc_api::entities::Entity<'_>, key: &str) -> Self {
+        mob.data(key)
+            .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, mob: moddedmc_api::entities::Entity<'_>, key: &str) {
+        if let Ok(bytes) = fastnbt::to_bytes(self) {
+            mob.set_data(key, &bytes);
+        }
+    }
+
+    fn start(&mut self, ticks: u64) -> bool {
+        if self.remaining > 0 {
+            return false;
+        }
+        self.remaining = ticks.min(i32::MAX as u64) as i32;
+        true
+    }
+
+    fn tick(&mut self) -> bool {
+        if self.remaining <= 0 {
+            return false;
+        }
+        self.remaining -= 1;
+        true
+    }
+}
+
+pub(crate) fn tick_raevyx_feeding(mob: moddedmc_api::entities::Entity<'_>) {
+    tick_saved_feeding(mob, RAEVYX_FEEDING);
+}
+
+pub(crate) fn tick_cindervane_feeding(mob: moddedmc_api::entities::Entity<'_>) {
+    tick_saved_feeding(mob, CINDERVANE_FEEDING);
+}
+
+fn tick_saved_feeding(mob: moddedmc_api::entities::Entity<'_>, key: &str) {
+    let mut feeding = SavedFeeding::load(mob, key);
+    if feeding.tick() {
+        feeding.save(mob, key);
+    }
+}
+
+#[test]
+fn raevyx_feeding_counts_entity_ticks_even_after_reload() {
+    let mut feeding = SavedFeeding::default();
+    assert!(feeding.start(61));
+    for _ in 0..60 {
+        assert!(feeding.tick());
+    }
+    let mut restored: SavedFeeding =
+        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
+    assert!(!restored.start(0));
+    assert!(restored.tick());
+    assert!(restored.start(22));
+    assert!(!restored.start(0));
+}
+
+#[test]
+fn cindervane_feeding_survives_reload_and_ticks_only_while_loaded() {
+    let mut feeding = SavedFeeding::default();
+    assert!(feeding.start(taming::CINDERVANE_FEED_COOLDOWN));
+    for _ in 0..10 {
+        assert!(feeding.tick());
+    }
+    let mut restored: SavedFeeding =
+        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
+    assert_eq!(restored.remaining, 34);
+    assert!(!restored.start(44));
+    for _ in 0..34 {
+        assert!(restored.tick());
+    }
+    assert!(!restored.tick());
+    assert!(restored.start(44));
+}
 
 fn display(species: &str) -> String {
     let mut name = species.to_owned();
@@ -37,12 +123,8 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
     let hearty = item == taming::HEARTY_MEAL;
     match kind {
         crate::CINDERVANE => Some((
-            match item {
-                _ if hearty => crate::dragon_config::food_chance(kind, "hearty", 50.0),
-                "minecraft:chicken" => crate::dragon_config::food_chance(kind, "chicken", 33.3333),
-                _ => crate::dragon_config::food_chance(kind, "base", 25.0),
-            },
-            61,
+            crate::dragon_config::cindervane_food_chance(item),
+            taming::CINDERVANE_FEED_COOLDOWN,
         )),
         "saintsdragons:stegonaut" => Some((
             crate::dragon_config::food_chance(kind, if hearty { "hearty" } else { "base" }, 100.0),
@@ -60,15 +142,57 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
             },
             50,
         )),
+        "saintsdragons:ignivorus" => {
+            crate::stun::taming_chance(kind, item).map(|(chance, _)| (chance, 61))
+        }
         _ => crate::stun::taming_chance(kind, item),
     }
 }
 
 /// Starts the feeding cooldown, or returns false while the dragon is still eating.
 /// A zero duration only checks whether the dragon can feed.
-pub(crate) fn start_eating(id: i32, cooldown: u64) -> bool {
+pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u64) -> bool {
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
-    start_eating_at(fed.get_or_insert_default(), id, tick_count(), cooldown)
+    let saved_key = match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some("saintsdragons:raevyx") => Some(RAEVYX_FEEDING),
+        Some(crate::CINDERVANE) => Some(CINDERVANE_FEEDING),
+        _ => None,
+    };
+    if let Some(key) = saved_key {
+        let mut feeding = SavedFeeding::load(mob, key);
+        if !feeding.start(cooldown) {
+            return false;
+        }
+        if cooldown > 0 {
+            feeding.save(mob, key);
+            let now = tick_count();
+            let all = fed.get_or_insert_default();
+            all.retain(|_, (_, until)| *until > now);
+            all.insert(mob.id(), (now, now + cooldown));
+        }
+        return true;
+    }
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans") {
+        return crate::combat_volitans::start_eating(mob, cooldown);
+    }
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::wild::VARASUCHUS) {
+        if !crate::combat_varasuchus::start_eating(mob, cooldown) {
+            return false;
+        }
+        if cooldown > 0 {
+            let now = tick_count();
+            let all = fed.get_or_insert_default();
+            all.retain(|_, (_, until)| *until > now);
+            all.insert(mob.id(), (now, now + 40));
+        }
+        return true;
+    }
+    start_eating_at(
+        fed.get_or_insert_default(),
+        mob.id(),
+        tick_count(),
+        cooldown,
+    )
 }
 
 fn start_eating_at(fed: &mut HashMap<i32, (u64, u64)>, id: i32, now: u64, cooldown: u64) -> bool {
@@ -87,6 +211,23 @@ pub fn eating_clip(id: i32) -> Option<&'static str> {
     let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
     let (started, _) = fed.as_ref()?.get(&id)?;
     (tick_count().saturating_sub(*started) < 40).then_some("eat")
+}
+
+/// Both adult and baby Cindervane eat clips last 1.6667 seconds.
+pub(crate) fn cindervane_eating_clip(id: i32) -> Option<&'static str> {
+    let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (started, _) = fed.as_ref()?.get(&id)?;
+    cindervane_eat_at(*started, tick_count())
+}
+
+fn cindervane_eat_at(started: u64, now: u64) -> Option<&'static str> {
+    (now.saturating_sub(started) < 34).then_some("eat")
+}
+
+#[test]
+fn cindervane_eating_animation_ends_before_feeding_cooldown() {
+    assert_eq!(cindervane_eat_at(100, 133), Some("eat"));
+    assert_eq!(cindervane_eat_at(100, 134), None);
 }
 
 /// Nulljaw.mobInteract: chorus fruit is ordinary food, and wild feeding rolls
@@ -114,6 +255,16 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         NULLJAW_COOLDOWN
     } else if kind == crate::wild::VARASUCHUS {
         crate::wild::VARASUCHUS_FEED_COOLDOWN
+    } else if species == "cindervane" {
+        taming::CINDERVANE_FEED_COOLDOWN
+    } else if species == "stegonaut" {
+        44
+    } else if species == "volitans" {
+        24
+    } else if species == "ignivorus" {
+        23
+    } else if species == "atroxiia" {
+        40
     } else {
         TAMED_COOLDOWN
     };
@@ -129,7 +280,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             mobs.message(player, &format!("{name} is not growing anymore"), true);
             return Some(UseResult::Success);
         }
-        if !start_eating(mob.id(), tamed_cooldown) {
+        if !start_eating(mob, tamed_cooldown) {
             mobs.message(player, &format!("{name} is still eating..."), true);
             return Some(UseResult::Consume);
         }
@@ -143,11 +294,24 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && item == taming::HEARTY_MEAL)
+    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
         || TAGS
             .get()?
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
+        || (tamed
+            && matches!(
+                species,
+                "nulljaw"
+                    | "stegonaut"
+                    | "volitans"
+                    | "ignivorus"
+                    | "atroxiia"
+                    | "raevyx"
+                    | "cindervane"
+            )
+            && mobs.game_mode(player) == Some(3))
+        || (tamed && species == "stegonaut" && click.sneaking)
         || (kind == crate::wild::VARASUCHUS
             && tamed
             && (click.sneaking || mobs.game_mode(player) == Some(3)))
@@ -169,7 +333,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             return Some(UseResult::Pass);
         }
         if click.sneaking {
-            if !start_eating(mob.id(), 0) {
+            if !start_eating(mob, 0) {
                 mobs.message(player, &format!("{name} is still eating..."), true);
                 return Some(UseResult::Consume);
             }
@@ -184,7 +348,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         Some(wild_chance(kind, item)?)
     };
     let cooldown = wild.map_or(tamed_cooldown, |(_, cooldown)| cooldown);
-    if !start_eating(mob.id(), cooldown) {
+    // Stegonaut's normal feeding never calls canFeed or setFeedingCooldown.
+    if species != "stegonaut" && !start_eating(mob, cooldown) {
         mobs.message(player, &format!("{name} is still eating..."), true);
         return Some(UseResult::Consume);
     }
@@ -192,7 +357,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty {
+    if feeding_regeneration(species, tamed, hearty) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
     crate::hunger::feed(mob, hearty);
@@ -207,7 +372,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return Some(UseResult::Success);
     }
     // `applyBabyGrowth`.
-    let growth = eggs::feed_growth(mob, if hearty { GROWTH.1 } else { GROWTH.0 });
+    let growth = eggs::feed_growth(
+        click.world,
+        mob,
+        species,
+        if hearty { GROWTH.1 } else { GROWTH.0 },
+    );
     let message = match growth {
         None => format!("{name} is not growing anymore"),
         Some(true) if species == "nulljaw" => format!("{name} has grown into an adult!"),
@@ -217,11 +387,54 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         }
         Some(false) => format!("{name} grows a bit stronger!"),
     };
-    if !nulljaw || growth.is_some() {
+    let (smoke, hearts) = growth_particles(species, growth);
+    if smoke {
+        taming::feed_particles(click.world, mob, false);
+    }
+    if hearts {
         taming::feed_particles(click.world, mob, true);
     }
     mobs.message(player, &message, true);
     Some(UseResult::Success)
+}
+
+fn feeding_regeneration(species: &str, tamed: bool, hearty: bool) -> bool {
+    hearty
+        && !(tamed
+            && matches!(
+                species,
+                "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "cindervane" | "varasuchus"
+            ))
+}
+
+fn growth_particles(species: &str, growth: Option<bool>) -> (bool, bool) {
+    (species == "raevyx", growth.is_some())
+}
+
+#[test]
+fn stegonaut_stunted_baby_feeds_without_growth_particles() {
+    assert_eq!(growth_particles("stegonaut", None), (false, false));
+    assert_eq!(growth_particles("stegonaut", Some(false)), (false, true));
+    assert_eq!(growth_particles("stegonaut", Some(true)), (false, true));
+}
+
+#[test]
+fn juvenile_care_matches_growth_and_healing_branches() {
+    // DragonBabyComponent.java:92-114; RaevyxInteractionHandler.java:241-259;
+    // VarasuchusInteractionHandler.java:189-209; IgnivorusInteractionHandler.java:217-232;
+    // VolitansInteractionHandler.java:214-229.
+    for species in ["raevyx", "varasuchus", "ignivorus", "volitans"] {
+        let smoke = species == "raevyx";
+        assert_eq!(growth_particles(species, None), (smoke, false));
+        assert_eq!(growth_particles(species, Some(false)), (smoke, true));
+        assert_eq!(growth_particles(species, Some(true)), (smoke, true));
+        assert!(!feeding_regeneration(species, true, false));
+        assert_eq!(
+            feeding_regeneration(species, true, true),
+            species == "raevyx"
+        );
+        assert!(feeding_regeneration(species, false, true));
+    }
 }
 
 pub fn forget(id: i32) {
@@ -247,11 +460,45 @@ mod tests {
     }
 
     #[test]
+    fn cindervane_feeding_and_breeding_share_cooldown() {
+        let (_, ticks) = wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL).unwrap();
+        let mut fed = HashMap::new();
+        assert!(start_eating_at(&mut fed, 1, 100, ticks));
+        assert!(!start_eating_at(&mut fed, 1, 143, 61));
+        assert!(start_eating_at(&mut fed, 1, 144, 61));
+        assert!(!start_eating_at(
+            &mut fed,
+            1,
+            204,
+            taming::CINDERVANE_FEED_COOLDOWN
+        ));
+        assert!(start_eating_at(
+            &mut fed,
+            1,
+            205,
+            taming::CINDERVANE_FEED_COOLDOWN
+        ));
+        assert_eq!(growth_particles("cindervane", None), (false, false));
+    }
+
+    #[test]
+    fn raevyx_taming_healing_and_breeding_share_cooldown() {
+        let (_, taming_ticks) = wild_chance("saintsdragons:raevyx", taming::HEARTY_MEAL).unwrap();
+        assert_eq!(taming_ticks, 61);
+        let mut fed = HashMap::new();
+        assert!(start_eating_at(&mut fed, 1, 100, taming_ticks));
+        assert!(!start_eating_at(&mut fed, 1, 160, TAMED_COOLDOWN));
+        assert!(start_eating_at(&mut fed, 1, 161, TAMED_COOLDOWN));
+        assert!(!start_eating_at(&mut fed, 1, 182, 61));
+        assert!(start_eating_at(&mut fed, 1, 183, 61));
+    }
+
+    #[test]
     fn juvenile_chances_follow_each_handler() {
         assert_eq!(display("raevyx"), "Raevyx");
         assert_eq!(
             wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL),
-            Some((50.0, 61))
+            Some((2.0, 44))
         );
         assert_eq!(
             wild_chance("saintsdragons:varasuchus", "minecraft:tropical_fish"),
@@ -261,7 +508,15 @@ mod tests {
             wild_chance("saintsdragons:stegonaut", "minecraft:wheat"),
             Some((100.0, 0))
         );
+        assert_eq!(
+            wild_chance("saintsdragons:ignivorus", "minecraft:beef"),
+            Some((20.0, 61))
+        );
         assert_eq!(wild_chance("saintsdragons:nulljaw", "minecraft:beef"), None);
+        assert_eq!(
+            wild_chance("saintsdragons:atroxiia", "minecraft:beef"),
+            Some((20.0, 40))
+        );
     }
 
     #[test]

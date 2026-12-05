@@ -45,9 +45,12 @@ cmd item replace block 3001 200 3004 container.1 with minecraft:iron_ingot[minec
 cmd item replace block 3001 200 3004 container.2 with minecraft:iron_ingot[minecraft:custom_name="First"] 20
 cmd item replace block 3001 200 3004 container.3 with minecraft:copper_ingot[minecraft:custom_name="Third"] 10
 cmd item replace block 3001 200 3004 container.4 with minecraft:gold_ingot[minecraft:custom_name="Fourth"] 5
-await-cmd 8 following block data: .*45.*First.* && data get block 3002 201 3006 Display0.Sections[0].Text
-await-cmd 5 following block data: .*40.*Second.* && data get block 3002 201 3006 Display1.Sections[0].Text
-await-cmd 5 following block data: .*10.*Third.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 8 following block data: .*45.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*First.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*40.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*Second.* && data get block 3002 201 3006 Display1.Sections[1].Text
+await-cmd 5 following block data: .*10.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*Third.* && data get block 3002 201 3006 Display2.Sections[1].Text
 await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
 cmd setblock 3003 200 3004 minecraft:target[power=0]
 cmd item replace entity tester hotbar.0 with create:display_link
@@ -67,19 +70,30 @@ cmd setblock 3003 200 3004 minecraft:target[power=7]
 await-cmd 8 following block data: .*7.* && data get block 3002 201 3006 Display2.Sections[0].Text
 cmd setblock 3003 200 3004 minecraft:target[power=12]
 await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*L$ && data get block 3002 201 3006 DisplayLink.Line2
 stop
 start
 botstart tester
 wait 4
-await-cmd 8 following block data: .*45.*First.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 8 following block data: .*45.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*First.* && data get block 3002 201 3006 Display0.Sections[1].Text
 await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*L$ && data get block 3002 201 3006 DisplayLink.Line2
+cmd setblock 3003 201 3005 minecraft:redstone_block
+await-cmd 5 Test passed && execute if block 3003 201 3004 create:display_link[powered=true]
+cmd item replace block 3001 200 3004 container.0 with minecraft:iron_ingot[minecraft:custom_name="First"] 30
+await-cmd 8 following block data: .*50.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
 cmd setblock 3003 201 3004 minecraft:air
 cmd item replace block 3001 200 3004 container.0 with minecraft:air
 cmd item replace block 3001 200 3004 container.3 with minecraft:air
 cmd item replace block 3001 200 3004 container.4 with minecraft:air
-await-cmd 8 following block data: .*40.*Second.* && data get block 3002 201 3006 Display0.Sections[0].Text
-await-cmd 5 following block data: .*20.*First.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 8 following block data: .*40.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*Second.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*20.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*First.* && data get block 3002 201 3006 Display1.Sections[1].Text
 await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 201 3006 DisplayLink.Line2
 await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
 cmd setblock 3001 200 3004 create:fluid_tank
 cmd gamemode creative tester
@@ -95,17 +109,23 @@ bot use 3000 201 3004 north
 wait 0.5
 bot click-label List Fluids - Shortened
 await-cmd 8 following block data: "create:list_fluids" && data get block 3000 201 3004 Source.Id
-await-cmd 8 following block data: .*1\.0 B.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 8 following block data: .*1\.0.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*B.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[2].Text
 await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display1.Sections[0].Text
 stop
 start
 botstart tester
 wait 4
-await-cmd 8 following block data: .*1\.0 B.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 8 following block data: .*1\.0.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*B.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[2].Text
 bot use 3000 201 3004 north
 wait 0.5
 bot click-label List Fluids - Full Number
-await-cmd 8 following block data: .*1000 mB.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 8 following block data: .*1000.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*mB.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[2].Text
 await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop

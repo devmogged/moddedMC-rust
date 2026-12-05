@@ -1,0 +1,36 @@
+name: Workflow Lint
+
+# Check workflow permissions, pinned actions, checkout safety and committed PR evidence.
+# Scan the whole tracked tree so a later edit cannot hide an existing violation.
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+      - '**/*.png'
+      - '**/*.jpg'
+      - '**/*.jpeg'
+      - '**/*.gif'
+      - '**/*.mp4'
+  push:
+    branches: [main]
+    paths:
+      - '.github/**'
+      - '**/*.png'
+      - '**/*.jpg'
+      - '**/*.jpeg'
+      - '**/*.gif'
+      - '**/*.mp4'
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/check-workflows.mjs

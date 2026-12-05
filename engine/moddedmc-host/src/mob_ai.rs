@@ -3,9 +3,9 @@
 
 use std::{
     cell::Cell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ptr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Str, Vec3, WorldRef, code, goal_control};
@@ -13,8 +13,8 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         ai::{
-            goal::{Controls, Goal},
-            pathfinder::NavigatorGoal,
+            goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
+            pathfinder::{NavigatorGoal, pathfinding_context::PathfindingContext},
         },
         mob::Mob,
     },
@@ -24,9 +24,10 @@ use pumpkin_core::{
             entity::{
                 entity_damage::EntityDamageEvent,
                 entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
-                entity_damage_observed::EntityDamageObservedEvent,
                 entity_damage_final::EntityDamageFinalEvent,
-                entity_death::EntityDeathEvent, entity_regain_health::EntityRegainHealthEvent,
+                entity_damage_observed::EntityDamageObservedEvent,
+                entity_death::EntityDeathEvent,
+                entity_regain_health::EntityRegainHealthEvent,
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
@@ -34,7 +35,10 @@ use pumpkin_core::{
     server::Server,
     world::World,
 };
-use pumpkin_data::{damage::DamageType, data_component_impl::IDSetContent};
+use pumpkin_data::{
+    damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item,
+    tag::Taggable,
+};
 use pumpkin_util::math::vector3::Vector3;
 
 /// Resolve dynamic damage types through their runtime registry, whose keys
@@ -80,21 +84,29 @@ pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_typ
     let (Some(server), Some(table)) = (world.server.upgrade(), world.get_loot_table(key)) else {
         return false;
     };
-    let Some(damage_type) = server.datapack_manager.get_damage_type(name).or_else(|| {
-        DamageType::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
-    }) else {
+    let Some(damage_type) = server
+        .datapack_manager
+        .get_damage_type(name)
+        .or_else(|| DamageType::from_name(name.strip_prefix("minecraft:").unwrap_or(name)))
+    else {
         return false;
     };
     let killer = world.get_entity_by_id(causing);
     let source = world.get_entity_by_id(direct);
-    let last_attacker = target.get_living_entity().and_then(pumpkin_core::entity::living::LivingEntity::get_last_hurt_by_mob);
-    let player = killer.as_deref().and_then(|e| e.get_player())
+    let last_attacker = target
+        .get_living_entity()
+        .and_then(pumpkin_core::entity::living::LivingEntity::get_last_hurt_by_mob);
+    let player = killer
+        .as_deref()
+        .and_then(|e| e.get_player())
         .or_else(|| last_attacker.as_deref().and_then(|e| e.get_player()));
     let native = target.get_entity();
     let params = LootContextParameters {
         world: Some(&world),
         killed_by_player: Some(player.is_some()),
-        luck: player.map_or(0.0, |p| p.living_entity.get_attribute_value(&Attributes::LUCK) as f32),
+        luck: player.map_or(0.0, |p| {
+            p.living_entity.get_attribute_value(&Attributes::LUCK) as f32
+        }),
         this_entity: Some(target),
         killer_entity: killer.as_deref(),
         direct_killer_entity: source.as_deref(),
@@ -104,12 +116,13 @@ pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_typ
         is_raining: Some(world.is_raining()),
         is_thundering: Some(world.is_thundering()),
         is_on_fire: Some(native.fire_ticks.load(Relaxed) > 0),
-        direct_attacker_weapon: source.as_deref().and_then(|e| {
-            e.get_living_entity().map(|living| living.held_item(e))
-        }),
+        direct_attacker_weapon: source
+            .as_deref()
+            .and_then(|e| e.get_living_entity().map(|living| living.held_item(e))),
         ..Default::default()
     };
-    let seed = target.get_mob()
+    let seed = target
+        .get_mob()
         .map(|mob| mob.get_mob_entity().death_loot_table_seed.load(Relaxed))
         .filter(|seed| *seed != 0)
         .unwrap_or_else(|| pumpkin_util::random::get_seed() as i64);
@@ -140,7 +153,434 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_hurt_final,
     on_heal,
     on_armor_wear,
+    add_vanilla_tempt,
+    add_navigation_goal,
+    add_random_swimming,
+    add_vanilla_goal,
+    strafe,
+    set_aggressive,
+    can_see,
+    add_spawn_goal,
+    prepare_horse,
+    navigation_score,
+    navigation_reaches,
+    add_vanilla_avoid,
 };
+
+pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
+    size: size_of::<abi::MobGoalControlV1>(),
+    add: add_native_goal,
+    remove: remove_native_goal,
+    clear: clear_native_goals,
+    set_target: set_managed_target,
+    target,
+    on_target_changed,
+    target_predicates,
+};
+
+pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
+    size: size_of::<abi::MobTargetVetoV1>(),
+    register: stage_target_veto,
+};
+
+static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallback) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { native::staging(reg) };
+    if staging.target_veto.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    staging.target_veto = Some(callback);
+    code::OK
+}
+
+pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
+    if let Some(callback) = callback {
+        TARGET_VETO_CALLBACKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+    }
+}
+
+fn target_veto(
+    mob: &dyn Mob,
+    candidate: &dyn EntityBase,
+    reason: pumpkin_core::plugin::api::events::entity::entity_target::TargetReason,
+) -> bool {
+    use abi::target_reason as r;
+    use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason as R;
+    let reason = match reason {
+        R::ClosestPlayer => r::CLOSEST_PLAYER,
+        R::ClosestEntity => r::CLOSEST_ENTITY,
+        R::RandomTarget => r::RANDOM_TARGET,
+        R::TargetAttackedEntity => r::RETALIATION,
+        R::TargetAttackedNearbyEntity => r::ALLY_RETALIATION,
+        R::TargetAttackedOwner => r::OWNER_DEFENSE,
+        R::OwnerAttackedTarget => r::OWNER_ATTACK,
+        R::PigZombieTarget => r::PIGLIN_ALERT,
+        R::Angry => r::ANGRY,
+        R::ForgotTarget | R::Fleeing | R::Unknown => r::UNKNOWN,
+    };
+    let world = mob.get_entity().world.load_full();
+    let base: &dyn EntityBase = mob;
+    let callbacks = TARGET_VETO_CALLBACKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    callbacks.into_iter().all(|callback| {
+        // SAFETY: the world and entities remain borrowed throughout the callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                ptr::from_ref(&candidate).cast(),
+                reason,
+            )
+        }
+    })
+}
+
+use abi::native_goal_kind as native_goal;
+
+thread_local! {
+    static SPAWN_MOB: Cell<*const pumpkin_core::entity::Entity> = const { Cell::new(ptr::null()) };
+}
+
+pub fn with_spawn_mob<T>(base: &dyn EntityBase, callback: impl FnOnce() -> T) -> T {
+    let previous = SPAWN_MOB.replace(ptr::from_ref(base.get_entity()));
+    let result = callback();
+    SPAWN_MOB.set(previous);
+    result
+}
+
+fn is_spawn_mob(base: &dyn EntityBase) -> bool {
+    ptr::eq(SPAWN_MOB.get(), base.get_entity())
+}
+use pumpkin_core::entity::ai::{
+    goal::{
+        active_target::ActiveTargetGoal, escape_danger::EscapeDangerGoal,
+        follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
+        look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
+        melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
+        random_swimming::RandomSwimmingGoal, ranged_crossbow_attack::RangedCrossbowAttackGoal,
+        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
+        zombie_attack::ZombieAttackGoal,
+    },
+    target_match::TargetMatch,
+};
+
+unsafe extern "C" fn add_native_goal(
+    raw: EntityRef,
+    kind: u32,
+    priority: u8,
+    speed: f64,
+    target_type: Str,
+) -> bool {
+    // SAFETY: the callback lends the mob and target type string.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    if !is_spawn_mob(mob) && mobs::registered_kind(mob).is_none() {
+        return false;
+    }
+    let me = mob.get_mob_entity();
+    match kind {
+        native_goal::RANGED_CROSSBOW_ATTACK => {
+            if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
+                return false;
+            }
+            me.add_goal(priority, RangedCrossbowAttackGoal::new(1.0, speed as f32));
+        }
+        native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
+        native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
+        native_goal::LOOK_AT_ENTITY => {
+            if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
+                return false;
+            }
+            // SAFETY: the target type string is borrowed for the call.
+            let name = unsafe { target_type.str() };
+            let Some(kind) = pumpkin_data::entity::EntityType::from_name(
+                name.strip_prefix("minecraft:").unwrap_or(name),
+            ) else {
+                return false;
+            };
+            let native = mob.get_entity();
+            let world = native.world.load();
+            let Some(entity) = world.get_entity_by_id(native.entity_id) else {
+                return false;
+            };
+            me.add_goal(
+                priority,
+                LookAtEntityGoal::matching_entity(
+                    Arc::downgrade(&entity),
+                    TargetMatch::Type(kind),
+                    speed as f32,
+                    0.02,
+                    false,
+                ),
+            );
+        }
+        native_goal::MELEE_ATTACK
+        | native_goal::WANDER
+        | native_goal::WATER_AVOIDING_WANDER
+        | native_goal::LEAP_AT_TARGET
+        | native_goal::ESCAPE_DANGER
+        | native_goal::FOLLOW_PARENT
+        | native_goal::RANDOM_SWIMMING
+        | native_goal::MOVE_TOWARDS_RESTRICTION
+        | native_goal::ZOMBIE_ATTACK => {
+            if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
+                return false;
+            }
+            match kind {
+                native_goal::MELEE_ATTACK => {
+                    me.add_goal(priority, MeleeAttackGoal::new(speed, false));
+                }
+                native_goal::WANDER => me.add_goal(priority, WanderAroundGoal::new(speed)),
+                native_goal::WATER_AVOIDING_WANDER => {
+                    me.add_goal(priority, WanderAroundGoal::water_avoiding(speed));
+                }
+                native_goal::LEAP_AT_TARGET => {
+                    me.add_goal(priority, LeapAtTargetGoal::new(speed as f32));
+                }
+                native_goal::ESCAPE_DANGER => me
+                    .goals_selector
+                    .add_goal(priority, EscapeDangerGoal::new(speed)),
+                native_goal::FOLLOW_PARENT => me.add_goal(priority, FollowParentGoal::new(speed)),
+                native_goal::RANDOM_SWIMMING => {
+                    me.add_goal(priority, RandomSwimmingGoal::new(speed, 40));
+                }
+                native_goal::MOVE_TOWARDS_RESTRICTION => {
+                    me.add_goal(priority, MoveTowardsRestrictionGoal::new(speed));
+                }
+                native_goal::ZOMBIE_ATTACK => me
+                    .goals_selector
+                    .add_goal(priority, ZombieAttackGoal::new(speed, false)),
+                _ => return false,
+            }
+        }
+        native_goal::REVENGE => me.add_target_goal(priority, RevengeGoal::new(true)),
+        native_goal::ACTIVE_TARGET => {
+            // SAFETY: the string is borrowed for the call.
+            let name = unsafe { target_type.str() };
+            let filter = if name.is_empty() {
+                TargetMatch::Any
+            } else {
+                let Some(kind) = pumpkin_data::entity::EntityType::from_name(
+                    name.strip_prefix("minecraft:").unwrap_or(name),
+                ) else {
+                    return false;
+                };
+                TargetMatch::Type(kind)
+            };
+            me.target_selector
+                .add_goal(priority, ActiveTargetGoal::with_default(me, filter, true));
+        }
+        _ => return false,
+    }
+    true
+}
+
+unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32) -> usize {
+    // SAFETY: the callback lends the mob.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
+    if mobs::registered_kind(mob).is_none() {
+        return 0;
+    }
+    let priority = match priority {
+        -1 => None,
+        value => match u8::try_from(value) {
+            Ok(value) => Some(value),
+            Err(_) => return 0,
+        },
+    };
+    let me = mob.get_mob_entity();
+    match kind {
+        native_goal::SWIM => me
+            .goals_selector
+            .remove_native_goal::<SwimGoal>(mob, priority),
+        native_goal::MELEE_ATTACK => me
+            .goals_selector
+            .remove_native_goal::<MeleeAttackGoal>(mob, priority),
+        native_goal::WANDER | native_goal::WATER_AVOIDING_WANDER => {
+            me.goals_selector
+                .remove_native_goal::<WanderAroundGoal>(mob, priority)
+        }
+        native_goal::LOOK_AROUND => me
+            .goals_selector
+            .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::LOOK_AT_ENTITY => me
+            .goals_selector
+            .remove_native_goal::<LookAtEntityGoal>(mob, priority),
+        native_goal::LEAP_AT_TARGET => me
+            .goals_selector
+            .remove_native_goal::<LeapAtTargetGoal>(mob, priority),
+        native_goal::REVENGE => me
+            .target_selector
+            .remove_native_goal::<RevengeGoal>(mob, priority),
+        native_goal::ACTIVE_TARGET => me
+            .target_selector
+            .remove_native_goal::<ActiveTargetGoal>(mob, priority),
+        native_goal::ESCAPE_DANGER => me
+            .goals_selector
+            .remove_native_goal::<EscapeDangerGoal>(mob, priority),
+        native_goal::FOLLOW_PARENT => me
+            .goals_selector
+            .remove_native_goal::<FollowParentGoal>(mob, priority),
+        native_goal::RANDOM_SWIMMING => me
+            .goals_selector
+            .remove_native_goal::<RandomSwimmingGoal>(mob, priority),
+        native_goal::MOVE_TOWARDS_RESTRICTION => me
+            .goals_selector
+            .remove_native_goal::<MoveTowardsRestrictionGoal>(mob, priority),
+        native_goal::ZOMBIE_ATTACK => me
+            .goals_selector
+            .remove_native_goal::<ZombieAttackGoal>(mob, priority),
+        _ => 0,
+    }
+}
+
+unsafe extern "C" fn clear_native_goals(raw: EntityRef, targets: bool) -> usize {
+    // SAFETY: the callback lends the mob.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
+    if mobs::registered_kind(mob).is_none() {
+        return 0;
+    }
+    let me = mob.get_mob_entity();
+    let selector = if targets {
+        &me.target_selector
+    } else {
+        &me.goals_selector
+    };
+    selector.clear_native_goals(mob)
+}
+
+unsafe extern "C" fn set_managed_target(raw_world: WorldRef, raw: EntityRef, id: i32) -> bool {
+    // SAFETY: the world and mob are borrowed for this call.
+    let (Some(world), Some(mob)) = (unsafe { world(raw_world) }, unsafe { mob(raw) }) else {
+        return false;
+    };
+    if mobs::registered_kind(mob).is_none()
+        || !std::ptr::eq(world, mob.get_entity().world.load().as_ref())
+    {
+        return false;
+    }
+    let target = match id {
+        -1 => None,
+        id if id >= 0 && id != mob.get_entity().entity_id => {
+            let Some(target) = world.get_entity_by_id(id) else {
+                return false;
+            };
+            let Some(valid) = mob.as_valid_target(Some(target)) else {
+                return false;
+            };
+            Some(valid)
+        }
+        _ => return false,
+    };
+    mob.set_mob_target(
+        target,
+        pumpkin_core::plugin::api::events::entity::entity_target::TargetReason::Unknown,
+    )
+}
+
+unsafe extern "C" fn on_target_changed(
+    reg: Reg,
+    kind: Str,
+    callback: abi::TargetChangedCallback,
+) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.target_changed.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.target_changed = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn target_predicates(raw: EntityRef, id: i32) -> u32 {
+    use abi::native_target_predicate as flag;
+    // SAFETY: the callback lends the mob.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
+    if id < 0 || id == mob.get_entity().entity_id {
+        return 0;
+    }
+    let world = mob.get_entity().world.load_full();
+    let Some(candidate) = world.get_entity_by_id(id) else {
+        return 0;
+    };
+    let target = candidate.get_entity();
+    if !candidate
+        .get_living_entity()
+        .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
+    {
+        return 0;
+    }
+    let mut result = flag::VALID;
+    if mob.as_valid_target(Some(candidate.clone())).is_some() {
+        result |= flag::CAN_ATTACK;
+    }
+    if mob.is_in_attack_range(candidate.as_ref()) {
+        result |= flag::IN_MELEE_RANGE;
+    }
+    if mob
+        .get_mob_entity()
+        .is_in_position_target_range_pos(&target.block_pos.load())
+    {
+        result |= flag::WITHIN_HOME;
+    }
+    if target.invisible.load(std::sync::atomic::Ordering::Relaxed) {
+        result |= flag::INVISIBLE;
+    }
+    if mob
+        .as_neutral()
+        .is_some_and(|neutral| neutral.is_angry_at(candidate.as_ref(), &world))
+    {
+        result |= flag::ANGRY_AT;
+    }
+    if mob.has_line_of_sight(target) {
+        result |= flag::LINE_OF_SIGHT;
+    }
+    result
+}
+
+pub fn target_changed(
+    mob: &pumpkin_core::entity::mob::MobEntity,
+    old: Option<i32>,
+    new: Option<i32>,
+) {
+    let native = &mob.living_entity.entity;
+    let Some(callback) = mobs::registered_native_kind(native)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.target_changed))
+    else {
+        return;
+    };
+    let world = native.world.load_full();
+    let Some(entity) = world.get_entity_by_id(native.entity_id) else {
+        return;
+    };
+    let base = entity.as_ref();
+    // SAFETY: both references remain live throughout the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            old.unwrap_or(-1),
+            new.unwrap_or(-1),
+        );
+    }
+}
 
 thread_local! {
     static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
@@ -252,6 +692,11 @@ pub struct StagedGoal {
 pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
+    navigation: Vec<NavigationGoal>,
+    vanilla_tempt: Vec<VanillaTempt>,
+    vanilla_avoid: Vec<VanillaAvoid>,
+    breeding: Option<(u8, f64)>,
+    carrier_breeding: bool,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
@@ -259,15 +704,238 @@ pub struct TypeAi {
     damage_rejected: Option<abi::DamageRejectedFn>,
     heal: Option<abi::HealCallback>,
     armor_wear: Option<abi::ArmorWearCallback>,
+    target_changed: Option<abi::TargetChangedCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    death_tick: Option<abi::MobDeathTickFn>,
+    death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
+}
+
+#[derive(Clone)]
+struct VanillaAvoid {
+    avoid_kind: String,
+    priority: u8,
+    target_selector: bool,
+    distance: f64,
+    slow_speed: f64,
+    fast_speed: f64,
+}
+
+unsafe extern "C" fn add_vanilla_avoid(reg: Reg, def: *const abi::VanillaAvoidDefinition) -> i32 {
+    // SAFETY: the registration and definition are borrowed for this call.
+    let (staging, Some(def)) = (unsafe { native::staging(reg) }, unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: both strings are borrowed by the caller's definition.
+    let (kind, avoid_kind) = unsafe { (def.kind.str(), def.avoid_kind.str()) };
+    let Some(kind) = vanilla_tempt_kind(kind, def.slow_speed) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !def.distance.is_finite()
+        || !(0.0..=128.0).contains(&def.distance)
+        || def.distance == 0.0
+        || !def.fast_speed.is_finite()
+        || def.fast_speed <= 0.0
+        || !mobs::known(&staging.mobs, avoid_kind)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default()
+        .vanilla_avoid
+        .push(VanillaAvoid {
+            avoid_kind: avoid_kind.to_owned(),
+            priority: def.priority,
+            target_selector: def.target_selector,
+            distance: def.distance,
+            slow_speed: def.slow_speed,
+            fast_speed: def.fast_speed,
+        });
+    code::OK
+}
+
+#[derive(Clone, Copy)]
+struct NavigationGoal {
+    kind: u32,
+    priority: u8,
+    speed: f64,
+    interval: Option<i32>,
+}
+
+impl NavigationGoal {
+    fn valid(self) -> bool {
+        self.speed.is_finite()
+            && self.speed > 0.0
+            && match (self.kind, self.interval) {
+                (native_goal::RANDOM_SWIMMING, Some(interval)) => interval > 0,
+                (
+                    native_goal::ESCAPE_DANGER
+                    | native_goal::WANDER
+                    | native_goal::WATER_AVOIDING_WANDER,
+                    None,
+                ) => true,
+                _ => false,
+            }
+    }
+
+    fn install(
+        self,
+        selector: &pumpkin_core::entity::ai::goal::goal_selector::GoalSelector,
+    ) -> bool {
+        if !self.valid() {
+            return false;
+        }
+        match self.kind {
+            native_goal::ESCAPE_DANGER => {
+                selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed));
+            }
+            native_goal::WANDER => {
+                selector.add_goal(self.priority, Box::new(WanderAroundGoal::new(self.speed)));
+            }
+            native_goal::WATER_AVOIDING_WANDER => {
+                selector.add_goal(
+                    self.priority,
+                    Box::new(WanderAroundGoal::water_avoiding(self.speed)),
+                );
+            }
+            native_goal::RANDOM_SWIMMING => {
+                let Some(interval) = self.interval else {
+                    return false;
+                };
+                selector.add_goal(
+                    self.priority,
+                    Box::new(RandomSwimmingGoal::new(self.speed, interval)),
+                );
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+struct VanillaTempt {
+    item: String,
+    priority: u8,
+    speed: f64,
+    can_scare: bool,
+    items: Option<&'static [&'static Item]>,
+}
+
+unsafe extern "C" fn add_vanilla_goal(reg: Reg, def: *const abi::GoalDefinition) -> i32 {
+    // SAFETY: the definition and kind are borrowed for the call.
+    let Some(def) = (unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the definition borrows the kind string for this call.
+    let Some(kind) = (unsafe { def.kind.str() })
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration is live for this call.
+    let ai = unsafe { native::staging(reg) }
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default();
+    ai.goals.push(StagedGoal {
+        key: def.key,
+        priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
+        controls: def.controls,
+        callback: def.callback,
+    });
+    code::OK
+}
+
+unsafe extern "C" fn add_spawn_goal(raw: EntityRef, def: *const abi::GoalDefinition) -> bool {
+    // SAFETY: the callback lends the mob and definition for this call.
+    let (Some(mob), Some(def)) = (unsafe { mob(raw) }, unsafe { def.as_ref() }) else {
+        return false;
+    };
+    if !is_spawn_mob(mob) {
+        return false;
+    }
+    // SAFETY: the definition borrows its type name for this call.
+    if unsafe { def.kind.str() }.strip_prefix("minecraft:")
+        != Some(mob.get_entity().entity_type.registry_key())
+    {
+        return false;
+    }
+    let me = mob.get_mob_entity();
+    let goal = StagedGoal {
+        key: def.key,
+        priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
+        controls: def.controls,
+        callback: def.callback,
+    };
+    let selector = if goal.controls & goal_control::TARGET == 0 {
+        &me.goals_selector
+    } else {
+        &me.target_selector
+    };
+    selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+    true
+}
+
+impl VanillaTempt {
+    fn goal(&mut self) -> Option<TemptGoal> {
+        // Resolve once, after the custom item registry is installed. The native goal
+        // borrows the ingredient slice for the server's lifetime.
+        if self.items.is_none() {
+            let item = Item::from_registry_key(&self.item)?;
+            self.items = Some(Box::leak(Box::new([item])));
+        }
+        Some(TemptGoal::new(self.speed, self.items?, self.can_scare))
+    }
+}
+
+fn vanilla_tempt_kind(kind: &str, speed: f64) -> Option<&'static EntityType> {
+    let kind = EntityType::from_name(kind.strip_prefix("minecraft:")?)?;
+    (kind.mob && speed.is_finite() && speed > 0.0).then_some(kind)
+}
+
+unsafe extern "C" fn add_vanilla_tempt(
+    reg: Reg,
+    kind: Str,
+    item: Str,
+    priority: u8,
+    speed: f64,
+    can_scare: bool,
+) -> i32 {
+    // SAFETY: the registration and strings are borrowed for this call.
+    let (staging, kind, item) = unsafe { (native::staging(reg), kind.str(), item.str()) };
+    let Some(kind) = vanilla_tempt_kind(kind, speed) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::content::known_item(staging, item) {
+        return code::INVALID_DEFINITION;
+    }
+    let ai = staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default();
+    ai.vanilla_tempt.push(VanillaTempt {
+        item: item.to_owned(),
+        priority,
+        speed,
+        can_scare,
+        items: None,
+    });
+    code::OK
 }
 
 static TYPES: Mutex<BTreeMap<String, TypeAi>> = Mutex::new(BTreeMap::new());
 
 fn types() -> std::sync::MutexGuard<'static, BTreeMap<String, TypeAi>> {
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn has_carrier_breeding(kind: &str) -> bool {
+    types().get(kind).is_some_and(|ai| ai.carrier_breeding)
 }
 
 /// The staged AI for `kind`, when it names a mod mob type registered or staged by now.
@@ -310,6 +978,83 @@ unsafe extern "C" fn replace_goals(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn add_navigation_goal(
+    reg: Reg,
+    kind: Str,
+    goal: u32,
+    priority: u8,
+    speed: f64,
+) -> i32 {
+    let navigation = NavigationGoal {
+        kind: goal,
+        priority,
+        speed,
+        interval: None,
+    };
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe { stage_navigation(reg, kind, navigation) }
+}
+
+unsafe extern "C" fn add_random_swimming(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+    interval: i32,
+) -> i32 {
+    let navigation = NavigationGoal {
+        kind: native_goal::RANDOM_SWIMMING,
+        priority,
+        speed,
+        interval: Some(interval),
+    };
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe { stage_navigation(reg, kind, navigation) }
+}
+
+unsafe fn stage_navigation(reg: Reg, kind: Str, navigation: NavigationGoal) -> i32 {
+    if !navigation.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the kind string are borrowed for this call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    ai.navigation.push(navigation);
+    code::OK
+}
+
+pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, false) }
+}
+
+pub unsafe extern "C" fn add_carrier_breeding_goal(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, true) }
+}
+
+unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, carrier: bool) -> i32 {
+    if !speed.is_finite() || speed <= 0.0 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.breeding.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.breeding = Some((priority, speed));
+    ai.carrier_breeding = carrier;
+    code::OK
+}
+
 unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -> i32 {
     // SAFETY: registration is live for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
@@ -334,7 +1079,11 @@ unsafe extern "C" fn on_hurt_final(reg: Reg, kind: Str, callback: abi::HurtFinal
     code::OK
 }
 
-pub unsafe extern "C" fn on_damage_rejected(reg: Reg, kind: Str, callback: abi::DamageRejectedFn) -> i32 {
+pub unsafe extern "C" fn on_damage_rejected(
+    reg: Reg,
+    kind: Str,
+    callback: abi::DamageRejectedFn,
+) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -346,7 +1095,11 @@ pub unsafe extern "C" fn on_damage_rejected(reg: Reg, kind: Str, callback: abi::
     code::OK
 }
 
-pub unsafe extern "C" fn on_damage_accepted(reg: Reg, kind: Str, callback: abi::DamageAcceptedFn) -> i32 {
+pub unsafe extern "C" fn on_damage_accepted(
+    reg: Reg,
+    kind: Str,
+    callback: abi::DamageAcceptedFn,
+) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -358,7 +1111,11 @@ pub unsafe extern "C" fn on_damage_accepted(reg: Reg, kind: Str, callback: abi::
     code::OK
 }
 
-pub unsafe extern "C" fn on_damage_observed(reg: Reg, kind: Str, callback: abi::DamageObservedFn) -> i32 {
+pub unsafe extern "C" fn on_damage_observed(
+    reg: Reg,
+    kind: Str,
+    callback: abi::DamageObservedFn,
+) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -383,8 +1140,8 @@ unsafe extern "C" fn on_armor_wear(reg: Reg, kind: Str, callback: abi::ArmorWear
 }
 
 pub fn armor_wear(base: &dyn EntityBase, damage_type: DamageType, amount: f32) {
-    let Some(callback) = mobs::registered_kind(base)
-        .and_then(|kind| types().get(kind).and_then(|ai| ai.armor_wear))
+    let Some(callback) =
+        mobs::registered_kind(base).and_then(|kind| types().get(kind).and_then(|ai| ai.armor_wear))
     else {
         return;
     };
@@ -395,7 +1152,12 @@ pub fn armor_wear(base: &dyn EntityBase, damage_type: DamageType, amount: f32) {
     );
     // SAFETY: the world, entity and damage type remain live for the synchronous call.
     unsafe {
-        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), Str::new(name.as_bytes()), amount);
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            Str::new(name.as_bytes()),
+            amount,
+        );
     }
 }
 
@@ -435,6 +1197,128 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     code::OK
 }
 
+pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDeathTickFn) -> i32 {
+    // SAFETY: registration is live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_tick = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_death_drops_journaled(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MobDeathDropsFn,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_drops.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_drops = Some(callback);
+    code::OK
+}
+
+struct PendingDeathDrop {
+    world: Arc<World>,
+    entity_id: i32,
+    uuid: uuid::Uuid,
+    kind: &'static str,
+    plan: abi::MobDeathDropsFn,
+    last_attempt: bool,
+}
+
+static DEATH_DROP_QUEUE: Mutex<Vec<PendingDeathDrop>> = Mutex::new(Vec::new());
+
+/// Run outside the entity tick's shared mutation guard, before ordinary world ticks.
+pub fn journal_pending_deaths() {
+    let pending = std::mem::take(
+        &mut *DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    );
+    for drop in pending {
+        let Some(entity) = drop.world.get_entity_by_id(drop.entity_id) else {
+            // A corpse unloaded before this tick is queued again on its next death tick.
+            continue;
+        };
+        let actor = entity.get_entity();
+        if actor.entity_uuid != drop.uuid
+            || actor.is_removed()
+            || mobs::registered_kind(entity.as_ref()) != Some(drop.kind)
+            || entity
+                .get_living_entity()
+                .is_none_or(|living| living.health.load() > 0.0)
+        {
+            continue;
+        }
+        if crate::entities::journal_death_drops(&drop.world, actor, drop.kind, drop.plan).is_none()
+            && drop.last_attempt
+        {
+            crate::saved_data::fail_stop("mob death inventory could not be journaled");
+        }
+    }
+}
+
+pub fn death_tick(base: &dyn EntityBase, tick: u8) {
+    let Some(kind) = mobs::registered_kind(base) else {
+        return;
+    };
+    let (callback, drops) = {
+        let types = types();
+        let Some(ai) = types.get(kind) else { return };
+        (ai.death_tick, ai.death_drops)
+    };
+    if callback.is_none() && drops.is_none() {
+        return;
+    }
+    let world = base.get_entity().world.load_full();
+    if let Some(callback) = callback {
+        // SAFETY: world and entity remain alive for the synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                tick,
+            );
+        }
+    }
+    if let Some(plan) = drops
+        && let Some(living) = base.get_living_entity()
+    {
+        use std::sync::atomic::Ordering::Relaxed;
+        if tick == u8::MAX {
+            crate::saved_data::fail_stop("mob death inventory reached the removal limit");
+        }
+        // Pumpkin holds a shared mutation guard throughout this callback. Defer
+        // removal until the next serial server tick can obtain the exclusive gate.
+        living.death_animation_ticks.store(u8::MAX, Relaxed);
+        let last_attempt = tick == u8::MAX - 1;
+        if last_attempt {
+            // Keep a checkpoint from this final attempt retryable after restart.
+            living.death_time.store(0, Relaxed);
+        }
+        let actor = base.get_entity();
+        DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(PendingDeathDrop {
+                world,
+                entity_id: actor.entity_id,
+                uuid: actor.entity_uuid,
+                kind,
+                plan,
+                last_attempt,
+            });
+    }
+}
+
 pub unsafe extern "C" fn on_merchant_close(
     reg: Reg,
     kind: Str,
@@ -464,8 +1348,25 @@ fn find(server: &Server, id: i32) -> Option<(Arc<World>, Arc<dyn EntityBase>)> {
     })
 }
 
-/// Hands a right-click on a mod mob to its type's callback; a result other than pass cancels
-/// the carrier's own interaction.
+// Serialize item-owner callbacks for the same target, including concurrent clicks
+// by different players. A discarded target cannot be captured twice.
+static LIVING_USES: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+
+struct LivingUseGuard(i32);
+
+impl LivingUseGuard {
+    fn claim(id: i32) -> Option<Self> {
+        crate::lock(&LIVING_USES).insert(id).then(|| Self(id))
+    }
+}
+
+impl Drop for LivingUseGuard {
+    fn drop(&mut self) {
+        crate::lock(&LIVING_USES).remove(&self.0);
+    }
+}
+
+/// Dispatch global pre-use, item-owner and then target-owner interaction.
 pub struct UseMobHandler;
 
 impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
@@ -475,47 +1376,449 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
         event: &'a mut PlayerInteractEntityEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            use pumpkin_protocol::java::server::play::ActionType;
-            // Java 26.3 sends a single InteractAt for a right-click.
-            if event.cancelled() || !matches!(event.action, ActionType::InteractAt) {
-                return;
-            }
-            let Some(callback) = mobs::storage_kind(event.target.as_ref())
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.use_mob))
-            else {
-                return;
+            dispatch_entity_use(
+                event,
+                crate::content::pre_use_living_callbacks(),
+                crate::content::use_living_callback,
+            );
+        })
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn dispatch_entity_use(
+    event: &mut PlayerInteractEntityEvent,
+    pre_callbacks: impl IntoIterator<Item = abi::UseMobFn>,
+    item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
+) {
+    use pumpkin_protocol::java::server::play::ActionType;
+    // Java 26.3 sends a single InteractAt for a right-click.
+    if event.cancelled() || !matches!(event.action, ActionType::InteractAt) {
+        return;
+    }
+    let target_callback = mobs::storage_kind(event.target.as_ref())
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.use_mob))
+        .or_else(|| crate::native_entity::use_callback(event.target.as_ref()));
+    let player = event.player.clone();
+    let world = player.world();
+    let hand = event.hand;
+    let inventory = player.inventory();
+    // Bind the copied hand to its physical slot under the selection fence.
+    // A busy fence only disables the optional durable operation.
+    let (before, slot) = inventory.try_selection_gate().map_or_else(
+        || (inventory.get_stack_in_hand(hand), None),
+        |_selection| {
+            let slot = match hand {
+                pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
+                pumpkin_util::Hand::Left => {
+                    pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                }
             };
-            let player = event.player.clone();
-            let world = player.world();
-            let hand = event.hand;
-            let inventory = player.inventory();
-            let before = inventory.get_stack_in_hand(hand);
-            let mut stack = before.clone();
-            let context = abi::UseMob {
-                sneaking: event.sneaking,
-                creative: player.is_creative(),
-                main_hand: hand == pumpkin_util::Hand::Right,
-            };
-            let result = crate::interaction::use_mob(
+            (inventory.get_stack_in_hand(hand), Some(slot))
+        },
+    );
+    let mut stack = before.clone();
+    let context = abi::UseMob {
+        sneaking: event.sneaking,
+        creative: player.is_creative(),
+        main_hand: hand == pumpkin_util::Hand::Right,
+    };
+    let mut callbacks = pre_callbacks
+        .into_iter()
+        .chain(
+            (!before.is_empty())
+                .then(|| item_callback(before.item.id))
+                .flatten(),
+        )
+        .peekable();
+    if event.target.get_living_entity().is_some() && callbacks.peek().is_some() {
+        let Some(_claim) = LivingUseGuard::claim(event.target.get_entity().entity_id) else {
+            event.set_cancelled(true);
+            return;
+        };
+        if !event
+            .target
+            .get_living_entity()
+            .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
+            || event
+                .target
+                .get_entity()
+                .removed
+                .load(std::sync::atomic::Ordering::Acquire)
+            || slot.is_none()
+            || !inventory.get_stack_in_hand(hand).are_equal(&before)
+        {
+            event.set_cancelled(true);
+            return;
+        }
+        for callback in callbacks {
+            let (result, committed) = crate::interaction::use_mob(
                 callback,
                 &world,
                 &player,
-                (&mut stack, hand),
+                (&mut stack, hand, slot),
                 event.target.as_ref(),
                 &context,
             );
-            if !stack.are_equal(&before) {
-                inventory.set_stack_in_hand(hand, stack);
-            }
-            if result != abi::USE_PASS {
+            if committed || result != abi::USE_PASS {
+                if !committed
+                    && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME)
+                    && !stack.are_equal(&before)
+                    && let Some(slot) = slot
+                {
+                    inventory.set_slot(slot, stack.clone());
+                    player.sync_hand_slot(slot, stack);
+                }
                 event.set_cancelled(true);
+                return;
             }
-        })
+            // Pass leaves the next callback and the original hand intact.
+            stack = before.clone();
+            if event
+                .target
+                .get_entity()
+                .removed
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                event.set_cancelled(true);
+                return;
+            }
+        }
+    }
+    let Some(callback) = target_callback else {
+        return;
+    };
+    let (result, committed) = crate::native_entity::with_clicked_hit(
+        event.target.as_ref(),
+        event.target_position,
+        || {
+            crate::interaction::use_mob(
+                callback,
+                &world,
+                &player,
+                (&mut stack, hand, slot),
+                event.target.as_ref(),
+                &context,
+            )
+        },
+    );
+    if !committed && !stack.are_equal(&before) {
+        inventory.set_stack_in_hand(hand, stack);
+    }
+    if committed || result != abi::USE_PASS {
+        event.set_cancelled(true);
+    }
+}
+
+#[cfg(test)]
+mod living_item_tests {
+    use super::*;
+    use moddedmc_api::{
+        InterfaceUnavailable, Mod, RegistrationError, Registry,
+        entities::{self, EntitiesExtension},
+        interaction::{self, InteractionExtension, UseMob, UseResult},
+        items,
+    };
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_core::{
+        data::VanillaData,
+        entity::{Entity, RemovalReason, passive::snow_golem::SnowGolemEntity, player::Player},
+        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+    };
+    use pumpkin_data::item_stack::ItemStack;
+    use pumpkin_protocol::java::server::play::ActionType;
+    use pumpkin_util::{GameMode, Hand};
+
+    const CAPTURE_ITEM: &str = "living_use_test:capture";
+
+    struct Fixture;
+
+    impl Mod for Fixture {
+        fn start(&self) -> Result<(), InterfaceUnavailable> {
+            moddedmc_api::content::require()?;
+            entities::require()?.require_extension(EntitiesExtension::Carriers)?;
+            items::require()?;
+            let interaction = interaction::require()?;
+            interaction.require_extension(InteractionExtension::BlockUse)?;
+            interaction.require_extension(InteractionExtension::PreLivingUse)?;
+            interaction.require_extension(InteractionExtension::LivingItemUse)
+        }
+
+        fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+            items::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .add_item(
+                    reg,
+                    &items::Item {
+                        id: CAPTURE_ITEM,
+                        display_name: "Capture fixture",
+                        carrier: "minecraft:stick",
+                        model: "minecraft:item/stick",
+                    },
+                )?;
+            let interaction =
+                interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+            interaction.on_pre_use_living(reg, |use_| {
+                if use_.stack.count() == 0 {
+                    UseResult::Consume
+                } else {
+                    UseResult::Pass
+                }
+            })?;
+            interaction.on_use_living(reg, capture)
+        }
+    }
+
+    fn capture(use_: &mut UseMob<'_>) -> UseResult {
+        let Some(target) = use_.mob else {
+            return UseResult::Pass;
+        };
+        if target.type_id() != EntityType::SNOW_GOLEM.resource_name
+            || use_.main_hand == use_.creative
+        {
+            return UseResult::Pass;
+        }
+        if use_.creative {
+            let Some(stack) = ItemStack::new(1, &Item::BUCKET).to_nbt() else {
+                return UseResult::Fail;
+            };
+            if !use_
+                .stack
+                .write(&pumpkin_nbt::Nbt::from(stack).write_canonical())
+            {
+                return UseResult::Fail;
+            }
+        } else {
+            use_.stack.shrink(1);
+        }
+        if target.discard() {
+            UseResult::Consume
+        } else {
+            UseResult::Fail
+        }
+    }
+
+    #[test]
+    fn item_owner_handles_vanilla_living_entity_before_native_interaction() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-living-use-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root)?;
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .current_dir(&root)
+            .env("MODDEDMC_PACK_BIND", "127.0.0.1:0")
+            .args([
+                "--ignored",
+                "--exact",
+                "mob_ai::living_item_tests::registered_living_use_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated process for the content registry and mod SDK"]
+    async fn registered_living_use_child() -> Result<(), Box<dyn std::error::Error>> {
+        let host = Box::leak(Box::new(crate::native::host_api("living_use_test")));
+        // SAFETY: the fixture's host and mod ABI tables live until the child exits.
+        let api = unsafe { moddedmc_api::export(host, "0.1.0", || Fixture).as_ref() }
+            .ok_or("fixture startup failed")?;
+        assert!(crate::register_mod(
+            0,
+            crate::native::Native {
+                api,
+                id: "living_use_test",
+                pre_world: true,
+            },
+        ));
+
+        let world_dir = std::path::Path::new("world");
+        let mut config = AdvancedConfiguration::default();
+        crate::content::open_world(world_dir, &mut config)?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: "world".into(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            config,
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let item =
+            Item::from_registry_key(CAPTURE_ITEM).ok_or("Fixture item was not registered")?;
+        let player = Arc::new(Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "LivingItemTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        ));
+
+        for (mode, hand) in [
+            (GameMode::Survival, Hand::Right),
+            (GameMode::Creative, Hand::Left),
+        ] {
+            assert_living_use(&server, &world, &player, item, mode, hand).await?;
+        }
+        server.shutdown().await;
+        Ok(())
+    }
+
+    async fn assert_living_use(
+        server: &Arc<Server>,
+        world: &Arc<World>,
+        player: &Arc<Player>,
+        item: &'static Item,
+        mode: GameMode,
+        hand: Hand,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        player.gamemode.store(mode);
+        let other = if hand == Hand::Right {
+            Hand::Left
+        } else {
+            Hand::Right
+        };
+        let inventory = player.inventory();
+        let input = ItemStack::new(if mode == GameMode::Creative { 1 } else { 3 }, item);
+        let untouched = ItemStack::new(5, &Item::DIRT);
+        inventory.set_stack_in_hand(other, untouched.clone());
+
+        let target: Arc<dyn EntityBase> = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 65.0, 8.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        assert!(world.spawn_entity(target.clone()));
+        let target_id = target.get_entity().entity_id;
+        let make_event = |target: Arc<dyn EntityBase>, action, hand| {
+            PlayerInteractEntityEvent::new(player, target, action, None, false).with_hand(hand)
+        };
+
+        inventory.set_stack_in_hand(hand, untouched.clone());
+        let mut unrelated = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut unrelated).await;
+        assert!(!unrelated.cancelled());
+
+        inventory.set_stack_in_hand(hand, ItemStack::EMPTY.clone());
+        let mut general = make_event(target.clone(), ActionType::Interact, hand);
+        UseMobHandler.handle(server, &mut general).await;
+        assert!(!general.cancelled());
+        let mut empty = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut empty).await;
+        assert!(empty.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).is_empty());
+
+        inventory.set_stack_in_hand(hand, input.clone());
+        let mut other_target = make_event(player.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut other_target).await;
+        assert!(!other_target.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
+
+        let claim = LivingUseGuard::claim(target_id).ok_or("claim")?;
+        let mut busy = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut busy).await;
+        assert!(busy.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
+        drop(claim);
+
+        // Simulate another removal winning its atomic claim before setting the removed flag.
+        target
+            .get_entity()
+            .removal_reason
+            .store(Some(RemovalReason::Killed));
+        let base = target.as_ref();
+        // SAFETY: the fixture borrows the live entity for the duration of the call.
+        assert!(!unsafe { crate::entities::discard(ptr::from_ref(&base).cast()) });
+        target.get_entity().removal_reason.store(None);
+
+        let mut click = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut click).await;
+        assert!(click.cancelled());
+        assert!(world.get_entity_by_id(target_id).is_none());
+        let expected = if mode == GameMode::Creative {
+            ItemStack::new(1, &Item::BUCKET)
+        } else {
+            ItemStack::new(2, item)
+        };
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&expected));
+        assert!(inventory.get_stack_in_hand(other).are_equal(&untouched));
+
+        inventory.set_stack_in_hand(hand, input.clone());
+        let mut stale = make_event(target, ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut stale).await;
+        assert!(stale.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
+        Ok(())
     }
 }
 
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
+
+#[derive(Clone)]
+struct DeathContext {
+    victim: i32,
+    damage_type: String,
+    direct: i32,
+    causing: i32,
+}
+
+thread_local! {
+    static DEATH_SOURCE: std::cell::RefCell<Option<DeathContext>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct RestoreDeathSource(Option<DeathContext>);
+
+impl Drop for RestoreDeathSource {
+    fn drop(&mut self) {
+        DEATH_SOURCE.replace(self.0.take());
+    }
+}
+
+pub unsafe extern "C" fn death_source(
+    raw: EntityRef,
+    direct: *mut i32,
+    causing: *mut i32,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: borrowed entity and caller-owned outputs.
+    let Some(entity) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(context) = DEATH_SOURCE.with_borrow(|context| {
+        context
+            .as_ref()
+            .filter(|context| context.victim == entity.get_entity().entity_id)
+            .cloned()
+    }) else {
+        return false;
+    };
+    if direct.is_null() || causing.is_null() {
+        return false;
+    }
+    // SAFETY: both outputs were checked non-null and the sink is borrowed for this call.
+    unsafe {
+        direct.write(context.direct);
+        causing.write(context.causing);
+        (out.put)(out.ctx, 0, Str::new(context.damage_type.as_bytes()));
+    };
+    true
+}
 
 impl EventRwHandler<EntityDeathEvent> for DeathHandler {
     fn handle<'a>(
@@ -536,6 +1839,15 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
+            let _restore =
+                RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
+                    DeathContext {
+                        victim: event.entity_id,
+                        damage_type: damage_type_name(server, &damage),
+                        direct: event.direct_entity_id.unwrap_or(-1),
+                        causing: event.causing_entity_id.unwrap_or(-1),
+                    }
+                })));
             // SAFETY: the world and mob outlive this synchronous callback. The
             // event is dispatched while the dying entity is still indexed.
             unsafe {
@@ -555,6 +1867,11 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         let entry = types.entry(kind).or_default();
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
+        entry.navigation.extend(ai.navigation);
+        entry.vanilla_tempt.extend(ai.vanilla_tempt);
+        entry.vanilla_avoid.extend(ai.vanilla_avoid);
+        entry.breeding = entry.breeding.or(ai.breeding);
+        entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
@@ -562,8 +1879,11 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.damage_rejected = entry.damage_rejected.or(ai.damage_rejected);
         entry.heal = entry.heal.or(ai.heal);
         entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
+        entry.target_changed = entry.target_changed.or(ai.target_changed);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.death_tick = entry.death_tick.or(ai.death_tick);
+        entry.death_drops = entry.death_drops.or(ai.death_drops);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
     }
 }
@@ -602,6 +1922,24 @@ impl EventRwHandler<EntityRegainHealthEvent> for HealHandler {
     }
 }
 
+static HURT_COOLDOWN: OnceLock<Mutex<Vec<abi::HurtCooldownFn>>> = OnceLock::new();
+
+pub unsafe extern "C" fn on_hurt_cooldown(reg: Reg, callback: abi::HurtCooldownFn) -> i32 {
+    // SAFETY: registration is active for this call.
+    let slot = &mut unsafe { native::staging(reg) }.hurt_cooldown;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_hurt_cooldown(callback: Option<abi::HurtCooldownFn>) {
+    if let Some(callback) = callback {
+        crate::lock(HURT_COOLDOWN.get_or_init(Mutex::default)).push(callback);
+    }
+}
+
 /// Asks a mod mob type's hurt callback about each hit as vanilla `hurt` starts.
 pub struct HurtHandler;
 
@@ -612,40 +1950,59 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
         event: &'a mut EntityDamageEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.cancelled() || types().values().all(|ai| ai.hurt.is_none()) {
+            if event.cancelled()
+                || (HURT_COOLDOWN.get().is_none() && types().values().all(|ai| ai.hurt.is_none()))
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
-            let Some(callback) = mobs::registered_kind(entity.as_ref())
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
-            else {
-                return;
-            };
-            // Native hurt callbacks expect the stable Minecraft registry key.
-            // The display string is not a protocol identifier and can differ
-            // from the original resource location (or be locale-dependent).
-            // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
-            let name = damage_type_name(server, &event.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
-            let (take, amount) = with_damage_source(event, || {
-                INCOMING_DAMAGE.set(Some(event.damage));
-                // SAFETY: the world, the mob and the name outlive this synchronous callback.
-                let take = unsafe {
+            if let Some(callback) = mobs::registered_kind(base)
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
+            {
+                // Native hurt callbacks expect the stable Minecraft registry key.
+                // The display string is not a protocol identifier and can differ
+                // from the original resource location (or be locale-dependent).
+                // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
+                let name = damage_type_name(server, &event.damage_type);
+                let (take, amount) = with_damage_source(event, || {
+                    INCOMING_DAMAGE.set(Some(event.damage));
+                    // SAFETY: the world, the mob and the name outlive this synchronous callback.
+                    let take = unsafe {
+                        callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&base).cast(),
+                            Str::new(name.as_bytes()),
+                            event.damage,
+                        )
+                    };
+                    (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
+                });
+                if take {
+                    event.damage = amount;
+                } else {
+                    event.set_cancelled(true);
+                    return;
+                }
+            }
+            if let (Some(callbacks), Some(living)) = (HURT_COOLDOWN.get(), base.get_living_entity())
+            {
+                let callbacks = crate::lock(callbacks).clone();
+                let id = Str::new(event.damage_type.message_id.as_bytes());
+                // SAFETY: the world, entity and static damage message ID are live for the call.
+                if callbacks.iter().any(|callback| unsafe {
                     callback(
                         ptr::from_ref(world.as_ref()).cast(),
                         ptr::from_ref(&base).cast(),
-                        Str::new(name.as_bytes()),
-                        event.damage,
+                        id,
                     )
-                };
-                (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
-            });
-            if take {
-                event.damage = amount;
-            } else {
-                event.set_cancelled(true);
+                }) {
+                    living
+                        .hurt_cooldown
+                        .store(0, std::sync::atomic::Ordering::Relaxed);
+                }
             }
         })
     }
@@ -699,23 +2056,31 @@ pub struct DamageObservedHandler;
 
 impl EventRwHandler<EntityDamageObservedEvent> for DamageObservedHandler {
     fn handle<'a>(
-        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageObservedEvent,
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageObservedEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if types().values().all(|ai| ai.damage_observed.is_none()) {
                 return;
             }
-            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some((world, entity)) = find(server, event.hit.entity_id) else {
+                return;
+            };
             let Some(callback) = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_observed))
-            else { return };
+            else {
+                return;
+            };
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             // SAFETY: world, entity and name outlive this synchronous callback.
             with_damage_source(&event.hit, || unsafe {
                 callback(
-                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
-                    Str::new(name.as_bytes()), event.hit.damage,
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()),
+                    event.hit.damage,
                 );
             });
         })
@@ -724,23 +2089,33 @@ impl EventRwHandler<EntityDamageObservedEvent> for DamageObservedHandler {
 
 impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
     fn handle<'a>(
-        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageAcceptedEvent,
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageAcceptedEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if types().values().all(|ai| ai.damage_accepted.is_none()) {
                 return;
             }
-            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some((world, entity)) = find(server, event.hit.entity_id) else {
+                return;
+            };
             let Some(callback) = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted))
-            else { return };
+            else {
+                return;
+            };
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             // SAFETY: world, entity and name outlive this synchronous callback.
             with_damage_source(&event.hit, || unsafe {
                 callback(
-                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
-                    Str::new(name.as_bytes()), event.hit.damage, event.health_damage, event.absorbed_damage,
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()),
+                    event.hit.damage,
+                    event.health_damage,
+                    event.absorbed_damage,
                 );
             });
         })
@@ -752,23 +2127,31 @@ pub struct DamageRejectedHandler;
 
 impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
     fn handle<'a>(
-        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageRejectedEvent,
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageRejectedEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if types().values().all(|ai| ai.damage_rejected.is_none()) {
                 return;
             }
-            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some((world, entity)) = find(server, event.hit.entity_id) else {
+                return;
+            };
             let Some(callback) = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_rejected))
-            else { return };
+            else {
+                return;
+            };
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             // SAFETY: world, entity and name outlive this synchronous callback.
             with_damage_source(&event.hit, || unsafe {
                 callback(
-                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
-                    Str::new(name.as_bytes()), event.hit.damage,
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()),
+                    event.hit.damage,
                 );
             });
         })
@@ -779,18 +2162,76 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
+        let (temptations, goals, avoidance) = {
+            let mut types = types();
+            let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
+                return;
+            };
+            let temptations: Vec<_> = ai
+                .vanilla_tempt
+                .iter_mut()
+                .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
+                .collect();
+            (temptations, ai.goals.clone(), ai.vanilla_avoid.clone())
+        };
+        let me = mob.get_mob_entity();
+        for (priority, goal) in temptations {
+            me.goals_selector.add_managed_goal(priority, Box::new(goal));
+        }
+        for avoid in avoidance {
+            use pumpkin_core::entity::ai::{
+                goal::avoid_entity::AvoidEntityGoal, target_match::TargetMatch,
+            };
+            let selector = if avoid.target_selector {
+                &me.target_selector
+            } else {
+                &me.goals_selector
+            };
+            let goal = AvoidEntityGoal::new(
+                TargetMatch::Mob,
+                avoid.distance,
+                avoid.slow_speed,
+                avoid.fast_speed,
+            )
+            .matching_logical(avoid.avoid_kind, |candidate, kind| {
+                mobs::registered_kind(candidate) == Some(kind)
+            });
+            selector.add_managed_goal(avoid.priority, Box::new(goal));
+        }
+        for goal in goals {
+            let selector = if goal.controls & goal_control::TARGET == 0 {
+                &me.goals_selector
+            } else {
+                &me.target_selector
+            };
+            selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+        }
         return;
     };
     let me = mob.get_mob_entity();
     mobs::restore_geometry(entity.get_entity(), kind);
+    mobs::restore_sounds(entity.get_entity(), kind);
+    mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals) = match types().get(kind) {
-        Some(ai) => (ai.replace, ai.goals.clone()),
+    let (replace, goals, navigation, breeding) = match types().get(kind) {
+        Some(ai) => (
+            ai.replace,
+            ai.goals.clone(),
+            ai.navigation.clone(),
+            ai.breeding,
+        ),
         None => return,
     };
     if replace {
         me.goals_selector.clear(mob);
         me.target_selector.clear(mob);
+    }
+    if let Some((priority, speed)) = breeding {
+        me.goals_selector.remove_goal::<BreedGoal>(mob);
+        me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+    }
+    for navigation in navigation {
+        navigation.install(&me.goals_selector);
     }
     for goal in goals {
         let selector = if goal.controls & goal_control::TARGET == 0 {
@@ -798,7 +2239,91 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
         } else {
             &me.target_selector
         };
-        selector.add_goal(goal.priority, Box::new(ModGoal(goal)));
+        selector.add_managed_goal(goal.priority, Box::new(ModGoal(goal)));
+    }
+}
+
+#[cfg(test)]
+mod vanilla_tempt_tests {
+    use super::*;
+
+    #[test]
+    fn native_navigation_accepts_only_supported_goals_and_positive_finite_speeds() {
+        for kind in [
+            native_goal::ESCAPE_DANGER,
+            native_goal::WANDER,
+            native_goal::WATER_AVOIDING_WANDER,
+        ] {
+            let navigation = NavigationGoal {
+                kind,
+                priority: 4,
+                speed: 0.8,
+                interval: None,
+            };
+            let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+            assert!(navigation.install(&selector));
+            for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+                assert!(
+                    !NavigationGoal {
+                        speed,
+                        ..navigation
+                    }
+                    .install(&selector)
+                );
+            }
+        }
+        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+        assert!(
+            !NavigationGoal {
+                kind: native_goal::SWIM,
+                priority: 0,
+                speed: 1.0,
+                interval: None,
+            }
+            .install(&selector)
+        );
+    }
+
+    #[test]
+    fn random_swimming_requires_a_positive_interval_and_speed() {
+        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+        let goal = NavigationGoal {
+            kind: native_goal::RANDOM_SWIMMING,
+            priority: 0,
+            speed: 1.0,
+            interval: Some(30),
+        };
+        assert!(goal.install(&selector));
+        for interval in [None, Some(0), Some(-1)] {
+            assert!(!NavigationGoal { interval, ..goal }.install(&selector));
+        }
+        for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(!NavigationGoal { speed, ..goal }.install(&selector));
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn vanilla_tempt_validates_kind_and_speed_and_resolves_exact_item() {
+        assert_eq!(
+            vanilla_tempt_kind("minecraft:rabbit", 1.0),
+            Some(&EntityType::RABBIT)
+        );
+        assert!(vanilla_tempt_kind("minecraft:item", 1.0).is_none());
+        assert!(vanilla_tempt_kind("alexsmobs:rabbit", 1.0).is_none());
+        assert!(vanilla_tempt_kind("minecraft:rabbit", f64::NAN).is_none());
+        let mut tempt = VanillaTempt {
+            item: "minecraft:stick".into(),
+            priority: 3,
+            speed: 1.0,
+            can_scare: false,
+            items: None,
+        };
+        assert!(tempt.goal().is_some());
+        let items = tempt.items.unwrap();
+        assert_eq!(items[0].id, Item::STICK.id);
+        assert!(tempt.goal().is_some());
+        assert!(std::ptr::eq(items, tempt.items.unwrap()));
     }
 }
 
@@ -869,8 +2394,90 @@ unsafe fn mob<'a>(raw: EntityRef) -> Option<&'a dyn Mob> {
     unsafe { entity(raw) }?.get_mob()
 }
 
+/// # Safety
+/// `raw` is a live borrowed entity reference or null.
+pub unsafe extern "C" fn actor_path_malus(raw: EntityRef, x: i32, y: i32, z: i32) -> f32 {
+    // SAFETY: the actor is borrowed for this callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return f32::NAN;
+    };
+    let mob_entity = mob.get_mob_entity();
+    let entity = &mob_entity.living_entity.entity;
+    let world = entity.world.load_full();
+    if y < world.dimension.min_y
+        || y >= world.dimension.min_y + world.dimension.height
+        || !(-30_000_000..30_000_000).contains(&x)
+        || !(-30_000_000..30_000_000).contains(&z)
+    {
+        return f32::NAN;
+    }
+    // Vanilla GoalUtils.hasMalus uses the land node type even for flying mobs.
+    let mut context = PathfindingContext::new(entity.block_pos.load().0, world);
+    let path_type = context.get_land_node_type(Vector3::new(x, y, z));
+    mob_entity
+        .navigator
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_pathfinding_malus(path_type)
+}
+
+#[test]
+fn actor_path_malus_without_actor_is_unavailable() {
+    // SAFETY: the function explicitly accepts null.
+    assert!(unsafe { actor_path_malus(ptr::null(), 0, 64, 0) }.is_nan());
+}
+
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn navigation_score(
+    raw: EntityRef,
+    pos: abi::Pos,
+    out: *mut abi::NavigationScore,
+) -> bool {
+    // SAFETY: the caller borrows the mob and the output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let pos = crate::content::block_pos(pos);
+    if !living.entity.world.load().is_loaded(&pos) {
+        return false;
+    }
+    let preference = mob.get_walk_target_value(&pos);
+    let mut nav = steered.navigator();
+    let path_type = nav.get_path_type(living, pos);
+    let malus = nav.get_pathfinding_malus(path_type);
+    drop(nav);
+    *out = abi::NavigationScore { preference, malus };
+    true
+}
+
+unsafe extern "C" fn navigation_reaches(raw: EntityRef, target: Vec3, distance: f32) -> i32 {
+    // SAFETY: the mob is borrowed for the callback.
+    let (Some(mob), Some(target)) = (unsafe { mob(raw) }, finite(target)) else {
+        return -1;
+    };
+    if !(0.0..=16.0).contains(&distance)
+        || [target.x, target.y, target.z]
+            .iter()
+            .any(|axis| axis.abs() > 30_000_000.)
+    {
+        return -1;
+    }
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let world = living.entity.world.load();
+    if !world.is_loaded(&pumpkin_util::math::position::BlockPos::floored_v(target)) {
+        return -1;
+    }
+    i32::from(
+        steered
+            .navigator()
+            .can_reach_within(living, target, distance),
+    )
 }
 
 unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
@@ -881,11 +2488,10 @@ unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
     if !speed.is_finite() || speed <= 0.0 {
         return false;
     }
-    let position = mob.get_entity().pos.load();
-    mob.get_mob_entity()
-        .navigator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let steered = mob.get_mob_entity().steered();
+    let position = steered.mob_entity().living_entity.entity.pos.load();
+    steered
+        .navigator()
         .set_progress(NavigatorGoal::new(position, target, speed));
     true
 }
@@ -893,23 +2499,13 @@ unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {
 unsafe extern "C" fn stop(raw: EntityRef) {
     // SAFETY: the mob is live for the callback.
     if let Some(mob) = unsafe { mob(raw) } {
-        mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .stop();
+        mob.get_mob_entity().steered().navigator().stop();
     }
 }
 
 unsafe extern "C" fn navigating(raw: EntityRef) -> bool {
     // SAFETY: the mob is live for the callback.
-    unsafe { mob(raw) }.is_some_and(|mob| {
-        !mob.get_mob_entity()
-            .navigator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_idle()
-    })
+    unsafe { mob(raw) }.is_some_and(|mob| !mob.get_mob_entity().steered().navigator().is_idle())
 }
 
 unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
@@ -922,7 +2518,60 @@ unsafe extern "C" fn look_at(raw: EntityRef, position: Vec3) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .look_at(mob, at.x, at.y, at.z);
+    let steered = mob.get_mob_entity().steered();
+    if let Some(vehicle) = steered.vehicle().and_then(EntityBase::get_mob) {
+        vehicle
+            .get_mob_entity()
+            .look_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .look_at(vehicle, at.x, at.y, at.z);
+    }
     true
+}
+
+unsafe extern "C" fn prepare_horse(raw: EntityRef, owner: *const [u8; 16]) -> bool {
+    if owner.is_null() {
+        return false;
+    }
+    // SAFETY: the caller passes a readable UUID for this call.
+    let owner = uuid::Uuid::from_bytes(unsafe { *owner });
+    // SAFETY: the horse is live for the callback.
+    unsafe { mob(raw) }
+        .and_then(Mob::as_abstract_horse)
+        .is_some_and(|horse| horse.tame_and_saddle_for((!owner.is_nil()).then_some(owner)))
+}
+
+unsafe extern "C" fn strafe(raw: EntityRef, forward: f32, sideways: f32) -> bool {
+    if !forward.is_finite() || !sideways.is_finite() {
+        return false;
+    }
+    // SAFETY: the mob is live for the callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .steered()
+        .move_control()
+        .strafe(forward, sideways);
+    true
+}
+
+unsafe extern "C" fn set_aggressive(raw: EntityRef, aggressive: bool) -> bool {
+    // SAFETY: the mob is live for the callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity().set_attacking(aggressive);
+    true
+}
+
+unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both entities are live for the callback.
+    let (Some(mob), Some(target)) = (unsafe { mob(raw) }, unsafe { entity(target) }) else {
+        return false;
+    };
+    mob.has_line_of_sight(target.get_entity())
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {
@@ -940,8 +2589,7 @@ unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32
             _ => return false,
         }
     };
-    mob.apply_mob_target(target);
-    true
+    mob.try_apply_mob_target(target)
 }
 
 unsafe extern "C" fn target(raw: EntityRef) -> i32 {

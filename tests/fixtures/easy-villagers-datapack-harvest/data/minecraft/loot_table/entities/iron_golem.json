@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:entity",
+  "pools": [{
+    "rolls": 1,
+    "conditions": [{
+      "condition": "minecraft:entity_properties",
+      "entity": "this",
+      "predicate": {"type": "minecraft:iron_golem"}
+    }],
+    "entries": [{"type": "minecraft:item", "name": "minecraft:diamond"}]
+  }]
+}

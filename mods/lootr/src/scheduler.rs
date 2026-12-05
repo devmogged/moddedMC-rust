@@ -4,6 +4,19 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub(crate) type Position = [i32; 3];
 pub(crate) const BUDGET: usize = 16;
 
+/// Match the release's delay plus a 0..20-tick per-container offset without
+/// polling idle containers. The persisted identity supplies a stable offset.
+pub(crate) fn next_check(at: i64, id: &str, delay: i64) -> Option<i64> {
+    let offset = id
+        .get(..2)
+        .and_then(|prefix| u8::from_str_radix(prefix, 16).ok())
+        .unwrap_or(0)
+        % 21;
+    let period = (delay + i64::from(offset)).max(1);
+    let remainder = at.rem_euclid(period);
+    at.checked_add((period - remainder) % period)
+}
+
 #[derive(Default)]
 pub(crate) struct Queue {
     due: BTreeSet<(i64, Position)>,
@@ -114,6 +127,14 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_rounds_up_to_the_container_tick_interval() {
+        assert_eq!(next_check(101, "00", 20), Some(120));
+        assert_eq!(next_check(120, "00", 20), Some(120));
+        assert_eq!(next_check(101, "14", 20), Some(120));
+        assert_eq!(next_check(101, "00", 0), Some(101));
+    }
 
     #[test]
     fn persisted_timer_updates_override_open_time_without_confusing_probes() {

@@ -1,0 +1,109 @@
+# Empty exact item withdrawal opens the released autocrafting request with
+# amount one. Recheck redstone at Start, then preserve crafted stock on restart.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+await Changed the block
+cmd setblock 1027 100 1025 refinedstorage:autocrafter[facing=east]
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:storage_monitor[facing=west]
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 2
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+cmd item replace entity tester hotbar.1 with minecraft:oak_log
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1027 100 1025
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.1 with minecraft:oak_planks
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1024 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:oak_planks 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 49 left
+wait 0.3
+bot inventory-click 46 left
+wait 0.5
+# High-redstone mode without power must not open a crafting request.
+bot expect slot 0 minecraft:oak_planks 1
+cmd setblock 1023 100 1025 minecraft:redstone_block
+await Changed the block
+bot inventory-click 46 left
+wait 0.5
+bot expect slot 4 minecraft:oak_planks 1
+bot expect slot 49 minecraft:lime_dye 1
+cmd setblock 1023 100 1025 minecraft:air
+await Changed the block
+bot inventory-click 49 left
+wait 1
+await-cmd 5 following block data: 2L$ && data get block 1026 100 1025 refinedstorage_storage_block.items[0].amount
+bot expect slot 4 minecraft:oak_planks 1
+cmd setblock 1023 100 1025 minecraft:redstone_block
+await Changed the block
+bot inventory-click 49 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 3
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:oak_planks 1
+bot inventory-click 45 left
+wait 0.5
+expect Extracted 4 items
+bot inventory-close
+await-cmd 5 Found 5 matching item && clear tester minecraft:oak_planks 0
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

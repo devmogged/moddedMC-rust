@@ -1,0 +1,36 @@
+# Real inventory acquisition unlocks the release recipe advancements.
+# The copper plate is a native item in the datapack-only c:plates/copper tag.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3154.5 301 3153.5
+await-cmd 30 ^Test passed && execute if loaded 3154 301 3153
+cmd fill 3150 300 3150 3159 300 3159 minecraft:stone
+cmd fill 3150 301 3150 3159 305 3159 minecraft:air
+cmd execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pump=false,create_new_age:recipes/misc/shaped/heater=false,create_new_age:recipes/misc/shaped/generator_coil=false,create_new_age:recipes/misc/shaped/heat_pipe=false}]
+await 5 ^Test passed
+cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"create_new_age:thorium",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pump=true,create_new_age:recipes/misc/shaped/heater=false}]
+cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/generator_coil=true,create_new_age:recipes/misc/shaped/heat_pipe=false,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=false}]
+cmd reload
+await 60 Reloading!
+await-cmd 60 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pipe=false,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=false}]
+cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"create:copper_sheet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pipe=true,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=true}]
+cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"create_new_age:heat_pipe",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heater=true,create_new_age:recipes/misc/shaped/basic_solar_heating_plate=true,create_new_age:recipes/misc/shaped/advanced_solar_heating_plate=true,create_new_age:recipes/misc/shaped/stirling_engine=true}]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pump=true,create_new_age:recipes/misc/shaped/heater=true,create_new_age:recipes/misc/shaped/generator_coil=true,create_new_age:recipes/misc/shaped/heat_pipe=true,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=true,create_new_age:recipes/misc/shaped/basic_solar_heating_plate=true,create_new_age:recipes/misc/shaped/advanced_solar_heating_plate=true,create_new_age:recipes/misc/shaped/stirling_engine=true}]
+reject (?i)panicked|failed to register|\[bot\] error
+stop

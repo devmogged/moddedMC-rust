@@ -2,12 +2,12 @@
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
-wait 3
+await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
-wait 3
+cmd forceload add 1017 1017 1033 1033
+await-cmd 30 ^Test passed && execute if loaded 1017 104 1017 if loaded 1017 104 1033 if loaded 1033 104 1017 if loaded 1033 104 1033
 cmd fill 1017 103 1017 1033 103 1033 minecraft:sandstone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1017 104 1017 1033 104 1033 minecraft:sand
@@ -16,17 +16,19 @@ cmd fill 1017 105 1017 1033 110 1033 minecraft:air
 await 15 Successfully filled|No blocks were filled
 await-cmd 5 Test passed && execute if block 1023 104 1023 minecraft:sand if block 1031 104 1031 minecraft:sand
 cmd alexsmobs roadrunner 1023 105 1023
+await 15 Roadrunner spawned:
 cmd alexsmobs rattlesnake 1031 105 1031
-wait 1
-expect Roadrunner spawned:
-expect Rattlesnake spawned:
+await 15 Rattlesnake spawned:
 cmd tag @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add road
+await 15 Added tag 'road'
 cmd tag @e[type=minecraft:rabbit,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add snake
+await 15 Added tag 'snake'
 cmd data merge entity @e[tag=road,limit=1] {NoAI:1b}
+await 15 Modified entity data of Chicken
 cmd data merge entity @e[tag=snake,limit=1] {NoAI:1b}
+await 15 Modified entity data of Rabbit
 cmd attribute @e[tag=road,limit=1] minecraft:max_health base get
-wait 0.5
-expect is 8
+await 15 is 8(?:\.0+)?$
 # Java registers f32 literals; the host prints the exact widened doubles.
 cmd attribute @e[tag=road,limit=1] minecraft:movement_speed base get
 await 15 Speed for entity Chicken is 0\.(?:45(?:0+)?|44999998807907104)$
@@ -35,19 +37,23 @@ await 15 Speed for entity Rabbit is 0\.(?:28(?:0+)?|2800000011920929)$
 cmd damage @e[tag=road,limit=1] 20 minecraft:cactus
 cmd damage @e[tag=road,limit=1] 20 minecraft:falling_anvil
 cmd damage @e[tag=road,limit=1] 20 minecraft:fall
-wait 0.5
 await-cmd 5 following entity data: 8(?:\.0)?f && data get entity @e[tag=road,limit=1] Health
 # Splash rather than /effect: Pumpkin's /effect command accepts players only.
 cmd tp @e[tag=snake,limit=1] 1031.5 105 1031.5
 cmd summon minecraft:villager 1032.5 105 1031.5 {NoAI:1b,Tags:["poison_control"]}
+await 15 Summoned new Villager
 cmd tp tester 1031.5 105 1031.5
+await 15 \[bot\] teleported to .*1031\.5.*105.*1031\.5
 cmd item replace entity tester weapon.mainhand with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:poison",custom_effects:[{id:"minecraft:slowness",duration:1800}]}]
-wait 1
+await-cmd 10 Found 1 matching item && clear tester minecraft:splash_potion 0
 bot look 0 90
 bot use-item main
-wait 1
 await-cmd 5 following entity data: (?!.*\bpoison\b).*\bslowness\b && data get entity @e[tag=snake,limit=1] active_effects
 await-cmd 5 following entity data: (?=.*\bpoison\b).*\bslowness\b && data get entity @e[tag=poison_control,limit=1] active_effects
+cmd damage @e[tag=road,limit=1] 1 minecraft:magic
+await 10 \[bot\] sound: alexsmobs:roadrunner_hurt
+cmd damage @e[tag=snake,limit=1] 1 minecraft:magic
+await 10 \[bot\] sound: alexsmobs:rattlesnake_hurt
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -1,0 +1,17 @@
+# Use the existing host-player-transaction fixture; the command prepares
+# exact slots, checks component matching, and verifies failed inserts do not
+# leave any partial mutation, even for a creative-mode player.
+mods target\fixtures\host_player_transaction_fixture.dll
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester playerGameType
+cmd op tester
+bot cmd abi_atomic_give_run
+await abi player tx tag=2 passed=true
+cmd gamemode survival tester
+await-cmd 5 tester has the following entity data: 0$ && data get entity tester playerGameType
+bot cmd abi_atomic_give_run
+await abi player tx tag=2 passed=true
+stop

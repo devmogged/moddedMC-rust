@@ -313,7 +313,8 @@ Block and fluid ticks now survive proto-chunk promotion and relighting. A loaded
 with queued ticks enters the world's active scheduler, and `simple_block` honors its
 `schedule_tick` field. In the tree fixture, the number of block differences after four
 steps dropped from 34 to 12. After eight steps, all 2,816 states matched. The four-tick
-leaf-distance timing gap remains open.
+  leaf-distance timing gap was deferred to issue #5 (see the verified
+  result in Deferred parity below).
 
 The stock pack-profile benchmark against the tree slice used seed 42, CPU mask
 `0x54` and 20 samples. Criterion slope estimates were 10.725 and 10.688 ms for full
@@ -621,15 +622,43 @@ commits 602b4f1b9 and 2b66d5d13.
 Block repros use Java 26.3 and seed 20261120 unless specified. Box corners
 are inclusive X/Z coordinates. Use matched decoration order for feature comparisons.
 
-- **Structure registry order.** Incendium 5.5.4, Nether box (1024, 352) to
-  (1103, 431), Y 0 to 127. Pumpkin had air at 4,297 Java nether bricks and
-  was missing 49 Java fences. Another 14 fences had differing states. All
-  100 fortress piece bounds for start (67, 16) matched. In chunk (67, 22) Java
-  places the tower before the fortress. Java's `ResourceManagerRegistryLoadTask`
-  sorts the merged resources by `Identifier` (path, then namespace) before
-  registration. The winning pack supplies each definition. Pumpkin appends
-  pack IDs after vanilla IDs and derives decoration indexes from that list.
-  The local fix did not reach a verified build.
+- **Structure registry order (#3).** The fix in Pumpkin `928aae114` sorts
+  merged structure resource file identifiers by path then namespace, retaining
+  winning pack definitions and custom keys. Fresh Java 26.3 and Pumpkin
+  Incendium 5.5.4 worlds, seed 20261120, box (1024, 352) to (1103, 431),
+  Y 0 to 127: 4,634 differences before and 303 after across 819,200 blocks.
+  Missing nether bricks fell from 4,297 to 109, missing fences from 49 to 0,
+  and differing fence states from 14 to 2. The remaining 109 missing and
+  54 extra bricks are in two fortress corridor stair pieces; Java's ceiling
+  calculation uses `max` where Pumpkin uses `min` (follow-up #1107).
+  Other residual terrain and decoration differences are not claimed fixed.
+  Evidence: PR #1100, engine `928aae114`, tested root `17df4997f`,
+  pack SHA256 `1848061CABAFBADB9272F279F5E1AC9097AA3310E7045CC245F03DB4D1D40599`;
+  server-console scenario `run/3-incendium-candidate/scenario.log` and
+  saved-region `moddedmc-harness compare-blocks`, no real client yet.
+- **Fortress corridor stairs (#1107).** Java's stair ceiling formula uses
+  `min(13, max(j + 5, 14 - i))`. The fixed Pumpkin `e475b5eef` placed
+  all 1,400 blocks in the two previously discrepant corridors exactly like
+  Java 26.3 (84 differences per piece before, zero after). Both adjacent
+  north-facing fence connections also matched after restoring the walls.
+  Refreshed after host integration #1117: fresh Java 26.3 and Rust worlds
+  again match both 700-block corridors and all four adjacent fence/wall
+  blocks. The 819,200-block box has 136 remaining terrain/feature ID
+  differences (303 before the fix), none involving fortress bricks,
+  stairs or fences. Runtime root `fb9d2362b`, engine `304be42f6`, pack
+  SHA256 `33A9B9A5200ABFAD58C09CC51165240C34504CA5CF0D3EC8AF45C0FD62A69F15`;
+  `tests/scenarios/worldgen-fortress-corridor-stairs.txt` passed with
+  Incendium enabled, including the combined twelve-block assertion.
+  Saved Anvil comparisons and root/engine CI run 47158515949 passed.
+  Scenario log `run/1107-incendium-refresh/scenario.log`; Java reference
+  `run/1107-java-refresh/scenario.log`. The real client scenario
+  `tests/client/worldgen-fortress-corridor-stairs.txt` also passed: six baked
+  brick/stair/fence model probes, Nether dimension, loaded and lit chunks,
+  two nonblank screenshots inspected, zero render errors and graceful stop.
+  It places the same fortress layout in a stock world with four invisible
+  light blocks for capture; natural Incendium generation is verified by
+  the separate server scenario above. Report under `run/1107-client/`,
+  run `30466b32f10e4221a390693d5cb1029f`. PR #1127.
 - **Fortress bridge ends.** The stock fortress box (-48, -32) to (143, 159)
   had 32 Java nether bricks where Pumpkin had air. Matched-order Nether wastes
   (1008, 1072) to (1071, 1135) and soul sand valley (1072, 1072) to
@@ -641,6 +670,17 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   to (1023, 1055) had five leaf-litter differences, all at Z 1055, Y 57 to 60.
   The separate E2d tree fixture at chunk (64, 64), Y 294 to 304, had 12
   leaf-distance differences after four ticks and zero after eight.
+  Issue #5 reproduces the Java 26.3 serial decoration order for seed 20261120.
+  Correcting aquifer equal-distance candidate ordering restores the supporting
+  terrain: all 25 litter positions, facings and segment counts match in the
+  full-height box. The reconstructed generated oak matches Java at frozen
+  tick 0 and after 4 and 8 ticks; a separate seven-assertion leaf chain checks
+  scheduled updates across a chunk boundary. The isolated companion client
+  passed all 35 steps, including the natural litter and oak model checks,
+  two inspected terrain-ready screenshots and no rendering errors. See
+  `tests/fixtures/worldgen-leaf-parity/README.md` for reproduction.
+  The noise-stage benchmark measured 4.9402 ms before and 4.4046 ms after
+  (20 samples, CPU mask 0x54); no slowdown was observed in that run.
 - **`/place structure`.** Run `/place structure minecraft:fortress` at
   (1074, 64, 258) in fresh Nether copies. Pumpkin seeds the command from the
   block position hash. Compare the chosen layout and placed blocks with Java.

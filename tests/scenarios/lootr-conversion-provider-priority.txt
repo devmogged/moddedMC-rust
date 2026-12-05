@@ -1,0 +1,42 @@
+# Ordinary chest also matches trapped provider (+10 vs -10), retaining state and loot.
+mods target/mods/lootr.mmc
+datapack mods/lootr/tests/fixtures/conversion-provider-priority provider-priority
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 2
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd gamemode survival alice
+cmd setblock 1025 105 1026 minecraft:chest[facing=east]
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:34567L}
+await 5 Modified block data
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 lootr:trapped_chest[facing=east,type=single,waterlogged=false]
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 34567L
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 0 minecraft:wooden_sword 1
+bot inventory-click 0 shift-left
+wait 0.75
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot quit
+stop
+start
+botstart alice
+await 10 \[bot\] joined as alice
+wait 2
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 lootr:trapped_chest[facing=east,type=single,waterlogged=false]
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 34567L
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:wooden_sword 1
+bot inventory-close
+reject \[bot\] error:|panicked
+bot quit
+stop

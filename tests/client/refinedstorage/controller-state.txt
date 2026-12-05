@@ -1,0 +1,59 @@
+# Controller display state must follow the exact charge thresholds and recover
+# when a conflicting controller is removed. Current placeholder models only.
+seed 12345
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:controller[facing=west]
+cmd data merge block 0 150 0 {stored:9L}
+cmd setblock 3 150 0 refinedstorage:creative_controller
+tick 40
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,4.5],"yaw":180,"pitch":20}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/coal_block"}
+client assert_model {"pos":[3,150,0],"expected":"minecraft:block/netherite_block"}
+cmd data merge block 0 150 0 {stored:10L}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/redstone_block"}
+client screenshot {"name":"controller-nearly-off","hide_hud":true}
+cmd data merge block 0 150 0 {stored:299L}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/redstone_block"}
+cmd data merge block 0 150 0 {stored:300L}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/gold_block"}
+client screenshot {"name":"controller-nearly-on","hide_hud":true}
+cmd data merge block 0 150 0 {stored:399L}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/gold_block"}
+cmd data merge block 0 150 0 {stored:400L}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/diamond_block"}
+client screenshot {"name":"controller-on","hide_hud":true}
+cmd setblock 1 150 0 refinedstorage:creative_controller
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/coal_block"}
+client screenshot {"name":"controller-conflict","hide_hud":true}
+cmd setblock 1 150 0 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/diamond_block"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,4.5],"yaw":180,"pitch":20}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/diamond_block"}
+client assert_model {"pos":[3,150,0],"expected":"minecraft:block/netherite_block"}
+cmd data get block 0 150 0 stored
+expect following block data: 400L$
+client screenshot {"name":"controller-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

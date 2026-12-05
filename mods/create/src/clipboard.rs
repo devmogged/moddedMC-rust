@@ -7,8 +7,8 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
     entities::Entity,
     interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PlayerWillDestroy, UseBlock,
-        UseOnBlock, UseResult,
+        BlockAttackStart, BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PlayerWillDestroy,
+        UseBlock, UseOnBlock, UseResult,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -377,28 +377,97 @@ pub(crate) fn player_will_destroy(context: &PlayerWillDestroy<'_>, states: &Stat
     }
 }
 
-fn copy_values(context: &mut UseBlock<'_>, copied: Compound) -> BlockUseResult {
-    let Some(mut item) = context
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-    else {
-        return BlockUseResult::Fail;
-    };
-    let Some(data) = settings_mut(&mut item, KEY) else {
-        return BlockUseResult::Fail;
-    };
+fn encode_copied(bytes: &[u8], copied: Compound) -> Option<Vec<u8>> {
+    let mut item = fastnbt::from_bytes::<Value>(bytes).ok()?;
+    let data = settings_mut(&mut item, KEY)?;
     data.insert("type".into(), Value::String("written".into()));
     data.entry("pages".into()).or_insert(Value::List(vec![]));
     data.entry("read_only".into()).or_insert(Value::Byte(0));
     data.entry("previously_opened_page".into())
         .or_insert(Value::Int(0));
     data.insert("copied_values".into(), Value::Compound(copied));
-    if fastnbt::to_bytes(&item).is_ok_and(|bytes| context.stack.write(&bytes)) {
+    fastnbt::to_bytes(&item).ok()
+}
+
+fn copy_values(context: &mut UseBlock<'_>, copied: Compound) -> BlockUseResult {
+    if context
+        .stack
+        .read()
+        .and_then(|bytes| encode_copied(&bytes, copied))
+        .is_some_and(|bytes| context.stack.write(&bytes))
+    {
         context.action_bar("Copied settings to clipboard");
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
+    }
+}
+
+/// The clipboard item owns pre-use on add-on blocks as well as Create blocks.
+pub(crate) fn pre_use(context: &mut UseOnBlock<'_>) -> Option<UseResult> {
+    if context.item != ID || context.sneaking {
+        return None;
+    }
+    let player = context.player.filter(|p| p.may_build())?;
+    if player
+        .player_selected_slot()
+        .and_then(|slot| player.player_inventory_item(slot))
+        .as_deref()
+        != Some(ID)
+    {
+        return None;
+    }
+    let copied =
+        crate::value_settings::copy(context.world, context.position, context.face, context.hit)?;
+    Some(
+        if context
+            .stack
+            .read()
+            .and_then(|bytes| encode_copied(&bytes, copied))
+            .is_some_and(|bytes| context.stack.write(&bytes))
+        {
+            context.action_bar("Copied settings to clipboard");
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        },
+    )
+}
+
+/// Paste registered scroll settings before native mining starts. The live
+/// provider owns its value conversion and guarded write, including add-ons.
+pub(crate) fn attack_start(context: &BlockAttackStart<'_>) -> bool {
+    if context.sneaking || !context.player.may_build() || context.face >= 6 {
+        return false;
+    }
+    let Ok(item) = fastnbt::from_bytes::<Value>(context.stack_nbt) else {
+        return false;
+    };
+    if item_id(&item) != Some(ID) {
+        return false;
+    }
+    let Some(copied) = settings(&item, KEY)
+        .and_then(|data| data.get("copied_values"))
+        .and_then(compound)
+    else {
+        return false;
+    };
+    match crate::value_settings::paste(
+        context.world,
+        context.position,
+        context.state,
+        context.face,
+        copied,
+    ) {
+        Some(applied) => {
+            if applied && let Some(player) = context.player.as_player() {
+                player.action_bar("Pasted settings from clipboard");
+            }
+            // The release cancels attacks on a clipboard-capable target even
+            // if its key is missing or the provider declines the write.
+            true
+        }
+        None => false,
     }
 }
 
@@ -474,6 +543,50 @@ fn merge_pages(to: &mut Vec<Vec<Value>>, from: Vec<Vec<Value>>) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Package ports copy their address into the first non-full clipboard page.
+pub(crate) fn append_address(item: &mut Value, address: &str) -> Option<bool> {
+    if item_id(item) != Some(ID) {
+        return None;
+    }
+    if address.trim().is_empty() {
+        return Some(false);
+    }
+    let mut target = pages(item);
+    let text = format!("#{address}");
+    let spaced = format!("# {address}");
+    if target.iter().flatten().any(|entry| {
+        compound(entry)
+            .and_then(|fields| fields.get("text"))
+            .is_some_and(|value| {
+                let existing = plain_text(value);
+                existing == text || existing == spaced
+            })
+    }) {
+        return Some(false);
+    }
+    let entry = Value::Compound(HashMap::from([
+        ("text".into(), Value::String(text)),
+        ("checked".into(), Value::Byte(0)),
+        ("icon".into(), Value::Compound(HashMap::new())),
+        ("item_amount".into(), Value::Int(0)),
+    ]));
+    if let Some(page) = target.iter_mut().find(|page| page.len() < 12) {
+        page.push(entry);
+    } else {
+        target.push(vec![entry]);
+    }
+    let data = settings_mut(item, KEY)?;
+    data.insert("type".into(), Value::String("written".into()));
+    data.insert(
+        "pages".into(),
+        Value::List(target.into_iter().map(Value::List).collect()),
+    );
+    data.entry("read_only".into()).or_insert(Value::Byte(0));
+    data.entry("previously_opened_page".into())
+        .or_insert(Value::Int(0));
+    Some(true)
 }
 
 // Nixie tubes use the original component of the first entry; boards instead
@@ -710,6 +823,50 @@ mod tests {
         );
         data.insert("previously_opened_page".into(), Value::Int(1));
         assert_eq!(display_lines(&item, 1), vec!["\"new\""]);
+    }
+
+    #[test]
+    fn port_addresses_skip_both_spellings_and_fill_first_free_page() {
+        let mut item = blank();
+        let entry = |text: &str| {
+            Value::Compound(HashMap::from([
+                ("text".into(), Value::String(text.into())),
+                ("checked".into(), Value::Byte(1)),
+                ("icon".into(), Value::Compound(HashMap::new())),
+                ("item_amount".into(), Value::Int(0)),
+            ]))
+        };
+        let full = (0..12).map(|i| entry(&i.to_string())).collect::<Vec<_>>();
+        let initial = [full.clone(), vec![entry("# Depot")], vec![entry("Other")]];
+        let data = settings_mut(&mut item, KEY).unwrap();
+        data.insert(
+            "pages".into(),
+            Value::List(initial.iter().cloned().map(Value::List).collect()),
+        );
+        data.insert("previously_opened_page".into(), Value::Int(2));
+        data.insert("read_only".into(), Value::Byte(1));
+        let before = item.clone();
+        assert_eq!(append_address(&mut item, "   "), Some(false));
+        assert_eq!(append_address(&mut item, "Depot"), Some(false));
+        assert_eq!(item, before);
+        assert_eq!(append_address(&mut item, "Origin"), Some(true));
+        let result = pages(&item);
+        assert_eq!(result[0], full);
+        assert_eq!(result[1][0], initial[1][0]);
+        assert_eq!(result[2], initial[2]);
+        let added = compound(&result[1][1]).unwrap();
+        assert_eq!(added.get("text"), Some(&Value::String("#Origin".into())));
+        assert_eq!(added.get("checked"), Some(&Value::Byte(0)));
+        assert_eq!(append_address(&mut item, "Origin"), Some(false));
+        let data = settings(&item, KEY).unwrap();
+        assert_eq!(data.get("previously_opened_page"), Some(&Value::Int(2)));
+        assert_eq!(data.get("read_only"), Some(&Value::Byte(1)));
+        let mut single = blank();
+        settings_mut(&mut single, KEY)
+            .unwrap()
+            .insert("pages".into(), Value::List(vec![Value::List(full)]));
+        assert_eq!(append_address(&mut single, "New"), Some(true));
+        assert_eq!(pages(&single).len(), 2);
     }
 
     #[test]

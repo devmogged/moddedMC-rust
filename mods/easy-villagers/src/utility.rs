@@ -19,8 +19,9 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock},
-    inventory_menu::{self, Access, Change, MenuKind},
+    inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
     item_input::{Offer, Take},
+    player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
 use crate::{RUNTIME, capsule};
@@ -28,26 +29,108 @@ use crate::{RUNTIME, capsule};
 type Compound = HashMap<String, Value>;
 type Bank = [Option<Vec<u8>>; 4];
 
+// Keep the station's state machine independent of the host's loot evaluator.
+type HarvestDrops = Vec<(Vec<u8>, u32)>;
+
+trait Harvest {
+    fn crop_max_age(&self, seed: &str) -> Option<i32>;
+    fn crop_drops(&self, seed: &str, age: i32, pos: Pos, random: i64) -> Option<HarvestDrops>;
+    fn golem_drops(&self, pos: Pos, random: i64) -> Option<HarvestDrops>;
+}
+
+struct WorldHarvest<'a> {
+    world: World<'a>,
+    runtime: &'a crate::Runtime,
+}
+
+impl WorldHarvest<'_> {
+    fn limits(&self, drops: Vec<Vec<u8>>) -> Option<HarvestDrops> {
+        let stacks = self.runtime.stacks?;
+        drops
+            .into_iter()
+            .map(|stack| {
+                let info = stacks.info(&stack)?;
+                Some((stack, info.max_count))
+            })
+            .collect()
+    }
+}
+
+impl Harvest for WorldHarvest<'_> {
+    fn crop_max_age(&self, seed: &str) -> Option<i32> {
+        let loot = self.runtime.loot;
+        let state = loot.item_block_state(seed)?;
+        let (_, max) = loot.integer_state(state, "age", 0)?;
+        Some(max)
+    }
+
+    fn crop_drops(&self, seed: &str, age: i32, pos: Pos, random: i64) -> Option<HarvestDrops> {
+        let loot = self.runtime.loot;
+        let state = loot.item_block_state(seed)?;
+        let (state, _) = loot.integer_state(state, "age", age)?;
+        self.limits(loot.roll_block(self.world, pos, state, &[], random)?)
+    }
+
+    fn golem_drops(&self, pos: Pos, random: i64) -> Option<HarvestDrops> {
+        self.limits(self.runtime.loot.roll_entity(
+            self.world,
+            pos,
+            "minecraft:entities/iron_golem",
+            "minecraft:iron_golem",
+            "minecraft:lava",
+            random,
+        )?)
+    }
+}
+
+fn seed_allowed(id: &str) -> bool {
+    RUNTIME.get().is_some_and(|runtime| {
+        valid_crop(
+            id,
+            &crate::config::get(),
+            |tag, item| runtime.tags.contains("item", tag, item),
+            |item| runtime.loot.item_block_state(item).is_some(),
+        )
+    })
+}
+
+fn valid_crop(
+    id: &str,
+    settings: &crate::config::Settings,
+    in_tag: impl Fn(&str, &str) -> bool,
+    is_block_item: impl Fn(&str) -> bool,
+) -> bool {
+    // FarmerTileentity.getSeedCrop requires all three conditions.
+    is_block_item(id)
+        && in_tag("minecraft:villager_plantable_seeds", id)
+        && settings.crop_allowed(id, in_tag)
+}
+
 const RECORD: &str = "EasyVillagersUtility";
 // Host permits 2 MiB block-entity snapshots. A breeder can hold two villagers
 // with up to 64 KiB of preserved NBT each, plus several item-backed capsules.
 // Give utility stations enough headroom without exhausting the host ceiling.
 const MAX_STATE: usize = 1024 * 1024;
 const INTERVAL: u64 = 20;
-const BREEDING_TIME: i64 = 1200;
+#[cfg(test)]
 const IRON_TIME: i64 = 4800;
+#[cfg(test)]
 const CONVERSION_TIME: i64 = 60 + 60 + 6000 + 60;
 static NEWBORN_COUNTER: AtomicU64 = AtomicU64::new(1);
 static VIEWER_MENU: OnceLock<MenuKind> = OnceLock::new();
 
 pub fn register_viewer_menu(
-    menus: inventory_menu::Menus,
+    menus: inventory_menu::Managed,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let kind = menus.register(reg, |_change: Change<'_>| {
-        // The stock menu is a read-only view of a villager NBT snapshot.
-        // No click may persist an arbitrary overwrite of a block entity.
-    })?;
+    let kind = menus.register(
+        reg,
+        viewer_changed,
+        |_| {},
+        viewer_valid,
+        viewer_accepts,
+        viewer_route,
+    )?;
     VIEWER_MENU
         .set(kind)
         .map_err(|_| RegistrationError::DuplicateId)
@@ -109,6 +192,29 @@ impl Kind {
             Self::IronFarm,
             Self::InventoryViewer,
         ]
+    }
+}
+
+pub(crate) fn has_presentation(state: u32) -> bool {
+    matches!(from_state(state), Some(Kind::Trader | Kind::Farmer))
+}
+
+pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
+    let kind = from_state(state)?;
+    let machine = Machine::read(kind, saved)?;
+    let occupied = machine.villagers[0].is_some();
+    match kind {
+        Kind::Trader => Some(crate::presentation_json(
+            machine.workstation.as_deref(),
+            occupied,
+            None,
+        )),
+        Kind::Farmer => Some(crate::presentation_json(
+            machine.seed.as_deref(),
+            occupied,
+            Some(machine.crop_age),
+        )),
+        _ => None,
     }
 }
 
@@ -329,36 +435,60 @@ fn nutrition(id: &str) -> i32 {
     }
 }
 
+fn effective_component(stack: &[u8], fields: &Compound, id: &str) -> Option<Value> {
+    if let Some(runtime) = RUNTIME.get() {
+        let saved = runtime.stacks?.component(stack, id)?;
+        let mut component: Compound = fastnbt::from_bytes(&saved).ok()?;
+        return component.remove("value");
+    }
+    // Pure state-machine tests have no native registry.
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return None;
+    };
+    if components.contains_key(&format!("!{id}")) {
+        return None;
+    }
+    components.get(id).cloned()
+}
+
 fn food_value(stack: &[u8]) -> i32 {
     let Some((fields, id, _)) = stack_info(stack) else {
         return 0;
     };
-    if let Some(Value::Compound(components)) = fields.get("components")
-        && let Some(Value::Compound(food)) = components.get("minecraft:villager_food")
-        && let Some(Value::Int(value)) = food.get("nutrition")
-    {
-        return (*value).clamp(0, 24);
+    // BreederTileentity.canBreed and removeBreedingItems read the effective
+    // VILLAGER_FOOD, including native defaults and explicit removals.
+    match effective_component(stack, &fields, "minecraft:villager_food") {
+        Some(Value::Int(value)) => value.clamp(0, 24),
+        Some(Value::Compound(food)) => match food.get("nutrition") {
+            Some(Value::Int(value)) => (*value).clamp(0, 24),
+            _ => 0,
+        },
+        None if RUNTIME.get().is_none()
+            && !matches!(fields.get("components"), Some(Value::Compound(components)) if components.contains_key("!minecraft:villager_food")) =>
+        {
+            // Standalone tests use the vanilla defaults without a registry.
+            nutrition(&id)
+        }
+        _ => 0,
     }
-    nutrition(&id)
 }
 
 fn is_weakness(bytes: &[u8]) -> bool {
     let Some((fields, id, _)) = stack_info(bytes) else {
         return false;
     };
-    if !matches!(
-        id.as_str(),
-        "minecraft:potion" | "minecraft:splash_potion" | "minecraft:lingering_potion"
-    ) {
+    // ConverterTileentity.isWeakness checks the potion component, not the
+    // carrier item. Tipped arrows can therefore also supply weakness.
+    // Never consume a unique captured villager as a commodity.
+    if id == capsule::ITEM {
         return false;
     }
-    let Some(Value::Compound(components)) = fields.get("components") else {
+    let Some(Value::Compound(contents)) =
+        effective_component(bytes, &fields, "minecraft:potion_contents")
+    else {
         return false;
     };
-    let Some(Value::Compound(contents)) = components.get("minecraft:potion_contents") else {
-        return false;
-    };
-    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.as_str(), "minecraft:weakness" | "minecraft:long_weakness"))
+    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.strip_prefix("minecraft:").unwrap_or(p), "weakness" | "long_weakness"))
 }
 
 fn take_one(bank: &mut Bank, index: usize) -> bool {
@@ -418,18 +548,28 @@ fn take_breeding_food(bank: &mut Bank) -> bool {
 }
 
 fn take_conversion_items(bank: &mut Bank) -> bool {
-    let apple = bank.iter().position(|slot| {
-        slot.as_deref().and_then(stack_id).as_deref() == Some("minecraft:golden_apple")
-    });
-    let potion = bank
+    // ConverterTileentity.java:122-143 selects the last resource of each
+    // kind, then extracts one of each by resource identity.
+    let apple = bank
         .iter()
-        .position(|slot| slot.as_deref().is_some_and(is_weakness));
+        .rev()
+        .flatten()
+        .find(|stack| stack_id(stack).as_deref() == Some("minecraft:golden_apple"));
+    let potion = bank.iter().rev().flatten().find(|stack| is_weakness(stack));
     let (Some(apple), Some(potion)) = (apple, potion) else {
         return false;
     };
     let mut next = bank.clone();
-    if !take_one(&mut next, apple) || !take_one(&mut next, potion) {
-        return false;
+    for resource in [apple, potion] {
+        let Some(index) = next.iter().position(|slot| {
+            slot.as_deref()
+                .is_some_and(|stack| same_item(stack, resource))
+        }) else {
+            return false;
+        };
+        if !take_one(&mut next, index) {
+            return false;
+        }
     }
     *bank = next;
     true
@@ -486,20 +626,29 @@ fn convert_farmer(villager: &mut Vec<u8>) {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager.as_slice()) else {
         return;
     };
-    let xp = matches!(fields.get("Xp"), None | Some(Value::Int(0)));
-    if !xp {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
         return;
     };
-    if data.get("profession") == Some(&Value::String("minecraft:nitwit".into())) {
+    if matches!(
+        data.get("profession"),
+        Some(Value::String(id)) if id == "minecraft:nitwit" || id == "minecraft:farmer"
+    ) {
         return;
     }
     data.insert(
         "profession".into(),
         Value::String("minecraft:farmer".into()),
     );
+    // A profession change invalidates the old profession's merchant offers.
+    fields.remove("Offers");
     if let Ok(bytes) = fastnbt::to_bytes(&fields) {
         *villager = bytes;
     }
@@ -514,7 +663,12 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager) else {
         return false;
     };
-    if !matches!(fields.get("Xp"), None | Some(Value::Int(0))) {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return false;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
@@ -524,9 +678,11 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
         return false;
     }
     if data.get("profession") == Some(&Value::String(profession.into())) {
-        return true;
+        return false;
     }
     data.insert("profession".into(), Value::String(profession.into()));
+    // A novice changing jobs must not keep offers from its old profession.
+    fields.remove("Offers");
     let Ok(saved) = fastnbt::to_bytes(&fields) else {
         return false;
     };
@@ -578,7 +734,16 @@ fn viewer_replace(villager: &[u8], slots: &[Option<Vec<u8>>]) -> Option<Vec<u8>>
         return None;
     }
     let mut data: Compound = fastnbt::from_bytes(villager).ok()?;
-    let tagged = matches!(data.get("Inventory"), Some(Value::List(items)) if items.iter().any(|item| matches!(item, Value::Compound(fields) if fields.contains_key("Slot"))));
+    // Native villager snapshots are compact lists. While installed, the
+    // viewer exposes fixed slots: taking an earlier item must not move a
+    // later item under a player's selection or a pending hopper peek.
+    // Preserve holes with slot tags; the native release loader reads the
+    // item compounds themselves and ignores the extra Slot field.
+    let tagged = matches!(data.get("Inventory"), Some(Value::List(items)) if items.iter().any(|item| matches!(item, Value::Compound(fields) if fields.contains_key("Slot"))))
+        || slots
+            .iter()
+            .skip_while(|slot| slot.is_some())
+            .any(Option::is_some);
     let mut items = Vec::new();
     for (index, saved) in slots.iter().enumerate() {
         let Some(saved) = saved.as_deref() else {
@@ -667,6 +832,7 @@ fn armor_slot(id: &str) -> Option<usize> {
     }
 }
 
+#[cfg(test)]
 fn binding_curse(item: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Compound>(item) else {
         return true;
@@ -688,7 +854,11 @@ fn viewer_put(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
     if let Some((_, id, count)) = stack_info(incoming)
         && count == 1
         && limit == 1
-        && let Some(slot) = armor_slot(&id)
+        && let Some(slot) = if RUNTIME.get().is_some() {
+            native_armor_slot(incoming)
+        } else {
+            armor_slot(&id)
+        }
         && let Some(mut armor) = viewer_armor(villager)
         && armor[slot].is_none()
     {
@@ -716,6 +886,7 @@ fn viewer_put_inventory(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> 
     received
 }
 
+#[cfg(test)]
 fn viewer_take(villager: &mut Vec<u8>, selected: usize, creative: bool) -> Option<Vec<u8>> {
     if selected >= 8 {
         let mut armor = viewer_armor(villager)?;
@@ -741,6 +912,207 @@ fn viewer_preview(villager: &[u8]) -> Option<Vec<Option<Vec<u8>>>> {
     Some(slots)
 }
 
+#[derive(Clone, Copy)]
+struct ViewerContext {
+    position: Pos,
+    incarnation: u64,
+    generation: u64,
+    farmer: bool,
+}
+
+impl ViewerContext {
+    fn encode(self) -> [u8; 29] {
+        let mut bytes = [0; 29];
+        bytes[0..4].copy_from_slice(&self.position.x.to_le_bytes());
+        bytes[4..8].copy_from_slice(&self.position.y.to_le_bytes());
+        bytes[8..12].copy_from_slice(&self.position.z.to_le_bytes());
+        bytes[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
+        bytes[20..28].copy_from_slice(&self.generation.to_le_bytes());
+        bytes[28] = u8::from(self.farmer);
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != 29 || bytes[28] > 1 {
+            return None;
+        }
+        Some(Self {
+            position: Pos {
+                x: i32::from_le_bytes(bytes[0..4].try_into().ok()?),
+                y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
+                z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
+            },
+            incarnation: u64::from_le_bytes(bytes[12..20].try_into().ok()?),
+            generation: u64::from_le_bytes(bytes[20..28].try_into().ok()?),
+            farmer: bytes[28] != 0,
+        })
+    }
+
+    fn snapshot(self, world: World<'_>) -> Option<(content::EntitySnapshot, Machine)> {
+        let snapshot = world.entity_snapshot(self.position)?;
+        if snapshot.incarnation != self.incarnation
+            || from_state(snapshot.state) != Some(Kind::InventoryViewer)
+        {
+            return None;
+        }
+        let machine = Machine::read(Kind::InventoryViewer, &snapshot.nbt)?;
+        if machine.viewer_generation != self.generation || machine.villagers[0].is_none() {
+            return None;
+        }
+        Some((snapshot, machine))
+    }
+}
+
+fn viewer_valid(event: Validity<'_>) -> bool {
+    let Some(context) = ViewerContext::decode(event.context) else {
+        return false;
+    };
+    let pos = event.player.position();
+    let distance = (pos.x - f64::from(context.position.x) - 0.5).powi(2)
+        + (pos.y - f64::from(context.position.y) - 0.5).powi(2)
+        + (pos.z - f64::from(context.position.z) - 0.5).powi(2);
+    distance <= 64.0 && context.snapshot(event.world).is_some()
+}
+
+fn native_armor_slot(bytes: &[u8]) -> Option<usize> {
+    use moddedmc_api::equipment::Slot;
+    match RUNTIME.get()?.equipment.stack_slot(bytes)? {
+        Slot::Feet => Some(0),
+        Slot::Legs => Some(1),
+        Slot::Chest => Some(2),
+        Slot::Head => Some(3),
+        _ => None,
+    }
+}
+
+fn viewer_accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    let (Some(context), Some(runtime), Some(id)) = (
+        ViewerContext::decode(context),
+        RUNTIME.get(),
+        stack_id(bytes),
+    ) else {
+        return false;
+    };
+    match slot {
+        0..=7 => {
+            runtime
+                .tags
+                .contains("item", "minecraft:villager_picks_up", &id)
+                || runtime.stacks.is_some_and(|stacks| {
+                    stacks.component(bytes, "minecraft:villager_food").is_some()
+                })
+                || context.farmer
+                    && matches!(
+                        id.as_str(),
+                        "minecraft:wheat"
+                            | "minecraft:wheat_seeds"
+                            | "minecraft:beetroot_seeds"
+                            | "minecraft:bone_meal"
+                    )
+        }
+        8..=11 => native_armor_slot(bytes) == Some(usize::from(slot - 8)),
+        _ => false,
+    }
+}
+
+fn viewer_route(context: &[u8], bytes: &[u8]) -> u64 {
+    let armor = native_armor_slot(bytes).map_or(0, |slot| 1 << (8 + slot));
+    if viewer_accepts(context, 0, bytes) {
+        armor | 0xff
+    } else {
+        armor
+    }
+}
+
+fn same_viewer_stack(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => same_item(a, b) && stack_count(a) == stack_count(b),
+        _ => false,
+    }
+}
+
+fn viewer_changed(mut event: ManagedChange<'_>) {
+    let Some(context) = ViewerContext::decode(event.context) else {
+        return;
+    };
+    let world = event.change.world;
+    let Some((snapshot, mut machine)) = context.snapshot(world) else {
+        return;
+    };
+    let Some(villager) = machine.villagers[0].as_deref() else {
+        return;
+    };
+    let Some(current) = viewer_preview(villager) else {
+        return;
+    };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    if before.len() != current.len()
+        || !before
+            .zip(&current)
+            .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
+    {
+        return;
+    }
+    let next: Vec<_> = event
+        .change
+        .slots()
+        .map(|slot| slot.map(<[u8]>::to_vec))
+        .collect();
+    if next.len() != 18
+        || next[12..].iter().any(Option::is_some)
+        || event.change.overflow().len() != 0
+    {
+        return;
+    }
+    // The player mode is read at commit time, not captured when the menu opened.
+    let creative = RUNTIME.get().is_some_and(|runtime| {
+        runtime
+            .entities
+            .with_entity_uuid(world, event.change.player_uuid, |_, player| {
+                runtime.mobs.and_then(|mobs| mobs.game_mode(player))
+            })
+            .flatten()
+            == Some(1)
+    });
+    for index in 8..12 {
+        if same_viewer_stack(current[index].as_deref(), next[index].as_deref()) {
+            continue;
+        }
+        if !creative
+            && current[index].as_deref().is_some_and(|stack| {
+                RUNTIME
+                    .get()
+                    .and_then(|runtime| runtime.equipment.stack_prevents_armor_change(stack))
+                    != Some(false)
+            })
+        {
+            return;
+        }
+        if next[index].as_deref().is_some_and(|stack| {
+            stack_count(stack) != Some(1) || native_armor_slot(stack) != Some(index - 8)
+        }) {
+            return;
+        }
+    }
+    let Some(villager) = viewer_replace(villager, &next[..8]) else {
+        return;
+    };
+    let Ok(armor) = <&[Option<Vec<u8>>; 4]>::try_from(&next[8..12]) else {
+        return;
+    };
+    let Some(villager) = viewer_replace_armor(&villager, armor) else {
+        return;
+    };
+    machine.villagers[0] = Some(villager);
+    let Some(replacement) = machine.write(context.position) else {
+        return;
+    };
+    let _ = event.commit_block_entity(context.position, &snapshot, &replacement);
+}
+
 fn scramble(mut value: u64) -> u64 {
     value ^= value >> 30;
     value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -756,6 +1128,23 @@ fn random_seed(pos: Pos, salt: i64) -> u64 {
             ^ (pos.z as i64 as u64).rotate_left(37)
             ^ salt as u64,
     )
+}
+
+// The source emits five hearts uniformly within the block immediately above
+// the breeder. A separate seed per particle and axis avoids identical offsets.
+fn breeder_hearts(pos: Pos, now: i64) -> [[f64; 3]; 5] {
+    let seed = random_seed(pos, now);
+    std::array::from_fn(|particle| {
+        let offset = |axis: usize| {
+            let sample = scramble(seed.wrapping_add((particle * 3 + axis + 1) as u64));
+            (sample >> 11) as f64 / ((1u64 << 53) as f64)
+        };
+        [
+            f64::from(pos.x) + offset(0),
+            f64::from(pos.y) + 1.0 + offset(1),
+            f64::from(pos.z) + offset(2),
+        ]
+    })
 }
 
 fn villager_type(biome: &str) -> &'static str {
@@ -840,6 +1229,7 @@ struct Machine {
     selected: usize,
     last_tick: i64,
     owner: Option<[u8; 16]>,
+    viewer_generation: u64,
 }
 
 impl Machine {
@@ -857,6 +1247,7 @@ impl Machine {
             selected: 0,
             last_tick: 0,
             owner: None,
+            viewer_generation: 0,
         }
     }
 
@@ -914,11 +1305,13 @@ impl Machine {
         }
         machine.seed = match fields.get("Seed") {
             None => None,
-            Some(Value::String(seed)) if crop(seed).is_some() => Some(seed.clone()),
+            Some(Value::String(seed)) if !seed.is_empty() && seed.len() <= 256 => {
+                Some(seed.clone())
+            }
             _ => return None,
         };
         machine.crop_age = match fields.get("CropAge") {
-            Some(Value::Int(age)) if (0..=7).contains(age) => *age,
+            Some(Value::Int(age)) if *age >= 0 => *age,
             _ => return None,
         };
         machine.progress = match fields.get("Progress") {
@@ -949,6 +1342,11 @@ impl Machine {
                     .try_into()
                     .ok()?,
             ),
+            _ => return None,
+        };
+        machine.viewer_generation = match fields.get("ViewerGeneration") {
+            None => 0,
+            Some(Value::Long(value)) => *value as u64,
             _ => return None,
         };
         Some(machine)
@@ -1005,9 +1403,21 @@ impl Machine {
         if let Some(owner) = self.owner {
             record.insert("Owner".into(), blob(&owner));
         }
+        if self.kind == Kind::InventoryViewer {
+            record.insert(
+                "ViewerGeneration".into(),
+                Value::Long(self.viewer_generation as i64),
+            );
+        }
         base.insert(RECORD.into(), Value::Compound(record));
         let bytes = fastnbt::to_bytes(&base).ok()?;
         (bytes.len() <= MAX_STATE).then_some(bytes)
+    }
+
+    fn invalidate_viewer(&mut self) {
+        if self.kind == Kind::InventoryViewer {
+            self.viewer_generation = self.viewer_generation.wrapping_add(1);
+        }
     }
 
     /// A villager UUID may exist in exactly one logical storage location in a
@@ -1060,6 +1470,15 @@ impl Machine {
     }
 
     fn receive(&mut self, saved: &[u8], limit: u32) -> u32 {
+        self.receive_with_seed(saved, limit, seed_allowed)
+    }
+
+    fn receive_with_seed(
+        &mut self,
+        saved: &[u8],
+        limit: u32,
+        allowed_crop: impl Fn(&str) -> bool,
+    ) -> u32 {
         if limit == 0 {
             return 0;
         }
@@ -1110,7 +1529,7 @@ impl Machine {
                 insert(&mut self.input, saved, limit)
             }
             Kind::Farmer if id == capsule::ITEM => self.install_single(saved),
-            Kind::Farmer if self.seed.is_none() && count >= 1 && crop(&id).is_some() => {
+            Kind::Farmer if self.seed.is_none() && count >= 1 && allowed_crop(&id) => {
                 self.seed = Some(id);
                 self.crop_age = 0;
                 1
@@ -1126,8 +1545,10 @@ impl Machine {
                 if crate::station::workstation_profession(&id).is_some()
                     && self.workstation.is_none() =>
             {
-                if let Some(villager) = self.villagers[0].as_mut() {
-                    let _ = assign_workstation(villager, &id);
+                if let Some(villager) = self.villagers[0].as_mut()
+                    && assign_workstation(villager, &id)
+                {
+                    self.selected = 0;
                 }
                 self.workstation = Some(id);
                 1
@@ -1158,7 +1579,10 @@ impl Machine {
             let _ = assign_workstation(&mut villager, workstation);
         }
         self.villagers[0] = Some(villager);
-        self.progress = 0;
+        // IronFarmTileentity keeps its timer when the resident changes.
+        if self.kind != Kind::IronFarm {
+            self.progress = 0;
+        }
         self.selected = 0;
         1
     }
@@ -1194,32 +1618,48 @@ impl Machine {
         }
     }
 
+    fn iron_resident_requested(&self, sneaking: bool) -> bool {
+        self.kind == Kind::IronFarm && sneaking && self.villagers[0].is_some()
+    }
+
     fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
         if !sneaking {
             return self.output.iter_mut().find_map(Option::take);
         }
-        for villager in &mut self.villagers {
+        // FarmerBlock.java:81-96 removes the crop before the resident.
+        if let Some(seed) = self.seed.as_deref().and_then(|s| make_stack(s, 1)) {
+            self.seed = None;
+            self.crop_age = 0;
+            return Some(seed);
+        }
+        // BreederBlock.java:80-103 removes the second parent first.
+        let order = if self.kind == Kind::Breeder {
+            [1, 0]
+        } else {
+            [0, 1]
+        };
+        for index in order {
+            let villager = &mut self.villagers[index];
             if let Some(bytes) = villager.as_deref() {
                 let item = capsule::encode_item(bytes).ok()?;
                 *villager = None;
-                self.progress = 0;
+                if self.kind != Kind::IronFarm {
+                    self.progress = 0;
+                }
                 return Some(item);
             }
+        }
+        // TraderBlockBase.java:68-93 removes the villager, then the jobsite,
+        // independently of any remaining trade items.
+        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
+            self.workstation = None;
+            return Some(workstation);
         }
         if let Some(input) = self.input.iter_mut().find_map(Option::take) {
             return Some(input);
         }
         if let Some(output) = self.output.iter_mut().find_map(Option::take) {
             return Some(output);
-        }
-        if let Some(seed) = self.seed.as_deref().and_then(|s| make_stack(s, 1)) {
-            self.seed = None;
-            self.crop_age = 0;
-            return Some(seed);
-        }
-        if let Some(workstation) = self.workstation.as_deref().and_then(|s| make_stack(s, 1)) {
-            self.workstation = None;
-            return Some(workstation);
         }
         None
     }
@@ -1231,6 +1671,7 @@ impl Machine {
         pos: Pos,
         now: i64,
         biome: Option<&str>,
+        harvest: &impl Harvest,
         owner_online: impl FnOnce([u8; 16]) -> bool,
     ) -> bool {
         if now < 0 || self.kind == Kind::InventoryViewer {
@@ -1262,17 +1703,25 @@ impl Machine {
         let mut changed = false;
         let prior_progress = self.progress;
         let prior_crop = self.crop_age;
-        if self.kind != Kind::Incubator {
+        if !matches!(self.kind, Kind::Incubator | Kind::Converter) {
             for villager in self.villagers.iter_mut().flatten() {
-                changed |= advance_age(villager, elapsed as i32);
+                if matches!(self.kind, Kind::IronFarm | Kind::Farmer) {
+                    // IronFarmTileentity.tick and FarmerTileentity.tickServer
+                    // advance age on every occupied tick, including adulthood.
+                    if let Some(previous) = age(villager) {
+                        changed |= set_age(villager, previous.saturating_add(elapsed as i32));
+                    }
+                } else {
+                    changed |= advance_age(villager, elapsed as i32);
+                }
             }
         }
         match self.kind {
             Kind::Breeder => changed |= self.breed(pos, now, biome),
             Kind::Incubator => changed |= self.incubate(elapsed as i32),
-            Kind::Converter => self.convert(elapsed, owner_online),
-            Kind::Farmer => self.farm(pos, now),
-            Kind::IronFarm => self.iron(pos, now, elapsed),
+            Kind::Converter => changed |= self.convert(elapsed, owner_online),
+            Kind::Farmer => changed |= self.farm(pos, now, harvest),
+            Kind::IronFarm => self.iron(pos, now, elapsed, harvest),
             Kind::Trader => self.restock(now),
             Kind::InventoryViewer => {}
         }
@@ -1286,7 +1735,7 @@ impl Machine {
     fn breed(&mut self, pos: Pos, now: i64, biome: Option<&str>) -> bool {
         // The content callback can be phased one tick after game time; any
         // sample in the first 20 ticks of the cycle still breeds once.
-        if now.rem_euclid(BREEDING_TIME) >= INTERVAL as i64 {
+        if now.rem_euclid(crate::config::get().breeding_time) >= INTERVAL as i64 {
             return false;
         }
         let (Some(parent), Some(second)) =
@@ -1340,14 +1789,17 @@ impl Machine {
             return changed;
         };
         let next = if previous < 0 {
-            // Source incubator applies +2 per baby tick, but the final baby
+            // Source incubator applies configured speed per baby tick, but the final baby
             // tick clamps to zero. Adult ticks then increment by one.
-            let baby_ticks = (-i64::from(previous) + 1) / 2;
+            let speed = crate::config::get().incubator_speed;
+            let baby_ticks = (-i64::from(previous) + i64::from(speed) - 1) / i64::from(speed);
             let baby_ticks = baby_ticks.min(i64::from(elapsed)) as i32;
-            let after_baby = previous.saturating_add(baby_ticks.saturating_mul(2)).min(0);
-            after_baby.saturating_add(elapsed - baby_ticks).min(21)
+            let after_baby = previous
+                .saturating_add(baby_ticks.saturating_mul(speed))
+                .min(0);
+            after_baby.saturating_add(elapsed - baby_ticks)
         } else {
-            previous.saturating_add(elapsed).min(21)
+            previous.saturating_add(elapsed)
         };
         if next != previous {
             changed |= set_age(villager, next);
@@ -1355,7 +1807,18 @@ impl Machine {
         if next <= 20 {
             return changed;
         }
-        let Ok(item) = capsule::encode_item(villager) else {
+        // The Java incubator tries to export every ready tick. If output is
+        // available, use the age at the first opportunity in this interval.
+        let ready_age = if previous > 20 {
+            previous.saturating_add(1)
+        } else {
+            21
+        };
+        let mut ready = villager.clone();
+        if !set_age(&mut ready, ready_age) {
+            return changed;
+        }
+        let Ok(item) = capsule::encode_item(&ready) else {
             return changed;
         };
         if insert(&mut self.output, &item, 1) == 1 {
@@ -1366,7 +1829,8 @@ impl Machine {
         changed
     }
 
-    fn convert(&mut self, elapsed: i64, owner_online: impl FnOnce([u8; 16]) -> bool) {
+    fn convert(&mut self, elapsed: i64, owner_online: impl FnOnce([u8; 16]) -> bool) -> bool {
+        let mut changed = false;
         if self.villagers[0].is_none() {
             let Some((index, villager)) =
                 self.input.iter().enumerate().find_map(|(index, input)| {
@@ -1376,118 +1840,103 @@ impl Machine {
                         .and_then(|item| capsule::decode_item(item).ok().map(|mob| (index, mob)))
                 })
             else {
-                return;
+                return false;
             };
             let mut input = self.input.clone();
             if !take_one(&mut input, index) || !take_conversion_items(&mut input) {
-                return;
+                return false;
             }
             self.input = input;
             self.villagers[0] = Some(villager);
             self.progress = 0;
+            changed = true;
         }
-        if self.villagers[0].is_none() {
-            return;
-        }
-        self.progress = self.progress.saturating_add(elapsed).min(CONVERSION_TIME);
-        if self.progress < CONVERSION_TIME {
-            return;
-        }
-        let Some(villager) = self.villagers[0].as_deref() else {
-            return;
+        // ConverterTileentity.tickServer ages the resident after loading it
+        // from input, including the first conversion tick and finalization.
+        let Some(villager) = self.villagers[0].as_mut() else {
+            return changed;
         };
+        changed |= advance_age(villager, elapsed as i32);
+        let duration = crate::config::get().converting_time + 180;
+        self.progress = self.progress.saturating_add(elapsed).min(duration);
+        if self.progress < duration {
+            return changed;
+        }
         // The original converter finalizes only while the recorded owner is
         // online (in any dimension). Keep the resident and finished timer
         // intact while waiting; the ingredients were already consumed.
         let Some(owner) = self.owner.filter(|owner| owner_online(*owner)) else {
-            return;
+            return changed;
         };
         let Some(updated) = add_cure_reputation(villager, owner) else {
-            return;
+            return changed;
         };
         let Ok(item) = capsule::encode_item(&updated) else {
-            return;
+            return changed;
         };
         if insert(&mut self.output, &item, 1) == 1 {
             self.villagers[0] = None;
             self.progress = 0;
+            changed = true;
         }
+        changed
     }
 
-    fn iron(&mut self, pos: Pos, now: i64, elapsed: i64) {
+    fn iron(&mut self, pos: Pos, now: i64, elapsed: i64, harvest: &impl Harvest) {
         if self.villagers[0].is_none() {
             return;
         }
-        self.progress = self.progress.saturating_add(elapsed).min(IRON_TIME);
-        if self.progress < IRON_TIME {
+        let duration = crate::config::get().iron_farm_spawn_time;
+        self.progress = self.progress.saturating_add(elapsed).min(duration);
+        if self.progress < duration {
             return;
         }
-        let seed = random_seed(pos, now);
-        // Vanilla iron-golem loot: 3-5 ingots and 0-2 poppies, no looting.
-        let Some(iron) = make_stack("minecraft:iron_ingot", (3 + seed % 3) as i32) else {
+        let Some(drops) = harvest.golem_drops(pos, random_seed(pos, now) as i64) else {
             return;
         };
-        let poppies = (scramble(seed) % 3) as i32;
         let mut output = self.output.clone();
-        if insert(&mut output, &iron, 64) != stack_count(&iron).unwrap_or_default() as u32 {
-            return;
-        }
-        if poppies > 0 {
-            let Some(flowers) = make_stack("minecraft:poppy", poppies) else {
-                return;
-            };
-            if insert(&mut output, &flowers, 64) != poppies as u32 {
-                return;
-            }
+        // The source commits whatever fits and discards the overflow, then
+        // starts the next golem cycle even when every slot is full.
+        for (stack, max) in drops {
+            insert(&mut output, &stack, max);
         }
         self.output = output;
         self.progress = 0;
     }
 
-    fn farm(&mut self, pos: Pos, now: i64) {
+    fn farm(&mut self, pos: Pos, now: i64, harvest: &impl Harvest) -> bool {
         let Some(seed) = self.seed.as_deref() else {
-            return;
-        };
-        let Some((harvest, max_age)) = crop(seed) else {
-            return;
+            return false;
         };
         // One growth opportunity every 20 ticks, success rate 1 in 10.
-        if !random_seed(pos, now).is_multiple_of(10) {
-            return;
+        if !random_seed(pos, now).is_multiple_of(crate::config::get().farm_speed) {
+            return false;
         }
+        let Some(max_age) = harvest.crop_max_age(seed) else {
+            return false;
+        };
         if self.crop_age < max_age {
             self.crop_age += 1;
-            return;
+            return true;
         }
         if !self.villagers[0]
             .as_deref()
             .is_some_and(|v| is_adult(v) && farmer_profession(v))
         {
-            return;
+            return false;
         }
-        let amount = if harvest == "minecraft:wheat" || harvest == "minecraft:beetroot" {
-            1
-        } else {
-            (1 + random_seed(pos, now + 1) % 4) as i32
-        };
-        let Some(stack) = make_stack(harvest, amount) else {
-            return;
+        let Some(drops) = harvest.crop_drops(seed, max_age, pos, random_seed(pos, now + 1) as i64)
+        else {
+            return false;
         };
         let mut output = self.output.clone();
-        if insert(&mut output, &stack, 64) != amount as u32 {
-            return;
-        }
-        if seed == "minecraft:wheat_seeds" || seed == "minecraft:beetroot_seeds" {
-            let seeds = (1 + random_seed(pos, now + 2) % 3) as i32;
-            let Some(stack) = make_stack(seed, seeds) else {
-                return;
-            };
-            if insert(&mut output, &stack, 64) != seeds as u32 {
-                return;
-            }
+        // A harvested crop resets even if some or all of its loot cannot fit.
+        for (stack, max) in drops {
+            insert(&mut output, &stack, max);
         }
         self.output = output;
         self.crop_age = 0;
+        true
     }
 
     fn restock(&mut self, now: i64) {
@@ -1507,7 +1956,7 @@ impl Machine {
             return;
         };
         if crate::station::workstation_profession(workstation) != Some(profession.as_str())
-            || now < self.progress
+            || now <= self.progress
         {
             return;
         }
@@ -1518,9 +1967,14 @@ impl Machine {
         if trade.restock() {
             self.villagers[0] = Some(trade.villager);
         }
-        // Pinned 1.1.49 defaults: 1,200–3,600 ticks between restocks.
-        // Persist the next deadline so reloading cannot force early restocks.
-        let cooldown = 1200 + (scramble(now as u64 ^ 0xEBAB_A2D5) % 2400) as i64;
+        // TraderTileentityBase.java:152 uses a strict elapsed-time comparison.
+        // Persist the deadline so reloading cannot force early restocks.
+        let settings = crate::config::get();
+        let cooldown = crate::config::restock_delay(
+            scramble(now as u64 ^ 0xEBAB_A2D5),
+            settings.trader_restock_min_time,
+            settings.trader_restock_max_time,
+        );
         self.progress = now.saturating_add(cooldown);
     }
 
@@ -1543,6 +1997,9 @@ impl Machine {
     fn trade_once(
         &mut self,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
+        world: World<'_>,
+        pos: Pos,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         self.trade_once_with_limits(
             |saved| {
@@ -1553,6 +2010,8 @@ impl Machine {
                     .map(|info| info.max_count)
             },
             player,
+            hero_amplifier,
+            Some((world, pos)),
         )
     }
 
@@ -1560,6 +2019,8 @@ impl Machine {
         &mut self,
         max_count: impl Fn(&[u8]) -> Option<u32>,
         player: Option<[u8; 16]>,
+        hero_amplifier: Option<u8>,
+        native: Option<(World<'_>, Pos)>,
     ) -> Result<crate::trading::TradeResult, crate::trading::TradeError> {
         let Some(villager) = self.villagers[0].as_ref() else {
             return Err(crate::trading::TradeError::InvalidVillager);
@@ -1583,25 +2044,11 @@ impl Machine {
             output: self.output.clone(),
             selected: self.selected,
         };
-        let result = if let Some(player) = player {
-            machine.trade_once_manual_for_player_with_limits(max_count, player)?
-        } else {
-            machine.trade_once_manual_with_limits(max_count)?
-        };
+        let result = machine.trade_with_limits(max_count, true, player, hero_amplifier, native)?;
         self.villagers[0] = Some(machine.villager);
         self.input = machine.input;
         self.output = machine.output;
         Ok(result)
-    }
-}
-
-fn crop(id: &str) -> Option<(&'static str, i32)> {
-    match id {
-        "minecraft:wheat_seeds" => Some(("minecraft:wheat", 7)),
-        "minecraft:beetroot_seeds" => Some(("minecraft:beetroot", 3)),
-        "minecraft:carrot" => Some(("minecraft:carrot", 7)),
-        "minecraft:potato" => Some(("minecraft:potato", 7)),
-        _ => None,
     }
 }
 
@@ -1707,7 +2154,27 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
             continue;
         };
-        let biome = if kind == Kind::Breeder && now.rem_euclid(BREEDING_TIME) < INTERVAL as i64 {
+        let previous_progress = machine.progress;
+        let previous_crop = machine.crop_age;
+        let previous_output = machine.output.iter().flatten().count();
+        let occupied = machine.villagers.iter().any(Option::is_some);
+        if occupied {
+            let ambient = if kind == Kind::Converter {
+                crate::sound::converter_phase(
+                    previous_progress,
+                    crate::config::get().converting_time,
+                )
+            } else {
+                crate::sound::AMBIENT
+            };
+            crate::sound::ambient(world, pos, now, INTERVAL, ambient);
+            if matches!(kind, Kind::Converter | Kind::IronFarm) {
+                crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
+            }
+        }
+        let biome = if kind == Kind::Breeder
+            && now.rem_euclid(crate::config::get().breeding_time) < INTERVAL as i64
+        {
             let quart = Pos {
                 x: pos.x.div_euclid(4),
                 y: pos.y.div_euclid(4),
@@ -1721,16 +2188,67 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         } else {
             None
         };
-        if machine.tick(pos, now, biome.as_deref(), |owner| {
+        let Some(runtime) = RUNTIME.get() else {
+            continue;
+        };
+        let harvest = WorldHarvest { world, runtime };
+        let initialized = kind == Kind::Trader
+            && machine.villagers[0]
+                .as_mut()
+                .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
+        if (machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
             RUNTIME.get().is_some_and(|runtime| {
                 runtime
                     .entities
                     .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
                     == Some(true)
             })
-        }) && let Some(saved) = machine.write(pos)
+        }) || initialized)
+            && let Some(saved) = machine.write(pos)
+            && world.compare_entity(pos, &snapshot, &saved)
         {
-            let _ = world.compare_entity(pos, &snapshot, &saved);
+            if kind == Kind::Farmer && previous_crop != machine.crop_age {
+                crate::publish_station(world, pos, snapshot.state);
+            }
+            match kind {
+                Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
+                    crate::sound::play(world, pos, crate::sound::CELEBRATE);
+                    for at in breeder_hearts(pos, now) {
+                        runtime
+                            .effects
+                            .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
+                    }
+                }
+                Kind::Farmer if previous_crop > machine.crop_age => {
+                    crate::sound::play(world, pos, crate::sound::FARMER);
+                }
+                Kind::Trader if machine.progress != previous_progress => {
+                    if let Some(workstation) = machine.workstation.as_deref() {
+                        crate::sound::work(world, pos, workstation);
+                    }
+                }
+                Kind::Converter => {
+                    for cue in crate::sound::converter_cues(
+                        previous_progress,
+                        machine.progress,
+                        crate::config::get().converting_time,
+                    ) {
+                        crate::sound::play(world, pos, cue);
+                    }
+                }
+                Kind::IronFarm if occupied => {
+                    let duration = crate::config::get().iron_farm_spawn_time;
+                    let after = if machine.progress == 0 {
+                        duration
+                    } else {
+                        machine.progress
+                    };
+                    for cue in crate::sound::iron_cues(previous_progress, after, duration) {
+                        crate::sound::play(world, pos, cue);
+                    }
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -1779,10 +2297,63 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return BlockUseResult::Fail;
     };
+    if kind == Kind::InventoryViewer {
+        if machine.villagers[0].is_some() {
+            if ctx.sneaking {
+                let Some(item) = machine.extract(true) else {
+                    return BlockUseResult::Fail;
+                };
+                machine.invalidate_viewer();
+                return give_extracted(
+                    ctx,
+                    &snapshot,
+                    &machine,
+                    &item,
+                    Some(crate::sound::CELEBRATE),
+                );
+            }
+            return open_viewer(ctx, &snapshot, &machine);
+        }
+        // An empty viewer accepts only a villager capsule. With a resident,
+        // every held item opens the same editable menu, as in the release.
+        let Some(saved) = ctx.stack.read() else {
+            return BlockUseResult::Success;
+        };
+        if stack_id(&saved).as_deref() != Some(capsule::ITEM) {
+            return BlockUseResult::Success;
+        }
+        if machine.install_single(&saved) != 1 {
+            return BlockUseResult::Fail;
+        }
+        machine.invalidate_viewer();
+        let Some(next) = machine.write(ctx.position) else {
+            return BlockUseResult::Fail;
+        };
+        if !deposit_held(ctx, &snapshot, &saved, 1, &next) {
+            return BlockUseResult::Fail;
+        }
+        crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE);
+        return BlockUseResult::Success;
+    }
+    // IronFarmBlock.java:65-81 removes an installed resident on sneak-use,
+    // including when the player is holding another item.
+    if machine.iron_resident_requested(ctx.sneaking) {
+        let Some(item) = machine.extract(true) else {
+            return BlockUseResult::Fail;
+        };
+        return give_extracted(
+            ctx,
+            &snapshot,
+            &machine,
+            &item,
+            Some(crate::sound::CELEBRATE),
+        );
+    }
     // Placements via structures or early player callbacks can encounter a
     // block entity before its owner field exists. The first actual player
     // interaction supplies a durable owner UUID for cure reputation.
-    if kind == Kind::Converter && machine.owner.is_none() {
+    let needs_owner = kind == Kind::Converter && machine.owner.is_none();
+    if needs_owner {
         machine.owner = ctx
             .player
             .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
@@ -1791,38 +2362,33 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(saved) = ctx.stack.read() else {
             return BlockUseResult::Fail;
         };
-        if kind == Kind::InventoryViewer {
-            match stack_id(&saved).as_deref() {
-                Some("minecraft:clock") => {
-                    if machine.villagers[0].is_none() {
-                        ctx.action_bar("Install a villager before selecting inventory slots");
-                        return BlockUseResult::Success;
-                    }
-                    machine.selected = (machine.selected + 1) % 12;
-                    let Some(next) = machine.write(ctx.position) else {
-                        return BlockUseResult::Fail;
-                    };
-                    if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
-                        return BlockUseResult::Fail;
-                    }
-                    ctx.action_bar(&format!(
-                        "Villager inventory/equipment slot {} selected",
-                        machine.selected + 1
-                    ));
-                    return BlockUseResult::Success;
-                }
-                Some("minecraft:hopper") => {
-                    let Some(villager) = machine.villagers[0].as_mut() else {
-                        return BlockUseResult::Fail;
-                    };
-                    let Some(item) = viewer_take(villager, machine.selected, ctx.creative) else {
-                        ctx.action_bar("The selected villager inventory slot is empty");
-                        return BlockUseResult::Success;
-                    };
-                    return give_extracted(ctx, &snapshot, &machine, &item);
-                }
-                _ => {}
+        // Recovery compass stands in for the Java merchant screen's reroll
+        // button; a normal clock still selects an existing offer.
+        if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:recovery_compass")
+        {
+            if !crate::config::get().trade_cycling
+                || machine.input.iter().any(Option::is_some)
+                || machine.output.iter().any(Option::is_some)
+            {
+                ctx.action_bar("Trader: trade cycling disabled or inventory not empty");
+                return BlockUseResult::Success;
             }
+            let Some(updated) = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::reroll_native_offers(ctx.world, ctx.position, villager)
+            }) else {
+                ctx.action_bar("Trader: only untraded adult merchants can reroll");
+                return BlockUseResult::Success;
+            };
+            machine.villagers[0] = Some(updated);
+            machine.selected = 0;
+            let Some(next) = machine.write(ctx.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+                return BlockUseResult::Fail;
+            }
+            ctx.action_bar("Trader: rerolled offers");
+            return BlockUseResult::Success;
         }
         if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:clock") {
             let count = machine.offer_count();
@@ -1837,62 +2403,88 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
                 return BlockUseResult::Fail;
             }
-            ctx.action_bar("Trader: selected next trade");
+            let player = ctx
+                .player
+                .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
+            let hero = ctx.player.and_then(|player| {
+                runtime
+                    .effects
+                    .effect_instance(player, "minecraft:hero_of_the_village")
+                    .map(|effect| effect.amplifier)
+            });
+            let feedback = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::offer_feedback(villager, machine.selected, true, player, hero)
+            });
+            ctx.action_bar(
+                feedback
+                    .as_deref()
+                    .unwrap_or("Trader has no available offer"),
+            );
             return BlockUseResult::Success;
         }
         let maximum = runtime
             .stacks
             .and_then(|stacks| stacks.info(&saved))
             .map_or(0, |info| info.max_count);
+        let residents = machine.villagers.iter().flatten().count();
+        let had_seed = machine.seed.is_some();
+        let had_workstation = machine.workstation.is_some();
         let accepted = machine.receive(&saved, maximum);
         if accepted == 0 {
             ctx.action_bar("This station cannot accept that item");
             return BlockUseResult::Success;
         }
+        if kind == Kind::Trader
+            && let Some(villager) = machine.villagers[0].as_mut()
+        {
+            crate::trading::ensure_native_offers(ctx.world, ctx.position, villager);
+        }
         let Some(next) = machine.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
-        if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+        if !deposit_held(ctx, &snapshot, &saved, accepted, &next) {
             return BlockUseResult::Fail;
         }
-        ctx.stack.shrink(accepted);
+        if machine.villagers.iter().flatten().count() > residents {
+            match kind {
+                Kind::Breeder | Kind::Farmer => {
+                    crate::sound::play(ctx.world, ctx.position, crate::sound::YES)
+                }
+                Kind::IronFarm => crate::sound::play(ctx.world, ctx.position, crate::sound::NO),
+                Kind::Trader => {
+                    let profession = machine.villagers[0]
+                        .as_deref()
+                        .and_then(villager_profession);
+                    crate::sound::trader_install(
+                        ctx.world,
+                        ctx.position,
+                        machine.workstation.as_deref(),
+                        profession.as_deref(),
+                    );
+                }
+                _ => {}
+            }
+        } else if kind == Kind::Farmer && !had_seed && machine.seed.is_some() {
+            if residents > 0 {
+                crate::sound::play(ctx.world, ctx.position, crate::sound::FARMER);
+            }
+            crate::sound::play(ctx.world, ctx.position, "minecraft:item.crop.plant");
+        } else if kind == Kind::Trader
+            && !had_workstation
+            && machine.workstation.is_some()
+            && residents > 0
+        {
+            let profession = machine.villagers[0]
+                .as_deref()
+                .and_then(villager_profession);
+            crate::sound::trader_install(
+                ctx.world,
+                ctx.position,
+                machine.workstation.as_deref(),
+                profession.as_deref(),
+            );
+        }
         return BlockUseResult::Success;
-    }
-    if kind == Kind::InventoryViewer && !ctx.sneaking {
-        let Some(villager) = machine.villagers[0].as_deref() else {
-            ctx.action_bar("Inventory Viewer: insert a villager first");
-            return BlockUseResult::Success;
-        };
-        let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
-            return BlockUseResult::Fail;
-        };
-        let Some(&menu_kind) = VIEWER_MENU.get() else {
-            return BlockUseResult::Fail;
-        };
-        let Some(contents) = viewer_preview(villager) else {
-            return BlockUseResult::Fail;
-        };
-        let dimension = ctx.world.dimension_id().unwrap_or_default();
-        let dimension_hash = dimension.bytes().fold(0u64, |value, byte| {
-            value.wrapping_mul(16777619) ^ u64::from(byte)
-        });
-        let view = random_seed(ctx.position, dimension_hash as i64);
-        let access = [Access {
-            take: false,
-            insert: false,
-        }; 18];
-        if runtime.menus.open(
-            &player,
-            menu_kind,
-            view,
-            "Villager Inventory (inspect)",
-            &access,
-            || Some(contents),
-        ) {
-            return BlockUseResult::Success;
-        }
-        ctx.action_bar("Villager inventory is unavailable");
-        return BlockUseResult::Fail;
     }
     // Stock Java clients have no Easy Villagers GUI. An empty-hand click
     // performs one selected manual trade if all four output slots are empty;
@@ -1902,7 +2494,14 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let player_uuid = ctx
             .player
             .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
-        if let Ok(result) = machine.trade_once(player_uuid) {
+        let hero_amplifier = ctx.player.and_then(|player| {
+            runtime
+                .effects
+                .effect_instance(player, "minecraft:hero_of_the_village")
+                .map(|effect| effect.amplifier)
+        });
+        let trade = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position);
+        if let Ok(result) = trade {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -1916,8 +2515,39 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ));
             return BlockUseResult::Success;
         }
+        if let Some(feedback) = machine.villagers[0].as_deref().and_then(|villager| {
+            crate::trading::offer_feedback(
+                villager,
+                machine.selected,
+                true,
+                player_uuid,
+                hero_amplifier,
+            )
+        }) {
+            let reason = match trade {
+                Err(crate::trading::TradeError::MissingInputs) => "Missing inputs",
+                Err(crate::trading::TradeError::OutOfStock) => "Out of stock",
+                Err(crate::trading::TradeError::FullOutputs) => "Output full",
+                _ => "Trade unavailable",
+            };
+            ctx.action_bar(&format!("{reason}: {feedback}"));
+            return BlockUseResult::Success;
+        }
     }
+    let residents = machine.villagers.iter().flatten().count();
+    let had_seed = machine.seed.is_some();
     let Some(item) = machine.extract(ctx.sneaking) else {
+        // A command-placed converter can be supplied entirely by hoppers.
+        // Persist its first player's ownership even if this click has no item
+        // to withdraw (including a finished cure awaiting an owner).
+        if needs_owner && machine.owner.is_some() {
+            let Some(next) = machine.write(ctx.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+                return BlockUseResult::Fail;
+            }
+        }
         ctx.action_bar(match kind {
             Kind::Breeder => "Breeder: insert two villagers and enough food",
             Kind::Incubator => "Incubator: insert a baby villager",
@@ -1925,11 +2555,79 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             Kind::Farmer => "Farmer: insert a villager and plantable seed",
             Kind::IronFarm => "Iron Farm: insert a villager",
             Kind::Trader => "Trader: insert a villager and profession workstation",
-            Kind::InventoryViewer => "Inventory Viewer: insert a villager, inspect empty-handed, deposit items, cycle slots with clock and take with hopper",
+            Kind::InventoryViewer => "Inventory Viewer: insert a villager and open its inventory",
         });
         return BlockUseResult::Success;
     };
-    give_extracted(ctx, &snapshot, &machine, &item)
+    let cue = if kind == Kind::Farmer && had_seed && machine.seed.is_none() && residents > 0 {
+        Some(crate::sound::NO)
+    } else {
+        (matches!(
+            kind,
+            Kind::Breeder | Kind::Farmer | Kind::IronFarm | Kind::Trader
+        ) && machine.villagers.iter().flatten().count() < residents)
+            .then_some(crate::sound::CELEBRATE)
+    };
+    give_extracted(ctx, &snapshot, &machine, &item, cue)
+}
+
+fn villager_profession(saved: &[u8]) -> Option<String> {
+    let mob: Compound = fastnbt::from_bytes(saved).ok()?;
+    let Value::Compound(data) = mob.get("VillagerData")? else {
+        return None;
+    };
+    let Value::String(profession) = data.get("profession")? else {
+        return None;
+    };
+    Some(profession.clone())
+}
+
+fn open_viewer(
+    ctx: &mut UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    machine: &Machine,
+) -> BlockUseResult {
+    let (Some(runtime), Some(villager), Some(player), Some(&menu_kind)) = (
+        RUNTIME.get(),
+        machine.villagers[0].as_deref(),
+        ctx.player.and_then(|entity| entity.as_player()),
+        VIEWER_MENU.get(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(contents) = viewer_preview(villager) else {
+        return BlockUseResult::Fail;
+    };
+    let context = ViewerContext {
+        position: ctx.position,
+        incarnation: snapshot.incarnation,
+        generation: machine.viewer_generation,
+        farmer: farmer_profession(villager),
+    };
+    let view = scramble(context.incarnation ^ scramble(context.generation));
+    let access = std::array::from_fn::<_, 18, _>(|slot| Access {
+        take: slot < 12,
+        insert: slot < 12,
+    });
+    let limits = std::array::from_fn::<_, 18, _>(|slot| u8::from((8..12).contains(&slot)));
+    if runtime.menus.open_limited(
+        &player,
+        menu_kind,
+        view,
+        "Villager Inventory",
+        ManagedSlots {
+            world: ctx.world,
+            access: &access,
+            controls: &[],
+            context: &context.encode(),
+        },
+        &limits,
+        || Some(contents),
+    ) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
 }
 
 fn give_extracted(
@@ -1937,46 +2635,201 @@ fn give_extracted(
     snapshot: &content::EntitySnapshot,
     machine: &Machine,
     item: &[u8],
+    cue: Option<&str>,
 ) -> BlockUseResult {
     let Some(next) = machine.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    if !ctx.world.compare_entity(ctx.position, snapshot, &next) {
-        return BlockUseResult::Fail;
+    withdraw_to_player(ctx, snapshot, &next, item, cue)
+}
+
+/// The callback's hand stack is detached. Debit the physical slot together
+/// with the station, and leave that detached copy untouched.
+pub(crate) fn deposit_held(
+    ctx: &UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    item: &[u8],
+    amount: u32,
+    next: &[u8],
+) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let Some(player) = ctx.player else {
+        return false;
+    };
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    let Some(before) = player.player_inventory_stack(slot) else {
+        return false;
+    };
+    let Some((_, id, count)) = stack_info(&before) else {
+        return false;
+    };
+    if !ctx.main_hand
+        || !same_item(&before, item)
+        || stack_count(item) != Some(count)
+        || amount == 0
+        || amount > count as u32
+        || player.player_selected_slot() != Some(slot)
+    {
+        return false;
     }
-    if !ctx.give(item) {
-        if let Some(after) = ctx.world.entity_snapshot(ctx.position)
-            && after.state == snapshot.state
-            && after.nbt == next
-            && ctx
-                .world
-                .compare_entity(ctx.position, &after, &snapshot.nbt)
-        {
-            return BlockUseResult::Fail;
-        }
-        let pos = ctx.position;
-        let refunded = RUNTIME
-            .get()
-            .and_then(|runtime| runtime.stacks)
-            .and_then(|stacks| {
-                stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 1.0,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.0, 0.2, 0.0],
-                    item,
-                )
-            })
-            .is_some();
-        if !refunded {
-            moddedmc_api::error("easy_villagers: failed to refund utility extraction");
-        }
-        return BlockUseResult::Fail;
+    // Creative commodity deposits retain the held item; unique villager
+    // capsules must still be consumed to avoid duplicating their identity.
+    let after = if ctx.creative && id != capsule::ITEM {
+        before.clone()
+    } else if amount == count as u32 {
+        Vec::new()
+    } else {
+        let Some(after) = with_count(&before, count - amount as i32) else {
+            return false;
+        };
+        after
+    };
+    runtime.transactions.compare(
+        ctx.world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &before,
+            replacement: &after,
+        }],
+        Some(BlockEntityEdit {
+            position: ctx.position,
+            expected: snapshot,
+            replacement: next,
+        }),
+    )
+}
+
+struct ReceiveEdit {
+    slot: u32,
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+fn plan_receive(
+    inventory: &[Option<Vec<u8>>],
+    item: &[u8],
+    maximum: u32,
+    preferred_empty_slot: Option<u32>,
+) -> Option<Vec<ReceiveEdit>> {
+    let maximum = i32::try_from(maximum)
+        .ok()
+        .filter(|n| (1..=99).contains(n))?;
+    let mut left = stack_count(item)?;
+    if let Some(slot) = preferred_empty_slot
+        && inventory.get(slot as usize).is_some_and(Option::is_none)
+        && left <= maximum
+    {
+        return Some(vec![ReceiveEdit {
+            slot,
+            before: Vec::new(),
+            after: with_count(item, left)?,
+        }]);
     }
-    BlockUseResult::Success
+    let mut edits = Vec::new();
+    for (slot, before) in inventory.iter().enumerate() {
+        let Some(before) = before else { continue };
+        if !same_item(before, item) {
+            continue;
+        }
+        let count = stack_count(before)?;
+        let moved = (maximum - count).max(0).min(left);
+        if moved == 0 {
+            continue;
+        }
+        edits.push(ReceiveEdit {
+            slot: slot as u32,
+            before: before.clone(),
+            after: with_count(before, count + moved)?,
+        });
+        left -= moved;
+        if left == 0 {
+            return Some(edits);
+        }
+    }
+    for (slot, before) in inventory.iter().enumerate() {
+        if before.is_some() {
+            continue;
+        }
+        let moved = maximum.min(left);
+        edits.push(ReceiveEdit {
+            slot: slot as u32,
+            before: Vec::new(),
+            after: with_count(item, moved)?,
+        });
+        left -= moved;
+        if left == 0 {
+            return Some(edits);
+        }
+    }
+    None
+}
+
+/// Keep the complete output in the station if the player has no room. No
+/// compensating write or drop can accidentally target a replacement station.
+pub(crate) fn withdraw_to_player(
+    ctx: &UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    next: &[u8],
+    item: &[u8],
+    cue: Option<&str>,
+) -> BlockUseResult {
+    let Some(runtime) = RUNTIME.get() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(maximum) = runtime
+        .stacks
+        .and_then(|stacks| stacks.info(item))
+        .map(|info| info.max_count)
+    else {
+        return BlockUseResult::Fail;
+    };
+    let inventory: Vec<_> = (0..36)
+        .map(|slot| player.player_inventory_stack(slot))
+        .collect();
+    // Source station sneak-removal returns the resident, crop or jobsite
+    // directly to an empty hand, before considering other inventory slots.
+    let preferred_empty_slot = if ctx.main_hand && ctx.sneaking {
+        player.player_selected_slot().filter(|slot| *slot < 9)
+    } else {
+        None
+    };
+    let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
+        ctx.action_bar("Make room in your inventory before extracting");
+        return BlockUseResult::Success;
+    };
+    let slots: Vec<_> = edits
+        .iter()
+        .map(|edit| SlotEdit {
+            slot: edit.slot,
+            expected: &edit.before,
+            replacement: &edit.after,
+        })
+        .collect();
+    if runtime.transactions.compare(
+        ctx.world,
+        player,
+        &slots,
+        Some(BlockEntityEdit {
+            position: ctx.position,
+            expected: snapshot,
+            replacement: next,
+        }),
+    ) {
+        if let Some(cue) = cue {
+            crate::sound::play(ctx.world, ctx.position, cue);
+        }
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
 }
 
 pub fn receive(offer: Offer<'_>) -> u32 {
@@ -2003,6 +2856,7 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     if accepted == 0 {
         return 0;
     }
+    machine.invalidate_viewer();
     let Some(next) = machine.write(offer.position) else {
         return 0;
     };
@@ -2022,6 +2876,7 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     let mut machine = Machine::read(kind, &snapshot.nbt)?;
     let result = machine.take_automation(take.slot as usize, take.expected)?;
     if take.expected.is_some() {
+        machine.invalidate_viewer();
         let next = machine.write(take.position)?;
         if !take.world.compare_entity(take.position, &snapshot, &next) {
             return None;
@@ -2074,6 +2929,67 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct TestHarvest;
+
+    impl Harvest for TestHarvest {
+        fn crop_max_age(&self, seed: &str) -> Option<i32> {
+            match seed {
+                "minecraft:wheat_seeds" => Some(7),
+                "test:seed" => Some(12),
+                _ => None,
+            }
+        }
+
+        fn crop_drops(&self, seed: &str, age: i32, _: Pos, _: i64) -> Option<HarvestDrops> {
+            assert_eq!(Some(age), self.crop_max_age(seed));
+            let id = if seed == "test:seed" {
+                "minecraft:diamond"
+            } else {
+                "minecraft:wheat"
+            };
+            Some(vec![(make_stack(id, 1)?, 64)])
+        }
+
+        fn golem_drops(&self, _: Pos, _: i64) -> Option<HarvestDrops> {
+            Some(vec![(make_stack("minecraft:iron_ingot", 4)?, 64)])
+        }
+    }
+
+    #[test]
+    fn player_extraction_requires_space_for_entire_output() {
+        let item = make_stack("minecraft:bread", 3).unwrap();
+        let almost_full = make_stack("minecraft:bread", 63).unwrap();
+        let stone = make_stack("minecraft:stone", 64).unwrap();
+        let mut slots = vec![Some(stone); 36];
+        slots[4] = Some(almost_full);
+        assert!(plan_receive(&slots, &item, 64, None).is_none());
+        slots[12] = None;
+        let edits = plan_receive(&slots, &item, 64, None).unwrap();
+        assert_eq!(edits.len(), 2);
+        assert_eq!((edits[0].slot, stack_count(&edits[0].after)), (4, Some(64)));
+        assert_eq!((edits[1].slot, stack_count(&edits[1].after)), (12, Some(2)));
+        assert!(edits[1].before.is_empty());
+        assert_eq!(stack_count(slots[4].as_ref().unwrap()), Some(63));
+        assert!(slots[12].is_none());
+    }
+
+    #[test]
+    fn viewer_withdrawal_prefers_empty_selected_hand() {
+        let capsule = capsule::encode_item(&capsule::tests::sample()).unwrap();
+        let mut slots = vec![None; 36];
+        let edits = plan_receive(&slots, &capsule, 1, Some(5)).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].slot, 5);
+        assert!(edits[0].before.is_empty());
+        assert_same_nbt(&edits[0].after, &capsule);
+
+        slots[5] = make_stack("minecraft:stone", 1);
+        let edits = plan_receive(&slots, &capsule, 1, Some(5)).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].slot, 0);
+        assert_same_nbt(&edits[0].after, &capsule);
+    }
 
     const POS: Pos = Pos {
         x: 100,
@@ -2132,6 +3048,18 @@ mod tests {
     }
 
     #[test]
+    fn breeder_hearts_match_source_volume() {
+        let positions = breeder_hearts(POS, 1200);
+        assert_eq!(positions.len(), 5);
+        for (index, [x, y, z]) in positions.iter().copied().enumerate() {
+            assert!((f64::from(POS.x)..f64::from(POS.x) + 1.0).contains(&x));
+            assert!((f64::from(POS.y) + 1.0..f64::from(POS.y) + 2.0).contains(&y));
+            assert!((f64::from(POS.z)..f64::from(POS.z) + 1.0).contains(&z));
+            assert!(!positions[..index].contains(&[x, y, z]));
+        }
+    }
+
+    #[test]
     fn all_machine_families_roundtrip_and_reject_foreign_versions() {
         for kind in Kind::all() {
             let mut machine = saved(kind);
@@ -2161,7 +3089,7 @@ mod tests {
         for kind in Kind::all() {
             let mut empty = Machine::empty(kind);
             let before = empty.write(POS).unwrap();
-            assert!(!empty.tick(POS, 1200, None, |_| false));
+            assert!(!empty.tick(POS, 1200, None, &TestHarvest, |_| false));
             assert_same_nbt(&before, &empty.write(POS).unwrap());
         }
         for kind in [Kind::Breeder, Kind::InventoryViewer] {
@@ -2170,38 +3098,40 @@ mod tests {
             villager.insert("Age".into(), Value::Int(0));
             adult.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
             let before = adult.write(POS).unwrap();
-            assert!(!adult.tick(POS, 6000, None, |_| false));
+            assert!(!adult.tick(POS, 6000, None, &TestHarvest, |_| false));
             assert_same_nbt(&before, &adult.write(POS).unwrap());
         }
     }
 
     #[test]
-    fn active_machine_commits_only_real_progress_and_stops_writing_at_full_output() {
+    fn active_machine_commits_cycle_progress_even_at_full_output() {
         let mut iron = Machine::empty(Kind::IronFarm);
         let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         villager.insert("Age".into(), Value::Int(0));
         iron.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         iron.progress = IRON_TIME - 20;
-        assert!(iron.tick(POS, IRON_TIME, None, |_| false));
-        assert_eq!(iron.progress, IRON_TIME);
-        let before = iron.write(POS).unwrap();
-        assert!(!iron.tick(POS, IRON_TIME + 20, None, |_| false));
-        assert_same_nbt(&before, &iron.write(POS).unwrap());
+        assert!(iron.tick(POS, IRON_TIME, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 0);
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert!(iron.tick(POS, IRON_TIME + 20, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 20);
         iron.output[0] = None;
         iron.output[1] = None;
-        assert!(iron.tick(POS, IRON_TIME + 40, None, |_| false));
-        assert_eq!(iron.progress, 0);
+        assert!(iron.tick(POS, IRON_TIME + 40, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 40);
+        assert!(iron.output[0].is_none());
+        assert!(iron.output[1].is_none());
         let mut incubator = Machine::empty(Kind::Incubator);
         let mut baby: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         baby.insert("Age".into(), Value::Int(-40));
         let item = capsule::encode_item(&fastnbt::to_bytes(&baby).unwrap()).unwrap();
         assert_eq!(incubator.receive(&item, 1), 1);
-        assert!(incubator.tick(POS, 100, None, |_| false));
+        assert!(incubator.tick(POS, 100, None, &TestHarvest, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(0));
-        assert!(incubator.tick(POS, 120, None, |_| false));
+        assert!(incubator.tick(POS, 120, None, &TestHarvest, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(20));
-        assert!(incubator.tick(POS, 140, None, |_| false));
+        assert!(incubator.tick(POS, 140, None, &TestHarvest, |_| false));
         assert!(incubator.villagers[0].is_none());
         assert_eq!(
             stack_id(incubator.output[0].as_deref().unwrap()).as_deref(),
@@ -2247,6 +3177,57 @@ mod tests {
     }
 
     #[test]
+    fn breeder_reads_scalar_and_compound_food_components_after_reload() {
+        let mut machine = Machine::empty(Kind::Breeder);
+        let custom_food = |value| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String("minecraft:apple".into())),
+                ("count".into(), Value::Int(2)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([("minecraft:villager_food".into(), value)])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let scalar = custom_food(Value::Int(7));
+        let compound = custom_food(Value::Compound(Compound::from([(
+            "nutrition".into(),
+            Value::Int(6),
+        )])));
+        assert_eq!(machine.receive(&scalar, 64), 2);
+        assert_eq!(machine.receive_automation(&compound, 64), 2);
+        let mut reloaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
+        assert!(take_breeding_food(&mut reloaded.input));
+        assert!(reloaded.input.iter().all(Option::is_none));
+        assert!(!take_breeding_food(&mut reloaded.input));
+    }
+
+    #[test]
+    fn breeder_rejects_food_with_removed_villager_food_component() {
+        let bread = make_stack("minecraft:bread", 6).unwrap();
+        let (mut fields, _, _) = stack_info(&bread).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "!minecraft:villager_food".into(),
+                Value::Compound(Compound::new()),
+            )])),
+        );
+        let removed = fastnbt::to_bytes(&fields).unwrap();
+        let mut machine = Machine::empty(Kind::Breeder);
+        assert_eq!(machine.receive(&removed, 64), 0);
+        assert_eq!(machine.receive_automation(&removed, 64), 0);
+        // A previously saved stack with the removal must not fund a birth.
+        machine.input[0] = Some(removed);
+        assert!(!take_breeding_food(&mut machine.input));
+        assert_eq!(machine.receive(&bread, 64), 6);
+        assert!(take_breeding_food(&mut machine.input));
+        assert_eq!(machine.input[0].as_deref().and_then(stack_count), Some(6));
+        assert!(machine.input[1].is_none());
+    }
+
+    #[test]
     fn two_adults_breed_one_distinct_baby_only_after_24_nutrition() {
         let mut machine = saved(Kind::Breeder);
         let mut second: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
@@ -2264,7 +3245,21 @@ mod tests {
         machine.breed(POS, 1200, None);
         assert!(machine.output.iter().all(Option::is_none));
         machine.input[1] = make_stack("minecraft:carrot", 4);
-        machine.breed(POS, 1200, None);
+        // A full output bank must not spend either parent's food, even
+        // across a restart. The next eligible cycle can retry exactly once.
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        let food = machine.input.clone();
+        let parents = machine.villagers.clone();
+        let full = machine.output.clone();
+        assert!(!machine.breed(POS, 1200, None));
+        assert_eq!(machine.input, food);
+        assert_eq!(machine.villagers, parents);
+        assert_eq!(machine.output, full);
+        let mut machine = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
+        machine.output[0] = None;
+        assert!(!machine.breed(POS, 1220, None));
+        assert_eq!(machine.input, food);
+        assert!(machine.breed(POS, 2400, None));
         let baby = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         assert_eq!(age(&baby), Some(-24000));
         assert_ne!(
@@ -2277,6 +3272,8 @@ mod tests {
         );
         assert_eq!(machine.input[0], None);
         assert_eq!(machine.input[1], None);
+        assert_eq!(machine.output[1..], full[1..]);
+        assert!(!machine.breed(POS, 3600, None));
         let loaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
         assert_eq!(loaded.output, machine.output);
     }
@@ -2316,7 +3313,7 @@ mod tests {
 
     #[test]
     fn workstation_before_villager_assigns_novice_but_preserves_experienced_career() {
-        let mut novice: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let mut novice: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         novice.insert("Xp".into(), Value::Int(0));
         if let Some(Value::Compound(data)) = novice.get_mut("VillagerData") {
             data.insert("profession".into(), Value::String("minecraft:none".into()));
@@ -2340,7 +3337,15 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:farmer".into()))
         );
-        let mut experienced: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        assert!(!fields.contains_key("Offers"));
+        let mut negative_xp_fields: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
+        negative_xp_fields.insert("Xp".into(), Value::Int(-1));
+        let mut negative_xp = fastnbt::to_bytes(&negative_xp_fields).unwrap();
+        assert!(assign_workstation(&mut negative_xp, "minecraft:composter"));
+        let reassigned: Compound = fastnbt::from_bytes(&negative_xp).unwrap();
+        assert!(!reassigned.contains_key("Offers"));
+        assert!(farmer_profession(&negative_xp));
+        let mut experienced: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
         experienced.insert("Xp".into(), Value::Int(120));
         let mut experienced = fastnbt::to_bytes(&experienced).unwrap();
         assert!(!assign_workstation(&mut experienced, "minecraft:composter"));
@@ -2352,6 +3357,7 @@ mod tests {
             data.get("profession"),
             Some(&Value::String("minecraft:librarian".into()))
         );
+        assert!(fields.contains_key("Offers"));
     }
 
     #[test]
@@ -2406,6 +3412,130 @@ mod tests {
     }
 
     #[test]
+    fn incubator_ages_blocked_adults_and_exports_at_first_available_tick() {
+        let mut machine = saved(Kind::Incubator);
+        assert!(set_age(machine.villagers[0].as_mut().unwrap(), 20));
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(40));
+        machine = Machine::read(Kind::Incubator, &machine.write(POS).unwrap()).unwrap();
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(60));
+        machine.output[0] = None;
+        assert!(machine.incubate(20));
+        assert!(machine.villagers[0].is_none());
+        let adult = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
+        assert_eq!(age(&adult), Some(61));
+    }
+
+    #[test]
+    fn converter_accepts_weakness_components_and_consumes_two_distinct_items() {
+        let weakness = |id: &str, count: i32| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:potion_contents".into(),
+                        Value::Compound(Compound::from([(
+                            "potion".into(),
+                            Value::String("minecraft:long_weakness".into()),
+                        )])),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let mut converter = Machine::empty(Kind::Converter);
+        let arrow = weakness("minecraft:tipped_arrow", 3);
+        assert_eq!(converter.receive_automation(&arrow, 64), 3);
+        assert_eq!(
+            converter.receive_automation(&make_stack("minecraft:golden_apple", 1).unwrap(), 64),
+            1
+        );
+        assert!(take_conversion_items(&mut converter.input));
+        assert_eq!(stack_count(converter.input[0].as_deref().unwrap()), Some(2));
+        assert!(converter.input[1].is_none());
+
+        let single = weakness("minecraft:golden_apple", 1);
+        let mut input = [Some(single), None, None, None];
+        let before = input.clone();
+        assert!(!take_conversion_items(&mut input));
+        assert_eq!(input, before);
+        input[0] = Some(weakness("minecraft:golden_apple", 2));
+        assert!(take_conversion_items(&mut input));
+        assert!(input.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn converter_selects_last_matching_ingredient_resources() {
+        let weakness = |id: &str| {
+            let mut fields = stack_info(&make_stack(id, 1).unwrap()).unwrap().0;
+            fields.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String("minecraft:weakness".into()),
+                    )])),
+                )])),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let apple = make_stack("minecraft:golden_apple", 1).unwrap();
+        let arrow = weakness("minecraft:tipped_arrow");
+        let potion = weakness("minecraft:potion");
+        let mut input = [Some(apple.clone()), Some(arrow.clone()), Some(potion), None];
+        assert!(take_conversion_items(&mut input));
+        assert_eq!(input, [None, Some(arrow.clone()), None, None]);
+
+        // The last apple can also be the last weakness resource. Both
+        // extractions must succeed before any ingredient is consumed.
+        let dual = weakness("minecraft:golden_apple");
+        let mut input = [Some(apple), Some(arrow), Some(dual), None];
+        let before = input.clone();
+        assert!(!take_conversion_items(&mut input));
+        assert_eq!(input, before);
+    }
+
+    #[test]
+    fn converter_ages_resident_on_admission_and_each_waiting_tick() {
+        let mut machine = Machine::empty(Kind::Converter);
+        let mut baby = capsule::tests::sample();
+        assert!(set_age(&mut baby, -100));
+        let potion = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:potion".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:potion_contents".into(),
+                    Value::Compound(Compound::from([(
+                        "potion".into(),
+                        Value::String("minecraft:weakness".into()),
+                    )])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        assert_eq!(
+            machine.receive(&make_stack("minecraft:golden_apple", 1).unwrap(), 64),
+            1
+        );
+        assert_eq!(machine.receive(&potion, 1), 1);
+        assert_eq!(machine.receive(&capsule::encode_item(&baby).unwrap(), 1), 1);
+        assert!(machine.tick(POS, 20, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-80));
+        machine.progress = crate::config::get().converting_time + 180;
+        assert!(machine.tick(POS, 40, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-60));
+        let reloaded = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
+        assert_eq!(age(reloaded.villagers[0].as_deref().unwrap()), Some(-60));
+    }
+
+    #[test]
     fn converter_requires_real_weakness_potion_and_preserves_owner_reputation() {
         let mut machine = Machine::empty(Kind::Converter);
         let owner = [17u8; 16];
@@ -2452,8 +3582,19 @@ mod tests {
         // ingredients twice or discard the pending cure.
         let mut machine = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
         assert_eq!(machine.owner, Some(owner));
+        // Even the online owner cannot finish a cure into a full output.
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        let before = machine.villagers[0].clone();
+        let inputs = machine.input.clone();
+        machine.convert(20, |candidate| candidate == owner);
+        assert_eq!(machine.progress, CONVERSION_TIME);
+        assert_eq!(machine.villagers[0], before);
+        assert_eq!(machine.input, inputs);
+        let mut machine = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
+        machine.output[0] = None;
         machine.convert(20, |candidate| candidate == owner);
         assert!(machine.villagers[0].is_none());
+        assert_eq!(machine.input, inputs);
         let cured = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         let data: Compound = fastnbt::from_bytes(&cured).unwrap();
         let Some(Value::List(gossips)) = data.get("Gossips") else {
@@ -2484,27 +3625,207 @@ mod tests {
         let now = (1..1000)
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
-        assert!(farmer.tick(POS, now, None, |_| false));
+        assert!(farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert_eq!(farmer.crop_age, 1);
         farmer.crop_age = 7;
         farmer.last_tick = 0;
-        assert!(!farmer.tick(POS, now, None, |_| false));
+        assert!(!farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert!(farmer.output.iter().all(Option::is_none));
     }
 
     #[test]
-    fn iron_farm_and_farmer_hold_outputs_when_bank_is_full() {
+    fn farmer_ages_resident_past_adulthood_even_without_seed() {
+        let mut farmer = saved(Kind::Farmer);
+        assert!(set_age(farmer.villagers[0].as_mut().unwrap(), -5));
+        assert!(farmer.seed.is_none());
+        assert!(farmer.tick(POS, 100, None, &TestHarvest, |_| false));
+        assert_eq!(age(farmer.villagers[0].as_deref().unwrap()), Some(15));
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        assert!(farmer.tick(POS, 120, None, &TestHarvest, |_| false));
+        let resident = capsule::decode_item(&farmer.extract(true).unwrap()).unwrap();
+        assert_eq!(age(&resident), Some(35));
+    }
+
+    #[test]
+    fn farmer_removes_seed_before_resident_and_keeps_harvest() {
+        let mut farmer = saved(Kind::Farmer);
+        let resident = farmer.villagers[0].clone();
+        farmer.seed = Some("minecraft:wheat_seeds".into());
+        farmer.crop_age = 7;
+        farmer.output[0] = make_stack("minecraft:wheat", 3);
+        let output = farmer.output.clone();
+
+        let seed = farmer.extract(true).unwrap();
+        assert_eq!(stack_id(&seed).as_deref(), Some("minecraft:wheat_seeds"));
+        assert_eq!(stack_count(&seed), Some(1));
+        assert_eq!(farmer.villagers[0], resident);
+        assert!(farmer.seed.is_none());
+        assert_eq!(farmer.crop_age, 0);
+        assert_eq!(farmer.output, output);
+
+        let capsule_item = farmer.extract(true).unwrap();
+        assert_same_nbt(
+            &capsule::decode_item(&capsule_item).unwrap(),
+            resident.as_deref().unwrap(),
+        );
+        assert!(farmer.villagers[0].is_none());
+        assert_eq!(farmer.output, output);
+    }
+
+    #[test]
+    fn farmer_assigns_profession_for_nonpositive_xp_except_nitwits() {
+        for (xp, profession, expected, keeps_offers) in [
+            (-1, "minecraft:librarian", "minecraft:farmer", false),
+            (0, "minecraft:librarian", "minecraft:farmer", false),
+            (1, "minecraft:librarian", "minecraft:librarian", true),
+            (-1, "minecraft:nitwit", "minecraft:nitwit", true),
+            (0, "minecraft:farmer", "minecraft:farmer", true),
+        ] {
+            let mut villager: Compound = fastnbt::from_bytes(&offered_villager()).unwrap();
+            villager.insert("Xp".into(), Value::Int(xp));
+            let Some(Value::Compound(data)) = villager.get_mut("VillagerData") else {
+                panic!("missing villager data");
+            };
+            data.insert("profession".into(), Value::String(profession.into()));
+            let item = capsule::encode_item(&fastnbt::to_bytes(&villager).unwrap()).unwrap();
+            let mut farmer = Machine::empty(Kind::Farmer);
+            assert_eq!(farmer.receive(&item, 1), 1);
+            let fields: Compound =
+                fastnbt::from_bytes(farmer.villagers[0].as_deref().unwrap()).unwrap();
+            let Some(Value::Compound(data)) = fields.get("VillagerData") else {
+                panic!("missing villager data");
+            };
+            assert_eq!(
+                data.get("profession"),
+                Some(&Value::String(expected.into()))
+            );
+            assert_eq!(fields.contains_key("Offers"), keeps_offers);
+        }
+    }
+
+    #[test]
+    fn custom_seed_age_and_loot_survive_station_save() {
+        let mut farmer = Machine::empty(Kind::Farmer);
+        let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        villager.insert("Age".into(), Value::Int(0));
+        villager.insert("Xp".into(), Value::Int(0));
+        let mut villager = fastnbt::to_bytes(&villager).unwrap();
+        convert_farmer(&mut villager);
+        assert!(farmer_profession(&villager));
+        farmer.villagers[0] = Some(villager);
+        let seed = make_stack("test:seed", 1).unwrap();
+        let settings = crate::config::Settings {
+            crop_blacklist: vec!["test:blocked".into(), "#test:invalid".into()],
+            ..Default::default()
+        };
+        let allowed_crop = |id: &str| {
+            valid_crop(
+                id,
+                &settings,
+                |tag, item| match tag {
+                    "minecraft:villager_plantable_seeds" => item != "test:untagged",
+                    "test:invalid" => item == "test:tagged_blocked",
+                    _ => false,
+                },
+                |item| item != "test:not_a_block",
+            )
+        };
+        let before = farmer.write(POS).unwrap();
+        for rejected in [
+            "test:blocked",
+            "test:tagged_blocked",
+            "test:untagged",
+            "test:not_a_block",
+        ] {
+            assert_eq!(
+                farmer.receive_with_seed(&make_stack(rejected, 1).unwrap(), 64, allowed_crop),
+                0
+            );
+            assert_same_nbt(&farmer.write(POS).unwrap(), &before);
+        }
+        assert_eq!(farmer.receive_with_seed(&seed, 64, allowed_crop), 1);
+        farmer.crop_age = 12;
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        let now = (1..1000)
+            .find(|now| random_seed(POS, *now).is_multiple_of(10))
+            .unwrap();
+        farmer.farm(POS, now, &TestHarvest);
+        assert_eq!(farmer.crop_age, 0);
+        assert_eq!(
+            stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:diamond")
+        );
+    }
+
+    #[test]
+    fn iron_farm_sneak_use_prioritizes_resident_over_held_item() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = 100;
+        iron.output[0] = make_stack("minecraft:iron_ingot", 4);
+        assert!(!iron.iron_resident_requested(false));
+        assert!(iron.iron_resident_requested(true));
+        let resident = iron.extract(true).unwrap();
+        assert_eq!(stack_id(&resident).as_deref(), Some(capsule::ITEM));
+        assert_eq!(iron.progress, 100);
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(4));
+        assert!(!iron.iron_resident_requested(true));
+    }
+
+    #[test]
+    fn iron_farm_preserves_age_after_crossing_adulthood_and_reload() {
+        let mut iron = saved(Kind::IronFarm);
+        assert!(set_age(iron.villagers[0].as_mut().unwrap(), -5));
+        assert!(iron.tick(POS, 100, None, &TestHarvest, |_| false));
+        assert_eq!(age(iron.villagers[0].as_deref().unwrap()), Some(15));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert!(iron.tick(POS, 120, None, &TestHarvest, |_| false));
+        let resident = capsule::decode_item(&iron.extract(true).unwrap()).unwrap();
+        assert_eq!(age(&resident), Some(35));
+    }
+
+    #[test]
+    fn iron_farm_pauses_cycle_without_a_resident_and_resumes_after_reload() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = IRON_TIME - 20;
+        let resident = iron.extract(true).unwrap();
+        assert_eq!(iron.progress, IRON_TIME - 20);
+        assert!(!iron.tick(POS, 10_000, None, &TestHarvest, |_| false));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert_eq!(iron.receive(&resident, 1), 1);
+        assert_eq!(iron.progress, IRON_TIME - 20);
+        assert!(iron.tick(POS, 10_020, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 0);
+        assert!(
+            iron.output
+                .iter()
+                .flatten()
+                .any(|item| { stack_id(item).as_deref() == Some("minecraft:iron_ingot") })
+        );
+    }
+
+    #[test]
+    fn iron_farm_and_farmer_discard_overflow_and_reset_cycles() {
         let mut iron = saved(Kind::IronFarm);
         if let Some(villager) = iron.villagers[0].as_mut() {
             let _ = advance_age(villager, 2400);
         }
         iron.progress = IRON_TIME - 20;
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
-        iron.iron(POS, 4800, 20);
-        assert_eq!(iron.progress, IRON_TIME);
+        iron.iron(POS, 4800, 20, &TestHarvest);
+        assert_eq!(iron.progress, 0);
+        assert!(
+            iron.output
+                .iter()
+                .flatten()
+                .all(|item| stack_count(item) == Some(64))
+        );
         iron.output[0] = None;
         iron.output[1] = None;
-        iron.iron(POS, 4820, 20);
+        iron.iron(POS, 4820, 20, &TestHarvest);
+        assert_eq!(iron.progress, 20);
+        assert!(iron.output[0].is_none());
+        iron.progress = IRON_TIME - 20;
+        iron.iron(POS, 4840, 20, &TestHarvest);
         assert_eq!(iron.progress, 0);
         assert!(
             iron.output
@@ -2530,24 +3851,59 @@ mod tests {
         let now = (0..1000)
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
-        farmer.farm(POS, now);
-        assert_eq!(farmer.crop_age, 7);
+        farmer.farm(POS, now, &TestHarvest);
+        assert_eq!(farmer.crop_age, 0);
         assert!(
             farmer.output.iter().all(
                 |slot| stack_id(slot.as_deref().unwrap()).as_deref() == Some("minecraft:stone")
             )
         );
-        farmer.output[0] = None;
-        farmer.output[1] = None;
-        farmer.farm(POS, now);
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        farmer.output[0] = make_stack("minecraft:wheat", 63);
+        farmer.farm(POS, now, &TestHarvest);
+        assert_eq!(farmer.crop_age, 1);
+        assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(63));
+        farmer.crop_age = 7;
+        farmer.farm(POS, now, &TestHarvest);
         assert_eq!(farmer.crop_age, 0);
         assert_eq!(
             stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:wheat")
         );
+        assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(64));
         assert_eq!(
             stack_id(farmer.output[1].as_deref().unwrap()).as_deref(),
-            Some("minecraft:wheat_seeds")
+            Some("minecraft:stone")
+        );
+    }
+
+    #[test]
+    fn manual_trader_restocks_only_after_the_saved_deadline() {
+        let mut trader = Machine::empty(Kind::Trader);
+        trader.villagers[0] = Some(offered_villager());
+        trader.workstation = Some("minecraft:lectern".into());
+        trader.progress = 1200;
+        let payment = make_stack("minecraft:emerald", 8).unwrap();
+        assert_eq!(trader.receive(&payment, 64), 8);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None, None, None)
+                .unwrap()
+                .uses,
+            1
+        );
+        let mut trader = Machine::read(Kind::Trader, &trader.write(POS).unwrap()).unwrap();
+        let before = trader.write(POS).unwrap();
+        assert!(!trader.tick(POS, 1200, None, &TestHarvest, |_| false));
+        assert_same_nbt(&before, &trader.write(POS).unwrap());
+        assert!(trader.tick(POS, 1220, None, &TestHarvest, |_| false));
+        assert!(trader.progress > 1220);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None, None, None)
+                .unwrap()
+                .uses,
+            1
         );
     }
 
@@ -2568,7 +3924,9 @@ mod tests {
         );
         let original = trader.write(POS).unwrap();
         let mut reloaded = Machine::read(Kind::Trader, &original).unwrap();
-        let trade = reloaded.trade_once_with_limits(|_| Some(64), None).unwrap();
+        let trade = reloaded
+            .trade_once_with_limits(|_| Some(64), None, None, None)
+            .unwrap();
         assert_eq!(trade.index, 1);
         assert_eq!(trade.xp, 7);
         assert!(reloaded.input.iter().all(Option::is_none));
@@ -2588,6 +3946,78 @@ mod tests {
                 .iter()
                 .any(|item| stack_id(item).as_deref() == Some("minecraft:iron_ingot"))
         );
+    }
+
+    #[test]
+    fn traders_return_workstation_before_stored_trade_items() {
+        let mut manual = saved(Kind::Trader);
+        let mut automatic =
+            crate::station::Station::read(&fastnbt::to_bytes(&Compound::new()).unwrap()).unwrap();
+        automatic.machine.villager = capsule::tests::sample();
+        let cost = make_stack("minecraft:emerald", 4).unwrap();
+        let result = make_stack("minecraft:bread", 2).unwrap();
+        manual.workstation = Some("minecraft:lectern".into());
+        automatic.workstation = manual.workstation.clone();
+        manual.input[0] = Some(cost.clone());
+        automatic.machine.input[0] = Some(cost.clone());
+        manual.output[0] = Some(result.clone());
+        automatic.machine.output[0] = Some(result.clone());
+
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert!(capsule::decode_item(&item.unwrap()).is_ok());
+        }
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(
+                stack_id(&item.unwrap()).as_deref(),
+                Some("minecraft:lectern")
+            );
+        }
+        assert!(manual.workstation.is_none());
+        assert!(automatic.workstation.is_none());
+        assert_eq!(manual.input[0].as_ref(), Some(&cost));
+        assert_eq!(automatic.machine.input[0].as_ref(), Some(&cost));
+        assert_eq!(manual.output[0].as_ref(), Some(&result));
+        assert_eq!(automatic.machine.output[0].as_ref(), Some(&result));
+        for item in [manual.extract(true), automatic.extract(true)] {
+            assert_eq!(item, Some(cost.clone()));
+        }
+        for item in [manual.extract(false), automatic.extract(false)] {
+            assert_eq!(item, Some(result.clone()));
+        }
+    }
+
+    #[test]
+    fn breeder_extracts_second_parent_before_first() {
+        let first = capsule::tests::sample();
+        let mut second: Compound = fastnbt::from_bytes(&first).unwrap();
+        second.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![9, 8, 7, 6])),
+        );
+        let second = fastnbt::to_bytes(&second).unwrap();
+        let mut machine = Machine::empty(Kind::Breeder);
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&first).unwrap(), 1),
+            1
+        );
+        assert_eq!(
+            machine.receive(&capsule::encode_item(&second).unwrap(), 1),
+            1
+        );
+
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&second).unwrap()
+        );
+        assert!(machine.villagers[0].is_some());
+        assert!(machine.villagers[1].is_none());
+        let removed = capsule::decode_item(&machine.extract(true).unwrap()).unwrap();
+        assert_eq!(
+            capsule::validate_mob(&removed).unwrap(),
+            capsule::validate_mob(&first).unwrap()
+        );
+        assert!(machine.villagers.iter().all(Option::is_none));
     }
 
     #[test]
@@ -2634,6 +4064,42 @@ mod tests {
     }
 
     #[test]
+    fn full_commodity_input_rechecks_capacity_after_a_player_deposit() {
+        for (kind, id) in [
+            (Kind::Breeder, "minecraft:bread"),
+            (Kind::Converter, "minecraft:golden_apple"),
+            (Kind::Trader, "minecraft:emerald"),
+        ] {
+            let mut machine = Machine::empty(kind);
+            let full = make_stack(id, 64).unwrap();
+            let nearly_full = make_stack(id, 63).unwrap();
+            let offered = make_stack(id, 3).unwrap();
+            for _ in 0..3 {
+                assert_eq!(machine.receive(&full, 64), 64);
+            }
+            assert_eq!(machine.receive(&nearly_full, 64), 63);
+            let mut simulated = machine.clone();
+            assert_eq!(simulated.receive(&offered, 64), 1);
+            assert_eq!(machine.receive(&offered, 64), 1);
+            let mut machine = Machine::read(kind, &machine.write(POS).unwrap()).unwrap();
+            let before = machine.input.clone();
+            assert_eq!(machine.receive(&offered, 64), 0);
+            assert_eq!(machine.receive_automation(&offered, 64), 0);
+            assert_eq!(machine.input, before);
+            assert_same_nbt(&machine.extract(true).unwrap(), &full);
+            if kind == Kind::Trader {
+                assert_eq!(machine.receive(&offered, 64), 3);
+            } else {
+                assert_eq!(machine.receive_automation(&offered, 64), 3);
+            }
+            assert_same_nbt(machine.input[0].as_deref().unwrap(), &offered);
+            for slot in &machine.input[1..] {
+                assert_same_nbt(slot.as_deref().unwrap(), &full);
+            }
+        }
+    }
+
+    #[test]
     fn automation_obeys_source_input_roles_and_viewer_excludes_armor() {
         let capsule = capsule::encode_item(&capsule::tests::sample()).unwrap();
         let bread = make_stack("minecraft:bread", 1).unwrap();
@@ -2646,7 +4112,10 @@ mod tests {
         let mut farmer = Machine::empty(Kind::Farmer);
         let seed = make_stack("minecraft:wheat_seeds", 1).unwrap();
         assert_eq!(farmer.receive_automation(&seed, 64), 0);
-        assert_eq!(farmer.receive(&seed, 64), 1);
+        assert_eq!(
+            farmer.receive_with_seed(&seed, 64, |id| id == "minecraft:wheat_seeds"),
+            1
+        );
 
         let mut breeder = Machine::empty(Kind::Breeder);
         assert_eq!(breeder.receive_automation(&capsule, 1), 0);
@@ -2713,6 +4182,78 @@ mod tests {
     }
 
     #[test]
+    fn producer_hopper_stale_peek_cannot_take_a_replacement_output() {
+        let first_mob = capsule::tests::sample();
+        let mut second_mob: Compound = fastnbt::from_bytes(&first_mob).unwrap();
+        second_mob.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![5, 6, 7, 8])),
+        );
+        let second_mob = fastnbt::to_bytes(&second_mob).unwrap();
+        let marked = |id, marker| {
+            let mut item: Compound = fastnbt::from_bytes(&make_stack(id, 3).unwrap()).unwrap();
+            item.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                )])),
+            );
+            fastnbt::to_bytes(&item).unwrap()
+        };
+        for kind in [
+            Kind::Breeder,
+            Kind::Incubator,
+            Kind::Converter,
+            Kind::Farmer,
+            Kind::IronFarm,
+        ] {
+            let (first, second, count) = match kind {
+                Kind::Farmer => (
+                    marked("minecraft:wheat", 1),
+                    marked("minecraft:wheat", 2),
+                    3,
+                ),
+                Kind::IronFarm => (
+                    marked("minecraft:iron_ingot", 1),
+                    marked("minecraft:iron_ingot", 2),
+                    3,
+                ),
+                _ => (
+                    capsule::encode_item(&first_mob).unwrap(),
+                    capsule::encode_item(&second_mob).unwrap(),
+                    1,
+                ),
+            };
+            let mut machine = Machine::empty(kind);
+            machine.output[0] = Some(first.clone());
+            let stale = machine.take_automation(0, None).unwrap();
+            assert_same_nbt(&machine.extract(false).unwrap(), &first);
+            assert!(machine.take_automation(0, Some(&stale)).is_none());
+            // A newly produced result occupies the now-free slot. The old
+            // hopper observation must not consume its different components.
+            machine.output[0] = Some(second.clone());
+            let mut machine = Machine::read(kind, &machine.write(POS).unwrap()).unwrap();
+            assert!(machine.take_automation(0, Some(&stale)).is_none());
+            assert_same_nbt(machine.output[0].as_deref().unwrap(), &second);
+            let next = machine.take_automation(0, None).unwrap();
+            let moved = machine.take_automation(0, Some(&next)).unwrap();
+            assert_same_nbt(&moved, &with_count(&second, 1).unwrap());
+            let dropped = machine.drops();
+            if count == 1 {
+                assert!(dropped.is_empty());
+                assert_eq!(
+                    capsule::validate_mob(&capsule::decode_item(&moved).unwrap()).unwrap(),
+                    [5, 6, 7, 8]
+                );
+            } else {
+                assert_eq!(dropped.len(), 1);
+                assert_same_nbt(&dropped[0], &with_count(&second, count - 1).unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn inventory_viewer_accepts_registry_confirmed_ninety_nine_stacks() {
         let mut viewer = Machine::empty(Kind::InventoryViewer);
         viewer.villagers[0] = Some(capsule::tests::sample());
@@ -2728,6 +4269,43 @@ mod tests {
                 if fields.get("id") == Some(&Value::String("modded:bulk_ingot".into()))
                     && fields.get("count") == Some(&Value::Int(99)))
         }));
+    }
+
+    #[test]
+    fn inventory_viewer_previews_captured_equipment_before_any_transfer() {
+        let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let helmet = make_stack("minecraft:iron_helmet", 1).unwrap();
+        let legacy_helmet = make_stack("minecraft:diamond_helmet", 1).unwrap();
+        villager.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "head".into(),
+                Value::Compound(fastnbt::from_bytes(&helmet).unwrap()),
+            )])),
+        );
+        villager.insert(
+            "ArmorItems".into(),
+            Value::List(vec![
+                Value::Compound(Compound::new()),
+                Value::Compound(Compound::new()),
+                Value::Compound(Compound::new()),
+                Value::Compound(fastnbt::from_bytes(&legacy_helmet).unwrap()),
+            ]),
+        );
+        let snapshot = fastnbt::to_bytes(&villager).unwrap();
+        let mut viewer = Machine::empty(Kind::InventoryViewer);
+        assert_eq!(
+            viewer.receive(&capsule::encode_item(&snapshot).unwrap(), 1),
+            1
+        );
+        let checkpoint = viewer.write(POS).unwrap();
+        let restored = Machine::read(Kind::InventoryViewer, &checkpoint).unwrap();
+        let screen = viewer_preview(restored.villagers[0].as_deref().unwrap()).unwrap();
+        assert_eq!(
+            stack_id(screen[11].as_deref().unwrap()).as_deref(),
+            Some("minecraft:iron_helmet")
+        );
+        assert_eq!(stack_count(screen[11].as_deref().unwrap()), Some(1));
     }
 
     #[test]
@@ -2881,6 +4459,48 @@ mod tests {
     }
 
     #[test]
+    fn viewer_hopper_peek_and_player_withdrawal_keep_fixed_slot_identity() {
+        let mut viewer = saved(Kind::InventoryViewer);
+        let marked = |marker| {
+            let mut item: Compound =
+                fastnbt::from_bytes(&make_stack("minecraft:bread", 3).unwrap()).unwrap();
+            item.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                )])),
+            );
+            fastnbt::to_bytes(&item).unwrap()
+        };
+        let first = marked(1);
+        let second = marked(2);
+        assert_eq!(viewer.receive(&first, 64), 3);
+        assert_eq!(viewer.receive_automation(&second, 64), 3);
+        let stale = viewer.take_automation(0, None).unwrap();
+        let removed = viewer_take(viewer.villagers[0].as_mut().unwrap(), 0, false).unwrap();
+        assert_same_nbt(&removed, &first);
+        let mut viewer = Machine::read(Kind::InventoryViewer, &viewer.write(POS).unwrap()).unwrap();
+        assert!(viewer.take_automation(0, Some(&stale)).is_none());
+        let slots = viewer_items(viewer.villagers[0].as_deref().unwrap()).unwrap();
+        assert!(slots[0].is_none());
+        assert_same_nbt(slots[1].as_deref().unwrap(), &second);
+        let peek = viewer.take_automation(1, None).unwrap();
+        assert!(viewer.take_automation(1, Some(&stale)).is_none());
+        assert!(viewer.take_automation(1, Some(&peek)).is_some());
+        let drops = viewer.drops();
+        assert_eq!(drops.len(), 1);
+        let resident = capsule::decode_item(&drops[0]).unwrap();
+        assert_eq!(capsule::validate_mob(&resident).unwrap(), [1, 2, 3, 4]);
+        let slots = viewer_items(&resident).unwrap();
+        assert!(slots[0].is_none());
+        assert_same_nbt(
+            slots[1].as_deref().unwrap(),
+            &with_count(&second, 2).unwrap(),
+        );
+    }
+
+    #[test]
     fn inventory_viewer_preserves_explicit_slot_tags_during_concurrent_storage() {
         let mut fields: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         fields.insert(
@@ -2922,5 +4542,36 @@ mod tests {
         let slots = viewer_items(&villager).unwrap();
         assert_eq!(stack_count(slots[0].as_deref().unwrap()), Some(3));
         assert_eq!(stack_count(slots[7].as_deref().unwrap()), Some(2));
+    }
+
+    #[test]
+    fn viewer_slot_holes_and_external_generation_survive_reload() {
+        let original = capsule::tests::sample();
+        let mut slots = vec![None; 8];
+        slots[5] = make_stack("minecraft:carrot", 3);
+        let updated = viewer_replace(&original, &slots).unwrap();
+        let restored = viewer_items(&updated).unwrap();
+        assert!(restored[..5].iter().all(Option::is_none));
+        assert!(same_viewer_stack(
+            restored[5].as_deref(),
+            slots[5].as_deref()
+        ));
+        let mut machine = Machine::empty(Kind::InventoryViewer);
+        machine.villagers[0] = Some(updated);
+        machine.invalidate_viewer();
+        let machine = Machine::read(Kind::InventoryViewer, &machine.write(POS).unwrap()).unwrap();
+        assert_eq!(machine.viewer_generation, 1);
+        let context = ViewerContext {
+            position: POS,
+            incarnation: 42,
+            generation: 1,
+            farmer: true,
+        };
+        let decoded = ViewerContext::decode(&context.encode()).unwrap();
+        assert_eq!(decoded.position, POS);
+        assert_eq!(decoded.incarnation, 42);
+        assert_eq!(decoded.generation, machine.viewer_generation);
+        assert!(decoded.farmer);
+        assert!(ViewerContext::decode(&context.encode()[..28]).is_none());
     }
 }

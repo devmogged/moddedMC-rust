@@ -1,94 +1,148 @@
-# Read-only stock-client villager inventory menu plus direct input/slot extraction.
-# The pinned upstream Inventory Viewer has eight inventory and four armor slots.
-# The vanilla menu is read-only; machine controls provide the actual transfers.
+# Editable stock-client villager inventory: shared views, native armor fitting, and stale-view rejection.
 mods target\mods\easy-villagers.mmc
 start
 expect moddedmc: loaded easy-villagers
 cmd forceload add 1020 1020 1032 1032
-wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1032 100 1032
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
 cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+await 15 Changed the block at 1027, 101, 1025
 botstart alice
-wait 3
+await 15 \[bot\] joined as alice
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1024.5
-wait 1
-cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:diamond",count:7},{id:"minecraft:carrot",count:2}],equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
-wait 1
-cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Inventory
-await 3 minecraft:diamond
+await 15 Teleported alice
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;124,456,789,1011],Tags:["viewer_original"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:diamond",count:7},{id:"minecraft:carrot",count:2}],equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
+await 15 Summoned new Villager
+await-cmd 15 has the following entity data: .*minecraft:diamond && data get entity @e[type=minecraft:villager,tag=viewer_original,limit=1] Inventory
+await-cmd 15 has the following entity data: "minecraft:iron_helmet" && data get entity @e[type=minecraft:villager,tag=viewer_original,limit=1] equipment.head.id
 cmd item replace entity alice hotbar.0 with minecraft:air
 bot hotbar 0
 bot input sneak
-bot use-entity villager 1025.5 101 1025.5 main
+bot interact villager 1025.5 101 1025.5 main
 bot input none
-wait 1
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
 bot use 1027 101 1025
-wait 1
-bot expect slot 36 minecraft:air 0
-bot use 1027 101 1025
-wait 1
-bot expect slot 0 minecraft:diamond 7
-bot expect slot 1 minecraft:carrot 2
-bot expect slot 11 minecraft:iron_helmet 1
-bot inventory-click 0 left
-wait 1
-bot expect slot 0 minecraft:diamond 7
-bot expect cursor minecraft:air 0
-bot inventory-close
-wait 1
-# New bread stack enters the villager's native NBT inventory.
+await-cmd 15 No items were found on player alice && clear alice easy_villagers:villager 0
+# A held stack opens the viewer rather than bypassing its slot rules.
 cmd item replace entity alice hotbar.0 with minecraft:bread 3
+await-cmd 15 Found 3 matching item && clear alice minecraft:bread 0
 bot use 1027 101 1025
-wait 1
-bot expect slot 36 minecraft:air 0
-bot use 1027 101 1025
-wait 1
-bot expect slot 2 minecraft:bread 3
-bot inventory-close
-# Two clock presses select inventory slot #3 (zero-based index 2);
-# a hopper item is the extraction control and itself is not consumed.
-cmd item replace entity alice hotbar.0 with minecraft:clock
-bot use 1027 101 1025
-wait 1
-bot use 1027 101 1025
-wait 1
-cmd data get block 1027 101 1025 EasyVillagersUtility.Selected
-await 3 following block data: 2
-cmd item replace entity alice hotbar.0 with minecraft:hopper
-bot use 1027 101 1025
-wait 1
-cmd clear alice minecraft:bread 0
-await 3 Found 3 matching item
-cmd item replace entity alice hotbar.0 with minecraft:air
-bot use 1027 101 1025
-wait 1
+await 10 \[bot\] did: use 1027 101 1025
 bot expect slot 0 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 0 minecraft:diamond 7
 bot expect slot 1 minecraft:carrot 2
-bot expect slot 2 minecraft:air 0
+await 10 \[bot\] did: expect slot 1 minecraft:carrot 2
+bot expect slot 11 minecraft:iron_helmet 1
+await 10 \[bot\] did: expect slot 11 minecraft:iron_helmet 1
+bot expect slot 45 minecraft:bread 3
+await 10 \[bot\] did: expect slot 45 minecraft:bread 3
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode survival witness
+cmd tp witness 1024.5 101 1024.5
+await 15 Teleported witness
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 0 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 0 minecraft:diamond 7
+# Both viewers observe the same backing record; taking slot zero leaves slot one intact.
+botselect alice
+cmd give alice minecraft:stone 2240
+await-cmd 15 Found 2240 matching item && clear alice minecraft:stone 0
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left
+bot expect slot 0 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 0 minecraft:diamond 7
+await-cmd 15 No items were found on player alice && clear alice minecraft:diamond 0
+cmd clear alice minecraft:stone
+await-cmd 15 No items were found on player alice && clear alice minecraft:stone 0
+bot inventory-click 0 shift-left
+await-cmd 15 Found 7 matching item && clear alice minecraft:diamond 0
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:carrot 2
+await 10 \[bot\] did: expect slot 1 minecraft:carrot 2
+botselect witness
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:carrot 2
+await 10 \[bot\] did: expect slot 1 minecraft:carrot 2
+botselect alice
+bot inventory-click 45 shift-left
+await-cmd 15 No items were found on player alice && clear alice minecraft:bread 0
+bot expect slot 0 minecraft:bread 3
+await 10 \[bot\] did: expect slot 0 minecraft:bread 3
+# A mob head uses the native registry, not an item-name suffix. Only one fits.
+bot inventory-click 11 shift-left
+await-cmd 15 Found 1 matching item && clear alice minecraft:iron_helmet 0
+cmd item replace entity alice hotbar.1 with minecraft:zombie_head 2
+await-cmd 15 Found 2 matching item && clear alice minecraft:zombie_head 0
+bot expect slot 46 minecraft:zombie_head 2
+await 10 \[bot\] did: expect slot 46 minecraft:zombie_head 2
+bot inventory-click 46 shift-left
+await-cmd 15 Found 1 matching item && clear alice minecraft:zombie_head 0
+bot expect slot 11 minecraft:zombie_head 1
+await 10 \[bot\] did: expect slot 11 minecraft:zombie_head 1
+botselect witness
+bot expect slot 11 minecraft:zombie_head 1
+await 10 \[bot\] did: expect slot 11 minecraft:zombie_head 1
+# Remove the resident while a second screen is open, then reinsert the same UUID.
+botselect alice
 bot inventory-close
-# Sneak empty-hand returns villager capsule with its original inventory/armor.
+await 10 \[bot\] did: inventory-close
+cmd clear alice minecraft:diamond
+cmd clear alice minecraft:iron_helmet
+cmd clear alice minecraft:zombie_head
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
 bot input sneak
 bot use 1027 101 1025
 bot input none
-wait 1
-cmd clear alice easy_villagers:villager 0
-await 3 Found 1 matching item
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1027 101 1025
+await-cmd 15 No items were found on player alice && clear alice easy_villagers:villager 0
+botselect witness
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left
+await-cmd 15 No items were found on player witness && clear witness minecraft:bread 0
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 0 minecraft:bread 3
+await 10 \[bot\] did: expect slot 0 minecraft:bread 3
+bot expect slot 11 minecraft:zombie_head 1
+await 10 \[bot\] did: expect slot 11 minecraft:zombie_head 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+# Return the original capsule and restart before releasing it.
+botselect alice
+bot input sneak
+bot use 1027 101 1025
+bot input none
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
 cmd save-all flush
-await 4 Saved the game
+await 60 Saved the game
 bot quit
 stop
 start
 cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1025
 botstart alice
-wait 3
-cmd tp alice 1023.5 101 1024.5
-wait 1
-cmd clear alice easy_villagers:villager 0
-await 3 Found 1 matching item
-cmd item replace entity alice hotbar.0 with minecraft:air
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 101 1024.5
+await 15 Teleported alice
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
 bot hotbar 0
+bot use 1028 100 1025 up
+await-cmd 15 has the following entity data: "minecraft:zombie_head" && data get entity @e[type=minecraft:villager,tag=viewer_original,limit=1] equipment.head.id
+cmd data get entity @e[type=minecraft:villager,tag=viewer_original,limit=1] UUID
+await 15 has the following entity data: \[I; 124, 456, 789, 1011\]
+cmd data get entity @e[type=minecraft:villager,tag=viewer_original,limit=1] Inventory
+await 15 has the following entity data: (?=.*minecraft:bread)(?=.*minecraft:carrot)(?!.*minecraft:diamond)
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
 bot quit
 reject (?i)panic|panicked|failed to refund
 stop

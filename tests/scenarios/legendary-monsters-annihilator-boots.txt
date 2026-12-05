@@ -1,0 +1,38 @@
+# Released Annihilator boots remove weakness and slowness only when worn.
+mods target\mods\legendary-monsters.mmc
+start
+botstart wearer
+wait 3
+expect \[bot\] joined as wearer
+cmd gamemode survival wearer
+cmd item replace entity wearer hotbar.0 with legendary_monsters:annihilator_boots
+cmd item replace entity wearer armor.feet with minecraft:netherite_boots
+cmd effect give wearer minecraft:weakness 120
+cmd effect give wearer minecraft:slowness 120
+await-cmd 10 is 0(\.0)?$ && attribute wearer minecraft:attack_damage get
+await-cmd 10 is 0\.08[0-9]+$ && attribute wearer minecraft:movement_speed get
+cmd item replace entity wearer armor.feet with legendary_monsters:annihilator_boots
+cmd effect give wearer minecraft:night_vision 120
+await-cmd 10 is 1(\.0)?$ && attribute wearer minecraft:attack_damage get
+await-cmd 10 is 0\.100000001[0-9]*$ && attribute wearer minecraft:movement_speed get
+cmd effect clear wearer minecraft:night_vision
+wait 0.5
+expect Removed effect Night Vision from wearer
+bot quit
+stop
+start
+botstart wearer
+wait 3
+expect \[bot\] joined as wearer
+cmd effect give wearer minecraft:weakness 120
+cmd effect give wearer minecraft:slowness 120
+await-cmd 10 is 1(\.0)?$ && attribute wearer minecraft:attack_damage get
+await-cmd 10 is 0\.100000001[0-9]*$ && attribute wearer minecraft:movement_speed get
+cmd item replace entity wearer armor.feet with minecraft:air
+cmd effect give wearer minecraft:weakness 120
+cmd effect give wearer minecraft:slowness 120
+await-cmd 10 is 0(\.0)?$ && attribute wearer minecraft:attack_damage get
+await-cmd 10 is 0\.08[0-9]+$ && attribute wearer minecraft:movement_speed get
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

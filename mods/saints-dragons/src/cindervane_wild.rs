@@ -19,8 +19,8 @@ use crate::{
 pub const SOCIAL: u64 = 40;
 pub const DRINK: u64 = 41;
 pub(crate) const PARENT: &str = "saintsdragons:parent";
-const PACK: &str = "saintsdragons:pack";
-const PACK_RADIUS: f64 = 48.0;
+pub(crate) const PACK: &str = "saintsdragons:pack";
+pub(crate) const PACK_RADIUS: f64 = 48.0;
 const PACK_CAPACITY: usize = 4;
 
 #[derive(Clone, Copy, Default)]
@@ -99,8 +99,14 @@ fn adult(mob: Entity<'_>) -> bool {
         && !eggs::is_juvenile(mob)
 }
 
-fn pack_member(mob: Entity<'_>) -> bool {
+pub(crate) fn pack_member(mob: Entity<'_>) -> bool {
     adult(mob) && !taming::is_tamed(mob)
+}
+
+pub(crate) fn clear_ineligible_link(mob: Entity<'_>) {
+    if !pack_member(mob) {
+        save_link(mob, PACK, None);
+    }
 }
 
 fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64, vertical: f64) -> Vec<i32> {
@@ -228,10 +234,12 @@ fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let usable = |m: Member| {
         !m.female && m.leader.is_none_or(|uuid| uuid == m.uuid) && capacity(m, me, &others)
     };
-    let selected = others
-        .iter()
-        .copied()
-        .find(|m| Some(m.uuid) == me.leader && usable(*m))
+    let selected = me
+        .leader
+        .filter(|uuid| *uuid != me.uuid)
+        .and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid))
+        .and_then(|id| entities.with_entity(world, id, member).flatten())
+        .filter(|m| usable(*m))
         .or_else(|| {
             let mut best = (!me.female).then_some(me);
             for candidate in others.iter().copied().filter(|m| usable(*m)) {
@@ -261,6 +269,7 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let baby = eggs::is_juvenile(mob);
+    clear_ineligible_link(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
         pack_flight::stop(mob.id());
@@ -295,6 +304,23 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .get(&mob.id())
         .copied()
         .unwrap_or_default();
+    // Java refreshes immediately when a previously cached leader becomes
+    // unavailable, even if the normal refresh deadline has not elapsed.
+    if !baby && let Some(target) = state.target {
+        let valid = entities
+            .with_entity(world, target, |other| {
+                member(other).is_some_and(|m| {
+                    Some(m.uuid) == link(mob, PACK)
+                        && !m.female
+                        && m.leader.is_none_or(|uuid| uuid == m.uuid)
+                })
+            })
+            .unwrap_or(false);
+        if !valid {
+            state.target = None;
+            state.next_search = 0;
+        }
+    }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && state.search_due(now, baby)
     {
         state.target = if baby {
@@ -533,24 +559,35 @@ fn water_surface(pos: moddedmc_api::Pos) -> [f64; 3] {
     ]
 }
 
-fn in_reach(at: [f64; 3], water: [f64; 3]) -> bool {
-    (at[0] - water[0]).hypot(at[2] - water[2]) <= 4.5 && (at[1] - water[1]).abs() <= 2.5
+fn drink_profile(kind: &str) -> (f64, i32, u64) {
+    match kind {
+        "saintsdragons:ignivorus" => (7.5, 20, 140),
+        "saintsdragons:raevyx" => (5.5, 12, 100),
+        _ => (4.5, 12, 80),
+    }
+}
+
+fn in_reach(at: [f64; 3], water: [f64; 3], reach: f64) -> bool {
+    (at[0] - water[0]).hypot(at[2] - water[2]) <= reach && (at[1] - water[1]).abs() <= 2.5
 }
 
 /// DragonDrinkBehaviour.findSites: source water within 12 horizontal and four vertical blocks.
 /// shortcut: the host provides vanilla walk_to but no path endpoint preview or node limit.
 /// Find a dry nearby stance and reject a failed approach after 240 ticks.
-fn drink_site(world: World<'_>, mob: Entity<'_>) -> Option<DrinkSite> {
+fn drink_site(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Option<DrinkSite> {
     let view = mob.view()?;
     let body = mob.body()?;
     let origin = flight::cell(view.position);
-    for r in 0_i32..=12 {
+    let downward = 4.max((body.max[1] - body.min[1]).ceil() as i32 + 2);
+    let stance_distance = if reach > 4.5 { 7 } else { 3 };
+    let diagonal = if reach > 4.5 { 5 } else { 2 };
+    for r in 0_i32..=radius {
         for dx in -r..=r {
             for dz in -r..=r {
-                if dx.abs().max(dz.abs()) != r || dx * dx + dz * dz > 144 {
+                if dx.abs().max(dz.abs()) != r || dx * dx + dz * dz > radius * radius {
                     continue;
                 }
-                for dy in (-4..=4).rev() {
+                for dy in (-downward..=4).rev() {
                     let water = moddedmc_api::Pos {
                         x: origin.x + dx,
                         y: origin.y + dy,
@@ -560,21 +597,21 @@ fn drink_site(world: World<'_>, mob: Entity<'_>) -> Option<DrinkSite> {
                         continue;
                     }
                     let surface = water_surface(water);
-                    if dry(world, view.position) && in_reach(view.position, surface) {
+                    if dry(world, view.position) && in_reach(view.position, surface, reach) {
                         return Some(DrinkSite {
                             water,
                             stance: view.position,
                         });
                     }
                     for (x, z) in [
-                        (3, 0),
-                        (-3, 0),
-                        (0, 3),
-                        (0, -3),
-                        (2, 2),
-                        (2, -2),
-                        (-2, 2),
-                        (-2, -2),
+                        (stance_distance, 0),
+                        (-stance_distance, 0),
+                        (0, stance_distance),
+                        (0, -stance_distance),
+                        (diagonal, diagonal),
+                        (diagonal, -diagonal),
+                        (-diagonal, diagonal),
+                        (-diagonal, -diagonal),
                     ] {
                         for y in -2..=2 {
                             let stance = [
@@ -607,21 +644,38 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let now = tick_count();
+    let kind = mobs.kind(mob).unwrap_or_default();
+    let ignivorus = kind == "saintsdragons:ignivorus";
+    let raevyx = kind == "saintsdragons:raevyx";
+    let (reach, radius, duration) = drink_profile(kind);
     let mut state = DRINKS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&mob.id())
         .copied()
         .unwrap_or_default();
-    let eligible = pack_member(mob)
-        && ai.target(mob).is_none()
+    let eligible = (if ignivorus || raevyx {
+        mob.flags() & ENTITY_ALIVE != 0
+            && !eggs::is_juvenile(mob)
+            && !crate::stun::ignivorus_stunned(mob)
+            && !crate::stun::raevyx_stunned(mob)
+            && !(if ignivorus {
+                crate::combat_ignivorus::rescue_blocked(mob)
+            } else {
+                crate::combat_raevyx::rescue_blocked(mob)
+            })
+            && crate::roost::sleep_clip(mob.id()).is_none()
+            && (!taming::is_tamed(mob) || taming::order_name(mob) == "wander")
+    } else {
+        pack_member(mob)
+    }) && ai.target(mob).is_none()
         && mobs.passengers(mob).is_empty()
         && mob.vehicle().is_none()
         && !flight::active(mob.id())
         && !eggs::water_at(world, flight::cell(view.position));
     let result = match phase {
         goal_phase::CAN_START if eligible && view.on_ground && now >= state.next => {
-            state.site = drink_site(world, mob);
+            state.site = drink_site(world, mob, reach, radius);
             state.next = now + 100;
             state.site.is_some()
         }
@@ -639,7 +693,10 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::TICK => {
             if let Some(site) = state.site {
                 let water = water_surface(site.water);
-                if view.on_ground && dry(world, view.position) && in_reach(view.position, water) {
+                if view.on_ground
+                    && dry(world, view.position)
+                    && in_reach(view.position, water, reach)
+                {
                     ai.stop(mob);
                     ai.look_at(mob, water);
                     let yaw = (water[2] - view.position[2])
@@ -660,7 +717,7 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let align = *state.align.get_or_insert(now + 15);
                     if now >= align && !state.drinking {
                         state.drinking = true;
-                        state.deadline = now + 80;
+                        state.deadline = now + duration;
                         state.next = state.deadline + 1200 + crate::ai::random(1201);
                     }
                 } else if state.align.is_some() {
@@ -742,8 +799,26 @@ mod tests {
 
     #[test]
     fn drinking_requires_horizontal_and_vertical_reach() {
-        assert!(in_reach([0.0, 2.5, 0.0], [4.5, 0.0, 0.0]));
-        assert!(!in_reach([0.0, 2.51, 0.0], [4.5, 0.0, 0.0]));
-        assert!(!in_reach([0.0, 0.0, 0.0], [4.0, 0.0, 4.0]));
+        assert!(in_reach([0.0, 2.5, 0.0], [4.5, 0.0, 0.0], 4.5));
+        assert!(!in_reach([0.0, 2.51, 0.0], [4.5, 0.0, 0.0], 4.5));
+        assert!(!in_reach([0.0, 0.0, 0.0], [4.0, 0.0, 4.0], 4.5));
+    }
+
+    #[test]
+    fn ignivorus_drinking_uses_released_reach_and_duration() {
+        let (reach, radius, duration) = drink_profile("saintsdragons:ignivorus");
+        assert!((reach - 7.5).abs() < 1e-6);
+        assert_eq!((radius, duration), (20, 140));
+        assert!(in_reach([0.0, 2.5, 0.0], [7.5, 0.0, 0.0], reach));
+        assert!(!in_reach([0.0, 0.0, 0.0], [7.51, 0.0, 0.0], reach));
+    }
+
+    #[test]
+    fn raevyx_drinking_uses_release_duration_and_reach() {
+        let (reach, _, duration) = drink_profile("saintsdragons:raevyx");
+        assert!((reach - 5.5).abs() < 1e-6);
+        assert_eq!(duration, 100);
+        assert!(in_reach([0.0; 3], [5.5, 0.0, 0.0], reach));
+        assert!(!in_reach([0.0; 3], [5.51, 0.0, 0.0], reach));
     }
 }

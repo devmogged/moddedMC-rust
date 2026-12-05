@@ -1,0 +1,29 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:brewing_stand"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "count": 1,
+      "id": "minecraft:blaze_powder"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:blaze_powder"
+    }
+  ],
+  "processing_time": 100
+}

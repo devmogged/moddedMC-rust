@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub const ID: &str = "create:spout";
-const TANK_CAPACITY: u32 = 1_000;
+pub(super) const TANK_CAPACITY: u32 = 1_000;
 const FILLING_TIME: i32 = 20;
 const FILL_TICK: i32 = 5;
 const IDLE: i32 = -1;

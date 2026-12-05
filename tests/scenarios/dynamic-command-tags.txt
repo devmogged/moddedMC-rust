@@ -1,0 +1,32 @@
+# Runtime block tags: nested native content, known empty, unknown and expanded vanilla tags.
+mods target/mods/quark.mmc
+datapack tests/fixtures/dynamic-command-tags dynamic-command-tags
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1029.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 105 1024 if loaded 1035 105 1035
+cmd setblock 1027 105 1027 quark:framed_glass
+cmd setblock 1028 105 1027 quark:red_framed_glass
+cmd setblock 1029 105 1027 quark:dirty_glass_pane
+cmd setblock 1030 105 1027 minecraft:oak_planks
+cmd setblock 1031 105 1027 minecraft:dirt
+cmd setblock 1032 105 1027 minecraft:stone
+await-cmd 20 ^Test passed$ && execute if block 1027 105 1027 #quark:framed_glasses if block 1028 105 1027 #quark:framed_glasses if block 1028 105 1027 #quark:stained_framed_glasses unless block 1027 105 1027 #quark:stained_framed_glasses
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1027 #c:glass_panes/silica[waterlogged=false] unless block 1029 105 1027 #c:glass_panes/silica[waterlogged=true]
+await-cmd 20 ^Test passed$ && execute if block 1027 105 1027 #predicate_test:combined if block 1029 105 1027 #predicate_test:combined if block 1030 105 1027 #predicate_test:combined if block 1031 105 1027 #minecraft:planks if block 1031 105 1027 #predicate_test:combined unless block 1032 105 1027 #predicate_test:combined unless block 1032 105 1027 #predicate_test:empty
+cmd execute if block 1032 105 1027 #predicate_test:unknown
+await 5 (?i)unknown block tag
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 60 ^Test passed$ && execute if loaded 1027 105 1027 if block 1028 105 1027 #quark:framed_glasses if block 1029 105 1027 #c:glass_panes/silica[waterlogged=false] if block 1031 105 1027 #minecraft:planks unless block 1032 105 1027 #predicate_test:empty
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

@@ -6,16 +6,26 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
+pub mod corpse;
+pub mod create_arm;
+pub mod create_arm_io;
 pub mod create_assembly;
 pub mod create_bearings;
+pub mod create_contraption;
+pub mod create_display_sources;
+pub mod create_fan;
 pub mod create_fluid_pumps;
 pub mod create_fluid_tanks;
 pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_mounted_energy;
 pub mod create_polishing;
+pub mod create_schedule_conditions;
+pub mod create_threshold_observables;
 pub mod create_transport;
+pub mod create_value_settings;
 pub mod create_wrench;
+pub mod fluid_handlers;
 pub mod item_energy;
 pub mod stationary_energy;
 

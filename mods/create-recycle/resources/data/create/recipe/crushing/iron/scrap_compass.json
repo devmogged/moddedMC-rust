@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:compass"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:redstone"
+    }
+  ],
+  "processing_time": 100
+}

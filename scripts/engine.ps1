@@ -1,11 +1,11 @@
-# Builds a pack server: Pumpkin (engine/pumpkin, our fork devmogged/Pumpkin, branch moddedmc) with
+# Builds a pack server: Pumpkin (engine/pumpkin, our fork devmogged/mmc-engine, branch moddedmc) with
 # the content host, plus the test bot.
 #   scripts\engine.ps1 build [-Pack dev] [-Profile pack|release|dev]
 #     pack     (default) optimized, incremental, no fat LTO: fast rebuilds while working
 #     release  fat LTO, for deploys and benchmarks (slow: start it in the background)
 #     dev      unoptimized debug build
 # Output: engine\target\<profile dir>\pack-<name>.exe and moddedmc-bot.exe.
-# Engine changes are ordinary commits in engine/pumpkin (push them to devmogged/Pumpkin).
+# Engine changes are ordinary commits in engine/pumpkin (push them to devmogged/mmc-engine).
 param(
     [Parameter(Mandatory)][ValidateSet('build')] [string]$Action,
     [string]$Pack = 'dev',

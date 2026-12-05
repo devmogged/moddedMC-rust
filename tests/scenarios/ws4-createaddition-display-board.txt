@@ -1,0 +1,87 @@
+# Accumulator external display source uses Create's real powered flap layouts.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 98 2995 3010 99 3015 minecraft:stone
+cmd setblock 3002 101 3006 create:display_board[facing=north]
+cmd setblock 3001 101 3006 create:display_board[facing=north]
+cmd setblock 3002 100 3006 create:display_board[facing=north]
+cmd setblock 3001 100 3006 create:display_board[facing=north]
+await-cmd 8 following block data: 2$ && data get block 3002 101 3006 XSize
+await-cmd 8 following block data: 2$ && data get block 3002 101 3006 YSize
+cmd setblock 3003 101 3006 create:cogwheel[axis=z]
+cmd setblock 3003 101 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 101 3007
+cmd kinetics 3003 101 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 "moddedmc:Running"
+cmd setblock 3003 100 3003 createaddition:modular_accumulator
+cmd setblock 3003 100 3004 createaddition:modular_accumulator
+cmd setblock 3004 100 3003 createaddition:modular_accumulator
+cmd setblock 3004 100 3004 createaddition:modular_accumulator
+await-cmd 8 following block data: 8000000$ && data get block 3003 100 3003 EnergyCapacity
+cmd data merge block 3003 100 3003 {EnergyContent:{energy:2000000}}
+cmd tp tester 3002.5 100 3004.5
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 1
+bot use 3001 101 3006 north
+wait 1
+bot use 3003 100 3004 up
+await-cmd 8 Test passed && execute if block 3003 101 3004 create:display_link[facing=up,powered=false]
+bot hotbar 1
+wait 1
+bot use 3003 101 3004 north
+wait 1
+bot click-label Accumulator - Percentage - Line 2
+await-cmd 8 following block data: 1$ && data get block 3003 101 3004 Source.Mode
+await-cmd 8 following block data: .*25%.* && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 8 following block data: "Number" && data get block 3002 101 3006 Display1.Key
+await-cmd 8 following block data: "numeric" && data get block 3002 101 3006 Display1.Sections[0].Cycle
+bot use 3003 101 3004 north
+wait 1
+bot click-label Accumulator - Progress Bar - Line 2
+await-cmd 8 following block data: "Progress" && data get block 3002 101 3006 Display1.Key
+await-cmd 8 following block data: "pixel" && data get block 3002 101 3006 Display1.Sections[0].Cycle
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[0].Wide
+await-cmd 8 following block data: .*\u2588+\u2592+.* && data get block 3002 101 3006 Display1.Sections[0].Text
+bot screen-enable
+wait 0.5
+bot use 3003 101 3004 north
+wait 0.5
+bot click-label Edit Label
+wait 0.5
+bot screen-click set_label FE
+await-cmd 8 following block data: "2_Labeled_Progress" && data get block 3002 101 3006 Display1.Key
+await-cmd 8 following block data: .*FE .* && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 8 following block data: "pixel" && data get block 3002 101 3006 Display1.Sections[1].Cycle
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[1].Wide
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: "2_Labeled_Progress" && data get block 3002 101 3006 Display1.Key
+await-cmd 8 following block data: "FE" && data get block 3003 101 3004 Source.Label
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[1].Wide
+cmd data merge block 3003 100 3003 {EnergyContent:{energy:8000000}}
+# Two-block board: six unlabeled pixel glyphs, three after the "FE " label.
+await-cmd 8 following block data: .*\u2588{3}[^\u2588\u2592]*$ && data get block 3002 101 3006 Display1.Sections[1].Text
+bot use 3003 101 3004 north
+wait 1
+bot click-label Accumulator - Percentage - Line 2
+await-cmd 8 following block data: "2_Labeled_Number" && data get block 3002 101 3006 Display1.Key
+await-cmd 8 following block data: "numeric" && data get block 3002 101 3006 Display1.Sections[1].Cycle
+await-cmd 8 following block data: .*100%.* && data get block 3002 101 3006 Display1.Sections[1].Text
+bot use 3003 101 3004 north
+wait 1
+bot click-label Accumulator - Energy Stored - Line 2
+await-cmd 8 following block data: .*8\.0Mfe.* && data get block 3002 101 3006 Display1.Sections[1].Text
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

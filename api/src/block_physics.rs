@@ -1,15 +1,93 @@
-//! Override custom block hardness, explosion resistance, tool requirement and sound.
-use crate::{InterfaceUnavailable, RegistrationError, Registry, abi, require_interface, s};
+//! Override custom block physics, including native landing damage.
+use crate::{InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, s};
 
 #[derive(Clone, Copy)]
-pub struct BlockPhysics(&'static abi::BlockPhysicsV1);
+pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
 
 pub fn require() -> Result<BlockPhysics, InterfaceUnavailable> {
-    // SAFETY: this is the published version-one table.
-    unsafe { require_interface(abi::BLOCK_PHYSICS, 1) }.map(BlockPhysics)
+    // SAFETY: the original version-one prefix ends before the appended landing field.
+    unsafe {
+        InterfacePrefix::require(
+            abi::BLOCK_PHYSICS,
+            1,
+            std::mem::offset_of!(abi::BlockPhysicsV1, set_landing_damage_multiplier),
+        )
+    }
+    .map(BlockPhysics)
+}
+
+/// The native reaction to a piston moving this exact state.
+#[derive(Clone, Copy, Debug)]
+#[repr(u8)]
+pub enum PistonReaction {
+    Normal = 0,
+    Destroy = 1,
+    Block = 2,
+    Ignore = 3,
+    PushOnly = 4,
+}
+
+/// Each absent value inherits its physical template independently.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StatePredicates {
+    pub piston: Option<PistonReaction>,
+    pub opacity: Option<u8>,
+    pub solid: Option<bool>,
+    pub conductor: Option<bool>,
+    pub solid_render: Option<bool>,
+    pub can_occlude: Option<bool>,
+}
+
+/// Independent native vanilla sound events, in their respective gameplay roles.
+#[derive(Clone, Copy, Debug)]
+pub struct SoundProfile<'a> {
+    pub break_sound: &'a str,
+    pub step_sound: &'a str,
+    pub place_sound: &'a str,
+    pub hit_sound: &'a str,
+    pub fall_sound: &'a str,
+    pub volume: f32,
+    pub pitch: f32,
 }
 
 impl BlockPhysics {
+    pub fn require_sound_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_sound_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Set a sound profile once on a staged block, independently of its physical template.
+    pub fn set_sound_profile(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        profile: SoundProfile<'_>,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_sound_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and all strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_sound_profile).read())(
+                registry.reg,
+                s(block),
+                s(profile.break_sound),
+                s(profile.step_sound),
+                s(profile.place_sound),
+                s(profile.hit_sound),
+                s(profile.fall_sound),
+                profile.volume,
+                profile.pitch,
+            )
+        })
+    }
+
     pub fn set(
         self,
         registry: &mut Registry<'_>,
@@ -21,13 +99,152 @@ impl BlockPhysics {
     ) -> Result<(), RegistrationError> {
         // SAFETY: registration and both strings live through the call.
         RegistrationError::from_code(unsafe {
-            (self.0.set)(
+            ((&raw const (*self.0.ptr).set).read())(
                 registry.reg,
                 s(block),
                 hardness,
                 blast_resistance,
                 tool_required,
                 s(sound_from),
+            )
+        })
+    }
+
+    pub fn require_landing_damage_multiplier(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_damage_multiplier
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Override the landing damage multiplier for every state of a staged block.
+    /// Finite nonnegative values are accepted; 0 prevents damage and 1 is normal damage.
+    pub fn set_landing_damage_multiplier(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        multiplier: f32,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_damage_multiplier
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and registration and block ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_landing_damage_multiplier).read())(
+                registry.reg,
+                s(block),
+                multiplier,
+            )
+        })
+    }
+    pub fn require_state_predicates(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_state_predicates
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    pub fn require_connection_overrides(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_connection_overrides
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Select and set horizontal connection decisions for panes/bars and walls independently.
+    /// Bits 0-3 denote north, south, west, east on the target block. Unselected bits inherit.
+    pub fn set_connection_overrides(
+        self,
+        registry: &mut Registry<'_>,
+        state: &str,
+        pane_mask: u8,
+        pane_values: u8,
+        wall_mask: u8,
+        wall_values: u8,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_connection_overrides
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the selector is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_connection_overrides).read())(
+                registry.reg,
+                s(state),
+                pane_mask,
+                pane_values,
+                wall_mask,
+                wall_values,
+            )
+        })
+    }
+
+    /// Override predicates on one already staged exact state selector.
+    pub fn set_state_predicates(
+        self,
+        registry: &mut Registry<'_>,
+        state: &str,
+        predicates: StatePredicates,
+    ) -> Result<(), RegistrationError> {
+        if predicates.opacity.is_some_and(|value| value > 15) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_state_predicates
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut mask = 0;
+        let mut values = 0;
+        for (bit, value) in [
+            (1, predicates.solid),
+            (2, predicates.conductor),
+            (4, predicates.solid_render),
+            (8, predicates.can_occlude),
+        ] {
+            if let Some(enabled) = value {
+                mask |= bit;
+                if enabled {
+                    values |= bit;
+                }
+            }
+        }
+        // SAFETY: the appended field exists and the selector is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_state_predicates).read())(
+                registry.reg,
+                s(state),
+                predicates.piston.map_or(255, |p| p as u8),
+                predicates.opacity.unwrap_or(255),
+                mask,
+                values,
             )
         })
     }

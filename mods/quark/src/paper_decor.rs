@@ -1,12 +1,12 @@
 //! JapanesePaletteModule's paper lanterns and connecting paper walls.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, ShapeBox, State},
 };
 
-use crate::{BlockSpec, IDENTITY, configure_block};
+use crate::{BlockSpec, IDENTITY, configure_block, register_pane};
 
 const LANTERN_SHAPE: [ShapeBox; 2] = [
     ShapeBox {
@@ -38,6 +38,7 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, display_name) in [
         ("paper_lantern", "Paper Lantern"),
         ("paper_lantern_sakura", "Decorated Paper Lantern"),
@@ -67,51 +68,17 @@ pub(crate) fn register(
             None,
         )?;
         configure_block(content, physics, registry, &id, &PAPER)?;
+        // PaperLanternBlock overrides Zeta's burn/spread rates; OldMaterials.wood ignites by lava.
+        fire.set(registry, &id, 60, 30, true, false)?;
     }
     for (path, display_name) in [
         ("paper_wall", "Paper Wall"),
         ("paper_wall_big", "Big Paper Wall"),
         ("paper_wall_sakura", "Decorated Paper Wall"),
     ] {
-        let id = format!("quark:{path}");
-        let post = format!("quark:block/{path}_post");
-        let item_model = format!("quark:item/{path}");
-        let variants: [(String, String); 32] = std::array::from_fn(|index| {
-            let flag = |bit: usize| index & (1 << bit) != 0;
-            let properties = format!(
-                "east={},north={},south={},waterlogged={},west={}",
-                flag(1),
-                flag(0),
-                flag(2),
-                flag(4),
-                flag(3)
-            );
-            let physical = format!("minecraft:glass_pane[{properties}]");
-            (properties, physical)
-        });
-        let states = variants.each_ref().map(|(properties, physical)| State {
-            properties,
-            physical,
-            model: "",
-            // Shared pane display carrier: do not consume Create's three dedicated carriers.
-            rotating_model: &post,
-            x: 0,
-            y: 0,
-            orientation: IDENTITY,
-            shape: &[],
-        });
-        content.add_block(
-            registry,
-            &Block {
-                id: &id,
-                display_name,
-                entity: "",
-                item_model: &item_model,
-                states: &states,
-            },
-            None,
-        )?;
-        configure_block(content, physics, registry, &id, &PAPER)?;
+        register_pane(content, physics, registry, path, display_name, &PAPER)?;
+        // PaperWallBlock copies the parent material and overrides the same fire rates.
+        fire.set(registry, &format!("quark:{path}"), 60, 30, true, false)?;
     }
     Ok(())
 }

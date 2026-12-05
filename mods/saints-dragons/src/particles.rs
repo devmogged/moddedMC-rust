@@ -1,7 +1,8 @@
 //! Option-free stock-client substitutes for released dragon particle effects.
 use moddedmc_api::{
     Pos,
-    content::World,
+    content::{UNLOADED_STATE, World},
+    effects::ParticleOption,
     entities::{Entity, EntityView},
     tick_count,
 };
@@ -146,7 +147,7 @@ pub fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     }
 }
 
-/// RaevyxGroundRendAbility: start/end dust and the five trailing ground fragments.
+/// RaevyxGroundRendAbility: start/end dust and the initial falling blocks.
 pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
         return;
@@ -159,44 +160,244 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
         62 => Some((42, 1.15, 0.34)),
         _ => None,
     };
-    if let Some((count, radius_scale, speed)) = burst {
-        let radius = (width * radius_scale).max(1.4);
-        effects.particles(
-            world,
-            "minecraft:cloud",
-            [x, y, z],
-            [radius * 0.5, 0.08, radius * 0.5],
-            speed,
-            count,
-        );
+    if age == 1 {
+        crate::vfx::impact_ring(world, [x, body.min[1], z], 0.35);
     }
-    if view.on_ground && (20..55).contains(&age) {
-        let at = [
-            x - direction[0] * width * 0.42,
-            y,
-            z - direction[2] * width * 0.42,
-        ];
-        effects.particles(
-            world,
-            "minecraft:cloud",
-            at,
-            [width * 0.26, 0.02, width * 0.26],
-            0.1,
-            5,
-        );
+    if let Some((count, radius_scale, speed)) = burst
+        && !matches!(
+            world.fluid_id(flight::cell(view.position)).as_deref(),
+            Some(
+                "minecraft:water"
+                    | "minecraft:flowing_water"
+                    | "minecraft:lava"
+                    | "minecraft:flowing_lava"
+            )
+        )
+    {
+        let radius = (width * radius_scale).max(1.4);
+        for _ in 0..count {
+            let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
+            let distance = radius * (0.2 + unit_random() * 0.9);
+            effects.particles(
+                world,
+                "minecraft:cloud",
+                [x + cos * distance, y, z + sin * distance],
+                [
+                    direction[0] * (0.12 + unit_random() * speed)
+                        + cos * (0.05 + unit_random() * 0.08),
+                    0.06 + unit_random() * 0.12,
+                    direction[2] * (0.12 + unit_random() * speed)
+                        + sin * (0.05 + unit_random() * 0.08),
+                ],
+                1.0,
+                0,
+            );
+        }
+    }
+    let right = [-direction[2], 0.0, direction[0]];
+    if age == 23 {
+        let radius = (width * 0.55).max(1.15);
+        for _ in 0..7 {
+            let forward = (unit_random() * 1.35 - 0.25) * radius;
+            let lateral = (unit_random() - 0.5) * radius * 1.4;
+            let offset = flight::add(direction.map(|d| d * forward), right.map(|d| d * lateral));
+            let start = flight::cell([x + offset[0], body.min[1] + 0.5, z + offset[2]]);
+            for dy in 0..=5 {
+                let pos = Pos {
+                    y: start.y - dy,
+                    ..start
+                };
+                if world.block_solid(pos) != Some(true) {
+                    continue;
+                }
+                let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                if !world.read(&[pos], &mut state)
+                    || state[0] == moddedmc_api::content::UNLOADED_STATE
+                {
+                    break;
+                }
+                if crate::CONTENT
+                    .get()
+                    .and_then(|c| c.describe_state(state[0]))
+                    .as_deref()
+                    == Some("minecraft:bedrock")
+                {
+                    break;
+                }
+                let norm = flight::length_squared(offset).sqrt();
+                let outward = if norm < 0.01 {
+                    direction
+                } else {
+                    offset.map(|v| v / norm)
+                };
+                let side = 0.08 + unit_random() * 0.16;
+                crate::combat_volitans::timed_slam_debris(
+                    world,
+                    state[0],
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.55,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    [
+                        outward[0] * side,
+                        0.42 + unit_random() * 0.28,
+                        outward[2] * side,
+                    ],
+                    34,
+                );
+                break;
+            }
+        }
     }
 }
 
-/// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
-pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64) {
-    crate::vfx::burst(
-        world,
-        [at[0], at[1] + 0.08, at[2]],
-        (2.0 + power * 2.0) as f32,
-        "shared/rings/impact_ring/impact_ring",
-        4,
-        true,
+fn rend_ground_block(selector: &str) -> bool {
+    !matches!(
+        selector.split('[').next().unwrap_or(selector),
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:lava"
+    )
+}
+
+fn rend_ground(world: World<'_>, at: [f64; 3]) -> Option<([f64; 3], u32)> {
+    let content = crate::CONTENT.get()?;
+    let mut pos = flight::cell(at);
+    let mut state = [UNLOADED_STATE];
+    for _ in 0..2 {
+        if !world.read(&[pos], &mut state) {
+            return None;
+        }
+        if rend_ground_block(&content.describe_state(state[0])?) {
+            return Some(([at[0], f64::from(pos.y) + 1.02, at[2]], state[0]));
+        }
+        pos.y -= 1;
+    }
+    None
+}
+
+fn rend_link(
+    previous: Option<[f64; 3]>,
+    current: [f64; 3],
+    fallback: impl FnOnce() -> Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    let distance = |from| flight::length_squared(flight::offset(current, from));
+    previous
+        .filter(|&from| distance(from) <= 16.0)
+        .or_else(fallback)
+        .filter(|&from| distance(from) >= 0.04)
+}
+
+/// Raevyx.spawnGroundRendTrailParticles samples the actual surface behind each foot.
+pub fn rend_trail(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    direction: [f64; 3],
+    speed: f64,
+    anchors: &mut [Option<[f64; 3]>; 2],
+) {
+    let length_squared = direction[0].powi(2) + direction[2].powi(2);
+    let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
+        *anchors = [None; 2];
+        return;
+    };
+    if !view.on_ground || speed <= 0.0 || length_squared < 1.0e-6 {
+        *anchors = [None; 2];
+        return;
+    }
+    let length = length_squared.sqrt();
+    let dir = [direction[0] / length, 0.0, direction[2] / length];
+    let right = [-dir[2], 0.0, dir[0]];
+    let width = body.max[0] - body.min[0];
+    let spread = width * 0.26;
+    let at = |lateral: f64| {
+        [
+            view.position[0] - dir[0] * width * 0.42 + right[0] * lateral,
+            body.min[1] - 0.2,
+            view.position[2] - dir[2] * width * 0.42 + right[2] * lateral,
+        ]
+    };
+    for i in -2..=2 {
+        let sample = at(f64::from(i) * spread * 0.6 + (unit_random() - 0.5) * 0.14);
+        if let Some((point, state)) = rend_ground(world, sample) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                point,
+                [
+                    -dir[0] * 0.12 + (unit_random() - 0.5) * 0.08,
+                    0.08 + unit_random() * 0.10,
+                    -dir[2] * 0.12 + (unit_random() - 0.5) * 0.08,
+                ],
+                1.0,
+                0,
+                ParticleOption::Block(state),
+                None,
+            );
+        }
+    }
+    for (anchor, side) in anchors.iter_mut().zip([-0.85, 0.85]) {
+        let sample = at(spread * side);
+        let previous = anchor.take();
+        let Some((current, _)) = rend_ground(world, sample) else {
+            continue;
+        };
+        *anchor = Some(current);
+        if let Some(start) = rend_link(previous, current, || {
+            rend_ground(world, flight::add(sample, dir.map(|v| -1.1 * v))).map(|(point, _)| point)
+        }) {
+            crate::vfx::arc(
+                world,
+                start,
+                current,
+                false,
+                5,
+                0.56 + unit_random() as f32 * 0.14,
+            );
+            effects.particles(
+                world,
+                "minecraft:electric_spark",
+                std::array::from_fn(|i| (start[i] + current[i]) * 0.5),
+                [0.03, 0.02, 0.03],
+                0.0,
+                1,
+            );
+        }
+    }
+}
+
+#[test]
+fn rend_trail_links_nearby_anchors_and_uses_fallback_after_a_gap() {
+    let current = [0.0; 3];
+    let fallback = || Some([-1.1, 0.0, 0.0]);
+    let near = [-4.0, 0.0, 0.0];
+    assert_eq!(rend_link(Some(near), current, fallback), Some(near));
+    assert_eq!(
+        rend_link(Some([-4.1, 0.0, 0.0]), current, fallback),
+        fallback()
     );
+    assert_eq!(rend_link(Some([-0.19, 0.0, 0.0]), current, fallback), None);
+    assert_eq!(rend_link(None, current, || None), None);
+}
+
+#[test]
+fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
+    assert!(rend_ground_block(
+        "minecraft:oak_trapdoor[waterlogged=true]"
+    ));
+    assert!(!rend_ground_block("minecraft:water[level=3]"));
+    assert!(!rend_ground_block("minecraft:lava[level=0]"));
+    assert!(!rend_ground_block("minecraft:cave_air"));
+}
+
+/// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
+pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
+    crate::vfx::ground_crack(world, at, yaw);
+    crate::vfx::impact_ring(world, at, (0.8 + power * 0.55) as f32);
     let Some(effects) = EFFECTS.get() else { return };
     let count = dive_dust_count(power);
     let speed = 0.18 + power * 0.22;
@@ -215,43 +416,156 @@ pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64) {
             0,
         );
     }
-    // shortcut: block-state particle options aren't available in EffectsV1.
-    effects.particles(
-        world,
-        "minecraft:poof",
-        [at[0], at[1] + 0.05, at[2]],
-        [2.0 + power * 2.0, 0.25, 2.0 + power * 2.0],
-        (0.22 + power * 0.15) as f32,
-        35 + (power * 35.0) as u32,
-    );
+    if let Some(content) = crate::CONTENT.get()
+        && let Some((position, state)) = dive_ground_sample(at, |pos| {
+            let mut state = [UNLOADED_STATE];
+            if !world.read(&[pos], &mut state) {
+                return None;
+            }
+            rend_ground_block(&content.describe_state(state[0])?).then_some(state[0])
+        })
+    {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            position,
+            [2.0 + power * 2.0, 0.25, 2.0 + power * 2.0],
+            (0.22 + power * 0.15) as f32,
+            35 + (power * 35.0) as u32,
+            ParticleOption::Block(state),
+            None,
+        );
+    }
+}
+
+// RaevyxDiveImpactAbility.java:194-207: sample just below the feet,
+// fall back one block for air/liquid, and emit at the selected block's top.
+fn dive_ground_sample(
+    at: [f64; 3],
+    mut sample: impl FnMut(Pos) -> Option<u32>,
+) -> Option<([f64; 3], u32)> {
+    let mut pos = flight::cell([at[0], at[1] - 0.1, at[2]]);
+    for _ in 0..2 {
+        if let Some(state) = sample(pos) {
+            return Some(([at[0], f64::from(pos.y) + 1.05, at[2]], state));
+        }
+        pos.y -= 1;
+    }
+    None
 }
 
 fn dive_dust_count(power: f64) -> u32 {
     18 + (power * 18.0) as u32
 }
 
-/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: snowflakes approximate the custom ice burst.
+fn slam_dust(second: bool) -> (f64, u32, u32, f64) {
+    if second {
+        (7.0, 70, 38, 0.36)
+    } else {
+        (5.0, 42, 0, 0.24)
+    }
+}
+
+fn slam_dust_sample(radius: f64, base_speed: f64, random: [f64; 4]) -> ([f64; 3], [f64; 3]) {
+    let (sin, cos) = (random[0] * std::f64::consts::TAU).sin_cos();
+    let distance = radius * (0.25 + random[1] * 0.85);
+    let speed = base_speed + random[2] * 0.28;
+    (
+        [cos * distance, 0.08, sin * distance],
+        [cos * speed, 0.08 + random[3] * 0.16, sin * speed],
+    )
+}
+
+/// GroundSlamAbility.spawnDustBurst: radial dust, targeted to nearby viewers,
+/// plus actual dirt block particles on the second impact.
+pub fn stegonaut_slam(world: World<'_>, origin: [f64; 3], ground_y: f64, second: bool) {
+    use moddedmc_api::effects::ParticleOption;
+    let (Some(effects), Some(entities)) = (EFFECTS.get(), crate::ENTITIES.get()) else {
+        return;
+    };
+    let (radius, dust_count, dirt_count, base_speed) = slam_dust(second);
+    let center = [origin[0], ground_y, origin[2]];
+    let viewers: Vec<_> = entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| player.view().map(|v| (id, v.position)))
+                .flatten()
+        })
+        .collect();
+    for _ in 0..dust_count {
+        let (offset, velocity) =
+            slam_dust_sample(radius, base_speed, std::array::from_fn(|_| unit_random()));
+        let at = flight::add(center, offset);
+        for &(id, player) in &viewers {
+            if flight::length_squared(flight::offset(player, at)) <= 56.0_f64.powi(2)
+                || flight::length_squared(flight::offset(player, origin)) <= 56.0_f64.powi(2)
+            {
+                // shortcut: the companion has no native dragon dust particle renderer.
+                effects.particles_with_options(
+                    world,
+                    "minecraft:cloud",
+                    at,
+                    velocity,
+                    1.0,
+                    0,
+                    ParticleOption::None,
+                    Some(id),
+                );
+            }
+        }
+    }
+    if let Some(dirt) = crate::CONTENT
+        .get()
+        .and_then(|content| content.state("minecraft:dirt"))
+    {
+        for _ in 0..dirt_count {
+            let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
+            let distance = radius * unit_random();
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                [
+                    center[0] + cos * distance,
+                    ground_y + 0.2,
+                    center[2] + sin * distance,
+                ],
+                [0.0; 3],
+                (0.18 + unit_random() * 0.12) as f32,
+                1,
+                ParticleOption::Block(dirt),
+                None,
+            );
+        }
+    }
+}
+
+/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: one forced ice burst.
+fn quake_particle(position: [f64; 3], min_y: f64) -> ([f64; 3], [f64; 3], f32, u32, f32) {
+    (
+        [position[0], min_y + 0.12, position[2]],
+        [0.0; 3],
+        0.0,
+        0,
+        256.0,
+    )
+}
+
 pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
     if !matches!(age, 18 | 36) {
         return;
     }
-    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-        let [x, y, z] = view.position;
-        crate::vfx::burst(
+    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), mob.view(), mob.body()) {
+        let (position, spread, speed, count, radius) = quake_particle(view.position, body.min[1]);
+        effects.custom_particles(
             world,
-            [x, y + 0.12, z],
-            3.0,
-            "shared/ice/ice_burst/ice_burst",
-            14,
-            false,
-        );
-        effects.particles(
-            world,
-            "minecraft:snowflake",
-            [x, y + 0.12, z],
-            [2.0, 0.25, 2.0],
-            0.3,
-            32,
+            "saintsdragons:atroxiia_ice_burst",
+            position,
+            spread,
+            speed,
+            count,
+            radius,
         );
     }
 }
@@ -261,9 +575,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quake_uses_java_forced_particle_parameters() {
+        let (position, spread, speed, count, radius) = quake_particle([7.0, 81.0, -2.0], 80.0);
+        for (actual, expected) in position.into_iter().zip([7.0, 80.12, -2.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert!(spread.iter().all(|value| value.abs() < 1e-9));
+        assert!(speed.abs() < f32::EPSILON);
+        assert_eq!(count, 0);
+        assert!((radius - 256.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn dive_dust_scales_with_impact_power() {
         assert_eq!(dive_dust_count(0.0), 18);
         assert_eq!(dive_dust_count(0.5), 27);
         assert_eq!(dive_dust_count(1.0), 36);
+    }
+
+    #[test]
+    fn dive_ground_debris_uses_first_valid_ground_and_its_height() {
+        let at = [2.5, 64.0, -3.5];
+        for (ground_y, expected_y) in [(63, 64.05), (62, 63.05)] {
+            let (position, state) =
+                dive_ground_sample(at, |pos| (pos.y == ground_y).then_some(42)).unwrap();
+            assert_eq!(state, 42);
+            for (actual, expected) in position.into_iter().zip([2.5, expected_y, -3.5]) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        assert!(dive_ground_sample(at, |pos| (pos.y == 61).then_some(42)).is_none());
+    }
+
+    #[test]
+    fn slam_dust_uses_released_radial_geometry_and_counts() {
+        assert_eq!(slam_dust(false), (5.0, 42, 0, 0.24));
+        assert_eq!(slam_dust(true), (7.0, 70, 38, 0.36));
+        let (offset, motion) = slam_dust_sample(7.0, 0.36, [0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(offset, [1.75, 0.08, 0.0]);
+        assert_eq!(motion, [0.36, 0.08, 0.0]);
+        let (offset, motion) = slam_dust_sample(5.0, 0.24, [0.25, 1.0, 1.0, 1.0]);
+        assert!((offset[2] - 5.5).abs() < 1e-9);
+        assert!((motion[2] - 0.52).abs() < 1e-9);
+        assert!((motion[1] - 0.24).abs() < 1e-9);
     }
 }

@@ -17,6 +17,15 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "alexscaves"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -207,6 +216,7 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -258,11 +268,19 @@ name = "create-central-kitchen"
 version = "0.1.0"
 
 [[package]]
+name = "create-copper-zinc"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
 name = "create-enchantment-industry"
 version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]
@@ -287,6 +305,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "create-recycle"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
+name = "create-ultimate-factory"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
 name = "createaddition"
 version = "0.1.0"
 dependencies = [
@@ -294,6 +326,7 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -370,6 +403,7 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -378,6 +412,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "rand 0.9.5",
 ]
 
 [[package]]
@@ -849,6 +884,7 @@ name = "lootr"
 version = "0.1.0"
 dependencies = [
  "fastnbt",
+ "md5",
  "moddedmc-api",
  "rand 0.9.5",
  "serde",
@@ -874,6 +910,12 @@ name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+
+[[package]]
+name = "md5"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae960838283323069879657ca3de837e9f7bbb4c7bf6ea7f1b290d5e9476d2e0"
 
 [[package]]
 name = "memchr"
@@ -946,6 +988,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]
@@ -1250,6 +1293,8 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1578,6 +1623,14 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "sophisticated-storage"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]

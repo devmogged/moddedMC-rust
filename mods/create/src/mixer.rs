@@ -125,6 +125,10 @@ pub struct Mixer {
 }
 
 impl Mixer {
+    pub(crate) fn moves_basin_contents(&self) -> bool {
+        self.data.recipe.is_some() && self.data.ticks <= PROCESSING_STROKE
+    }
+
     pub fn load(data: MixerData) -> Self {
         Self {
             data,
@@ -237,7 +241,7 @@ impl MixerData {
             return;
         }
         let Some(recipe) = self.recipe.as_deref() else {
-            let heat = crate::blaze_burner::heat_at(world, offset(basin_pos, [0, -1, 0]));
+            let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
             if let Some(recipe) = basin::Basin::load(world, basin_pos)
                 .and_then(|basin| book.matching_basin(BasinProcess::Mixing, &basin, heat))
             {
@@ -280,7 +284,7 @@ impl MixerData {
             return;
         }
         self.ticks += 1;
-        let heat = crate::blaze_burner::heat_at(world, offset(basin_pos, [0, -1, 0]));
+        let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
         if let Some(mut basin) = basin::Basin::load(world, basin_pos)
             .and_then(|basin| book.apply_basin(recipe, &basin, heat))
             && basin.save(world, basin_pos)

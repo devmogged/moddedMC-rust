@@ -1,0 +1,22 @@
+{
+  "advancements.alexsmobs.root.title": "Alex's Mobs",
+  "advancements.alexsmobs.root.desc": "Discover the creatures added by Alex?s Mobs.",
+  "advancements.alexsmobs.enderiophage.title": "Enderiophage",
+  "advancements.alexsmobs.enderiophage.desc": "Encounter an Enderiophage.",
+  "advancements.alexsmobs.capsid.title": "Capsid",
+  "advancements.alexsmobs.capsid.desc": "Obtain a Capsid.",
+  "advancements.alexsmobs.mysterious_worm.title": "Mysterious Worm",
+  "advancements.alexsmobs.mysterious_worm.desc": "Create a Mysterious Worm using a Capsid.",
+  "advancements.alexsmobs.void_worm_summon.title": "Summon the Void Worm",
+  "advancements.alexsmobs.void_worm_summon.desc": "Throw a Mysterious Worm into the void in the End.",
+  "advancements.alexsmobs.void_worm_split.title": "Split the Void Worm",
+  "advancements.alexsmobs.void_worm_split.desc": "Create another Void Worm by destroying a body segment.",
+  "advancements.alexsmobs.void_worm_kill.title": "Defeat the Void Worm",
+  "advancements.alexsmobs.void_worm_kill.desc": "Defeat the original Void Worm head.",
+  "advancements.alexsmobs.straddler.title": "Straddle My Ol' Saddle",
+  "advancements.alexsmobs.straddler.desc": "Encounter a Straddler in the Basalt Deltas.",
+  "advancements.alexsmobs.straddle_saddle.title": "The Family Sedan",
+  "advancements.alexsmobs.straddle_saddle.desc": "Craft a Straddlite Saddle. Don't forget the trim!",
+  "advancements.alexsmobs.laviathan_four_passengers.title": "Mass Transit",
+  "advancements.alexsmobs.laviathan_four_passengers.desc": "Ride a Laviathan with three other passengers."
+}

@@ -1,0 +1,132 @@
+//! Private loot sources attached to real native chest carts and item frames.
+use crate::{
+    InterfaceUnavailable, RegistrationError, Registry, abi, content::World, entities::Entity,
+};
+use std::{ffi::c_void, sync::OnceLock};
+
+#[derive(Clone, Copy)]
+pub struct PrivateContainers(&'static abi::PrivateContainersV1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Cart,
+    Frame,
+}
+
+impl Family {
+    fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            abi::PRIVATE_CART => Some(Self::Cart),
+            abi::PRIVATE_FRAME => Some(Self::Frame),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Propose,
+    Use,
+    Damage,
+    View,
+}
+
+pub struct Event<'a> {
+    pub world: World<'a>,
+    pub entity: Entity<'a>,
+    pub player: Option<Entity<'a>>,
+    pub uuid: [u8; 16],
+    pub entity_id: i32,
+    pub family: Family,
+    pub phase: Phase,
+    pub structure: bool,
+    pub held_item: bool,
+    pub sneaking: bool,
+    pub nbt: &'a [u8],
+    pub damage_type: &'a str,
+}
+
+type Callback = fn(Event<'_>) -> bool;
+static CALLBACK: OnceLock<Callback> = OnceLock::new();
+
+pub fn require() -> Result<PrivateContainers, InterfaceUnavailable> {
+    // SAFETY: this is the complete published private-container table.
+    unsafe { crate::require_interface(abi::PRIVATE_CONTAINERS, 1) }.map(PrivateContainers)
+}
+
+impl PrivateContainers {
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        callback: Callback,
+    ) -> Result<(), RegistrationError> {
+        CALLBACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and the callback are live for this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, dispatch) })
+    }
+
+    pub fn inspect(self, entity: Entity<'_>, owner: &str) -> Option<(Family, Vec<u8>)> {
+        let mut output: Option<(Family, Vec<u8>)> = None;
+        let sink = abi::Sink {
+            ctx: (&raw mut output).cast(),
+            put: collect,
+        };
+        // SAFETY: the handle, owner and output slot are borrowed synchronously.
+        unsafe { (self.0.inspect)(entity.raw(), abi::Str::from(owner), sink) }.then_some(())?;
+        output
+    }
+}
+
+unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {
+    // SAFETY: inspect supplies a live output slot and borrowed bytes.
+    let output = unsafe { &mut *ctx.cast::<Option<(Family, Vec<u8>)>>() };
+    if (1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&value.len) {
+        *output = u32::try_from(key)
+            .ok()
+            .and_then(Family::from_raw)
+            .map(|family| (family, unsafe { value.bytes() }.to_vec()));
+    }
+}
+
+unsafe extern "C" fn dispatch(raw: *const abi::PrivateContainerEvent) -> bool {
+    crate::guard("private container", false, || {
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        let (Some(world), Some(entity), Some(family), Some(callback)) = (
+            World::borrowed(raw.world),
+            Entity::borrowed(raw.entity),
+            Family::from_raw(raw.family),
+            CALLBACK.get(),
+        ) else {
+            return false;
+        };
+        let phase = match raw.phase {
+            abi::PRIVATE_PROPOSE => Phase::Propose,
+            abi::PRIVATE_USE => Phase::Use,
+            abi::PRIVATE_DAMAGE => Phase::Damage,
+            abi::PRIVATE_VIEW => Phase::View,
+            _ => return false,
+        };
+        if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&raw.nbt.len) {
+            return false;
+        }
+        // SAFETY: the host borrows the source and damage key through the callback.
+        callback(Event {
+            world,
+            entity,
+            player: Entity::borrowed(raw.player),
+            uuid: raw.uuid,
+            entity_id: raw.entity_id,
+            family,
+            phase,
+            structure: raw.structure,
+            held_item: raw.held_item,
+            sneaking: raw.sneaking,
+            nbt: unsafe { raw.nbt.bytes() },
+            damage_type: unsafe { raw.damage_type.str() },
+        })
+    })
+}

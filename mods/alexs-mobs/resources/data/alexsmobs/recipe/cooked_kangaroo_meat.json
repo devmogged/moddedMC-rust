@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "alexsmobs:kangaroo_meat"
+  },
+  "result": {
+    "id": "alexsmobs:cooked_kangaroo_meat",
+    "count": 1
+  },
+  "experience": 0.15,
+  "cookingtime": 200
+}

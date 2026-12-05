@@ -1,4 +1,4 @@
-//! DragonChestLootReloadListener: merge data sources and append independent pools.
+//! Species death loot and DragonChestLootReloadListener data merging.
 use moddedmc_api::container_loot::LootPool;
 use serde_json::Value;
 use std::{
@@ -16,6 +16,31 @@ struct Entry {
 }
 static CACHE: Mutex<(u64, BTreeMap<String, Vec<Entry>>)> = Mutex::new((0, BTreeMap::new()));
 const DEFAULTS: &str = "saintsdragons:dragon_chest_loot/defaults.json";
+
+fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
+    if !female {
+        return None;
+    }
+    Some(match kind {
+        "saintsdragons:atroxiia" => "saintsdragons:entities/atroxiia_female",
+        "saintsdragons:cindervane" => "saintsdragons:entities/cindervane_female",
+        "saintsdragons:ignivorus" => "saintsdragons:entities/ignivorus_female",
+        "saintsdragons:raevyx" => "saintsdragons:entities/raevyx_female",
+        "saintsdragons:stegonaut" => "saintsdragons:entities/stegonaut_female",
+        "saintsdragons:varasuchus" => "saintsdragons:entities/varasuchus_female",
+        "saintsdragons:volitans" => "saintsdragons:entities/volitans_female",
+        _ => return None,
+    })
+}
+
+pub(crate) fn select_death_loot(mob: moddedmc_api::entities::Entity<'_>) {
+    if let Some(kind) = crate::MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
+        && let Ok(loot) = moddedmc_api::mobs::require_loot()
+    {
+        loot.select_default(mob, table);
+    }
+}
 
 pub(crate) fn id(value: &Value) -> Option<String> {
     let value = value.as_str()?;
@@ -90,9 +115,15 @@ fn entry(value: &Value) -> Option<Entry> {
 }
 
 fn merge(
-    sources: Vec<(String, Value)>,
+    mut sources: Vec<(String, Value)>,
     item_exists: impl Fn(&str) -> bool,
 ) -> BTreeMap<String, Vec<Entry>> {
+    // Java sorts reload IDs after removing the .json extension.
+    sources.sort_by(|(a, _), (b, _)| {
+        a.strip_suffix(".json")
+            .unwrap_or(a)
+            .cmp(b.strip_suffix(".json").unwrap_or(b))
+    });
     let replace = sources.iter().any(|(_, root)| {
         root.get("replace")
             .and_then(Value::as_bool)
@@ -141,10 +172,9 @@ pub fn pools(table: &str) -> Vec<LootPool> {
     let entries = {
         let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         if cache.0 != generation {
-            let Some(mut ids) = resources.list("dragon_chest_loot") else {
+            let Some(ids) = resources.list("dragon_chest_loot") else {
                 return Vec::new();
             };
-            ids.sort_unstable();
             let sources = ids
                 .into_iter()
                 .filter(|id| id.ends_with(".json"))
@@ -177,6 +207,40 @@ pub fn pools(table: &str) -> Vec<LootPool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn female_death_tables_reference_released_datapack_paths() {
+        macro_rules! verify {
+            ($($species:literal),+ $(,)?) => {
+                $(
+                    let kind = concat!("saintsdragons:", $species);
+                    assert_eq!(female_death_table(kind, false), None);
+                    assert_eq!(female_death_table(kind, true), Some(concat!("saintsdragons:entities/", $species, "_female")));
+                    let wrapper: Value = serde_json::from_str(include_str!(concat!(
+                        "../resources/data/saintsdragons/loot_table/entities/", $species, "_female.json"
+                    ))).unwrap();
+                    assert_eq!(wrapper["pools"][0]["entries"][0]["value"], concat!("saintsdragons:entities/", $species));
+                    assert_eq!(wrapper["pools"][1]["entries"][0]["value"], concat!("saintsdragons:gameplay/dragon_drops/", $species, "_female_death"));
+                    let source: Value = serde_json::from_str(include_str!(concat!(
+                        "../resources/data/saintsdragons/loot_table/gameplay/dragon_drops/", $species, "_female_death.json"
+                    ))).unwrap();
+                    assert_eq!(source["pools"][0]["entries"][0]["name"], concat!("saintsdragons:", $species, "_egg"));
+                    assert_eq!(source["pools"][0]["conditions"][0]["chance"], 0.12);
+                )+
+            };
+        }
+        verify!(
+            "atroxiia",
+            "cindervane",
+            "ignivorus",
+            "raevyx",
+            "stegonaut",
+            "varasuchus",
+            "volitans"
+        );
+        assert_eq!(female_death_table("saintsdragons:nulljaw", true), None);
+        assert_eq!(female_death_table("minecraft:cow", true), None);
+    }
     #[test]
     fn count_uses_java_integer_conversion() {
         let mut value = serde_json::json!({
@@ -189,6 +253,30 @@ mod tests {
         value["count"] = serde_json::json!("4");
         assert!(entry(&value).is_none());
     }
+    #[test]
+    fn chest_loot_sources_follow_reload_id_order() {
+        let source = |name: &str, item: &str| {
+            (
+                format!("saintsdragons:dragon_chest_loot/{name}.json"),
+                serde_json::json!({"entries":[{"loot_table":"minecraft:test", "item":item}]}),
+            )
+        };
+        let pools = merge(
+            vec![
+                source("bonus-extra", "minecraft:salmon"),
+                source("bonus", "minecraft:cod"),
+            ],
+            |_| true,
+        );
+        assert_eq!(
+            pools["minecraft:test"]
+                .iter()
+                .map(|entry| entry.item.as_str())
+                .collect::<Vec<_>>(),
+            ["minecraft:cod", "minecraft:salmon"]
+        );
+    }
+
     #[test]
     fn replace_only_suppresses_default_file() {
         let source = |name: &str, item: &str, replace: bool| {
@@ -244,5 +332,24 @@ mod tests {
             |item| item != "minecraft:missing",
         );
         assert_eq!(pools["minecraft:test"].len(), 2);
+    }
+
+    #[test]
+    fn crucible_drops_itself_subject_to_explosion_survival() {
+        let table: Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/blocks/draconic_crucible.json"
+        ))
+        .unwrap();
+        let pool = &table["pools"][0];
+        assert_eq!(table["type"], "minecraft:block");
+        assert_eq!(pool["rolls"], 1);
+        assert_eq!(
+            pool["entries"][0]["name"],
+            "saintsdragons:draconic_crucible"
+        );
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
     }
 }

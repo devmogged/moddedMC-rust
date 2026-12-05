@@ -1,0 +1,28 @@
+package dev.moddedmc.testkit;
+
+import org.apache.logging.log4j.Level;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class RenderLogTest {
+    @Test void missingBlockAndItemModelsAreCapturedAtWarningLevel() {
+        for (String message : new String[] {
+            "Missing block model: minecraft:block/waxed_copper_trapdoor",
+            "Missing item model: example:item/missing",
+            "MISSING BLOCK MODEL: example:block/missing",
+            "Missing model: example:block/old_warning",
+            "Missing texture: example:block/texture"
+        }) {
+            assertTrue(RenderLog.isDiagnostic(Level.WARN, "Minecraft", "Worker-Main-2", message), message);
+            assertFalse(RenderLog.isDiagnostic(Level.INFO, "Minecraft", "Worker-Main-2", message), message);
+        }
+    }
+
+    @Test void unrelatedOfflineAuthenticationAndOrdinaryWarningsAreIgnored() {
+        assertFalse(RenderLog.isDiagnostic(Level.ERROR, "com.mojang.authlib.yggdrasil.YggdrasilUserApiService",
+            "Worker-Main-2", "Failed to fetch user properties"));
+        assertFalse(RenderLog.isDiagnostic(Level.WARN, "Minecraft", "Render thread", "Missing profile key"));
+        assertTrue(RenderLog.isDiagnostic(Level.ERROR, "net.minecraft.client.renderer.GameRenderer",
+            "Worker-Main-2", "Unexpected rendering exception"));
+    }
+}

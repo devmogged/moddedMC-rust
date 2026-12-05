@@ -1,0 +1,267 @@
+"""Stage permitted audio and optional model data from Alex's Mobs 1.22.9.
+
+The resulting ZIP is local input to pack-mod.ps1 -AssetPack; do not publish it
+unless the original asset license permits that distribution.
+"""
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
+
+
+NAMESPACE = "alexsmobs"
+PREFIX = f"assets/{NAMESPACE}/"
+RELEASE = "alexsmobs-1.22.9.jar"
+MAX_ASSET = 8 * 1024 * 1024
+DESERT_EVENTS = (
+    "cosmic_cod_hurt",
+    "gazelle_hurt",
+    "roadrunner_idle",
+    "roadrunner_hurt",
+    "roadrunner_meep",
+    "rattlesnake_loop",
+    "rattlesnake_hurt",
+    "rattlesnake_attack",
+    "bison_idle",
+    "bison_hurt",
+    "gelada_monkey_idle",
+    "gelada_monkey_hurt",
+    "rocky_roller_idle",
+    "rocky_roller_hurt",
+    "rocky_roller_earthquake",
+)
+DESERT_MODELS = {
+    "gazelle": ("Gazelle", ("gazelle",)),
+    "roadrunner": ("Roadrunner", ("roadrunner", "roadrunner_meep")),
+    "rattlesnake": ("Rattlesnake", ("rattlesnake",)),
+}
+SOURCE_MODELS = Path("src/main/java/com/github/alexthe666/alexsmobs/client/model")
+RESOURCE_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
+
+
+def read_asset(source: ZipFile, path: str) -> bytes:
+    entry = source.getinfo(path)
+    if entry.is_dir() or entry.file_size > MAX_ASSET:
+        raise ValueError(f"Invalid or oversized asset: {path}")
+    with source.open(entry) as stream:
+        data = stream.read(MAX_ASSET + 1)
+    if len(data) > MAX_ASSET:
+        raise ValueError(f"Oversized asset: {path}")
+    return data
+
+
+def sound_path(identifier: str) -> str:
+    namespace, separator, name = identifier.partition(":")
+    if (not separator or namespace != NAMESPACE
+            or not RESOURCE_PATH.fullmatch(name)
+            or any(part in (".", "..") for part in name.split("/"))):
+        raise ValueError(f"Unexpected sound resource: {identifier}")
+    return f"{PREFIX}sounds/{name}.ogg"
+
+
+def number(value: str) -> float:
+    value = value.strip()
+    angle = re.fullmatch(r"Maths\.rad\(([^()]+)\)", value)
+    if angle:
+        return math.radians(number(angle[1]))
+    result = float(value.rstrip("FfDd"))
+    if not math.isfinite(result):
+        raise ValueError("Nonfinite model coordinate")
+    return result
+
+
+def vector(args: str) -> list[float]:
+    values = [number(arg) for arg in args.split(",")]
+    if len(values) != 3:
+        raise ValueError(f"Expected three model coordinates: {args}")
+    return values
+
+
+def keyframes(source: str, parts: dict) -> dict:
+    method = re.search(r"public void animate\([^)]*\)\s*\{([^{}]*)\}", source)
+    if method is None:
+        return {}
+    helper = re.search(r"private void eatPose\(\)\s*\{([^{}]*)\}", source)
+    body = method[1]
+    if "eatPose();" in body:
+        if helper is None:
+            raise ValueError("Missing eatPose helper")
+        body = body.replace("eatPose();", helper[1])
+    animations = {}
+    frames = None
+    current = None
+    for statement in body.split(";"):
+        statement = statement.strip()
+        if not statement or statement in ("animator.update(entity)", "this.resetToDefaultPose()"):
+            continue
+        if match := re.fullmatch(r"animator.setAnimation\(\w+\.ANIMATION_(\w+)\)", statement):
+            if current is not None or match[1].lower() in animations:
+                raise ValueError("Invalid animation boundary")
+            frames = animations[match[1].lower()] = []
+        elif match := re.fullmatch(r"animator.startKeyframe\((\d+)\)", statement):
+            if frames is None or current is not None:
+                raise ValueError("Invalid keyframe boundary")
+            current = {"ticks": int(match[1]), "transforms": []}
+        elif match := re.fullmatch(r"animator\.(rotate|move)\((\w+),\s*(.*)\)", statement):
+            if current is None or match[2] not in parts:
+                raise ValueError("Invalid keyframe transform")
+            current["transforms"].append({
+                "operation": match[1], "part": match[2], "value": vector(match[3]),
+            })
+        elif statement == "animator.endKeyframe()":
+            if current is None or frames is None:
+                raise ValueError("Unopened keyframe")
+            frames.append(current)
+            current = None
+        elif match := re.fullmatch(r"animator.resetKeyframe\((\d+)\)", statement):
+            if current is not None or frames is None:
+                raise ValueError("Invalid reset keyframe")
+            frames.append({"ticks": int(match[1]), "transforms": []})
+        else:
+            raise ValueError(f"Unsupported animation statement: {statement}")
+    if current is not None:
+        raise ValueError("Unclosed keyframe")
+    return animations
+
+
+def model_data(source: str, class_name: str, textures: tuple[str, ...]) -> dict:
+    # Keep Citadel's native model-pixel coordinates and radians. This avoids
+    # baking a guessed Bedrock/GeckoLib axis convention into the source data.
+    constructor = re.search(r"public Model" + class_name + r"\(\)\s*\{([^{}]+)\}", source)
+    if not constructor:
+        raise ValueError(f"Unsupported constructor: {class_name}")
+    parts = {}
+    dimensions = {}
+    for statement in constructor[1].split(";"):
+        statement = statement.strip()
+        if not statement:
+            continue
+        if match := re.fullmatch(r"tex(Width|Height)\s*=\s*(\d+)", statement):
+            dimensions[match[1].lower()] = int(match[2])
+        elif match := re.fullmatch(r'(\w+) = new AdvancedModelBox\(this, "(\w+)"\)', statement):
+            name, label = match.groups()
+            if name in parts or name != label:
+                raise ValueError(f"Unsupported part identity: {statement}")
+            parts[name] = {"name": name, "pivot": [0, 0, 0], "rotation": [0, 0, 0], "cubes": []}
+        elif match := re.fullmatch(r"(\w+)\.(?:setPos|setRotationPoint)\((.*)\)", statement):
+            parts[match[1]]["pivot"] = vector(match[2])
+        elif match := re.fullmatch(r"(\w+)\.addChild\((\w+)\)", statement):
+            if "parent" in parts[match[2]]:
+                raise ValueError(f"Multiple parents: {match[2]}")
+            parts[match[2]]["parent"] = parts[match[1]]["name"]
+        elif match := re.fullmatch(r"setRotationAngle\((\w+),\s*(.*)\)", statement):
+            parts[match[1]]["rotation"] = vector(match[2])
+        elif match := re.fullmatch(r"(\w+)\.setTextureOffset\((\d+),\s*(\d+)\)\.addBox\((.*)\)", statement):
+            args = [arg.strip() for arg in match[4].split(",")]
+            if len(args) != 8 or args[7] not in ("true", "false"):
+                raise ValueError(f"Unsupported cuboid: {statement}")
+            parts[match[1]]["cubes"].append({
+                "uv": [int(match[2]), int(match[3])],
+                "origin": [number(arg) for arg in args[:3]],
+                "size": [number(arg) for arg in args[3:6]],
+                "inflate": number(args[6]),
+                "mirror": args[7] == "true",
+            })
+        elif statement not in ("this.updateDefaultPose()", "animator = ModelAnimator.create()",
+                               "this.animator = ModelAnimator.create()"):
+            raise ValueError(f"Unsupported model statement: {statement}")
+    if set(dimensions) != {"width", "height"} or not parts:
+        raise ValueError(f"Incomplete model: {class_name}")
+    for part in parts.values():
+        visited = {part["name"]}
+        parent = part.get("parent")
+        while parent is not None:
+            if parent in visited:
+                raise ValueError("Cyclic model hierarchy")
+            visited.add(parent)
+            parent = parts[parent].get("parent")
+    return {
+        "version": 1, "coordinates": "citadel_model_pixels_radians",
+        "texture_size": [dimensions["width"], dimensions["height"]],
+        "textures": [f"{NAMESPACE}:textures/entity/{name}.png" for name in textures],
+        "parts": list(parts.values()),
+        "keyframes": keyframes(source, parts),
+    }
+
+
+def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None:
+    if jar.name != RELEASE:
+        raise ValueError(f"Expected the original {RELEASE}")
+    if jar.resolve() == destination.resolve():
+        raise ValueError("Output must not replace the source JAR")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(jar) as source:
+        names = source.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate paths in the source JAR")
+        all_events = json.loads(read_asset(source, PREFIX + "sounds.json"))
+        events = {name: all_events[name] for name in DESERT_EVENTS}
+        paths = set()
+        subtitles = set()
+        for event in events.values():
+            if not event["sounds"]:
+                raise ValueError("Empty sound event")
+            for sound in event["sounds"]:
+                if isinstance(sound, dict):
+                    if sound.get("type", "file") != "file":
+                        raise ValueError("Unexpected nested sound event")
+                    sound = sound["name"]
+                paths.add(sound_path(sound))
+            if "subtitle" in event:
+                subtitles.add(event["subtitle"])
+
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent, prefix=destination.name + ".", delete=False
+        ) as temp:
+            scratch = Path(temp.name)
+        try:
+            with ZipFile(scratch, "w", compression=ZIP_DEFLATED) as output:
+                output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
+                for path in sorted(paths):
+                    output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                if source_root is not None:
+                    for kind, (class_name, textures) in DESERT_MODELS.items():
+                        model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
+                        data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
+                        if kind == "gazelle":
+                            data["scale"] = 0.8
+                        elif kind == "roadrunner":
+                            data["variant_textures"] = {"meep": f"{NAMESPACE}:textures/entity/roadrunner_meep.png"}
+                            data["hidden"] = ["left_spin", "right_spin"]
+                        elif kind == "rattlesnake":
+                            data["hidden"] = ["tongue"]
+                        output.writestr(PREFIX + f"moddedmc/mob_models/{kind}.json",
+                                        json.dumps(data, separators=(",", ":")))
+                        for texture in textures:
+                            path = PREFIX + f"textures/entity/{texture}.png"
+                            output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                # Keep only the subtitle translations referenced by these events.
+                for path in sorted(names):
+                    if not re.fullmatch(PREFIX + r"lang/[a-z0-9_]+\.json", path):
+                        continue
+                    try:
+                        language = json.loads(read_asset(source, path))
+                    except (UnicodeError, json.JSONDecodeError) as error:
+                        print(f"Skipping invalid optional translation {path}: {error}", file=sys.stderr)
+                        continue
+                    selected = {key: language[key] for key in sorted(subtitles) if key in language}
+                    if selected:
+                        output.writestr(path, json.dumps(selected, ensure_ascii=False, separators=(",", ":")))
+            os.replace(scratch, destination)
+        finally:
+            scratch.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jar", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
+    args = parser.parse_args()
+    stage(args.jar, args.out, args.source)

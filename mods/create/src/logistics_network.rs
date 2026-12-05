@@ -3,7 +3,10 @@ use crate::{belt_inventory::with_count, filtering::same_item};
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::World,
+    content::{
+        World,
+        loaded_worlds::{self, LoadedWorlds},
+    },
     entities::Entity,
     mobs::{self, Mobs, MobsExtension},
     saved_data::{self, Key, SavedData},
@@ -18,6 +21,7 @@ pub(crate) type Frequency = [i32; 4];
 static TABLE: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
+static WORLDS: OnceLock<LoadedWorlds> = OnceLock::new();
 // The host key is shared across dimensions. Serialize read/modify/write operations.
 // World IDs are callback-independent; cache each dimension separately and
 // invalidate other dimension snapshots on a successful save-global write.
@@ -28,6 +32,10 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = MOBS.set(mobs);
+    // Older hosts can still service local networks; remote links remain unavailable.
+    if let Ok(worlds) = loaded_worlds::require() {
+        let _ = WORLDS.set(worlds);
+    }
     Ok(())
 }
 
@@ -67,6 +75,44 @@ impl Link {
         Self {
             pos: IntArray::new(vec![pos.x, pos.y, pos.z]),
             dimension: dimension.into(),
+        }
+    }
+}
+
+/// Owned coordinate for a loaded-world operation. No world or container borrow
+/// may escape the visitor, including when a remote dimension is visited.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Location {
+    pub(crate) dimension: String,
+    pub(crate) pos: Pos,
+}
+
+impl Location {
+    pub(crate) fn local(world: World<'_>, pos: Pos) -> Option<Self> {
+        Some(Self {
+            dimension: world.dimension_id()?.into(),
+            pos,
+        })
+    }
+
+    pub(crate) fn visit<R>(
+        &self,
+        origin: World<'_>,
+        f: impl for<'w> FnOnce(World<'w>, Pos) -> R,
+    ) -> Option<R> {
+        if origin.dimension_id() == Some(self.dimension.as_str()) {
+            Some(f(origin, self.pos))
+        } else {
+            WORLDS
+                .get()?
+                .with_world(&self.dimension, |world| f(world, self.pos))
+        }
+    }
+
+    pub(crate) fn at(&self, pos: Pos) -> Self {
+        Self {
+            dimension: self.dimension.clone(),
+            pos,
         }
     }
 }
@@ -140,6 +186,11 @@ impl Promises {
             amount -= consumed;
         }
         self.list.retain(|p| p.promised_stack.count > 0);
+    }
+
+    pub(crate) fn clear(&mut self, item: &Value) {
+        self.list
+            .retain(|p| !same_item(&p.promised_stack.item_stack, item, true));
     }
 
     pub(crate) fn add(&mut self, item: &Value, count: i32, now: i64) {
@@ -319,22 +370,21 @@ pub(crate) fn toggle_lock(world: World<'_>, freq: Frequency, player: Entity<'_>)
     .flatten()
 }
 
-/// Remote dimensions count as unavailable until the host can borrow their containers.
-pub(crate) fn unavailable_links(
-    world: World<'_>,
-    freq: Frequency,
-    loaded: &[Pos],
-) -> Option<usize> {
-    let dim = world.dimension_id()?;
+/// Copy membership under the saved-data lock; callers must release it before
+/// visiting any world's live blocks or containers.
+pub(crate) fn links(world: World<'_>, freq: Frequency) -> Option<Vec<Location>> {
     inspect(world, |d| {
-        d.find(freq).map_or(0, |n| {
+        d.find(freq).map_or_else(Vec::new, |n| {
             n.links
                 .iter()
-                .filter(|p| {
-                    p.dimension != dim
-                        || !loaded.iter().any(|&pos| p.pos[..] == [pos.x, pos.y, pos.z])
+                .filter_map(|p| {
+                    let [x, y, z] = <[i32; 3]>::try_from(&p.pos[..]).ok()?;
+                    Some(Location {
+                        dimension: p.dimension.clone(),
+                        pos: Pos { x, y, z },
+                    })
                 })
-                .count()
+                .collect()
         })
     })
 }
@@ -361,6 +411,16 @@ pub(crate) fn promised(
 
 pub(crate) fn exists(world: World<'_>, freq: Frequency) -> bool {
     inspect(world, |d| d.find(freq).is_some()).unwrap_or(false)
+}
+
+/// Force-clear only the requested exact item from the network's promises.
+pub(crate) fn clear_promises(world: World<'_>, freq: Frequency, item: &Value) -> bool {
+    access(world, |d| {
+        if let Some(n) = d.find_mut(freq) {
+            n.promises.clear(item);
+        }
+    })
+    .is_some()
 }
 
 pub(crate) fn promise(world: World<'_>, freq: Frequency, item: &Value, count: i32) -> bool {
@@ -445,5 +505,17 @@ mod tests {
         assert_eq!(p.expire(&item, 199, 100), 1);
         assert_eq!(p.expire(&item, 200, 100), 0);
         assert_eq!(p.expire(&other, 1000, -1), 4);
+    }
+    #[test]
+    fn force_clear_is_component_exact() {
+        let item = fastnbt::nbt!({"id":"minecraft:stone","count":1i32});
+        let other = fastnbt::nbt!({"id":"minecraft:stone","count":1i32,"components":{"minecraft:custom_data":{"test":1i32}}});
+        let mut promises = Promises::default();
+        promises.add(&item, 3, 100);
+        promises.add(&item, 7, 200);
+        promises.add(&other, 4, 200);
+        promises.clear(&item);
+        assert_eq!(promises.expire(&item, 300, -1), 0);
+        assert_eq!(promises.expire(&other, 300, -1), 4);
     }
 }

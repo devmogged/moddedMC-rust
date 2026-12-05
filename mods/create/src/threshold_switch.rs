@@ -114,7 +114,11 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 pub(crate) fn place(args: &Placement<'_>, states: &StateIds) -> Option<u32> {
     SwitchState {
-        mount: Mount::preferred(args, |id| supports_stock(states, id)),
+        mount: Mount::preferred(args, |id| {
+            supports_stock(states, id)
+                || pulley_target(states, id)
+                || crate::threshold_observables::provider(id).is_some()
+        }),
         level: 0,
         powered: false,
     }
@@ -142,6 +146,7 @@ struct Data {
     on_above_amount: i32,
     off_below_amount: i32,
     current_amount: i32,
+    current_min_amount: i32,
     current_max_amount: i32,
     powered: bool,
     inverted: bool,
@@ -155,6 +160,7 @@ impl Default for Data {
             on_above_amount: 128,
             off_below_amount: 64,
             current_amount: -1,
+            current_min_amount: 0,
             current_max_amount: -1,
             powered: false,
             inverted: false,
@@ -173,10 +179,11 @@ pub(crate) struct Switch {
 
 impl Switch {
     pub(crate) fn fill_level(&self) -> f32 {
-        if self.data.current_max_amount <= 0 {
-            return 0.0;
-        }
-        (self.data.current_amount as f32 / self.data.current_max_amount as f32).clamp(0.0, 1.0)
+        normalized(
+            self.data.current_min_amount,
+            self.data.current_amount,
+            self.data.current_max_amount,
+        )
     }
 
     pub(crate) fn load(world: World<'_>, pos: Pos) -> Self {
@@ -185,8 +192,8 @@ impl Switch {
             .as_deref()
             .and_then(|bytes| fastnbt::from_bytes::<Data>(bytes).ok())
             .unwrap_or_default();
-        data.on_above_amount = data.on_above_amount.max(1);
-        data.off_below_amount = data.off_below_amount.clamp(0, data.on_above_amount - 1);
+        data.on_above_amount = data.on_above_amount.max(i32::MIN + 1);
+        data.off_below_amount = data.off_below_amount.min(data.on_above_amount - 1);
         Self {
             data,
             scan_at: 0,
@@ -223,8 +230,17 @@ pub(crate) fn event(
 
 #[derive(Default)]
 struct Stock {
+    minimum: i32,
     amount: i32,
     capacity: i32,
+}
+
+fn normalized(min: i32, current: i32, max: i32) -> f32 {
+    let span = i64::from(max) - i64::from(min);
+    if span <= 0 {
+        return 0.0;
+    }
+    ((i64::from(current) - i64::from(min)) as f32 / span as f32).clamp(0.0, 1.0)
 }
 
 impl Stock {
@@ -238,10 +254,28 @@ impl Stock {
             self.amount = self.amount.saturating_add(belt_inventory::count(stack));
         }
     }
+
+    fn owned_items(slots: usize, items: Vec<Value>, filter: &Filter) -> Option<Self> {
+        let empty = slots.checked_sub(items.len())?;
+        let mut stock = Self {
+            minimum: 0,
+            amount: 0,
+            capacity: i32::try_from(empty).ok()?.saturating_mul(64),
+        };
+        let stacks = STACKS.get()?;
+        for item in &items {
+            let max = stacks.info(&fastnbt::to_bytes(item).ok()?)?.max_count;
+            stock.item(Some(item), 64, max, filter);
+        }
+        Some(stock)
+    }
 }
 
 pub(crate) fn supports_stock(states: &StateIds, id: u32) -> bool {
     fluid_target(id)
+        || states.vaults.contains_key(&id)
+        || crate::toolbox::is_toolbox(id)
+        || crate::creative_crate::is_crate(states, id)
         || states.chutes.contains_key(&id)
         || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
         || states
@@ -272,6 +306,25 @@ fn fluid_target(state: u32) -> bool {
         || crate::fluids::runtime::is_spout(state)
 }
 
+fn pulley_target(states: &StateIds, id: u32) -> bool {
+    matches!(
+        states.kind(id),
+        Some(crate::kinetics::Kind::Pulley(_) | crate::kinetics::Kind::Elevator(_))
+    )
+}
+
+fn pulley_reading(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    pos: Pos,
+) -> Option<moddedmc_api::services::create_threshold_observables::Reading> {
+    kinetics
+        .get(pos)?
+        .pulley
+        .as_ref()?
+        .threshold_reading(world, pos)
+}
+
 fn sample(
     world: World<'_>,
     kinetics: &Kinetics,
@@ -279,8 +332,49 @@ fn sample(
     state: u32,
     filter: &Filter,
 ) -> Option<Stock> {
+    if let Some(provider) = crate::threshold_observables::provider(state) {
+        let reading = provider.read(world, pos, state)?;
+        return Some(Stock {
+            minimum: reading.min,
+            amount: reading.current,
+            capacity: reading.max,
+        });
+    }
+    let states = crate::states()?;
+    if pulley_target(states, state) {
+        let reading = pulley_reading(world, kinetics, pos)?;
+        return Some(Stock {
+            minimum: reading.min,
+            amount: reading.current,
+            capacity: reading.max,
+        });
+    }
+    // These native inventories expose physical slots through their owning module,
+    // independently of the host's limited automation output registration.
+    if states.vaults.contains_key(&state) {
+        let (slots, items) = crate::item_vault::visible_inventory(world, pos, states)?;
+        return Stock::owned_items(slots, items, filter);
+    }
+    if crate::toolbox::is_toolbox(state) {
+        return Stock::owned_items(
+            crate::toolbox::SLOTS,
+            crate::toolbox::visible_items(world, pos)?,
+            filter,
+        );
+    }
+    if crate::creative_crate::is_crate(states, state) {
+        // The release exposes two slots: a full sample and an always-empty sink.
+        return Stock::owned_items(
+            2,
+            crate::creative_crate::extract_batch(world, pos, i32::MAX, None)
+                .into_iter()
+                .collect(),
+            filter,
+        );
+    }
     if let Some(tank) = fluid_tank(world, pos, state) {
         return Some(Stock {
+            minimum: 0,
             amount: tank
                 .fluid()
                 .filter(|fluid| filter.matches_fluid(fluid))
@@ -356,27 +450,39 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
             let target = shift(pos, previous.mount.target);
             let target_state = read(world, target);
             if target_state != content::UNLOADED_STATE {
-                let (amount, capacity) =
-                    sample(world, kinetics, target, target_state, &switch.data.filter)
-                        .map_or((-1, -1), |stock| {
-                            (stock.amount.clamp(0, stock.capacity), stock.capacity)
-                        });
-                let powered = if switch.data.powered {
-                    amount > switch.data.off_below_amount
-                } else {
-                    amount >= switch.data.on_above_amount
-                };
-                switch.dirty |= (amount, capacity, powered)
+                let stock = sample(world, kinetics, target, target_state, &switch.data.filter);
+                let (minimum, amount, capacity) = stock.as_ref().map_or((-1, -1, -1), |stock| {
+                    (
+                        stock.minimum,
+                        stock
+                            .amount
+                            .clamp(stock.minimum, stock.capacity.max(stock.minimum)),
+                        stock.capacity,
+                    )
+                });
+                let powered = stock.is_some()
+                    && if switch.data.powered {
+                        amount > switch.data.off_below_amount
+                    } else {
+                        amount >= switch.data.on_above_amount
+                    };
+                let changed = (minimum, amount, capacity, powered)
                     != (
+                        switch.data.current_min_amount,
                         switch.data.current_amount,
                         switch.data.current_max_amount,
                         switch.data.powered,
                     );
+                switch.dirty |= changed;
+                switch.data.current_min_amount = minimum;
                 switch.data.current_amount = amount;
                 switch.data.current_max_amount = capacity;
                 switch.data.powered = powered;
+                if changed {
+                    kinetics.display_links.notify_source(world, states, pos);
+                }
                 next.level = if amount > 0 {
-                    (1 + 4 * i64::from(amount) / i64::from(capacity)) as u8
+                    (1.0 + normalized(minimum, amount, capacity) * 4.0) as u8
                 } else {
                     0
                 };
@@ -433,7 +539,7 @@ fn update(world: World<'_>, states: &StateIds, pos: Pos, previous: SwitchState, 
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     states: &StateIds,
-    switch: &mut Switch,
+    kinetics: &mut Kinetics,
 ) -> BlockUseResult {
     let Some(&state) = states.switches.get(&context.state) else {
         return BlockUseResult::TryEmptyHand;
@@ -449,7 +555,21 @@ pub(crate) fn use_block(
     let (x, y) = state.mount.coordinates(context.face, context.hit);
     let front = context.face == state.mount.target ^ 1;
     let world = context.world;
-    let is_fluid = fluid_target(read(world, shift(context.position, state.mount.target)));
+    let target = shift(context.position, state.mount.target);
+    let target_state = read(world, target);
+    let provider = crate::threshold_observables::provider(target_state);
+    let native_pulley = pulley_target(states, target_state);
+    let custom = native_pulley || provider.is_some();
+    let observable = if native_pulley {
+        pulley_reading(world, kinetics, target)
+    } else {
+        provider.and_then(|p| p.read(world, target, target_state))
+    };
+    let is_fluid = !custom && fluid_target(target_state);
+    let switch = kinetics
+        .threshold_switches
+        .entry(context.position)
+        .or_insert_with(|| Switch::load(world, context.position));
     let editable = context.main_hand && context.player.is_some_and(|player| player.may_build());
     if editable && item.as_ref().and_then(item_id) == Some(WRENCH) {
         if !front {
@@ -467,18 +587,40 @@ pub(crate) fn use_block(
             update(world, states, context.position, state, next);
         } else {
             let step = if context.sneaking {
-                if is_fluid { 1000 } else { 64 }
+                if custom {
+                    10
+                } else if is_fluid {
+                    1000
+                } else {
+                    64
+                }
             } else {
                 1
             };
             let delta = if x > 0.0 { step } else { -step };
-            if y >= 0.0 {
+            if let Some(range) = observable {
+                let off = switch.data.off_below_amount.clamp(range.min, range.max - 1);
+                let on = switch.data.on_above_amount.clamp(off + 1, range.max);
+                if y >= 0.0 {
+                    switch.data.on_above_amount =
+                        on.saturating_add(delta).clamp(off + 1, range.max);
+                    switch.data.off_below_amount = off;
+                } else {
+                    switch.data.on_above_amount = on;
+                    switch.data.off_below_amount =
+                        off.saturating_add(delta).clamp(range.min, on - 1);
+                }
+            } else if custom {
+                return BlockUseResult::Success;
+            } else if y >= 0.0 {
+                switch.data.off_below_amount = switch.data.off_below_amount.clamp(0, i32::MAX - 1);
                 switch.data.on_above_amount = switch
                     .data
                     .on_above_amount
                     .saturating_add(delta)
                     .max(switch.data.off_below_amount + 1);
             } else {
+                switch.data.on_above_amount = switch.data.on_above_amount.max(1);
                 switch.data.off_below_amount = switch
                     .data
                     .off_below_amount
@@ -504,7 +646,21 @@ pub(crate) fn use_block(
     } else if context.with_item {
         return BlockUseResult::TryEmptyHand;
     }
-    let value = if switch.data.current_amount < 0 {
+    let format_value = |value: i32| {
+        if native_pulley {
+            return format!("{value}y");
+        }
+        provider
+            .and_then(|p| p.format(world, target, target_state, value))
+            .unwrap_or_else(|| value.to_string())
+    };
+    let value = if let Some(range) = observable {
+        format!(
+            "{} / {}",
+            format_value(range.current),
+            format_value(range.max)
+        )
+    } else if custom || switch.data.current_amount < 0 {
         "No stock".to_owned()
     } else {
         format!(
@@ -516,8 +672,8 @@ pub(crate) fn use_block(
     };
     context.action_bar(&format!(
         "{value} | On at {}, off at {}{}",
-        switch.data.on_above_amount,
-        switch.data.off_below_amount,
+        format_value(switch.data.on_above_amount),
+        format_value(switch.data.off_below_amount),
         if switch.data.inverted {
             " | Inverted"
         } else {
@@ -525,4 +681,19 @@ pub(crate) fn use_block(
         }
     ));
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_level_handles_signed_and_degenerate_ranges() {
+        assert_eq!(normalized(-64, 68, 200), 0.5);
+        assert_eq!(normalized(-64, -64, 200), 0.0);
+        assert_eq!(normalized(-64, 200, 200), 1.0);
+        assert_eq!(normalized(0, 50, 100), 0.5);
+        assert_eq!(normalized(-1, -1, -1), 0.0);
+        assert_eq!(normalized(i32::MIN, i32::MAX, i32::MAX), 1.0);
+    }
 }

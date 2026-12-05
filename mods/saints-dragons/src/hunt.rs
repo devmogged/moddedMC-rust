@@ -18,10 +18,24 @@ struct Hunt {
     prey: Option<i32>,
     site: Option<([f64; 3], u64)>,
     item: Option<i32>,
+    next_drop_scan: u64,
     next_eat: u64,
     next_attack: u64,
     seen: u64,
 }
+
+impl Hunt {
+    // The Java behavior clears its rescan cooldown when prey dies, then
+    // searches again five ticks after each scan if no food is tracked.
+    fn should_scan_drops(&mut self, now: u64) -> bool {
+        if self.item.is_some() || now < self.next_drop_scan {
+            return false;
+        }
+        self.next_drop_scan = now.saturating_add(5);
+        true
+    }
+}
+
 static HUNTS: Mutex<Option<HashMap<i32, Hunt>>> = Mutex::new(None);
 
 pub fn supported(name: &str) -> bool {
@@ -47,6 +61,8 @@ fn eligible(mob: Entity<'_>) -> bool {
     crate::config::gameplay("hungerDecayEnabled")
         && mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
+        && !crate::stun::volitans_stunned(mob)
+        && !crate::stun::ignivorus_stunned(mob)
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
         && taming::order_name(mob) != "stay"
@@ -120,6 +136,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         }) {
             Some((false, true, Some(pos))) => {
                 hunt.site = Some((pos, now + 60));
+                hunt.next_drop_scan = now;
                 hunt.prey = None;
                 if ai.target(mob) == Some(prey) {
                     ai.set_target(world, mob, None);
@@ -272,7 +289,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) {
         hunt.item = None;
     }
-    if hunt.item.is_none() && now.is_multiple_of(5) {
+    if hunt.should_scan_drops(now) {
         let min = [site[0] - 8.0, site[1] - 5.0, site[2] - 8.0];
         let max = [site[0] + 8.0, site[1] + 5.0, site[2] + 8.0];
         hunt.item = entities
@@ -348,7 +365,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     crate::audio::eat(world, mob, food);
                 }
                 if name == "varasuchus" {
-                    crate::baby::start_eating(mob.id(), 20);
+                    crate::baby::start_eating(mob, 20);
                 }
                 hunt.next_eat = now + 20;
                 if remaining.is_empty() {
@@ -363,6 +380,22 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drop_rescans_start_at_kill_and_follow_the_previous_scan() {
+        let mut hunt = Hunt {
+            next_drop_scan: 12,
+            ..Hunt::default()
+        };
+        assert!(hunt.should_scan_drops(12));
+        assert!(!hunt.should_scan_drops(15));
+        assert!(hunt.should_scan_drops(17));
+        hunt.item = Some(1);
+        assert!(!hunt.should_scan_drops(23));
+        hunt.item = None;
+        assert!(hunt.should_scan_drops(23));
+        assert!(!hunt.should_scan_drops(27));
+    }
+
     #[test]
     fn released_prey_lists_are_species_specific() {
         assert!(prey_type("cindervane", "minecraft:chicken"));

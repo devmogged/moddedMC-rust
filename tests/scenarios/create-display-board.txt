@@ -69,6 +69,46 @@ await-cmd 8 following block data: "create:redstone_power" && data get block 3003
 await-cmd 5 following block data: 1$ && data get block 3003 101 3004 TargetLine
 cmd setblock 3003 100 3004 minecraft:target[power=7]
 await-cmd 8 following block data: .*7.* && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: "Number" && data get block 3002 101 3006 Display1.Key
+await-cmd 5 following block data: "numeric" && data get block 3002 101 3006 Display1.Sections[0].Cycle
+bot screen-enable
+wait 0.5
+bot use 3003 101 3004 north
+wait 0.5
+bot click-label Edit Label
+wait 0.5
+bot screen-click set_label P
+await-cmd 5 following block data: "1_Labeled_Number" && data get block 3002 101 3006 Display1.Key
+await-cmd 5 following block data: .*P .* && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*7.* && data get block 3002 101 3006 Display1.Sections[1].Text
+bot use 3003 101 3004 north
+wait 0.5
+bot click-label Redstone Power - Progress Bar - Line 2
+await-cmd 5 following block data: "1_Labeled_Progress" && data get block 3002 101 3006 Display1.Key
+await-cmd 5 following block data: "pixel" && data get block 3002 101 3006 Display1.Sections[1].Cycle
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[1].Wide
+cmd setblock 3003 100 3004 minecraft:target[power=15]
+await-cmd 8 following block data: .*\u2588\u2588\u2588\u2588.* && data get block 3002 101 3006 Display1.Sections[1].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: "1_Labeled_Progress" && data get block 3002 101 3006 Display1.Key
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[1].Wide
+bot screen-enable
+wait 0.5
+bot use 3003 101 3004 north
+wait 0.5
+bot click-label Edit Label
+wait 0.5
+bot screen-click clear_label
+await-cmd 5 following block data: "Progress" && data get block 3002 101 3006 Display1.Key
+bot use 3003 101 3004 north
+wait 0.5
+bot click-label Redstone Power - Line 2
+cmd setblock 3003 100 3004 minecraft:target[power=7]
+await-cmd 8 following block data: .*7.* && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: "Number" && data get block 3002 101 3006 Display1.Key
 await-cmd 5 following block data: .*BOARD && data get block 3002 101 3006 Display0.Sections[0].Text
 cmd setblock 3001 100 3004 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
 cmd setblock 3000 100 3004 minecraft:redstone_block
@@ -86,6 +126,7 @@ wait 0.5
 bot click-label Nixie Tube - Line 3
 await-cmd 8 following block data: "create:nixie_tube" && data get block 3001 101 3004 Source.Id
 await-cmd 8 following block data: .*15.* && data get block 3002 101 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: "Number" && data get block 3002 101 3006 Display2.Key
 cmd setblock 3003 101 3007 minecraft:air
 wait 2
 cmd setblock 3003 100 3004 minecraft:target[power=12]

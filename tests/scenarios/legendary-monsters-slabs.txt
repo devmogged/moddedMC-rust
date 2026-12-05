@@ -1,0 +1,56 @@
+# Released 2.2.4 slab IDs, placement, merging, waterlogging, loot and persistence.
+mods target/mods/legendary-monsters.mmc
+start
+expect-all registered content block legendary_monsters:ancient_dripstone_brick_slab \(6 states\) && registered content block legendary_monsters:ancient_dripstone_tile_slab \(6 states\) && registered content block legendary_monsters:enderstone_brick_slab \(6 states\) && registered content block legendary_monsters:enderstone_slab \(6 states\) && registered content block legendary_monsters:cobbled_enderstone_slab \(6 states\) && registered content block legendary_monsters:smooth_enderstone_slab \(6 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1028.5 180 0
+wait 2
+cmd forceload add 1024 1024 1040 1040
+cmd fill 1024 105 1024 1040 110 1040 minecraft:air
+cmd fill 1024 104 1024 1040 104 1040 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 legendary_monsters:enderstone_slab[type=bottom,waterlogged=false]
+await 5 Test passed
+bot place 1027 105 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 legendary_monsters:enderstone_slab[type=double,waterlogged=false]
+await 5 Test passed
+cmd clear tester legendary_monsters:enderstone_slab 0
+await 5 No items were found
+# Source loot is unconditional count one, even for doubles.
+cmd loot spawn 1035 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Enderstone Slab
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with legendary_monsters:ancient_dripstone_tile_slab
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 legendary_monsters:ancient_dripstone_tile_slab[type=top,waterlogged=true]
+await 5 Test passed
+cmd recipe give tester legendary_monsters:ancient_dripstone_tile_slab_stonecutter_adp
+await 5 Unlocked 1 recipe
+cmd recipe give tester legendary_monsters:enderstone_slab
+await 5 Unlocked 1 recipe
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 legendary_monsters:enderstone_slab[type=double,waterlogged=false] if block 1030 106 1026 legendary_monsters:ancient_dripstone_tile_slab[type=top,waterlogged=true]
+await 5 Test passed
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -1,8 +1,0 @@
-{
-  "type": "minecraft:crafting_shapeless",
-  "ingredients": [
-    { "item": "minecraft:flower_pot" },
-    { "item": "minecraft:fire_charge" }
-  ],
-  "result": { "id": "siegeweapons:fire_pot_item", "count": 1 }
-}

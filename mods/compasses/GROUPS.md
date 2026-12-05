@@ -110,9 +110,9 @@ failure, and a fresh explicit group search with cleared history.
 
 - Visibility/blacklist configuration and
   `c:hidden_from_locator_selection` now filter direct choices;
-  full group membership stays registry-defined. See CONFIG.md. Current menu restricts
-  direct entries to the active dimension, whereas Java lists other
-  dimensions and presents generating-dimension metadata.
+  full group membership stays registry-defined. See CONFIG.md. Direct entries
+  include the global registry with generating-dimension metadata; search and
+  group admission still require a locatable member in the active dimension.
 - The Java worker first checks saved structure presence, then generates
   starts if unknown. Pure generation in the host agrees with fresh seed
   tests but does not yet account for existing imported/modified chunk

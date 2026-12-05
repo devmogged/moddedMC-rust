@@ -1,0 +1,86 @@
+# Both tunnel materials count each completed belt crossing, retain counts and reset on signal release.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2052.5 105 2012.5
+wait 3
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+wait 4
+cmd setblock 2049 100 2010 create:creative_motor[facing=east]
+cmd setblock 2050 100 2010 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2050 100 2014 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.4 with create:belt_connector
+wait 1
+bot hotbar 4
+wait 1
+bot use 2050 100 2010 east
+wait 1
+bot use 2050 100 2014 east
+await-cmd 12 create:belt\[facing=south,part=middle,slope=horizontal,waterlogged=false\].*Speed=16 && kinetics 2050 100 2012
+cmd setblock 2050 100 2015 create:depot
+cmd item replace entity tester hotbar.0 with create:andesite_tunnel
+bot hotbar 0
+wait 1
+bot use 2050 100 2011 up
+await-cmd 5 Test passed && execute if block 2050 101 2011 create:andesite_tunnel[axis=z]
+cmd item replace entity tester hotbar.0 with create:brass_tunnel
+wait 0.5
+bot use 2050 100 2013 up
+await-cmd 5 Test passed && execute if block 2050 101 2013 create:brass_tunnel[axis=z]
+cmd setblock 2053 100 2011 minecraft:oak_sign[rotation=0]
+cmd setblock 2053 100 2013 minecraft:oak_sign[rotation=0]
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 0.5
+bot use 2053 100 2011 west
+wait 0.5
+bot use 2050 101 2011 up
+await-cmd 5 Test passed && execute if block 2050 102 2011 create:display_link[facing=up]
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 1
+bot use 2053 100 2013 west
+wait 0.5
+bot use 2050 101 2013 up
+await-cmd 5 Test passed && execute if block 2050 102 2013 create:display_link[facing=up]
+bot hotbar 1
+wait 0.5
+bot use 2050 102 2011 east
+wait 0.5
+bot click-label Accumulate Items - Line 2
+await-cmd 5 following block data: "create:accumulate_items" && data get block 2050 102 2011 Source.Id
+bot use 2050 102 2013 east
+wait 0.5
+bot click-label Accumulate Items - Line 2
+await-cmd 5 following block data: "create:accumulate_items" && data get block 2050 102 2013 Source.Id
+cmd summon minecraft:item 2050.5 101.1 2010.5 {Item:{id:"minecraft:iron_ingot",count:5},PickupDelay:32767s}
+await-cmd 12 following block data: 5$ && data get block 2050 102 2011 Source.Collected
+await-cmd 12 following block data: 5$ && data get block 2050 102 2013 Source.Collected
+await-cmd 8 following block data: .*"5".* && data get block 2053 100 2011 front_text.messages[1]
+await-cmd 8 following block data: .*"5".* && data get block 2053 100 2013 front_text.messages[1]
+await-cmd 8 following block data: 5$ && data get block 2050 100 2015 HeldItem.Item.count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 5$ && data get block 2050 102 2011 Source.Collected
+await-cmd 5 following block data: 5$ && data get block 2050 102 2013 Source.Collected
+cmd tp tester 2052.5 100 2012.5
+bot hotbar 1
+wait 0.5
+bot use 2050 100 2015 up
+await-cmd 5 Found no elements matching HeldItem && data get block 2050 100 2015 HeldItem
+cmd setblock 2051 102 2011 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 2050 102 2011 create:display_link[powered=true]
+cmd summon minecraft:item 2050.5 101.1 2010.5 {Item:{id:"minecraft:gold_ingot",count:3},PickupDelay:32767s}
+await-cmd 12 following block data: 8$ && data get block 2050 102 2013 Source.Collected
+await-cmd 5 following block data: 5$ && data get block 2050 102 2011 Source.Collected
+cmd setblock 2051 102 2011 minecraft:air
+await-cmd 8 following block data: .*"0".* && data get block 2053 100 2011 front_text.messages[1]
+await-cmd 5 following block data: .*"8".* && data get block 2053 100 2013 front_text.messages[1]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

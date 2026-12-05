@@ -1,0 +1,64 @@
+# Threshold Switch reads the controller through a non-controller accumulator cell.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2329.5 102 2326.5
+wait 3
+cmd fill 2324 99 2324 2337 99 2337 minecraft:stone
+cmd fill 2324 100 2324 2337 108 2337 minecraft:air
+cmd setblock 2330 100 2330 createaddition:modular_accumulator
+cmd setblock 2330 100 2331 createaddition:modular_accumulator
+cmd setblock 2331 100 2330 createaddition:modular_accumulator
+cmd setblock 2331 100 2331 createaddition:modular_accumulator
+await-cmd 8 following block data: 8000000$ && data get block 2330 100 2330 EnergyCapacity
+cmd setblock 2332 100 2330 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+await-cmd 8 following block data: 100$ && data get block 2332 100 2330 CurrentMaxAmount
+await-cmd 5 following block data: 0$ && data get block 2332 100 2330 CurrentMinAmount
+cmd data merge block 2330 100 2330 {EnergyContent:{energy:2000000}}
+await-cmd 8 following block data: 25$ && data get block 2332 100 2330 CurrentAmount
+cmd setblock 2334 100 2328 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 2332.5 100 2327.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2334 100 2328 north
+wait 0.5
+bot use 2332 100 2330 north
+await-cmd 5 Test passed && execute if block 2332 100 2329 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 2332 100 2329 north
+wait 0.5
+bot click-label Fill Level - Percent
+await-cmd 8 following block data: .*25%.* && data get block 2334 100 2328 RawCustomText
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+wait 0.5
+bot use 2332 100 2330 east main 1 0.8 0.2
+await 5 25% / 100%.*100%.*64%
+await-cmd 5 following block data: 100$ && data get block 2332 100 2330 OnAboveAmount
+await-cmd 5 following block data: 64$ && data get block 2332 100 2330 OffBelowAmount
+cmd data merge block 2330 100 2330 {EnergyContent:{energy:8000000}}
+await-cmd 8 following block data: 100$ && data get block 2332 100 2330 CurrentAmount
+await-cmd 8 Test passed && execute if block 2332 100 2330 create:stockpile_switch[powered=true]
+await-cmd 8 following block data: .*100%.* && data get block 2334 100 2328 RawCustomText
+cmd data merge block 2330 100 2330 {EnergyContent:{energy:6000000}}
+await-cmd 8 following block data: 75$ && data get block 2332 100 2330 CurrentAmount
+await-cmd 8 Test passed && execute if block 2332 100 2330 create:stockpile_switch[powered=true]
+cmd save-all flush
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: 75$ && data get block 2332 100 2330 CurrentAmount
+await-cmd 8 Test passed && execute if block 2332 100 2330 create:stockpile_switch[powered=true]
+await-cmd 8 following block data: .*75%.* && data get block 2334 100 2328 RawCustomText
+cmd data merge block 2330 100 2330 {EnergyContent:{energy:5120000}}
+await-cmd 8 following block data: 64$ && data get block 2332 100 2330 CurrentAmount
+await-cmd 8 Test passed && execute if block 2332 100 2330 create:stockpile_switch[powered=false]
+await-cmd 8 following block data: .*64%.* && data get block 2334 100 2328 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

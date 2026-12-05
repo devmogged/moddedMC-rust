@@ -1,0 +1,58 @@
+# Copy tests/fixtures/new-age-server-config/server.toml to a new
+# RunDir/config/create-new-age/server.toml before running, without -Fresh.
+# Verify actual server-side config consumption, not just parsing.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3182.5 301 3180.5
+await-cmd 30 ^Test passed && execute if loaded 3174 300 3174 if loaded 3190 307 3190
+cmd fill 3174 300 3174 3190 300 3190 minecraft:stone
+cmd fill 3174 301 3174 3190 307 3190 minecraft:air
+cmd setblock 3180 301 3180 create:creative_motor[facing=east]
+cmd setblock 3181 301 3180 create_new_age:generator_coil[axis=x]
+cmd setblock 3182 301 3180 create_new_age:carbon_brushes[facing=east]
+cmd setblock 3183 301 3180 create_new_age:generator_coil[axis=x]
+cmd setblock 3181 303 3180 create_new_age:netherite_magnet
+cmd setblock 3183 303 3180 create_new_age:netherite_magnet
+await-cmd 10 ^create:creative_motor.*3180 301 3180 Speed= && kinetics 3180 301 3180
+cmd kinetics 3180 301 3180 64
+# Only one coil can contribute; 24 magnetic SU x 64 RPM x .03125 = 48 FE/t.
+await-cmd 15 block data: 48$ && data get block 3182 301 3180 lastOutput
+cmd setblock 3180 301 3184 create_new_age:basic_motor[facing=east]
+cmd setblock 3179 301 3184 create_new_age:basic_motor_extension[facing=east]
+cmd setblock 3181 301 3184 create:shaft[axis=x]
+cmd data merge block 3179 301 3184 {ScrollValue:300,stressMultiplier:3.0f}
+cmd data merge block 3180 301 3184 {energy:999999L,ScrollValue:128,needsPower:1b}
+await-cmd 5 block data: 22000L$ && data get block 3180 301 3184 energy
+cmd setblock 3180 302 3184 minecraft:redstone_block
+await-cmd 8 new_age_kinetics 3180 301 3184 rpm=32(?:\.0)? .*capacity=1536(?:\.0)? overstressed=false && new_age_state 3180 301 3184
+await-cmd 5 block data: 48(?:\.0)?f$ && data get block 3180 301 3184 eUse
+cmd setblock 3180 302 3184 minecraft:air
+await-cmd 5 new_age_kinetics 3180 301 3184 rpm=0(?:\.0)? .*overstressed=false && new_age_state 3180 301 3184
+cmd data merge block 3180 301 3184 {energy:999999L}
+await-cmd 5 block data: 22000L$ && data get block 3180 301 3184 energy
+cmd setblock 3185 301 3184 create_new_age:street_light
+cmd data merge block 3185 301 3184 {energy:10000L,ScrollValue:0}
+await-cmd 5 block data: 500L$ && data get block 3185 301 3184 energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 block data: 48$ && data get block 3182 301 3180 lastOutput
+await-cmd 5 block data: 22000L$ && data get block 3180 301 3184 energy
+await-cmd 5 block data: 500L$ && data get block 3185 301 3184 energy
+cmd setblock 3180 302 3184 minecraft:redstone_block
+await-cmd 8 new_age_kinetics 3180 301 3184 rpm=32(?:\.0)? .*capacity=1536(?:\.0)? overstressed=false && new_age_state 3180 301 3184
+await-cmd 5 block data: 48(?:\.0)?f$ && data get block 3180 301 3184 eUse
+cmd tick rate 2
+await 5 Set the target tick rate to 2
+cmd data merge block 3185 301 3184 {energy:500L,ScrollValue:15}
+await-cmd 5 block data: 470L$ && data get block 3185 301 3184 energy
+cmd tick rate 20
+await-cmd 8 block data: 0L$ && data get block 3185 301 3184 energy
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

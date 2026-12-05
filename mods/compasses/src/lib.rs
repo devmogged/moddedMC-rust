@@ -5,22 +5,24 @@ pub mod biome_spiral;
 mod config;
 pub mod global_catalog;
 pub mod group_search;
+mod hud;
 mod state;
 pub mod structure_search;
 pub mod teleport;
 
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Mod, Player, Pos, RegistrationError, Registry,
+    chunks::{self, ChunkTickets},
     content::{self, Content, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, Interaction, InteractionExtension, PlayerStackData, PlayerStackDataDebit, UseItem,
         UseResult,
     },
-    items::{self, Item, ItemDefaults},
+    items::{self, Item, ItemDefaults, ItemWearGauge},
     mobs::{self, Mobs, MobsExtension},
     tags::{self, Tags},
-    worldgen_lookup::{self, Lookup, StructureGroups, Structures, WorldgenLookup},
+    worldgen_lookup::{self, Lookup, RegistryLookup, StructureGroups, Structures, WorldgenLookup},
 };
 use state::{EXPLORER, NATURE, State, Status};
 use std::{
@@ -36,10 +38,12 @@ struct Host {
     stacks: PlayerStackData,
     debit: Option<PlayerStackDataDebit>,
     biomes: WorldgenLookup,
+    registry: RegistryLookup,
     structures: Structures,
     groups: Option<StructureGroups>,
     tags: Tags,
     modes: Option<Mobs>,
+    travel: Option<ChunkTickets>,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static CONFIG: OnceLock<(config::Options, config::Options)> = OnceLock::new();
@@ -48,37 +52,6 @@ fn options(item: &str) -> Option<&'static config::Options> {
     CONFIG
         .get()
         .map(|(nature, explorer)| if item == NATURE { nature } else { explorer })
-}
-
-fn visible_targets(
-    host: &Host,
-    world: World<'_>,
-    item: &str,
-    options: &config::Options,
-) -> Option<Vec<String>> {
-    let (targets, registry) = if item == NATURE {
-        (host.biomes.biomes(world)?, "worldgen/biome")
-    } else {
-        (host.structures.structures(world)?, "worldgen/structure")
-    };
-    let hidden: HashSet<_> = host
-        .tags
-        .values(registry, "c:hidden_from_locator_selection")
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
-    Some(filter_targets(targets, &hidden, options))
-}
-
-fn filter_targets(
-    mut targets: Vec<String>,
-    hidden: &HashSet<String>,
-    options: &config::Options,
-) -> Vec<String> {
-    targets.retain(|id| !hidden.contains(id) && !options.blocked(id));
-    targets.sort_unstable();
-    targets.dedup();
-    targets
 }
 
 fn structure_groups(host: &Host, world: World<'_>) -> Vec<group_search::Group> {
@@ -99,15 +72,20 @@ fn structure_groups(host: &Host, world: World<'_>) -> Vec<group_search::Group> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Catalog {
     targets: Vec<String>,
+    dimensions: HashMap<String, Vec<String>>,
+    unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
 }
 
 impl Catalog {
+    #[cfg(test)]
     fn new(targets: Vec<String>, groups: Vec<group_search::Group>) -> Self {
         let offered_groups = group_search::offered_groups(&groups, &targets);
         Self {
             targets,
+            dimensions: HashMap::new(),
+            unavailable: HashSet::new(),
             groups,
             offered_groups,
         }
@@ -119,13 +97,66 @@ impl Catalog {
         item: &str,
         options: &config::Options,
     ) -> Option<Self> {
-        let targets = visible_targets(host, world, item, options)?;
+        let snapshot = host.registry.snapshot()?;
+        let (entries, registry, local) = if item == NATURE {
+            (
+                snapshot.biomes,
+                "worldgen/biome",
+                host.biomes.biomes(world)?,
+            )
+        } else {
+            (
+                snapshot.structures,
+                "worldgen/structure",
+                host.structures.structures(world)?,
+            )
+        };
+        let global = global_catalog::GlobalCatalog::from_complete(Some(
+            entries
+                .into_iter()
+                .map(|entry| global_catalog::Entry {
+                    id: entry.id,
+                    generating_dimensions: entry.generating_dimensions,
+                })
+                .collect(),
+        ))
+        .ok()?;
+        let hidden: HashSet<_> = host
+            .tags
+            .values(registry, "c:hidden_from_locator_selection")
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let dimension = world.dimension_id()?;
+        let local: HashSet<_> = local.into_iter().collect();
+        let mut targets = Vec::new();
+        let mut dimensions = HashMap::new();
+        let mut unavailable = HashSet::new();
+        for entry in global.visible(&hidden, |id| options.blocked(id)) {
+            if !entry.may_generate_in(dimension) || !local.contains(&entry.id) {
+                unavailable.insert(entry.id.clone());
+            }
+            targets.push(entry.id.clone());
+            dimensions.insert(entry.id.clone(), entry.generating_dimensions.clone());
+        }
         let groups = if item == EXPLORER {
             structure_groups(host, world)
         } else {
             Vec::new()
         };
-        Some(Self::new(targets, groups))
+        let searchable: Vec<_> = targets
+            .iter()
+            .filter(|id| !unavailable.contains(*id))
+            .cloned()
+            .collect();
+        let offered_groups = group_search::offered_groups(&groups, &searchable);
+        Some(Self {
+            targets,
+            dimensions,
+            unavailable,
+            groups,
+            offered_groups,
+        })
     }
 }
 
@@ -160,6 +191,8 @@ struct Selection {
     state: State,
     expected: Vec<u8>,
     targets: Vec<String>,
+    dimensions: HashMap<String, Vec<String>>,
+    unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
     dimension: String,
@@ -194,6 +227,8 @@ impl Selection {
 
     fn catalog_matches(&self, catalog: &Catalog) -> bool {
         self.targets == catalog.targets
+            && self.dimensions == catalog.dimensions
+            && self.unavailable == catalog.unavailable
             && self.groups == catalog.groups
             && self.offered_groups == catalog.offered_groups
     }
@@ -209,6 +244,7 @@ impl Selection {
         self.state.status == Status::Found
             && self.state.dimension == self.dimension
             && self.targets.contains(&self.state.target)
+            && !self.unavailable.contains(&self.state.target)
             && max_next > 0
             && self.state.previous.len() <= max_next
             && if self.state.is_group {
@@ -232,6 +268,7 @@ impl Selection {
             }
             (MenuPage::Targets(_), "groups") => index == 0 && !self.offered_groups.is_empty(),
             (MenuPage::Targets(_), "next") => index == 0 && self.can_next(),
+            (_, "teleport") => index == 0 && self.state.tracker().is_some(),
             (MenuPage::Groups(page), "gpick") => {
                 MenuPage::contains(page, index, self.offered_groups.len())
             }
@@ -302,6 +339,7 @@ struct Runtime {
     // even when it intentionally does not open a replacement dialog.
     navigation: HashMap<String, (u128, u64)>,
     jobs: Vec<Job>,
+    teleports: HashMap<String, teleport::Pending>,
     in_flight: HashSet<(i32, u128)>,
 }
 
@@ -449,11 +487,27 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         .take(PAGE)
         .map(|(index, id)| MenuButton {
             label: id.clone(),
-            tooltip: search_tooltip(
-                selection.item,
-                config::SearchIntent::Target(id),
-                "Search from your current position",
-            ),
+            tooltip: {
+                let dimensions = selection
+                    .dimensions
+                    .get(id)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                let generation = if dimensions.is_empty() {
+                    "No generating dimensions".into()
+                } else {
+                    format!("Generates in: {}", dimensions.join(", "))
+                };
+                if selection.unavailable.contains(id) {
+                    format!("{generation}. Target is not available in this dimension.")
+                } else {
+                    search_tooltip(
+                        selection.item,
+                        config::SearchIntent::Target(id),
+                        &format!("{generation}. Search from your current position"),
+                    )
+                }
+            },
             action: format!("compasses:pick/{nonce:x}/{index}"),
         })
         .collect();
@@ -488,6 +542,9 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
             ),
             action: format!("compasses:next/{nonce:x}/0"),
         });
+    }
+    if teleport::offered(player, selection) {
+        buttons.push(teleport::button(nonce));
     }
     let mut body = match selection.state.status {
         Status::Found => selection
@@ -580,6 +637,9 @@ fn open_group_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         tooltip: String::new(),
         action: format!("compasses:page/{nonce:x}/0"),
     });
+    if teleport::offered(player, selection) {
+        buttons.push(teleport::button(nonce));
+    }
     let mut body = "Select a structure set to search all its members.".to_owned();
     if let Some(wear) = wear_message(selection.item, &selection.state) {
         body.push(' ');
@@ -681,7 +741,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         return UseResult::Fail;
     };
     if catalog.targets.is_empty() {
-        player.send_message("No searchable targets in this dimension.");
+        player.send_message("No selectable targets in the registry.");
         return UseResult::Success;
     }
     let selection = Selection {
@@ -692,6 +752,8 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         state,
         expected,
         targets: catalog.targets,
+        dimensions: catalog.dimensions,
+        unavailable: catalog.unavailable,
         groups: catalog.groups,
         offered_groups: catalog.offered_groups,
         dimension: dimension.into(),
@@ -756,7 +818,8 @@ fn start_search(
                     .iter()
                     .any(|&i| catalog.groups.get(i) == Some(g))
             }))
-            || ((!is_group || next) && !catalog.targets.contains(&target))
+            || ((!is_group || next)
+                && (!catalog.targets.contains(&target) || catalog.unavailable.contains(&target)))
         {
             player.send_message("Target is not available in this dimension.");
             return;
@@ -840,7 +903,7 @@ fn start_search(
             host.structures
                 .placements(world, &state.target)
                 // Registered but unplaced structure IDs remain visible in a
-                // future global catalog. They cannot start a paid search when
+                // global catalog. They cannot start a paid search when
                 // the active dimension has no actual placement set.
                 .filter(|placements| !placements.is_empty())
                 .map(|placements| {
@@ -982,6 +1045,8 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    hud::tick(host, world, dimension, time);
+    teleport::tick(host, world, dimension);
     // Cap total work per world tick, not per player; rotate pending jobs for fairness.
     let jobs = with_runtime(|rt| {
         rt.menus.retain(|_, menu| menu.expires >= time);
@@ -1149,9 +1214,14 @@ impl Mod for Compasses {
             stacks: interaction::require_player_stack_data()?,
             debit: interaction::require_player_stack_data_debit().ok(),
             biomes: worldgen_lookup::require()?,
+            registry: worldgen_lookup::require_registry()?,
             structures: worldgen_lookup::require_structures()?,
             groups: worldgen_lookup::require_groups().ok(),
             tags: tags::require()?,
+            travel: content
+                .require_extension(WorldExtension::LoadedSafeLandingNear)
+                .ok()
+                .and_then(|()| chunks::require_tickets("compasses").ok()),
             modes: mobs::require()
                 .ok()
                 .filter(|m| m.require_extension(MobsExtension::Taming).is_ok()),
@@ -1167,6 +1237,7 @@ impl Mod for Compasses {
                 nature,
                 host.modes.is_some(),
                 host.debit.is_some(),
+                host.travel.is_some(),
             )
             .map_err(|error| {
                 moddedmc_api::error(&format!("Invalid compass configuration: {error}"));
@@ -1202,6 +1273,25 @@ impl Mod for Compasses {
                 &defaults,
             )?;
         }
+        if let Ok(items) = items::require()
+            && items.supports_item_wear_gauge()
+        {
+            for id in [NATURE, EXPLORER] {
+                let capacity = options(id).map_or(0, |config| config.costs.durability);
+                if capacity != 0 {
+                    items.item_wear_gauge(
+                        registry,
+                        id,
+                        &ItemWearGauge {
+                            data_key: "moddedmc:data",
+                            prefix: "MCc3",
+                            offset: state::WEAR_OFFSET,
+                            capacity: i32::from(capacity),
+                        },
+                    )?;
+                }
+            }
+        }
         host.interaction.on_use_item(registry, use_item)?;
         host.content.on_tick(registry, tick)?;
         Ok(())
@@ -1235,6 +1325,10 @@ impl Mod for Compasses {
         let Some(mut selection) = selection else {
             return;
         };
+        if kind == "teleport" {
+            teleport::request(&player, selection);
+            return;
+        }
         if kind == "page" || kind == "groups" {
             let valid = HOST
                 .get()
@@ -1392,6 +1486,8 @@ mod dialog_tests {
             expected: state.encode(EXPLORER).unwrap(),
             state,
             targets: (0..PAGE + 1).map(|i| format!("test:target_{i}")).collect(),
+            dimensions: HashMap::new(),
+            unavailable: HashSet::new(),
             groups: vec![],
             offered_groups: vec![],
             dimension: "minecraft:overworld".into(),
@@ -1603,6 +1699,7 @@ mod dialog_tests {
             step: 1,
             display_coordinates: true,
             costs: config::SearchCosts::default(),
+            allow_teleport: false,
         };
         let ids = [
             "test:z",
@@ -1613,14 +1710,21 @@ mod dialog_tests {
             "test:z",
         ];
         let hidden = HashSet::from(["test:hidden".into()]);
-        assert_eq!(
-            filter_targets(
-                ids.into_iter().map(str::to_owned).collect(),
-                &hidden,
-                &options
-            ),
-            vec!["test:a".to_owned(), "test:z".to_owned()]
-        );
+        let global = global_catalog::GlobalCatalog::from_complete(Some(
+            ids.into_iter()
+                .map(|id| global_catalog::Entry {
+                    id: id.into(),
+                    generating_dimensions: vec![],
+                })
+                .collect(),
+        ))
+        .unwrap();
+        let visible: Vec<_> = global
+            .visible(&hidden, |id| options.blocked(id))
+            .into_iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(visible, ["test:a", "test:z"]);
     }
 
     #[test]
@@ -1674,6 +1778,14 @@ mod dialog_tests {
         menu.offered_groups = group_search::offered_groups(&menu.groups, &menu.targets);
         let original = Catalog::new(menu.targets.clone(), menu.groups.clone());
         assert!(menu.catalog_matches(&original));
+        let mut changed_dimensions = original.clone();
+        changed_dimensions
+            .dimensions
+            .insert("test:a".into(), vec!["minecraft:the_nether".into()]);
+        assert!(!menu.catalog_matches(&changed_dimensions));
+        let mut lost_placement = original.clone();
+        lost_placement.unavailable.insert("test:a".into());
+        assert!(!menu.catalog_matches(&lost_placement));
         // The first visible target is still eligible, but a reload has
         // inserted an ID on another menu page. Old pick/next actions expire.
         let added = Catalog::new(

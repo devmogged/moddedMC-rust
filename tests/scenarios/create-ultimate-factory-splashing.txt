@@ -1,0 +1,30 @@
+# Ultimate Factory 2.2.4 splashing; actual Create machines and persisted outputs.
+mods target/mods/create.mmc target/mods/create-ultimate-factory.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2174.5 100 2173.5
+await-cmd 30 ^Test passed && execute if loaded 2167 99 2168 if loaded 2184 104 2181
+cmd fill 2167 99 2168 2184 99 2181 minecraft:stone
+cmd fill 2167 100 2168 2184 104 2181 minecraft:air
+cmd setblock 2170 101 2172 create:creative_motor[facing=east]
+cmd setblock 2171 101 2172 create:encased_fan[facing=east]
+cmd setblock 2172 101 2172 minecraft:oak_fence[waterlogged=true]
+cmd setblock 2174 100 2172 create:depot
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:packed_ice 2
+await 10 Replaced a slot on tester
+bot use 2174 100 2172
+await-cmd 30 block data: "minecraft:blue_ice"$ && data get block 2174 100 2172 HeldItem.Item.id
+await-cmd 6 block data: 2$ && data get block 2174 100 2172 HeldItem.Item.count
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 30 block data: "minecraft:blue_ice"$ && data get block 2174 100 2172 HeldItem.Item.id
+await-cmd 6 block data: 2$ && data get block 2174 100 2172 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

@@ -1,0 +1,91 @@
+# Per-slot passive/active panel models, exact filters, restocker variant and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3164.5 104 3164.5
+wait 3
+cmd fill 3156 97 3156 3175 110 3175 minecraft:air
+cmd fill 3156 99 3156 3175 99 3175 minecraft:stone
+cmd setblock 3160 100 3160 minecraft:chest
+cmd setblock 3160 100 3161 create:packager[facing=south,powered=false]
+cmd setblock 3160 101 3161 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3160 101 3161 {Freq:[I;12,23,34,45]}
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:factory_gauge 2
+cmd tp tester 3160.5 100 3163.5 180 0
+bot hotbar 0
+wait 0.5
+bot use 3160 101 3161 south main 0.5 0.2 1
+wait 0.5
+cmd tp tester 3162.5 100 3167.5 180 30
+wait 0.5
+bot use 3162 99 3165 up main 0.75 1 0.25
+wait 1
+bot use 3162 100 3165 up main 0.25 0.125 0.75
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel"}}}]
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+wait 0.5
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.75,y=100.1,z=3165.25,distance=..0.2,nbt={item:{id:"minecraft:iron_ingot"}}]
+cmd data merge block 3162 100 3165 {bottom_left:{FilterAmount:5}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_with_bulb"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/bulb_light"}}}]
+cmd setblock 3166 100 3165 create:packager[facing=south,powered=false]
+cmd setblock 3166 101 3165 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd data merge block 3166 101 3165 {bottom_left:{Freq:[I;12,23,34,45],Filter:{id:"minecraft:gold_ingot",count:1},FilterAmount:5}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3166.5,y=101.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_restocker_with_bulb"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3166.5,y=101.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/bulb_red"}}}]
+cmd data merge block 3166 101 3165 {bottom_left:{RecipeAddress:"Restock"}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3166.5,y=101.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/bulb_light"}}}]
+# East and west mounts must project against their supporting faces, not
+# the opposite side (Catnip negates vanilla X-axis horizontal yaw).
+cmd setblock 3168 100 3165 minecraft:stone
+cmd setblock 3172 100 3165 minecraft:stone
+cmd setblock 3169 100 3165 create:factory_gauge[face=wall,facing=east,powered=false,waterlogged=false]
+cmd setblock 3171 100 3165 create:factory_gauge[face=wall,facing=west,powered=false,waterlogged=false]
+cmd data merge block 3169 100 3165 {bottom_left:{Freq:[I;12,23,34,45],Filter:{id:"minecraft:stone",count:1},FilterAmount:0}}
+cmd data merge block 3171 100 3165 {bottom_left:{Freq:[I;12,23,34,45],Filter:{id:"minecraft:stone",count:1},FilterAmount:0}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3169.09375,y=100.25,z=3165.75,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3171.90625,y=100.25,z=3165.25,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3162.5 100 3167.5 180 30
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_with_bulb"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.75,y=100.1,z=3165.25,distance=..0.2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3166.5,y=101.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_restocker_with_bulb"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3169.09375,y=100.25,z=3165.75,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3171.90625,y=100.25,z=3165.25,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot input sneak
+wait 0.25
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+bot input none
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_with_bulb"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel"}}}]
+bot input sneak
+wait 0.25
+bot use 3162 100 3165 up main 0.25 0.125 0.75
+wait 0.5
+bot input none
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3162.5,y=100.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel"}}}]
+cmd setblock 3166 101 3165 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3166.5,y=101.5,z=3165.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/panel_restocker_with_bulb"}}}]
+cmd setblock 3168 100 3165 minecraft:air
+cmd setblock 3172 100 3165 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3169.09375,y=100.25,z=3165.75,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3171.90625,y=100.25,z=3165.25,distance=..0.08,nbt={item:{id:"minecraft:stone"}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

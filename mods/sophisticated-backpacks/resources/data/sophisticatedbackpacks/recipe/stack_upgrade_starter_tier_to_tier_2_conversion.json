@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "GGG",
+                    "GSG",
+                    "GGG"
+                ],
+    "key":  {
+                "G":  "minecraft:gold_block",
+                "S":  "sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_1_conversion"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_2_conversion",
+                   "count":  1
+               }
+}

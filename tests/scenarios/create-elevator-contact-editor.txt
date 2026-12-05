@@ -1,0 +1,57 @@
+# Use a contact with a held item, edit all settings, reject stale input and reload.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+bot screen-enable
+cmd tp tester 2392.5 100 2393.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2392 100 2390
+cmd fill 2389 99 2388 2395 99 2395 minecraft:stone
+cmd fill 2389 100 2388 2395 103 2395 minecraft:air
+cmd setblock 2392 100 2390 create:elevator_contact[facing=west]
+cmd data merge block 2392 100 2390 {ShortName:"G",LongName:"Ground floor"}
+await-cmd 8 block data: "G" && data get block 2392 100 2390 ShortName
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot use 2392 100 2390 south
+await 8 \[bot\].*create:elevator_contact.*"short":"G"
+bot screen-click apply {"short":"B2","long":"Boiler / pumps","doors":3}
+await-cmd 8 block data: "B2" && data get block 2392 100 2390 ShortName
+cmd data get block 2392 100 2390 LongName
+cmd data get block 2392 100 2390 DoorControl
+wait 0.5
+expect-all block data: "Boiler / pumps" && block data: "SOUTH"
+
+bot use 2392 100 2390 south
+await 8 \[bot\].*create:elevator_contact.*"short":"B2"
+bot screen-click apply {"short":"12345","long":"Too long","doors":0}
+await-cmd 8 block data: "B2" && data get block 2392 100 2390 ShortName
+
+bot use 2392 100 2390 south
+await 8 \[bot\].*create:elevator_contact.*"short":"B2"
+cmd data merge block 2392 100 2390 {ShortName:"B3"}
+await-cmd 8 block data: "B3" && data get block 2392 100 2390 ShortName
+bot screen-click apply {"short":"B4","long":"Stale","doors":1}
+await-cmd 8 block data: "B3" && data get block 2392 100 2390 ShortName
+
+bot use 2392 100 2390 south
+await 8 \[bot\].*create:elevator_contact.*"short":"B3"
+cmd tp tester 2392.5 100 2425.5
+wait 0.5
+bot screen-click apply {"short":"B4","long":"Out of range","doors":1}
+await-cmd 8 block data: "B3" && data get block 2392 100 2390 ShortName
+cmd save-all flush
+await 8 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 block data: "B3" && data get block 2392 100 2390 ShortName
+cmd data get block 2392 100 2390 LongName
+cmd data get block 2392 100 2390 DoorControl
+wait 0.5
+expect-all block data: "Boiler / pumps" && block data: "SOUTH"
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

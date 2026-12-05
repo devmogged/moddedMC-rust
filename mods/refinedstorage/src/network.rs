@@ -12,6 +12,7 @@ pub enum Role {
     Controller,
     Cable,
     Drive,
+    DiskInterface,
     Storage,
     Grid,
     CraftingGrid,
@@ -22,8 +23,13 @@ pub enum Role {
     Exporter,
     Wireless,
     Monitor,
+    StorageMonitor,
+    Constructor,
     Destructor,
     Detector,
+    SecurityManager,
+    NetworkReceiver,
+    NetworkTransmitter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,9 +43,15 @@ impl Node {
     /// The uncoloured blocks in this port share one colour domain.
     fn permits(self, side: u8, other: Option<Role>) -> bool {
         match self.role {
-            Role::Controller | Role::Cable | Role::Storage => true,
+            Role::Controller
+            | Role::Cable
+            | Role::Storage
+            | Role::NetworkReceiver
+            | Role::NetworkTransmitter
+            | Role::DiskInterface => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
+            Role::SecurityManager => side != 1,
             Role::Autocrafter => {
                 side != self.face || other.is_none() || other == Some(Role::Autocrafter)
             }
@@ -56,7 +68,19 @@ pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u
         return None;
     }
     Some(match role {
-        Role::Drive | Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor => {
+        Role::SecurityManager => {
+            if !yaw.is_finite() {
+                return None;
+            }
+            [2, 5, 3, 4][((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize]
+        }
+        Role::Drive
+        | Role::DiskInterface
+        | Role::Grid
+        | Role::CraftingGrid
+        | Role::PatternGrid
+        | Role::Monitor
+        | Role::StorageMonitor => {
             if !yaw.is_finite() || !pitch.is_finite() {
                 return None;
             }
@@ -89,6 +113,7 @@ pub struct Network {
     pub storage_blocks: Vec<Pos>,
     pub external: Vec<(Pos, u8)>,
     pub transmitters: Vec<Pos>,
+    pub bridges: Vec<(Pos, Pos)>,
 }
 
 pub fn neighbor(pos: Pos, face: u8) -> Option<Pos> {
@@ -168,9 +193,20 @@ pub fn chain_status(
 
 /// Probe returns Err for an unloaded world region. An absent or ordinary
 /// vanilla block is Ok(None). Boundary failures do not widen the graph.
+#[cfg(test)]
 pub fn discover(
+    probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    origin: Pos,
+) -> Result<Network, Error> {
+    discover_with_bridges(probe, origin, &[])
+}
+
+/// Pairs are validated against the live transmitter and receiver by the caller.
+/// A bridge is traversable from either end but has one owning transmitter.
+pub fn discover_with_bridges(
     mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
     origin: Pos,
+    bridges: &[(Pos, Pos)],
 ) -> Result<Network, Error> {
     let initial = probe(origin)
         .map_err(|_| Error::Unloaded)?
@@ -214,6 +250,22 @@ pub fn discover(
                 queue.push_back(adjacent);
             }
         }
+        for &(transmitter, receiver) in bridges {
+            let (other, expected) = if pos == transmitter && node.role == Role::NetworkTransmitter {
+                (receiver, Role::NetworkReceiver)
+            } else if pos == receiver && node.role == Role::NetworkReceiver {
+                (transmitter, Role::NetworkTransmitter)
+            } else {
+                continue;
+            };
+            if !nodes.contains_key(&other)
+                && let Ok(Some(other_node)) = probe(other)
+                && other_node.role == expected
+            {
+                nodes.insert(other, other_node);
+                queue.push_back(other);
+            }
+        }
     }
     let controller = controller.ok_or(Error::MissingController)?;
     let mut positions: Vec<_> = nodes.keys().copied().collect();
@@ -232,6 +284,11 @@ pub fn discover(
             _ => {}
         }
     }
+    let bridges = bridges
+        .iter()
+        .copied()
+        .filter(|(a, b)| nodes.contains_key(a) && nodes.contains_key(b))
+        .collect();
     Ok(Network {
         controller,
         nodes,
@@ -239,7 +296,51 @@ pub fn discover(
         storage_blocks,
         external,
         transmitters,
+        bridges,
     })
+}
+
+/// Inactive physical nodes can still carry cable connections, but a remote
+/// link requires a powered transmitter. Never leave remote storage reachable
+/// through an inactive bridge.
+pub fn reachable_with_active_bridges(
+    net: &Network,
+    active: &std::collections::HashSet<Pos>,
+) -> std::collections::HashSet<Pos> {
+    let mut seen = std::collections::HashSet::from([net.controller]);
+    let mut queue = VecDeque::from([net.controller]);
+    while let Some(site) = queue.pop_front() {
+        let Some(node) = net.nodes.get(&site) else {
+            continue;
+        };
+        for face in 0..6 {
+            let Some(other) = neighbor(site, face) else {
+                continue;
+            };
+            if net.nodes.get(&other).is_some_and(|next| {
+                node.permits(face, Some(next.role)) && next.permits(face ^ 1, Some(node.role))
+            }) && seen.insert(other)
+            {
+                queue.push_back(other);
+            }
+        }
+        for &(transmitter, receiver) in &net.bridges {
+            if !active.contains(&transmitter) || !active.contains(&receiver) {
+                continue;
+            }
+            let other = if site == transmitter {
+                receiver
+            } else if site == receiver {
+                transmitter
+            } else {
+                continue;
+            };
+            if seen.insert(other) {
+                queue.push_back(other);
+            }
+        }
+    }
+    seen
 }
 
 #[cfg(test)]
@@ -267,6 +368,36 @@ mod tests {
         assert_eq!(
             discover(|pos| Ok(blocks.get(&pos).copied()), p(4, 0)).unwrap_err(),
             Error::MissingController
+        );
+    }
+    #[test]
+    fn bridges_join_both_directions_and_require_active_endpoints() {
+        let mut blocks = HashMap::from([
+            (p(0, 0), n(Role::Controller)),
+            (p(1, 0), n(Role::NetworkTransmitter)),
+            (p(20, 0), n(Role::NetworkReceiver)),
+            (p(21, 0), n(Role::Storage)),
+        ]);
+        let links = [(p(1, 0), p(20, 0))];
+        for start in [p(0, 0), p(21, 0)] {
+            let net =
+                discover_with_bridges(|pos| Ok(blocks.get(&pos).copied()), start, &links).unwrap();
+            assert_eq!(net.controller, p(0, 0));
+            assert_eq!(net.storage_blocks, vec![p(21, 0)]);
+            let mut active = net
+                .nodes
+                .keys()
+                .copied()
+                .collect::<std::collections::HashSet<_>>();
+            assert!(reachable_with_active_bridges(&net, &active).contains(&p(21, 0)));
+            active.remove(&p(1, 0));
+            assert!(!reachable_with_active_bridges(&net, &active).contains(&p(21, 0)));
+        }
+        blocks.insert(p(22, 0), n(Role::Controller));
+        assert_eq!(
+            discover_with_bridges(|pos| Ok(blocks.get(&pos).copied()), p(0, 0), &links)
+                .unwrap_err(),
+            Error::MultipleControllers
         );
     }
     #[test]

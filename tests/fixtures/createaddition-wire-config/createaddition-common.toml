@@ -1,0 +1,11 @@
+[wires]
+connector_network_internal_buffer = 160000
+small_connector_max_input = 250
+small_connector_max_output = 350
+small_connector_wire_length = 24
+small_light_connector_consumption = 4
+large_connector_max_input = 6000
+large_connector_max_output = 7000
+large_connector_wire_length = 48
+connector_ignore_face_check = false
+connector_allow_passive_io = false

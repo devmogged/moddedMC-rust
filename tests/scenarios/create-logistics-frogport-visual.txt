@@ -1,0 +1,83 @@
+﻿# Frogport body, hinged head, active tongue, package, rigging and transient cleanup.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3086 3104 110 3103 minecraft:air
+cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
+cmd setblock 3090 99 3090 create:creative_motor[facing=up]
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3096 100 3090 create:chain_conveyor
+wait 1
+cmd kinetics 3090 99 3090 64
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
+bot hotbar 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 1
+bot use 3096 100 3090 south main 0.5 0.5 1
+wait 1
+await-cmd 8 3090, 100, 3090 has the following block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 3096, 100, 3090 has the following block data:.*-6, 0, 0 && data get block 3096 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+cmd item replace entity tester hotbar.0 with create:package_frogport
+wait 0.5
+bot use 3096 100 3090 south main 0.5 0.5 1
+cmd tp tester 3096.5 100 3093.5 180 45
+wait 1
+bot use 3096 99 3092 up main 0.5 1 0.5
+await-cmd 8 block data:.*create:chain_conveyor && data get block 3096 100 3092 Target
+cmd setblock 3096 99 3092 minecraft:chest
+cmd data merge block 3096 100 3092 {AddressFilter:"Depot"}
+cmd item replace entity tester hotbar.0 with create:package_frogport
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+cmd tp tester 3090.5 100 3093.5 180 45
+wait 1
+bot use 3090 99 3092 up main 0.5 1 0.5
+await-cmd 8 block data:.*create:chain_conveyor && data get block 3090 100 3092 Target
+cmd data merge block 3090 100 3092 {AddressFilter:"Origin"}
+cmd setblock 3090 99 3092 minecraft:chest
+cmd kinetics 3090 99 3090 0
+wait 1
+cmd item replace block 3090 99 3092 container.0 with minecraft:stone 3
+cmd item replace block 3090 99 3092 container.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Origin",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:7}}]}}]
+cmd item replace block 3090 99 3092 container.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+wait 3
+cmd data get block 3090 99 3092 Items
+wait 0.5
+expect 3090, 99, 3092 has the following block data:.*minecraft:stone.*Origin.*minecraft:gold_ingot.*Depot.*minecraft:diamond
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/body"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head"}}}]
+cmd tick rate 2
+await 5 Set the target tick rate to 2
+cmd kinetics 3090 99 3090 64
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12"}}}]
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/rigging/12x12"}}}]
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_9"}}}]
+cmd tick rate 20
+await-cmd 30 3096, 99, 3092 has the following block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3096 99 3092 Items
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12"}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3094.5 101 3093.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/body"}}}]
+cmd setblock 3090 100 3092 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/body"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

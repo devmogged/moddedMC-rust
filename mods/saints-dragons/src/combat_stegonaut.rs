@@ -19,19 +19,128 @@ const DATA: &str = "saintsdragons:stegonaut_combat";
 pub const TARGET: u64 = 140;
 pub const FIGHT: u64 = 141;
 pub const AURA: u64 = 142;
+pub const PACK: u64 = 143;
+mod pack;
+pub(crate) use pack::follow as pack_follow;
 const FOLLOW: f64 = 32.0;
 const CADENCE: i32 = 26;
+const SIT_DATA: &str = "saintsdragons:stegonaut_sit";
+const SIT_TICKS: u8 = 38;
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+struct SitTransition {
+    progress: u8,
+    remaining: u8,
+    down: bool,
+}
+
+impl SitTransition {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(SIT_DATA)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn tick(&mut self, ordered: bool, mounted: bool, sleeping: Option<&str>) {
+        if mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some(clip) = sleeping {
+            // The sleep component owns its animations while the dragon is asleep.
+            match clip {
+                "sit_down" => self.progress = (self.progress + 1).min(SIT_TICKS),
+                "sit_up" => self.progress = self.progress.saturating_sub(1),
+                _ => self.progress = SIT_TICKS,
+            }
+            self.remaining = 0;
+            return;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0 || (self.remaining > 0 && !self.down))
+                && !(self.remaining > 0 && self.down)
+            {
+                self.down = true;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress = (self.progress + 1).min(SIT_TICKS);
+        } else if self.progress > 0 {
+            if (self.progress == SIT_TICKS || (self.remaining > 0 && self.down))
+                && !(self.remaining > 0 && !self.down)
+            {
+                self.down = false;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress -= 1;
+        }
+    }
+
+    fn clip(self, ordered: bool) -> Option<&'static str> {
+        if self.remaining > 0 {
+            Some(if self.down { "sit_down" } else { "sit_up" })
+        } else {
+            ordered.then_some("sit")
+        }
+    }
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    SitTransition::load(mob).remaining > 0
+}
+
+pub(crate) fn clear_sit(mob: Entity<'_>) {
+    if let Ok(bytes) = fastnbt::to_bytes(&SitTransition::default()) {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+}
+
+pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
+    let mut sit = SitTransition::load(mob);
+    let before = sit;
+    let ordered = taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id());
+    sit.tick(ordered, mounted, sleeping);
+    if sit != before
+        && let Ok(bytes) = fastnbt::to_bytes(&sit)
+    {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+    sit.clip(ordered)
+}
+
+#[test]
+fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
+    let mut sit = SitTransition::default();
+    for _ in 0..38 {
+        sit.tick(true, false, None);
+        assert_eq!(sit.clip(true), Some("sit_down"));
+    }
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit"));
+    sit.tick(false, false, None);
+    assert_eq!(sit.clip(false), Some("sit_up"));
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit_down"));
+    sit.tick(false, true, None);
+    assert_eq!(sit.clip(false), None);
+    assert_eq!(sit.progress, 0);
+}
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
     attack: i32,
     age: i32,
+    mounted_rider: Option<i32>,
     cooldown: i32,
     bite_cooldown: i32,
     chin_cooldown: i32,
     last_hurt: Option<i32>,
-    owner_hurt: Option<i32>,
+    player_poll: i32,
+    raid_poll: i32,
     parent: Option<[i32; 4]>,
     poll: i32,
 }
@@ -66,6 +175,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (TARGET, 1, goal_control::TARGET),
         (FIGHT, 1, goal_control::MOVE | goal_control::LOOK),
         (AURA, 0, 0),
+        (PACK, 2, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             registry,
@@ -91,12 +201,34 @@ fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
-    !eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && MOBS
-            .get()
-            .is_some_and(|mobs| mobs.passengers(mob).is_empty())
-        && mob.vehicle().is_none()
+    crate::senses::free(mob) && !sitting_transition(mob)
+}
+
+fn player_target_allowed(tamed: bool, aggressive: bool, attacker: bool, current: bool) -> bool {
+    tamed || aggressive || attacker || current
+}
+
+#[test]
+fn peaceful_wild_stegonaut_only_targets_players_in_its_own_combat() {
+    assert!(!player_target_allowed(false, false, false, false));
+    assert!(player_target_allowed(false, false, true, false));
+    assert!(player_target_allowed(false, false, false, true));
+    assert!(player_target_allowed(false, true, false, false));
+    assert!(player_target_allowed(true, false, false, false));
+}
+
+fn follow_range(mob: Entity<'_>) -> f64 {
+    mob.attribute_value("minecraft:follow_range")
+        .unwrap_or(FOLLOW)
+        .max(16.0)
+}
+
+fn retention_range(mob: Entity<'_>) -> f64 {
+    if crate::senses::ground_target_priority(mob) == 3 {
+        72.0
+    } else {
+        follow_range(mob)
+    }
 }
 
 #[cfg(test)]
@@ -131,6 +263,18 @@ fn usable(world: World<'_>, mob: Entity<'_>, id: i32, range: f64) -> bool {
     entities
         .with_entity(world, id, |target| {
             enemy(world, mob, target)
+                && (!target
+                    .view()
+                    .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                    || player_target_allowed(
+                        taming::is_tamed(mob),
+                        crate::dragon_config::aggressive_wild(KIND),
+                        MOB_AI
+                            .get()
+                            .and_then(|ai| ai.last_hurt_by(mob))
+                            .is_some_and(|(attacker, _)| attacker == id),
+                        MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+                    ))
                 && target
                     .view()
                     .is_some_and(|v| distance(v.position, view.position) <= range)
@@ -187,19 +331,16 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
 }
 
 /// Retaliation, owner defense, baby protection and compatible packmates' combat targets.
-/// shortcut: owner last-attack history, active raid membership and last projectile damager
-/// need host support; see parity notes.
+/// Recognized active raiders are the lowest-priority defensive target.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return false;
     };
     let mut state = State::load(mob);
     let old = state;
-    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
-    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
     if !can_fight(mob) {
         ai.set_target(world, mob, None);
         if state != old {
@@ -209,8 +350,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let (protecting, threat) = baby_threat(world, mob);
     if protecting {
-        if ai.target(mob) != threat {
-            ai.set_target(world, mob, threat);
+        if let Some(id) = threat {
+            crate::senses::choose_ground_target(world, mob, id, 0, true, state.attack != 0);
+        } else if ai.target(mob).is_some() {
+            ai.set_target(world, mob, None);
         }
         if state != old {
             state.save(mob);
@@ -218,37 +361,28 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if let Some(id) = ai.target(mob)
-        && !usable(world, mob, id, FOLLOW)
+        && !usable(world, mob, id, retention_range(mob))
     {
         ai.set_target(world, mob, None);
     }
-    let owner_hurt = taming::owner(mob)
-        .and_then(|uuid| mobs.by_uuid(world, &uuid))
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |owner| ai.last_hurt_by(owner))
-                .flatten()
-        });
+    let valid = |id| usable(world, mob, id, f64::INFINITY);
     let self_hurt = ai.last_hurt_by(mob);
     let mut chosen = None;
-    if let Some((id, stamp)) = owner_hurt
-        && state.owner_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
-    {
-        state.owner_hurt = Some(stamp);
-        chosen = Some(id);
+    if let Some(id) = crate::senses::owner_target(world, mob, true, valid) {
+        chosen = Some((id, 1, true));
     }
     if chosen.is_none() {
-        chosen = crate::senses::owner_attack(world, mob, |id| usable(world, mob, id, FOLLOW));
+        chosen = crate::senses::owner_attack(world, mob, valid).map(|id| (id, 2, true));
     }
     if chosen.is_none() && state.poll <= 0 {
         state.poll = 20 + crate::ai::random(20) as i32;
-        if !taming::is_tamed(mob) {
-            for other_id in nearby(world, mob, 48.0) {
+        if pack::participates(mob) {
+            let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
+            let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
+            for other_id in candidates {
                 let threat = entities
                     .with_entity(world, other_id, |other| {
-                        if !stegonaut(other) || taming::is_tamed(other) || eggs::is_juvenile(other)
-                        {
+                        if !pack::participates(other) || other.id() == mob.id() {
                             return None;
                         }
                         ai.target(other)
@@ -256,9 +390,18 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     })
                     .flatten();
                 if let Some(id) = threat
-                    && usable(world, mob, id, 36.0)
+                    && usable(
+                        world,
+                        mob,
+                        id,
+                        if Some(other_id) == leader {
+                            f64::INFINITY
+                        } else {
+                            36.0
+                        },
+                    )
                 {
-                    chosen = Some(id);
+                    chosen = Some((id, 3, false));
                     break;
                 }
             }
@@ -269,13 +412,34 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if chosen.is_none()
         && let Some((id, stamp)) = self_hurt
         && state.last_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
+        && valid(id)
     {
         state.last_hurt = Some(stamp);
-        chosen = Some(id);
+        chosen = Some((id, 4, true));
     }
-    if let Some(id) = chosen {
-        ai.set_target(world, mob, Some(id));
+    if chosen.is_none() {
+        if state.player_poll <= 0 {
+            state.player_poll = 10;
+            if !taming::is_tamed(mob) && crate::dragon_config::aggressive_wild(KIND) {
+                chosen =
+                    crate::senses::recognized_player(world, mob, valid).map(|id| (id, 5, false));
+            }
+        } else {
+            state.player_poll -= 1;
+        }
+    }
+    if chosen.is_none() {
+        if state.raid_poll <= 0 {
+            state.raid_poll = 10;
+            chosen = crate::senses::recognized_raider(world, mob, valid).map(|id| (id, 6, false));
+        } else {
+            state.raid_poll -= 1;
+        }
+    }
+    if let Some((id, priority, immediate)) = chosen {
+        let immediate =
+            immediate || (priority == 3 && priority < crate::senses::ground_target_priority(mob));
+        crate::senses::choose_ground_target(world, mob, id, priority, immediate, state.attack != 0);
     }
     if state != old {
         state.save(mob);
@@ -330,22 +494,39 @@ fn finish_attack(state: &mut State) {
     }
     state.attack = 0;
     state.age = 0;
+    state.mounted_rider = None;
 }
 
-/// Approximate the vanilla eye ray with collision boxes (no host sensing callback).
-fn clear_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    let n = (distance(from, to) * 4.0).ceil().max(1.0) as u32;
-    (1..n).all(|i| {
-        let point: [f64; 3] = std::array::from_fn(|axis| {
-            from[axis] + (to[axis] - from[axis]) * f64::from(i) / f64::from(n)
-        });
-        let cell = flight::cell(point);
-        let local = point.map(|v| v - v.floor());
-        world.collision_shape(cell).is_some_and(|boxes| {
-            !boxes
-                .iter()
-                .any(|b| (0..3).all(|axis| (b.min[axis]..=b.max[axis]).contains(&local[axis])))
-        })
+fn interrupt_mounted_melee(state: &mut State, rider: Option<i32>) -> bool {
+    if state.attack != 0 && state.mounted_rider.is_some() && state.mounted_rider != rider {
+        finish_attack(state);
+        return true;
+    }
+    false
+}
+
+fn clear_sight(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let Some(from) = mob
+        .view()
+        .zip(mob.eye_height())
+        .map(|(v, eye)| flight::add(v.position, [0.0, eye, 0.0]))
+    else {
+        return false;
+    };
+    let to = ENTITIES.get().and_then(|entities| {
+        entities
+            .with_entity(world, id, |target| {
+                target
+                    .view()
+                    .zip(target.eye_height())
+                    .map(|(v, eye)| flight::add(v.position, [0.0, eye, 0.0]))
+            })
+            .flatten()
+    });
+    to.is_some_and(|to| {
+        world
+            .raycast(from, to, Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none())
     })
 }
 
@@ -360,7 +541,12 @@ fn play(world: World<'_>, mob: Entity<'_>, attack: i32) {
         } else {
             "minecraft:entity.ravager.attack"
         };
-        effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+        let pitch = if eggs::is_juvenile(mob) { 1.6 } else { 1.0 };
+        if cfg!(feature = "original-assets") {
+            crate::audio::moving(world, mob, sound, 1.0, pitch);
+        } else {
+            effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, pitch);
+        }
     }
 }
 
@@ -372,26 +558,48 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     (attack != 0).then(|| attack_spec(attack).4)
 }
 
+/// Mounted forward sweeps use attackability and alliance, not AI prey rules.
+fn melee_target_allowed(
+    mounted: bool,
+    attackable: bool,
+    allied: bool,
+    ai_eligible: impl FnOnce() -> bool,
+) -> bool {
+    attackable && !allied && (mounted || ai_eligible())
+}
+
 /// Both Java AI abilities hit their current valid target at tick 13, with no second range check.
-fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32) {
+fn melee_target(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, mounted: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
+    target.id() != mob.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+        && melee_target_allowed(
+            mounted,
+            target.is_attackable() == Some(true),
+            abilities::impact_ally(world, mob, target),
+            || {
+                MOBS.get().and_then(|mobs| mobs.kind(target)) != Some(crate::ivy::KIND)
+                    && !eggs::is_juvenile(mob)
+                    && enemy(world, mob, target)
+            },
+        )
+}
+
+fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
     let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return;
     };
     entities.with_entity(world, id, |target| {
-        if !enemy(world, mob, target) {
+        if !melee_target(world, mob, target, mounted) {
             return;
         }
         let (_, damage, push, lift, _) = attack_spec(attack);
         let damage = damage * hunger::melee_multiplier(mob);
-        if attack == 2 {
-            // Java adds four points to the configured eight, then uses mobAttack.
-            if target
-                .hurt_by(mob.id(), "minecraft:mob_attack", damage)
-                .is_none()
-            {
-                ai.attack(world, mob, id, damage);
-            }
-        } else {
+        if target
+            .hurt_by(mob.id(), "minecraft:mob_attack", damage)
+            .is_none()
+        {
             ai.attack(world, mob, id, damage);
         }
         if let Some(target_view) = target.view() {
@@ -420,12 +628,13 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut state = State::load(mob);
-    let target = ai.target(mob).filter(|&id| usable(world, mob, id, FOLLOW));
+    let target = ai
+        .target(mob)
+        .filter(|&id| usable(world, mob, id, retention_range(mob)));
     let active = can_fight(mob) && !crate::breed::wants_mate(world, mob) && target.is_some();
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => return active,
         goal_phase::STOP => {
-            finish_attack(&mut state);
             state.cooldown = 0;
             state.save(mob);
             ai.stop(mob);
@@ -435,25 +644,16 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state.cooldown = (state.cooldown - 1).max(0);
             if state.attack != 0 {
                 ai.stop(mob);
-                state.age += 1;
-                if state.age == 13
-                    && let Some(id) = target
-                {
-                    hit(world, mob, id, state.attack);
-                }
-                if state.age >= attack_spec(state.attack).0 {
-                    finish_attack(&mut state);
-                }
-            } else if let Some(id) = target {
+            } else if RiderState::load(mob).action == 0
+                && let Some(id) = target
+            {
                 let Some((at, other)) = entities
                     .with_entity(world, id, |e| Some((e.view()?, e.body()?)))
                     .flatten()
                 else {
                     return false;
                 };
-                let wet = world
-                    .fluid_id(flight::cell(view.position))
-                    .is_some_and(|s| s.ends_with("water"));
+                let wet = wet(world, mob);
                 let radii = (body.max[0] - body.min[0] + other.max[0] - other.min[0]) * 0.5;
                 let gap = distance(view.position, at.position) - radii;
                 let delta = flight::offset(at.position, view.position);
@@ -484,14 +684,7 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 } else {
                     ai.stop(mob);
                 }
-                if state.cooldown == 0
-                    && gap <= attack_range(wet)
-                    && clear_sight(
-                        world,
-                        [view.position[0], body.max[1] - 0.2, view.position[2]],
-                        [at.position[0], other.max[1] - 0.2, at.position[2]],
-                    )
-                {
+                if state.cooldown == 0 && gap <= attack_range(wet) && clear_sight(world, mob, id) {
                     state.attack = choose_attack(
                         state.bite_cooldown,
                         state.chin_cooldown,
@@ -530,22 +723,92 @@ struct RiderState {
     melee: i32,
     eating_cd: i32,
     slam_cd: i32,
+    slam_lock: u8,
     flex_cd: i32,
     released: bool,
     chain: bool,
     accelerating: bool,
+    ground_state: u8,
     jump_held: bool,
-    chunks: Vec<GroundChunk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jump_charge_started: Option<i64>,
+    jump_tracking: Option<JumpAnimation>,
 }
 
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
-struct GroundChunk {
-    position: [f64; 3],
-    motion: [f64; 3],
-    age: i32,
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+struct JumpAnimation {
+    launch_wait: u8,
+    airborne: u8,
+    falling: u8,
+    landed: u8,
+}
+
+impl JumpAnimation {
+    fn tick(&mut self, grounded: bool, vertical: f64) -> bool {
+        if self.landed > 0 {
+            self.landed -= 1;
+            return self.landed > 0;
+        }
+        if !grounded {
+            self.airborne = self.airborne.saturating_add(1);
+            if vertical <= 0.0 {
+                self.falling = self.falling.saturating_add(1);
+            }
+        } else if self.airborne >= 2 {
+            self.landed = 9; // 0.4167 seconds in the release landing clip.
+        } else if self.airborne != 0 {
+            return false;
+        } else {
+            self.launch_wait += 1;
+        }
+        self.launch_wait <= 8
+    }
+
+    fn clip(&self) -> Option<&'static str> {
+        if self.landed > 0 {
+            Some("jump_landed")
+        } else if self.falling <= 3 {
+            Some("jump")
+        } else {
+            None
+        }
+    }
 }
 
 impl RiderState {
+    fn released_jump(
+        &mut self,
+        held: bool,
+        eligible: bool,
+        packet: Option<i32>,
+        time: i64,
+    ) -> Option<i32> {
+        let pressed = held && !self.jump_held;
+        self.jump_held = held;
+        if !eligible {
+            self.jump_charge_started = None;
+            return None;
+        }
+        if let Some(power) = packet {
+            self.jump_charge_started = None;
+            return Some(power);
+        }
+        // Like Atroxiia, estimate the vanilla charge for the ravager carrier.
+        if pressed {
+            self.jump_charge_started = Some(time);
+        }
+        if held {
+            return None;
+        }
+        let started = self.jump_charge_started.take()?;
+        let ticks = time.saturating_sub(started).saturating_sub(1).max(0);
+        Some(if ticks < 10 {
+            (ticks * 10) as i32
+        } else {
+            (80 + 20 / (ticks - 9)) as i32
+        })
+    }
+
     fn load(mob: Entity<'_>) -> Self {
         mob.data(RIDER_DATA)
             .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
@@ -557,6 +820,9 @@ impl RiderState {
         }
     }
     fn clip(&self) -> Option<&'static str> {
+        if let Some(clip) = self.jump_tracking.as_ref().and_then(JumpAnimation::clip) {
+            return Some(clip);
+        }
         match self.action {
             1 | 2 => Some(attack_spec(self.action).4),
             EATING if self.age >= 29 => Some("ground_eating_hold"),
@@ -574,6 +840,9 @@ impl RiderState {
         self.age = 0;
         self.released = false;
         self.chain = false;
+        if matches!(action, SLAM | SLAM2) {
+            self.slam_lock = 3;
+        }
     }
     fn release_eating(&mut self) {
         self.begin(if self.age >= 29 { SHOOT } else { CANCEL });
@@ -590,6 +859,39 @@ impl RiderState {
     fn chain_slam(&self) -> bool {
         !self.released || self.chain
     }
+
+    fn slam_locked(&self) -> bool {
+        self.slam_lock != 0 || matches!(self.action, SLAM | SLAM2)
+    }
+
+    fn advance_slam(&mut self) -> SlamEvent {
+        self.slam_lock = 3;
+        self.age += 1;
+        match (self.action, self.age) {
+            (SLAM, 18) => SlamEvent::HitFirst,
+            (SLAM, 23..) if self.chain_slam() => {
+                self.begin(SLAM2);
+                SlamEvent::BeginSecond
+            }
+            (SLAM, 23..) => {
+                self.finish();
+                SlamEvent::None
+            }
+            (SLAM2, 25..) => {
+                self.finish();
+                SlamEvent::HitSecond
+            }
+            _ => SlamEvent::None,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum SlamEvent {
+    None,
+    HitFirst,
+    BeginSecond,
+    HitSecond,
 }
 
 fn look(yaw: f32, pitch: f32) -> [f64; 3] {
@@ -611,12 +913,16 @@ fn normalized(a: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
     }
 }
 
-fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
-    mob.view().is_some_and(|v| {
-        world
-            .fluid_id(flight::cell(v.position))
-            .is_some_and(|id| id.ends_with("water"))
-    })
+pub(crate) fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
+    mob.water_contact()
+        .map(|(water, _, _)| water)
+        .unwrap_or_else(|| {
+            mob.view().is_some_and(|v| {
+                world
+                    .fluid_id(flight::cell(v.position))
+                    .is_some_and(|id| id.ends_with("water"))
+            })
+        })
 }
 
 fn rider_sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
@@ -626,7 +932,18 @@ fn rider_sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
         } else {
             "minecraft:entity.ravager.roar".into()
         };
-        effects.play_sound(world, view.position, &id, SOUND_NEUTRAL, volume, 1.0);
+        let pitch = if eggs::is_juvenile(mob) { 1.6 } else { 1.0 };
+        if cfg!(feature = "original-assets") && name.starts_with("ground_eating") {
+            crate::audio::moving(world, mob, &id, volume, pitch);
+        } else {
+            let (position, source) = if matches!(name, "slam" | "slam2") {
+                let p = view.position.map(|v| v.floor() + 0.5);
+                (p, 5) // SoundSource.HOSTILE
+            } else {
+                (view.position, SOUND_NEUTRAL)
+            };
+            effects.play_sound(world, position, &id, source, volume, pitch);
+        }
     }
 }
 
@@ -641,6 +958,7 @@ pub fn rider_action(
     use moddedmc_api::player_actions::{ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED};
     if !taming::is_owner(mob, player)
         || eggs::is_juvenile(mob)
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || !MOBS
             .get()
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
@@ -654,16 +972,6 @@ pub fn rider_action(
         s.accelerating = phase == ACTION_PRESSED || phase == ACTION_HELD;
     } else if key == "ability_tertiary" && phase == ACTION_RELEASED && s.action == EATING {
         s.release_eating();
-        rider_sound(
-            world,
-            mob,
-            if s.action == SHOOT {
-                "ground_eating_shoot"
-            } else {
-                "ground_eating_cancel"
-            },
-            1.0,
-        );
     } else if key == "ability_secondary" && s.action == SLAM {
         if phase == ACTION_RELEASED {
             s.released = true;
@@ -671,16 +979,23 @@ pub fn rider_action(
         if phase == ACTION_PRESSED {
             s.chain = true;
         }
-    } else if phase == ACTION_PRESSED && s.action == 0 && State::load(mob).attack == 0 {
+    } else if phase == ACTION_PRESSED
+        && s.action == 0
+        && !s.slam_locked()
+        && State::load(mob).attack == 0
+    {
         match key {
             "toggle_melee" => s.melee = 1 - s.melee,
             "moddedmc:mounted_attack" => {
-                let combat = State::load(mob);
+                let mut combat = State::load(mob);
                 let attack = if s.melee == 0 { 1 } else { 2 };
                 if (attack == 1 && combat.bite_cooldown == 0)
                     || (attack == 2 && combat.chin_cooldown == 0)
                 {
-                    s.begin(attack);
+                    combat.attack = attack;
+                    combat.age = 0;
+                    combat.mounted_rider = Some(player.id());
+                    combat.save(mob);
                     play(world, mob, attack);
                 }
             }
@@ -696,11 +1011,21 @@ pub fn rider_action(
                 if s.flex_cd == 0
                     && !wet(world, mob)
                     && mob.view().is_some_and(|v| v.on_ground)
+                    && crate::roost::sleep_clip(mob.id()).is_none()
+                    && !sitting_transition(mob)
                     && taming::order_name(mob) != "stay" =>
             {
                 s.begin(FLEX);
                 s.flex_cd = 160;
-                rider_sound(world, mob, "flex", 1.4);
+                if let Some(ai) = MOB_AI.get() {
+                    ai.stop(mob);
+                }
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..EntityChange::default()
+                });
+                crate::audio::stegonaut_flex(world, mob);
             }
             _ => {}
         }
@@ -711,7 +1036,7 @@ pub fn rider_action(
 }
 
 /// Ground-only movement from StegonautRiderController.
-pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
+pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     use moddedmc_api::{
         entities::SET_HEAD_YAW,
         mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT},
@@ -725,12 +1050,21 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
     let old = s.clone();
     let keys = mobs.player_input(rider).unwrap_or(0);
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
-    let locked = matches!(s.action, SLAM | SLAM2 | FLEX);
-    let speed = if s.accelerating || keys & PLAYER_INPUT_SPRINT != 0 {
-        0.25
-    } else {
-        0.1
-    } * hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
+    let in_water = wet(world, mob);
+    // Pumpkin sets on_ground on downward vertical collision, including entity
+    // collisions. It already covers Java's onGround() || verticalCollisionBelow.
+    let grounded = view.on_ground;
+    if in_water
+        || s.jump_tracking
+            .as_mut()
+            .is_some_and(|jump| !jump.tick(grounded, view.motion[1]))
+    {
+        s.jump_tracking = None;
+    }
+    let locked = s.slam_locked() || s.action == FLEX;
+    let accelerating = s.accelerating || keys & PLAYER_INPUT_SPRINT != 0;
+    let speed = if accelerating { 0.25 } else { 0.1 }
+        * hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
     let turn = (r.yaw - view.yaw + 180.0).rem_euclid(360.0) - 180.0;
     let yaw = if locked {
         view.yaw
@@ -739,20 +1073,30 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
     };
     let f = look(yaw, 0.0);
     let right = [f[2], 0.0, -f[0]];
-    let forward = body.input[2] * 0.9 * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
-    let mut motion = flight::add(
-        scale(f, forward * speed),
-        scale(right, body.input[0] * 0.5 * speed),
-    );
+    let [strafe, forward] = ground_input(body.input[0], body.input[2], locked);
+    s.ground_state = rider_ground_state(body.input[0], body.input[2], locked, accelerating);
+    let speed = speed * 2.15;
+    let mut motion = flight::add(scale(f, forward * speed), scale(right, strafe * speed));
     motion[1] = view.motion[1];
+    let can_jump = !locked
+        && s.action == 0
+        && grounded
+        && !in_water
+        && !eggs::is_juvenile(mob)
+        && taming::order_name(mob) != "stay"
+        && State::load(mob).attack == 0;
+    let power = s.released_jump(
+        jumping,
+        can_jump,
+        mobs.take_riding_jump(mob, rider),
+        moddedmc_api::tick_count() as i64,
+    );
     if locked {
-        motion[0] = 0.0;
-        motion[2] = 0.0;
-    } else if jumping && !s.jump_held && s.action == 0 && view.on_ground {
-        motion = flight::add(motion, scale(f, 0.7));
-        motion[1] = 0.75;
+        motion = [0.0; 3];
+    } else if let Some(power) = power {
+        motion = jump_motion(motion, f, forward, power, 1.0, 0.0);
+        s.jump_tracking = Some(JumpAnimation::default());
     }
-    s.jump_held = jumping;
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
@@ -761,25 +1105,153 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
         head_yaw: yaw,
         ..EntityChange::default()
     });
+    mob.set_pitch(0.0);
     mob.reset_fall_distance();
     rider.reset_fall_distance();
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
     if s != old {
         s.save(mob);
     }
 }
 
+fn rider_ground_state(strafe: f64, forward: f64, locked: bool, accelerating: bool) -> u8 {
+    let deadzone = |value: f64| if value.abs() > 0.02 { value.abs() } else { 0.0 };
+    if locked || deadzone(strafe) + deadzone(forward) <= 0.05 {
+        0
+    } else if accelerating {
+        2
+    } else {
+        1
+    }
+}
+
+fn ground_animation(state: u8) -> &'static str {
+    match state {
+        2 => "run",
+        1 => "walk",
+        _ => "idle",
+    }
+}
+
+pub(crate) fn ground_clip(mob: Entity<'_>, moving: bool) -> &'static str {
+    let mounted = MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let state = if mounted {
+        RiderState::load(mob).ground_state
+    } else if moving {
+        if MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()) {
+            2
+        } else {
+            1
+        }
+    } else {
+        0
+    };
+    ground_animation(state)
+}
+
+#[test]
+fn stegonaut_rider_animation_uses_input_and_acceleration() {
+    assert_eq!(
+        ground_animation(rider_ground_state(0.02, 0.04, false, true)),
+        "idle"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(0.0, -1.0, false, false)),
+        "walk"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(1.0, 0.0, false, true)),
+        "run"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(1.0, 1.0, true, true)),
+        "idle"
+    );
+}
+
+fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
+    if locked {
+        return [0.0; 2];
+    }
+    let strafe = (strafe * 0.5).clamp(-1.0, 1.0);
+    let forward = (forward * if forward < 0.0 { 0.45 } else { 0.9 }).clamp(-1.0, 1.0);
+    let magnitude = strafe.hypot(forward).max(1.0);
+    [strafe / magnitude, forward / magnitude]
+}
+
+#[test]
+fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
+    let [strafe, forward] = ground_input(1.0, 1.0, false);
+    assert!((strafe.hypot(forward) - 1.0).abs() < 1e-9);
+    assert!((ground_input(0.0, -1.0, false)[1] + 0.45).abs() < 1e-9);
+    assert!((ground_input(0.0, 1.0, false)[1] - 0.9).abs() < 1e-9);
+    assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
+}
+
+// RideableGroundDragon.executeRiderJump and StegonautStatProfile.
+fn jump_motion(
+    mut motion: [f64; 3],
+    facing: [f64; 3],
+    forward: f64,
+    power: i32,
+    block_jump_factor: f64,
+    jump_boost: f64,
+) -> [f64; 3] {
+    let charge = if power >= 90 {
+        1.0
+    } else {
+        f64::from(0.4_f32 + 0.4_f32 * power.max(0) as f32 / 90.0)
+    };
+    if forward > 0.0 {
+        motion = flight::add(motion, scale(facing, 0.7 * charge));
+    }
+    motion[1] = 0.75 * charge * block_jump_factor + jump_boost;
+    motion
+}
+
 /// DragonMeleeGeometry's mounted sweep uses the rider's view, dragon dimensions
 /// and closest point of each target box rather than the autonomous AI target.
+fn sweep_spec(attack: i32) -> (f64, f64, f64, f64) {
+    if attack == 1 {
+        (4.0, 4.0, 80.0, 4.0 * 0.35)
+    } else {
+        (5.0, 4.5, 95.0, 5.0 * 0.4)
+    }
+}
+
+fn sweep_horizontal(aim: [f64; 3], yaw: f32) -> [f64; 3] {
+    let horizontal = [aim[0], 0.0, aim[2]];
+    if flight::length_squared(horizontal) < 1e-6 {
+        look(yaw, 0.0)
+    } else {
+        normalized(horizontal, look(yaw, 0.0))
+    }
+}
+
+fn sweep_distance(attack: i32, aim: [f64; 3], delta: [f64; 3]) -> Option<f64> {
+    let (range, inflate, angle, close) = sweep_spec(attack);
+    let dist = flight::length_squared(delta).sqrt();
+    let dot: f64 = normalized(delta, aim)
+        .iter()
+        .zip(aim)
+        .map(|(a, b)| a * b)
+        .sum();
+    (dist <= range + inflate
+        && (dist <= close
+            || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35))))
+        .then_some(dist)
+}
+
 fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
     };
-    let (range, inflate, angle, close): (f64, f64, f64, f64) = if attack == 1 {
-        (4.0, 4.0, 80.0, 1.4)
-    } else {
-        (5.0, 4.5, 95.0, 2.0)
-    };
-    let horizontal = normalized([aim[0], 0.0, aim[2]], look(v.yaw, 0.0));
+    let (range, inflate, _, _) = sweep_spec(attack);
+    let horizontal = sweep_horizontal(aim, v.yaw);
     let origin = flight::add(
         [
             v.position[0],
@@ -791,57 +1263,64 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let end = flight::add(origin, scale(aim, range));
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate);
+    let mut targets = Vec::new();
     for id in entities.entities_in(world, min, max, mob.id()) {
-        let eligible = entities
+        let dist = entities
             .with_entity(world, id, |target| {
-                let Some(tb) = target.body() else {
-                    return false;
-                };
+                if !melee_target(world, mob, target, true) {
+                    return None;
+                }
+                let tb = target.body()?;
                 let nearest = std::array::from_fn(|i| origin[i].clamp(tb.min[i], tb.max[i]));
-                let delta = flight::offset(nearest, origin);
-                let dist = flight::length_squared(delta).sqrt();
-                let dot: f64 = normalized(delta, aim)
-                    .iter()
-                    .zip(aim)
-                    .map(|(a, b)| a * b)
-                    .sum();
-                dist <= range + inflate
-                    && (dist <= close
-                        || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35)))
+                sweep_distance(attack, aim, flight::offset(nearest, origin))
             })
-            .unwrap_or(false);
-        if eligible {
-            hit(world, mob, id, attack);
+            .flatten();
+        if let Some(dist) = dist {
+            targets.push((dist, id));
         }
+    }
+    targets.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, id) in targets {
+        hit(world, mob, id, attack, true);
     }
 }
 
-fn damage_push(
-    mob: Entity<'_>,
-    target: Entity<'_>,
-    origin: [f64; 3],
-    damage: f32,
-    push: f64,
-    lift: f64,
-    horizontal: bool,
-) {
-    let Some(v) = target.view() else { return };
-    target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
-    let mut d = flight::offset(v.position, origin);
-    if horizontal {
-        d[1] = 0.0;
-    }
-    let n = normalized(d, [0.0, 0.0, 1.0]);
-    target.change(&EntityChange {
-        mask: SET_MOTION,
-        motion: flight::add(v.motion, [n[0] * push, lift, n[2] * push]),
-        ..EntityChange::default()
-    });
+fn slam_impulse(delta: [f64; 3], facing: [f64; 3], push: f64, lift: f64) -> [f64; 3] {
+    let horizontal = [delta[0], 0.0, delta[2]];
+    let direction = if flight::length_squared(horizontal) < 1e-4 {
+        normalized(facing, [0.0, 0.0, 1.0])
+    } else {
+        normalized(horizontal, facing)
+    };
+    [direction[0] * push, lift, direction[2] * push]
+}
+
+fn slam_target(world: World<'_>, mob: Entity<'_>, rider: Option<i32>, target: Entity<'_>) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
+    target.id() != mob.id()
+        && rider != Some(target.id())
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+        && target.is_attackable().unwrap_or(true)
+        && !abilities::impact_ally(world, mob, target)
+}
+
+fn slam_pillars(position: [f64; 3], yaw: f32) -> [([f64; 3], [f64; 3]); 16] {
+    let f = look(yaw, 0.0);
+    let right = [-f[2], 0.0, f[0]];
+    let directions = [f, scale(f, -1.0), right, scale(right, -1.0)];
+    std::array::from_fn(|i| {
+        let dir = directions[i % 4];
+        let mut at = flight::add(position, scale(dir, 4.5 * (i / 4 + 1) as f64));
+        at[1] = (position[1] - 0.05).floor() + 1.0;
+        (at, dir)
+    })
 }
 
 fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(
+        crate::config::screen_shake(
+            effects,
             world,
             mob.id(),
             24.0,
@@ -873,128 +1352,100 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     let ext = [radius, height, radius];
     let min = std::array::from_fn(|i| b.min[i] - ext[i]);
     let max = std::array::from_fn(|i| b.max[i] + ext[i]);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    let damage = damage * hunger::melee_multiplier(mob);
+    let facing = look(v.yaw, v.pitch);
+    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
         entities.with_entity(world, id, |target| {
-            if enemy(world, mob, target)
-                && target
-                    .view()
-                    .is_some_and(|t| distance(v.position, t.position) <= radius)
+            if slam_target(world, mob, rider, target)
+                && let Some(t) = target.view()
+                && distance(v.position, t.position) <= radius
             {
-                damage_push(
-                    mob,
-                    target,
-                    v.position,
-                    damage * hunger::melee_multiplier(mob),
-                    push,
-                    lift,
-                    true,
-                );
+                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                let impulse =
+                    slam_impulse(flight::offset(t.position, v.position), facing, push, lift);
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(t.motion, impulse),
+                    ..Default::default()
+                });
             }
         });
-    }
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(
-            world,
-            "minecraft:poof",
-            v.position,
-            [
-                if second { 7.0 } else { 5.0 },
-                0.2,
-                if second { 7.0 } else { 5.0 },
-            ],
-            0.24,
-            if second { 70 } else { 42 },
-        );
     }
     if second {
-        let f = look(v.yaw, 0.0);
-        let right = [-f[2], 0.0, f[0]];
-        for step in 1..=4 {
-            for dir in [f, scale(f, -1.0), right, scale(right, -1.0)] {
-                let mut position = flight::add(v.position, scale(dir, 4.5 * f64::from(step)));
-                position[1] = (v.position[1] - 0.05).floor() + 1.0;
-                crate::pillars::amethyst(
-                    world,
-                    mob,
-                    position,
-                    dir,
-                    10.0 * hunger::melee_multiplier(mob),
-                );
-            }
+        let damage = crate::dragon_config::damage("stegonaut", "ground_slam_pillar", 10.0)
+            * hunger::melee_multiplier(mob);
+        let knockback =
+            crate::dragon_config::extra("stegonaut", "ground_slam_pillar_knockback", 0.9);
+        for (position, dir) in slam_pillars(v.position, v.yaw) {
+            crate::pillars::amethyst(world, mob, position, dir, damage, knockback);
         }
+        crate::vfx::volitans_impact_ground(world, [v.position[0], b.min[1], v.position[2]], v.yaw);
     }
+    crate::particles::stegonaut_slam(world, v.position, b.min[1], second);
 }
 
-/// GroundChunkEntity: gravity, drag, swept collision and a 3.2-block impact box.
-/// shortcut: use particles and sampled collision in place of the native block renderer.
-fn tick_chunk(world: World<'_>, mob: Entity<'_>, chunk: &mut GroundChunk) -> bool {
-    let Some(entities) = ENTITIES.get() else {
-        return false;
-    };
-    chunk.age += 1;
-    chunk.motion[1] -= 0.05;
-    let mut impact = false;
-    let steps = (flight::length_squared(chunk.motion).sqrt() * 8.0)
-        .ceil()
-        .max(1.0) as usize;
-    let increment = scale(chunk.motion, 1.0 / steps as f64);
-    for _ in 0..steps {
-        chunk.position = flight::add(chunk.position, increment);
-        let p = chunk.position;
-        let local = p.map(|x| x - x.floor());
-        let block = world.collision_shape(flight::cell(p)).is_some_and(|boxes| {
-            boxes
-                .iter()
-                .any(|b| (0..3).all(|i| (b.min[i]..=b.max[i]).contains(&local[i])))
-        });
-        let entity = entities
-            .entities_in(world, p.map(|x| x - 0.3), p.map(|x| x + 0.3), mob.id())
-            .into_iter()
-            .any(|id| {
-                entities
-                    .with_entity(world, id, |t| enemy(world, mob, t))
-                    .unwrap_or(false)
-            });
-        if block || entity {
-            impact = true;
-            break;
+fn eating_aim(
+    rider: Option<[f64; 3]>,
+    target: Option<([f64; 3], [f64; 3])>,
+    origin: [f64; 3],
+    facing: [f64; 3],
+) -> [f64; 3] {
+    if let Some(rider) = rider.filter(|v| flight::length_squared(*v) > 1e-6) {
+        return normalized(rider, facing);
+    }
+    if let Some((eye, motion)) = target {
+        let direction = flight::offset(flight::add(eye, scale(motion, 0.55)), origin);
+        if flight::length_squared(direction) > 1e-6 {
+            return normalized(direction, facing);
         }
     }
-    chunk.motion = scale(chunk.motion, 0.99);
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(world, "minecraft:poof", chunk.position, [0.2; 3], 0.01, 3);
+    normalized(facing, [0.0, 0.0, 1.0])
+}
+
+fn shoot_chunk(world: World<'_>, mob: Entity<'_>, rider: Option<[f64; 3]>) {
+    let (Some(v), Some(b)) = (mob.view(), mob.body()) else {
+        return;
+    };
+    let origin = flight::add(v.position, [0.0, (b.max[1] - b.min[1]) * 0.8, 0.0]);
+    let target = MOB_AI.get().and_then(|ai| ai.target(mob)).and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |target| {
+                let view = target.view()?;
+                Some((
+                    flight::add(view.position, [0.0, target.eye_height()?, 0.0]),
+                    view.motion,
+                ))
+            })
+            .flatten()
+    });
+    let aim = eating_aim(rider, target, origin, look(v.yaw, v.pitch));
+    crate::effect_actors::ground_chunk::launch(world, mob, origin, aim);
+}
+
+fn eating_tick(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, aim: Option<[f64; 3]>) {
+    if mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 || wet(world, mob) {
+        s.finish();
+        return;
     }
-    if !impact && chunk.age <= 80 {
-        return true;
-    }
-    let p = chunk.position;
-    for id in entities.entities_in(world, p.map(|x| x - 3.2), p.map(|x| x + 3.2), mob.id()) {
-        entities.with_entity(world, id, |target| {
-            if enemy(world, mob, target) {
-                damage_push(
-                    mob,
-                    target,
-                    p,
-                    crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
-                    0.66,
-                    0.16,
-                    false,
-                );
+    s.age += 1;
+    match s.action {
+        CANCEL => {
+            rider_sound(world, mob, "ground_eating_cancel", 1.0);
+            s.finish();
+        }
+        SHOOT => {
+            if s.age == 1 {
+                rider_sound(world, mob, "ground_eating_shoot", 1.0);
             }
-        });
+            if s.age >= 18 {
+                shoot_chunk(world, mob, aim);
+                s.finish();
+            }
+        }
+        _ => {}
     }
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(world, "minecraft:poof", p, [0.54, 0.42, 0.54], 0.05, 28);
-        effects.play_sound(
-            world,
-            p,
-            "minecraft:block.stone.break",
-            SOUND_NEUTRAL,
-            1.2,
-            0.9,
-        );
-    }
-    false
 }
 
 fn rider_tick(world: World<'_>, mob: Entity<'_>) {
@@ -1002,8 +1453,8 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
     let old = s.clone();
     s.eating_cd = (s.eating_cd - 1).max(0);
     s.slam_cd = (s.slam_cd - 1).max(0);
+    s.slam_lock = s.slam_lock.saturating_sub(1);
     s.flex_cd = (s.flex_cd - 1).max(0);
-    s.chunks.retain_mut(|chunk| tick_chunk(world, mob, chunk));
     let rider_aim = MOBS
         .get()
         .and_then(|mobs| mobs.passengers(mob).first().copied())
@@ -1018,11 +1469,36 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                 })
                 .flatten()
         });
-    if let Some(aim) = rider_aim {
+    if rider_aim.is_none() {
+        // RideableDragonBase.removePassenger ends the active ability and clears the lock.
+        if s.action != 0 {
+            s.finish();
+        }
+        s.slam_lock = 0;
+        s.accelerating = false;
+        s.ground_state = 0;
+        s.jump_held = false;
+        s.jump_charge_started = None;
+        s.jump_tracking = None;
+    } else if matches!(s.action, EATING | SHOOT | CANCEL) {
+        eating_tick(world, mob, &mut s, rider_aim);
+    } else if matches!(s.action, SLAM | SLAM2) {
+        if mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+            s.finish();
+        } else {
+            match s.advance_slam() {
+                SlamEvent::HitFirst => slam(world, mob, false),
+                SlamEvent::BeginSecond => rider_sound(world, mob, "slam2", 1.75),
+                SlamEvent::HitSecond => slam(world, mob, true),
+                SlamEvent::None => {}
+            }
+        }
+    } else if let Some(aim) = rider_aim {
+        let previous_age = s.age;
         s.age += i32::from(s.action != 0);
         match s.action {
             1 | 2 => {
-                if s.age == 13 {
+                if melee_hit_tick(previous_age) {
                     rider_melee(world, mob, aim, s.action);
                 }
                 if s.age >= attack_spec(s.action).0 {
@@ -1033,58 +1509,97 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                     s.finish();
                 }
             }
-            EATING | SHOOT if wet(world, mob) => s.finish(),
-            SHOOT if s.age >= 18 => {
-                if let (Some(v), Some(b)) = (mob.view(), mob.body()) {
-                    let origin = [
-                        v.position[0],
-                        v.position[1] + (b.max[1] - b.min[1]) * 0.8,
-                        v.position[2],
-                    ];
-                    s.chunks.push(GroundChunk {
-                        position: flight::add(origin, scale(aim, 1.2)),
-                        motion: scale(aim, 2.5),
-                        age: 0,
-                    });
-                }
-                s.finish();
-            }
-            CANCEL if s.age >= 1 => s.finish(),
-            SLAM => {
-                if s.age == 18 {
-                    slam(world, mob, false);
-                }
-                if s.age >= 23 {
-                    if !s.chain_slam() {
-                        s.finish();
-                    } else {
-                        s.begin(SLAM2);
-                        rider_sound(world, mob, "slam2", 1.75);
-                    }
-                }
-            }
-            SLAM2 if s.age >= 25 => {
-                slam(world, mob, true);
-                s.finish();
-            }
             FLEX if s.age >= 100 => s.finish(),
             _ => {}
         }
-    } else {
-        if s.action != 0 {
-            s.finish();
-        }
-        s.accelerating = false;
-        s.jump_held = false;
     }
     if s != old {
         s.save(mob);
     }
 }
 
+/// The inherited combat manager advances melee even when its movement goal stops.
+fn melee_hit_tick(age: i32) -> bool {
+    age == 13
+}
+
+fn melee_tick(world: World<'_>, mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    let old = state;
+    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
+    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
+    if state.attack == 0 {
+        if state != old {
+            state.save(mob);
+        }
+        return;
+    }
+    let rider = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    // RideableDragonBase force-ends the active ability when its rider leaves.
+    if interrupt_mounted_melee(&mut state, rider) {
+        state.save(mob);
+        return;
+    }
+    if melee_hit_tick(state.age) {
+        let aim = rider.and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |r| r.view().map(|v| look(v.yaw, v.pitch)))
+                .flatten()
+        });
+        if let Some(aim) = aim {
+            rider_melee(world, mob, aim, state.attack);
+        } else if let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob)) {
+            hit(world, mob, id, state.attack, false);
+        }
+    }
+    state.age += 1;
+    if state.age >= attack_spec(state.attack).0 {
+        finish_attack(&mut state);
+    }
+    state.save(mob);
+}
+
 type Uuid = [u8; 16];
 type AuraKey = (&'static str, Uuid);
-type AuraTargets = HashMap<AuraKey, HashSet<Uuid>>;
+const BUFF_RANGE: f64 = 8.0;
+const BUFF_INTERVAL: u8 = 20;
+const BUFF_DURATION: i32 = 40;
+
+// Java's aura queries visit every entity in the inflated source box.
+fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), source.body()) else {
+        return Vec::new();
+    };
+    entities.entities_matching(
+        world,
+        body.min.map(|v| v - radius),
+        body.max.map(|v| v + radius),
+        source.id(),
+        0,
+    )
+}
+
+#[derive(Default)]
+struct AuraState {
+    ticks: u8,
+    targets: HashSet<Uuid>,
+}
+
+impl AuraState {
+    fn tick(&mut self) -> bool {
+        self.ticks += 1;
+        if self.ticks < BUFF_INTERVAL {
+            return false;
+        }
+        self.ticks = 0;
+        true
+    }
+}
+
+type AuraTargets = HashMap<AuraKey, AuraState>;
 static AURA_TARGETS: std::sync::LazyLock<Mutex<AuraTargets>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet<Uuid>>>> =
@@ -1092,12 +1607,19 @@ static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet
 
 fn replace_targets(key: AuraKey, current: HashSet<Uuid>) -> Vec<Uuid> {
     let mut tracked = AURA_TARGETS.lock().unwrap_or_else(PoisonError::into_inner);
-    let previous = tracked.remove(&key).unwrap_or_default();
-    let missing = previous.difference(&current).copied().collect();
-    if !current.is_empty() {
-        tracked.insert(key, current);
+    let state = tracked.entry(key).or_default();
+    let previous = std::mem::replace(&mut state.targets, current);
+    previous.difference(&state.targets).copied().collect()
+}
+
+fn clear_aura(world: World<'_>, key: AuraKey) {
+    let previous = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key);
+    if let Some(state) = previous {
+        remove_buffs(world, state.targets);
     }
-    missing
 }
 
 fn clear_missing(world: World<'_>, key: AuraKey, current: HashSet<Uuid>) {
@@ -1148,11 +1670,102 @@ fn has_bound_binder(player: Entity<'_>) -> bool {
     })
 }
 
+fn player_loaded(world: World<'_>, uuid: Uuid) -> bool {
+    use moddedmc_api::entities::ENTITY_PLAYER;
+    MOBS.get()
+        .and_then(|mobs| mobs.by_uuid(world, &uuid))
+        .is_some_and(|id| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities
+                    .with_entity(world, id, |entity| {
+                        entity.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+                    })
+                    .unwrap_or(false)
+            })
+        })
+}
+
+#[derive(Clone, Copy)]
+enum AuraTarget {
+    Player,
+    Dragon,
+    Stegonaut,
+    Ownable,
+}
+
+fn eligible_buff(
+    kind: AuraTarget,
+    portable: bool,
+    same_owner: bool,
+    owner_trusts_target: bool,
+    target_trusts_owner: bool,
+) -> bool {
+    match kind {
+        AuraTarget::Player => portable || same_owner || owner_trusts_target,
+        AuraTarget::Dragon => same_owner,
+        AuraTarget::Stegonaut => same_owner || target_trusts_owner,
+        AuraTarget::Ownable => same_owner || (!portable && owner_trusts_target),
+    }
+}
+
+fn buff_target(world: World<'_>, target: Entity<'_>, owner: Uuid, portable: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
+    let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
+        return false;
+    };
+    if target.flags() & ENTITY_ALIVE == 0 || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
+        return false;
+    }
+    if view.kind & ENTITY_PLAYER != 0 {
+        return mobs.uuid(target).is_some_and(|uuid| {
+            eligible_buff(
+                AuraTarget::Player,
+                portable,
+                owner == uuid,
+                crate::allies::trusts_uuid(world, owner, uuid),
+                false,
+            )
+        });
+    }
+    let kind = mobs.kind(target);
+    let (category, other) = match kind {
+        Some(KIND) => (AuraTarget::Stegonaut, taming::owner(target)),
+        Some(kind) if crate::combat::is_dragon(kind) => (AuraTarget::Dragon, taming::owner(target)),
+        Some(crate::ivy::KIND) => (AuraTarget::Ownable, taming::owner(target)),
+        _ => (AuraTarget::Ownable, mobs.pet_owner(target)),
+    };
+    other.is_some_and(|other| {
+        eligible_buff(
+            category,
+            portable,
+            other == owner,
+            crate::allies::trusts_uuid(world, owner, other),
+            crate::allies::trusts_uuid(world, other, owner),
+        ) && (!matches!(category, AuraTarget::Ownable) || player_loaded(world, other))
+    })
+}
+
+fn apply_buffs(target: Entity<'_>, show_icon: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        for effect in ["minecraft:resistance", "minecraft:absorption"] {
+            effects.add_effect_with_flags(
+                target,
+                effect,
+                BUFF_DURATION,
+                0,
+                false,
+                false,
+                show_icon,
+            );
+        }
+    }
+}
+
 /// StegonautBuffAbility.updateAllPortableBuffs: players and recruited Ivy with a bound binder
 /// share one target set per dimension. Refresh every 20 ticks and remove lost targets.
 pub fn portable_aura(world: World<'_>, time: u64) {
-    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
-    if !crate::config::gameplay("stegonautBuffsEnabled") || !time.is_multiple_of(20) {
+    use moddedmc_api::entities::ENTITY_ALIVE;
+    if !time.is_multiple_of(u64::from(BUFF_INTERVAL)) {
         return;
     }
     let (Some(dimension), Some(mobs), Some(entities)) =
@@ -1160,6 +1773,15 @@ pub fn portable_aura(world: World<'_>, time: u64) {
     else {
         return;
     };
+    if !crate::config::gameplay("stegonautBuffsEnabled") {
+        let previous = PORTABLE_TARGETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(dimension)
+            .unwrap_or_default();
+        remove_buffs(world, previous);
+        return;
+    }
     let mut current = HashSet::new();
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
@@ -1167,32 +1789,20 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                 return;
             };
             let mut apply = |target: Entity<'_>| {
-                let Some(view) = target.view() else { return };
-                if target.flags() & ENTITY_ALIVE == 0
-                    || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                {
-                    return;
-                }
-                if (view.kind & ENTITY_PLAYER != 0
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                    }))
+                if buff_target(world, target, owner, true)
                     && let Some(uuid) = mobs.uuid(target)
                 {
-                    target.add_effect("minecraft:resistance", 40, 0, false, false);
-                    target.add_effect("minecraft:absorption", 40, 0, false, false);
+                    apply_buffs(target, false);
                     current.insert(uuid);
                 }
             };
             if player.flags() & ENTITY_ALIVE != 0 && has_bound_binder(player) {
                 apply(player);
-                for target in nearby(world, player, 8.0) {
+                for target in aura_nearby(world, player, BUFF_RANGE) {
                     entities.with_entity(world, target, &mut apply);
                 }
             }
-            for id in nearby(world, player, 16.0) {
+            for id in aura_nearby(world, player, BUFF_RANGE * 2.0) {
                 entities.with_entity(world, id, |ivy| {
                     if ivy.flags() & ENTITY_ALIVE != 0
                         && mobs.kind(ivy) == Some(crate::ivy::KIND)
@@ -1200,7 +1810,7 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                         && crate::ivy::has_bound_binder(world, ivy)
                     {
                         apply(ivy);
-                        for target in nearby(world, ivy, 8.0) {
+                        for target in aura_nearby(world, ivy, BUFF_RANGE) {
                             entities.with_entity(world, target, &mut apply);
                         }
                     }
@@ -1247,8 +1857,8 @@ pub fn sweep_aura(world: World<'_>) {
                 })
                 .unwrap_or(false)
         });
-        if !active {
-            clear_missing(world, key, HashSet::new());
+        if !active || !crate::config::gameplay("stegonautBuffsEnabled") {
+            clear_aura(world, key);
         }
     }
 }
@@ -1259,55 +1869,121 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
+    melee_tick(world, mob);
     rider_tick(world, mob);
-    if !crate::config::gameplay("stegonautBuffsEnabled")
-        || !moddedmc_api::tick_count().is_multiple_of(20)
-    {
-        return false;
-    }
-    let (Some(owner), Some(mobs), Some(entities), Some(dimension)) = (
-        taming::owner(mob),
-        MOBS.get(),
-        ENTITIES.get(),
-        world.dimension_id(),
-    ) else {
+    pack::clear_tame_link(mob);
+    let (Some(mobs), Some(entities), Some(dimension)) =
+        (MOBS.get(), ENTITIES.get(), world.dimension_id())
+    else {
         return false;
     };
     let Some(uuid) = mobs.uuid(mob) else {
         return false;
     };
-    let mut current = HashSet::new();
-    for id in nearby(world, mob, 8.0) {
-        entities.with_entity(world, id, |target| {
-            if target.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                && let Some(target_uuid) = mobs.uuid(target)
-                && (target_uuid == owner
-                    || (target
-                        .view()
-                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
-                        && (crate::allies::trusts_uuid(world, owner, target_uuid)
-                            || mobs.allied(mob, target)))
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                            || (mobs.kind(target) == Some(crate::ivy::KIND)
-                                && crate::allies::trusts_uuid(world, owner, other))
-                    }))
-            {
-                target.add_effect("minecraft:resistance", 40, 0, false, false);
-                target.add_effect("minecraft:absorption", 40, 0, false, false);
-                current.insert(target_uuid);
-            }
-        });
+    let key = (dimension, uuid);
+    let Some(owner) = taming::owner(mob).filter(|_| {
+        crate::config::gameplay("stegonautBuffsEnabled")
+            && mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+    }) else {
+        clear_aura(world, key);
+        return false;
+    };
+    let refresh = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_default()
+        .tick();
+    if !refresh {
+        return false;
     }
-    clear_missing(world, (dimension, uuid), current);
+    let mut current = HashSet::new();
+    if player_loaded(world, owner) {
+        for id in aura_nearby(world, mob, BUFF_RANGE) {
+            entities.with_entity(world, id, |target| {
+                if buff_target(world, target, owner, false)
+                    && let Some(target_uuid) = mobs.uuid(target)
+                {
+                    apply_buffs(target, true);
+                    current.insert(target_uuid);
+                }
+            });
+        }
+    }
+    clear_missing(world, key, current);
     false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rider_jump_boosts_only_forward_and_tracks_landing() {
+        let still = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 0.0, 100, 1.0, 0.0);
+        let forward = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 1.0, 100, 1.0, 0.0);
+        assert!((still[1] - 0.75).abs() < 1e-6);
+        assert!(still[2].abs() < 1e-6);
+        assert!((forward[2] - 0.7).abs() < 1e-6);
+        let mut jump = JumpAnimation::default();
+        assert_eq!(jump.clip(), Some("jump"));
+        assert!(jump.tick(false, 0.4));
+        for _ in 0..3 {
+            assert!(jump.tick(false, -0.1));
+            assert_eq!(jump.clip(), Some("jump"));
+        }
+        assert!(jump.tick(false, -0.1));
+        assert_eq!(jump.clip(), None);
+        assert!(jump.tick(true, 0.0));
+        assert_eq!(jump.clip(), Some("jump_landed"));
+        for _ in 0..8 {
+            assert!(jump.tick(true, 0.0));
+        }
+        assert!(!jump.tick(true, 0.0));
+    }
+
+    #[test]
+    fn rider_jump_uses_release_charge_and_cancels_when_ineligible() {
+        let mut rider = RiderState::default();
+        assert_eq!(rider.released_jump(true, true, None, 10), None);
+        assert_eq!(rider.released_jump(true, true, None, 14), None);
+        assert_eq!(rider.released_jump(false, true, None, 16), Some(50));
+        assert_eq!(rider.released_jump(false, true, None, 17), None);
+        assert_eq!(rider.released_jump(true, true, None, 18), None);
+        assert_eq!(rider.released_jump(false, false, Some(100), 19), None);
+        assert_eq!(rider.released_jump(false, true, None, 20), None);
+        assert_eq!(rider.released_jump(false, true, Some(45), 21), Some(45));
+        for (power, charge) in [
+            (-1, 0.4),
+            (45, 0.6),
+            (89, 0.4 + 0.4 * 89.0 / 90.0),
+            (90, 1.0),
+        ] {
+            let motion = jump_motion([0.2, 0.0, 0.3], [0.0, 0.0, 1.0], 1.0, power, 0.5, 0.2);
+            assert!((motion[1] - (0.75 * charge * 0.5 + 0.2)).abs() < 1e-6);
+            assert!((motion[2] - (0.3 + 0.7 * charge)).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn rider_jump_landing_requires_two_airborne_ticks() {
+        let mut jump = JumpAnimation::default();
+        for _ in 0..8 {
+            assert!(jump.tick(true, 0.0));
+        }
+        assert!(!jump.tick(true, 0.0));
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(!jump.tick(true, 0.0));
+        assert_eq!(jump.landed, 0);
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(jump.tick(false, -0.1));
+        assert!(jump.tick(true, 0.0));
+        assert_eq!(jump.clip(), Some("jump_landed"));
+    }
 
     #[test]
     fn ground_eating_requires_full_charge_and_cooldown() {
@@ -1326,6 +2002,19 @@ mod tests {
     }
 
     #[test]
+    fn ground_eating_aim_prefers_rider_then_leads_target_eye() {
+        let target = Some(([3.0, 4.0, 0.0], [0.0, 0.0, 10.0]));
+        let facing = [0.0, 0.0, -1.0];
+        assert_eq!(
+            eating_aim(Some([2.0, 0.0, 0.0]), target, [0.0; 3], facing),
+            [1.0, 0.0, 0.0]
+        );
+        let expected = normalized([3.0, 4.0, 5.5], facing);
+        assert_eq!(eating_aim(None, target, [0.0; 3], facing), expected);
+        assert_eq!(eating_aim(None, None, [0.0; 3], facing), facing);
+    }
+
+    #[test]
     fn first_slam_chains_on_hold_or_explicit_repress() {
         let mut s = RiderState::default();
         s.begin(SLAM);
@@ -1339,6 +2028,65 @@ mod tests {
         assert_eq!(s.slam_cd, 60);
         let bytes = fastnbt::to_bytes(&s).unwrap();
         assert!(fastnbt::from_bytes::<RiderState>(&bytes).unwrap() == s);
+    }
+
+    #[test]
+    fn slam_hits_on_released_ticks_and_keeps_three_tick_control_lock() {
+        let mut s = RiderState::default();
+        s.begin(SLAM);
+        for tick in 1..=23 {
+            assert_eq!(
+                s.advance_slam(),
+                match tick {
+                    18 => SlamEvent::HitFirst,
+                    23 => SlamEvent::BeginSecond,
+                    _ => SlamEvent::None,
+                }
+            );
+        }
+        for tick in 1..=25 {
+            assert_eq!(
+                s.advance_slam(),
+                if tick == 25 {
+                    SlamEvent::HitSecond
+                } else {
+                    SlamEvent::None
+                }
+            );
+        }
+        assert_eq!((s.action, s.slam_cd), (0, 60));
+        for _ in 0..3 {
+            assert!(s.slam_locked());
+            s.slam_lock -= 1;
+        }
+        assert!(!s.slam_locked());
+        s.begin(SLAM);
+        s.released = true;
+        for _ in 0..23 {
+            s.advance_slam();
+        }
+        assert_eq!(s.action, 0);
+    }
+
+    #[test]
+    fn slam_knockback_uses_dragon_look_when_target_is_directly_above() {
+        assert_eq!(
+            slam_impulse([0.0, 3.0, 0.0], [0.6, 0.8, 0.0], 2.0, 0.5),
+            [1.2, 0.5, 0.0]
+        );
+        let kick = slam_impulse([3.0, 20.0, 4.0], [0.0, 0.0, 1.0], 5.0, 0.38);
+        assert!((kick[0] - 3.0).abs() < 1e-9);
+        assert_eq!(kick[1], 0.38);
+        assert!((kick[2] - 4.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn slam_pillars_form_four_arms_at_four_point_five_block_intervals() {
+        let pillars = slam_pillars([0.0, 64.0, 0.0], 0.0);
+        assert_eq!(pillars[0].0, [0.0, 64.0, 4.5]);
+        assert_eq!(pillars[1].0, [0.0, 64.0, -4.5]);
+        assert_eq!(pillars[14].0, [-18.0, 64.0, 0.0]);
+        assert_eq!(pillars[15].0, [18.0, 64.0, 0.0]);
     }
 
     #[test]
@@ -1386,6 +2134,34 @@ mod tests {
     }
 
     #[test]
+    fn aura_refreshes_per_source_every_twenty_ticks() {
+        let mut first = AuraState::default();
+        let mut second = AuraState::default();
+        for _ in 0..19 {
+            assert!(!first.tick());
+        }
+        assert!(first.tick());
+        assert!(!second.tick());
+        assert!(!first.tick());
+        assert_eq!(BUFF_DURATION, 40);
+    }
+
+    #[test]
+    fn aura_uses_directional_alliance_and_portable_owner_rules() {
+        use AuraTarget::*;
+        assert!(eligible_buff(Player, true, false, false, false));
+        assert!(!eligible_buff(Player, false, false, false, true));
+        assert!(eligible_buff(Player, false, false, true, false));
+        assert!(eligible_buff(Stegonaut, false, false, false, true));
+        assert!(eligible_buff(Stegonaut, true, false, false, true));
+        assert!(!eligible_buff(Stegonaut, false, false, true, false));
+        assert!(!eligible_buff(Dragon, false, false, true, true));
+        assert!(eligible_buff(Ownable, false, false, true, false));
+        assert!(!eligible_buff(Ownable, true, false, true, false));
+        assert!(eligible_buff(Ownable, true, true, false, false));
+    }
+
+    #[test]
     fn combat_nbt_preserves_cooldowns_and_parent() {
         let state = State {
             attack: 2,
@@ -1410,6 +2186,44 @@ mod tests {
     }
 
     #[test]
+    fn melee_hits_at_java_age_before_advancing_the_track() {
+        assert_eq!(
+            (0..attack_spec(1).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
+        assert_eq!(
+            (0..attack_spec(2).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
+    }
+
+    #[test]
+    fn mounted_melee_ignores_ai_prey_exclusions_but_protects_allies() {
+        // An attackable non-allied Ivy is excluded from autonomous prey selection.
+        assert!(melee_target_allowed(true, true, false, || false));
+        assert!(!melee_target_allowed(false, true, false, || false));
+        assert!(!melee_target_allowed(true, true, true, || true));
+        assert!(!melee_target_allowed(true, false, false, || true));
+        assert!(melee_target_allowed(false, true, false, || true));
+    }
+
+    #[test]
+    fn mounted_melee_matches_chin_slam_and_bite_sweeps() {
+        let forward = [0.0, 0.0, 1.0];
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.0]), Some(2.0));
+        assert_eq!(sweep_distance(1, forward, [0.0, 0.0, -2.0]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.01]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.5]), Some(9.5));
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.51]), None);
+        assert_eq!(sweep_horizontal([0.0005, 1.0, 0.0], 0.0), forward);
+        assert_eq!(sweep_horizontal([0.002, 1.0, 0.0], 0.0), [1.0, 0.0, 0.0]);
+    }
+
+    #[test]
     fn released_ability_cooldowns_prevent_immediate_repeat() {
         let mut state = State {
             attack: 1,
@@ -1427,5 +2241,24 @@ mod tests {
         );
         assert_eq!(choose_attack(0, 0, false), 2);
         assert_eq!(choose_attack(0, 0, true), 1);
+    }
+
+    #[test]
+    fn dismount_cancels_mounted_melee_before_damage_and_starts_cooldown() {
+        for (attack, cooldown) in [(1, 16), (2, 18)] {
+            let mut state = State {
+                attack,
+                age: 13,
+                mounted_rider: Some(7),
+                ..State::default()
+            };
+            assert!(!interrupt_mounted_melee(&mut state, Some(7)));
+            assert!(interrupt_mounted_melee(&mut state, None));
+            assert_eq!(state.attack, 0);
+            assert_eq!(state.mounted_rider, None);
+            assert_eq!(state.bite_cooldown.max(state.chin_cooldown), cooldown);
+            state.attack = attack;
+            assert!(!interrupt_mounted_melee(&mut state, None));
+        }
     }
 }

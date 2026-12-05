@@ -1,5 +1,8 @@
 //! Manual control and stock-client carriage displays.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
@@ -53,11 +56,13 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
     stations: HashMap<Selection, Pos>,
+    station_names: HashMap<Selection, String>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
     network: Option<(u64, RailwayData)>,
     observers: ObserverRuntime,
+    dock_cargo_pending: HashSet<i32>,
 }
 
 struct Driver {
@@ -113,6 +118,87 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(crate) fn observed_train_name(&self, position: Pos) -> Option<String> {
+        let id = self.observers.current_train(position)?;
+        let train = self.trains.as_ref()?.iter().find(|train| train.id == id)?;
+        Some(super::train_names::display_name(&train.name))
+    }
+
+    pub(crate) fn station_name(&self, position: Pos) -> Option<&str> {
+        let selection = self
+            .stations
+            .iter()
+            .find_map(|(selection, &pos)| (pos == position).then_some(selection))?;
+        self.station_names.get(selection).map(String::as_str)
+    }
+
+    pub(crate) fn present_train(&self, position: Pos) -> Option<super::display_data::PresentTrain> {
+        let selection = self
+            .stations
+            .iter()
+            .find_map(|(selection, &pos)| (pos == position).then_some(selection))?;
+        let train = self
+            .trains
+            .as_ref()?
+            .iter()
+            .find(|train| train.dock() == Some(selection))?;
+        Some(super::display_data::PresentTrain {
+            id: train.id,
+            name: super::train_names::display_name(&train.name),
+            waiting_status: if self.drivers.contains_key(&train.id) {
+                None
+            } else {
+                train
+                    .schedule
+                    .as_ref()
+                    .and_then(|schedule| schedule.waiting_status())
+            },
+        })
+    }
+
+    pub(crate) fn dock_bodies(
+        &mut self,
+    ) -> impl Iterator<Item = (i32, &mut crate::contraption::Blocks)> {
+        let pending = &self.dock_cargo_pending;
+        self.trains
+            .iter_mut()
+            .flatten()
+            .filter(move |train| !pending.contains(&train.id))
+            .flat_map(|train| {
+                let id = train.id;
+                train
+                    .carriages
+                    .iter_mut()
+                    .map(move |carriage| (id, &mut carriage.blocks))
+            })
+    }
+
+    pub(crate) fn save_dock_cargo(&mut self, world: World<'_>, changed: impl Iterator<Item = i32>) {
+        self.dock_cargo_pending.extend(changed);
+        if !self.flush_dock_cargo(world) {
+            moddedmc_api::warn("Could not save docked train fluid cargo");
+        }
+    }
+
+    fn flush_dock_cargo(&mut self, world: World<'_>) -> bool {
+        if self.dock_cargo_pending.is_empty() {
+            return true;
+        }
+        let ids: Vec<_> = self.dock_cargo_pending.iter().copied().collect();
+        if !station::save_running_trains(
+            world,
+            self.trains
+                .iter()
+                .flatten()
+                .filter(|train| self.dock_cargo_pending.contains(&train.id)),
+            &ids,
+        ) {
+            return false;
+        }
+        self.dock_cargo_pending.clear();
+        true
+    }
+
     pub(crate) fn use_observer_filter(
         &mut self,
         context: &mut moddedmc_api::interaction::UseBlock<'_>,
@@ -122,6 +208,9 @@ impl TrainRuntime {
     }
 
     pub(super) fn refresh(&mut self, world: World<'_>) {
+        if !self.flush_dock_cargo(world) {
+            return;
+        }
         self.trains = None;
         if let Some(data) = station::read(world) {
             self.schedules.retain(|id, _| {
@@ -222,12 +311,16 @@ impl TrainRuntime {
         time: u64,
         events: &[ContentEvent],
     ) -> bool {
+        if !self.flush_dock_cargo(world) {
+            return false;
+        }
         let reload = self.trains.is_none();
         if reload {
             let (Some(dimension), Some(data)) = (world.dimension_id(), station::read(world)) else {
                 return false;
             };
             self.stations = data.controller_positions(dimension);
+            self.station_names = data.station_names(dimension);
             self.trains = Some(
                 data.trains
                     .into_iter()
@@ -247,8 +340,14 @@ impl TrainRuntime {
                 continue;
             };
             let mut used = false;
+            let mut door_toggles = Vec::new();
             for (carriage, display) in train.carriages.iter_mut().zip(shown) {
-                used |= display.apply_clicks(world, carriage);
+                used |= display.apply_clicks(world, carriage, &mut door_toggles);
+            }
+            for (filter, disabled) in door_toggles {
+                for carriage in &mut train.carriages {
+                    carriage.blocks.set_actor_filter_disabled(&filter, disabled);
+                }
             }
             if used {
                 changed_blocks.push(train.id);
@@ -427,6 +526,26 @@ impl TrainRuntime {
                 station::transfer_mail(world, train, position);
             }
         }
+        if (reload || time.is_multiple_of(100))
+            && let Some(dimension) = world.dimension_id()
+        {
+            let predictions = self.network.as_ref().map_or_else(Vec::new, |(_, network)| {
+                trains
+                    .iter()
+                    .filter(|train| !self.drivers.contains_key(&train.id))
+                    .filter_map(|train| train.schedule.as_ref().map(|schedule| (train, schedule)))
+                    .flat_map(|(train, schedule)| {
+                        schedule.predictions(
+                            train,
+                            self.schedules.get(&train.id),
+                            network,
+                            &self.station_names,
+                        )
+                    })
+                    .collect()
+            });
+            super::display_data::publish(dimension, predictions);
+        }
         let refresh = reload
             || time.is_multiple_of(20)
             || events
@@ -434,7 +553,11 @@ impl TrainRuntime {
                 .any(|event| matches!(event.reason, content::LOADED | content::UNLOADED));
         for train in trains {
             let moving = moved.contains(&train.id);
-            if refresh || moving {
+            let mut dock_changed = false;
+            for carriage in &mut train.carriages {
+                dock_changed |= carriage.tick_docks(world);
+            }
+            if refresh || moving || dock_changed {
                 let shown = self.shown.entry(train.id).or_default();
                 shown.resize_with(train.carriages.len(), CarriageDisplays::default);
                 for (carriage, display) in train.carriages.iter().zip(shown) {

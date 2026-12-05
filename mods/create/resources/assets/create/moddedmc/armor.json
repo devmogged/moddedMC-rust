@@ -1,0 +1,105 @@
+{
+  "copper_backtank": {
+    "items": [
+      "minecraft:air",
+      "create:copper_backtank",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "create:moddedmc/parts/backtank/copper_shell",
+        "offset": [
+          0,
+          0.125,
+          0.5
+        ]
+      },
+      {
+        "model": "create:moddedmc/parts/backtank/copper_shaft",
+        "offset": [
+          0,
+          0.3125,
+          0.5
+        ]
+      },
+      {
+        "model": "create:moddedmc/parts/backtank/copper_cogs",
+        "offset": [
+          0,
+          0.125,
+          0.5
+        ],
+        "yaw": 180,
+        "pivot": [
+          0,
+          -0.09375,
+          0.1875
+        ],
+        "spin_x": 2
+      }
+    ],
+    "textures": [
+      "create:textures/models/armor/copper_diving_layer_1.png"
+    ],
+    "air_bar": {
+      "data_key": "create:banktank_air",
+      "base": 900,
+      "per_level": 300,
+      "enchantment": "create:capacity",
+      "color": 15724527
+    }
+  },
+  "netherite_backtank": {
+    "items": [
+      "minecraft:air",
+      "create:netherite_backtank",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "create:moddedmc/parts/backtank/netherite_shell",
+        "offset": [
+          0,
+          0.125,
+          0.5
+        ]
+      },
+      {
+        "model": "create:moddedmc/parts/backtank/netherite_shaft",
+        "offset": [
+          0,
+          0.3125,
+          0.5
+        ]
+      },
+      {
+        "model": "create:moddedmc/parts/backtank/netherite_cogs",
+        "offset": [
+          0,
+          0.125,
+          0.5
+        ],
+        "yaw": 180,
+        "pivot": [
+          0,
+          -0.09375,
+          0.1875
+        ],
+        "spin_x": 2
+      }
+    ],
+    "textures": [
+      "create:textures/models/armor/netherite_diving_layer_1.png"
+    ],
+    "inner_texture": "create:textures/models/armor/netherite_diving_layer_2.png",
+    "air_bar": {
+      "data_key": "create:banktank_air",
+      "base": 900,
+      "per_level": 300,
+      "enchantment": "create:capacity",
+      "color": 15724527
+    }
+  }
+}

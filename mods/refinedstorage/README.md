@@ -62,6 +62,12 @@ Disk Drives and Storage Blocks expose the v3.2.1 digital storage configuration:
 independent insertion and extraction priorities, insert/extract access modes,
 allow/block lists, fuzzy item matching, overflow voiding and ignore/high/low
 redstone operation. The nine filter slots copy the cursor without consuming it.
+Slot 50 switches between item ghosts and the fluid alternative for plain
+water/lava buckets. A fluid ghost matches its fluid ID and components (or just
+its ID in fuzzy mode), never the bucket item. Existing legacy bucket ghosts
+retain their previous dual matching until individually edited or cleared.
+Typed filters, selector mode and legacy compatibility survive restart and
+Configuration Card copying.
 Insertion checks the filter, while extraction checks access mode but not the
 insertion filter; insert-only resources remain visible. Higher priorities are
 visited first in each direction. Overflow voiding is effective only in allow-list
@@ -96,6 +102,12 @@ output components/count and grid into one `refinedstorage:pattern` item's
 1,024-byte mod data. An Autocrafter holds up to nine installed Pattern
 items. Its patterns count only while their live recipe still matches, so
 datapack changes take effect at the next request.
+The crafting editor's slot 35 toggles fuzzy mode, off by default. It persists
+in the editor and encoded pattern. For shaped and shapeless recipes, fuzzy
+inputs use the live recipe's positioned ingredient alternatives (including
+offsets and empty cells) instead of unrelated item tags. Special recipes
+retain exact inputs. Fuzzy encoding and resolution refuse a conflict choice
+when the host can only describe a different recipe.
 
 Autocrafting follows the v3.2.1 engine (`refinedstorage-autocrafting-api`).
 The Grid lists every resource the network's patterns make; one with nothing
@@ -107,7 +119,7 @@ calculation met it, with available, to-craft and missing amounts as lore;
 missing ones glint. Start is only offered when nothing is missing, and the
 source's messages explain why not. The Grid's view type button cycles
 `GridViewType` (all, autocraftable, non-autocraftable) per player, and its
-sorting buttons cycle the type (quantity, name, last modified) and direction (ascending by
+sorting buttons cycle the type (quantity, name, registry ID, last modified) and direction (ascending by
 default). Name sorting uses a plain custom name, else the item path in title
 case, because the server has no client translations. Last-modified sorting
 uses the latest persisted player-originated Grid deposit/withdrawal or
@@ -115,7 +127,17 @@ direct Storage Block deposit across active digital storage. Each changed
 disk records the exact resource identity, player name and Unix time in the
 same entity edit as the accepted transfer; an ejected disk retains its history.
 History is bounded to fit the native cartridge NBT, and untracked resources
-sort at time zero. ID sorting needs a host item registry id (#439). A server
+sort at time zero. Item ID sorting uses the live canonical numeric registry IDs
+from the host (#500), including native items independently of their carriers.
+The choice persists, but numeric IDs are resolved anew for the active registry.
+The separate fluid page shares the saved view, sort and direction controls.
+Quantity compares mB and last-modified uses exact fluid ID/components and
+player-originated bucket exchanges, with history on the owning disk or
+Storage Block in the same edit. History uses the same bounded serialization
+policy as item history. Fluid ID sorting uses the live canonical fluid registry
+query (#999), independently of bucket item IDs; fluid names use
+the registry path rather than a client translation. No fluid crafting
+patterns are implemented, so the autocraftable-only fluid view is empty. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
 in the autocraftable view a click requests instead of taking items out. As a
 shortcut, clicking a pattern in the
@@ -203,7 +225,12 @@ its **complete current source NBT as an exact preimage**, and re-reads after
 every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
-exporters to an empty allow-list. Each port saves up to nine ghost filters,
+exporters to an empty allow-list. Importers, exporters and External Storage
+save nine positional ghost filter slots, including gaps. Their menus and the
+Detector's single filter slot support non-consuming exact-component cursor
+copies, replacement and clearing. Legacy compact lists retain their indices.
+Drive and Storage Block filters preserve their nine individual positions as well.
+Each port also saves
 ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu
 shows the installed stacks and allows their removal; they also drop when
 the port is mined. Installation and removal commit the exact inventory and
@@ -212,6 +239,31 @@ removal when the inventory is full. As in v3.2.1, the item quota is one per oper
 (64 with a stack upgrade), with a default nine-tick interval shortened by
 two ticks per speed upgrade. Valid prototype rates migrate to the new quota
 without changing the installed upgrades.
+The Exporter schedules its configured resource filters in slot order by
+default, or by the released round-robin and random modes. Round robin persists
+its cursor, scans only the remaining suffix and resets on a failed pass.
+One successful task consumes one operation's quota, aggregating matching
+exact item variants across physical providers in priority order. Fuzzy
+selection never changes the transferred item's components. Legacy native
+deny-list mode is retained separately; released exporter filters are an
+allow-list. Paid Regulator Upgrades retain a configured minimum exact item
+amount in an Importer's attached inventory, and cap the Exporter's attached
+inventory at its configured target. Up to four regulators are supported;
+the first positive matching amount wins. The stock-client menu uses a
+non-consuming resource ghost and quantity step controls, with exact held-slot
+validation and a 16 FE/t upgrade cost. Slot 5 selects item or fluid ghosts;
+the decimal controls in slots 36–41 preserve the displayed amount across
+resource changes. A fluid regulator saves its exact fluid identity separately
+from the bucket item and normalizes its configured threshold to mB. Paid
+installation and recovery preserve the full configuration. Physical fluid
+regulation and cross-owner digital transfers remain pending. One paid Autocrafting Upgrade
+in an Exporter schedules missing exact resources, respecting the full
+regulator deficit rather than the per-tick transfer quota, existing live
+tasks, and the largest craftable fallback. An unavailable destination or
+rejected physical transfer does not schedule another task. Completed
+crafting results stay in digital storage until the atomic digital-to-physical
+transfer path is available; existing matching stock prevents repeated
+crafting. The upgrade cannot be installed in an Importer or Disk Interface.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
@@ -224,6 +276,15 @@ It saves nine independently editable ghost filter slots (including empty slots),
 the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
 stack copies its exact components without consuming it; an empty cursor clears
 the selected slot. Legacy compact filter lists load into their original indices.
+Slot 51 selects the fluid ghost factory for a plain filled bucket. A fluid ghost
+matches the fluid resource rather than the bucket item. The fluid strategy runs
+after block breaking and before item pickup. It accepts only complete liquid
+source blocks, stages the full 1000 mB across digital storage in insertion
+priority order, and commits the source removal and storage changes together
+through the durable mixed-fluid transfer interface. Insufficient total capacity
+or a rejected filter leaves the source intact. The transaction is bounded to
+eight digital cells; external fluid targets and completely voided transfers
+remain unsupported. The fluid filter and storage history survive restart.
 The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
@@ -239,6 +300,15 @@ its menu cycles the mode and steps the amount by 1, 10 or 64. The fuzzy toggle
 digital and external storage, including after restart. Without a filter or
 a network it is off. Its stock-client carrier is a target block, so redstone dust
 connects to it.
+Slot 53 selects the alternate fluid ghost factory for plain water/lava
+buckets. Fluid thresholds are displayed in buckets and normalized to
+mB before comparison; the same numeric threshold is retained when changing
+resource type. Fuzzy mode matches fluid ID regardless of components. Only
+visible digital fluid storage participates until external fluid integration
+is available. Slots 36–41 adjust the displayed amount by 0.1, 0.01 or 0.001
+in either direction. The fraction survives restart and resource changes;
+item comparisons truncate it, while fluid comparisons use whole mB. The
+stock menu does not have the released free-form decimal text field.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
@@ -279,13 +349,118 @@ The first accepted transfer commits the battery debit with the stack and storage
 preimages; further destinations guard the updated battery without charging again.
 A full network or stale selection costs nothing. A wireless Monitor's first cancelled provider commits the
 debit with its task changes; other providers commit independently.
-An empty ordinary battery refuses a menu opening (the original screen can
-display an inactive view). The receive-only `refinedstorage:item_energy` v1
+An exhausted bound Wireless Autocrafting Monitor in range opens an inactive
+view and stays open after its last paid cancellation, hiding the tasks and
+disabling cancellation while empty. Menu identity still requires the exact
+opening item; actions require positive energy. Exhausted Grids and unbound or
+unreachable wireless devices open a read-only empty screen with no network
+session or actionable slots. Ordinary devices debit the opening cost up to
+their available charge even when inactive, as in the released watcher logic.
+The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
-resolve this provider. Configured capacities above i32::MAX are retained
+resolve this provider. Create Crafts & Additions Tesla and electrum amulet
+charging are verified with both ordinary wireless items in #521.
+Configured capacities above i32::MAX are retained
 internally but cannot be exposed through the current i32 service.
 
+The single-stack Configuration Card copies settings from a device and
+applies them only to the same block entity type. It retains exact filter
+components and upgrade templates, without copying stored resources, patterns,
+tasks or controller charge. Matching upgrades are paid from the applying
+player's inventory in a guarded player/entity transaction. Sneak-use in
+air clears the card. Autocrafter upgrades retain their complete components
+through installation, indexed removal, mining and restart; old count-only
+saves migrate to plain speed upgrades. Card tooltips and original models
+remain graphical parity work.
+
+Network Cards bind to a Receiver's dimension and block position. A loaded
+Transmitter containing a bound card connects separated network components in
+the same dimension; discovery works from either side and rejects multiple
+controllers. Redstone disables the link without discarding the card, and
+replacing a missing Receiver at the saved location restores the connection.
+The Configuration Card copies the Transmitter's redstone mode without copying
+or replacing its installed card. The topology scenario seeds an installed
+card to test connectivity, redstone and restart independently of paid held-item
+installation. With the staged-hand CAS fix (#614), the survival scenario also
+binds, installs and retrieves the exact card, deposits items across the bridge,
+and verifies remote access after restart.
+The Transmitter exposes the release's inactive, error and active block states,
+recomputed on its scheduled tick from redstone, controller power and live
+receiver membership. Old facing-only states remain readable and normalize on
+load/tick. The stock models use lapis, redstone and emerald placeholders; the
+released artwork and menu layout still need client verification. Scoped
+loaded-world access exists, but interdimensional links remain unsupported
+until storage participants can be transacted across dimensions (#598, #541).
+
+The Constructor has persistent nine-slot item ghost filters, three scheduling
+modes (default, round robin and random), redstone settings, paid speed, stack
+and autocrafting upgrades, and Configuration Card support. In drop mode it
+dispenses exact digital-storage resources (one item or 64 with a stack
+upgrade); a missing craftable resource requests one task through the existing
+autocrafting calculator without duplicating an active request. The round-robin
+cursor persists across restart. The native item-drop path restores the guarded
+cell preimage if spawning fails, but cannot make world entity creation and
+storage changes crash-atomic. External sources are refused until their
+ownership can be transferred safely. Drop position and triangular velocity
+follow the released vanilla dispenser behavior for all six directions, with
+an independent deterministic random stream per work tick. Block placement in
+an air cell uses the durable playerless placement plan (#542, #1986), consuming
+exactly one digital resource even with a stack upgrade. Occupied targets do
+not debit storage; unsupported placement plans fail without consuming an item.
+The placement and crash scenarios cover repeated placement, restart and all
+three transfer journal crash boundaries, including both halves of a door.
+The host also supports exact component-bearing barrel and shulker placement.
+The Constructor real-client complex placement scenario passed 93/93 steps:
+both door halves, blocked placement without debit, and a named barrel with
+seven diamonds in slot 5, including restart persistence. All three screenshots
+were inspected on engine 5390dc5ea.
+Fluid placement and fireworks are still pending. Constructor task results
+have separate stock-menu indicators for resource missing, autocrafting started
+or already running, and autocrafting missing resources. Only attempted filters
+change their last result; unchanged compact filter indices retain it, while
+block replacement and restart reset it. The status is refreshed on menu open
+and configuration actions. Live updates while the ghost editor stays open
+need managed-menu cursor actions (#362); the original sprite placement also
+remains a graphical client parity task.
+
 ## Current boundaries
+
+The released Wrench recipe and single-stack item are available. Normal use
+cycles directional devices through their release direction order using a
+state-only compare-and-set, preserving the block entity and checking live
+BUILD permission. Non-directional devices remain unchanged. The existing
+six-state display carriers omit vertical roll; sneak dismantling and the
+original wrench sound remain unimplemented.
+
+The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
+default energy usage. Its exact item ghost, fuzzy display mode and
+redstone setting persist and can be copied by Configuration Cards.
+Held matching items are deposited into digital network storage. Attack the
+displayed face in survival to withdraw a stack, or sneak-attack for one item;
+other faces and ordinary mining retain their normal behavior. Successful
+attacks play the released pickup sound. The stock menu also provides
+single-item and full-stack withdrawal controls.
+Transfers preserve exact item components and use guarded player/storage
+edits. Item withdrawals insert what fits and drop excess at the player,
+using atomic give v4 to debit the owning storage block in the same durable
+transaction. The menu title shows the amount at opening or refresh, not the
+released block-face rendering. Redstone is checked explicitly even on
+creative networks. Slot 47 selects the alternate fluid ghost factory;
+plain water/lava buckets can be configured as item or fluid keys. The
+typed fluid filter uses the existing exact whole-bucket player/digital
+storage transaction, and both extraction buttons withdraw one bucket.
+Network-provided empty buckets, fluid overflow drops, arbitrary fluid containers,
+and cross-block partial fluid moves remain pending. A second empty-hand use within the released 500 ms
+window visits exact matches of the last inserted item or filled bucket,
+including equipment slots when the host supports their transactions. The
+tracker is player-, dimension- and block-incarnation-specific and is not
+saved. Every accepted slot is committed with the destination preimage.
+Empty item withdrawal offers an autocrafting request for the exact configured
+resource when it is craftable and absent from the network, with the source's
+250 ms cooldown after a successful extraction. The request rechecks live
+redstone and permissions before starting. External storage transfers and fluid
+autocrafting remain unsupported. The dedicated scenarios track the item,
+fluid, repeat-insertion, autocrafting and front-face attack behavior.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
@@ -294,8 +469,8 @@ opening, and expose lock controls only at the head or on an independent
 Autocrafter. Free-text renaming, client localization and live title updates
 remain unsupported. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and implemented sorting choices persist by player UUID
-in save-global data (the source uses client configuration). ID sorting
-and last-modified tracking for external storage and cross-entity crafting
+in save-global data (the source uses client configuration). Last-modified
+tracking for external storage and cross-entity crafting
 transactions remain unsupported. The preview is a flat list, not the source's tree view. The
 monitor pages through the current task's items independently of task pages
 (36 items per page), and resets the item page when selecting another task.
@@ -305,18 +480,104 @@ select or cancel a replacement task. If the selected task disappears, select
 another task explicitly; the stock menu cannot send the source's task-ID packet.
 Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor. The crafting
-fuzzy mode is missing.
+rather than the cursor. Fuzzy metadata and positioned remainders use the
+selected recipe identity via `Crafting::match_selected_placement` (#430),
+including non-first conflicts. The selected fuzzy pattern is exercised through
+encoding, installation, restart and crafting by the real-client scenario.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
-port does not yet implement fluid disks,
+port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
-full charging-machine integration, security
-manager, interdimensional network bridges, disk interfaces, the Constructor,
-Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
-The Constructor needs a block placement path without a connected player, which
-the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
+full charging-machine integration, complete security enforcement,
+interdimensional network bridges, external Disk Interface transfers, remaining Constructor strategies,
+Destructor external fluid targets and fully voided source pickup, fuzzy ore
+normalization or multi-disk transactions.
+The native Disk Interface uses three input and three output cartridge slots,
+with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
+redstone, fuzzy matching and direction settings. Configuration Cards copy
+settings without copying cartridges. A powered interface advances an already
+ready input into the first free output slot, retaining the exact cartridge
+and respecting redstone and filters. A pending transfer stays in its input
+slot. Digital item and fluid transfers use the durable multi-block entity
+comparison in #541. Survival held installation, full-input refusal, exact
+upgrade installation and cartridge retrieval pass with the host fix #614. Six protocol scenarios passed on engine tree e6d9a52e2b2c, including exact input/output cartridge and paid upgrade drops on survival mining and ordinary restart. Crash-atomic destruction remains unimplemented.
+Digital transfer preparation distinguishes an input that could
+transfer from an input blocked by available capacity, filters or access.
+Blocked inputs do not starve later ready inputs; extract-mode cartridges
+also complete when the known digital network has no allowed resources.
+An input with an unknown external inventory remains pending. The stock menu's resource
+selector at slot 47 substitutes for the release's right-click alternate
+resource factory (the host action does not expose the click button).
+Plain water/lava buckets can be configured as item ghosts or fluid ghosts
+without consuming the bucket; fuzzy matching ignores fluid components.
+Configuration Cards preserve the typed filters, not the editing selector.
+Other fluid selection UI remains limited. Paired item and fluid preparation
+now stages a lossless cartridge replacement and the target's guarded NBT
+edit for the accepted partial amount, then commits both participants atomically.
+The bucket exchange continues to require the full bucket amount. A zero
+capacity target permits a later ready input to proceed; a target that can
+accept even a partial quota transfers that quantity. Item round-trip and partial
+fluid scenarios preserve exact quantities across restart. The transfer crash
+scenario verifies all three journal injection points and idempotent recovery
+with the standard runner's transfer boundary allowlist (#1728). The real-client
+disk-interface-transfer scenario verifies survival installation, output slot,
+retrieval after restart and component conservation using the stock menu.
+Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
+and creative tiers. The eight drive slots are shared with item disks, but
+their quantities, capacities and resource identities are separate. Native
+fluid amounts are in mB. The stock wired, crafting and wireless Grids offer a separate fluid page:
+using it with a plain vanilla water or lava bucket deposits 1000 mB, and
+clicking a listed fluid exchanges a plain empty bucket in the player's
+inventory for the corresponding filled bucket. A stacked empty bucket
+requires a free inventory slot. A full bucket can span multiple drives and
+storage blocks in priority order. All participating cells (up to eight)
+and the exact player inventory edits commit in one durable transaction
+using the player-aware multi-cell CAS from #541. Insufficient aggregate
+capacity or stock, or an operation requiring more than eight cells, leaves
+all participants unchanged. Player data persistence must be enabled.
+Other fluids' exact identifiers and component data are retained in
+storage, but their containers,
+external fluid providers, additional fluid container types and graphics remain pending.
+Wireless deposit selection exchanges a supported filled bucket when the
+network has fluid capacity; wireless extraction uses the same whole-bucket
+operation. The exact remote slot, bucket edits and all storage owners are committed
+together, including the source's configured insert/extract FE cost. Opening
+the fluid page and returning to items do not charge a second opening fee.
+Every fluid action rechecks the binding, dimension, range, permissions and
+remote nonce, including offhand access and creative remotes.
+The Crafting Grid reserves catalogue slot 34 for its fluid page (34 item
+entries per page). Returning restores the saved physical matrix and recipe
+result; held-bucket deposits use the same wired transaction as the Grid.
+The v3.2.1 Security Card and Fallback Security Card have their released
+recipes, single-stack defaults, and six editable permissions (insert,
+extract, autocrafting, open, build, security). Unset permissions default to
+allowed. Normal cards bind to the user's UUID on first use and can be
+rebound to another loaded player in the current dimension; fallback cards
+have no player binding. Each menu edit compares the exact physical inventory
+slot and saved card components. Sneak-use clears permissions but retains the
+binding and unrelated components. The Security Manager stores 18 player cards
+and one fallback, with the actual placer's UUID and redstone mode persisted.
+Active managers use player decisions before fallback decisions, deny overriding
+allow within each tier, and deny if neither tier makes a decision. Grid access,
+insertion, extraction, autocrafting actions and configuration access recheck
+the live policy. Card installation and retrieval use exact inventory and block
+preimages. Configuration Cards copy redstone mode, not ownership or card contents.
+The released BUILD permission uses the generic pre-mutation host veto (#540).
+Placement consults every adjacent native provider, including nonconnecting
+faces; destruction checks the existing block's network. The manager's
+own provider allows its placer, not all other providers on that network.
+The port refuses an unavailable adjacent snapshot rather than assuming
+permission. The two-player BUILD scenario passed fresh and after restart on
+engine eb9e79095841, including denied survival/creative destruction, the
+manager-specific owner override, and placement after manager removal. Operator
+bypass still needs #43; the port is not yet complete network security. The host's
+immediate-use callback does not identify the hand, so two identical held cards
+are refused rather than risk editing the wrong one.
+The Constructor uses the host's journaled playerless placement plans for
+supported blocks, including paired doors. Unsupported callbacks fail closed;
+external storage remains pending.
+The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.
 Physical External Storage currently exposes the outside inventory to the
@@ -334,7 +595,9 @@ The regular Controller implements the released Fabric receive-only energy
 capability when the Create stationary-energy service is already registered.
 Its saved `stored` and `capacity` long fields are guarded by an exact entity
 comparison, simulation never mutates them, and `[controller].energyCapacity`
-in the same TOML file defaults to 1000. Standalone loading does not require
+in the same TOML file defaults to 1000. The stationary-energy routing quote
+identifies the buffer by its block position and slot zero on every face, so
+composite wire graphs count its remaining capacity only once. Standalone loading does not require
 Create. The uncoloured Creative Controller is a distinct controller block,
 with infinite internal energy and no public FE capability. Both Controller
 types have a read-only energy display instead of exposing a wired Grid;
@@ -349,8 +612,13 @@ stored FE across restart. Creative Controllers supply infinite energy; the
 non-energy gameplay scenarios use them so they do not depend on an FE source.
 Near depletion the native implementation allocates the current balance in
 coordinate order rather than reproducing Java's per-node tick order and
-20-tick activeness hysteresis. Controller item energy on mining/placement,
-energy-aware block rendering, and exact activeness timing remain unimplemented.
+20-tick activeness hysteresis. Both Controller blocks publish the released
+`energy_type` states (off below 1%, nearly off from 1%, nearly on from 30%,
+on from 40%), updated once per second with the current topology. The legacy
+directional state IDs remain registered and normalize without changing charge.
+Stock clients use distinct vanilla placeholder models for these states.
+Controller item energy on mining/placement, original artwork and exact
+activeness timing remain unimplemented.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
@@ -364,13 +632,14 @@ updates in one durable journal. All remain incomplete under a process kill
 at the exact crossing. No source data is
 fabricated if a recipe or machine callback fails.
 
-The SDK currently exposes item-level `Crafting::remainder(stack)`, not the
-recipe-level `getRemainingItems(crafting_grid)` behavior used by Refined
-Storage. The current Crafting Grid and Autocrafter preserve the
-host-provided item remainder for each occupied cell, including repeated
-ingredients, counts and components. Recipe-dependent remainders/byproducts
-that depend on the complete input grid remain unsupported until the host
-exposes a bounded recipe-grid remainder result. The current SDK also has no
+The Crafting Grid and Autocrafter use `Crafting::match_placement` (#942)
+for the host's first matching recipe, preserving positioned recipe-dependent
+remainders/byproducts, their components, counts and repeated ingredients.
+Book cloning retains the original in its matrix cell and returns a copy
+with the incremented generation. For other conflict choices the port still
+uses item-level remainders until it integrates the available exact selected-recipe
+placement lookup (#430); it never applies another recipe's metadata.
+The current SDK also has no
 durable multi-block transaction for crafting inputs and outputs spread
 across separate storage entities.
 

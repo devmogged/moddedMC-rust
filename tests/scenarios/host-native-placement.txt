@@ -1,0 +1,164 @@
+# Build tests/fixtures/host-native-placement and stage its DLL in target/fixtures.
+mods target/fixtures/host_native_placement_fixture.dll
+start
+expect-all registered content block abi_placement:half \(10 states\) && registered content block abi_placement:waxed_oxidized \(10 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1027.5 105 1033.5
+wait 2
+cmd fill 1023 105 1023 1035 110 1039 minecraft:air
+cmd fill 1023 104 1023 1035 104 1039 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with abi_placement:half 16
+wait 0.5
+# The same clicked face with different local cursor positions selects four halves.
+bot place 1025 104 1030 up main 0.5 1.0 0.8
+bot place 1026 104 1030 up main 0.5 1.0 0.2
+bot place 1027 104 1030 up main 0.8 1.0 0.5
+bot place 1028 104 1030 up main 0.2 1.0 0.5
+await-cmd 5 Test passed && execute if block 1025 105 1030 abi_placement:half[type=north,waterlogged=false] if block 1026 105 1030 abi_placement:half[type=south,waterlogged=false] if block 1027 105 1030 abi_placement:half[type=west,waterlogged=false] if block 1028 105 1030 abi_placement:half[type=east,waterlogged=false]
+cmd clear tester abi_placement:half 0
+await 5 Found 12 matching item
+# Exact clicked-face merge of a wet half selects the dry double.
+cmd setblock 1029 105 1030 abi_placement:half[type=north,waterlogged=true]
+bot place 1029 105 1030 north main 0.5 0.5 0.5
+await-cmd 5 Test passed && execute if block 1029 105 1030 abi_placement:half[type=double,waterlogged=false]
+cmd clear tester abi_placement:half 0
+await 5 Found 11 matching item
+# Native collision and face support for all five shapes.
+bot cmd abi_placement_shapes
+await 5 abi placement shapes passed=true
+# Double cannot merge; blocked adjacent target means no item consumption.
+cmd setblock 1029 105 1029 minecraft:stone
+bot place 1029 105 1030 north main 0.5 0.5 0.0
+wait 0.5
+cmd clear tester abi_placement:half 0
+await 5 Found 11 matching item
+# A callback returning None must reject an otherwise legal placement.
+bot input sneak
+wait 0.2
+bot place 1027 104 1032 up main 0.5 1.0 0.8
+bot input none
+await-cmd 5 Test passed && execute if block 1027 105 1032 minecraft:air
+cmd clear tester abi_placement:half 0
+await 5 Found 11 matching item
+
+# Bottom face local hits, all orientations.
+cmd tp tester 1027.5 105 1028.5
+cmd fill 1025 106 1026 1028 106 1026 minecraft:stone
+wait 0.5
+bot place 1025 106 1026 down main 0.5 0.0 0.8
+bot place 1026 106 1026 down main 0.5 0.0 0.2
+bot place 1027 106 1026 down main 0.8 0.0 0.5
+bot place 1028 106 1026 down main 0.2 0.0 0.5
+await-cmd 5 Test passed && execute if block 1025 105 1026 abi_placement:half[type=north,waterlogged=false] if block 1026 105 1026 abi_placement:half[type=south,waterlogged=false] if block 1027 105 1026 abi_placement:half[type=west,waterlogged=false] if block 1028 105 1026 abi_placement:half[type=east,waterlogged=false]
+cmd clear tester abi_placement:half 0
+await 5 Found 7 matching item
+
+# Side faces, then an adjacent-target merge. The original face matters.
+cmd tp tester 1028.5 105 1034.5
+cmd setblock 1025 105 1037 minecraft:stone
+cmd setblock 1027 105 1035 minecraft:stone
+cmd setblock 1030 105 1036 minecraft:stone
+wait 0.5
+bot place 1025 105 1037 north main 0.5 0.5 0.0
+bot place 1027 105 1035 south main 0.5 0.5 1.0
+bot place 1030 105 1036 west main 0.0 0.5 0.5
+bot place 1030 105 1036 east main 1.0 0.5 0.5
+await-cmd 5 Test passed && execute if block 1025 105 1036 abi_placement:half[type=north,waterlogged=false] if block 1027 105 1036 abi_placement:half[type=south,waterlogged=false] if block 1029 105 1036 abi_placement:half[type=west,waterlogged=false] if block 1031 105 1036 abi_placement:half[type=east,waterlogged=false]
+cmd clear tester abi_placement:half 0
+await 5 Found 3 matching item
+# Adjacent north-facing half cannot merge from a north-facing clicked support.
+bot place 1025 105 1037 north main 0.5 0.5 0.0
+wait 0.4
+cmd clear tester abi_placement:half 0
+await 5 Found 3 matching item
+cmd setblock 1025 105 1035 minecraft:stone
+bot place 1025 105 1035 south main 0.5 0.5 1.0
+await-cmd 5 Test passed && execute if block 1025 105 1036 abi_placement:half[type=double,waterlogged=false]
+cmd clear tester abi_placement:half 0
+await 5 Found 2 matching item
+
+# Connection faces: north-facing half has only its SOUTH boundary solid.
+cmd setblock 1025 105 1031 minecraft:glass_pane
+cmd setblock 1025 105 1029 minecraft:glass_pane
+cmd setblock 1026 105 1031 minecraft:cobblestone_wall
+cmd setblock 1026 105 1029 minecraft:cobblestone_wall
+await-cmd 5 Test passed && execute if block 1025 105 1031 minecraft:glass_pane[north=true] if block 1025 105 1029 minecraft:glass_pane[south=false] if block 1026 105 1029 minecraft:cobblestone_wall[south=low] if block 1026 105 1031 minecraft:cobblestone_wall[north=none]
+
+# Bucket insertion/pickup, and a double must stay dry.
+cmd fill 1025 106 1028 1028 106 1028 minecraft:air
+cmd fill 1025 106 1026 1028 106 1026 minecraft:air
+cmd tp tester 1025.5 106.1 1026.75
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot look 0 90
+bot use-item main
+await-cmd 5 Test passed && execute if block 1025 105 1026 abi_placement:half[type=north,waterlogged=true]
+cmd clear tester minecraft:bucket 0
+await 5 Found 1 matching item
+bot use-item main
+await-cmd 5 Test passed && execute if block 1025 105 1026 abi_placement:half[type=north,waterlogged=false]
+cmd clear tester minecraft:water_bucket 0
+await 5 Found 1 matching item
+cmd tp tester 1029.5 106.1 1030.5
+wait 0.5
+bot look 0 90
+bot use-item main
+await-cmd 5 Test passed && execute if block 1029 105 1030 abi_placement:half[type=double,waterlogged=false]
+cmd setblock 1029 106 1030 minecraft:air
+
+# Placement into a source-water cell and a later neighbor change.
+cmd tp tester 1033.5 105 1031.5
+cmd setblock 1033 105 1033 minecraft:stone
+cmd setblock 1033 105 1035 minecraft:stone
+cmd setblock 1032 105 1034 minecraft:stone
+cmd setblock 1034 105 1034 minecraft:stone
+cmd setblock 1033 105 1034 minecraft:water[level=0]
+cmd item replace entity tester weapon.mainhand with abi_placement:half
+wait 0.5
+bot place 1033 104 1034 up main 0.8 1.0 0.5
+await-cmd 5 Test passed && execute if block 1033 105 1034 abi_placement:half[type=west,waterlogged=true]
+wait 2
+cmd setblock 1032 105 1034 minecraft:air
+await-cmd 10 Test passed && execute if block 1032 105 1034 minecraft:water
+
+# Copper transitions preserve non-vanilla type values and wet flags.
+cmd tp tester 1027.5 105 1028.5
+cmd setblock 1027 105 1026 abi_placement:oxidized[type=west,waterlogged=true]
+cmd item replace entity tester hotbar.0 with minecraft:honeycomb
+wait 0.5
+bot use 1027 105 1026 west
+await-cmd 5 Test passed && execute if block 1027 105 1026 abi_placement:waxed_oxidized[type=west,waterlogged=true]
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+wait 0.5
+bot use 1027 105 1026 west
+await-cmd 5 Test passed && execute if block 1027 105 1026 abi_placement:oxidized[type=west,waterlogged=true]
+bot use 1027 105 1026 west
+await-cmd 5 Test passed && execute if block 1027 105 1026 abi_placement:weathered[type=west,waterlogged=true]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+await-cmd 5 Test passed && execute if block 1027 105 1026 abi_placement:weathered[type=west,waterlogged=true] if block 1029 105 1030 abi_placement:half[type=double,waterlogged=false] if block 1025 105 1036 abi_placement:half[type=double,waterlogged=false]
+bot cmd abi_placement_shapes
+await 5 abi placement shapes passed=true
+# Oxidation uses the same raw property-preserving transition as waxing/scraping.
+cmd gamemode creative tester
+cmd tp tester 1050.5 110 1052.5
+wait 2
+cmd fill 1048 104 1048 1053 104 1053 minecraft:stone
+cmd setblock 1050 105 1050 abi_placement:weathered[type=east,waterlogged=true]
+cmd setblock 1051 105 1050 abi_placement:waxed_weathered[type=west,waterlogged=true]
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 35 Test passed && execute if block 1050 105 1050 abi_placement:oxidized[type=east,waterlogged=true] if block 1051 105 1050 abi_placement:waxed_weathered[type=west,waterlogged=true]
+cmd gamerule minecraft:random_tick_speed 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

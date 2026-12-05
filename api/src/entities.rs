@@ -13,10 +13,77 @@ use crate::{
 };
 
 pub use abi::{
-    ENTITY_ALIVE, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER,
-    ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView, SET_BODY_YAW,
-    SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
+    ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING,
+    ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView,
+    SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
 };
+
+/// Native transient movement multiplier, normally used from entity-inside callbacks.
+#[derive(Clone, Copy)]
+pub struct StuckMovement(&'static abi::StuckMovementV1);
+
+pub fn require_stuck_movement() -> Result<StuckMovement, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::STUCK_MOVEMENT, 1) }.map(StuckMovement)
+}
+
+impl StuckMovement {
+    /// True means a valid request reached native movement handling; vanilla entity
+    /// exemptions still apply. The multiplier is consumed by the next native move.
+    pub fn apply(self, entity: Entity<'_>, state: u32, multiplier: [f64; 3]) -> bool {
+        // SAFETY: the entity is borrowed during the call.
+        unsafe { (self.0.apply)(entity.raw(), state, abi::Vec3(multiplier)) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct DimensionTravel(&'static abi::DimensionTravelV1);
+
+pub fn require_dimension_travel() -> Result<DimensionTravel, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(DimensionTravel)
+}
+
+impl DimensionTravel {
+    /// Submit a transfer to an exact loaded dimension. Accepted requests report
+    /// success or failure asynchronously, without retaining the borrowed entity.
+    pub fn teleport<F: FnOnce(bool) + Send + 'static>(
+        self,
+        entity: Entity<'_>,
+        dimension: &str,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        complete: F,
+    ) -> bool {
+        unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(
+            ctx: *mut c_void,
+            result: bool,
+        ) {
+            // SAFETY: the host returns the accepted context exactly once.
+            let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
+            guard("dimension teleport completion", (), || complete(result));
+        }
+        let ctx = Box::into_raw(Box::new(complete));
+        // SAFETY: the entity and dimension are borrowed for the submission only.
+        let accepted = unsafe {
+            (self.0.teleport)(
+                entity.raw(),
+                crate::s(dimension),
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                ctx.cast(),
+                done::<F>,
+            )
+        };
+        if !accepted {
+            // SAFETY: a rejected request never calls the completion.
+            drop(unsafe { Box::from_raw(ctx) });
+        }
+        accepted
+    }
+}
 
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
@@ -71,6 +138,21 @@ pub enum EntitiesExtension {
     DamageRejected,
     PerceptionState,
     WaterContact,
+    ItemLoss,
+    PlayerActivity,
+    ItemExplosionImmunity,
+    MountedTeleport,
+    JournaledData,
+    JournaledDiscard,
+    Arthropod,
+    /// Read the live entity's display name as owned text.
+    DisplayName,
+    OnGroundSpawnPosition,
+    GroundedArrowCleanup,
+    HurtCooldown,
+    VillagerPoiRelease,
+    BurningRaidBanner,
+    Pickable,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -103,10 +185,34 @@ static TABLE: OnceLock<InterfacePrefix<abi::EntitiesV1>> = OnceLock::new();
 static INSIDE: OnceLock<Inside> = OnceLock::new();
 type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
+type ItemLoss = fn(World<'_>, &[u8], &str) -> bool;
+static ITEM_LOSS: OnceLock<ItemLoss> = OnceLock::new();
+type ItemExplosionImmunity = fn(World<'_>, &[u8]) -> bool;
+static ITEM_EXPLOSION_IMMUNITY: OnceLock<ItemExplosionImmunity> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
+static HURT_COOLDOWN: OnceLock<HurtCooldown> = OnceLock::new();
+
+unsafe extern "C" fn hurt_cooldown(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    message_id: abi::Str,
+) -> bool {
+    guard("hurt cooldown", false, || {
+        let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            HURT_COOLDOWN.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: message ID is borrowed for this callback.
+        callback(world, entity, unsafe { message_id.str() })
+    })
+}
 
 unsafe extern "C" fn damage_observed(
     world: abi::WorldRef,
@@ -183,6 +289,27 @@ unsafe extern "C" fn item_destroyed(world: abi::WorldRef, stack: abi::Str, cause
     });
 }
 
+unsafe extern "C" fn item_loss(world: abi::WorldRef, stack: abi::Str, cause: abi::Str) -> bool {
+    guard("item loss", false, || {
+        let (Some(world), Some(callback)) = (World::borrowed(world), ITEM_LOSS.get()) else {
+            return false;
+        };
+        // SAFETY: both strings are borrowed for this synchronous callback.
+        callback(world, unsafe { stack.bytes() }, unsafe { cause.str() })
+    })
+}
+
+unsafe extern "C" fn item_explosion_immunity(world: abi::WorldRef, stack: abi::Str) -> bool {
+    guard("item explosion immunity", false, || {
+        let (Some(world), Some(callback)) = (World::borrowed(world), ITEM_EXPLOSION_IMMUNITY.get())
+        else {
+            return false;
+        };
+        // SAFETY: saved stack bytes are borrowed for this synchronous callback.
+        callback(world, unsafe { stack.bytes() })
+    })
+}
+
 pub fn require() -> Result<Entities, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:entities v1; appended fields are
     // read only after require_extension checks the size.
@@ -214,6 +341,26 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    /// Register a global hurt cooldown policy. Returning true clears the cooldown
+    /// for a living entity (including a player) before native damage mitigation.
+    pub fn on_hurt_cooldown(
+        self,
+        reg: &mut Registry<'_>,
+        callback: HurtCooldown,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        HURT_COOLDOWN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed, and the appended field is size checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_hurt_cooldown).read())(reg.reg, hurt_cooldown)
+        })
+    }
+
     pub fn on_damage_observed(
         self,
         reg: &mut Registry<'_>,
@@ -301,6 +448,50 @@ impl Entities {
         // SAFETY: checked table and borrowed registration; the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_item_destroyed).read())(reg.reg, item_destroyed)
+        })
+    }
+
+    /// Veto a proposed native item loss; read-only callback over a stack snapshot.
+    pub fn on_item_loss(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemLoss,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_item_loss))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEM_LOSS
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: checked table and borrowed registration; the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_loss).read())(reg.reg, item_loss)
+        })
+    }
+
+    /// Ignore explosions (damage and knockback) for selected dropped stacks.
+    pub fn on_item_explosion_immunity(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemExplosionImmunity,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EntitiesV1,
+                on_item_explosion_immunity
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEM_EXPLOSION_IMMUNITY
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: checked table and borrowed registration; the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_explosion_immunity).read())(
+                reg.reg,
+                item_explosion_immunity,
+            )
         })
     }
 
@@ -490,12 +681,78 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, water_contact),
                 "moddedmc:entities.water_contact",
             ),
+            EntitiesExtension::ItemLoss => (
+                std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
+                "moddedmc:entities.on_item_loss",
+            ),
+            EntitiesExtension::PlayerActivity => (
+                std::mem::offset_of!(abi::EntitiesV1, player_activity),
+                "moddedmc:entities.player_activity",
+            ),
+            EntitiesExtension::ItemExplosionImmunity => (
+                std::mem::offset_of!(abi::EntitiesV1, on_item_explosion_immunity),
+                "moddedmc:entities.on_item_explosion_immunity",
+            ),
+            EntitiesExtension::MountedTeleport => (
+                std::mem::offset_of!(abi::EntitiesV1, teleport_with_passengers),
+                "moddedmc:entities.teleport_with_passengers",
+            ),
+            EntitiesExtension::JournaledData => (
+                std::mem::offset_of!(abi::EntitiesV1, compare_data_archive),
+                "moddedmc:entities.compare_data_archive",
+            ),
+            EntitiesExtension::JournaledDiscard => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_journaled),
+                "moddedmc:entities.discard_journaled",
+            ),
+            EntitiesExtension::Arthropod => (
+                std::mem::offset_of!(abi::EntitiesV1, is_arthropod),
+                "moddedmc:entities.is_arthropod",
+            ),
+            EntitiesExtension::DisplayName => (
+                std::mem::offset_of!(abi::EntitiesV1, display_name),
+                "moddedmc:entities.display_name",
+            ),
+            EntitiesExtension::OnGroundSpawnPosition => (
+                std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position),
+                "moddedmc:entities.on_ground_spawn_position",
+            ),
+            EntitiesExtension::GroundedArrowCleanup => (
+                std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows),
+                "moddedmc:entities.clean_grounded_arrows",
+            ),
+            EntitiesExtension::HurtCooldown => (
+                std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown),
+                "moddedmc:entities.on_hurt_cooldown",
+            ),
+            EntitiesExtension::VillagerPoiRelease => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_villager),
+                "moddedmc:entities.villager_poi_release",
+            ),
+            EntitiesExtension::BurningRaidBanner => (
+                std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner),
+                "moddedmc:entities.burning_raid_banner",
+            ),
+            EntitiesExtension::Pickable => (
+                std::mem::offset_of!(abi::EntitiesV1, is_pickable),
+                "moddedmc:entities.is_pickable",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
         } else {
             Err(InterfaceUnavailable { name, version: 1 })
         }
+    }
+
+    /// Remove loaded native arrows/tridents with disallowed pickup and ground time
+    /// strictly above the threshold. None on older hosts.
+    pub fn clean_grounded_arrows(self, world: World<'_>, threshold: u32) -> Option<usize> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows))?;
+        // SAFETY: the world is borrowed and the appended slot is size checked.
+        Some(unsafe { ((&raw const (*api).clean_grounded_arrows).read())(world.raw(), threshold) })
     }
 
     /// Check the proposed adult spawn box against loaded blocks, entities and the border.
@@ -512,6 +769,27 @@ impl Entities {
                 world.raw(),
                 abi::Str::new(kind.as_bytes()),
                 abi::Vec3(position),
+            )
+        }
+    }
+
+    /// Vanilla ON_GROUND placement for the specified vanilla entity type.
+    /// Checks the floor, feet, head, fluids and border without loading chunks.
+    /// Does not test entity clearance, light, difficulty or other spawn rules.
+    /// False for unknown types, unavailable positions or older hosts.
+    pub fn on_ground_spawn_position(self, world: World<'_>, kind: &str, pos: Pos) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            on_ground_spawn_position
+        )) else {
+            return false;
+        };
+        // SAFETY: field is size checked, world and kind are borrowed during the call.
+        unsafe {
+            ((&raw const (*api).on_ground_spawn_position).read())(
+                world.raw(),
+                abi::Str::from(kind),
+                pos,
             )
         }
     }
@@ -758,6 +1036,38 @@ impl Entities {
 }
 
 impl Entity<'_> {
+    /// Native navigation malus at a block. Negative values are blocked.
+    /// Returns None for actors without navigation or hosts without this extension.
+    pub fn path_malus(self, pos: Pos) -> Option<f32> {
+        let host = crate::HOST.load(std::sync::atomic::Ordering::Acquire);
+        if host.is_null() {
+            return None;
+        }
+        // SAFETY: the size field is part of every supported host prefix.
+        if unsafe { (&raw const (*host).size).read() }
+            < std::mem::offset_of!(abi::HostApi, actor_path_malus) + std::mem::size_of::<usize>()
+        {
+            return None;
+        }
+        // SAFETY: the checked prefix contains the function and the actor is borrowed.
+        let malus = unsafe {
+            ((&raw const (*host).actor_path_malus).read())(self.raw, pos.x, pos.y, pos.z)
+        };
+        malus.is_finite().then_some(malus)
+    }
+
+    /// Read the player's native burning, sprinting and block destruction state.
+    /// Returns None for non-players or hosts without the extension.
+    pub fn player_activity(self) -> Option<abi::PlayerActivity> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, player_activity))?;
+        let mut state = abi::PlayerActivity::default();
+        // SAFETY: the appended field is size checked and the output is writable.
+        unsafe { ((&raw const (*api).player_activity).read())(self.raw, &mut state) }
+            .then_some(state)
+    }
+
     /// Read the native player's ordinary falling state.
     pub fn player_fall_state(self) -> Option<abi::PlayerFallState> {
         let api = self
@@ -784,6 +1094,33 @@ impl Entity<'_> {
         // SAFETY: the entity is live for this callback and the output is a local.
         unsafe { ((&raw const (*self.api.ptr).view).read())(self.raw, &raw mut view) }
             .then_some(view)
+    }
+
+    /// Whether native movement collided horizontally.
+    pub fn horizontal_collision(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_horizontal_collision
+        ))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_horizontal_collision).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether the entity is inside a suffocating wall.
+    pub fn in_wall(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, entity_in_wall))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_in_wall).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Native eye height relative to the entity's feet.
@@ -821,6 +1158,25 @@ impl Entity<'_> {
         unsafe { ((&raw const (*self.api.ptr).type_id).read())(self.raw).str() }
     }
 
+    /// Plain display text in the server's English locale, copied during this call.
+    /// Returns None on hosts without the extension or if the query fails.
+    pub fn display_name(self) -> Option<String> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, display_name))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the size-checked entry borrows the entity and sink only for this call.
+        if unsafe { ((&raw const (*api).display_name).read())(self.raw, sink) } {
+            String::from_utf8(bytes).ok()
+        } else {
+            None
+        }
+    }
+
     pub fn change(self, change: &EntityChange) -> bool {
         // SAFETY: the entity is live for this callback and the change is borrowed for the call.
         unsafe { ((&raw const (*self.api.ptr).change).read())(self.raw, change) }
@@ -845,7 +1201,7 @@ impl Entity<'_> {
     }
 
     /// `ENTITY_ALIVE`, `ENTITY_SNEAKING`, `ENTITY_FLYING`, `ENTITY_HANGING` and
-    /// `ENTITY_PUSH_IGNORED` bits.
+    /// `ENTITY_PUSH_IGNORED` bits, plus additional flags on newer hosts.
     pub fn flags(self) -> u32 {
         let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, flags)) else {
             return 0;
@@ -875,6 +1231,40 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).set_position).read())(self.raw, abi::Vec3(position)) }
+    }
+
+    /// Snap a vehicle and its passengers to a checked destination in their current world.
+    /// The optional portal trail uses `portal_particles` evenly spaced samples.
+    /// `after_vehicle` receives the vehicle's silent flag before passenger corrections.
+    pub fn teleport_with_passengers<F: FnOnce(bool)>(
+        self,
+        position: [f64; 3],
+        portal_particles: u8,
+        after_vehicle: F,
+    ) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            teleport_with_passengers
+        )) else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(bool)>(ctx: *mut c_void, silent: bool) {
+            // SAFETY: ctx points to the live callback slot below.
+            if let Some(f) = unsafe { &mut *ctx.cast::<Option<F>>() }.take() {
+                guard("mounted teleport effects", (), || f(silent));
+            }
+        }
+        let mut callback = Some(after_vehicle);
+        // SAFETY: the field is size checked and the callback is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).teleport_with_passengers).read())(
+                self.raw,
+                abi::Vec3(position),
+                portal_particles,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
     }
 
     pub fn body(self) -> Option<EntityBody> {
@@ -978,6 +1368,52 @@ impl Entity<'_> {
         }
     }
 
+    /// Atomically replace custom entity NBT and a registered, durably saved archive.
+    /// Empty entity NBT denotes absence; empty archive bytes are a present value.
+    /// Both owners must change. The caller owns item conservation in both images.
+    /// Needs `EntitiesExtension::JournaledData`.
+    pub fn compare_data_archive(
+        self,
+        key: &str,
+        expected: &[u8],
+        replacement: &[u8],
+        archive: crate::saved_data::Key,
+        archive_expected: &[u8],
+        archive_replacement: &[u8],
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, compare_data_archive))
+        else {
+            return false;
+        };
+        // SAFETY: the entity and all input slices are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).compare_data_archive).read())(
+                self.raw,
+                abi::Str::new(key.as_bytes()),
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                archive.0,
+                abi::Str::new(archive_expected),
+                abi::Str::new(archive_replacement),
+            )
+        }
+    }
+
+    /// Native entity type membership in minecraft:arthropod.
+    pub fn is_arthropod(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_arthropod))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_arthropod).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Vanilla `Player.mayBuild()`: false for other entities and for Adventure and Spectator
     /// players. `EntitiesExtension::MayBuild`.
     pub fn may_build(self) -> bool {
@@ -1004,7 +1440,7 @@ impl Entity<'_> {
 
     // The rest need `EntitiesExtension::Carriers`.
 
-    /// Vanilla `Entity.discard()`.
+    /// Vanilla `Entity.discard()`. Returns true only if this call claimed the removal.
     pub fn discard(self) -> bool {
         let Some(api) = self
             .api
@@ -1014,6 +1450,81 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).discard).read())(self.raw) }
+    }
+
+    /// Discard a vanilla villager and release its home and meeting POIs.
+    /// The job site is released only when requested; failed removal leaves POIs alone.
+    pub fn discard_villager(self, release_job_site: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_villager))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).discard_villager).read())(self.raw, release_job_site) }
+    }
+
+    /// Whether this is a burning dropped native raid captain banner.
+    pub fn burning_raid_banner(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, burning_raid_banner))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).burning_raid_banner).read())(self.raw) }
+    }
+
+    /// Durably discard this saved root entity and replace the caller's archive.
+    /// Run during the serial world tick. The pure planner receives the complete
+    /// saved entity NBT and must account for its contents in the replacement.
+    /// Return None to reject; do not mutate the world or any inventory in the
+    /// planner. On success the archive already contains the replacement.
+    pub fn discard_journaled<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+        self,
+        world: crate::content::World<'_>,
+        key: crate::saved_data::Key,
+        expected: Option<&[u8]>,
+        plan: F,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_journaled))
+        else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+            ctx: *mut c_void,
+            record: abi::Str,
+            out: abi::Sink,
+        ) -> bool {
+            // SAFETY: ctx points to the live callback slot; the record is borrowed.
+            let (callback, record) = unsafe { (&mut *ctx.cast::<Option<F>>(), record.bytes()) };
+            let Some(plan) = callback.take() else {
+                return false;
+            };
+            let Some(replacement) = guard("journaled discard plan", None, || plan(record)) else {
+                return false;
+            };
+            // SAFETY: the host copies the replacement before the sink returns.
+            unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+            true
+        }
+        let mut callback = Some(plan);
+        // SAFETY: the table field is size checked and all arguments live for the call.
+        unsafe {
+            ((&raw const (*api).discard_journaled).read())(
+                world.raw(),
+                self.raw,
+                key.0,
+                expected.is_some(),
+                abi::Str::new(expected.unwrap_or_default()),
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
     }
 
     /// Vanilla `Entity.startRiding(vehicle, force)`.
@@ -1076,6 +1587,47 @@ unsafe extern "C" fn collect_event(
 }
 
 impl crate::Player<'_> {
+    /// The live numeric permission level (0 through 4), if supported by the host.
+    pub fn permission_level(&self) -> Option<u8> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_permission_level
+        ))?;
+        // SAFETY: checked field and callback-scoped player.
+        let level = unsafe { ((&raw const (*api).player_permission_level).read())(self.raw) };
+        u8::try_from(level).ok().filter(|level| *level <= 4)
+    }
+
+    /// Whether the player is currently listed as an operator, including level 0.
+    pub fn is_listed_operator(&self) -> Option<bool> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_is_listed_operator
+        ))?;
+        // SAFETY: checked field and callback-scoped player.
+        match unsafe { ((&raw const (*api).player_is_listed_operator).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Resolve the player's current named permission, including explicit server grants.
+    pub fn has_named_permission(&self, name: &str) -> Option<bool> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_has_named_permission
+        ))?;
+        // SAFETY: checked field, callback-scoped player and borrowed name.
+        match unsafe {
+            ((&raw const (*api).player_has_named_permission).read())(self.raw, abi::Str::from(name))
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Borrow the current world and player entity while handling a player callback.
     /// Requires `EntitiesExtension::Player`, and `None` until both [`require`] and
     /// [`crate::content::require`] have succeeded.
@@ -1324,6 +1876,15 @@ impl<'a> Entity<'a> {
         Some(unsafe { ((&raw const (*api).is_attackable).read())(self.raw) })
     }
 
+    /// Native hit selection eligibility, including nonliving entities and excluding spectators.
+    pub fn is_pickable(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_pickable))?;
+        // SAFETY: the appended field is present and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).is_pickable).read())(self.raw) })
+    }
+
     /// Whether the entity can freeze, or None if the host lacks the extension.
     pub fn can_freeze(self) -> Option<bool> {
         let api = self
@@ -1539,6 +2100,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn player_activity_requires_the_appended_field_and_preserves_flags() {
+        unsafe extern "C" fn query(raw: abi::EntityRef, out: *mut abi::PlayerActivity) -> bool {
+            if raw.is_null() {
+                return false;
+            }
+            // SAFETY: the SDK supplies a writable output for the call.
+            unsafe {
+                out.write(abi::PlayerActivity {
+                    burning: true,
+                    sprinting: false,
+                    mining: true,
+                });
+            }
+            true
+        }
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        let offset = std::mem::offset_of!(abi::EntitiesV1, player_activity);
+        // SAFETY: only the initialized field is read by the SDK.
+        unsafe { (&raw mut (*table.as_mut_ptr()).player_activity).write(query) };
+        let raw = (&raw const offset).cast();
+        for size in [offset, size_of::<abi::EntitiesV1>()] {
+            let api = InterfacePrefix {
+                ptr: table.as_ptr(),
+                size,
+            };
+            let entity = Entity {
+                raw,
+                api,
+                scope: PhantomData,
+            };
+            let supported = size > offset;
+            assert_eq!(
+                Entities(api)
+                    .require_extension(EntitiesExtension::PlayerActivity)
+                    .is_ok(),
+                supported
+            );
+            assert_eq!(
+                entity.player_activity(),
+                supported.then_some(abi::PlayerActivity {
+                    burning: true,
+                    sprinting: false,
+                    mining: true,
+                })
+            );
+            assert_eq!(
+                Entity {
+                    raw: std::ptr::null(),
+                    ..entity
+                }
+                .player_activity(),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn entity_visitor_panic_resumes_only_after_host_returns() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static RETURNED: AtomicBool = AtomicBool::new(false);
@@ -1583,6 +2201,30 @@ mod tests {
     }
 
     #[test]
+    fn display_name_is_unavailable_on_older_hosts() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EntitiesV1, display_name),
+        };
+        let entity = Entity {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(
+            Entities(api)
+                .require_extension(EntitiesExtension::Arthropod)
+                .is_ok()
+        );
+        assert!(
+            Entities(api)
+                .require_extension(EntitiesExtension::DisplayName)
+                .is_err()
+        );
+        assert_eq!(entity.display_name(), None);
+    }
+
+    #[test]
     fn original_entity_table_rejects_appended_calls() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -1597,6 +2239,7 @@ mod tests {
         assert_eq!(entity.flags(), 0);
         entity.move_by([1.0; 3]);
         entity.set_position([2.0; 3]);
+        assert!(!entity.teleport_with_passengers([2.0; 3], 128, |_| unreachable!()));
         assert!(entity.body().is_none());
         entity.reset_fall_distance();
         assert!(!entity.add_effect("minecraft:slowness", 20, 0, false, true));
@@ -1717,6 +2360,56 @@ mod tests {
             Entities(api)
                 .require_extension(EntitiesExtension::Projectiles)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn on_ground_spawn_position_extension_requires_appended_slot() {
+        let old_size = std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position);
+        let old = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: old_size,
+        });
+        assert!(old.require_extension(EntitiesExtension::Arthropod).is_ok());
+        assert!(
+            old.require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_err()
+        );
+        let current = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EntitiesV1>(),
+        });
+        assert!(
+            current
+                .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn pickable_extension_requires_appended_slot() {
+        let previous = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EntitiesV1, is_pickable),
+        });
+        assert!(
+            previous
+                .require_extension(EntitiesExtension::OnGroundSpawnPosition)
+                .is_ok()
+        );
+        assert!(
+            previous
+                .require_extension(EntitiesExtension::Pickable)
+                .is_err()
+        );
+        let current = Entities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EntitiesV1>(),
+        });
+        assert!(
+            current
+                .require_extension(EntitiesExtension::Pickable)
+                .is_ok()
         );
     }
 

@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " E ",
+                    "IBI",
+                    "RCR"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "C":  "#c:chests",
+                "E":  "minecraft:ender_pearl",
+                "I":  "minecraft:iron_ingot",
+                "R":  "minecraft:redstone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:refill_upgrade",
+                   "count":  1
+               }
+}

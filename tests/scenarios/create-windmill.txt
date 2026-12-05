@@ -16,25 +16,16 @@ cmd fill 2309 101 2310 2309 104 2310 minecraft:white_wool
 cmd fill 2311 101 2310 2311 103 2310 minecraft:white_wool
 wait 0.5
 bot use 2310 100 2310
-wait 0.5
-cmd kinetics 2310 99 2310
-wait 0.5
-expect at 2310 99 2310 Speed=0
+await-cmd 12 at 2310 99 2310 Speed=0\b && kinetics 2310 99 2310
 cmd setblock 2311 104 2310 minecraft:white_wool
-wait 0.5
+await-cmd 12 ^Test passed && execute if block 2311 104 2310 minecraft:white_wool
 bot use 2310 100 2310
-wait 0.5
-cmd kinetics 2310 99 2310
-wait 0.5
-expect at 2310 99 2310 Speed=1 Stress=0 Capacity=512
+await-cmd 12 at 2310 99 2310 Speed=1 Stress=0 Capacity=512 && kinetics 2310 99 2310
 bot expect entity minecraft:block_display near 2310.5 101.5 2310.5 within 0.05 count 12
 wait 0.5
 expect ^\[bot\] expect entity ok
 bot use 2310 100 2310
-wait 0.5
-cmd kinetics 2310 99 2310
-wait 0.5
-expect at 2310 99 2310 Speed=0
+await-cmd 12 at 2310 99 2310 Speed=0\b && kinetics 2310 99 2310
 bot expect block 2311 104 2310 minecraft:white_wool
 wait 0.5
 expect ^\[bot\] expect block ok 2311 104 2310

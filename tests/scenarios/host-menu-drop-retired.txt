@@ -1,0 +1,67 @@
+# Forced exit at host_after_drop_retirement; verify an exact single recovered entity and a second player's pickup.
+mods target/fixtures/abi_inventory_menu.dll
+start-crash host_after_drop_retirement
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd forceload add 1024 1024
+cmd tp tester 1026.5 300 1026.5
+wait 3
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 15 Successfully filled 256 block
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1026.5 0 90
+cmd give tester minecraft:cobblestone 2304
+cmd save-all flush
+await 30 Saved the game
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone if block 1032 299 1032 minecraft:stone
+wait 2
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot inventory-click 0 drop-stack
+await-crash
+expect injected process termination at host_after_drop_retirement
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot expect cursor minecraft:air 0
+await expect inventory ok cursor air 0
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=0 other=0
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}]
+# Reload the exact acknowledged record before allowing pickup.
+bot quit
+stop
+start
+expect abi_inventory_menu ready
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode survival witness
+cmd tp witness 1032.5 300 1032.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}]
+cmd execute as @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}] at @s run tp witness ~ ~ ~
+wait 3
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=7 other=0
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond"}}]
+bot quit
+stop
+start
+expect abi_inventory_menu ready
+botstart witness
+await 15 \[bot\] joined as witness
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=7 other=0
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond"}}]
+bot quit
+stop

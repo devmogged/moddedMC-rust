@@ -1,0 +1,30 @@
+# Build with tests/fixtures/abi-mob-lifecycle/pack.ps1.
+mods target\mods\abi-mob-lifecycle.mmc
+start
+await 15 abi_mob_lifecycle ready
+botstart tester
+await 15 \[bot\] joined
+cmd forceload add 1025 1025
+await-cmd 15 Successfully filled|No blocks were filled && fill 1020 104 1020 1030 104 1030 minecraft:stone
+await-cmd 15 Successfully filled|No blocks were filled && fill 1020 105 1020 1030 110 1030 minecraft:air
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1027.5
+bot cmd abi_lifecycle_spawn
+await 15 abi_mob_lifecycle spawned
+await 15 abi_mob_lifecycle travel
+await 15 abi_mob_lifecycle suppressed moving input
+await 15 abi_mob_lifecycle tick 2
+cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_lifecycle:probe"}}},limit=1] add lifecycle_probe
+await 15 Added tag
+wait 2
+await-cmd 5 ^Test passed && execute positioned 1025.5 105 1025.5 if entity @e[tag=lifecycle_probe,distance=..0.5]
+cmd data merge entity @e[tag=lifecycle_probe,limit=1] {Age:-24000,CustomName:"LifecycleProbe"}
+await 15 abi_mob_lifecycle tick 3
+cmd data merge entity @e[tag=lifecycle_probe,limit=1] {Age:0,EggLayTime:1}
+await 15 abi_mob_lifecycle tick 4
+await-cmd 5 following entity data: 1$ && data get entity @e[tag=lifecycle_probe,limit=1] EggLayTime
+cmd summon minecraft:chicken 1028.5 105 1028.5 {Tags:["lifecycle_vanilla"],EggLayTime:1,Age:0}
+await-cmd 10 following entity data: [1-9][0-9]{3,4}$ && data get entity @e[tag=lifecycle_vanilla,limit=1] EggLayTime
+await-cmd 5 following entity data: 1$ && data get entity @e[tag=lifecycle_probe,limit=1] EggLayTime
+bot quit
+stop

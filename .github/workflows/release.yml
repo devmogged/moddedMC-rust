@@ -7,6 +7,7 @@ name: Release
 #   - moddedmc-companion.jar for Fabric players.
 # Tags with a dash are pre-releases; releases/latest ignores them, so installed apps
 # never update to a pre-release.
+# Check the tagged app version and main ancestry, then boot the built server before publishing.
 # The engine build downloads Mojang's server.jar from Mojang itself (pumpkin-data/build.rs), the
 # same way upstream Pumpkin builds; the jar is never stored or re-shared.
 on:
@@ -19,15 +20,64 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    outputs:
+      commit: ${{ steps.validate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag
+        id: validate
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          import tomllib
+
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True).strip()
+
+          tag = os.environ['TAG']
+          if not re.fullmatch(r'v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?', tag):
+              raise SystemExit(f'Invalid release tag {tag!r}; expected vX.Y.Z or vX.Y.Z-pre')
+          try:
+              commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
+          except subprocess.CalledProcessError:
+              raise SystemExit(f'Release tag {tag} does not exist')
+          if os.environ['GITHUB_EVENT_NAME'] == 'push' and commit != git('rev-parse', 'HEAD'):
+              raise SystemExit(f'Release tag {tag} no longer points to the triggering commit')
+          if subprocess.run(['git', 'merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main']).returncode:
+              raise SystemExit(f'Release tag {tag} is not on main history')
+          version = tag[1:]
+          config = json.loads(git('show', f'{commit}:app/src-tauri/tauri.conf.json'))['version']
+          cargo = tomllib.loads(git('show', f'{commit}:app/src-tauri/Cargo.toml'))['package']['version']
+          if config != version or cargo != version:
+              raise SystemExit(f'Tag {tag} requires app version {version}; tauri.conf.json has {config}, Cargo.toml has {cargo}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              print(f'commit={commit}', file=output)
+          print(f'Validated {tag} at {commit} on main history')
+
   windows:
     name: Windows x86_64
+    needs: preflight
+    permissions:
+      contents: write
     runs-on: windows-2025
     timeout-minutes: 150
     env:
@@ -36,7 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ needs.preflight.outputs.commit }}
           submodules: true
+          persist-credentials: false
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           workspaces: |
@@ -74,6 +126,48 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --profile release -p pack-dev
 
+      - name: Pack the smoke-test mod
+        shell: pwsh
+        run: ./scripts/pack-mod.ps1 -Crate counter
+
+      - name: Smoke-test the release server
+        shell: python
+        run: |
+          import pathlib
+          import shutil
+          import subprocess
+          import tempfile
+          import time
+
+          root = pathlib.Path.cwd()
+          server = root / 'engine/target/release/pack-dev.exe'
+          with tempfile.TemporaryDirectory(prefix='moddedmc-release-') as temp:
+              run = pathlib.Path(temp)
+              shutil.copytree(root / 'target/mods', run / 'mods')
+              log = run / 'boot.log'
+              with log.open('wb') as output:
+                  process = subprocess.Popen([str(server)], cwd=run, stdin=subprocess.PIPE,
+                                             stdout=output, stderr=subprocess.STDOUT)
+                  try:
+                      deadline = time.monotonic() + 120
+                      while time.monotonic() < deadline:
+                          if process.poll() is not None:
+                              raise RuntimeError(f'Server exited before readiness (code {process.returncode})')
+                          if 'Started server; took' in log.read_text(encoding='utf-8', errors='replace'):
+                              if process.poll() is not None:
+                                  raise RuntimeError(f'Server exited during startup (code {process.returncode})')
+                              print('Release server reached readiness')
+                              break
+                          time.sleep(0.1)
+                      else:
+                          raise RuntimeError('Server did not reach readiness within 120 seconds')
+                  finally:
+                      if process.poll() is None:
+                          process.kill()  # Only the process started above.
+                      process.wait()
+                      process.stdin.close()
+                      print(log.read_text(encoding='utf-8', errors='replace'))
+
       - name: Build the agent
         env:
           # Link the C runtime in, so a fresh Windows without the VC++ redistributable runs them.
@@ -81,7 +175,7 @@ jobs:
         run: cargo build --release -p moddedmc-agent
 
       - name: Build the app
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0 (tag action-v1.0.0)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

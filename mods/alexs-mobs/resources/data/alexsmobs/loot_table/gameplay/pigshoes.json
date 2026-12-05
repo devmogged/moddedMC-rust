@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:barter",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "alexsmobs:pigshoes"}
+      ],
+      "conditions": [
+        {"condition": "minecraft:random_chance", "chance": 0.025}
+      ]
+    }
+  ]
+}

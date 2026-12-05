@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " D ",
+                    "GAG",
+                    "RRR"
+                ],
+    "key":  {
+                "A":  "sophisticatedbackpacks:alchemy_upgrade",
+                "D":  "minecraft:diamond",
+                "G":  "minecraft:gold_ingot",
+                "R":  "minecraft:redstone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:advanced_alchemy_upgrade",
+                   "count":  1
+               }
+}

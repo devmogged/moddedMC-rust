@@ -1,0 +1,33 @@
+mod galena;
+
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
+    content::{self, Content},
+};
+
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+
+struct AlexsCaves;
+
+impl Mod for AlexsCaves {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let content = content::require()?;
+        content.require_block_material()?;
+        content.require_neighbor_shape()?;
+        let _ = CONTENT.set(content);
+        let _ = PHYSICS.set(block_physics::require()?);
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let content = *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let physics = *PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        galena::register(content, physics, registry)
+    }
+}
+
+moddedmc_api::export_mod!(AlexsCaves, id = "alexscaves");

@@ -1,0 +1,66 @@
+# The replacement tag admits nether wart and beetroot, not wheat.
+# Beetroot is denied by the additional default blacklist tag.
+# The replacement loot tables require mature crop state and a simulated golem.
+mods target\mods\easy-villagers.mmc
+datapack tests/fixtures/easy-villagers-datapack-harvest harvest-context
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1033 1033
+cmd difficulty peaceful
+await-cmd 30 ^Test passed && execute if loaded 1025 101 1025
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1027 101 1025 easy_villagers:farmer
+cmd setblock 1028 101 1025 easy_villagers:iron_farm
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1025.5
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1025.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {Tags:["harvest_farmer"],NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1}}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=harvest_farmer]
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1027 101 1025
+await-cmd 10 No items were found && clear alice easy_villagers:villager 0
+cmd item replace entity alice hotbar.0 with minecraft:wheat_seeds 1
+await 5 Replaced a slot
+bot use 1027 101 1025
+bot expect slot 36 minecraft:wheat_seeds 1
+await 5 \[bot\] expect inventory ok slot 36
+cmd item replace entity alice hotbar.0 with minecraft:beetroot_seeds 1
+await 5 Replaced a slot
+bot use 1027 101 1025
+bot expect slot 36 minecraft:beetroot_seeds 1
+await 5 \[bot\] expect inventory ok slot 36
+cmd item replace entity alice hotbar.0 with minecraft:nether_wart 1
+await 5 Replaced a slot
+bot use 1027 101 1025
+await-cmd 10 minecraft:nether_wart && data get block 1027 101 1025 EasyVillagersUtility.Seed
+cmd tick sprint 3000t
+await-cmd 180 1027, 101, 1025 has the following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+cmd tick sprint stop
+await 10 (?i)sprint
+bot use 1027 101 1025
+await-cmd 10 Found [1-9][0-9]* matching item && clear alice minecraft:emerald 0
+cmd item replace entity alice hotbar.0 with minecraft:air
+await 5 Replaced a slot
+cmd summon minecraft:villager 1025.5 101 1027.5 {Tags:["harvest_iron"],NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1}}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=harvest_iron]
+bot input sneak
+bot use-entity villager 1025.5 101 1027.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1028 101 1025
+await-cmd 10 No items were found && clear alice easy_villagers:villager 0
+cmd data merge block 1028 101 1025 {EasyVillagersUtility:{Progress:4790L}}
+await-cmd 15 1028, 101, 1025 has the following block data: \[B; 10b && data get block 1028 101 1025 EasyVillagersUtility.Output[0]
+bot use 1028 101 1025
+await-cmd 10 Found 1 matching item && clear alice minecraft:diamond 0
+cmd clear alice minecraft:iron_ingot 0
+await 5 No items were found
+reject (?i)panic|panicked|failed to refund
+stop

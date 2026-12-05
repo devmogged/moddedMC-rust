@@ -1,0 +1,63 @@
+# Seed config/lootr/lifecycle.txt with break_mode=never; run without -Fresh.
+mods target\mods\lootr.mmc
+start
+expect moddedmc: loaded lootr
+botstart alice
+wait 3
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+wait 2
+cmd setblock 1025 100 1025 lootr:copper_chest
+cmd data merge block 1025 100 1025 {LootTable:"lootr:tests/full_chest"}
+cmd setblock 1026 100 1025 lootr:barrel
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with minecraft:diamond_axe
+cmd effect give alice minecraft:haste 120 100 true
+bot hotbar 0
+bot look 0 0
+wait 1
+bot dig start 1025 100 1025 north
+wait 6
+bot dig finish
+await 10 Lootr blocks and entities cannot be broken or destroyed
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 lootr:copper_chest
+bot input sneak
+wait 0.5
+bot dig start 1025 100 1025 north
+wait 6
+bot dig finish
+await 10 Lootr blocks and entities cannot be broken or destroyed
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 lootr:copper_chest
+bot input none
+bot dig start 1026 100 1025 north
+wait 6
+bot dig finish
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 minecraft:air
+cmd gamemode creative alice
+wait 1
+bot break 1025 100 1025
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 lootr:copper_chest
+bot quit
+stop
+start
+botstart alice
+wait 3
+bot break 1025 100 1025
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 lootr:copper_chest
+bot input sneak
+wait 0.5
+bot break 1025 100 1025
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

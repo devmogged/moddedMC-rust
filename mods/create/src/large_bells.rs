@@ -276,7 +276,9 @@ pub(crate) fn place(args: Placement<'_>, s: Bell) -> Option<u32> {
     let pos = args.position;
     let world = args.world;
     let horizontal = crate::nearest_looking_direction(args.yaw, 0.0);
-    let kind = converted(s.kind, world, pos);
+    // The host's native placement selector must return a state of the item
+    // being placed. Convert after placement, keeping its chosen attachment.
+    let kind = s.kind;
     let facing = if args.face < 2 { horizontal } else { args.face };
     let mount = match args.face {
         0 => Mount::Floor,
@@ -362,6 +364,7 @@ impl Data {
 }
 #[derive(Default)]
 struct Runtime {
+    kind: Option<Kind>,
     data: Data,
     display: ModelDisplay,
     dirty: bool,
@@ -525,6 +528,7 @@ fn sound(world: World<'_>, pos: Pos, name: &str, volume: f32, pitch: f32) {
 }
 fn ring(world: World<'_>, pos: Pos, s: Bell, side: u8, active: &mut Active) -> bool {
     let runtime = active.bells.entry(pos).or_insert_with(|| Runtime {
+        kind: Some(s.kind),
         data: Data::load(world, pos),
         ..Runtime::default()
     });
@@ -546,6 +550,9 @@ pub(crate) fn use_block(context: &UseBlock<'_>, s: Bell, active: &mut Active) ->
         return BlockUseResult::Pass;
     }
     if ring(context.world, context.position, s, context.face, active) {
+        if let (Some(mobs), Some(player)) = (MOBS.get(), context.player) {
+            mobs.award_stat(player, "minecraft:custom", "minecraft:bell_ring", 1);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -577,24 +584,45 @@ pub(crate) fn event(
         }
         return;
     };
-    let runtime = active.bells.entry(pos).or_insert_with(|| Runtime {
-        data: Data::load(world, pos),
-        dirty: true,
-        ..Runtime::default()
-    });
-    runtime.dirty = true;
-    if event.reason == content::NEIGHBOR_CHANGED {
-        let kind = converted(s.kind, world, pos);
-        let Some(mut next) = s.viable(world, pos) else {
-            // Do not destroy a bell just because its supporting chunk is unloaded.
-            if (0..6).any(|side| read(world, shift(pos, side)) == content::UNLOADED_STATE) {
-                return;
+    let previous_kind = states.large_bells.get(&event.previous).map(|old| old.kind);
+    let new_block = event.reason == content::STATE_CHANGED
+        && states
+            .large_bells
+            .get(&event.state)
+            .is_some_and(|new| new.kind == s.kind)
+        && previous_kind != Some(s.kind);
+    let runtime = active.bells.entry(pos).or_default();
+    if runtime.kind != Some(s.kind) || (new_block && previous_kind.is_none()) {
+        runtime.data = Data::load(world, pos);
+        if new_block && s.kind == Kind::Haunted {
+            let mut next = runtime.data;
+            next.effect = EFFECT_TICKS;
+            if next.save(world, pos) {
+                runtime.data = next;
             }
-            world.destroy(pos, true);
-            return;
+        }
+        runtime.kind = Some(s.kind);
+    }
+    runtime.dirty = true;
+    if event.reason == content::NEIGHBOR_CHANGED || new_block {
+        let kind = converted(s.kind, world, pos);
+        let mut next = if event.reason == content::NEIGHBOR_CHANGED {
+            let Some(next) = s.viable(world, pos) else {
+                // Do not destroy a bell just because its supporting chunk is unloaded.
+                if (0..6).any(|side| read(world, shift(pos, side)) == content::UNLOADED_STATE) {
+                    return;
+                }
+                world.destroy(pos, true);
+                return;
+            };
+            next
+        } else {
+            s
         };
         next.kind = kind;
-        next.powered = world.has_neighbor_signal(pos);
+        if event.reason == content::NEIGHBOR_CHANGED {
+            next.powered = world.has_neighbor_signal(pos);
+        }
         if next != s {
             if !write(world, pos, next) {
                 return;
@@ -611,7 +639,13 @@ pub(crate) fn event(
                         20,
                     );
                 }
-                runtime.data.effect = EFFECT_TICKS;
+                // Conversion creates a new block entity; the Peculiar Bell's
+                // swing is not the new Haunted Bell's cooldown or ring.
+                runtime.kind = Some(kind);
+                runtime.data = Data {
+                    effect: EFFECT_TICKS,
+                    ..Data::default()
+                };
                 runtime.data.save(world, pos);
             }
             if next.powered && !s.powered {

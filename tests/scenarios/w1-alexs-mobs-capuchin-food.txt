@@ -1,0 +1,32 @@
+# A capuchin picks up exactly one eligible dropped food and heals five HP.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1026.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs capuchin_monkey 1034 105 1034
+await 15 Capuchin Monkey spawned:
+cmd tag @e[x=1034.5,y=105,z=1034.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:capuchin_monkey"}}},limit=1] add feeding_capuchin
+await 15 Added tag 'feeding_capuchin'
+cmd data merge entity @e[tag=feeding_capuchin,limit=1] {Health:3.0f}
+await 15 Modified entity data
+cmd summon minecraft:item 1034.5 105 1034.5 {Tags:["capuchin_food"],Item:{id:"minecraft:egg",count:1},PickupDelay:32767s}
+await-cmd 10 ^Test passed && execute unless entity @e[tag=capuchin_food]
+await-cmd 10 following entity data: 8.0f && data get entity @e[tag=feeding_capuchin,limit=1] Health
+cmd setblock 1030 105 1030 alexsmobs:banana_peel
+await 15 Changed the block|Successfully set
+await-cmd 5 ^Test passed && execute if block 1030 105 1030 alexsmobs:banana_peel
+cmd setblock 1030 104 1030 minecraft:air
+await 15 Changed the block|Successfully set
+await-cmd 5 ^Test passed && execute unless block 1030 105 1030 alexsmobs:banana_peel
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

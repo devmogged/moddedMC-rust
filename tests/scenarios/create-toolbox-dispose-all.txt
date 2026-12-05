@@ -1,0 +1,96 @@
+# Release ToolboxDisposeAllPacket: filtered deposit from all 36 inventory slots.
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3018 110 3016 minecraft:air
+cmd fill 2994 98 2994 3018 99 3016 minecraft:stone
+cmd setblock 3000 100 3004 create:brown_toolbox
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 101 3004 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 40
+await-cmd 24 following block data: 40$ && data get block 3000 100 3004 Items[{Slot:0}].count
+cmd item replace block 3000 101 3004 container.0 with minecraft:gold_ingot 5
+await-cmd 8 following block data: 5$ && data get block 3000 100 3004 Items[{Slot:4}].count
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 1 - minecraft:iron_ingot
+await-cmd 8 following entity data: 32$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following block data: 8$ && data get block 3000 100 3004 Items[{Slot:0}].count
+# More than a full compartment, exact-component mismatch, and an unfiltered item.
+cmd item replace entity tester hotbar.1 with minecraft:gold_ingot 7
+cmd item replace entity tester inventory.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 64
+cmd item replace entity tester inventory.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 64
+cmd item replace entity tester inventory.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 64
+cmd item replace entity tester inventory.3 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 64
+cmd item replace entity tester inventory.4 with minecraft:iron_ingot[minecraft:custom_data={Marker:17}] 3
+cmd item replace entity tester inventory.5 with minecraft:diamond 4
+bot hotbar 2
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Deposit all matching items
+await-cmd 8 Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:1b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:9b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:10b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:11b}]
+await-cmd 5 following entity data: 40$ && data get entity tester Inventory[{Slot:12b}].count
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:12b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:13b}].count
+await-cmd 5 following entity data: 17$ && data get entity tester Inventory[{Slot:13b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 4$ && data get entity tester Inventory[{Slot:14b}].count
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:0}].count
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:1}].count
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:2}].count
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:3}].count
+await-cmd 5 following block data: 12$ && data get block 3000 100 3004 Items[{Slot:4}].count
+await-cmd 5 Found no elements matching Compartments && data get block 3000 100 3004 Compartments[{Slot:2}]
+stop
+start
+botstart tester
+wait 4
+# A disconnected slot stays empty even with available stock, across restart.
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:0}].count
+await-cmd 5 following block data: 64$ && data get block 3000 100 3004 Items[{Slot:3}].count
+await-cmd 5 following block data: 12$ && data get block 3000 100 3004 Items[{Slot:4}].count
+await-cmd 5 following entity data: 40$ && data get entity tester Inventory[{Slot:12b}].count
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:13b}].count
+await-cmd 5 following entity data: 4$ && data get entity tester Inventory[{Slot:14b}].count
+# Deposit all also disconnects a depleted binding when no items can move.
+bot hotbar 3
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 2 - minecraft:gold_ingot
+await-cmd 8 following entity data: 12$ && data get entity tester Inventory[{Slot:3b}].count
+await-cmd 5 Found no elements matching Items && data get block 3000 100 3004 Items[{Slot:4}]
+cmd item replace entity tester hotbar.3 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Deposit all matching items
+await 5 ^\[bot\] did: click-label Deposit all matching items
+cmd item replace block 3000 101 3004 container.0 with minecraft:gold_ingot 3
+await-cmd 8 following block data: 3$ && data get block 3000 100 3004 Items[{Slot:4}].count
+wait 2
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:3b}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

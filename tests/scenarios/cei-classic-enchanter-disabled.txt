@@ -1,0 +1,37 @@
+# The release registers Classic even when the feature is disabled by default.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 1029.5 105 1026.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd tp tester 1029.5 100 1026.5
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 1031 100 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+cmd item replace entity tester hotbar.0 with create:experience_nugget 2
+bot hotbar 0
+wait 0.5
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+wait 1
+await-cmd 5 Found 2 matching item && clear tester create:experience_nugget 0
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template[minecraft:stored_enchantments={"minecraft:efficiency":4}]
+wait 0.5
+bot use 1031 100 1026 west main 0.15625 0.5 0.5
+wait 1
+await-cmd 5 Found no elements matching Filter && data get block 1031 100 1026 Filter
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+await-cmd 5 Found no elements matching Filter && data get block 1031 100 1026 Filter
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

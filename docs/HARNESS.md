@@ -6,7 +6,7 @@ The harness decides whether something is done. It runs one scenario against a **
 
 ## Goals
 
-- **Tick-exact.** Both servers run frozen (`/tick freeze`) and advance with `/tick step <n>`, so "after 40 ticks" means the same thing on both.
+- **Tick-exact.** The harness starts `pack-dev` frozen and freezes the Java reference through its console. Both advance with `/tick step <n>`, so "after 40 ticks" means the same thing on both.
 - **Deterministic.** Scenarios turn off what neither side can reproduce, unless that behavior is the thing under test: `doMobSpawning`, `randomTickSpeed 0`, `doWeatherCycle`, `doDaylightCycle`, fixed seed, fixed spawn. A scenario that tests randomness compares distributions over many runs, not single outcomes.
 - **No changes to the reference.** Vanilla runs unmodified. Everything the harness learns about the reference comes from its console, its saved world and a bot's packets.
 - **Readable failures.** A mismatch names the position, the field, the reference value and the subject value, plus the scenario line that produced it.
@@ -88,6 +88,136 @@ engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --
 
 Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject's scratch `mods/` directory. Extraction and caches stay in that scratch directory. The oracle requires at least one console probe and rejects world, player and packet snapshots and bot steps. The two servers still freeze and verify exact tick deltas. Minecraft 1.20.1 lacks the required `/tick` controls, so the Saints Dragons reference needs a separately verified tick-control mechanism before it can run here. The runner uses the pre-1.21.11 gamerule names where applicable. [Minecraft 1.21.11 gamerule changes](https://www.minecraft.net/nl-nl/article/minecraft-java-edition-1-21-11)
 
+### Reference client bootstrap (Create)
+
+The separate `reference-client-testkit/` Gradle project pins Minecraft 1.21.1,
+NeoForge 21.1.219, Java 21, ModDevGradle 2.0.107 and Gradle 8.14.3. It loads
+the exact Create 6.0.10 release jar from the server oracle above (including
+its bundled dependencies), not a rebuilt Create source tree. Use the oracle
+descriptor's Java 21 JDK and the cached release jar. `-OracleDir` overrides
+the default shared `cache/harness-oracle/create-neoforge-1.21.1` installation.
+Mojang assets and NeoForm artifacts are cached by Gradle; game files, the
+test build output and screenshots stay under ignored `cache/`.
+
+```powershell
+# Download/compile without opening a graphical client:
+powershell -NoProfile -File scripts/reference-client.ps1 -RunDir cache/ref-preflight-01 -PrepareOnly
+# One isolated title-screen smoke, automatic screenshot and shutdown:
+powershell -NoProfile -File scripts/reference-client.ps1 -RunDir cache/ref-smoke-01 -BootstrapSmoke
+```
+
+Choose a new run directory each time. The graphical smoke acquires the
+shared machine-wide client slot, generates its own private token and starts
+the Gradle/JVM tree inside a Windows kill-on-close job. The test-only mod is
+not part of the companion or oracle server. It disables the NeoForge early
+splash window, sets the GLFW no-focus hints before window creation and
+prevents desktop mouse grabbing. The isolated game options set render
+distance 6, 1280x720, 60 FPS and no pause on lost focus; the smoke waits for
+the title controls to finish fading in, observes GLFW focus each rendered
+frame, writes `screenshots/bootstrap.png` and shuts down.
+
+On the Windows development machine the reference smoke captured the actual
+Minecraft 1.21.1 / NeoForge 21.1.219 title screen with six mods loaded; the
+log identified Create 6.0.10, Flywheel 1.0.6 and Ponder 1.0.82, and printed
+`REFERENCE BOOTSTRAP PASS: Create 6.0.10, 1280x720, focusObserved=false`.
+Startup emitted the vanilla missing goat-horn sound and emissive shader
+sampler warnings. The same launcher now accepts the authenticated v1 wire
+protocol when invoked by the harness (which owns the client slot). It
+shares the Fabric adapter's transport, JSON codec and pack-manager probe.
+The reference client can join the loopback oracle, drive real key mappings,
+inspect a native container, capture its framebuffer and report frame/JVM
+metrics. Its initial render probes are deliberately limited to Create's
+small shaft and cogwheel: the actual Flywheel model and rotation instance
+are observed using the shader's frame clock. The pinned indirect backend's
+live instance pages are recognized separately from hidden/deleted handles.
+
+In-world development smoke on Create 6.0.10: both exact partial-model IDs
+(`create:block/shaft`, `create:block/cogwheel`) and both 20-client-tick
+rotation-change assertions passed; requesting the cogwheel model at the
+shaft position failed. A real right-click opened `Brown Toolbox`, whose
+68 slots and empty cursor were observed; its screenshot showed the original
+toolbox layout. The framebuffer was 1280x720 and the client shut down.
+These are reference-only observations, not a claim of differential parity.
+
+### Graphical Create differential
+
+Build the harness and native server from the current tree, and package
+`create.mmc` into a directory containing only Create. Install the pinned
+NeoForge server oracle in the shared repository cache as above. From the
+repository root run the two clients sequentially (Windows):
+
+```powershell
+powershell -NoProfile -File scripts/client-compare.ps1 `
+    -Harness engine/target/pack/moddedmc-harness.exe `
+    -Subject engine/target/pack/pack-dev.exe -SubjectMods target/mods `
+    -Port 25650
+```
+
+The default scenario is `tests/client/create/differential-kinetics-toolbox.txt`.
+Use an unused game/adjacent resource-pack port pair. The harness owns the
+single machine-wide graphical slot separately for each run, starts each
+isolated server and client, and cleans up their owned process trees. The
+reference uses the pinned original Create jar; the subject uses the same jar
+for its licensed resource assets. Neither uses a personal Minecraft profile.
+The oracle has local mod assets rather than a downloaded server pack; the
+scenario observes completed reloads and then checks the actual rendered models.
+
+The fixture drives a shaft and small cogwheel from a creative motor, checks
+their mapped model IDs (`idmap`) and observed rotation changes, and opens a
+Brown Toolbox through an actual right-click. The menu comparison checks a
+toolbox title, the full nonempty item totals (including five iron ingots) and
+the carried stack, rather than comparing raw slot numbers or screen classes.
+It records both clients' frame and JVM metrics. Exact model identities are
+checked on their respective versions, not merely inferred from block names.
+The runner applies `idmap` to whole resource IDs in oracle console commands
+and exact JSON argument values (including `assert_result` expectations),
+while retaining the reference's actual observed IDs in its report.
+
+Released Create 6.0.10 suppresses its kinetic render speed when the server is
+frozen, including during explicit tick stepping. The graphical fixture opts
+into a bounded wall-clock visual window with `live 120000` and closes it with
+`freeze`. Both isolated servers run normally during this window; the report
+records the actual live tick counts, which need not match. Client commands
+are deadline-limited and failures trigger cleanup. Frozen steps outside the
+window still require exact game-clock advancement. Headless scenarios cannot
+use live windows.
+
+The subject and reference reports are retained separately under
+`target/client-differential/subject` and `target/client-differential/reference`.
+The graphical runner uses compact scenario and run directory names to leave
+room for NeoForge's relative Java argument file on Windows. Keep the repository
+checkout and any custom `--run-root` reasonably short; legacy long-name report
+directories remain readable but are not pruned with the new layout.
+The subject run's `differential/comparison.json` includes semantic checks and
+metrics from both clients, plus a labeled side-by-side PNG for each retained
+frame pair. Recompare existing reports without starting clients with
+`-SubjectReport <path-to-report.json> -ReferenceReport <path-to-report.json>`.
+The original scenario lines must still match both reports. `-Scenario` can
+select another fixture; `-MenuTitlePattern`, `-MenuItem` and `-MenuCount` set
+the shared menu expectation for that fixture.
+
+The default fixed-camera tolerance is 0.15 blocks and one degree; the image
+diagnostics report mean absolute RGB error (normalized to 0–1) and the
+fraction of pixels with any channel differing by more than 32/255. The default
+review thresholds are 0.15 mean error and 0.35 changed-pixel fraction, adjustable
+with `-MeanTolerance`, `-ChangedTolerance` and `-ChannelTolerance`. These are
+diagnostics, not proof of visual equivalence: every image pair stays
+`MANUAL_REVIEW`. Exit 1 signals a failed assertion, incompatible camera or
+invalid evidence; exit 2 signals a blocked run or a completed comparison still
+requiring visual review. Inspect `semantic_status` and the individual frames
+before marking a visual acceptance item complete. The synthetic comparator
+controls run with `powershell -NoProfile -File scripts/test-client-compare.ps1`.
+
+Cross-version comparisons must keep equivalent camera positions, view angles
+and semantic assertions. Different lighting, UI layout, render pipelines and
+version-specific models mean exact pixels and screen class names are not
+portable assertions. In particular, original Create uses Flywheel partial models
+and a different Toolbox layout; the subject uses its own display models and
+menu. Saints Dragons on 1.20.1 needs a separate pinned loader/JDK, a matching
+client-testkit adapter with renderer/animation observations, release assets,
+ID maps, and independently verified server-tick control. Do not use the
+Create launcher or assume its rotation probe applies to that release.
+
 ## Running it
 
 ```
@@ -113,6 +243,30 @@ engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/
 `--bot` overrides the bot executable next to the harness. `--run-root` overrides `run/harness`. Each started run saves its JSON to `report.json` inside the scenario directory. Successful runs remove their checkpoint directories and keep the report. Use `--keep` to retain consoles, bot logs, captures and worlds after a pass. Differences and run errors retain the checkpoints for diagnosis. `run-all` finds `.txt` scenarios recursively and prints in path order. The default worker count is half the available logical CPUs, with a minimum of one. `--jobs` accepts up to the available CPU count.
 
 Exit 0 means every check passed. Exit 1 means at least one unexplained difference. Exit 2 means a parse, launch, synchronization or snapshot error prevented a verdict and no mismatch was recorded. JSON carries the scenario and error separately from the mismatch and allow records. The `self-test` command passes only when the identical run matches and the deliberate mutation produces the exact expected mismatch.
+
+### Graphical client run infrastructure
+
+The subject and reference graphical adapters share `moddedmc_harness::client_run` and `client_process`. Acquire the machine-wide client slot before launching a graphical client and hold it until both client and server have stopped and evidence has been collected. The Windows lock is `%PUBLIC%/moddedmc-harness-client-slot.lock`; on Unix it is `/tmp/moddedmc-harness-client-slot.lock`. The OS releases the lock on process death, so the file's existence alone does not indicate a busy slot. An occupied or inaccessible slot blocks a run. Launchers must supervise their own JVM so a forcibly stopped harness does not leave a graphical client behind.
+
+Run evidence lives under an ignored target directory, isolated by scenario and run ID. The launcher gets a separate new directory under ignored `cache/client-runs`; copy its client log, crash reports and screenshots into the run's evidence before removing the game directory. Retain the latest three run directories per scenario. Reports record each step's status, elapsed time, result and artifact paths; FAIL takes precedence over BLOCKED, NOT_RUN and MANUAL_REVIEW. Only PASS exits 0, an assertion or operation failure exits 1, and other incomplete verdicts exit 2. Unavailable measurements are JSON null. Process RAM is working-set/RSS bytes; CPU is sampled as a percentage of available logical CPU capacity. NVIDIA device utilization and VRAM are device-wide samples, not attributed to the Minecraft JVM. These shared utilities are infrastructure for the graphical runner; they do not by themselves execute a Minecraft scenario or prove rendering parity.
+
+### Running a subject client scenario
+
+Use the 26.3 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
+
+```text
+seed 12345
+area 0 -64 0 0 319 0
+start
+cmd setblock 0 64 0 minecraft:stone
+client join
+client assert_model {"pos":[0,64,0],"expected":"minecraft:block/stone"}
+stop
+```
+
+Run it from the repository root with `engine/target/pack/moddedmc-harness.exe client <scenario> [--json]`. The default subject is the sibling `pack-dev` executable. `--subject <exe>` selects another Pumpkin build, `--subject-mods <directory>` stages prebuilt `.mmc` packs, `--client-launcher <path>` selects a launcher, `--run-root <dir>` changes the report directory, and `--uncapped` removes the 60 FPS cap for a performance run. `--port` selects the isolated server port; the default is 25660. The report directory is under ignored `target/client-runs` by default, while disposable game files are removed after artifact collection. Only the latest three reports per scenario are retained.
+
+Scenario steps use `client <command> [JSON object]`; `timeout_ms` is harness metadata and is removed before the command reaches the testkit. `client-step <server-ticks> <command> [JSON object]` advances the frozen server while the client operation is pending. `teleport` is a harness-side server command followed by a client position wait. `client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":30}` is one step for a fixed shot: the server teleports the player's feet there with that rotation, then the client waits until the first-person camera has settled. Use it before every screenshot you compare across runs. `join`, `reconnect`, `wait_resource_pack`, `camera`, `wait_chunks` and `screenshot` default to a 60 s timeout because a cold client builds terrain slowly; other commands default to 10 s. Before `start`, `world-file <source> <dest>` copies a fixture into the isolated world before the server first boots, e.g. `world-file ../fixtures/my-port/registry.dat moddedmc/registry.dat`. Use `config-file <source> <dest>` to stage a mod configuration under the isolated server's `config/` directory before boot. The source is relative to the scenario and must stay inside `tests/`. Each destination is a `/`-separated path relative to its world or config directory. Up to 16 files of 64 MiB each. Disconnect before `restart`; `reconnect` uses the prior server address. For Pumpkin real-client scenarios that need durable inventory transactions or retained player inventory after restart, declare `properties save-player-data=true` before `start`. Player data remains confined to the isolated world. The default is false for real-client runs and true for headless comparisons. The explicit boolean property overrides the Pumpkin default and does not change vanilla/oracle server behavior. Client assertions report the testkit's observation and do not by themselves establish visual parity. Unavailable metrics remain null in JSON.
 
 **Timing and snapshots.** Ready, freeze and the first readable game clock establish each side's scenario tick 0. Both vanilla and Pumpkin report step acceptance. Their `tick query` continues to say frozen during a step, so the harness also polls `time query gametime` to the exact requested relative value. An overrun, a stalled clock or a failed freeze fails the run. The harness checks both clocks again before each subsequent step or capture. Startup uses seed 12345 unless overridden, a fixed world spawn at `0 150 0`, respawn radius 0, and the four deterministic game rules. The comparison area is force-loaded and checked before any scenario command.
 
@@ -142,6 +296,8 @@ Use `bot alice dig start 2 151 1 west`, advance the server by the intended minin
 
 **Local movement.** `bot alice physics manual` enables local movement in a frozen scenario. Use `bot alice physics-tick 1` to advance one **client** tick without advancing the server. Interleave this with `tick 1` when an interaction needs the server and client to react to each other. Follow a console teleport with `bot alice await-teleport` before stepping. Use `bot alice expect pos x y z within d` or `bot alice expect vel x y z within d` to check feet position or velocity using Euclidean distance. The assertion runs on both bots and fails the scenario on either side. A manual tick fails if the bot has not received its current chunk.
 
+After the player dies, use `bot alice respawn` followed by `bot alice await-teleport` before checking their spawn position or inventory.
+
 Use `bot alice input forward sprint` to hold keys until the next input command. Keys are `forward`, `back`, `left`, `right`, `jump`, `sneak` and `sprint`. `input none` releases them. `fly on` and `fly off` toggle granted creative flight. When flying, `jump` ascends and `sneak` descends. Held input affects local travel when physics is enabled. It also reaches the server immediately so steps such as `input sneak` followed by `use` can test a sneak-click.
 
 For a live server using `scripts/scenario.ps1`, send `bot physics on` to run local ticks at 20 Hz. Send `bot expect pos x y z within d`, then check for `^\[bot\] expect pos ok` with the script's log assertion. The matching velocity marker is `^\[bot\] expect vel ok`. Physics starts disabled so older scenarios with fixed positions keep their existing timing. `physics off` disables it again. The current coverage and remaining gameplay gaps are tracked in [the bot coverage audit](harness-bot-coverage.md).
@@ -149,6 +305,8 @@ For a live server using `scripts/scenario.ps1`, send `bot physics on` to run loc
 To check a block display's clientbound state, use `bot expect entity minecraft:block_display near x y z within d state minecraft:block[prop=value] count n` and look for `^\[bot\] expect entity ok`. The state comes from entity metadata.
 
 **Client view.** Use `bot alice expect entity minecraft:item_display near x y z within d` to require at least one tracked entity within the radius. Append `count n` for an exact count, including zero. The position is the endpoint of the most recent movement packet. Use `bot alice expect block x y z minecraft:oak_log[axis=x]` to read the received chunk and block updates. A bare block id checks the type. Bracketed properties are exact constraints on that type. A modded block on a stock connection is checked by its vanilla carrier id and properties. The game client must have received the relevant chunk.
+
+**Particle packets.** Start a per-viewer observation window with `bot alice particles-clear`, advance the server with `tick n` (and perform any triggering actions), then use `bot alice expect particle minecraft:flame near x y z within d count 20`. The count is the packet's particle count, not the number of packets. Append `offset dx dy dz speed sx sy sz within tolerance` to constrain both motion vectors, and/or `packets n` to require exactly that many matching packets (including zero for a distant viewer). Without `packets`, at least one match is required. Numeric particle IDs are also accepted. Each assertion covers packets since the last clear; use a new clear to start the next tick window. These checks establish delivery to the named bot, not rendering.
 
 In a live scenario omit the bot name and check the corresponding `^\[bot\] expect entity ok` or `^\[bot\] expect block ok` line.
 

@@ -703,7 +703,11 @@ fn handle_downward_output(
     }
     let below = shift(pos, DOWN);
     let amount = count(&item.item);
-    let via_inventory = if crate::creative_crate::is_at(world, below) {
+    let via_inventory = if let Some(accepted) =
+        crate::portable_storage::insert(world, kinetics, below, &item.item, simulate)
+    {
+        Some(accepted)
+    } else if crate::creative_crate::is_at(world, below) {
         Some(crate::creative_crate::insert(&item.item))
     } else if kinetics.tunnels.contains_key(&below) {
         Some(crate::belt_tunnel::insert(

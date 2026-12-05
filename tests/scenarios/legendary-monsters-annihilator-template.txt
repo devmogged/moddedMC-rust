@@ -1,0 +1,77 @@
+# Source bottle yield and template crafting, exact consumption and persisted IDs.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:annihilator_upgrade_smithing_template
+botstart smith
+wait 3
+expect \[bot\] joined as smith
+cmd tp smith 1025.5 101 1023.5
+wait 3
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd setblock 1025 100 1025 minecraft:crafting_table
+cmd item replace entity smith hotbar.0 with minecraft:ender_eye
+cmd item replace entity smith hotbar.1 with minecraft:glass_bottle
+cmd item replace entity smith hotbar.2 with legendary_monsters:enderitium_ingot 4
+cmd item replace entity smith hotbar.3 with minecraft:end_stone 4
+cmd gamemode survival smith
+wait 1
+bot use 1025 100 1025
+wait 2
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+wait 1
+bot expect slot 0 minecraft:splash_potion 8
+wait 0.5
+expect \[bot\] expect inventory ok slot 0 splash_potion 8
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-click 39 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 40 left
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+bot inventory-click 37 left
+bot inventory-click 5 right
+bot inventory-click 37 left
+wait 1
+bot expect slot 0 minecraft:netherite_upgrade_smithing_template 1
+wait 0.5
+expect \[bot\] expect inventory ok slot 0 netherite_upgrade_smithing_template 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+wait 1
+cmd clear smith legendary_monsters:annihilator_upgrade_smithing_template 0
+wait 0.5
+expect Found 1 matching item
+cmd clear smith legendary_monsters:bottle_of_annihilation 0
+wait 0.5
+expect Found 7 matching item
+cmd clear smith legendary_monsters:enderitium_ingot 0
+wait 0.5
+expect No items were found on player smith
+cmd clear smith minecraft:end_stone 0
+wait 0.5
+expect No items were found on player smith
+bot quit
+stop
+start
+botstart smith
+wait 3
+expect \[bot\] joined as smith
+cmd clear smith legendary_monsters:annihilator_upgrade_smithing_template 0
+wait 0.5
+expect Found 1 matching item
+cmd clear smith legendary_monsters:bottle_of_annihilation 0
+wait 0.5
+expect Found 7 matching item
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

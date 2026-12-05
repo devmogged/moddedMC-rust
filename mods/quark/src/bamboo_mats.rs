@@ -2,7 +2,7 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{
         Block, BlockMaterial, Content, ContentEvent, LOADED, NEIGHBOR_CHANGED, Placement,
@@ -48,6 +48,7 @@ pub(crate) fn register(
     physics: BlockPhysics,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (kind, id) in MATS.iter().enumerate() {
         let path = id.strip_prefix("quark:").unwrap_or(id);
         let model = format!("quark:block/{path}");
@@ -57,7 +58,7 @@ pub(crate) fn register(
         // No native template combines full opaque sides, no redstone conduction and piston
         // destruction. The full mat checkpoint uses the full-cube leaf physics (light/side
         // behavior is pending #388). Moss carpet matches the 1/16 collision and
-        // piston destruction. Exact fire properties require #279.
+        // piston destruction. Fire behavior is registered independently below.
         let physical = if kind == 0 {
             "minecraft:oak_leaves"
         } else {
@@ -102,6 +103,8 @@ pub(crate) fn register(
             },
         )?;
         physics.set(reg, id, 0.5, 0.5, false, "minecraft:bamboo")?;
+        // Both source variants inherit IZetaBlock's lava-ignitable 5/20 defaults.
+        fire.set(reg, id, 5, 20, true, false)?;
     }
     content.on_tick(reg, check_support)
 }

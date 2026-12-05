@@ -1,0 +1,117 @@
+# Released shapeless recipe, mainhand damage, repair material and restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:somber_key
+botstart smith
+wait 3
+expect \[bot\] joined as smith
+cmd tp smith 1025.5 105 1025.5
+wait 3
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+cmd item replace entity smith hotbar.0 with legendary_monsters:somber_key_blade
+cmd item replace entity smith hotbar.1 with legendary_monsters:somber_key_ring
+cmd gamemode survival smith
+wait 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 4 left
+wait 1
+bot expect slot 0 minecraft:golden_sword 1
+wait 0.5
+expect \[bot\] expect inventory ok slot 0 golden_sword 1
+bot inventory-click 0 left
+bot inventory-click 36 left
+bot hotbar 0
+wait 1
+cmd clear smith legendary_monsters:somber_key_blade 0
+wait 0.5
+expect No items were found on player smith
+cmd clear smith legendary_monsters:somber_key_ring 0
+wait 0.5
+expect No items were found on player smith
+cmd clear smith legendary_monsters:somber_key 0
+wait 0.5
+expect Found 1 matching item
+await-cmd 10 is 5(\.0)?$ && attribute smith minecraft:attack_damage get
+await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
+# Saved stack NBT only contains component patches. The exact default
+# durability is checked through actual wear below; rarity is a client check.
+# A gold ingot is not the original tier repair ingredient; a gold block is.
+cmd item replace entity smith hotbar.0 with legendary_monsters:somber_key[minecraft:damage=100]
+cmd item replace entity smith hotbar.1 with minecraft:gold_ingot
+cmd item replace entity smith hotbar.2 with minecraft:gold_block 2
+cmd experience add smith 10 levels
+cmd setblock 1026 105 1025 minecraft:anvil
+wait 1
+bot use 1026 105 1025 up
+wait 1
+bot inventory-click 30 left
+bot inventory-click 0 left
+bot inventory-click 31 left
+bot inventory-click 1 left
+wait 0.5
+bot expect slot 2 minecraft:air 0
+wait 0.5
+expect \[bot\] expect inventory ok slot 2 air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 left
+bot inventory-click 1 right
+bot inventory-click 32 left
+wait 0.5
+bot expect slot 2 minecraft:golden_sword 1
+wait 0.5
+expect \[bot\] expect inventory ok slot 2 golden_sword 1
+bot inventory-click 2 left
+bot inventory-click 30 left
+bot inventory-close
+wait 0.5
+cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect has the following entity data: 13$
+cmd clear smith minecraft:gold_block 0
+wait 0.5
+expect Found 1 matching item
+cmd clear smith minecraft:gold_ingot 0
+wait 0.5
+expect Found 1 matching item
+bot quit
+stop
+start
+botstart smith
+wait 3
+expect \[bot\] joined as smith
+cmd clear smith legendary_monsters:somber_key 0
+wait 0.5
+expect Found 1 matching item
+cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect has the following entity data: 13$
+bot hotbar 1
+wait 0.5
+bot hotbar 0
+wait 0.5
+await-cmd 10 is 5(\.0)?$ && attribute smith minecraft:attack_damage get
+await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
+# The actual tool survives its 349th wear point and breaks on the 350th.
+cmd item replace entity smith hotbar.0 with legendary_monsters:somber_key[minecraft:damage=348]
+cmd tp smith 1025.5 105 1025.5
+cmd summon minecraft:ravager 1025.5 105 1027.5 {NoAI:1b,Health:100.0f}
+wait 1
+bot look 0 0
+bot attack ravager 1025.5 105 1027.5
+wait 0.5
+cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect has the following entity data: 349$
+wait 1
+bot attack ravager 1025.5 105 1027.5
+wait 0.5
+cmd clear smith legendary_monsters:somber_key 0
+wait 0.5
+expect No items were found on player smith
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

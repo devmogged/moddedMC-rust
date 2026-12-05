@@ -1,4 +1,80 @@
 {
+  "value_board": {
+    "version": 2,
+    "title": "Value settings",
+    "width": 200,
+    "height": 230,
+    "texture": "textures/gui/value_settings.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "color": -13559296,
+    "rangeBoard": true,
+    "rangeSound": "create:scroll_value",
+    "atlases": {
+      "outer": {"texture":"textures/gui/value_settings.png","width":1,"height":1,"u":80,"v":9,"textureWidth":256,"textureHeight":256},
+      "bar_bg": {"texture":"textures/gui/value_settings.png","width":1,"height":1,"u":75,"v":9,"textureWidth":256,"textureHeight":256},
+      "bar": {"texture":"textures/gui/value_settings.png","width":249,"height":8,"u":7,"v":0,"textureWidth":256,"textureHeight":256},
+      "milestone": {"texture":"textures/gui/value_settings.png","width":7,"height":8,"u":0,"v":0,"textureWidth":256,"textureHeight":256},
+      "label": {"texture":"textures/gui/value_settings.png","width":161,"height":11,"u":0,"v":31,"textureWidth":256,"textureHeight":256},
+      "frame_tl": {"texture":"textures/gui/value_settings.png","width":4,"height":4,"u":65,"v":9,"textureWidth":256,"textureHeight":256},
+      "frame_tr": {"texture":"textures/gui/value_settings.png","width":4,"height":4,"u":70,"v":9,"textureWidth":256,"textureHeight":256},
+      "frame_bl": {"texture":"textures/gui/value_settings.png","width":4,"height":4,"u":65,"v":19,"textureWidth":256,"textureHeight":256},
+      "frame_br": {"texture":"textures/gui/value_settings.png","width":4,"height":4,"u":70,"v":19,"textureWidth":256,"textureHeight":256},
+      "frame_left": {"texture":"textures/gui/value_settings.png","width":3,"height":4,"u":65,"v":14,"textureWidth":256,"textureHeight":256},
+      "frame_right": {"texture":"textures/gui/value_settings.png","width":3,"height":4,"u":71,"v":14,"textureWidth":256,"textureHeight":256},
+      "frame_top": {"texture":"textures/gui/value_settings.png","width":256,"height":3,"u":0,"v":24,"textureWidth":256,"textureHeight":256},
+      "frame_bottom": {"texture":"textures/gui/value_settings.png","width":256,"height":3,"u":0,"v":27,"textureWidth":256,"textureHeight":256},
+      "cursor_left": {"texture":"textures/gui/value_settings.png","width":3,"height":14,"u":0,"v":9,"textureWidth":256,"textureHeight":256},
+      "cursor": {"texture":"textures/gui/value_settings.png","width":56,"height":14,"u":4,"v":9,"textureWidth":256,"textureHeight":256},
+      "cursor_right": {"texture":"textures/gui/value_settings.png","width":3,"height":14,"u":61,"v":9,"textureWidth":256,"textureHeight":256}
+    },
+    "tabs": [],
+    "lists": [
+      {"source": "rows", "x": 8, "y": 18, "width": 184, "count": 20, "spacing": 10, "field": "label", "actionField": "action", "closeField": "close"}
+    ],
+    "labels": [],
+    "layers": [],
+    "controls": []
+  },
+  "elevator_contact": {
+    "version": 2,
+    "title": "Elevator Contact",
+    "width": 263,
+    "height": 82,
+    "texture": "textures/gui/display_link.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundU": 20,
+    "backgroundV": 172,
+    "backgroundWidth": 233,
+    "backgroundHeight": 82,
+    "color": -13682888,
+    "atlases": {
+      "confirm": {"texture": "textures/gui/icons.png", "width": 16, "height": 16, "v": 16, "textureWidth": 256, "textureHeight": 256}
+    },
+    "tabs": [],
+    "lists": [],
+    "labels": [
+      {"field": "title", "x": 0, "y": 6, "width": 225, "lines": 1, "center": true}
+    ],
+    "layers": [],
+    "controls": [
+      {"atlas": "confirm", "x": 201, "y": 59, "label": "Confirm", "action": "apply"}
+    ],
+    "form": {
+      "action": "apply",
+      "fields": [
+        {"name": "short", "label": "Floor Identifier", "x": 21, "y": 30, "width": 30, "height": 10, "maxLength": 4, "center": true},
+        {"name": "long", "label": "Floor Description", "x": 63, "y": 30, "width": 140, "height": 10, "maxLength": 30}
+      ],
+      "choice": {"name": "doors", "label": "Onboard Door Control", "x": 58, "y": 57, "width": 53, "height": 16,
+                 "options": ["Open All", "North", "East", "South", "West", "None"]},
+      "icons": [
+        {"model": "create:moddedmc/parts/gui/elevator_train_door", "x": 37, "y": 58, "size": 16},
+        {"model": "create:moddedmc/parts/gui/elevator_contact", "x": 235, "y": 26, "size": 28}
+      ]
+    }
+  },
   "logistics_config": {
     "version": 2,
     "title": "Package address",
@@ -32,6 +108,94 @@
     "layers": [],
     "controls": [],
     "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 25}
+  },
+  "schedule_config": {
+    "version": 2,
+    "title": "Train Schedule",
+    "width": 220,
+    "height": 110,
+    "texture": "textures/gui/frogport_and_mailbox.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundV": 47,
+    "backgroundHeight": 82,
+    "color": -12566464,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows",
+        "x": 12,
+        "y": 38,
+        "width": 196,
+        "count": 3,
+        "spacing": 20,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed",
+        "closeField": "close"
+      }
+    ],
+    "labels": [
+      {"field": "current", "x": 12, "y": 5, "width": 196, "lines": 1},
+      {"field": "hint", "x": 12, "y": 99, "width": 196, "lines": 1}
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 64}
+  },
+  "train_name_config": {
+    "version": 2,
+    "title": "Train Name",
+    "width": 220,
+    "height": 110,
+    "texture": "textures/gui/frogport_and_mailbox.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundV": 47,
+    "backgroundHeight": 82,
+    "color": -12566464,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows",
+        "x": 12,
+        "y": 38,
+        "width": 196,
+        "count": 3,
+        "spacing": 20,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed",
+        "closeField": "close"
+      }
+    ],
+    "labels": [
+      {
+        "field": "current",
+        "x": 12,
+        "y": 5,
+        "width": 196,
+        "lines": 1
+      },
+      {
+        "field": "hint",
+        "x": 12,
+        "y": 99,
+        "width": 196,
+        "lines": 1
+      }
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {
+      "x": 12,
+      "y": 18,
+      "width": 196,
+      "height": 16,
+      "maxLength": 35
+    }
   },
   "clipboard_editor": {
     "version": 2,

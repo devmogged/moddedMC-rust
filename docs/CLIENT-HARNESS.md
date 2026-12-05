@@ -1,0 +1,323 @@
+# Real-client harness protocol v1
+
+Tracking: #1035; A (#1036), B (#1037), scenarios (#1038), reference (#1039).
+This is the interface contract, not a claim that every command is implemented.
+Subject and reference adapters use the same wire format. Changes require a PR
+updating this document and a comment on #1035. No launcher/account automation.
+
+## Transport and lifecycle
+
+The harness owns the isolated server, its console, tick control, one machine-wide
+graphical client slot, and a unique run directory. The test-only client listens
+on TCP `127.0.0.1` (IPv4 only), never on a LAN interface. The harness generates
+a fresh random token (at least 32 bytes encoded as hex) and supplies it privately
+with the requested control port. Port 0 requests an OS-assigned port. No token
+in scenario files, logs, reports, or command-line arguments. The client is inert
+without the explicit test launch configuration. It is not part of companion.jar.
+
+Launcher interface (PowerShell):
+
+```powershell
+$env:MODDEDMC_TESTKIT_TOKEN = '<per-run secret>'
+scripts/client.ps1 -RunDir cache/client-runs/<unique-id> -Port 0 -Username TestClient
+```
+
+`-Uncapped` selects performance mode. `-RunDir` must be a new directory inside
+ignored `cache/`; the launcher must reject paths outside it, including links
+that escape. The launcher is a long-running foreground supervisor, so spawn it
+as an owned child with captured stdout/stderr. It uses the pinned Loom toolchain
+and JDK, an offline profile, and `RunDir/game` as game directory, not `.minecraft`.
+The client writes `RunDir/ready.json` atomically once it can accept commands:
+`{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
+The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.
+The token is inherited in the private child environment; remove it from the
+parent environment after spawn. Do not print it. A launcher exit before readiness
+is BLOCKED with captured logs. Default startup deadline 180 seconds, configurable
+by the harness for cold downloads. B owns the slot even for reference runs;
+manual driving must acquire the same slot or coordinate before launching.
+Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
+PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
+`RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
+the last three completed runs per scenario. No golden images or game files in git.
+
+## Wire format
+
+UTF-8 newline-delimited JSON objects (LF; accept CRLF), max 1 MiB per line,
+one outstanding request per connection, no unsolicited events. First command
+must be `hello`; reject and close on invalid/missing token or protocol. The
+token is only sent in hello. Each request uses a unique nonempty string `id`
+(max 128 characters), `command`, object `args`, and integer `timeout_ms`
+(1–300000; default 10000 if omitted). Deadlines use monotonic wall time, not
+game ticks. An example exchange (fake token):
+
+```json
+{"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
+{"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
+```
+
+Every reply echoes `id`, has `status`, and contains a JSON object `result`
+(possibly empty). Non-PASS replies also contain `error:{"code":"...","message":"..."}`.
+PASS means the requested operation or assertion was observed, not visual parity.
+FAIL means an observed mismatch or an operation failed. BLOCKED means a required
+capability, prerequisite, environment or observation is unavailable. MANUAL_REVIEW
+means an artifact requires human visual interpretation; it is never PASS.
+NOT_RUN is generated only by the harness for skipped steps. Standard codes:
+`AUTH`, `VERSION`, `BAD_REQUEST`, `UNSUPPORTED`, `NOT_CONNECTED`, `TIMEOUT`,
+`ASSERTION`, `IO`, `INTERNAL`, `PREREQUISITE`, `MANUAL_REVIEW`. Unknown commands
+are BLOCKED/UNSUPPORTED. Invalid arguments are FAIL/BAD_REQUEST. Malformed lines
+without a usable id close the connection. Never claim success for a stub.
+An assertion whose predicate stays false until its deadline is FAIL/ASSERTION;
+a stalled operation is FAIL/TIMEOUT (missing prerequisites are BLOCKED).
+The harness sets its socket deadline slightly beyond the request deadline
+(e.g. +2 seconds), and on transport loss marks the step failed, closes the
+connection, and does not automatically replay mutating commands. A timed-out
+operation must release all held keys/buttons and must not execute later. If an
+operation cannot be canceled safely, close the connection and terminate that
+run rather than allow an overlapping command. No Minecraft access on the
+network thread; schedule onto the client thread or use the gametest context.
+
+`hello` advertises only implemented commands in `capabilities`. The harness
+may skip unavailable commands as BLOCKED. `ping` returns current state without
+mutating it. `shutdown` returns before graceful exit. Only one authenticated
+controller is active; a disconnected controller releases held input.
+
+## Commands
+
+All positions are JSON arrays `[x,y,z]`, block positions integers, world-space
+coordinates finite doubles. Angles are Minecraft yaw/pitch degrees. Resource
+IDs are namespaced strings. Counts are nonnegative integers; duration in ticks
+unless explicitly ms or frames. Default operation is one action, not repeated
+until timeout. Assertions may wait for their predicate up to the deadline.
+Fields listed below are required unless marked optional. Extra fields must not
+change the meaning of an existing command. Results may add diagnostic fields.
+
+| Command | args | result / completion |
+|---|---|---|
+| `hello` | `protocol`, `token` | protocol, minecraft, adapter, capabilities |
+| `ping` | none | connected, client_tick, username, dimension (null when disconnected) |
+| `join` | `host` (loopback only), `port` | username, dimension; local player and level exist, play connection ready |
+| `disconnect` | none | connected=false; no local player/level |
+| `reconnect` | none | repeat last successful join, same offline name |
+| `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
+| `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
+| `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
+| `assert_measurement` | `expected` (subset of `label`, `model`, `outline`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline extraction; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
+| `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
+| `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
+| `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
+| `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
+| `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
+| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`) | actual action/ticks; through normal client input. Hold preserves the mapping across steps until release or disconnect. |
+| `hotbar_select` | `slot` (0–8) | selected slot |
+| `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
+| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
+| `close_screen` | none | screen=null |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `include_damage`, `include_experience` (booleans) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack; `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |
+| `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
+| `screen_click` | `dx` and `dy` in GUI pixels from screen center | dispatches a left click to the current screen and reports `handled` |
+| `screen_move` | `dx` and `dy` in GUI pixels from screen center | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; returns current screen |
+| `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
+| `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
+| `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
+| `scroll` | `amount` (signed double), optional `slot` or `screen_offset` (two GUI coordinates relative to screen center) | scrolls the targeted slot, active screen widget, or current pointer position |
+| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud`, `show_hitboxes` (both default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
+| `assert_model` | `pos`, optional `expected` (resource ID), optional `expected_rgb` (0–16777215) and `tint_index` (default 0) | block/model identity, missing=false; query actual rendered model, not block registry existence; optionally assert its world-position tint |
+| `assert_item_tint` | `expected_rgb` (0–16777215) | resolve the held item into a GUI render state and assert that its recorded model colors include the RGB |
+| `assert_item_context` | `slot` (hand/head), `item` (registered model ID), `context` (e.g. gui/head), `expected`, `different` (reference item model IDs) | resolve the actual stack in the specified context; compare non-missing baked sprite, model bounds and light mode with the expected reference; the two reference geometries must differ |
+| `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
+| `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
+| `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; zero requires both mesh and matching carrier absence in a loaded chunk |
+| `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
+| `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers and hidden parts |
+| `entity_bounds` | `entity` (UUID or runtime ID), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes |
+| `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
+| `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
+| `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
+| `assert_particle` | `id`, optional `since_tick`, optional `item_stack` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. |
+| `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
+| `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
+| `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |
+| `log_tail` | optional `lines` (default 100, max 1000) | lines (array of strings, secrets redacted) |
+| `shutdown` | none | exiting=true |
+
+`teleport` is a harness-side composite step: send the server console's
+teleport command for the run's offline player, then issue `wait_position`.
+Do not grant operator permissions to the client or mutate its local position
+instead of sending a server teleport. Server tick freeze/step remains owned
+by B; wait_ticks measures the independent client tick clock. For a frozen
+server, B must arrange server advancement concurrently with inputs/observations
+that require server simulation; do not block both sides waiting for each other.
+Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
+
+`assert_display_mesh` observes only the companion's mesh submission in a
+completed world frame. It never forces a render or treats an item-model sprite
+as custom geometry. The result lists mesh entities by UUID, with ordered layers
+containing texture, quads, full_bright, packed_light and UV offsets. When
+`uv_ticks` is supplied, the result contains `before`, `after` and
+`observed_change`, requiring different client ticks and matching entity/layer
+identities. Run UV assertions in a bounded `live`/`freeze` window so the
+server's tick-freeze packet does not pause the display's animation clock.
+For count zero a matching carrier still present is a failure, even
+if off-screen or missing its custom mesh. An incompatible companion is BLOCKED.
+
+To exercise the probe independently of a port, build
+`tests/client/fixtures/model-probe/Cargo.toml`, pass the DLL to its
+`pack.ps1 -Library`, and run `tests/client/pack/active-display-mesh.txt`
+with the generated `mesh` directory as `--subject-mods`. The same scenario
+with the generated `good` directory must fail at the first positive mesh
+assertion after passing the ordinary item-model assertion.
+
+For full-stack item particles (#1263), build
+`tests/client/fixtures/item-particle-probe/Cargo.toml` and run its
+`pack.ps1 -Library <fresh DLL> -OutDir <new fixture directory>`.
+Use that directory as `--subject-mods` for
+`tests/client/host-item-stack-particles.txt`. The optional
+`assert_particle.item_stack` object matches all five fields together:
+`item` (wire carrier), `model` (item model component), `count`, `name`
+(custom name text), and `sprite` (the actual baked sprite selected for a
+successfully created breaking-item particle). A missing or fallback carrier
+sprite does not satisfy the assertion.
+
+`entity_presentation` observes a living entity submitted by the normal world
+renderer and publishes only after that frame completes. It never invokes a
+renderer on demand. Off-screen/unloaded entities or unsupported renderers
+cannot satisfy the query. `expected` matches exact top-level fields; `ranges`
+matches inclusive numeric intervals. The command waits for a matching fresh
+frame up to the request deadline. Custom native mob frames report the actual
+pose, selected texture, elapsed pose ticks (including partial ticks), total
+keyframe duration, clamped animation progress, zero-based keyframe index
+(-1 after the keyframe sequence ends) and linear progress within the active
+keyframe. These are the native model's timeline values, not server NBT.
+Vanilla/fallback entities report their extracted vanilla pose and null
+custom-animation fields. `visible` reports whether the body render type was
+selected (including outlines/translucency); `invisible`,
+`invisible_to_player` and `hurt_overlay` are the extracted render-state flags.
+`layers` lists layer submit calls actually made, not a count of emitted
+triangles; a layer may decide to emit no geometry. Custom hidden model parts
+are reported in `hidden_parts`. The probe samples one requested entity only.
+
+The `pack/entity-presentation-timeline.txt` regression isolates animation
+timing from mob AI. Build `tests/client/fixtures/entity-presentation/Cargo.toml`
+in the worktree's target directory with `cargo build --locked --manifest-path`
+and pass the resulting `entity_presentation_probe.dll` as `-Library` to the
+fixture's `pack.ps1`. Pass a locally packaged Alex's Mobs 1.22.9 MMC containing
+the native rattlesnake model and texture as `-AssetPack`. The script prints an
+isolated mods directory for `--subject-mods`. This fixture uses the actual
+client model and native presentation interface, but does not exercise the
+port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
+separately. No released assets are committed with the fixture.
+
+`entity_bounds` observes a tracked entity's actual client AABB, dimensions,
+eye height and pick radius without moving or rendering it. `outline_bounds`
+is the world-space main box translated to the debug renderer's interpolated
+position; it does not describe additional multipart boxes. `assert_pick`
+uses the game's completed camera pick, including its actual hit point and
+distance from the eye position used for that pick. The face is null for an
+entity hit, and the whole target is null for a miss. Camera observations
+without a recorded matching pick leave distance null rather than estimating it.
+`pack/entity-bounds-vanilla.txt` covers the vanilla control, block face and
+miss; `pack/saints-dragons-carrier-bounds.txt` uses the actual native port
+with stable saved carrier UUIDs and tests both scales, growth and retracking.
+The geometry regression can use the no-`original-assets` package; its
+screenshots show vanilla carrier models and real debug outlines, not dragon
+model parity. The fallback pack's unrelated item-model warnings are tracked
+in #1936; run `assert_no_render_errors` separately for full-pack diagnostics.
+
+For deterministic captures, the harness's camera composite sends an exact
+server teleport to the specified **feet** coordinates and then calls the
+wire `camera` command. The client waits for first-person camera position
+and angles to settle; it returns the eye coordinates for comparison. Use
+explicit centered coordinates (e.g. 0.5,150,-3.5), a stationary player on a
+solid platform, fixed daylight/weather and equivalent world fixtures on both
+sides. A camera command never changes the player's local position.
+
+## Evidence and launch constraints
+
+1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
+no pause on lost focus. Do not bring the window to the foreground, move the
+owner's cursor, send global input, or manipulate the owner's launcher/profile.
+Use in-client input only. If safe unfocused rendering cannot be established,
+mark the run BLOCKED; never silently steal focus. The screenshot is produced
+from the game framebuffer, not a desktop capture. Safe screenshot names match
+`[A-Za-z0-9_-]{1,80}`; append `.png` in `screenshots/`. Reject traversal and
+existing output names, and do not allow arbitrary file paths from the wire.
+The subject screenshot waits for three stable terrain-ready ticks by default:
+vanilla's terrain-complete predicate and no active dispatcher workers, loaded and lit 3x3 camera chunks,
+compiled visible meshes with uploaded geometry, no pending light work or
+resource-reload overlay. A deadline without readiness fails with diagnostics.
+The saved PNG is checked for spatial RGB deviation and near-black coverage in
+its central region (deviation below 2 or bright fraction below 1% fails).
+Failed PNGs remain local for diagnosis. This is a blank-frame guard, not a
+visual-parity metric; intentionally uniform/dark scenes need other evidence.
+`show_hitboxes` temporarily enables the vanilla entity debug renderer for
+the capture, including its frame gizmos, and restores the previous debug
+profile or entry setting on exit. Reduced debug information blocks this option.
+`hide_hud` temporarily suppresses the HUD and first-person hand, retaining
+intentional menu screens. Isolated test clients disable toasts, tutorial,
+onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
+FOV. Reference adapter capability support must be verified separately.
+Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
+FPS is frames divided by summed interval seconds. B collects process CPU/RAM
+and optional GPU/VRAM separately; unavailable metrics are null, not zero.
+Screenshots of licensed assets and reference goldens remain local. Differential
+comparisons use equivalent cameras, semantic assertions, and tolerance rather
+than exact pixel equality. A missing-model negative control must fail.
+
+## Pinned Fabric API investigation (first slice)
+
+The local cached POM for Fabric API `0.166.2+26.3` resolves
+`fabric-client-gametest-api-v1` version `6.0.12+131f8d475d`. Inspection of that
+exact JAR with `javap` confirms `ClientGameTestContext.waitTicks`, `waitFor`,
+`runOnClient`, `computeOnClient`, `takeScreenshot`, and `TestInput` tick-based
+key/mouse hold/release, look, scroll and resize. `TestDedicatedServerContext`
+has a no-argument `connect()` for its managed server; the public context has
+no external-address join helper. Testkit will investigate using the context's
+client-thread callback to join an external server via vanilla connection flow
+rather than replacing the test loop preemptively. The JAR's WindowMixin has
+event-cancellation and synthetic focus hooks; that is code evidence only,
+not proof of Windows unfocused rendering or absence of focus stealing.
+Loom is pinned to `1.19.6`. The implemented `scripts/client.ps1` runs
+`runClientGameTest` using an isolated game directory, the companion jar, and
+the separate testkit. It uses the vanilla connection screen on the client
+thread to join a loopback server, without an account or launcher profile.
+
+## Subject adapter evidence and limits
+
+Hand-driven Windows runs on the real 26.3 client joined a main-built Rust
+server as `W9Test`. The framebuffer screenshot was inspected; it showed the
+world, HUD and join message. The native SDL window is created with
+`NOT_FOCUSABLE` and activation hints disabled; window creation and completed
+frames are sampled for input focus. The adapter refuses to continue if these
+checks fail. `ping` and `join` report `native_window_unfocused`.
+
+A subsequent run observed six baked stone quads with the actual
+`minecraft:block/stone_mirrored` model and stone sprite; an assertion expecting
+dirt failed. It observed a vanilla sheep renderer, one note-block sound,
+five flame particles, and a native inventory pickup/drag of eight items into
+two stacks of four. These are real-client checks, not visual parity claims
+for any port. The first frame sample included chunk loading and is not a
+performance baseline.
+
+The subject adapter reads activated server packs and pending reload state,
+actual baked variant identities, extracted mob/item-display render states,
+and display rotation (the currently supported render-state property).
+Sound and particle observations retain 6000 client ticks; older requests
+are BLOCKED. Render diagnostics include renderer/reload errors and failed
+asset warnings since startup, with bounded history. Actual required custom
+pack delivery, custom mob rendering and Create rotation need their own
+scenario results; the vanilla smoke does not establish them.
+
+The capture follow-up's Windows run `w9-capture-v3` settled at player feet
+`[0.5,100,0.5]`, camera eye `[0.5,101.61999988555908,0.5]`, yaw 0 and
+pitch 29.25. The terrain barrier reported 71 visible sections, zero pending
+compiles/uploads, zero missing/unlit nearby chunks and no light work.
+The inspected normal screenshot showed a lit stone block and terrain with
+no recipe or social-interactions toasts; the HUD-hidden capture omitted
+chat, crosshair, hotbar and hand, and the next normal capture restored them.
+Two HUD-hidden captures in the stationary scene had identical SHA-256
+`c347c788c8baf86b1c4b5b6366c020fd182883a91999a7465b433f08d5faf57f`.
+The same blank-frame detector rejected the original near-black V8 screenshot
+(bright fraction 0.00630) and accepted V3 (0.99681). This demonstrates
+capture repeatability in one fixed scene, not mod visual parity across runs.

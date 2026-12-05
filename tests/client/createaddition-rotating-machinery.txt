@@ -1,0 +1,110 @@
+# Real-client machine models and actual extracted rolling-mill rotation.
+# The full pack uses overflow display carriers; assert their generated IDs.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=creative
+properties view-distance=4
+properties simulation-distance=4
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock -3 100 1 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 0 100 1 createaddition:rolling_mill[facing=east]
+cmd setblock 4 100 1 createaddition:rolling_mill[facing=north]
+cmd setblock 7 100 1 createaddition:alternator[facing=west]
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[-3,100,1],"expected":"createaddition:moddedmc/display/electric_motor/10"}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/rolling_mill/3"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/display/rolling_mill/0"}
+client assert_model {"pos":[7,100,1],"expected":"createaddition:moddedmc/display/alternator/4"}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+client screenshot {"name":"rolling-machines-idle","hide_hud":true}
+cmd setblock -1 100 1 create:creative_motor[facing=east]
+cmd setblock 4 100 0 create:creative_motor[facing=south]
+tick 4
+cmd kinetics -1 100 1 64
+cmd kinetics 4 100 0 -64
+client-step 48 assert_render_state_changes {"pos":[0,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client-step 48 assert_render_state_changes {"pos":[4,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"rolling-machines-running","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client-step 48 assert_render_state_changes {"pos":[0,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client-step 48 assert_render_state_changes {"pos":[4,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"rolling-machines-restarted","hide_hud":true}
+cmd forceload add 255 -1 257 1
+tick 100
+cmd fill 255 99 -1 257 99 1 minecraft:smooth_stone
+cmd fill 255 100 -1 257 103 1 minecraft:air
+client camera {"pos":[256.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":0}
+client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
+cmd forceload remove 255 -1 257 1
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":1,"min_sky_light":12}
+client screenshot {"name":"rolling-machines-reloaded","hide_hud":true}
+cmd setblock -3 100 1 minecraft:air
+cmd setblock 0 100 1 minecraft:air
+cmd setblock 4 100 1 minecraft:air
+cmd setblock 7 100 1 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":0}
+client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10","count":0}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3/body","count":0}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/display/rolling_mill/3","count":0}
+client assert_item_displays {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":0}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0/body","count":0}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/display/rolling_mill/0","count":0}
+client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft","count":0}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4/body","count":0}
+client assert_item_displays {"pos":[7,100,1],"model":"createaddition:moddedmc/display/alternator/4","count":0}
+client frame_stats {"frames":60}
+client jvm_stats
+client assert_no_render_errors
+stop

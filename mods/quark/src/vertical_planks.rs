@@ -1,7 +1,8 @@
 //! VerticalPlanksModule, using Zeta 1.1-41's VanillaWoods.ALL.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, block_fire,
     content::{Block, BlockMaterial, Content, State},
+    items,
 };
 
 use crate::IDENTITY;
@@ -24,6 +25,14 @@ pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let fuel = items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {"minecraft:cooking_fuel": {"burn_time": 300i32}}
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
     for (wood, name) in WOODS {
         let path = format!("vertical_{wood}_planks");
         let id = format!("quark:{path}");
@@ -62,6 +71,15 @@ pub(crate) fn register(
                 map_color: None,
             },
         )?;
+        // ZetaBlock uses the copied plank material's lava ignition and wood
+        // sound for its fire defaults. Nether woods are excluded from fuel.
+        let combustible = !matches!(wood, "crimson" | "warped");
+        if combustible {
+            fire.set(registry, &id, 5, 20, true, false)?;
+            fuel.set(registry, &id, &defaults)?;
+        } else {
+            fire.set(registry, &id, 0, 0, false, false)?;
+        }
     }
     Ok(())
 }

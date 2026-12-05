@@ -53,7 +53,7 @@ wait 0.5
 expect-all 3228, 100, 3224 has the following block data:.*target_offset: \[I; -4, 0, 0\] && 3228, 100, 3224 has the following block data: \[I;
 cmd item replace entity tester hotbar.0 with minecraft:emerald 2
 wait 0.5
-bot use 3228 100 3224 up main 0.5 0.0625 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 wait 0.5
@@ -63,7 +63,7 @@ cmd item replace entity tester hotbar.1 with minecraft:air
 bot hotbar 1
 bot input sneak
 wait 0.5
-bot use 3228 100 3224 up main 0.5 0.0625 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 bot input none
 wait 0.5
 bot click-label +1
@@ -79,6 +79,11 @@ bot hotbar 0
 cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 9
 wait 0.5
 bot use 3228 100 3224 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3228 100 3224 Filter
+wait 0.5
+expect 3228, 100, 3224 has the following block data:.*minecraft:emerald
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 cmd data get block 3228 100 3224 Filter
@@ -133,7 +138,7 @@ wait 0.5
 expect-all 3220, 100, 3220 has the following block data:.*count: 1 && tester has the following entity data:.*count: 1, id: "minecraft:gold_ingot".*create:shopping_list.*count: 1, id: "minecraft:gold_ingot"
 cmd item replace block 3220 100 3220 container.0 with minecraft:diamond 3
 wait 1
-bot use 3224 100 3224 south main 0.5 0.5 1
+bot use 3225 100 3224 south main 0.5 0.5 1
 await 5 Shopping list purchased
 cmd data get block 3220 100 3220 Items
 cmd data get block 3220 100 3221 HeldBox
@@ -156,6 +161,11 @@ wait 0.5
 expect-all 3224, 100, 3224 has the following block data:.*count: 2, id: "minecraft:gold_ingot" && 3220, 100, 3220 has the following block data:.*count: 1
 bot hotbar 1
 wait 0.5
+bot use 3225 100 3224 south main 0.5 0.5 1
+await 5 dialog button: Send request
+cmd data get block 3224 100 3224 ReceivedPayments
+wait 0.5
+expect 3224, 100, 3224 has the following block data:.*count: 2, id: "minecraft:gold_ingot"
 bot use 3224 100 3224 south main 0.5 0.5 1
 await 5 Stock ticker payments collected
 cmd data get block 3224 100 3224 ReceivedPayments

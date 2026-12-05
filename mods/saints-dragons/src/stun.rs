@@ -7,6 +7,7 @@ use std::{
 };
 
 use moddedmc_api::{
+    abi::EntityBody,
     content::World,
     effects::SOUND_NEUTRAL,
     entities::Entity,
@@ -123,6 +124,30 @@ struct Stun {
 }
 
 const DATA: &str = "saintsdragons:taming_stun";
+const VOLITANS_FAILURES: &str = "saintsdragons:volitans_taming_failures";
+const IGNIVORUS_FAILURES: &str = "saintsdragons:ignivorus_taming_failures";
+const ATROXIIA_FAILURES: &str = "saintsdragons:atroxiia_taming_failures";
+const RAEVYX_FAILURES: &str = "saintsdragons:raevyx_taming_failures";
+
+#[derive(Default, Deserialize, Serialize)]
+struct VolitansFailures {
+    count: i32,
+}
+
+fn record_volitans_failure(mob: Entity<'_>) {
+    record_failure(mob, VOLITANS_FAILURES);
+}
+
+fn record_failure(mob: Entity<'_>, key: &str) {
+    let mut failures: VolitansFailures = mob
+        .data(key)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default();
+    failures.count = failures.count.saturating_add(1);
+    if let Ok(bytes) = fastnbt::to_bytes(&failures) {
+        mob.set_data(key, &bytes);
+    }
+}
 
 impl Stun {
     fn load(mob: Entity<'_>) -> Option<Self> {
@@ -159,6 +184,26 @@ pub fn uses_stun(species: &str) -> bool {
     profile(&format!("saintsdragons:{species}")).is_some()
 }
 
+pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn ignivorus_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn atroxiia_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:atroxiia")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn raevyx_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx")
+        && Stun::load(mob).is_some()
+}
+
 fn text(template: &str, name: &str) -> String {
     template.replacen("%s", name, 1)
 }
@@ -176,11 +221,15 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
 }
 
 fn threshold(profile: &Profile, max: f32) -> f32 {
-    (crate::dragon_config::extra(
+    let fallback = if matches!(
         profile.kind,
-        "taming_stun_health",
-        f64::from(profile.stun_health),
-    ) as f32)
+        "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+    ) {
+        max / 3.0
+    } else {
+        profile.stun_health
+    };
+    (crate::dragon_config::extra(profile.kind, "taming_stun_health", f64::from(fallback)) as f32)
         .clamp(0.0, max)
 }
 
@@ -232,6 +281,18 @@ fn hold(world: World<'_>, mob: Entity<'_>) {
     }
     .save(mob);
     crate::roost::wake(mob, true, 200);
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans") {
+        crate::combat_volitans::interrupt_for_stun(world, mob);
+    }
+    if ignivorus_stunned(mob) {
+        crate::combat_ignivorus::interrupt_for_stun(world, mob);
+    }
+    if atroxiia_stunned(mob) {
+        crate::combat_atroxiia::interrupt_for_stun(world, mob);
+    }
+    if raevyx_stunned(mob) {
+        crate::combat_raevyx::interrupt_for_stun(world, mob);
+    }
     lock(world, mob);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(
@@ -272,6 +333,22 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     };
+    if profile.kind == "saintsdragons:volitans" {
+        lock(world, mob);
+        crate::combat_volitans::ground_for_stun(mob);
+    }
+    if profile.kind == "saintsdragons:ignivorus" {
+        lock(world, mob);
+        crate::combat_ignivorus::ground_for_stun(mob);
+    }
+    if profile.kind == "saintsdragons:atroxiia" {
+        lock(world, mob);
+        crate::combat_atroxiia::ground_for_stun(world, mob);
+    }
+    if profile.kind == "saintsdragons:raevyx" {
+        lock(world, mob);
+        crate::combat_raevyx::ground_for_stun(world, mob);
+    }
     stun.remaining = stun.remaining.saturating_sub(1).max(0);
     if stun.awaiting {
         if stun.remaining > 0 {
@@ -300,20 +377,20 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
     clear_stun(mob);
 }
 
-/// The timeout message goes to players within 32 blocks.
+/// Java queries players intersecting the dragon's bounding box inflated by 32 blocks.
+fn within_timeout_range(dragon: EntityBody, player: EntityBody) -> bool {
+    (0..3).all(|i| player.max[i] > dragon.min[i] - 32.0 && player.min[i] < dragon.max[i] + 32.0)
+}
+
 fn notify(world: World<'_>, mob: Entity<'_>, message: &str) {
-    let (Some(mobs), Some(entities), Some(at)) = (
-        MOBS.get(),
-        ENTITIES.get(),
-        mob.view().map(|view| view.position),
-    ) else {
+    let (Some(mobs), Some(entities), Some(body)) = (MOBS.get(), ENTITIES.get(), mob.body()) else {
         return;
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
             if player
-                .view()
-                .is_some_and(|view| (0..3).all(|i| (view.position[i] - at[i]).abs() <= 34.0))
+                .body()
+                .is_some_and(|player_body| within_timeout_range(body, player_body))
             {
                 mobs.message(player, message, true);
             }
@@ -359,6 +436,13 @@ fn chance(profile: &Profile, item: &str) -> f64 {
         )
 }
 
+// RaevyxInteractionHandler.java:72-94, 234-259 checks food after consumption, as does
+// AtroxiiaInteractionHandler.java:78-97 for wild dragons (the tamed path at 256-258 checks before).
+fn adult_food<'a>(kind: &str, tamed: bool, item: &'a str, remaining: u32) -> &'a str {
+    let after = kind == "saintsdragons:raevyx" || (kind == "saintsdragons:atroxiia" && !tamed);
+    if after && remaining == 0 { "" } else { item }
+}
+
 /// The interaction handlers' food branch for the stun species. None leaves the click to the
 /// shared handling.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -374,6 +458,14 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (health, max) = mobs.health(mob)?;
     let now = tick_count();
     let tamed = taming::is_tamed(mob);
+    let volitans = profile.kind == "saintsdragons:volitans";
+    let ignivorus = profile.kind == "saintsdragons:ignivorus";
+    let atroxiia = profile.kind == "saintsdragons:atroxiia";
+    let raevyx = profile.kind == "saintsdragons:raevyx";
+    let shared_cooldown = volitans || ignivorus || atroxiia || raevyx;
+    if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
+        return None;
+    }
     let legacy = crate::dragon_config::legacy_taming(profile.kind);
     let stun = Stun::load(mob);
     if !tamed && !legacy && stun.is_some_and(|stun| !stun.awaiting) {
@@ -384,7 +476,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&mob.id())
     });
-    if busy {
+    if (!volitans && !raevyx && busy) || (shared_cooldown && !crate::baby::start_eating(mob, 0)) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -403,24 +495,33 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
-    with(|state| state.fed.insert(mob.id(), now + cooldown));
+    if shared_cooldown && !crate::baby::start_eating(mob, cooldown) {
+        return Some(UseResult::Consume);
+    }
+    if !volitans && !raevyx {
+        with(|state| state.fed.insert(mob.id(), now + cooldown));
+    }
     if !click.creative {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    let hearty = item == taming::HEARTY_MEAL;
+    let food = adult_food(profile.kind, tamed, item, click.stack.count());
+    let hearty = food == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
     if tamed {
-        if hearty {
+        if hearty && !atroxiia {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
         let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match item {
+        let heal = match food {
             taming::HEARTY_MEAL => hearty_heal,
             "minecraft:beef" => beef,
             _ => normal,
         };
         mobs.heal(mob, heal);
+        if atroxiia || raevyx {
+            taming::feed_particles(click.world, mob, false);
+        }
         taming::feed_particles(click.world, mob, true);
         let message = if health + heal >= max {
             if hungry {
@@ -437,7 +538,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if legacy {
         clear_stun(mob);
         let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match item {
+        let heal = match food {
             taming::HEARTY_MEAL => hearty_heal,
             "minecraft:beef" => beef,
             _ => normal,
@@ -446,7 +547,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
-        let success = random(1_000_000) as f64 / 10_000.0 < chance(profile, item)
+        let success = random(1_000_000) as f64 / 10_000.0 < chance(profile, food)
             && taming::tame(click.world, mob, mobs.uuid(player)?);
         taming::feed_particles(click.world, mob, success);
         if !success {
@@ -462,16 +563,57 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     .save(mob);
     crate::roost::wake(mob, true, 200);
+    if volitans {
+        crate::combat_volitans::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
+    if ignivorus {
+        crate::combat_ignivorus::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
+    if atroxiia {
+        crate::combat_atroxiia::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
+    if raevyx {
+        crate::combat_raevyx::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
-    if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
+    if roll < chance(profile, food) && taming::tame(click.world, mob, owner) {
         clear_stun(mob);
+        if volitans {
+            mob.set_data(VOLITANS_FAILURES, &[]);
+        }
+        if ignivorus {
+            mob.set_data(IGNIVORUS_FAILURES, &[]);
+        }
+        if atroxiia {
+            mob.set_data(ATROXIIA_FAILURES, &[]);
+        }
+        if raevyx {
+            mob.set_data(RAEVYX_FAILURES, &[]);
+        }
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
         taming::feed_particles(click.world, mob, true);
     } else {
         // `setRecoveryTarget(getMaxHealth())`.
+        if volitans {
+            record_volitans_failure(mob);
+        }
+        if ignivorus {
+            record_failure(mob, IGNIVORUS_FAILURES);
+            crate::combat_ignivorus::reset_after_failed_taming(mob);
+        }
+        if atroxiia {
+            record_failure(mob, ATROXIIA_FAILURES);
+        }
+        if raevyx {
+            record_failure(mob, RAEVYX_FAILURES);
+        }
         Stun {
             awaiting: false,
             remaining: 40,
@@ -487,6 +629,105 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeout_range_intersects_inflated_dragon_body() {
+        let dragon = EntityBody {
+            min: [-4.0, 0.0, -4.0],
+            max: [4.0, 6.0, 4.0],
+            ..Default::default()
+        };
+        let player = EntityBody {
+            min: [35.9, 37.0, -0.3],
+            max: [36.5, 38.8, 0.3],
+            ..Default::default()
+        };
+        assert!(within_timeout_range(dragon, player));
+        assert!(!within_timeout_range(
+            dragon,
+            EntityBody {
+                min: [36.0, 37.0, -0.3],
+                ..player
+            }
+        ));
+        assert!(!within_timeout_range(
+            dragon,
+            EntityBody {
+                min: [-0.3, -34.0, -0.3],
+                max: [0.3, -32.2, 0.3],
+                ..Default::default()
+            }
+        ));
+    }
+
+    #[test]
+    fn raevyx_taming_threshold_and_foods_match_release() {
+        let p = profile("saintsdragons:raevyx").unwrap();
+        assert_eq!(threshold(p, 180.0), 60.0);
+        assert_eq!(threshold(p, 360.0), 120.0);
+        assert_eq!(p.cooldowns, (61, 22));
+        assert_eq!(p.heals, (10.0, 28.0, 10.0));
+        let foods: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/foods/raevyx.json"
+        ))
+        .unwrap();
+        assert_eq!(foods["values"].as_array().unwrap().len(), 5);
+        for food in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+        ] {
+            assert!(
+                foods["values"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v.as_str() == Some(food))
+            );
+            assert_eq!(taming_chance(p.kind, food), Some((20.0, 61)));
+        }
+        assert_eq!(
+            taming_chance(p.kind, taming::HEARTY_MEAL),
+            Some((33.3333, 61))
+        );
+    }
+
+    #[test]
+    fn raevyx_adult_food_uses_remaining_stack() {
+        let p = profile("saintsdragons:raevyx").unwrap();
+        for (remaining, expected) in [(0, ""), (1, taming::HEARTY_MEAL), (2, taming::HEARTY_MEAL)] {
+            let food = adult_food(p.kind, true, taming::HEARTY_MEAL, remaining);
+            assert_eq!(food, expected);
+            let expected_chance = if remaining == 0 { p.base } else { p.hearty };
+            assert!((chance(p, food) - expected_chance).abs() < 1e-6);
+        }
+        assert_eq!(adult_food(p.kind, true, "minecraft:mutton", 0), "");
+        assert_eq!(
+            adult_food("saintsdragons:atroxiia", true, taming::HEARTY_MEAL, 0),
+            taming::HEARTY_MEAL
+        );
+    }
+
+    #[test]
+    fn atroxiia_last_wild_hearty_meal_uses_base_taming_chance() {
+        let kind = "saintsdragons:atroxiia";
+        let p = profile(kind).unwrap();
+        let item = taming::HEARTY_MEAL;
+        assert_eq!(adult_food(kind, false, item, 0), "");
+        assert_eq!(adult_food(kind, false, item, 1), item);
+        assert!((chance(p, "") - chance(p, "minecraft:beef")).abs() < 1e-6);
+        assert_eq!(adult_food(kind, true, item, 0), item);
+        assert_eq!(adult_food("saintsdragons:volitans", false, item, 0), item);
+    }
+
+    #[test]
+    fn volitans_failures_survive_save_independently_of_recovery() {
+        let saved = VolitansFailures { count: 3 };
+        let restored: VolitansFailures =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+        assert_eq!(restored.count, 3);
+    }
 
     #[test]
     fn recovery_nbt_preserves_remaining_grace_and_target() {
@@ -510,8 +751,70 @@ mod tests {
         assert_eq!(chance(raevyx, taming::HEARTY_MEAL), 33.3333);
         let ignivorus = profile("saintsdragons:ignivorus").unwrap();
         assert_eq!(chance(ignivorus, "minecraft:beef"), 20.0);
-        assert_eq!(threshold(ignivorus, 450.0), 100.0);
-        assert_eq!(threshold(ignivorus, 50.0), 50.0);
+        for food in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+        ] {
+            assert_eq!(taming_chance(ignivorus.kind, food), Some((14.2857, 20)));
+        }
+        assert_eq!(
+            taming_chance(ignivorus.kind, taming::HEARTY_MEAL),
+            Some((25.0, 20))
+        );
+        assert_eq!(ignivorus.cooldowns, (20, 23));
+        assert_eq!(ignivorus.heals, (10.0, 30.0, 16.0));
+        // No resource provider in this test; the configured datapack threshold
+        // remains 100, while the Java fallback follows max health.
+        assert_eq!(threshold(ignivorus, 450.0), 150.0);
+        assert_eq!(threshold(ignivorus, 60.0), 20.0);
+        let volitans = profile("saintsdragons:volitans").unwrap();
+        assert_eq!(threshold(volitans, 160.0), 60.0);
+        for fish in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:pufferfish",
+            "minecraft:tropical_fish",
+        ] {
+            assert_eq!(taming_chance(volitans.kind, fish), Some((20.0, 61)));
+        }
+        assert_eq!(
+            taming_chance(volitans.kind, taming::HEARTY_MEAL),
+            Some((30.0, 61))
+        );
+        assert_eq!(volitans.cooldowns.1, 24);
+        let atroxiia = profile("saintsdragons:atroxiia").unwrap();
+        assert_eq!(threshold(atroxiia, 200.0), 60.0);
+        assert_eq!(threshold(atroxiia, 40.0), 40.0);
+        assert_eq!(atroxiia.cooldowns, (40, 40));
+        assert_eq!(atroxiia.heals, (10.0, 28.0, 10.0));
+        let foods: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/foods/atroxiia.json"
+        ))
+        .unwrap();
+        let foods = foods["values"].as_array().unwrap();
+        assert_eq!(foods.len(), 7);
+        for food in [
+            "minecraft:beef",
+            "minecraft:chicken",
+            "minecraft:cod",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+            "minecraft:salmon",
+        ] {
+            assert!(foods.iter().any(|value| value.as_str() == Some(food)));
+            assert_eq!(taming_chance(atroxiia.kind, food), Some((20.0, 40)));
+        }
+        assert!(
+            foods
+                .iter()
+                .any(|value| value.as_str() == Some(taming::HEARTY_MEAL))
+        );
+        assert_eq!(
+            taming_chance(atroxiia.kind, taming::HEARTY_MEAL),
+            Some((33.3333, 40))
+        );
         assert!(uses_stun("volitans") && uses_stun("atroxiia") && !uses_stun("cindervane"));
         assert_eq!(
             text(raevyx.weakened, "Raevyx").replacen("%s", "60", 1),

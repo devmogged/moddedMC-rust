@@ -14,7 +14,9 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
-    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy},
+    services::stationary_energy::{
+        self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote,
+    },
 };
 
 use crate::{
@@ -22,11 +24,11 @@ use crate::{
     energy_storage::EnergyStore,
 };
 
-const MOTOR: &str = "createaddition:electric_motor";
-const ALTERNATOR: &str = "createaddition:alternator";
+pub(crate) const MOTOR: &str = "createaddition:electric_motor";
+pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
-const PUMP: &str = "createaddition:electric_pump";
-const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const PUMP: &str = "createaddition:electric_pump";
+pub(crate) const SERVO: &str = "createaddition:servo_motor";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -36,10 +38,6 @@ const OFFSETS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-const FE_AT_MAX_RPM: i32 = 480;
-const MAX_STRESS: i32 = 16_384;
-const ENERGY_CAPACITY: i32 = 5_000;
-const MAX_TRANSFER: i32 = 5_000;
 const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,12 +88,19 @@ impl Kind {
         let direction = if increase { 1 } else { -1 };
         let step = if coarse { 16 } else { 1 };
         let pump = matches!(self, Self::Pump { .. });
-        let next = current
-            .saturating_add(direction * step)
-            .clamp(if pump { 0 } else { -256 }, 256);
+        let next = self.clamp_rpm(current.saturating_add(direction * step));
         // KineticScrollValueBehaviour selects a magnitude of at least one;
         // the pump uses the ordinary unsigned ScrollValueBehaviour instead.
         if !pump && next == 0 { direction } else { next }
+    }
+
+    fn clamp_rpm(self, rpm: i32) -> i32 {
+        let cfg = crate::config::get();
+        if matches!(self, Self::Pump { .. }) {
+            rpm.clamp(0, cfg.pump_rpm_range)
+        } else {
+            rpm.clamp(-cfg.motor_rpm_range, cfg.motor_rpm_range)
+        }
     }
 
     /// DirectionalKineticBlock uses IWrenchable's axis rotation. PumpBlock
@@ -167,7 +172,7 @@ impl Kind {
     }
 
     fn drive(self, active: bool, rpm: i32) -> Option<Drive> {
-        let stress = stress_at_max_rpm(MAX_STRESS);
+        let stress = stress_at_max_rpm(crate::config::get().max_stress);
         match self {
             Self::Motor { facing, .. } => Some(Drive::generator(
                 axis(facing),
@@ -221,23 +226,30 @@ struct Machine {
 
 impl Machine {
     fn new(kind: Kind, incarnation: u64) -> Self {
+        let cfg = crate::config::get();
         let energy = match kind {
-            Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. } => {
-                EnergyStore::new(ENERGY_CAPACITY, MAX_TRANSFER, 0)
+            Kind::Motor { .. } | Kind::Servo { .. } => {
+                EnergyStore::new(cfg.motor_capacity, cfg.motor_max_input, 0)
             }
-            Kind::Alternator { .. } => EnergyStore::new(ENERGY_CAPACITY, 0, MAX_TRANSFER),
+            Kind::Pump { .. } => EnergyStore::new(cfg.pump_capacity, cfg.pump_max_input, 0),
+            Kind::Alternator { .. } => {
+                EnergyStore::new(cfg.generator_capacity, 0, cfg.generator_max_output)
+            }
             Kind::Creative => EnergyStore::new(i32::MAX, 0, i32::MAX),
         };
         Self {
             kind,
             energy,
             active: false,
-            rpm: 32,
+            rpm: kind.clamp_rpm(32),
             incarnation,
             dirty: true,
             registered: false,
             restore_pending: false,
-            servo: crate::servo::Servo::default(),
+            servo: crate::servo::Servo {
+                rpm: kind.clamp_rpm(32),
+                ..Default::default()
+            },
         }
     }
 
@@ -249,14 +261,7 @@ impl Machine {
                 machine.energy.energy = *energy;
             }
             if let Some(Value::Int(rpm)) = data.get("ScrollValue") {
-                machine.rpm = (*rpm).clamp(
-                    if matches!(kind, Kind::Pump { .. }) {
-                        0
-                    } else {
-                        -256
-                    },
-                    256,
-                );
+                machine.rpm = kind.clamp_rpm(*rpm);
             }
             let key = if matches!(kind, Kind::Pump { .. }) {
                 "Active"
@@ -303,7 +308,11 @@ impl Machine {
             active: self.active,
         };
         let transition = motor.tick(
-            motor_consumption(self.rpm as f32, FE_AT_MAX_RPM, 8),
+            motor_consumption(
+                self.rpm as f32,
+                crate::config::get().fe_at_max_rpm,
+                crate::config::get().motor_min_consumption,
+            ),
             powered,
         );
         self.dirty |= transition || motor.energy != self.energy.energy;
@@ -314,8 +323,11 @@ impl Machine {
 
     fn produce(&mut self, rpm: f32) {
         let before = self.energy.energy;
-        self.energy
-            .produce_internal(alternator_production(rpm as i32, FE_AT_MAX_RPM, 0.75));
+        self.energy.produce_internal(alternator_production(
+            rpm as i32,
+            crate::config::get().fe_at_max_rpm,
+            crate::config::get().generator_efficiency,
+        ));
         self.dirty |= before != self.energy.energy;
     }
 
@@ -323,7 +335,7 @@ impl Machine {
         let before = (self.energy.energy, self.active);
         self.active = crate::electricity::pump_tick(
             &mut self.energy.energy,
-            crate::electricity::pump_consumption(self.rpm, 120),
+            crate::electricity::pump_consumption(self.rpm, crate::config::get().pump_fe_at_max_rpm),
             powered,
         );
         self.dirty |= before != (self.energy.energy, self.active);
@@ -403,7 +415,7 @@ impl Machines {
         };
         let requested = match source.kind {
             Kind::Creative => i32::MAX,
-            Kind::Alternator { .. } => MAX_TRANSFER,
+            Kind::Alternator { .. } => source.energy.max_extract,
             _ => return 0,
         };
         let Some(sink) = self.by_pos.get_mut(&to) else {
@@ -441,10 +453,12 @@ static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::NeighborSignal)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    api.require_extension(content::WorldExtension::Survival)?;
+    api.require_extension(content::WorldExtension::BlastResistance)?;
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
-    let _ = STATIONARY.set(stationary_energy::require()?);
+    let _ = STATIONARY.set(stationary_energy::require_extraction()?);
     let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
     crate::rolling_runtime::require(api)?;
@@ -453,6 +467,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::portable_energy::require(api)?;
     crate::tesla::require(api)?;
     crate::barbed_wire::require(api)?;
+    crate::cake::require(api)?;
     crate::liquid_burner::require(api)?;
     Ok(())
 }
@@ -504,6 +519,80 @@ fn with_world<T>(world: World<'_>, f: impl FnOnce(&mut Machines) -> T) -> T {
         .or_default())
 }
 
+pub(crate) enum PowerReadout {
+    Motor { capacity: f32, rate: i32 },
+    Alternator { impact: f32, rate: i32 },
+    Pump { rate: i32 },
+}
+
+/// Read a live machine without creating cache entries or holding the cache
+/// lock across the cross-DLL kinetic query.
+pub(crate) fn power_readout(world: World<'_>, pos: Pos) -> Option<PowerReadout> {
+    let machine = {
+        let worlds = WORLDS.try_lock().ok()?;
+        *worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?
+    };
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.incarnation != machine.incarnation
+        || !states()
+            .get(&snapshot.state)
+            .is_some_and(|kind| kind.same_block(machine.kind))
+    {
+        return None;
+    }
+    let cfg = crate::config::get();
+    match machine.kind {
+        Kind::Motor { .. } => {
+            let reading = KINETICS.get()?.read(world, pos)?;
+            // GeneratingKineticBlockEntity uses theoretical speed, adjusting
+            // the capacity to generated speed when a stronger source drives it.
+            let drive = machine.kind.drive(machine.active, machine.rpm)?;
+            let capacity = if reading.theoretical_rpm == 0.0 {
+                0.0
+            } else {
+                drive.capacity * drive.generated_rpm.abs()
+            };
+            Some(PowerReadout::Motor {
+                capacity,
+                rate: motor_consumption(
+                    machine.rpm as f32,
+                    cfg.fe_at_max_rpm,
+                    cfg.motor_min_consumption,
+                ),
+            })
+        }
+        Kind::Alternator { .. } => {
+            let reading = KINETICS.get()?.read(world, pos)?;
+            Some(PowerReadout::Alternator {
+                impact: stress_at_max_rpm(cfg.max_stress) * reading.theoretical_rpm.abs(),
+                rate: alternator_production(
+                    reading.rpm as i32,
+                    cfg.fe_at_max_rpm,
+                    cfg.generator_efficiency,
+                ),
+            })
+        }
+        Kind::Pump { .. } => Some(PowerReadout::Pump {
+            rate: crate::electricity::pump_consumption(machine.rpm, cfg.pump_fe_at_max_rpm),
+        }),
+        Kind::Servo { .. } => Some(PowerReadout::Motor {
+            // The released servo inherits the generator tooltip. It has no
+            // external kinetic shaft; its generated speed is active ? rpm : 0.
+            capacity: if machine.servo.active {
+                stress_at_max_rpm(cfg.max_stress) * (machine.servo.rpm as f32).abs()
+            } else {
+                0.0
+            },
+            rate: motor_consumption(
+                machine.servo.rpm as f32,
+                cfg.fe_at_max_rpm,
+                cfg.motor_min_consumption,
+            ),
+        }),
+        Kind::Creative => None,
+    }
+}
+
 fn looking(yaw: f32, pitch: f32) -> u8 {
     let (sy, cy) = yaw.to_radians().sin_cos();
     let (sp, cp) = pitch.to_radians().sin_cos();
@@ -534,6 +623,9 @@ fn placement(args: Placement<'_>) -> Option<u32> {
     }
     if crate::barbed_wire::handles_state(args.state) {
         return crate::barbed_wire::place(args);
+    }
+    if crate::cake::handles_state(args.state) {
+        return crate::cake::place(args);
     }
     let Some(&kind) = states().get(&args.state) else {
         return crate::rolling_runtime::placement(args, *KINETICS.get()?);
@@ -770,7 +862,9 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
             id: PUMP,
             display_name: "Electric Pump",
             entity: PUMP,
-            item_model: "createaddition:item/electric_pump",
+            // The release item model has four unresolved faces fully inside
+            // the housing/end caps. The port model omits only those faces.
+            item_model: "createaddition:block/electric_pump/port_item",
             states: &states,
         },
         Some(placement),
@@ -923,6 +1017,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::portable_energy::register(registry, placement)?;
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
+    crate::cake::register(registry, placement)?;
     crate::liquid_burner::register(registry)?;
     for block in [
         MOTOR,
@@ -937,10 +1032,27 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "createaddition:small_light_connector",
         "createaddition:large_connector",
     ] {
-        if !STATIONARY
+        if !STATIONARY.get().unwrap().declare_identified(
+            block,
+            energy_access,
+            energy_transfer,
+            energy_quote,
+        ) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        if matches!(
+            block,
+            ALTERNATOR
+                | CREATIVE
+                | "createaddition:modular_accumulator"
+                | "createaddition:portable_energy_interface"
+                | "createaddition:connector"
+                | "createaddition:small_light_connector"
+                | "createaddition:large_connector"
+        ) && !STATIONARY
             .get()
             .unwrap()
-            .declare(block, energy_access, energy_transfer)
+            .declare_extractor(block, extract_to)
         {
             return Err(RegistrationError::InvalidDefinition);
         }
@@ -958,7 +1070,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 number(None, "x", -30_000_000, 30_000_000, None),
                 number(Some(0), "y", -2048, 2047, None),
                 number(Some(1), "z", -30_000_000, 30_000_000, Some(0)),
-                number(Some(2), "rpm", -256, 256, Some(1)),
+                number(
+                    Some(2),
+                    "rpm",
+                    -crate::config::get().motor_rpm_range,
+                    crate::config::get()
+                        .motor_rpm_range
+                        .max(crate::config::get().pump_rpm_range),
+                    Some(1),
+                ),
             ],
         )?;
     COMMANDS
@@ -973,6 +1093,35 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 number(None, "x", -30_000_000, 30_000_000, None),
                 number(Some(0), "y", -2048, 2047, None),
                 number(Some(1), "z", -30_000_000, 30_000_000, Some(2)),
+            ],
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            "cca_wires",
+            "Inspect, verify or rebuild the wire graph",
+            2,
+            &[("stats", 4), ("verify", 5), ("rebuild", 6)].map(|(name, tag)| Node {
+                parent: None,
+                name,
+                argument: Argument::Literal,
+                tag: Some(tag),
+            }),
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            "createaddition_material",
+            "Inspect loaded block hardness and blast resistance",
+            2,
+            &[
+                number(None, "x", -30_000_000, 30_000_000, None),
+                number(Some(0), "y", -2048, 2047, None),
+                number(Some(1), "z", -30_000_000, 30_000_000, Some(3)),
             ],
         )
 }
@@ -1355,9 +1504,11 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     } else {
                         machine.servo.running = false;
                     }
-                    machine
-                        .servo
-                        .energy_tick(&mut machine.energy, FE_AT_MAX_RPM, 8);
+                    machine.servo.energy_tick(
+                        &mut machine.energy,
+                        crate::config::get().fe_at_max_rpm,
+                        crate::config::get().motor_min_consumption,
+                    );
                     let assemble = machine.servo.signal_tick(
                         world.signal(offset(pos, top), top),
                         world.signal(offset(pos, top ^ 1), top ^ 1),
@@ -1408,11 +1559,12 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     for (source, face) in deferred {
         output_external(world, source, face);
     }
-    crate::rolling_runtime::tick(world, events, *kinetics);
+    crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
-    crate::liquid_burner::tick(world, events);
+    crate::liquid_burner::tick(world, tick, events);
+    crate::cake::tick(world, events);
     crate::amulet::tick(world, tick);
 }
 
@@ -1421,7 +1573,14 @@ fn output_external(world: World<'_>, source: Pos, face: u8) {
     if STATIONARY.get().unwrap().access(world, target, face ^ 1) & RECEIVE == 0 {
         return;
     }
-    let demand = endpoint_transfer(world, target, face ^ 1, MAX_TRANSFER, true, true);
+    let demand = endpoint_transfer(
+        world,
+        target,
+        face ^ 1,
+        crate::config::get().generator_max_output,
+        true,
+        true,
+    );
     let Some((available, creative)) = with_world(world, |machines| {
         let machine = machines.by_pos.get_mut(&source)?;
         match machine.kind {
@@ -1488,6 +1647,119 @@ fn energy_access(world: World<'_>, pos: Pos, face: u8) -> u8 {
     }
 }
 
+fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+    let needed = if receive { RECEIVE } else { EXTRACT };
+    if energy_access(world, pos, face) & needed == 0 {
+        return None;
+    }
+    if crate::wire_runtime::passive_access(world, pos, face).is_some() {
+        let (pos, slot, available) = crate::wire_runtime::passive_quote(world, pos, face, receive)?;
+        return Some(StoreQuote {
+            pos,
+            slot,
+            available,
+        });
+    }
+    let (pos, available) = if crate::accumulator::is_accumulator(world, pos) {
+        crate::accumulator::energy_quote(world, pos, receive)?
+    } else if crate::tesla::is_coil(world, pos) {
+        (pos, crate::tesla::energy_quote(world, pos)?)
+    } else if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::quote(world, pos, receive);
+    } else {
+        let worlds = WORLDS.try_lock().ok()?;
+        let machine = worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?;
+        let snapshot = world.entity_snapshot(pos)?;
+        if snapshot.incarnation != machine.incarnation
+            || !states()
+                .get(&snapshot.state)
+                .is_some_and(|kind| kind.same_block(machine.kind))
+        {
+            return None;
+        }
+        let available = if machine.kind == Kind::Creative {
+            if receive { 0 } else { i64::MAX }
+        } else if receive {
+            i64::from(
+                machine
+                    .energy
+                    .capacity
+                    .saturating_sub(machine.energy.energy)
+                    .max(0),
+            )
+        } else {
+            i64::from(machine.energy.energy.max(0))
+        };
+        (pos, available)
+    };
+    Some(StoreQuote {
+        pos,
+        slot: 0,
+        available,
+    })
+}
+
+fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
+    if energy_access(world, pos, face) & EXTRACT == 0 {
+        return 0;
+    }
+    let amount = amount.min(i64::from(i32::MAX)) as i32;
+    if crate::wire_runtime::passive_access(world, pos, face).is_some() {
+        return crate::wire_runtime::extract_to(world, pos, face, amount, sink);
+    }
+    if crate::accumulator::is_accumulator(world, pos) {
+        return crate::accumulator::extract_to(world, pos, amount, sink);
+    }
+    if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::extract_to(world, pos, amount, sink);
+    }
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return 0;
+    };
+    let Some(kind) = states().get(&snapshot.state).copied() else {
+        return 0;
+    };
+    if kind == Kind::Creative {
+        return sink.accept(i64::from(amount));
+    }
+    if !matches!(kind, Kind::Alternator { .. }) {
+        return 0;
+    }
+    let reserved = transfer_machine(world, pos, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = with_world(world, |machines| {
+            let Some(machine) = machines.by_pos.get_mut(&pos) else {
+                return false;
+            };
+            if machine.incarnation != snapshot.incarnation
+                || !matches!(machine.kind, Kind::Alternator { .. })
+            {
+                return false;
+            }
+            let previous = machine.energy;
+            let dirty = machine.dirty;
+            if machine.energy.produce_internal(refund) == refund {
+                machine.dirty = true;
+                if flush_checked(world, pos, machine) {
+                    return true;
+                }
+            }
+            machine.energy = previous;
+            machine.dirty = dirty;
+            false
+        });
+        if !restored {
+            moddedmc_api::error("createaddition alternator extraction refund failed");
+        }
+    }
+    accepted
+}
+
 fn energy_transfer(
     world: World<'_>,
     pos: Pos,
@@ -1536,6 +1808,24 @@ pub(crate) fn endpoint_transfer(
         .get()
         .unwrap()
         .transfer(world, pos, face, i64::from(amount), receive, simulate) as i32
+}
+
+pub(crate) fn move_energy(
+    world: World<'_>,
+    source: Pos,
+    source_face: u8,
+    target: Pos,
+    target_face: u8,
+    amount: i32,
+) -> i32 {
+    STATIONARY.get().unwrap().move_to(
+        world,
+        source,
+        source_face,
+        target,
+        target_face,
+        i64::from(amount),
+    ) as i32
 }
 
 fn transfer_machine(world: World<'_>, pos: Pos, amount: i32, receive: bool, simulate: bool) -> i32 {
@@ -1600,6 +1890,12 @@ pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulat
 
 pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let Some(api) = COMMANDS.get() else { return 0 };
+    if (4..=6).contains(&tag) {
+        let Some(world) = CONTENT.get().and_then(|c| c.command_world(&command)) else {
+            return 0;
+        };
+        return crate::wire_runtime::admin(world, tag, &command);
+    }
     let (Some(x), Some(y), Some(z), Some(world)) = (
         api.integer(&command, "x"),
         api.integer(&command, "y"),
@@ -1611,6 +1907,17 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let pos = Pos { x, y, z };
     if tag == 2 {
         return crate::wire_runtime::inspect(world, pos, &command);
+    }
+    if tag == 3 {
+        let (Some(hardness), Some(resistance)) =
+            (world.destroy_speed(pos), world.blast_resistance(pos))
+        else {
+            return 0;
+        };
+        command.reply(&format!(
+            "createaddition_material {x} {y} {z} hardness={hardness} resistance={resistance}"
+        ));
+        return 1;
     }
     with_world(world, |machines| {
         let Some(machine) = machines.by_pos.get_mut(&pos) else {
@@ -1626,8 +1933,8 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 command.reply("Only an electric motor or pump accepts RPM");
                 return 0;
             }
-            if matches!(machine.kind, Kind::Pump { .. }) && rpm < 0 {
-                command.reply("Electric pump RPM must be 0..256");
+            if machine.kind.clamp_rpm(rpm) != rpm {
+                command.reply("RPM outside the configured range for this machine");
                 return 0;
             }
             machine.rpm = rpm;

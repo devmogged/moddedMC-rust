@@ -172,6 +172,28 @@ fn food_defaults(food: &Food) -> (&str, Value) {
     (carrier, Value::Compound(components))
 }
 
+fn potion_defaults(potion: &Potion) -> Value {
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        (
+            "minecraft:consumable",
+            compound([
+                ("consume_seconds", Value::Float(1.6)),
+                ("animation", Value::String("drink".into())),
+                ("has_consume_particles", Value::Byte(0)),
+                (
+                    "sound",
+                    Value::String("minecraft:entity.generic.drink".into()),
+                ),
+            ]),
+        ),
+        (
+            "minecraft:potion_contents",
+            compound([("custom_effects", effects(potion.effects))]),
+        ),
+    ])
+}
+
 pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
@@ -189,24 +211,6 @@ pub fn register(
         )?;
     }
     for potion in POTIONS {
-        let components = compound([
-            ("minecraft:max_stack_size", Value::Int(1)),
-            (
-                "minecraft:consumable",
-                compound([
-                    ("consume_seconds", Value::Float(1.6)),
-                    ("animation", Value::String("drink".into())),
-                    (
-                        "sound",
-                        Value::String("minecraft:entity.generic.drink".into()),
-                    ),
-                ]),
-            ),
-            (
-                "minecraft:potion_contents",
-                compound([("custom_effects", effects(potion.effects))]),
-            ),
-        ]);
         // FixedPotionItem in 0.9.88 consumes the item without leaving a bottle.
         add(
             defaults,
@@ -215,7 +219,7 @@ pub fn register(
             potion.display,
             "minecraft:paper",
             "minecraft:potion",
-            components,
+            potion_defaults(potion),
         )?;
     }
     Ok(())
@@ -258,6 +262,56 @@ fn add(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_potions_drink_without_food_particles_or_a_bottle() {
+        for potion in POTIONS {
+            let Value::Compound(components) = potion_defaults(potion) else {
+                panic!("expected potion components");
+            };
+            assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+            assert!(!components.contains_key("minecraft:use_remainder"));
+            let Value::Compound(consumable) = &components["minecraft:consumable"] else {
+                panic!("expected consumable");
+            };
+            assert_eq!(consumable["animation"], Value::String("drink".into()));
+            assert_eq!(consumable["has_consume_particles"], Value::Byte(0));
+            assert_eq!(consumable["consume_seconds"], Value::Float(1.6));
+            assert_eq!(
+                components["minecraft:potion_contents"],
+                compound([("custom_effects", effects(potion.effects))])
+            );
+        }
+    }
+
+    #[test]
+    fn released_food_tags_include_all_eight_dragon_diets_and_raw_moop() {
+        let diets: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/dragon_foods.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            diets["values"],
+            serde_json::json!([
+                "#saintsdragons:foods/atroxiia",
+                "#saintsdragons:foods/cindervane",
+                "#saintsdragons:foods/ignivorus",
+                "#saintsdragons:foods/nulljaw",
+                "#saintsdragons:foods/raevyx",
+                "#saintsdragons:foods/stegonaut",
+                "#saintsdragons:foods/varasuchus",
+                "#saintsdragons:foods/volitans"
+            ])
+        );
+        let fish: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/minecraft/tags/item/fishes.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            fish["values"],
+            serde_json::json!(["saintsdragons:raw_moop"])
+        );
+    }
 
     #[test]
     fn hearty_meal_is_dragon_food_not_a_player_consumable() {

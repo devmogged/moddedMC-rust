@@ -1,0 +1,31 @@
+# Build the standalone fixture with tests/fixtures/abi-loot-context/pack.ps1.
+# The fixture adds emeralds to diamond-block loot according to the actual tool.
+mods target\mods\abi-loot-context.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1023.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 100 1025
+cmd setblock 1025 100 1025 minecraft:diamond_block
+await-cmd 20 Test passed && execute if block 1025 100 1025 minecraft:diamond_block
+cmd clear tester
+cmd loot give tester mine 1025 100 1025 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_block 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+cmd loot give tester mine 1025 100 1025 minecraft:diamond_pickaxe[minecraft:enchantments={fortune:3}]
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_block 0
+await-cmd 5 Found 4 matching item && clear tester minecraft:emerald 0
+cmd clear tester
+cmd loot give tester mine 1025 100 1025 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_block 0
+await-cmd 5 No items were found && clear tester minecraft:emerald 0
+cmd clear tester
+cmd loot give tester mine 1025 100 1025
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_block 0
+await-cmd 5 No items were found && clear tester minecraft:emerald 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

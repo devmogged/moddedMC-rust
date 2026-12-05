@@ -1,0 +1,9 @@
+{
+  "type": "create_enchantment_industry:printing",
+  "ingredients": [
+    {"item": "minecraft:paper"},
+    {"item": "minecraft:stick"},
+    {"fluid": "minecraft:water", "amount": 2025, "nbt": {}}
+  ],
+  "results": [{"item": "minecraft:book", "count": 2}]
+}

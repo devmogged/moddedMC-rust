@@ -67,6 +67,14 @@ impl<'a> HeldDebit<'a> {
         })
     }
 
+    /// Some released devices consume the exact hand remainder even in
+    /// creative mode, rather than using the Grid's infinite-material policy.
+    pub(crate) fn new_consuming(ctx: &UseBlock<'a>, item: &Stack) -> Option<Self> {
+        let mut debit = Self::new(ctx, item)?;
+        debit.creative = false;
+        Some(debit)
+    }
+
     /// A menu deposit owns the displayed physical slot, independent of the
     /// player's current hotbar selection. Never debit the opening remote itself.
     pub(crate) fn from_slot(
@@ -77,6 +85,21 @@ impl<'a> HeldDebit<'a> {
         charge: crate::wireless_energy::Charge,
     ) -> Option<Self> {
         if slot >= 36 || slot == charge.slot {
+            return None;
+        }
+        let mut debit = Self::from_inventory_slot(player, world, slot, shown)?;
+        debit.charge = Some(charge);
+        Some(debit)
+    }
+
+    /// A Storage Monitor repeat insertion owns each exact inventory slot.
+    pub(crate) fn from_inventory_slot(
+        player: Entity<'a>,
+        world: World<'a>,
+        slot: u32,
+        shown: &Stack,
+    ) -> Option<Self> {
+        if slot >= 41 {
             return None;
         }
         let before = player.player_inventory_stack(slot)?;
@@ -93,7 +116,7 @@ impl<'a> HeldDebit<'a> {
             item: current,
             creative: false,
             require_selected: false,
-            charge: Some(charge),
+            charge: None,
         })
     }
 
@@ -138,16 +161,19 @@ impl<'a> HeldDebit<'a> {
                 replacement: &charge.after,
             });
         }
-        if !api.player_transactions.compare(
-            self.world,
-            self.player,
-            &slots,
-            Some(BlockEntityEdit {
-                position: site,
-                expected: snapshot,
-                replacement,
-            }),
-        ) {
+        let entity = Some(BlockEntityEdit {
+            position: site,
+            expected: snapshot,
+            replacement,
+        });
+        let committed = if self.slot >= 36 {
+            api.player_transactions
+                .compare_equipped(self.world, self.player, &slots, entity)
+        } else {
+            api.player_transactions
+                .compare(self.world, self.player, &slots, entity)
+        };
+        if !committed {
             return false;
         }
         self.before = after;

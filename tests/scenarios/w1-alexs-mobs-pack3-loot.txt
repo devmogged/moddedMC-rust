@@ -1,0 +1,36 @@
+# Released pack-three tables. Target the exact newly spawned entity by kind and position.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd tp tester 1024.5 105 1024.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs elephant 1028 105 1028
+await 15 Elephant spawned:
+cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:elephant"}}},limit=1] add pack3_elephant
+await 15 Added tag 'pack3_elephant'
+cmd data merge entity @e[tag=pack3_elephant,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data
+await-cmd 5 following entity data: "alexsmobs:entities/elephant"$ && data get entity @e[tag=pack3_elephant,limit=1] DeathLootTable
+cmd damage @e[tag=pack3_elephant,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1028.5,distance=..3]
+cmd alexsmobs kangaroo 1035 105 1035
+await 15 Kangaroo spawned:
+cmd tag @e[x=1035.5,y=105,z=1035.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:kangaroo"}}},limit=1] add pack3_kangaroo
+await 15 Added tag 'pack3_kangaroo'
+cmd data merge entity @e[tag=pack3_kangaroo,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data
+await-cmd 5 following entity data: "alexsmobs:entities/kangaroo"$ && data get entity @e[tag=pack3_kangaroo,limit=1] DeathLootTable
+cmd damage @e[tag=pack3_kangaroo,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1035.5,y=105,z=1035.5,distance=..3,nbt={Item:{id:"alexsmobs:kangaroo_meat"}}]
+stop

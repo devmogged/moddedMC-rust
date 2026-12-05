@@ -1,0 +1,173 @@
+# Quark 4.1-489 framed and dirty glass panes: crafting, connectivity and loot.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:framed_glass_pane \(32 states\) && registered content block quark:red_framed_glass_pane \(32 states\) && registered content block quark:black_framed_glass_pane \(32 states\) && registered content block quark:dirty_glass_pane \(32 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1029.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1029\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 110 1035
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester quark:building/crafting/panes/framed_glass_pane
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/panes/dye/red_framed_glass_pane
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/panes/dirty_glass_pane
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:framed_glass 6
+wait 0.5
+bot use 1029 105 1030 north
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 right
+wait 0.5
+bot inventory-click 2 right
+wait 0.5
+bot inventory-click 3 right
+wait 0.5
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 5 right
+wait 0.5
+bot inventory-click 6 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:framed_glass_pane 0
+await 5 Found 16 matching item
+cmd clear tester quark:framed_glass 0
+await 5 No items were found
+bot quit
+wait 3
+botstart tester
+await 10 \[bot\] joined as tester
+wait 3
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:framed_glass_pane 8
+cmd item replace entity tester hotbar.1 with minecraft:red_dye
+await-cmd 20 Found 8 matching item && clear tester quark:framed_glass_pane 0
+await-cmd 20 Found 1 matching item && clear tester minecraft:red_dye 0
+bot use 1029 105 1030 north
+wait 2
+bot inventory-click 37 left
+wait 2
+bot inventory-click 1 right
+wait 2
+bot inventory-click 2 right
+wait 2
+bot inventory-click 3 right
+wait 2
+bot inventory-click 4 right
+wait 2
+bot inventory-click 6 right
+wait 2
+bot inventory-click 7 right
+wait 2
+bot inventory-click 8 right
+wait 2
+bot inventory-click 9 right
+wait 2
+bot inventory-click 38 left
+wait 2
+bot inventory-click 5 right
+wait 2
+bot inventory-click 0 shift-left
+wait 2
+bot inventory-close
+wait 2
+cmd clear tester quark:red_framed_glass_pane 0
+await 5 Found 8 matching item
+cmd clear tester quark:framed_glass_pane 0
+await 5 No items were found
+cmd clear tester minecraft:red_dye 0
+await 5 No items were found
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:dirty_glass 6
+wait 0.5
+bot use 1029 105 1030 north
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 right
+wait 0.5
+bot inventory-click 2 right
+wait 0.5
+bot inventory-click 3 right
+wait 0.5
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 5 right
+wait 0.5
+bot inventory-click 6 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:dirty_glass_pane 0
+await 5 Found 16 matching item
+cmd clear tester quark:dirty_glass 0
+await 5 No items were found
+
+# Place a native pane in survival, then exercise mixed neighbors.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:framed_glass_pane
+wait 0.5
+bot place 1028 104 1027 up
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1027 quark:framed_glass_pane[north=false,east=false,south=false,west=false,waterlogged=false] if block 1028 105 1027 #minecraft:mineable/pickaxe if block 1028 105 1027 #c:glass_panes/colorless
+cmd clear tester quark:framed_glass_pane 0
+await 5 No items were found
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/framed_glass_pane/0"}}}]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with quark:red_framed_glass_pane
+wait 0.5
+bot place 1029 104 1027 up
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1027 quark:framed_glass_pane[east=true] if block 1029 105 1027 quark:red_framed_glass_pane[west=true] if block 1029 105 1027 #c:glass_panes unless block 1029 105 1027 #c:glass_panes/colorless
+cmd setblock 1028 105 1026 minecraft:glass_pane
+cmd setblock 1027 105 1027 minecraft:iron_bars
+cmd setblock 1028 105 1028 quark:paper_wall
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1027 quark:framed_glass_pane[north=true,east=true,south=true,west=true] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1027 105 1027 minecraft:iron_bars[east=true] if block 1028 105 1028 quark:paper_wall[north=true]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/framed_glass_pane/15"}}}]
+cmd setblock 1031 105 1026 minecraft:stone
+cmd setblock 1030 105 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:dirty_glass_pane
+wait 0.5
+bot place 1031 105 1026 west
+# Dynamic silica subtag is shipped unchanged; command lookup is tracked by #399.
+await-cmd 20 ^Test passed$ && execute if block 1030 105 1026 quark:dirty_glass_pane[east=true,waterlogged=true] if block 1030 105 1026 #c:glass_panes unless block 1030 105 1026 #minecraft:mineable/pickaxe
+cmd clear tester
+cmd loot give tester mine 1028 105 1027 minecraft:wooden_pickaxe
+await 5 Dropped 1 .*Framed Glass Pane
+cmd loot give tester mine 1029 105 1027 minecraft:air
+await 5 Dropped 1 .*Red Framed Glass Pane
+cmd loot give tester mine 1030 105 1026 minecraft:wooden_pickaxe
+wait 0.5
+cmd clear tester quark:dirty_glass_pane 0
+await 5 No items were found
+cmd loot give tester mine 1030 105 1026 minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+await 5 Dropped 1 .*Dirty Glass Pane
+cmd clear tester quark:dirty_glass_pane 0
+await 5 Found 1 matching item
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 60 ^Test passed$ && execute if loaded 1028 105 1027 if block 1028 105 1027 quark:framed_glass_pane[north=true,east=true,south=true,west=true] if block 1029 105 1027 quark:red_framed_glass_pane[west=true] if block 1030 105 1026 quark:dirty_glass_pane[waterlogged=true]
+cmd setblock 1028 105 1027 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1027 quark:red_framed_glass_pane[west=false] if block 1028 105 1026 minecraft:glass_pane[south=false] if block 1027 105 1027 minecraft:iron_bars[east=false] if block 1028 105 1028 quark:paper_wall[north=false]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

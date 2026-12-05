@@ -51,7 +51,10 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
     equipment = (MOD / "src/equipment.rs").read_text(encoding="utf-8")
     equipment_names = re.findall(r'register_item\(\s*defaults,\s*registry,\s*"([a-z0-9_]+)"', equipment)
     assert set(equipment_names) == {
-        "void_sword",
+        "void_sword", "knights_sword", "somber_key", "anchor_handle", "annihilator_upgrade_smithing_template",
+        "annihilator_helmet", "annihilator_chestplate", "annihilator_leggings", "annihilator_boots",
+        "atmospheric_boots", "blastproof_helmet",
+        "shulker_helmet", "chorus_mask", "mossy_chestplate", "withered_ribcage",
         "enderitium_sword", "enderitium_pickaxe", "enderitium_axe",
         "enderitium_shovel", "enderitium_hoe", "enderitium_upgrade_smithing_template"
     }
@@ -203,10 +206,20 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         "enderstone_bricks", "chiseled_enderstone_bricks", "enderstone_pillar",
         "chiseled_enderstone_pillar", "enderstone", "cobbled_enderstone",
         "smooth_enderstone", "annihilation_lantern", "polished_diorite_pillar",
-        "chiseled_diorite",
+        "chiseled_diorite", "indestructible_block", "somber_trapdoor",
     ]
-    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks"}
-    block_names = alloy_blocks + dripstone_blocks + decorative_blocks
+    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks", "indestructible_block", "somber_trapdoor"}
+    slab_bases = {
+        "ancient_dripstone_brick": "ancient_dripstone_bricks",
+        "ancient_dripstone_tile": "ancient_dripstone_tiles",
+        "enderstone_brick": "enderstone_bricks",
+        "enderstone": "enderstone",
+        "cobbled_enderstone": "cobbled_enderstone",
+        "smooth_enderstone": "smooth_enderstone",
+    }
+    block_names = alloy_blocks + dripstone_blocks + decorative_blocks + [
+        base + "_" + kind for base in slab_bases for kind in ("slab", "stairs", "wall")
+    ]
     assert len(set(names)) == len(names), "duplicate Rust item IDs"
     assert all(carrier for _, _, carrier in registrations)
     with ZipFile(jar_path) as original:
@@ -217,7 +230,8 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         ]
         assert set(models) <= archive, "original model reference missing: " + str(set(models) - archive)
         for name in block_names:
-            assert f"assets/{NAMESPACE}/models/block/{name}.json" in archive
+            model = name + "_post" if name.endswith("_wall") else name
+            assert f"assets/{NAMESPACE}/models/block/{model}.json" in archive
         for name in ("polished_diorite_pillar", "chiseled_enderstone_pillar", "enderstone_pillar"):
             path = f"assets/{NAMESPACE}/blockstates/{name}.json"
             assert json.loads(original.read(path))["variants"] == {
@@ -226,9 +240,39 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 "axis=z": {"model": f"{NAMESPACE}:block/{name}_horizontal", "x": 90},
             }
             assert f"assets/{NAMESPACE}/models/block/{name}_horizontal.json" in archive
+        for base, double in slab_bases.items():
+            name = base + "_slab"
+            variants = json.loads(original.read(f"assets/{NAMESPACE}/blockstates/{name}.json"))["variants"]
+            assert variants == {
+                "type=bottom": {"model": f"{NAMESPACE}:block/{name}"},
+                "type=top": {"model": f"{NAMESPACE}:block/{name}_top"},
+                "type=double": {"model": f"{NAMESPACE}:block/{double}"},
+            }
+            assert f"assets/{NAMESPACE}/models/block/{name}_top.json" in archive
+            stairs = json.loads(original.read(f"assets/{NAMESPACE}/blockstates/{base}_stairs.json"))["variants"]
+            assert len(stairs) == 40
+            for facing, y in (("north", 270), ("east", 0), ("south", 90), ("west", 180)):
+                for half, x in (("bottom", 0), ("top", 180)):
+                    for shape, suffix, left in (
+                        ("straight", "", False), ("inner_left", "_inner", True),
+                        ("inner_right", "_inner", False), ("outer_left", "_outer", True),
+                        ("outer_right", "_outer", False),
+                    ):
+                        variant = stairs[f"facing={facing},half={half},shape={shape}"]
+                        assert variant["model"] == f"{NAMESPACE}:block/{base}_stairs{suffix}"
+                        assert variant.get("x", 0) == x
+                        assert variant.get("y", 0) == (y - (90 if left else 0) + (90 if x == 180 and suffix else 0)) % 360
+                        assert f"assets/{NAMESPACE}/models/block/{base}_stairs{suffix}.json" in archive
+            wall = json.loads(original.read(f"assets/{NAMESPACE}/blockstates/{base}_wall.json"))["multipart"]
+            assert len(wall) == 9
+            assert {part["apply"]["model"] for part in wall} == {
+                f"{NAMESPACE}:block/{base}_wall_{suffix}" for suffix in ("post", "side", "side_tall")
+            }
+            for suffix in ("post", "side", "side_tall"):
+                assert f"assets/{NAMESPACE}/models/block/{base}_wall_{suffix}.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 41, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 107, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"
@@ -261,7 +305,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                         for e in enchantments
                     ]}
                 assert actual == expected
-        for name in ("mineable/pickaxe", "needs_diamond_tool", "needs_wooden_tool"):
+        for name in ("mineable/pickaxe", "needs_diamond_tool", "needs_wooden_tool", "walls"):
             path = f"data/minecraft/tags/block/{name}.json"
             actual = json.loads((MOD / "resources" / path).read_text(encoding="utf-8"))
             expected = {v for v in json.loads(original.read(path))["values"] if v in {f"{NAMESPACE}:{b}" for b in block_names}}
@@ -269,7 +313,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
             assert len(actual["values"]) == len(set(actual["values"]))
             assert set(actual["values"]) == expected
         tags = sorted((MOD / "resources/data/minecraft/tags/item").glob("*.json"))
-        assert len(tags) == 7, f"unexpected locally shipped tags: {len(tags)}"
+        assert len(tags) == 8, f"unexpected locally shipped tags: {len(tags)}"
         for tag in tags:
             name = "data/minecraft/tags/item/" + tag.name
             assert name in archive, f"missing source tag: {name}"

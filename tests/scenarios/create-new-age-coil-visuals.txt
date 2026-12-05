@@ -1,0 +1,49 @@
+# Converted coil model selected on all three axes, driven rotation and restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3090.5 301 3090.5
+await-cmd 30 ^Test passed && execute if loaded 3083 300 3083 if loaded 3098 307 3098
+cmd fill 3083 300 3083 3098 300 3098 minecraft:stone
+cmd fill 3083 301 3083 3098 307 3098 minecraft:air
+wait 2
+cmd setblock 3086 302 3090 create:creative_motor[facing=east]
+cmd setblock 3087 302 3090 create_new_age:generator_coil[axis=x]
+cmd setblock 3090 301 3090 create:creative_motor[facing=up]
+cmd setblock 3090 302 3090 create_new_age:generator_coil[axis=y]
+cmd setblock 3094 302 3089 create:creative_motor[facing=south]
+cmd setblock 3094 302 3090 create_new_age:generator_coil[axis=z]
+await-cmd 10 new_age_kinetics 3087 302 3090 rpm=-?16(?:\.0)? .*overstressed=false && new_age_state 3087 302 3090
+await-cmd 10 new_age_kinetics 3090 302 3090 rpm=-?16(?:\.0)? .*overstressed=false && new_age_state 3090 302 3090
+await-cmd 10 new_age_kinetics 3094 302 3090 rpm=-?16(?:\.0)? .*overstressed=false && new_age_state 3094 302 3090
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/1"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/0"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/2"}}}]
+await-cmd 8 entity data: -0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.right_rotation[2]
+await-cmd 8 entity data: 1(?:\.0)?f$ && data get entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.right_rotation[3]
+await-cmd 8 entity data: 0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.right_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/1"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/0"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/generator_coil/2"}}}]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+cmd setblock 3087 302 3090 minecraft:air
+cmd setblock 3090 302 3090 minecraft:air
+cmd setblock 3094 302 3090 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3087.5,y=302.5,z=3090.5,distance=..0.05]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=302.5,z=3090.5,distance=..0.05]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3094.5,y=302.5,z=3090.5,distance=..0.05]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

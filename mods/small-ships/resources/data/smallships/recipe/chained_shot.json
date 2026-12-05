@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "B B",
+    " C ",
+    "B B"
+  ],
+  "key": {
+    "B": "smallships:cannon_ball",
+    "C": "minecraft:iron_chain"
+  },
+  "result": {
+    "id": "smallships:chained_shot",
+    "count": 2
+  }
+}

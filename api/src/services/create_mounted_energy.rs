@@ -1,4 +1,5 @@
 //! Declarative mounted FE storage using Create's contraption ownership.
+use crate::services::stationary_energy::{Sink, SinkCallback, StoreQuote};
 use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:mounted_energy";
@@ -23,15 +24,49 @@ pub struct Table {
     pub transfer: unsafe extern "C" fn(abi::WorldRef, Pos, i32, bool, bool, *mut i32) -> bool,
 }
 
+#[repr(C)]
+pub struct IdentifiedTable {
+    pub base: Table,
+    pub quote: unsafe extern "C" fn(abi::WorldRef, Pos, bool, *mut StoreQuote) -> bool,
+    pub extract_to:
+        unsafe extern "C" fn(abi::WorldRef, Pos, i32, SinkCallback, *mut std::ffi::c_void) -> i64,
+}
+
 #[derive(Clone, Copy)]
-pub struct MountedEnergy(&'static Table);
+pub struct MountedEnergy(&'static Table, Option<&'static IdentifiedTable>);
 
 pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
     // SAFETY: immutable service table for NAME v1.
-    unsafe { services::require(NAME, VERSION) }.map(MountedEnergy)
+    let base = unsafe { services::require(NAME, VERSION) }?;
+    let extension = unsafe { services::require(NAME, VERSION) }.ok();
+    Ok(MountedEnergy(base, extension))
 }
 
 impl MountedEnergy {
+    /// The live contraption, not the stationary dock, is the shared store.
+    pub fn quote(self, world: World<'_>, pos: Pos, receive: bool) -> Option<StoreQuote> {
+        let table = self.1?;
+        let mut quote = StoreQuote::default();
+        // SAFETY: the live world and output pointer are lent synchronously.
+        (unsafe { (table.quote)(world.raw(), pos, receive, &raw mut quote) }
+            && quote.available >= 0)
+            .then_some(quote)
+    }
+
+    /// Forward the dispatcher-owned sink to the actual mounted owner.
+    pub fn extract_to(self, world: World<'_>, pos: Pos, amount: i32, sink: Sink<'_>) -> i64 {
+        let Some(table) = self.1 else {
+            return 0;
+        };
+        if amount <= 0 {
+            return 0;
+        }
+        let (callback, context) = sink.into_raw();
+        // SAFETY: this consumes the single-use sink and lends it only for the synchronous call.
+        services::stationary_energy::checked_amount(i64::from(amount), unsafe {
+            (table.extract_to)(world.raw(), pos, amount, callback, context)
+        })
+    }
     /// Declare during registration. Create owns capture and restoration of
     /// complete groups, never a second independent copy of the energy.
     pub fn declare_storage(self, block: &str, spec: StorageSpec) -> bool {

@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Replace global modifiers only",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

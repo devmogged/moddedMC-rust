@@ -29,8 +29,12 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_arm;
+mod addon_arm_io;
 mod addon_assembly;
 mod addon_bearings;
+mod addon_contraption;
+mod addon_fan;
 mod addon_heat;
 mod addon_item_input;
 mod addon_item_output;
@@ -38,13 +42,16 @@ mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_stationary_energy;
+mod addon_stationary_item_output;
 mod addon_transport;
 mod addon_wrench;
+mod advancements;
 mod analog_lever;
 mod arm;
 mod arm_display;
 mod attribute_filter;
 mod basin;
+mod basin_heat;
 pub mod basin_inventory;
 mod bearing;
 mod belt;
@@ -63,6 +70,7 @@ mod clipboard;
 mod collider;
 mod content_observer;
 mod contraption;
+mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
@@ -74,6 +82,7 @@ mod directed_detector;
 mod display_board;
 mod display_link;
 mod display_model;
+mod display_value_list;
 mod door_control;
 mod drill;
 mod elevator;
@@ -91,18 +100,25 @@ mod mounted_bells;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
+mod sequenced_gearshift;
 mod toolbox;
+mod value_settings;
 // WS-2 Create fluids
 mod addon_polishing;
+mod backtank;
 pub mod fluids;
 mod gantry;
 mod glue;
+mod goggles;
 mod hand_crank;
 mod harvester;
+mod kinetic_gauge;
+mod kinetic_gauge_visual;
 mod kinetics;
 mod large_water_wheel;
 mod list_filter;
 mod logistics_address;
+mod logistics_categories;
 mod logistics_chain;
 mod logistics_chain_routes;
 mod logistics_checkout;
@@ -124,6 +140,8 @@ mod millstone;
 mod mixer;
 mod piston;
 mod plough;
+mod portable_interface;
+mod portable_storage;
 mod press;
 mod processing_recipes;
 mod pulley;
@@ -139,6 +157,7 @@ mod speed_controller;
 mod steam_engine;
 mod steam_whistle;
 mod sticker;
+mod threshold_observables;
 mod threshold_switch;
 mod train_trapdoor;
 mod trains;
@@ -239,9 +258,11 @@ struct Create;
 impl Mod for Create {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
+        goggles::start()?;
         addon_kinetics::require()?;
         addon_bearings::require()?;
         addon_heat::require()?;
+        addon_fan::require()?;
         addon_pumps::require()?;
         fluids::addon_tanks::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -284,6 +305,7 @@ impl Mod for Create {
         toolbox::require()?;
         logistics_package::require()?;
         logistics_package_entity::require()?;
+        moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -302,6 +324,8 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction.require_extension(InteractionExtension::BlockAttackStart)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -311,12 +335,16 @@ impl Mod for Create {
         let _ = INTERACTION.set(interaction);
         let effects = effects::require()?;
         effects.require_entity_sound()?;
+        effects.require_entity_audio()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
         let _ = STACKS.set(item_stacks);
-        let _ = CRAFTING.set(crafting::require()?);
+        let crafting = crafting::require()?;
+        crafting.require_discover_recipe()?;
+        let _ = CRAFTING.set(crafting);
+        backtank::start()?;
         let item_input = item_input::require()?;
         item_input.require_output()?;
         let _ = ITEM_INPUT.set(item_input);
@@ -330,14 +358,24 @@ impl Mod for Create {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        display_link::publish(registry)?;
+        threshold_observables::publish(registry)?;
+        value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
+        trains::schedule_conditions::publish(registry)?;
+        addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
+        addon_arm::publish(registry)?;
+        addon_arm_io::publish(registry)?;
+        addon_fan::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
         addon_item_output::publish(registry)?;
+        addon_stationary_item_output::publish(registry)?;
+        fluids::addon_exchange::publish(registry)?;
         addon_transport::publish(registry)?;
         addon_assembly::publish(registry)?;
         addon_wrench::publish(registry)?;
@@ -428,6 +466,8 @@ impl Mod for Create {
         lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
+        contraption_controls::register(*content, registry)?;
+        sequenced_gearshift::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
         large_bells::register(*content, registry)?;
         item_vault::register(*content, registry)?;
@@ -446,6 +486,7 @@ impl Mod for Create {
         logistics_factory::register(*content, registry)?;
         logistics_table::register(*content, registry)?;
         logistics_network::register(registry)?;
+        portable_interface::register(*content, registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -455,6 +496,7 @@ impl Mod for Create {
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
             logistics_stock::TICKER,
+            portable_interface::STORAGE,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -475,11 +517,25 @@ impl Mod for Create {
                         (logistics_packager::PACKAGER, 1),
                         (logistics_packager::REPACKAGER, 1),
                         (logistics_stock::TICKER, logistics_checkout::CAPACITY as u32),
+                        (
+                            portable_interface::STORAGE,
+                            portable_storage::HOST_OUTPUT_SLOTS,
+                        ),
                     ])
                     .chain(logistics_port::blocks().map(|block| (block, 18)))
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
             )?;
+        let item_input = ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if item_input.require_output_candidates().is_ok() {
+            item_input.register_output_candidates(
+                registry,
+                &[portable_interface::STORAGE],
+                portable_storage::output_candidates,
+            )?;
+        }
         depot::register(*content, registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
@@ -509,6 +565,30 @@ impl Mod for Create {
         chassis::register(*content, registry)?;
         sticker::register(*content, registry)?;
         glue::register(registry)?;
+        goggles::register(registry)?;
+        backtank::register(*content, registry)?;
+        kinetic_gauge::register(*content, registry)?;
+        // The SDK has one dynamic comparator callback per module. Register
+        // every affected block together, after their content exists.
+        let comparator_blocks: Vec<_> = [
+            backtank::COPPER,
+            backtank::NETHERITE,
+            kinetic_gauge::SPEED,
+            kinetic_gauge::STRESS,
+            logistics_stock::REQUESTER,
+            logistics_packager::PACKAGER,
+            logistics_packager::REPACKAGER,
+        ]
+        .into_iter()
+        .chain(logistics_port::blocks())
+        .collect();
+        content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            match states().and_then(|ids| ids.kind(state)) {
+                Some(Kind::Backtank) => backtank::comparator_output(world, pos, state),
+                Some(Kind::Gauge(_)) => kinetic_gauge::comparator_output(world, pos),
+                _ => logistics_stock::logistics_comparator(world, pos, state),
+            }
+        })?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;
@@ -546,6 +626,8 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
+        interaction.on_block_attack_start(registry, clipboard::attack_start)?;
+        interaction.on_pre_use_ray(registry, logistics_chain::pre_use_ray)?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
@@ -559,6 +641,8 @@ impl Mod for Create {
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
         interaction.on_player_destroyed(registry, toolbox::player_destroyed)?;
         interaction.on_player_placed(registry, player_placed)?;
+        interaction.on_block_item_placed(registry, backtank::placed_stack)?;
+        goggles::register_providers(registry)?;
         content.on_tick(registry, tick)?;
         ENTITIES
             .get()
@@ -629,6 +713,11 @@ impl Mod for Create {
                 "Inspect a Create train signal and its aspect",
                 6,
             ),
+            (
+                "traindisplay",
+                "Inspect the live data available to Create train display sources",
+                7,
+            ),
         ] {
             COMMANDS
                 .get()
@@ -653,10 +742,14 @@ impl Mod for Create {
         linked_controller::click(&player, action);
         toolbox::click(&player, action);
         display_link::click(&player, action);
+        value_settings::click(&player, action);
         brass_diodes::click(&player, action);
+        sequenced_gearshift::click(&player, action);
+        contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
+        trains::train_names::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_shop::click(&player, action);
         logistics_factory::click(&player, action);
@@ -686,6 +779,23 @@ impl Mod for Create {
                 None => command.reply("There is no loaded Create fluid block at that position"),
             }
             return 1;
+        }
+        if tag == 7 {
+            return with_world(world, |kinetics| {
+                let runtime = &kinetics.train_runtime;
+                let station = runtime.station_name(pos);
+                let predictions = station
+                    .map(|name| trains::display_data::prepare(name, 16))
+                    .unwrap_or_default();
+                let data = serde_json::json!({
+                    "station": station,
+                    "present": runtime.present_train(pos),
+                    "observed": runtime.observed_train_name(pos),
+                    "predictions": predictions,
+                });
+                command.reply(&format!("Train display: {data}"));
+                1
+            });
         }
         if tag == 5 {
             if let Some(description) = trains::station::describe(world, *content, pos) {
@@ -1127,6 +1237,7 @@ struct StateIds {
     contraption_blocks: contraption::BlockMovementChecks,
     steam_engines: HashMap<u32, steam_engine::EngineBlock>,
     steam_whistles: HashMap<u32, steam_whistle::WhistleBlock>,
+    backtanks: HashMap<u32, backtank::BacktankState>,
     whistle_extensions: HashMap<u32, steam_whistle::Extension>,
     chutes: HashMap<u32, chute::ChuteState>,
     funnels: HashMap<u32, funnel::FunnelState>,
@@ -1137,6 +1248,7 @@ struct StateIds {
     links: HashMap<u32, redstone_link::LinkState>,
     analog_levers: HashMap<u32, analog_lever::Mount>,
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
+    contraption_controls: HashMap<u32, contraption_controls::Control>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
     large_bells: HashMap<u32, large_bells::Bell>,
     vaults: HashMap<u32, item_vault::Vault>,
@@ -1205,6 +1317,7 @@ impl StateIds {
             Kind::Clutch(axis, powered) => (CLUTCH, axis, powered),
             Kind::Gearshift(axis, powered) => (GEARSHIFT, axis, powered),
             Kind::ChainDrive(drive) => return self.lookup(&drive.selector()),
+            Kind::SequencedGearshift(gear) => return self.lookup(&gear.selector()),
             _ => return None,
         };
         self.by_selector
@@ -1310,6 +1423,8 @@ fn states() -> Option<&'static StateIds> {
         lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
+        contraption_controls::add_states(content, &mut ids.contraption_controls);
+        sequenced_gearshift::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
         large_bells::add_states(content, &mut ids);
         item_vault::add_states(content, &mut ids);
@@ -1341,6 +1456,7 @@ fn states() -> Option<&'static StateIds> {
         encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
+        kinetic_gauge::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1360,6 +1476,7 @@ fn states() -> Option<&'static StateIds> {
         sticker::add_states(content, &mut ids);
         ids.contraption_blocks.register_states(content);
         millstone::add_states(content, &mut ids);
+        backtank::add_states(content, &mut ids);
         crusher::add_states(content, &mut ids);
         for name in [
             "air",
@@ -1415,6 +1532,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     if let Some(state) = blaze_burner::placed(&args) {
         return Some(state);
     }
+    if let Some(state) = portable_interface::placed(&args) {
+        return Some(state);
+    }
     // WS-2 fluid blocks choose connected faces, axis, and waterlogged state.
     if let Some(state) = fluids::runtime::placed_state(&args) {
         return Some(state);
@@ -1427,6 +1547,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(track);
     }
     let states = states()?;
+    if states.contraption_controls.contains_key(&args.state) {
+        return contraption_controls::place(&args);
+    }
     if states.kind(args.state) == Some(Kind::ChainConveyor) {
         return logistics_chain::place(&args, states);
     }
@@ -1557,6 +1680,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         (None, _) => face_axis(look),
     };
     let selector = match placed.kind {
+        Some(Kind::Backtank) => return backtank::placed(&args, states, placed.block),
         Some(Kind::Arm(_)) => return arm::placed(args, states),
         Some(Kind::Crafter(_)) => {
             return crafter::placed(
@@ -1606,6 +1730,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         }
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
+        Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -1780,6 +1905,10 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             AXES[usize::from(encased_axis(preferred, pillar_axis, look, args.sneak))],
             args.world.has_neighbor_signal(args.position)
         ),
+        Some(Kind::SequencedGearshift(_)) => {
+            let axis = preferred.filter(|_| !args.sneak).unwrap_or(face_axis(look));
+            sequenced_gearshift::placement(axis, args.yaw).selector()
+        }
         None if placed.block == depot::ID => {
             format!("{}[waterlogged={}]", depot::ID, states.wet(ids[6]))
         }
@@ -1830,6 +1959,10 @@ struct KineticData {
     conveyor: Option<logistics_chain::Data>,
     #[serde(default)]
     speed: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence: Option<sequenced_gearshift::Context>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence_program: Option<sequenced_gearshift::Program>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pointer: Option<fluids::valve::Pointer>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -1943,6 +2076,12 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.powered_shaft = Some(Box::new(data.powered_shaft.unwrap_or_default()));
     }
     be.speed = data.speed;
+    be.sequence = data.sequence;
+    if matches!(kind, Kind::SequencedGearshift(_)) {
+        let mut program = data.sequence_program.unwrap_or_default();
+        program.validate();
+        be.gearshift = Some(Box::new(program));
+    }
     if kind == Kind::ChainConveyor {
         be.conveyor = Some(Box::new(logistics_chain::Conveyor::load(
             data.conveyor.unwrap_or_default(),
@@ -2051,6 +2190,8 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
 fn save(pos: Pos, be: &Be) -> KineticData {
     KineticData {
         speed: be.speed,
+        sequence: be.sequence,
+        sequence_program: be.gearshift.as_deref().cloned(),
         conveyor: be.conveyor.as_ref().map(|c| c.data.clone()),
         pointer: be.valve,
         powered_shaft: be.powered_shaft.as_deref().cloned(),
@@ -2181,7 +2322,11 @@ impl Level for WorldLevel<'_> {
             self.world.write(&[BlockUpdate {
                 position: pos,
                 state,
-                flags: content::UPDATE_CLIENTS,
+                flags: if matches!(kind, Kind::SequencedGearshift(_)) {
+                    content::UPDATE_ALL
+                } else {
+                    content::UPDATE_CLIENTS
+                },
             }]);
         }
     }
@@ -2189,12 +2334,13 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    linked_controller::editor::tick(world);
     toolbox::tick(world);
     logistics_stock::tick(world, time, events);
     logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
-    logistics_table::tick(world, events);
+    logistics_table::tick(world, time, events);
     with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
@@ -2258,13 +2404,25 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
 
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
+            if states.backtanks.contains_key(&event.state)
+                || states.backtanks.contains_key(&event.previous)
+            {
+                kinetics.backtanks.event(world, states, event);
+            }
+            if matches!(states.kind(event.state), Some(Kind::Gauge(_)))
+                || matches!(states.kind(event.previous), Some(Kind::Gauge(_)))
+            {
+                kinetics.kinetic_gauges.event(world, states, event);
+            }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
+            kinetics.portable_interfaces.event(world, event);
             fluids::item_drain::event(world, &mut kinetics.item_drains, event);
             fluids::hose_pulley::event(world, &mut kinetics.hose_pulleys, event);
             blaze_burner::event(world, &mut kinetics.blaze_burners, event);
             fluids::spout::event(world, &mut kinetics.spouts, event);
             depot::event(world, &mut kinetics.depots, states, event);
+            kinetics.basin_visuals.event(world, states, event);
             chute::event(world, &mut kinetics.chutes, states, event);
             funnel::event(world, &mut kinetics.funnels, states, event);
             crusher::event(world, states, kinetics, event);
@@ -2281,10 +2439,39 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 harvester::event(world, event);
             }
             let pos = event.position;
+            if let Some(&control) = states.contraption_controls.get(&event.state)
+                && matches!(
+                    event.reason,
+                    content::LOADED
+                        | content::NEIGHBOR_CHANGED
+                        | content::STATE_CHANGED
+                        | content::MOVED_STATE_CHANGED
+                )
+            {
+                let data = contraption_controls::update_power(world, pos);
+                kinetics
+                    .contraption_control_views
+                    .show_at(world, pos, control, data, false);
+            } else if states.contraption_controls.contains_key(&event.previous)
+                || (event.reason == content::UNLOADED
+                    && states.contraption_controls.contains_key(&event.state))
+            {
+                kinetics.contraption_control_views.clear_at(world, pos);
+            }
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
             kinetics
                 .encased_cogwheel_visuals
                 .event(world, pos, before, after);
+            if matches!(before, Some(Kind::SequencedGearshift(_)))
+                || matches!(after, Some(Kind::SequencedGearshift(_)))
+            {
+                kinetics.gearshift_visuals.event(
+                    world,
+                    pos,
+                    after,
+                    event.reason == content::UNLOADED,
+                );
+            }
             speed_controller::bracket_event(
                 world,
                 states,
@@ -2367,6 +2554,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             match event.reason {
                 content::LOADED => {
                     if let Some(kind) = after {
+                        if kind == Kind::Backtank && backtank::remove_taken(world, pos) {
+                            continue;
+                        }
                         kinetics.insert(pos, load(world, pos, kind));
                     }
                 }
@@ -2419,6 +2609,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     {
                         kinetics.reconfigure(&mut level, pos, after);
                     }
+                    (
+                        Some(Kind::SequencedGearshift(before)),
+                        Some(after @ Kind::SequencedGearshift(next)),
+                    ) if before.axis() != next.axis() => {
+                        kinetics.reconfigure(&mut level, pos, after);
+                    }
                     (Some(before), Some(after)) if before.equivalent(after) => {
                         kinetics.set_kind(pos, after);
                     }
@@ -2436,8 +2632,13 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             }
                         }
                         if let Some(kind) = after {
-                            let mut be = if matches!(kind, Kind::Arm(_) | Kind::Saw(_))
-                                && event.reason == content::MOVED_STATE_CHANGED
+                            let mut be = if matches!(
+                                kind,
+                                Kind::Arm(_)
+                                    | Kind::Saw(_)
+                                    | Kind::Valve(_)
+                                    | Kind::SequencedGearshift(_)
+                            ) && event.reason == content::MOVED_STATE_CHANGED
                             {
                                 load(world, pos, kind)
                             } else {
@@ -2467,6 +2668,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut encased_cogwheel_visuals = std::mem::take(&mut kinetics.encased_cogwheel_visuals);
         encased_cogwheel_visuals.tick(world, time, kinetics);
         kinetics.encased_cogwheel_visuals = encased_cogwheel_visuals;
+        let mut gearshift_visuals = std::mem::take(&mut kinetics.gearshift_visuals);
+        gearshift_visuals.tick(world, time, kinetics);
+        kinetics.gearshift_visuals = gearshift_visuals;
+        kinetics.contraption_control_views.tick(world);
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -2496,11 +2701,15 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         bearing::tick(world, &states.contraption_blocks, kinetics, &mut level);
         piston::tick(world, &states.contraption_blocks, kinetics);
         gantry::tick(world, &states.contraption_blocks, kinetics);
+        elevator::sync_floors(world, states, kinetics, events);
         pulley::tick(world, states, kinetics);
         for (pos, millstone) in kinetics.dropped_millstones.drain(..) {
             millstone.drop_contents(world, pos);
         }
         millstone::tick(world, kinetics);
+        let mut backtanks = std::mem::take(&mut kinetics.backtanks);
+        backtanks.tick(world, kinetics, time);
+        kinetics.backtanks = backtanks;
         belt_movement::tick(world, kinetics, states);
         arm::tick(world, states, kinetics, time);
         threshold_switch::tick(world, states, kinetics, time);
@@ -2508,6 +2717,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         brass_tunnel::tick(world, states, kinetics);
         fluids::item_drain::tick(world, kinetics);
         addon_item_output::tick(world, kinetics);
+        addon_stationary_item_output::tick(world, kinetics);
         chute::tick(world, states, kinetics);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);
@@ -2531,8 +2741,15 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
         crusher::tick(world, states, kinetics);
+        let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
+        basin_visuals.tick(world, kinetics, time);
+        kinetics.basin_visuals = basin_visuals;
+        let mut kinetic_gauges = std::mem::take(&mut kinetics.kinetic_gauges);
+        kinetic_gauges.tick(world, kinetics, time);
+        kinetics.kinetic_gauges = kinetic_gauges;
         flush(world, kinetics);
     });
+    goggles::tick(world, time);
 }
 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
@@ -2589,6 +2806,15 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if let Some(states) = states() {
+        elevator::player_placed(world, pos, state, states);
+        if states.steam_engines.contains_key(&state)
+            || states.steam_whistles.contains_key(&state)
+            || fluids::runtime::is_tank(state)
+        {
+            advancements::record_placer(world, pos, player);
+        }
+    }
     if toolbox::is_toolbox(state) {
         toolbox::player_placed(world, player, pos);
         return;
@@ -2681,6 +2907,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if portable_interface::is_storage(offer.state) {
+        return portable_storage::receive(offer);
+    }
     if logistics_stock::is_ticker(offer.state) {
         return logistics_checkout::receive_item(&offer);
     }
@@ -2705,6 +2934,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if portable_interface::is_storage(take.state) {
+        return portable_storage::extract_one(take);
+    }
     if logistics_stock::is_ticker(take.state) {
         return logistics_checkout::extract_item(take);
     }
@@ -2724,6 +2956,9 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if let Some(result) = logistics_chain::use_item(context) {
+        return result;
+    }
     if context.item == trains::observer::ID
         && let Some(&content) = CONTENT.get()
     {
@@ -2748,7 +2983,10 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    display_link::pre_use(context).unwrap_or_else(|| lectern_controller::pre_use(context))
+    display_link::pre_use(context)
+        .or_else(|| clipboard::pre_use(context))
+        .or_else(|| value_settings::pre_use(context))
+        .unwrap_or_else(|| lectern_controller::pre_use(context))
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
@@ -2776,6 +3014,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return result;
     }
     if let Some(result) = logistics_table::wrench_pickup(context) {
+        return result;
+    }
+    if let Some(result) = logistics_chain::wrench_pickup(context) {
         return result;
     }
     if let Some(result) = logistics_shop::discard_on(context) {
@@ -2889,7 +3130,13 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = value_settings::use_block(context) {
+        return result;
+    }
     if let Some(result) = display_board::use_block(context) {
+        return result;
+    }
+    if let Some(result) = logistics_factory::use_block(context) {
         return result;
     }
     if let Some(result) = display_link::use_block(context) {
@@ -2902,9 +3149,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = logistics_table::use_block(context) {
-        return result;
-    }
-    if let Some(result) = logistics_factory::use_block(context) {
         return result;
     }
     if let Some(result) = logistics_stock::use_block(context) {
@@ -2925,6 +3169,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(states) = states() {
+        if let Some(&control) = states.contraption_controls.get(&context.state) {
+            return contraption_controls::use_block(context, control);
+        }
         if let Some(result) = clipboard::copy_from(context, states) {
             return result;
         }
@@ -2933,6 +3180,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if let Some(result) = metal_ladder::use_block(context, states) {
             return result;
+        }
+        if let Some(block) = states.by_id.get(&context.state)
+            && block.kind == Some(Kind::Backtank)
+        {
+            return backtank::use_block(context, block.block);
         }
         if let Some(&block) = states.steam_engines.get(&context.state) {
             return steam_engine::use_block(context, states, block);
@@ -2955,6 +3207,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             && let Some(result) = brass_diodes::use_block(context, diode)
         {
             return result;
+        }
+        if let Some(Kind::SequencedGearshift(gear)) = states.kind(context.state) {
+            return sequenced_gearshift::use_block(context, gear).unwrap_or(BlockUseResult::Pass);
         }
         if let Some(&bell) = states.desk_bells.get(&context.state) {
             return with_world(context.world, |kinetics| {
@@ -2995,13 +3250,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if states.switches.contains_key(&context.state) {
             return with_world(context.world, |kinetics| {
-                let switch = kinetics
-                    .threshold_switches
-                    .entry(context.position)
-                    .or_insert_with(|| {
-                        threshold_switch::Switch::load(context.world, context.position)
-                    });
-                threshold_switch::use_block(context, states, switch)
+                threshold_switch::use_block(context, states, kinetics)
             });
         }
         if matches!(states.kind(context.state), Some(Kind::Arm(_))) {
@@ -3085,6 +3334,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if blaze_burner::is_burner(context.state) {
+        if let Some(result) = logistics_stock::use_blaze_keeper(context) {
+            return result;
+        }
         return with_world(context.world, |kinetics| {
             blaze_burner::use_item(&mut kinetics.blaze_burners, context)
                 .unwrap_or(BlockUseResult::TryEmptyHand)
@@ -3265,6 +3517,10 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             fluids::hose_pulley::save_kinetics(world, pos, &data)
         } else if matches!(be.kind, Kind::DisplayBoard(_)) {
             display_board::save_kinetics(world, pos, &data)
+        } else if be.kind == Kind::Backtank {
+            backtank::save_kinetics(world, pos, &data)
+        } else if let Kind::Gauge(gauge) = be.kind {
+            kinetic_gauge::save_kinetics(world, pos, gauge, &be, &data)
         } else {
             fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
         };

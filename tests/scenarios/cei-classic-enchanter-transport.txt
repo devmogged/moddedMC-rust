@@ -1,0 +1,75 @@
+# Classic direct belt admission; Mechanical Arm extracts the finished item.
+# Before running, copy tests/fixtures/cei-classic-enchanter/classic.json into
+# a new RunDir/config/create-enchantment-industry/ and omit -Fresh.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1028.5 104 1025.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1032 110 1031
+cmd fill 1020 100 1018 1032 110 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd fill 1020 103 1018 1032 103 1031 minecraft:stone
+cmd tp tester 1028.5 104 1025.5
+cmd clear tester
+cmd setblock 1027 104 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=east]
+cmd data merge block 1027 104 1026 {Filter:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:299}}},{TankContent:{}}]}
+cmd setblock 1026 104 1022 create:creative_motor[facing=east]
+cmd setblock 1027 104 1022 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1027 104 1025 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.1 with create:belt_connector
+wait 2
+bot hotbar 1
+wait 1
+cmd tp tester 1028.5 104 1022.5
+wait 1
+bot use 1027 104 1022 east
+await-cmd 10 moddedmc:data && data get entity tester Inventory[{Slot:1b}].components
+cmd tp tester 1028.5 104 1025.5
+wait 2
+bot use 1027 104 1025 east
+await-cmd 10 Test passed && execute if block 1027 104 1023 create:belt
+await-cmd 10 create:creative_motor.*Speed=16 && kinetics 1026 104 1022
+cmd kinetics 1026 104 1022 128
+await-cmd 10 create:creative_motor.*Speed=128 && kinetics 1026 104 1022
+cmd gamemode survival tester
+cmd summon minecraft:item 1027.5 105.1 1022.5 {Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:72}}},PickupDelay:32767s}
+await-cmd 12 Marker: 72 && data get block 1027 104 1026 HeldItem.components
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1027 104 1026 ActiveEnchanting
+cmd setblock 1029 103 1026 create:creative_motor[facing=up]
+cmd setblock 1029 104 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1029 104 1027 create:depot
+await-cmd 10 create:creative_motor.*Speed=16 && kinetics 1029 103 1026
+cmd kinetics 1029 103 1026 128
+await-cmd 10 create:creative_motor.*Speed=128 && kinetics 1029 103 1026
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+bot hotbar 0
+wait 0.5
+bot use 1027 104 1026 up
+wait 0.5
+bot use 1029 104 1027 up
+wait 0.5
+bot use 1029 104 1027 up
+wait 0.5
+bot use 1028 103 1026 up
+await-cmd 10 create:mechanical_arm.*Speed=-128 && kinetics 1028 104 1026
+wait 4
+await-cmd 5 Marker: 72 && data get block 1027 104 1026 HeldItem.components
+await-cmd 5 Found no elements matching HeldItem && data get block 1029 104 1027 HeldItem
+cmd data merge block 1027 104 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:301}}},{TankContent:{}}]}
+await-cmd 5 block data: 300$ && data get block 1027 104 1026 ActiveEnchanting.Cost
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 25 minecraft:efficiency: 4 && data get block 1029 104 1027 HeldItem.Item.components
+await-cmd 5 Marker: 72 && data get block 1029 104 1027 HeldItem.Item.components
+await-cmd 5 Found no elements matching HeldItem && data get block 1027 104 1026 HeldItem
+await-cmd 5 block data: 1$ && data get block 1027 104 1026 Tanks[0].TankContent.Fluid.amount
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

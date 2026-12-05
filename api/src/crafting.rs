@@ -14,6 +14,15 @@ pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 #[derive(Clone, Copy)]
 pub struct Crafting(InterfacePrefix<abi::CraftingV1>);
 
+/// Input slot roles at a smithing table.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmithingRole {
+    Template = 0,
+    Base = 1,
+    Addition = 2,
+}
+
 #[derive(Default)]
 pub struct RecipeMatch {
     /// Product as saved stack NBT.
@@ -21,6 +30,91 @@ pub struct RecipeMatch {
     /// Absent when the engine has no id for the built-in recipe.
     pub id: Option<String>,
     pub serializer: String,
+}
+
+/// Ingredient alternatives and effective remainder for an original grid cell.
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub struct PlacementCell {
+    pub alternatives: Vec<String>,
+    /// Saved stack NBT, or None when crafting consumes the ingredient without a remainder.
+    pub remainder: Option<Vec<u8>>,
+}
+
+/// The selected recipe and its original row-major grid cells (including empty cells).
+pub struct PlacementMatch {
+    pub recipe: RecipeMatch,
+    pub cells: Vec<PlacementCell>,
+}
+
+/// A discovered recipe's canonical ingredient order, before consumer-specific
+/// positioning in a crafting grid. Shapeless recipes use a packed row-major layout.
+pub struct DiscoveredRecipe {
+    pub recipe: RecipeMatch,
+    pub width: u8,
+    pub height: u8,
+    pub shaped: bool,
+    /// Exact supplied stack bytes; empty vectors represent empty cells.
+    pub cells: Vec<Vec<u8>>,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CookingKind {
+    Smelting = 0,
+    Smoking = 1,
+    Blasting = 2,
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct CookingRecipe {
+    pub result: Vec<u8>,
+    pub id: String,
+    pub ticks: u32,
+    pub experience: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnvilResult {
+    pub result: Vec<u8>,
+    pub levels: i32,
+    pub base_count: u8,
+    pub addition_count: u8,
+}
+
+unsafe extern "C" fn anvil_callback<F: FnOnce(AnvilResult) -> bool>(
+    ctx: *mut std::ffi::c_void,
+    result: abi::Str,
+    levels: i32,
+    base_count: u8,
+    addition_count: u8,
+) -> bool {
+    guard("anvil transaction", false, || {
+        if result.len == 0 || levels <= 0 || base_count == 0 {
+            return false;
+        }
+        // SAFETY: callback and result bytes are borrowed for the synchronous call.
+        let callback = unsafe { &mut *ctx.cast::<Option<F>>() }.take();
+        callback.is_some_and(|callback| {
+            callback(AnvilResult {
+                result: unsafe { result.bytes() }.to_vec(),
+                levels,
+                base_count,
+                addition_count,
+            })
+        })
+    })
+}
+
+unsafe extern "C" fn cooking_match(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: caller supplies its local recipe and the sink's borrowed bytes.
+    let (recipe, value) = unsafe { (&mut *ctx.cast::<CookingRecipe>(), value.bytes()) };
+    match key {
+        0 => recipe.result = value.to_vec(),
+        1 => recipe.id = std::str::from_utf8(value).unwrap_or_default().to_owned(),
+        2 => recipe.ticks = value.try_into().map(u32::from_le_bytes).unwrap_or(0),
+        3 => recipe.experience = value.try_into().map(f32::from_le_bytes).unwrap_or(f32::NAN),
+        _ => {}
+    }
 }
 
 /// Matches in the same stable engine order as normal crafting, without
@@ -110,6 +204,60 @@ unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::S
     }
 }
 
+unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller owns this record for the duration of the synchronous call.
+    let placement = unsafe { &mut *ctx.cast::<PlacementMatch>() };
+    if key < 3 {
+        // SAFETY: the recipe field and host buffer are live until the sink returns.
+        unsafe { matched((&raw mut placement.recipe).cast(), key, value) };
+        return;
+    }
+    let Ok(index) = usize::try_from((key - 3) / 2) else {
+        return;
+    };
+    let Some(cell) = placement.cells.get_mut(index) else {
+        return;
+    };
+    // SAFETY: the host borrows the bytes to the sink until it returns.
+    let bytes = unsafe { value.bytes() };
+    if (key - 3).is_multiple_of(2) {
+        if let Ok(id) = std::str::from_utf8(bytes) {
+            cell.alternatives.push(id.to_owned());
+        }
+    } else {
+        cell.remainder = Some(bytes.to_vec());
+    }
+}
+
+unsafe extern "C" fn discovered(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the SDK lends the record and the host lends the bytes synchronously.
+    let result = unsafe { &mut *ctx.cast::<DiscoveredRecipe>() };
+    if key < 3 {
+        // SAFETY: recipe and value remain live through this nested sink call.
+        unsafe { matched((&raw mut result.recipe).cast(), key, value) };
+        return;
+    }
+    let bytes = unsafe { value.bytes() };
+    if key == 3 {
+        if let [width, height, shaped] = bytes
+            && (1..=3).contains(width)
+            && (1..=3).contains(height)
+            && *shaped <= 1
+        {
+            result.width = *width;
+            result.height = *height;
+            result.shaped = *shaped == 1;
+            result
+                .cells
+                .resize(usize::from(*width) * usize::from(*height), Vec::new());
+        }
+    } else if let Ok(index) = usize::try_from(key - 4)
+        && let Some(cell) = result.cells.get_mut(index)
+    {
+        cell.extend_from_slice(bytes);
+    }
+}
+
 /// Collects results delivered in index order.
 unsafe extern "C" fn indexed(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     // SAFETY: ctx is the caller's local Vec and value is live until this sink returns.
@@ -180,8 +328,136 @@ fn collect_choices(
 }
 
 impl Crafting {
+    /// Query the native anvil without consuming inputs or experience.
+    pub fn anvil_result(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+    ) -> Option<AnvilResult> {
+        let mut result = None;
+        self.anvil_call(player, base, addition, name, false, |value| {
+            result = Some(value);
+            true
+        })
+        .then_some(result)
+        .flatten()
+    }
+
+    /// Recompute the result and debit native experience levels only if the caller
+    /// commits the supplied result and ingredient debits. The callback must use
+    /// nonblocking persistence and must not call any experience operation.
+    pub fn anvil_commit(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        commit: impl FnOnce(AnvilResult) -> bool,
+    ) -> bool {
+        self.anvil_call(player, base, addition, name, true, commit)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn anvil_call<F: FnOnce(AnvilResult) -> bool>(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        pay: bool,
+        callback: F,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, anvil)) else {
+            return false;
+        };
+        let mut callback = Some(callback);
+        // SAFETY: the table prefix covers anvil and all inputs/callback are borrowed.
+        unsafe {
+            ((&raw const (*table).anvil).read())(
+                player.raw,
+                abi::Str::new(base),
+                abi::Str::new(addition),
+                name.is_some(),
+                abi::Str::from(name.unwrap_or_default()),
+                pay,
+                (&raw mut callback).cast(),
+                anvil_callback::<F>,
+            )
+        }
+    }
+
+    pub fn require_anvil(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, anvil))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.anvil",
+                version: 1,
+            })
+    }
+
+    pub fn cooking_recipe(
+        self,
+        world: World<'_>,
+        kind: CookingKind,
+        input: &[u8],
+    ) -> Option<CookingRecipe> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_recipe))?;
+        let mut recipe = CookingRecipe {
+            experience: f32::NAN,
+            ..Default::default()
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut recipe).cast(),
+            put: cooking_match,
+        };
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let found = unsafe {
+            ((&raw const (*table).cooking_recipe).read())(
+                world.raw(),
+                kind as u8,
+                abi::Str::new(input),
+                sink,
+            )
+        };
+        (found
+            && !recipe.result.is_empty()
+            && !recipe.id.is_empty()
+            && recipe.ticks > 0
+            && recipe.experience.is_finite()
+            && recipe.experience >= 0.0)
+            .then_some(recipe)
+    }
+
+    pub fn cooking_fuel(self, kind: CookingKind, input: &[u8]) -> Option<(u32, Vec<u8>)> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_fuel))?;
+        let mut remainder = Vec::new();
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let ticks = unsafe {
+            ((&raw const (*table).cooking_fuel).read())(
+                kind as u8,
+                abi::Str::new(input),
+                crate::content::sink(&mut remainder),
+            )
+        };
+        (ticks > 0).then_some((ticks, remainder))
+    }
+
+    pub fn require_cooking(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, cooking_fuel))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.cooking",
+                version: 1,
+            })
+    }
     /// Finish these datapack crafting recipes of this mod after they match, like a Java
-    /// recipe overriding `assemble` and `getRemainingItems`. All share one function.
+    /// recipe overriding `assemble` and `getRemainingItems`. On hosts supporting
+    /// smithing finishers, dynamic smithing transforms also use this callback with
+    /// template, base and addition in order; they cannot return remainders.
     pub fn finish_recipes(
         self,
         registry: &mut Registry<'_>,
@@ -263,6 +539,201 @@ impl Crafting {
             )
         };
         (found && !recipe.result.is_empty() && !recipe.serializer.is_empty()).then_some(recipe)
+    }
+
+    /// Check that the host supports positioned crafting matches.
+    pub fn require_match_placement(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, match_placement))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.match_placement",
+                version: 1,
+            })
+    }
+
+    /// Match a positioned row-major grid without consuming items. Alternatives
+    /// follow the chosen recipe's ingredient assignment; empty cells remain empty.
+    /// Returns None for an unsupported host, invalid grid, or no match.
+    pub fn match_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+    ) -> Option<PlacementMatch> {
+        self.placement(world, width, height, grid, None)
+    }
+
+    /// Check support for selecting an exact enumerated recipe by identity.
+    pub fn require_selected_placement(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, match_selected_placement))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.match_selected_placement",
+                version: 1,
+            })
+    }
+
+    /// Require discovery by output and candidate ingredient stacks.
+    pub fn require_discover_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, discover_recipe))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.discover_recipe",
+                version: 1,
+            })
+    }
+
+    /// Search the live recipe catalog without supplying a positioned grid.
+    /// The optional exclusion tag is a recipe-serializer tag; the optional
+    /// suffix is compared to the recipe ID path. Candidate counts are ignored.
+    /// Returns None on older hosts, invalid inputs or no eligible recipe.
+    pub fn discover_recipe(
+        self,
+        world: World<'_>,
+        output_item: &str,
+        candidates: &[Vec<u8>],
+        excluded_serializer_tag: &str,
+        excluded_id_suffix: &str,
+    ) -> Option<DiscoveredRecipe> {
+        if output_item.is_empty()
+            || !(1..=9).contains(&candidates.len())
+            || candidates
+                .iter()
+                .any(|s| s.is_empty() || s.len() > abi::MAX_STACK_BYTES)
+        {
+            return None;
+        }
+        let table = self.0.upto(offset_of!(abi::CraftingV1, discover_recipe))?;
+        let views: Vec<_> = candidates
+            .iter()
+            .map(|stack| abi::Str::new(stack))
+            .collect();
+        let mut result = DiscoveredRecipe {
+            recipe: RecipeMatch::default(),
+            width: 0,
+            height: 0,
+            shaped: false,
+            cells: Vec::new(),
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut result).cast(),
+            put: discovered,
+        };
+        // SAFETY: the table is size-checked and all views and the sink are synchronous.
+        let found = unsafe {
+            ((&raw const (*table).discover_recipe).read())(
+                world.raw(),
+                abi::Str::from(output_item),
+                candidates.len() as u8,
+                views.as_ptr(),
+                abi::Str::from(excluded_serializer_tag),
+                abi::Str::from(excluded_id_suffix),
+                sink,
+            )
+        };
+        (found
+            && result.recipe.id.as_ref().is_some_and(|id| !id.is_empty())
+            && !result.recipe.result.is_empty()
+            && !result.recipe.serializer.is_empty()
+            && !result.cells.is_empty()
+            && result.cells.iter().any(|cell| !cell.is_empty())
+            && result
+                .cells
+                .iter()
+                .all(|cell| cell.is_empty() || candidates.contains(cell)))
+        .then_some(result)
+    }
+
+    /// Resolve a previously enumerated recipe against the current grid.
+    /// Missing IDs, stale results, and ambiguous definitions fail closed.
+    pub fn match_selected_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+        selected: &RecipeMatch,
+    ) -> Option<PlacementMatch> {
+        self.placement(world, width, height, grid, Some(selected))
+    }
+
+    fn placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+        selected: Option<&RecipeMatch>,
+    ) -> Option<PlacementMatch> {
+        if !(1..=MAX_CRAFTING_SIDE).contains(&width)
+            || !(1..=MAX_CRAFTING_SIDE).contains(&height)
+            || grid.len() != usize::from(width) * usize::from(height)
+        {
+            return None;
+        }
+        let mut placement = PlacementMatch {
+            recipe: RecipeMatch::default(),
+            cells: vec![PlacementCell::default(); grid.len()],
+        };
+        let views: Vec<_> = grid.iter().map(|stack| abi::Str::new(stack)).collect();
+        let sink = abi::Sink {
+            ctx: (&raw mut placement).cast(),
+            put: matched_placement,
+        };
+        let found = if let Some(selected) = selected {
+            let table = self
+                .0
+                .upto(offset_of!(abi::CraftingV1, match_selected_placement))?;
+            let id = selected.id.as_deref()?;
+            if id.is_empty() || selected.serializer.is_empty() || selected.result.is_empty() {
+                return None;
+            }
+            // SAFETY: size-checked table and all borrowed buffers live through the call.
+            unsafe {
+                ((&raw const (*table).match_selected_placement).read())(
+                    world.raw(),
+                    width,
+                    height,
+                    views.as_ptr(),
+                    abi::Str::from(id),
+                    abi::Str::from(selected.serializer.as_str()),
+                    abi::Str::new(&selected.result),
+                    sink,
+                )
+            }
+        } else {
+            let table = self.0.upto(offset_of!(abi::CraftingV1, match_placement))?;
+            // SAFETY: size-checked table and all borrowed buffers live through the call.
+            unsafe {
+                ((&raw const (*table).match_placement).read())(
+                    world.raw(),
+                    width,
+                    height,
+                    views.as_ptr(),
+                    sink,
+                )
+            }
+        };
+        (found
+            && !placement.recipe.result.is_empty()
+            && !placement.recipe.serializer.is_empty()
+            && selected.is_none_or(|selected| {
+                placement.recipe.id == selected.id
+                    && placement.recipe.serializer == selected.serializer
+                    && placement.recipe.result == selected.result
+            })
+            && grid.iter().zip(&placement.cells).all(|(stack, cell)| {
+                if stack.is_empty() {
+                    cell.alternatives.is_empty() && cell.remainder.is_none()
+                } else {
+                    !cell.alternatives.is_empty()
+                }
+            }))
+        .then_some(placement)
     }
 
     /// Enumerate real built-in and datapack recipe conflicts without changing
@@ -423,6 +894,25 @@ impl Crafting {
         .then_some(data)
     }
 
+    /// Whether any live smithing recipe accepts this saved stack in the given role.
+    /// Returns false for invalid or empty stacks and hosts without this capability.
+    pub fn smithing_ingredient(self, world: World<'_>, role: SmithingRole, stack: &[u8]) -> bool {
+        let Some(table) = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, smithing_ingredient))
+        else {
+            return false;
+        };
+        // SAFETY: the size check covers the field; the world and stack live for the call.
+        unsafe {
+            ((&raw const (*table).smithing_ingredient).read())(
+                world.raw(),
+                role as u8,
+                abi::Str::new(stack),
+            )
+        }
+    }
+
     /// The stack returned to the grid when this ingredient is consumed, as saved NBT.
     pub fn remainder(self, stack: &[u8]) -> Option<Vec<u8>> {
         let mut data = Vec::new();
@@ -439,6 +929,23 @@ impl Crafting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cooking_decoder_preserves_native_duration_and_experience() {
+        let mut recipe = CookingRecipe::default();
+        let ctx = (&raw mut recipe).cast();
+        // SAFETY: all borrowed buffers and the recipe live throughout each call.
+        unsafe {
+            cooking_match(ctx, 0, abi::Str::new(b"stack"));
+            cooking_match(ctx, 1, abi::Str::from("minecraft:iron_ingot"));
+            cooking_match(ctx, 2, abi::Str::new(&200u32.to_le_bytes()));
+            cooking_match(ctx, 3, abi::Str::new(&0.7f32.to_le_bytes()));
+        }
+        assert_eq!(recipe.result, b"stack");
+        assert_eq!(recipe.id, "minecraft:iron_ingot");
+        assert_eq!(recipe.ticks, 200);
+        assert_eq!(recipe.experience, 0.7);
+    }
 
     #[test]
     fn choice_decoder_preserves_order_and_recipe_identity() {

@@ -14,12 +14,46 @@ impl ModelDisplay {
         self.entity
     }
 
+    pub(crate) fn show_shaft_half(
+        &mut self,
+        world: World<'_>,
+        face: u8,
+        spin: [f32; 4],
+        shown: ItemDisplay,
+        transform: impl FnOnce(ItemDisplay) -> ItemDisplay,
+    ) {
+        self.show(
+            world,
+            "create:moddedmc/parts/encased_cogwheel/shaft",
+            &transform(ItemDisplay {
+                rotation: crate::steam_engine::compose(spin, crate::motor_orientation(face)),
+                ..shown
+            }),
+        );
+    }
+
     pub(crate) fn show(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
         self.show_item(world, model, transform, || {
             let stack = fastnbt::nbt!({
                 "id": "minecraft:paper",
                 "count": 1i32,
                 "components": {"minecraft:item_model": model}
+            });
+            fastnbt::to_bytes(&stack).ok()
+        });
+    }
+
+    /// Exterior machine geometry may be anchored inside an opaque carrier.
+    /// Ask the companion to sample neighboring world light, never fullbright.
+    pub(crate) fn show_exterior(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
+        self.show_item(world, model, transform, || {
+            let stack = fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {
+                    "minecraft:item_model": model,
+                    "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+                }
             });
             fastnbt::to_bytes(&stack).ok()
         });

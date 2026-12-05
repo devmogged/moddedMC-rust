@@ -1,0 +1,751 @@
+//! Capsid and void worm blocks from the 1.22.9 release.
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
+    },
+    entities::{self, ENTITY_LIVING},
+    interaction::{BlockUseResult, UseBlock},
+    item_input::{self, Offer},
+    stacks, tags,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex},
+};
+
+pub const CAPSID: &str = "alexsmobs:capsid";
+pub const BEAK: &str = "alexsmobs:void_worm_beak";
+pub const EFFIGY: &str = "alexsmobs:void_worm_effigy";
+pub const RESIDUE: &str = "alexsmobs:ender_residue";
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let c = content::require()?;
+    c.require_replaced()?;
+    c.require_extension(WorldExtension::BlockEntities)?;
+    c.require_extension(WorldExtension::NeighborSignal)?;
+    c.require_extension(WorldExtension::DescribeState)?;
+    item_input::require()?;
+    Ok(())
+}
+
+fn is_block(c: content::Content, state: u32, id: &str) -> bool {
+    c.describe_state(state)
+        .is_some_and(|name| name.split('[').next() == Some(id))
+}
+
+pub fn place(p: Placement<'_>) -> Option<u32> {
+    let c = content::require().ok()?;
+    if is_block(c, p.state, BEAK) {
+        let facing = FACES.get(usize::from(p.face))?;
+        return c.state(&format!(
+            "{BEAK}[facing={facing},powered={}]",
+            p.world.has_neighbor_signal(p.position)
+        ));
+    }
+    if is_block(c, p.state, EFFIGY) {
+        let facing = FACES.get(usize::from(p.face))?;
+        return c.state(&format!("{EFFIGY}[facing={facing}]"));
+    }
+    let index = ((p.yaw / 90.).round() as i32).rem_euclid(4) as usize;
+    let facing = ["south", "west", "north", "east"][index];
+    c.state(&format!("{CAPSID}[facing={facing}]"))
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let c = content::require().map_err(missing)?;
+    let props = HORIZONTAL.map(|f| format!("facing={f}"));
+    let states = props
+        .iter()
+        .map(|properties| State {
+            properties,
+            physical: "minecraft:purple_stained_glass",
+            model: "minecraft:block/purple_stained_glass",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect::<Vec<_>>();
+    c.add_block(
+        reg,
+        &Block {
+            id: CAPSID,
+            display_name: "Capsid",
+            entity: CAPSID,
+            item_model: "minecraft:block/purple_stained_glass",
+            states: &states,
+        },
+        Some(super::feeder::place),
+    )?;
+    c.set_block_material(
+        reg,
+        CAPSID,
+        &BlockMaterial {
+            template: "minecraft:glass",
+            hardness: Some(1.5),
+            map_color: Some("color_purple"),
+        },
+    )?;
+    c.on_replaced(reg, replaced)?;
+    item_input::require()
+        .map_err(missing)?
+        .register(reg, &[CAPSID], receive)?;
+    register_beak(reg)?;
+    register_effigy(reg)?;
+    register_residue(reg)?;
+    Ok(())
+}
+
+fn residue_selector(age: u8, slow: bool) -> String {
+    format!("{RESIDUE}[age={age},slow_decay={slow}]")
+}
+
+fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props: Vec<_> = (0..=3)
+        .flat_map(|age| [false, true].map(|slow| format!("age={age},slow_decay={slow}")))
+        .collect();
+    let states: Vec<_> = props
+        .iter()
+        .map(|properties| State {
+            properties,
+            physical: "minecraft:light_blue_stained_glass",
+            model: "minecraft:block/light_blue_stained_glass",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect();
+    c.add_block(
+        reg,
+        &Block {
+            id: RESIDUE,
+            display_name: "Ender Residue",
+            entity: "",
+            item_model: "minecraft:block/light_blue_stained_glass",
+            states: &states,
+        },
+        None,
+    )?;
+    c.set_block_material(
+        reg,
+        RESIDUE,
+        &BlockMaterial {
+            template: "minecraft:amethyst_block",
+            hardness: Some(0.2),
+            map_color: Some("color_light_blue"),
+        },
+    )?;
+    c.on_random_tick(
+        reg,
+        &[
+            super::platypus::EGG,
+            super::terrapin::EGG,
+            super::caiman::EGG,
+            super::pack6m_blocks::MUCUS,
+            super::skunk_spray::SPRAY,
+            RESIDUE,
+        ],
+        random_tick,
+    )
+}
+
+fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
+    let name = c.describe_state(state)?;
+    let props = name
+        .strip_prefix(RESIDUE)?
+        .strip_prefix('[')?
+        .strip_suffix(']')?;
+    let age = props
+        .split(',')
+        .find_map(|p| p.strip_prefix("age="))?
+        .parse()
+        .ok()?;
+    Some((age, props.split(',').any(|p| p == "slow_decay=true")))
+}
+
+fn advance_age(age: u8) -> Option<u8> {
+    (age < 3).then(|| age + 1)
+}
+
+fn increment(
+    world: World<'_>,
+    c: content::Content,
+    pos: Pos,
+    state: u32,
+    age: u8,
+    slow: bool,
+) -> bool {
+    let next = advance_age(age);
+    let selector = next.map_or_else(|| "minecraft:air".into(), |age| residue_selector(age, slow));
+    c.state(&selector)
+        .is_some_and(|id| world.compare_state(pos, state, id))
+        && next.is_some()
+}
+
+static DECAY: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn schedule_decay(world: World<'_>, pos: Pos) {
+    if let Some(now) = world.game_time() {
+        DECAY
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(world.id())
+            .or_default()
+            .entry(pos)
+            .or_insert(now + 20 + super::random(21) as i64);
+    }
+}
+
+fn random_tick(world: World<'_>, pos: Pos, state: u32) {
+    let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::skunk_spray::SPRAY) {
+        super::skunk_spray::random_tick(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::pack6m_blocks::MUCUS) {
+        super::pack6m_blocks::random_tick(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::caiman::EGG) {
+        super::caiman::hatch(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::terrapin::EGG) {
+        super::terrapin::hatch(world, pos, state);
+        return;
+    }
+    if !is_block(c, state, RESIDUE) {
+        super::platypus::hatch(world, pos, state);
+        return;
+    }
+    decay(world, pos, state, c);
+}
+
+fn decay(world: World<'_>, pos: Pos, state: u32, c: content::Content) {
+    let Some((age, slow)) = residue_props(c, state) else {
+        return;
+    };
+    if super::random(if slow { 15 } else { 5 }) != 0 {
+        schedule_decay(world, pos);
+        return;
+    }
+    for [x, y, z] in [
+        [1, 0, 0],
+        [-1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+        [0, 0, 1],
+        [0, 0, -1],
+    ] {
+        let neighbor = Pos {
+            x: pos.x + x,
+            y: pos.y + y,
+            z: pos.z + z,
+        };
+        let mut other = [0];
+        if world.read(&[neighbor], &mut other)
+            && let Some((age, slow)) = residue_props(c, other[0])
+            && increment(world, c, neighbor, other[0], age, slow)
+        {
+            schedule_decay(world, neighbor);
+        }
+    }
+    increment(world, c, pos, state, age, slow);
+}
+
+fn tick_decay(world: World<'_>, c: content::Content) {
+    let Some(now) = world.game_time() else { return };
+    let due = {
+        let mut scheduled = DECAY.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(positions) = scheduled.get_mut(&world.id()) else {
+            return;
+        };
+        let due: Vec<_> = positions
+            .iter()
+            .filter_map(|(&pos, &tick)| (tick <= now).then_some(pos))
+            .collect();
+        for pos in &due {
+            positions.remove(pos);
+        }
+        due
+    };
+    for pos in due {
+        let mut state = [0];
+        if world.read(&[pos], &mut state) {
+            decay(world, pos, state[0], c);
+        }
+    }
+}
+
+const fn box_at(min: [i16; 3], max: [i16; 3]) -> ShapeBox {
+    ShapeBox { min, max }
+}
+const EFFIGY_SHAPES: [[ShapeBox; 2]; 6] = [
+    [
+        box_at([0, 9, 0], [16, 16, 16]),
+        box_at([4, 0, 4], [12, 10, 12]),
+    ],
+    [
+        box_at([0, 0, 0], [16, 7, 16]),
+        box_at([4, 6, 4], [12, 16, 12]),
+    ],
+    [
+        box_at([0, 0, 9], [16, 16, 16]),
+        box_at([4, 4, 0], [12, 12, 10]),
+    ],
+    [
+        box_at([0, 0, 0], [16, 16, 7]),
+        box_at([4, 4, 6], [12, 12, 16]),
+    ],
+    [
+        box_at([9, 0, 0], [16, 16, 16]),
+        box_at([0, 4, 4], [10, 12, 12]),
+    ],
+    [
+        box_at([0, 0, 0], [7, 16, 16]),
+        box_at([6, 4, 4], [16, 12, 12]),
+    ],
+];
+
+fn register_effigy(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props = FACES.map(|face| format!("facing={face}"));
+    let states = props
+        .iter()
+        .zip(&EFFIGY_SHAPES)
+        .map(|(properties, shape)| State {
+            properties,
+            physical: "minecraft:purpur_block",
+            model: "minecraft:block/purpur_block",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape,
+        })
+        .collect::<Vec<_>>();
+    c.add_block(
+        reg,
+        &Block {
+            id: EFFIGY,
+            display_name: "Void Worm Effigy",
+            entity: "",
+            item_model: "minecraft:block/purpur_block",
+            states: &states,
+        },
+        Some(super::feeder::place),
+    )?;
+    c.set_block_material(
+        reg,
+        EFFIGY,
+        &BlockMaterial {
+            template: "minecraft:purpur_block",
+            hardness: Some(1.5),
+            map_color: Some("color_pink"),
+        },
+    )
+}
+
+fn register_beak(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props: Vec<_> = FACES
+        .iter()
+        .flat_map(|face| [false, true].map(|on| format!("facing={face},powered={on}")))
+        .collect();
+    let states: Vec<_> = props
+        .iter()
+        .map(|properties| State {
+            properties,
+            physical: "minecraft:structure_void",
+            model: "minecraft:block/purpur_block",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect();
+    c.add_block(
+        reg,
+        &Block {
+            id: BEAK,
+            display_name: "Void Worm Beak",
+            entity: "",
+            item_model: "minecraft:block/purpur_block",
+            states: &states,
+        },
+        Some(super::feeder::place),
+    )?;
+    c.set_block_material(
+        reg,
+        BEAK,
+        &BlockMaterial {
+            template: "minecraft:ancient_debris",
+            hardness: Some(1.),
+            map_color: Some("color_purple"),
+        },
+    )
+}
+
+#[derive(Default)]
+struct Beak {
+    progress: u8,
+    ticks: u8,
+}
+impl Beak {
+    fn step(&mut self, powered: bool) -> bool {
+        self.progress = if powered {
+            (self.progress + 1).min(5)
+        } else {
+            self.progress.saturating_sub(1)
+        };
+        let bite = self.progress == 5 && self.ticks == 0;
+        self.ticks = (self.ticks + 1) % 5;
+        bite
+    }
+}
+static BEAKS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Beak>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
+    let mut beaks = BEAKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&world.id())
+        .unwrap_or_default();
+    for event in events {
+        if event.reason != content::UNLOADED && is_block(c, event.state, BEAK) {
+            beaks.entry(event.position).or_default();
+        } else {
+            beaks.remove(&event.position);
+        }
+    }
+    beaks.retain(|&pos, beak| {
+        let mut state = [0];
+        if !world.read(&[pos], &mut state) {
+            return false;
+        }
+        let Some(name) = c.describe_state(state[0]) else {
+            return false;
+        };
+        let Some(props) = name
+            .strip_prefix(BEAK)
+            .and_then(|s| s.strip_prefix('['))
+            .and_then(|s| s.strip_suffix(']'))
+        else {
+            return false;
+        };
+        let Some(facing) = props.split(',').find_map(|p| p.strip_prefix("facing=")) else {
+            return false;
+        };
+        let powered = world.has_neighbor_signal(pos);
+        if let Some(next) = c.state(&format!("{BEAK}[facing={facing},powered={powered}]"))
+            && next != state[0]
+        {
+            world.compare_state(pos, state[0], next);
+        }
+        if beak.step(powered)
+            && let Ok(es) = entities::require()
+        {
+            let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            for id in es.entities_in(world, min, min.map(|v| v + 1.), 0) {
+                es.with_entity(world, id, |entity| {
+                    if entity.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                        entity.hurt("minecraft:generic", 5.);
+                    }
+                });
+            }
+        }
+        true
+    });
+    BEAKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(world.id(), beaks);
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Capsid {
+    stack: Option<super::MobNbt>,
+    transform: u16,
+}
+impl Capsid {
+    fn load(world: World<'_>, pos: Pos) -> Self {
+        world
+            .entity(pos)
+            .and_then(|b| fastnbt::from_bytes(&b).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self, world: World<'_>, pos: Pos) -> bool {
+        fastnbt::to_bytes(self).is_ok_and(|b| world.set_entity(pos, &b))
+    }
+    fn insert(&mut self, mut incoming: super::MobNbt, max: u32) -> bool {
+        incoming.insert("count".into(), Value::Int(1));
+        if let Some(current) = &mut self.stack {
+            let Some(Value::Int(count)) = current.get("count") else {
+                return false;
+            };
+            if current.get("id") != incoming.get("id")
+                || *count < 1
+                || (*count as u32).saturating_add(1) >= max
+            {
+                return false;
+            }
+            current.insert("count".into(), Value::Int(count + 1));
+        } else {
+            self.stack = Some(incoming);
+            self.transform = 0;
+        }
+        true
+    }
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
+    if click.sneaking {
+        return BlockUseResult::Pass;
+    }
+    let Ok(st) = stacks::require() else {
+        return BlockUseResult::Fail;
+    };
+    let raw = click.stack.read();
+    let incoming = raw
+        .as_deref()
+        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(b).ok());
+    if incoming
+        .as_ref()
+        .is_some_and(|s| s.get("id") == Some(&Value::String(CAPSID.into())))
+    {
+        return BlockUseResult::Pass;
+    }
+    let mut capsid = Capsid::load(click.world, click.position);
+    if let Some((item, info)) = incoming.zip(raw.as_deref().and_then(|b| st.info(b)))
+        && info.count > 0
+        && capsid.insert(item, info.max_count)
+    {
+        if !capsid.save(click.world, click.position) {
+            return BlockUseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return BlockUseResult::Success;
+    }
+    if let Some(item) = capsid.stack.take() {
+        let Ok(raw) = fastnbt::to_bytes(&item) else {
+            return BlockUseResult::Fail;
+        };
+        capsid.transform = 0;
+        if !capsid.save(click.world, click.position) {
+            return BlockUseResult::Fail;
+        }
+        if st
+            .spawn(click.world, center(click.position), [0.; 3], &raw)
+            .is_none()
+        {
+            capsid.stack = Some(item);
+            capsid.save(click.world, click.position);
+            return BlockUseResult::Fail;
+        }
+    }
+    BlockUseResult::Success
+}
+
+fn receive(offer: Offer<'_>) -> u32 {
+    let (Ok(st), Ok(item)) = (
+        stacks::require(),
+        fastnbt::from_bytes::<super::MobNbt>(offer.stack),
+    ) else {
+        return 0;
+    };
+    let Some(info) = st.info(offer.stack) else {
+        return 0;
+    };
+    let mut capsid = Capsid::load(offer.world, offer.position);
+    u32::from(
+        capsid.insert(item, info.max_count)
+            && (offer.simulate || capsid.save(offer.world, offer.position)),
+    )
+}
+
+fn replaced(world: World<'_>, event: &ContentEvent) {
+    let Ok(c) = content::require() else { return };
+    if !is_block(c, event.previous, CAPSID)
+        || is_block(c, event.state, CAPSID)
+        || event.reason == content::MOVED_STATE_CHANGED
+    {
+        return;
+    }
+    if let Some(capsid) = world
+        .block_entity(event.position)
+        .and_then(|b| fastnbt::from_bytes::<Capsid>(&b).ok())
+        && let Some(item) = capsid.stack
+        && let (Ok(raw), Ok(st)) = (fastnbt::to_bytes(&item), stacks::require())
+    {
+        st.spawn(world, center(event.position), [0.; 3], &raw);
+    }
+}
+
+static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
+    capsid_recipe_with(item, |id| {
+        tags::require().is_ok_and(|t| t.contains("item", "minecraft:music_discs", id))
+    })
+}
+
+fn capsid_recipe_with(
+    item: &super::MobNbt,
+    is_disc: impl FnOnce(&str) -> bool,
+) -> Option<(&'static str, u16)> {
+    use super::pack6f_extras::{CARVER, SHATTERED, WORM};
+    match item.get("id") {
+        Some(Value::String(id)) if id == "alexsmobs:mosquito_larva" => Some((WORM, 120)),
+        Some(Value::String(id)) if id == "minecraft:cod" => Some(("alexsmobs:cosmic_cod", 120)),
+        Some(Value::String(id)) if id == CARVER => Some((SHATTERED, 200)),
+        Some(Value::String(id)) if is_disc(id) => Some(("alexsmobs:music_disc_daze", 120)),
+        _ => None,
+    }
+}
+
+pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let Ok(c) = content::require() else { return };
+    tick_beaks(world, events, c);
+    tick_decay(world, c);
+    let mut positions = LOADED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&world.id())
+        .unwrap_or_default();
+    for event in events {
+        if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
+            positions.insert(event.position);
+        } else {
+            positions.remove(&event.position);
+        }
+    }
+    for &pos in &positions {
+        let mut data = Capsid::load(world, pos);
+        let Some(item) = &data.stack else { continue };
+        let above = Pos {
+            y: pos.y + 1,
+            ..pos
+        };
+        let mut state = [0];
+        if !world.read(&[above], &mut state) || is_block(c, state[0], CAPSID) {
+            continue;
+        }
+        let Some((result, duration)) = capsid_recipe(item) else {
+            continue;
+        };
+        // The source converts when transformTime exceeds the recipe duration.
+        if data.transform <= duration {
+            data.transform += 1;
+            data.save(world, pos);
+            continue;
+        }
+        let mut extra = item.clone();
+        let remaining = match extra.get("count") {
+            Some(Value::Int(n)) => n - 1,
+            _ => 0,
+        };
+        data.stack = Some(super::MobNbt::from([
+            ("id".into(), Value::String(result.into())),
+            ("count".into(), Value::Int(1)),
+        ]));
+        data.transform = 0;
+        if data.save(world, pos) && remaining > 0 {
+            extra.insert("count".into(), Value::Int(remaining));
+            if let (Ok(st), Ok(raw)) = (stacks::require(), fastnbt::to_bytes(&extra)) {
+                st.spawn(world, center(pos), [0.; 3], &raw);
+            }
+        }
+    }
+    LOADED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(world.id(), positions);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn capsid_recipes_match_release_durations() {
+        use super::super::pack6f_extras::{CARVER, SHATTERED, WORM};
+        let item = |id: &str| super::super::MobNbt::from([("id".into(), Value::String(id.into()))]);
+        assert_eq!(capsid_recipe(&item(CARVER)), Some((SHATTERED, 200)));
+        assert_eq!(
+            capsid_recipe(&item("minecraft:cod")),
+            Some(("alexsmobs:cosmic_cod", 120))
+        );
+        assert_eq!(capsid_recipe(&item("minecraft:cooked_cod")), None);
+        assert_eq!(
+            capsid_recipe(&item("alexsmobs:mosquito_larva")),
+            Some((WORM, 120))
+        );
+        assert_eq!(capsid_recipe(&item("minecraft:stone")), None);
+        assert_eq!(
+            capsid_recipe_with(&item("minecraft:music_disc_13"), |id| id
+                == "minecraft:music_disc_13"),
+            Some(("alexsmobs:music_disc_daze", 120))
+        );
+    }
+    #[test]
+    fn residue_ages_three_times_then_disappears() {
+        assert_eq!(
+            (0..=3).map(advance_age).collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3), None]
+        );
+        assert_eq!(
+            residue_selector(2, true),
+            "alexsmobs:ender_residue[age=2,slow_decay=true]"
+        );
+    }
+    #[test]
+    fn beak_requires_five_powered_ticks_and_bites_every_five_ticks() {
+        let mut beak = Beak::default();
+        for _ in 0..5 {
+            assert!(!beak.step(true));
+        }
+        assert!(beak.step(true));
+        for _ in 0..4 {
+            assert!(!beak.step(true));
+        }
+        assert!(beak.step(true));
+        assert!(!beak.step(false));
+        assert_eq!(beak.progress, 4);
+    }
+    #[test]
+    fn capsid_inserts_one_and_respects_strict_release_stack_limit() {
+        let item = super::super::MobNbt::from([
+            ("id".into(), Value::String("minecraft:stone".into())),
+            ("count".into(), Value::Int(64)),
+        ]);
+        let mut data = Capsid::default();
+        assert!(data.insert(item.clone(), 3));
+        assert!(data.insert(item.clone(), 3));
+        assert!(!data.insert(item, 3));
+        assert_eq!(data.stack.unwrap()["count"], Value::Int(2));
+    }
+}

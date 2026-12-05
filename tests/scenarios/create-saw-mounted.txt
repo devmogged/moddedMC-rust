@@ -25,13 +25,13 @@ cmd setblock 2581 101 2579 create:mechanical_saw[facing=up]
 cmd item replace entity tester hotbar.0 with create:shaft
 wait 0.5
 bot use 2581 101 2579 up main 0.5 0.75 0.6875
-wait 0.5
-expect Filter: create:shaft
+await 8 Filter: create:shaft
 cmd fill 2582 102 2580 2582 104 2580 minecraft:oak_log
 cmd setblock 2582 104 2581 minecraft:oak_leaves[distance=1,persistent=true]
 wait 0.5
 cmd kinetics 2580 100 2580 -128
-wait 0.35
+await-cmd 5 ^Test passed && execute positioned 2580.5 101.5 2580.5 if entity @e[type=minecraft:block_display,distance=..0.05]
+wait 0.2
 bot expect block 2582 102 2580 minecraft:oak_log
 bot expect entity minecraft:block_display near 2580.5 101.5 2580.5 within 0.05
 bot expect entity minecraft:item_display near 2581.5 102.5 2580.5 within 0.55 count 1

@@ -26,10 +26,17 @@ expect Compass or dimension changed
 reject Compass search started
 bot use-item off
 wait 2
-reject \[bot\] dialog button: minecraft:birch_forest ->|\[bot\] dialog button: Find next / retry ->
+reject \[bot\] dialog button: Find next / retry ->
 reject \[bot\] dialog: .*Distance: [0-9]+ blocks
-expect \[bot\] dialog button: minecraft:basalt_deltas ->
+expect-all \[bot\] dialog button: minecraft:basalt_deltas -> && \[bot\] dialog button: minecraft:birch_forest ->
 expect \[bot\] dialog: .*Return to the target dimension to follow the needle
+cmd experience set tester 7 levels
+bot click-label minecraft:birch_forest
+wait 1
+reject Compass search started
+expect \[bot\] chat: .*Target is not available in this dimension
+cmd experience query tester levels
+await 2 tester has 7 experience levels
 bot expect tracker 45 minecraft:overworld -287 6
 wait 1
 expect \[bot\] expect inventory ok tracker 45 minecraft:overworld -287 6

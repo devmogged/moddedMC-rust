@@ -12,8 +12,6 @@ use moddedmc_api::{
 use std::collections::HashMap;
 use std::sync::OnceLock;
 pub const ID: &str = "createaddition:capacitor";
-pub const CAPACITY: i32 = 5000;
-pub const CHARGE_RATE: i32 = 500;
 type Tag = HashMap<String, Value>;
 const SERVICE: &str = "createaddition:item_energy";
 static HOST: OnceLock<services::Services> = OnceLock::new();
@@ -50,7 +48,9 @@ fn valid_stack(bytes: &[u8]) -> Option<Tag> {
         return None;
     }
     let stored = energy(&stack)?;
-    (0..=CAPACITY).contains(&stored).then_some(stack)
+    (0..=crate::config::get().capacitor_capacity)
+        .contains(&stored)
+        .then_some(stack)
 }
 
 unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
@@ -64,7 +64,7 @@ unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
         unsafe {
             out.write(Energy {
                 stored: energy(&stack).unwrap_or_default(),
-                capacity: CAPACITY,
+                capacity: crate::config::get().capacitor_capacity,
                 can_receive: true,
                 can_extract: true,
             })
@@ -146,7 +146,10 @@ pub fn set_energy(stack: &mut Tag, requested: i32) -> Option<()> {
         else {
             return None;
         };
-        data.insert("energy".into(), Value::Int(requested.min(CAPACITY)));
+        data.insert(
+            "energy".into(),
+            Value::Int(requested.min(crate::config::get().capacitor_capacity)),
+        );
         components.insert("minecraft:max_stack_size".into(), Value::Int(1));
     }
     Some(())
@@ -156,11 +159,14 @@ pub fn transfer(stack: &mut Tag, requested: i32, receive: bool, simulate: bool) 
         return 0;
     };
     let available = if receive {
-        CAPACITY.wrapping_sub(stored)
+        crate::config::get().capacitor_capacity.wrapping_sub(stored)
     } else {
         stored
     };
-    let amount = requested.min(CHARGE_RATE).min(available).max(0);
+    let amount = requested
+        .min(crate::config::get().capacitor_rate)
+        .min(available)
+        .max(0);
     if !simulate
         && amount > 0
         && set_energy(

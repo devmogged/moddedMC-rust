@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
@@ -16,7 +17,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -25,6 +29,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +47,13 @@ public final class Companion implements ClientModInitializer {
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
+        private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
+        private volatile Map<BlockState, Integer> beaconColors = Map.of();
+        private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
+        private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
+        private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
+        private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -55,16 +67,27 @@ public final class Companion implements ClientModInitializer {
         PackScreens.register();
         LoopMusic.register();
         EntityAudio.register();
+        CarrierDimensions.register();
+        MobPresentation.register();
+        BlockEntityPresentation.register();
+        MobModels.register();
+        dev.moddedmc.companion.rig.DisplayMeshes.register();
         if (FabricLoader.getInstance().isModLoaded("geckolib")) {
             BlockDisplayAudio.register();
         }
         EntityChatter.register();
         CameraImpulse.register();
+        EntityTeleport.register();
+        CustomParticles.register();
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
+        PrivateMeshes.register();
+        BlockTooltips.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
+        dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
+        SoundVolumes.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
@@ -90,10 +113,15 @@ public final class Companion implements ClientModInitializer {
         session = null;
         negotiated = false;
         capabilities = 0;
+        MeasurementTools.clear();
     }
 
     public static boolean negotiated() {
         return negotiated;
+    }
+
+    public static boolean canUsePreUseRay() {
+        return negotiated && (capabilities & Protocol.PRE_USE_RAY) != 0;
     }
 
     static boolean canUseBlockDisplays() {
@@ -120,6 +148,48 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape carrierShape(BlockState state) {
         var current = session;
         return current == null ? null : current.carrierShapes.shapes().get(state);
+    }
+
+    public static ChunkSectionLayer glassLayer(BlockState state) {
+        var current = session;
+        return current == null ? null : current.glassRendering.layer(state);
+    }
+
+    public static Boolean glassSkipRendering(BlockState state, BlockState neighbor) {
+        var current = session;
+        return current == null ? null : current.glassRendering.skipRendering(state, neighbor);
+    }
+
+    public static List<BlockTintSource> modelTints(BlockState state) {
+        var current = session;
+        return current == null ? null : current.modelTints.get(state);
+    }
+
+    public static Integer itemModelTint(ItemStack stack, int index) {
+        var current = session;
+        if (current == null) return null;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null) return null;
+        var tints = current.itemModelTints.get(id);
+        if (tints == null) return null;
+        var tint = tints.get(index);
+        return tint == null ? null : ModelTints.itemColor(tint);
+    }
+
+    public static ItemGauges.Gauge itemGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemGauges.get(id);
+    }
+
+    static MeasurementTools.Tool measurementTool(Identifier id) {
+        var current = session;
+        return current == null || id == null ? null : current.measurementTools.get(id);
+    }
+
+    public static Integer beaconColor(BlockState state) {
+        var current = session;
+        return current == null ? null : current.beaconColors.get(state);
     }
 
     static boolean hasSlidingDoorShapes() {
@@ -152,7 +222,7 @@ public final class Companion implements ClientModInitializer {
 
     public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
         var current = session;
-        if (current == null || !current.offer.zipSha1().equals(zipSha1)) return null;
+        if (current == null || current.offer.manifest() == null || !current.offer.zipSha1().equals(zipSha1)) return null;
         URI base;
         try {
             base = url.toURI();
@@ -161,13 +231,42 @@ public final class Companion implements ClientModInitializer {
         }
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         Path local = PackCache.materialize(cache, downloads, current.offer.manifest(), key -> open(base.resolve(key), proxy));
+        loadCatalogs(current, local);
+        LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
+        return local;
+    }
+
+    /** Called only after Minecraft's download worker has verified the expected ZIP hash. */
+    public static void loadVerifiedZip(Path local, String zipSha1) {
+        var current = session;
+        if (current == null || current.offer.manifest() != null || !current.offer.zipSha1().equals(zipSha1)) return;
+        loadCatalogs(current, local);
+        LOGGER.info("Loaded verified moddedMC fallback ZIP {}", zipSha1);
+    }
+
+    private static void loadCatalogs(Session current, Path local) {
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);
         current.trapdoors = TrapdoorCatalog.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
-        LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
-        return local;
+        current.blockSounds = BlockSoundProfiles.load(local);
+        current.glassRendering = GlassRendering.load(local);
+        current.beaconColors = BeaconColors.load(local);
+        current.modelTints = ModelTints.load(local);
+        current.itemModelTints = ModelTints.loadItems(local);
+        current.itemGauges = ItemGauges.load(local);
+        current.measurementTools = MeasurementTools.load(local);
+    }
+
+    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
+        var current = session;
+        return current == null ? null : current.blockSounds.states().get(state);
+    }
+
+    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
+        var current = session;
+        return current == null ? null : current.blockSounds.at(state, pos);
     }
 
     private static InputStream open(URI uri, Proxy proxy) throws IOException {

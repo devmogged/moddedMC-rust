@@ -1,0 +1,47 @@
+# HurtByTargetGoal inflates the struck roadrunner's body, not a shifted block cube.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1012 1023 1039 1031
+await-cmd 30 ^Test passed && execute if loaded 1012 104 1023 if loaded 1025 104 1023 if loaded 1039 104 1023 if loaded 1012 104 1031 if loaded 1025 104 1031 if loaded 1039 104 1031
+cmd fill 1012 104 1023 1039 104 1031 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1012 105 1023 1039 110 1031 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs roadrunner 1025 105 1027
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add bounds_source
+await 15 Added tag 'bounds_source'
+cmd attribute @e[tag=bounds_source,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=bounds_source,limit=1] minecraft:follow_range base set 10
+cmd alexsmobs roadrunner 1015 105 1027
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!bounds_source,limit=1] add bounds_west
+await 15 Added tag 'bounds_west'
+cmd data merge entity @e[tag=bounds_west,limit=1] {NoAI:1b}
+await 15 Modified entity data of Chicken
+cmd alexsmobs roadrunner 1036 105 1027
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!bounds_source,tag=!bounds_west,limit=1] add bounds_east
+await 15 Added tag 'bounds_east'
+cmd data merge entity @e[tag=bounds_east,limit=1] {NoAI:1b}
+await 15 Modified entity data of Chicken
+# Adult chicken carrier width is 0.4. West overlaps the inflated box by
+# 0.1, east is outside it (but inside the old +1 shifted search).
+cmd tp @e[tag=bounds_west,limit=1] 1015.2 105 1027.5
+cmd tp @e[tag=bounds_east,limit=1] 1036.2 105 1027.5
+cmd tp @e[tag=bounds_source,limit=1] 1025.5 105 1027.5
+cmd summon minecraft:pig 1025.5 105 1029.5 {NoAI:1b,Tags:["bounds_attacker"]}
+await 15 Summoned new Pig
+cmd damage @e[tag=bounds_source,limit=1] 1 minecraft:mob_attack by @e[tag=bounds_attacker,limit=1]
+await 15 Applied 1 damage to Chicken
+await-cmd 5 following entity data: .*Target:.* && data get entity @e[tag=bounds_west,limit=1] data."alexsmobs:roadrunner_alert"
+cmd data get entity @e[tag=bounds_east,limit=1] data."alexsmobs:roadrunner_alert"
+await 5 Found no elements matching
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

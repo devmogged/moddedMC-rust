@@ -8,7 +8,7 @@ use super::{flow_runtime::EndpointKind, smart_tank, tank::TankInventory};
 
 const ID: &str = "create_enchantment_industry:grindstone_drain";
 // Keep in sync with CEI's declared default (the release config has a contradictory minimum).
-const CAPACITY: u32 = 1000;
+pub(super) const CAPACITY: u32 = 1000;
 
 pub(super) fn states(content: Content) -> impl Iterator<Item = (u32, EndpointKind)> {
     [(2, "north"), (3, "south"), (4, "west"), (5, "east")]

@@ -19,9 +19,6 @@ use crate::{RUNTIME, trading::Machine};
 
 pub const BLOCK: &str = "easy_villagers:auto_trader";
 const FIELD: &str = "EasyVillagers";
-const INTERVAL: u64 = 20;
-const RESTOCK_MIN: i64 = 20 * 60;
-const RESTOCK_SPREAD: i64 = 20 * 60 * 2;
 // A captured villager alone may use 64 KiB; allow additional bank/workstation
 // state inside the host's 2 MiB atomic block-entity transaction ceiling.
 const MAX_STATE: usize = 256 * 1024;
@@ -71,8 +68,12 @@ fn next_restock(now: i64, pos: Pos) -> i64 {
         ^ (pos.x as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9)
         ^ (pos.y as i64 as u64).wrapping_mul(0x94D0_49BB_1331_11EB)
         ^ (pos.z as i64 as u64);
-    now.saturating_add(RESTOCK_MIN)
-        .saturating_add((seed % RESTOCK_SPREAD as u64) as i64)
+    let settings = crate::config::get();
+    now.saturating_add(crate::config::restock_delay(
+        seed,
+        settings.auto_trader_restock_min_time,
+        settings.auto_trader_restock_max_time,
+    ))
 }
 
 fn from_blob(value: &Value) -> Option<Vec<u8>> {
@@ -236,17 +237,40 @@ impl Station {
 
     /// The source's common trader tick advances babies even when there are no
     /// ingredients. Keep age, restock and automatic trade in the same CAS.
-    fn tick(&mut self, now: i64, pos: Pos, max_count: impl Fn(&[u8]) -> Option<u32>) -> bool {
+    fn tick(
+        &mut self,
+        now: i64,
+        pos: Pos,
+        max_count: impl Fn(&[u8]) -> Option<u32>,
+        world: Option<World<'_>>,
+    ) -> bool {
         if now < 0 || self.machine.villager.is_empty() {
             return false;
         }
-        let mut changed = crate::utility::advance_age(&mut self.machine.villager, INTERVAL as i32);
-        if self.can_restock() && now >= self.next_restock {
+        let settings = crate::config::get();
+        let mut changed =
+            crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
+        if let Some(world) = world {
+            changed |= crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
+        }
+        // TraderTileentityBase.java:152 requires the deadline to have passed.
+        if self.can_restock() && now > self.next_restock {
             let _ = self.machine.restock();
             self.next_restock = next_restock(now, pos);
             changed = true;
         }
-        changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        if (now as u64 % settings.auto_trader_cooldown) < settings.auto_step() {
+            changed |= self
+                .machine
+                .trade_with_limits(
+                    max_count,
+                    false,
+                    None,
+                    None,
+                    world.map(|world| (world, pos)),
+                )
+                .is_ok();
+        }
         changed
     }
 
@@ -272,15 +296,17 @@ impl Station {
             return false;
         }
         self.workstation = Some(item.into());
-        if !self.machine.villager.is_empty() {
-            let _ = crate::utility::assign_workstation(&mut self.machine.villager, item);
+        if !self.machine.villager.is_empty()
+            && crate::utility::assign_workstation(&mut self.machine.villager, item)
+        {
+            self.machine.selected = 0;
         }
         self.next_restock = 0;
         true
     }
 
     fn take_workstation(&mut self) -> Option<Vec<u8>> {
-        if !self.machine.villager.is_empty() || self.machine.input.iter().any(Option::is_some) {
+        if !self.machine.villager.is_empty() {
             return None;
         }
         let workstation = self.workstation.as_deref()?;
@@ -288,6 +314,17 @@ impl Station {
         self.workstation = None;
         self.next_restock = 0;
         Some(stack)
+    }
+
+    pub(crate) fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
+        if sneaking {
+            self.machine
+                .take_villager()
+                .or_else(|| self.take_workstation())
+                .or_else(|| self.machine.pop_input())
+        } else {
+            self.machine.pop_output()
+        }
     }
 }
 
@@ -366,14 +403,26 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             })
             .unwrap_or(0);
         if count == 0 {
-            return BlockUseResult::Fail;
+            ctx.action_bar("Auto Trader has no available offers");
+            return BlockUseResult::Success;
         }
         station.machine.selected = (station.machine.selected + 1) % count;
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
         return if ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
-            ctx.action_bar("Selected next villager trade");
+            let feedback = crate::trading::offer_feedback(
+                &station.machine.villager,
+                station.machine.selected,
+                false,
+                None,
+                None,
+            );
+            ctx.action_bar(
+                feedback
+                    .as_deref()
+                    .unwrap_or("Auto Trader has no available offer"),
+            );
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
@@ -385,6 +434,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Fail;
         };
         let item_id = stack_id(&stack);
+        let had_workstation = station.workstation.is_some();
         let accepted = if item_id.as_deref() == Some(crate::capsule::ITEM) {
             u32::from(station.place_villager(&stack))
         } else if !ctx.sneaking
@@ -409,74 +459,60 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ctx.action_bar("Auto Trader has no space for this item");
             return BlockUseResult::Success;
         }
+        crate::trading::ensure_native_offers(
+            ctx.world,
+            ctx.position,
+            &mut station.machine.villager,
+        );
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
-        if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
+        if !crate::utility::deposit_held(ctx, &snapshot, &stack, accepted, &bytes) {
             return BlockUseResult::Fail;
         }
-        ctx.stack.shrink(accepted);
+        if item_id.as_deref() == Some(crate::capsule::ITEM)
+            || (!had_workstation
+                && station.workstation.is_some()
+                && !station.machine.villager.is_empty())
+        {
+            crate::sound::trader_install(
+                ctx.world,
+                ctx.position,
+                station.workstation.as_deref(),
+                station.machine.profession().as_deref(),
+            );
+        }
         return BlockUseResult::Success;
     }
 
     // Normal empty hand takes one ready output stack. Sneak-empty-hand
-    // retrieves the stored villager first, followed by unused input stacks,
-    // then the installed workstation. This permits lossless deconstruction
+    // retrieves the stored villager first, then the installed workstation
+    // (TraderBlockBase.java:68-93), followed by unused input stacks.
+    // This permits lossless deconstruction
     // without breaking the custom block.
-    let item = if ctx.sneaking {
-        station
-            .machine
-            .take_villager()
-            .or_else(|| station.machine.pop_input())
-            .or_else(|| station.take_workstation())
-    } else {
-        station.machine.pop_output()
-    };
+    let had_villager = !station.machine.villager.is_empty();
+    let item = station.extract(ctx.sneaking);
     let Some(item) = item else {
-        ctx.action_bar("Auto Trader: insert a villager and trade ingredients");
+        let feedback = crate::trading::offer_feedback(
+            &station.machine.villager,
+            station.machine.selected,
+            false,
+            None,
+            None,
+        );
+        ctx.action_bar(
+            feedback
+                .as_deref()
+                .unwrap_or("Auto Trader: insert a villager and trade ingredients"),
+        );
         return BlockUseResult::Success;
     };
     let Some(bytes) = station.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
-        return BlockUseResult::Fail;
-    }
-    // Vanilla Inventory.placeItemBackInInventory may drop overflow nearby.
-    // If that operation fails synchronously, restore the exact prior station
-    // state only while nobody else has mutated this incarnation. Otherwise
-    // drop this one extracted item at the player's feet, never fabricating an
-    // extra output stack or overwriting a concurrent interaction.
-    if !ctx.give(&item) {
-        if let Some(after) = ctx.world.entity_snapshot(ctx.position)
-            && after.state == snapshot.state
-            && after.nbt == bytes
-            && ctx
-                .world
-                .compare_entity(ctx.position, &after, &snapshot.nbt)
-        {
-            return BlockUseResult::Fail;
-        }
-        let pos = ctx.position;
-        if !runtime.stacks.is_some_and(|stacks| {
-            stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 1.0,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.0, 0.2, 0.0],
-                    &item,
-                )
-                .is_some()
-        }) {
-            moddedmc_api::error("easy_villagers: failed to refund committed extraction");
-        }
-        return BlockUseResult::Fail;
-    }
-    BlockUseResult::Success
+    let cue =
+        (had_villager && station.machine.villager.is_empty()).then_some(crate::sound::CELEBRATE);
+    crate::utility::withdraw_to_player(ctx, &snapshot, &bytes, &item, cue)
 }
 
 fn stack_id(stack: &[u8]) -> Option<String> {
@@ -519,7 +555,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 sites.insert(event.position);
             }
         }
-        if !tick.is_multiple_of(INTERVAL) {
+        if !tick.is_multiple_of(crate::config::get().auto_step()) {
             return;
         }
         sites.iter().copied().collect::<Vec<_>>()
@@ -540,16 +576,35 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         };
         let now = world.game_time().unwrap_or(-1);
-        if !station.tick(now, pos, |saved| {
-            runtime
-                .stacks
-                .and_then(|stacks| stacks.info(saved))
-                .map(|info| info.max_count)
-        }) {
+        if !station.machine.villager.is_empty() {
+            crate::sound::ambient(
+                world,
+                pos,
+                now,
+                crate::config::get().auto_step(),
+                crate::sound::AMBIENT,
+            );
+        }
+        let previous_restock = station.next_restock;
+        if !station.tick(
+            now,
+            pos,
+            |saved| {
+                runtime
+                    .stacks
+                    .and_then(|stacks| stacks.info(saved))
+                    .map(|info| info.max_count)
+            },
+            Some(world),
+        ) {
             continue;
         }
-        if let Some(bytes) = station.write(pos) {
-            let _ = world.compare_entity(pos, &snapshot, &bytes);
+        if let Some(bytes) = station.write(pos)
+            && world.compare_entity(pos, &snapshot, &bytes)
+            && station.next_restock != previous_restock
+            && let Some(workstation) = station.workstation.as_deref()
+        {
+            crate::sound::work(world, pos, workstation);
         }
     }
 }
@@ -784,16 +839,33 @@ mod tests {
     }
 
     #[test]
+    fn automatic_trader_restocks_only_after_saved_deadline() {
+        let pos = Pos { x: 8, y: 64, z: -3 };
+        let mut station = Station::read(&empty()).unwrap();
+        let mut adult: Compound = fastnbt::from_bytes(&crate::capsule::tests::sample()).unwrap();
+        adult.insert("Age".into(), Value::Int(0));
+        station.machine.villager = fastnbt::to_bytes(&adult).unwrap();
+        assert!(station.add_workstation("minecraft:lectern"));
+        station.next_restock = 1200;
+        let mut station = Station::read(&station.write(pos).unwrap()).unwrap();
+        assert!(station.can_restock());
+        assert!(!station.tick(1200, pos, |_| Some(64), None));
+        assert_eq!(station.next_restock, 1200);
+        assert!(station.tick(1220, pos, |_| Some(64), None));
+        assert!(station.next_restock > 1220);
+    }
+
+    #[test]
     fn automatic_trader_ages_resident_even_without_inputs_and_persists_growth() {
         let pos = Pos { x: 8, y: 64, z: -3 };
         let mut station = Station::read(&empty()).unwrap();
         station.machine.villager = crate::capsule::tests::sample();
-        assert!(station.tick(20, pos, |_| Some(64)));
+        assert!(station.tick(20, pos, |_| Some(64), None));
         let saved = station.write(pos).unwrap();
         let mut station = Station::read(&saved).unwrap();
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
         assert_eq!(fields.get("Age"), Some(&Value::Int(-2380)));
-        assert!(station.tick(40, pos, |_| Some(64)));
+        assert!(station.tick(40, pos, |_| Some(64), None));
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
         assert_eq!(fields.get("Age"), Some(&Value::Int(-2360)));
         assert!(station.machine.output.iter().all(Option::is_none));

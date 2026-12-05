@@ -19,7 +19,7 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-const ID: &str = "createaddition:tesla_coil";
+pub(crate) const ID: &str = "createaddition:tesla_coil";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -29,16 +29,14 @@ const OFFSETS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-const CAPACITY: i32 = 40_000;
-const RECEIVE: i32 = 10_000;
-const DISCHARGE: i32 = 1_000;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
-static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
+type WorldCoils = HashMap<Pos, Option<Live>>;
+static WORLDS: Mutex<Option<HashMap<usize, WorldCoils>>> = Mutex::new(None);
 type Tag = HashMap<String, Value>;
 
 #[derive(Clone, Copy)]
@@ -114,6 +112,7 @@ pub fn register(
     registry: &mut Registry<'_>,
     place: content::Place,
 ) -> Result<(), RegistrationError> {
+    crate::charging::register()?;
     let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let mut rows = Vec::new();
     // Released default state is north, unpowered.
@@ -202,14 +201,14 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     if !offer.held {
         return Proposal::Hold { entity: None };
     }
-    let (Ok(mut tag), Ok(mut stack)) = (
+    let (Ok(mut tag), Ok(stack)) = (
         fastnbt::from_bytes::<Tag>(offer.entity),
         fastnbt::from_bytes::<Tag>(offer.stack),
     ) else {
         return Proposal::Pass;
     };
     let stored = match tag.get("energy") {
-        Some(Value::Int(n)) => (*n).clamp(0, CAPACITY),
+        Some(Value::Int(n)) => (*n).clamp(0, crate::config::get().tesla_capacity),
         _ => 0,
     };
     let count = match stack.get("count") {
@@ -223,19 +222,19 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         return Proposal::Pass;
     }
     // NeoForge's energy capability charges the entire stack as one FE store.
-    let accepted = if stored >= count {
-        crate::capacitor::transfer(&mut stack, stored.min(5000), true, false)
+    let charge = if stored >= count {
+        crate::item_charge::charge(offer.stack, stored.min(crate::config::get().tesla_charge))
     } else {
-        0
+        None
     };
-    if accepted == 0 {
+    let Some((accepted, stack)) = charge else {
         return crate::charging::process(offer, tag, stack, stored);
-    }
+    };
     tag.insert("energy".into(), Value::Int(stored - accepted));
     // Create commits machine and item together in its synchronous callback.
     // The owner tick consumes this pending visual pulse.
     tag.insert("ChargePulse".into(), Value::Byte(1));
-    let (Ok(entity), Ok(stack)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&stack)) else {
+    let Ok(entity) = fastnbt::to_bytes(&tag) else {
         return Proposal::Pass;
     };
     Proposal::Replace { entity, stack }
@@ -244,7 +243,11 @@ fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, Ener
     let s = world.entity_snapshot(p)?;
     let spec = *states().get(&s.state)?;
     let tag = fastnbt::from_bytes::<Tag>(&s.nbt).ok()?;
-    let mut store = EnergyStore::new(CAPACITY, RECEIVE, 0);
+    let mut store = EnergyStore::new(
+        crate::config::get().tesla_capacity,
+        crate::config::get().tesla_input,
+        0,
+    );
     if let Some(Value::Int(energy)) = tag.get("energy") {
         store.energy = *energy;
     }
@@ -253,6 +256,16 @@ fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, Ener
 pub fn is_coil(world: World<'_>, p: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[p], &mut state) && states().contains_key(&state[0])
+}
+pub(crate) fn display_remaining(world: World<'_>, p: Pos) -> Option<i32> {
+    let (s, _, tag, _) = snapshot(world, p)?;
+    crate::charging::display_remaining(&tag, s.incarnation)
+}
+pub(crate) fn energy_quote(world: World<'_>, p: Pos) -> Option<i64> {
+    let (_, _, _, store) = snapshot(world, p)?;
+    Some(i64::from(
+        store.capacity.saturating_sub(store.energy).max(0),
+    ))
 }
 fn save(world: World<'_>, p: Pos, s: &EntitySnapshot, mut tag: Tag, store: EnergyStore) -> bool {
     tag.insert("energy".into(), Value::Int(store.energy));
@@ -272,17 +285,19 @@ pub fn receive(world: World<'_>, p: Pos, amount: i32, simulate: bool) -> i32 {
 
 #[derive(Clone, Copy, Default)]
 struct DischargeClock {
-    tick: u8,
+    tick: i32,
     powered_timer: u8,
 }
 impl DischargeClock {
     /// Source refreshes poweredTimer before testing the periodic discharge.
-    fn step(&mut self, signal: bool, energy: i32) -> (bool, bool) {
-        let ready = signal && energy >= DISCHARGE;
+    fn step(&mut self, signal: bool, energy: i32, cfg: &crate::config::Settings) -> (bool, bool) {
+        let ready = signal && energy >= cfg.tesla_discharge;
         if ready {
             self.powered_timer = 10;
         }
-        self.tick = (self.tick + 1) % 20;
+        // The Java release permits zero in its spec but divides by the
+        // interval. Treat zero as every tick rather than panic the server.
+        self.tick = (self.tick + 1) % cfg.tesla_cooldown.max(1);
         let fire = ready && self.tick == 0;
         let powered = self.powered_timer != 0;
         self.powered_timer = self.powered_timer.saturating_sub(1);
@@ -318,7 +333,9 @@ impl ZapClock {
 }
 
 fn play_zap(world: World<'_>, p: Pos, sound: &str, volume: f32) {
-    if let Some(effects) = EFFECTS.get() {
+    if crate::config::get().audio_enabled
+        && let Some(effects) = EFFECTS.get()
+    {
         effects.play_sound(
             world,
             [p.x, p.y, p.z].map(|v| f64::from(v) + 0.5),
@@ -336,8 +353,10 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
     };
     let [x, y, z] = OFFSETS[(face ^ 1) as usize];
     let origin = [f64::from(p.x + x), f64::from(p.y + y), f64::from(p.z + z)];
-    let min = origin.map(|n| n - 3.0);
-    let max = origin.map(|n| n + 4.0);
+    let cfg = crate::config::get();
+    let range = f64::from(cfg.tesla_range);
+    let min = origin.map(|n| n - range);
+    let max = origin.map(|n| n + 1.0 + range);
     let mut zapped = false;
     for id in api.entities_in(world, min, max, -1) {
         api.with_entity(world, id, |e| {
@@ -353,8 +372,25 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
             if chainmail_protected(armor.each_ref().map(String::as_str)) {
                 return;
             }
-            e.hurt("createaddition:tesla_coil", if player { 2.0 } else { 3.0 });
-            e.add_effect(crate::shocking::ID, 20, 0, false, true);
+            e.hurt(
+                "createaddition:tesla_coil",
+                if player {
+                    cfg.tesla_player_damage
+                } else {
+                    cfg.tesla_mob_damage
+                } as f32,
+            );
+            e.add_effect(
+                crate::shocking::ID,
+                if player {
+                    cfg.tesla_player_effect
+                } else {
+                    cfg.tesla_mob_effect
+                },
+                0,
+                false,
+                true,
+            );
             zapped = true;
         });
     }
@@ -395,17 +431,10 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             ) {
                 continue;
             }
-            if let Some((s, _, _, _)) = snapshot(world, p) {
-                if live.get(&p).is_none_or(|l| l.incarnation != s.incarnation) {
-                    live.insert(
-                        p,
-                        Live {
-                            incarnation: s.incarnation,
-                            clock: DischargeClock::default(),
-                            zap: ZapClock::default(),
-                        },
-                    );
-                }
+            if handles_state(event.state) {
+                // A placement event can precede availability of its entity
+                // snapshot. Keep the position and initialize on a later tick.
+                live.entry(p).or_insert(None);
             } else {
                 live.remove(&p);
             }
@@ -424,12 +453,22 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             all.as_mut()
                 .and_then(|w| w.get_mut(&world.id()))
                 .and_then(|l| l.get_mut(&p))
-                .filter(|l| l.incarnation == s.incarnation)
-                .map(|l| {
+                .map(|entry| {
+                    if entry
+                        .as_ref()
+                        .is_none_or(|l| l.incarnation != s.incarnation)
+                    {
+                        *entry = Some(Live {
+                            incarnation: s.incarnation,
+                            clock: DischargeClock::default(),
+                            zap: ZapClock::default(),
+                        });
+                    }
+                    let l = entry.as_mut().expect("initialized live coil");
                     if charge_pulse {
                         l.clock.powered_timer = 10;
                     }
-                    let (fire, powered) = l.clock.step(signal, store.energy);
+                    let (fire, powered) = l.clock.step(signal, store.energy, crate::config::get());
                     let zap = l.zap.step(powered, || {
                         100 + (RandomState::new().hash_one(p) % 200) as u16
                     });
@@ -441,7 +480,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         };
         if fire || charge_pulse || recipe_zap {
             if fire {
-                store.consume_internal(DISCHARGE);
+                store.consume_internal(crate::config::get().tesla_discharge);
             }
             if save(world, p, &s, tag, store) {
                 if fire {
@@ -502,21 +541,37 @@ mod tests {
     fn discharge_consumes_only_on_twentieth_ready_tick() {
         let mut c = DischargeClock::default();
         for _ in 0..19 {
-            assert_eq!(c.step(true, 1000), (false, true));
+            assert_eq!(c.step(true, 1000, crate::config::get()), (false, true));
         }
-        assert_eq!(c.step(true, 1000), (true, true));
+        assert_eq!(c.step(true, 1000, crate::config::get()), (true, true));
         for _ in 0..9 {
-            assert_eq!(c.step(false, 0), (false, true));
+            assert_eq!(c.step(false, 0, crate::config::get()), (false, true));
         }
-        assert_eq!(c.step(false, 0), (false, false));
+        assert_eq!(c.step(false, 0, crate::config::get()), (false, false));
     }
     #[test]
     fn clock_advances_even_without_signal_or_energy() {
         let mut c = DischargeClock::default();
         for _ in 0..19 {
-            assert_eq!(c.step(false, 40000), (false, false));
+            assert_eq!(c.step(false, 40000, crate::config::get()), (false, false));
         }
-        assert_eq!(c.step(true, 999), (false, false));
-        assert_eq!(c.step(true, 1000), (false, true));
+        assert_eq!(c.step(true, 999, crate::config::get()), (false, false));
+        assert_eq!(c.step(true, 1000, crate::config::get()), (false, true));
+    }
+    #[test]
+    fn configured_discharge_interval_and_threshold() {
+        let mut cfg = *crate::config::get();
+        cfg.tesla_discharge = 750;
+        cfg.tesla_cooldown = 10;
+        let mut c = DischargeClock::default();
+        for _ in 0..10 {
+            assert_eq!(c.step(true, 749, &cfg), (false, false));
+        }
+        for _ in 0..9 {
+            assert_eq!(c.step(true, 750, &cfg), (false, true));
+        }
+        assert_eq!(c.step(true, 750, &cfg), (true, true));
+        cfg.tesla_cooldown = 0;
+        assert_eq!(c.step(true, 750, &cfg), (true, true));
     }
 }

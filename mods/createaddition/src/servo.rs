@@ -113,7 +113,10 @@ impl Servo {
         Self {
             active: boolean("servo_active"),
             running: boolean("Running"),
-            rpm: integer("ScrollValue", 32).clamp(-256, 256),
+            rpm: integer("ScrollValue", 32).clamp(
+                -crate::config::get().motor_rpm_range,
+                crate::config::get().motor_rpm_range,
+            ),
             angle: float("Angle"),
             target: float("TargetAngle"),
             min_angle: integer("MinAngle", 90).clamp(0, 180) as u8,

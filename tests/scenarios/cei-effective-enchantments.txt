@@ -1,0 +1,81 @@
+# Effective registry metadata is shared by grindstone and printer, including
+# datapack reloads and restart. Vanilla IDs keep the scenario independent of
+# the host's separate custom-enchantment stack admission limitation.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+datapack tests/fixtures/cei-effective-enchantments cei-effective-enchantments
+start
+cmd difficulty peaceful
+cmd datapack disable "file/cei-effective-enchantments"
+wait 2
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1034 106 1032
+cmd fill 1020 99 1018 1034 99 1032 minecraft:stone
+cmd fill 1020 100 1018 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd clear tester
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd setblock 1025 101 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
+cmd setblock 1025 101 1026 create:creative_motor[facing=north]
+cmd kinetics 1025 101 1026 64
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1}]
+bot hotbar 0
+wait 1
+bot use 1025 101 1025 north
+await-cmd 5 following entity data: "minecraft:book" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 tester has 1 experience points && experience query tester points
+
+# Warmed cache must invalidate when the pack overrides Efficiency and tags Sharpness as a curse.
+cmd datapack enable "file/cei-effective-enchantments" last
+wait 3
+cmd experience set tester 0 points
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1,"minecraft:sharpness":1},minecraft:custom_data={Marker:91}]
+wait 1
+bot use 1025 101 1025 north
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:stored_enchantments"."minecraft:sharpness"
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:stored_enchantments"."minecraft:efficiency"
+await-cmd 5 following entity data: 91$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 tester has [23] experience points && experience query tester points
+
+# Efficiency I (13), II (19), and Sharpness I (9 even though cursed) cost 41 mB.
+cmd gamemode creative tester
+cmd tp tester 1029.5 100 1026.5 90 0
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 create_enchantment_industry:printer[facing=west]
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:sharpness":1}]
+wait 1
+bot use 1031 102 1026 west
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 102 1026 PrintingTemplate.id
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:40}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{Marker:92}}},PickupDelay:32767s}
+await-cmd 5 block data: "minecraft:book" && data get block 1031 100 1026 HeldItem.Item.id
+wait 3
+await-cmd 5 block data: 40$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 40$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:43}}}]}
+await-cmd 10 block data: 2$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 minecraft:efficiency: 2 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 minecraft:sharpness: 1 && data get block 1031 100 1026 HeldItem.Item.components
+await-cmd 5 block data: 92$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 92$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

@@ -1,0 +1,89 @@
+# Real client: connector wrench mode changes, linked wire persistence and survival shears refunds.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 minecraft:stone
+cmd setblock 5 100 1 minecraft:stone
+cmd setblock 1 100 1 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 4 100 1 createaddition:connector[facing=east,mode=none,variant=default,rotation=none]
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/16"}
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 1 100 1
+expect nodes=1 healthy=true
+cmd clear TestClient createaddition:spool 0
+expect Found 1 matching item
+client hotbar_select {"slot":1}
+client look_at {"pos":[1.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 100 1 createaddition:connector[mode=pull]
+expect Test passed
+client assert_sound {"id":"minecraft:block.bone_block.hit","since_tick":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/18"}
+client screenshot {"name":"wire-connector-pull","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 100 1 createaddition:connector[mode=push]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/20"}
+client screenshot {"name":"wire-connector-push","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 100 1 createaddition:connector[mode=none]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/16"}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 100 1 createaddition:connector[mode=pull]
+expect Test passed
+cmd createaddition_wire 1 100 1
+expect nodes=1 healthy=true
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 1 100 1 createaddition:connector[mode=pull]
+expect Test passed
+cmd createaddition_wire 1 100 1
+expect nodes=1 healthy=true
+client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/18"}
+client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/wire/copper"}
+client screenshot {"name":"wire-connector-restart","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:shears
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,100.5,1.5]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.chain.break","since_tick":0}
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
+cmd createaddition_wire 1 100 1
+expect nodes=0 healthy=true
+cmd createaddition_wire 4 100 1
+expect nodes=0 healthy=true
+cmd execute if block 1 100 1 createaddition:connector[mode=pull]
+expect Test passed
+cmd execute if entity @e[type=minecraft:item,x=1.5,y=100.5,z=1.5,distance=..3,nbt={Item:{id:"createaddition:copper_wire",count:4}}]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
+expect Test passed
+client screenshot {"name":"wire-connector-sheared","hide_hud":false}
+client assert_no_render_errors
+stop

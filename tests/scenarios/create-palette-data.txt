@@ -7,7 +7,7 @@ botstart tester
 wait 3
 expect \[bot\] joined as tester
 cmd tp tester 2722.5 101 2722.5
-wait 2
+await-cmd 20 ^Test passed$ && execute if loaded 2717 99 2717 if loaded 2726 104 2726
 cmd fill 2717 99 2717 2726 99 2726 minecraft:stone
 cmd fill 2717 100 2717 2726 104 2726 minecraft:air
 cmd setblock 2720 100 2720 minecraft:stone
@@ -15,20 +15,12 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:granite_pillar 2
 wait 0.5
 bot place 2720 100 2720 east
-wait 0.65
-cmd execute if block 2721 100 2720 create:granite_pillar[axis=x]
-wait 0.5
-expect Test passed
+await-cmd 8 ^Test passed$ && execute if block 2721 100 2720 create:granite_pillar[axis=x]
 cmd item replace entity tester hotbar.0 with create:oak_window
 wait 0.5
 bot place 2720 100 2720 up
-wait 0.65
-cmd execute if block 2720 101 2720 create:oak_window
-wait 0.5
-expect Test passed
-bot expect entity minecraft:item_display near 2720.5 101.5 2720.5 within 0.05 count 1
-wait 0.4
-expect \[bot\] expect entity ok minecraft:item_display
+await-cmd 8 ^Test passed$ && execute if block 2720 101 2720 create:oak_window
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2720.5,y=101.5,z=2720.5,distance=..0.05,limit=1]
 cmd recipe give tester create:oak_window
 wait 0.3
 expect Unlocked 1 recipe

@@ -15,6 +15,8 @@ use std::{
 };
 
 pub(crate) mod charged;
+pub(crate) mod ground_chunk;
+pub(crate) mod skyfall;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -25,10 +27,15 @@ pub(crate) enum Effect {
     Pillar(pillars::Pillar),
     Fireball(Fireball),
     Charged(charged::Charged),
+    IgnivorusFlame(IgnivorusFlame),
+    Skyfall(skyfall::Nova),
+    SkyfallRing(skyfall::Ring),
+    GroundChunk(ground_chunk::GroundChunk),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ACTORS.set(native_entity::require()?);
+    ground_chunk::require()?;
     Ok(())
 }
 
@@ -71,7 +78,7 @@ fn spawn_with_uuid(
                 position: at,
                 width,
                 height,
-                physics: false,
+                physics: matches!(&effect, Effect::Fireball(_)),
                 data: &data,
             },
         );
@@ -109,8 +116,31 @@ fn event(event: Event<'_>) -> bool {
                 return false;
             }
         }
+        Effect::IgnivorusFlame(flame) => {
+            if event.phase == Phase::Tick && !flame.tick(&event) {
+                event.actor.entity.discard();
+                return false;
+            }
+        }
+        Effect::Skyfall(nova) => {
+            if !nova.event(&event) {
+                return false;
+            }
+        }
+        Effect::SkyfallRing(ring) => {
+            if !ring.event(&event) {
+                return false;
+            }
+        }
+        Effect::GroundChunk(chunk) => {
+            if !chunk.event(&event) {
+                return false;
+            }
+        }
     }
-    if event.phase == Phase::Tick
+    if (event.phase == Phase::Tick
+        || (event.phase == Phase::Loaded
+            && matches!(effect, Effect::Pillar(_) | Effect::GroundChunk(_))))
         && let Ok(data) = serde_json::to_vec(&effect)
     {
         event.actor.set_data(&data);
@@ -118,15 +148,105 @@ fn event(event: Event<'_>) -> bool {
     false
 }
 
+/// Legacy flames remain loadable but no longer spawn from the breath ability
+/// in 0.9.88. They never damage entities; only the swept breath stream does.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct IgnivorusFlame {
+    origin: Option<[f64; 3]>,
+    motion: [f64; 3],
+    age: u32,
+    lifetime: u32,
+    hit_block: bool,
+}
+
+impl IgnivorusFlame {
+    fn impact_radius(origin: [f64; 3], impact: [f64; 3]) -> f64 {
+        let distance = crate::flight::length_squared(crate::flight::offset(impact, origin)).sqrt();
+        (1.2 + distance * 0.16).clamp(1.2, 3.2)
+    }
+
+    fn tick(&mut self, event: &Event<'_>) -> bool {
+        self.age += 1;
+        if self.age >= self.lifetime {
+            return false;
+        }
+        let (Some(mobs), Some(view)) = (MOBS.get(), event.actor.entity.view()) else {
+            return false;
+        };
+        let origin = *self.origin.get_or_insert(view.position);
+        if !self.hit_block {
+            match mobs.step_effect_projectile(event.actor.entity, self.motion, 0.0, true, |_| false)
+            {
+                Some(ProjectileStep::Block(at)) => {
+                    crate::abilities::terrain::legacy_flame_impact(
+                        event.world,
+                        at,
+                        Self::impact_radius(origin, at),
+                    );
+                    self.hit_block = true;
+                    self.motion = [0.0; 3];
+                }
+                Some(ProjectileStep::Miss(_)) => {}
+                _ => return false,
+            }
+        }
+        self.motion = self.motion.map(|v| v * 0.995);
+        true
+    }
+}
+
+#[test]
+fn legacy_flame_radius_grows_with_travel_and_caps_at_three_point_two() {
+    assert_eq!(IgnivorusFlame::impact_radius([0.0; 3], [0.0; 3]), 1.2);
+    assert_eq!(
+        IgnivorusFlame::impact_radius([0.0; 3], [3.0, 4.0, 0.0]),
+        2.0
+    );
+    assert_eq!(
+        IgnivorusFlame::impact_radius([0.0; 3], [20.0, 0.0, 0.0]),
+        3.2
+    );
+}
+
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Fireball {
     owner: [u8; 16],
     motion: [f64; 3],
     age: u16,
+    #[serde(default = "Fireball::default_damage")]
+    damage: f32,
 }
 
 static FIREBALL_DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn fireball_trail_sample(
+    position: [f64; 3],
+    motion: [f64; 3],
+    index: usize,
+    random: [f64; 4],
+) -> (&'static str, [f64; 3], [f64; 3]) {
+    let along = (index as f64 + random[0]) / 7.0;
+    let offset: [f64; 3] = std::array::from_fn(|i| (random[i + 1] - 0.5) * 1.2);
+    let mut at = std::array::from_fn(|i| position[i] - motion[i] * along + offset[i]);
+    at[1] += 0.49;
+    let mut velocity = std::array::from_fn(|i| motion[i] * 0.12 + offset[i] * 0.10);
+    velocity[1] += 0.025;
+    // shortcut: vanilla particles stand in for the five custom trail sprites
+    // until the companion supports pack-defined moving particles.
+    let particle = match index {
+        0 => "minecraft:flame",
+        1 => "minecraft:crit",
+        5 => "minecraft:enchanted_hit",
+        6 => "minecraft:smoke",
+        _ => "minecraft:small_flame",
+    };
+    (particle, at, velocity)
+}
+
+fn fireball_sound_position(impact: [f64; 3]) -> [f64; 3] {
+    impact.map(|coordinate| coordinate.floor() + 0.5)
+}
 
 pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3]) {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
@@ -141,11 +261,21 @@ pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3
             owner,
             motion,
             age: 0,
+            damage: Fireball::default_damage(),
         }),
     );
 }
 
 impl Fireball {
+    fn default_damage() -> f32 {
+        crate::dragon_config::damage("cindervane", "magma_volley", 20.0)
+    }
+
+    fn after_move(&mut self, motion: [f64; 3], on_ground: bool) -> bool {
+        self.motion = motion.map(|v| v * 0.98);
+        self.age > 200 || on_ground
+    }
+
     fn eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return false;
@@ -199,32 +329,42 @@ impl Fireball {
                 mobs.step_effect_projectile(event.actor.entity, self.motion, 0.3, true, |target| {
                     self.eligible(world, target, owner)
                 });
-            match step {
-                Some(ProjectileStep::Miss(at)) if self.age <= 200 => {
-                    position = at;
-                    self.motion = self.motion.map(|v| v * 0.98);
-                    if let Some(effects) = EFFECTS.get() {
-                        effects.particles(world, "minecraft:flame", at, [0.2; 3], 0.03, 4);
-                    }
+            let impact = match step {
+                Some(ProjectileStep::Miss(_)) => {
+                    // The point sweep detects direct hits; vanilla also moves the
+                    // entire 0.98-block body and explodes if it lands on an edge.
+                    event.actor.entity.set_position(position);
+                    event.actor.entity.move_by(self.motion);
+                    let moved = event.actor.entity.view().unwrap_or(view);
+                    position = moved.position;
+                    self.after_move(moved.motion, moved.on_ground)
+                        .then_some(position)
                 }
-                Some(
-                    ProjectileStep::Miss(at)
-                    | ProjectileStep::Block(at)
-                    | ProjectileStep::Entity(at),
-                ) => {
-                    self.explode(event, at, owner);
-                    if let Some(id) = display {
-                        crate::vfx::remove(world, id);
-                    }
-                    event.actor.entity.discard();
-                    return false;
-                }
+                Some(ProjectileStep::Block(at) | ProjectileStep::Entity(at)) => Some(at),
                 None => {
                     if let Some(id) = display {
                         crate::vfx::remove(world, id);
                     }
                     event.actor.entity.discard();
                     return false;
+                }
+            };
+            if let Some(at) = impact {
+                self.explode(event, at, owner);
+                if let Some(id) = display {
+                    crate::vfx::remove(world, id);
+                }
+                event.actor.entity.discard();
+                return false;
+            }
+            if let Some(effects) = EFFECTS.get() {
+                for index in 0..7 {
+                    let random = std::array::from_fn(|_| {
+                        crate::ai::random(1 << 24) as f64 / f64::from(1 << 24)
+                    });
+                    let (particle, at, velocity) =
+                        fireball_trail_sample(position, self.motion, index, random);
+                    effects.particles(world, particle, at, velocity, 1.0, 0);
                 }
             }
         }
@@ -255,7 +395,7 @@ impl Fireball {
         if let Some(effects) = EFFECTS.get() {
             effects.play_sound(
                 world,
-                point,
+                fireball_sound_position(point),
                 "minecraft:entity.generic.explode",
                 moddedmc_api::effects::SOUND_NEUTRAL,
                 0.7,
@@ -278,7 +418,7 @@ impl Fireball {
                         direct,
                         source,
                         "minecraft:player_explosion",
-                        crate::dragon_config::damage("cindervane", "magma_volley", 20.0),
+                        self.damage,
                     )
                 };
                 if owner
@@ -365,6 +505,10 @@ fn contact(at: [f64; 3], bounds: EntityBody, radius: f64) -> bool {
 }
 
 impl Fissure {
+    fn damage_enabled(&self) -> bool {
+        self.damage > 0.0 && self.radius > 0.0
+    }
+
     fn tick(&mut self, event: &Event<'_>) -> bool {
         let world = event.world;
         let Some(view) = event.actor.entity.view() else {
@@ -381,6 +525,10 @@ impl Fissure {
     }
 
     fn damage(&mut self, world: World<'_>, at: [f64; 3]) {
+        // GroundFissureEntity.java:157-164 skips damage entirely for either zero setting.
+        if !self.damage_enabled() {
+            return;
+        }
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return;
         };
@@ -505,6 +653,76 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fireball_explosion_sound_uses_impact_block_center() {
+        assert_eq!(
+            fireball_sound_position([-0.1, 64.9, 3.0]),
+            [-0.5, 64.5, 3.5]
+        );
+    }
+
+    #[test]
+    fn fireball_preserves_launch_damage_across_save_and_reload() {
+        let shot = Fireball {
+            owner: [1; 16],
+            motion: [0.55, -0.15, 0.0],
+            age: 19,
+            damage: 37.5,
+        };
+        let restored: Fireball =
+            serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        assert!((restored.damage - 37.5).abs() < 1e-6);
+        assert_eq!(restored.age, 19);
+        let mut old = serde_json::to_value(&shot).unwrap();
+        old.as_object_mut().unwrap().remove("damage");
+        let restored: Fireball = serde_json::from_value(old).unwrap();
+        assert!((restored.damage - Fireball::default_damage()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fireball_detonates_on_body_landing_or_after_lifetime() {
+        let mut shot = Fireball {
+            owner: [1; 16],
+            motion: [0.0; 3],
+            age: 200,
+            damage: 20.0,
+        };
+        assert!(!shot.after_move([0.5, -0.4, 0.0], false));
+        assert!((shot.motion[0] - 0.49).abs() < 1e-9);
+        assert!((shot.motion[1] + 0.392).abs() < 1e-9);
+        assert!(shot.after_move([0.5, 0.0, 0.0], true));
+        shot.age = 201;
+        assert!(shot.after_move([0.5, -0.4, 0.0], false));
+    }
+
+    #[test]
+    fn fireball_trail_follows_seven_velocity_segments_with_jitter() {
+        let (kind, at, velocity) =
+            fireball_trail_sample([2.0, 4.0, 6.0], [0.7, -0.7, 0.0], 5, [0.5, 0.75, 0.25, 0.5]);
+        assert_eq!(kind, "minecraft:enchanted_hit");
+        for (actual, expected) in at.into_iter().zip([1.75, 4.74, 6.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        for (actual, expected) in velocity.into_iter().zip([0.114, -0.089, 0.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let kinds: Vec<_> = (0..7)
+            .map(|i| fireball_trail_sample([0.0; 3], [0.0; 3], i, [0.5; 4]).0)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "minecraft:flame",
+                "minecraft:crit",
+                "minecraft:small_flame",
+                "minecraft:small_flame",
+                "minecraft:small_flame",
+                "minecraft:enchanted_hit",
+                "minecraft:smoke"
+            ]
+        );
+    }
+
+    #[test]
     fn fissure_contacts_nearest_box_edge_not_entity_center() {
         let body = EntityBody {
             min: [8.5, 1.25, -0.5],
@@ -528,6 +746,24 @@ mod tests {
             },
             9.0
         ));
+    }
+
+    #[test]
+    fn fissure_requires_positive_damage_and_radius() {
+        // GroundFissureEntity.java:157-164; zero damage still permits particles.
+        let mut fissure = Fissure {
+            age: 0,
+            duration: 140,
+            owner: [1; 16],
+            radius: 9.0,
+            damage: 0.0,
+            next: Vec::new(),
+        };
+        assert!(!fissure.damage_enabled());
+        fissure.damage = 10.0;
+        assert!(fissure.damage_enabled());
+        fissure.radius = 0.0;
+        assert!(!fissure.damage_enabled());
     }
 
     #[test]

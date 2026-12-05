@@ -691,7 +691,12 @@ impl Rig {
             }
         }
         rotate("root", 1, -state.deviation, true);
-        rotate("body", 2, -state.bank.clamp(-90.0, 90.0), true);
+        rotate(
+            "body",
+            2,
+            -state.bank.clamp(-90.0, 90.0) + state.barrel_roll.to_degrees(),
+            true,
+        );
         rotate("root", 0, state.flight_pitch.clamp(-90.0, 90.0), true);
         if flying {
             rotate(
@@ -983,6 +988,7 @@ struct Steering {
     flight_yaw: f64,
     bank_yaw: f64,
     bank: f64,
+    barrel_roll: f64,
     flight_pitch: f64,
     rider_pitch: f64,
     vertical_pitch: bool,
@@ -1080,7 +1086,15 @@ impl Steering {
             } else {
                 0.0
             };
-            if vertical {
+            if rider.key_pitch {
+                raw = if rider.up {
+                    -25.0
+                } else if rider.down {
+                    25.0
+                } else {
+                    0.0
+                };
+            } else if vertical {
                 let bias: f64 =
                     if rider.forward { 45.0 } else { 90.0 } * if rider.up { -1.0 } else { 1.0 };
                 raw = if raw.signum() != bias.signum() && raw.abs() >= bias.abs() {
@@ -1095,11 +1109,12 @@ impl Steering {
             } else {
                 self.rider_pitch = 0.0;
             }
-            let target = if rider.near_terrain && (rider.down || rider.pitch > 30.0) {
-                -35.0
-            } else {
-                self.rider_pitch
-            };
+            let target =
+                if rider.near_terrain && (rider.down || (!rider.key_pitch && rider.pitch > 30.0)) {
+                    -35.0
+                } else {
+                    self.rider_pitch
+                };
             self.flight_pitch += (target - self.flight_pitch) * if slow { 0.24 } else { 0.62 };
             self.vertical_pitch = vertical
                 || (self.vertical_pitch
@@ -1233,6 +1248,7 @@ struct RiderPitch {
     down: bool,
     sprint: bool,
     near_terrain: bool,
+    key_pitch: bool,
 }
 
 struct ControllerState {
@@ -1368,6 +1384,10 @@ pub(crate) fn breath_trigger(world: World<'_>, mob: Entity<'_>, clip: &'static s
 
 /// Evaluate the animated mouth using current time, transform and pending breath trigger.
 pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
+    bone_origin(world, mob, "fireBone")
+}
+
+pub(crate) fn bone_origin(world: World<'_>, mob: Entity<'_>, bone: &str) -> Option<Vec3> {
     let view = mob.view()?;
     let now = crate::visuals::display_tick(world);
     let mounted = !crate::MOBS.get()?.passengers(mob).is_empty();
@@ -1396,26 +1416,53 @@ pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
         mounted,
         wet,
     )?;
-    let &i = rig.indices.get("fireBone")?;
+    let &i = rig.indices.get(bone)?;
     let mouth = transforms[i].point(rig.bones[i].pivot);
     Some(std::array::from_fn(|i| view.position[i] + mouth[i]))
 }
 
 // RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
 // not the heightmap column (which may contain a roof above the dragon).
-fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
-    let Some(body) = mob.body() else { return false };
+pub(crate) fn landing_altitude(world: World<'_>, mob: Entity<'_>, view: EntityView) -> f64 {
+    landing_altitude_with_depth(world, mob, view, 24)
+}
+
+pub(crate) fn volitans_landing_altitude(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> f64 {
+    landing_altitude_with_depth(world, mob, view, 16)
+}
+
+pub(crate) fn ignivorus_landing_altitude(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> f64 {
+    landing_altitude_with_depth(world, mob, view, 10)
+}
+
+fn landing_altitude_with_depth(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    depth: i32,
+) -> f64 {
+    let Some(body) = mob.body() else {
+        return f64::INFINITY;
+    };
     let mut altitude = f64::INFINITY;
     for x in [view.position[0], body.min[0] + 0.25, body.max[0] - 0.25] {
         for z in [view.position[2], body.min[2] + 0.25, body.max[2] - 0.25] {
             let start = body.min[1].floor() as i32;
-            for y in (start.saturating_sub(24)..=start).rev() {
+            for y in (start.saturating_sub(depth)..=start).rev() {
                 let pos = crate::flight::cell([x, f64::from(y), z]);
                 if world
                     .fluid_id(pos)
                     .is_some_and(|id| id != "minecraft:empty")
                 {
-                    return false;
+                    return f64::INFINITY;
                 }
                 if let Some(shapes) = world.collision_shape(pos)
                     && let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max)
@@ -1426,7 +1473,7 @@ fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> 
             }
         }
     }
-    altitude.max(0.0) <= 8.0
+    altitude.max(0.0)
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
@@ -1459,7 +1506,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         crate::ENTITIES.get()?.with_entity(world, *id, |rider| {
             let input = rider.body()?.input;
             let keys = mobs.player_input(rider).unwrap_or_default();
-            let near_terrain = !view.on_ground && near_landing_terrain(world, mob, view);
+            let near_terrain =
+                !view.on_ground && ignivorus_landing_altitude(world, mob, view) <= 4.0;
             Some(RiderPitch {
                 pitch: f64::from(rider.view()?.pitch),
                 moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
@@ -1468,6 +1516,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
                 down,
                 sprint: sprint || keys & moddedmc_api::mobs::PLAYER_INPUT_SPRINT != 0,
                 near_terrain,
+                key_pitch: crate::combat_ignivorus::rider_key_pitch(mob),
             })
         })?
     });
@@ -1578,6 +1627,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
                 .unwrap_or(0.35),
         );
     }
+    entry.steering.barrel_roll = crate::rider_flight::roll(mob.id(), moddedmc_api::tick_count());
     let base = if entry.steering.blend_active {
         entry.steering.effort.clip(entry.steering.dive)
     } else {

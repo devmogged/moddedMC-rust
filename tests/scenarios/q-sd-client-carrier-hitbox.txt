@@ -1,0 +1,40 @@
+# The bot logs dimensions only after seeing the spawn for the exact entity ID and UUID.
+mods target\mods\saints-dragons.mmc
+start
+botstart tester
+await 30 tester joined the game
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 60 Test passed && execute if loaded 1016 104 1016 if loaded 1038 104 1038
+cmd fill 1016 104 1016 1038 104 1038 minecraft:stone
+cmd fill 1016 105 1016 1038 111 1038 minecraft:air
+
+cmd summon minecraft:ravager 1024.5 105 1027.5 {NoAI:1b,Tags:["vanilla_hitbox"]}
+wait 2
+bot expect entity minecraft:ravager near 1024.5 105 1027.5 within 2 count 1
+reject \[bot\] entity dimensions
+
+# Java 0.9.88 ModEntities: 3.2 x 4.75. Atroxiia applies 0.30 to vanilla's half-size juvenile.
+cmd saintsdragons spawn atroxiia 1028 105 1027
+await 20 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-f-]+: 3\.2000 4\.7500 4\.0375
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1]
+cmd setblock 1031 105 1027 saintsdragons:atroxiia_egg
+wait 0.5
+cmd data merge block 1031 105 1027 {HatchProgress:0.99999d}
+await 30 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-f-]+: 0\.4800 0\.7125 0\.6056
+
+# Growth changes the already tracked carrier back to its adult dimensions.
+cmd data merge entity @e[type=minecraft:ravager,tag=!vanilla_hitbox,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1031,y=105,z=1027,sort=nearest,limit=1] {data:{"saintsdragons:growth":{remaining:1}}}
+await 20 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-f-]+: 3\.2000 4\.7500 4\.0375
+
+# Leaving and re-entering tracking replays the current dimensions with the spawn.
+cmd tp tester 1050 200 2001
+wait 2
+cmd tp tester 1025.5 105 1025.5
+await 20 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-f-]+: 3\.2000 4\.7500 4\.0375
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

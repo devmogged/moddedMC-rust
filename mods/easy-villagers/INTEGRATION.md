@@ -1,10 +1,66 @@
 # Easy Villagers integration — Wave 1
 
+Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
+occupied station ambient sounds; compare an empty station, converter's
+infection/cure/conversion phases, the final ten seconds of an iron cycle,
+successful breeder output (five heart particles above the block), farmer harvest and trader restock. Check the
+resident placement/removal cues, matching versus mismatched trader jobsites
+and seed planting; failed deposits and full-inventory withdrawals must be
+silent. Restart
+between phases and verify completed cues do not replay. Failed production
+must not play a success cue. Sound timing follows the existing batched
+station tick. Set the companion's local `easy_villagers\:villager_volume`
+property to 0, 0.25 and 1, reload resources each time, and verify ordinary
+villagers and unrelated block sounds are unaffected. With two connected
+players, give one player several capsules including one in the offhand.
+Only that player should hear their occasional ambient sounds; verify the
+server's `villager_inventory_sounds: false` disables them after restart.
+Original GUI controls still require separate work. This is a real-client check for the
+coordinator, not an executed audio test.
+
+The coordinator should also verify that the served resource-pack ZIP contains
+`assets/easy_villagers/moddedmc/sound_volumes.json` and run the host regression
+`namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
+
 Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
 root workspace manifest, shared API, host, Pumpkin, build and publication.
 Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 
 ## Source changes and evidence
+
+- Stock-client trader selection and failed manual trades now show the actual
+  selected offer's ingredients, result and remaining uses. The source preview
+  (`AutoTraderTileentity.java:159–187`) and trade execution use the same
+  pricing rules; the Rust action bar shares that calculation with its
+  transaction, including native stack limits. A focused regression covers a
+  two-ingredient trade and the exhausted offer without changing the menu.
+- Component-constrained payments follow the source ItemCost predicate
+  (`AutoTraderTileentity.java:93–108`): unrelated components do not disqualify
+  payment. Native effective-component lookup includes registry defaults;
+  the regression rejects a wrong required value without spending it, then
+  accepts matching payment with additional data and preserves the remainder.
+- Auto Trader inventory merges now treat absent and empty component patches
+  alike, matching native stack identity in the source's
+  `ListAccessItemStacksResourceHandler`. The full-bank regression admits
+  only the single available unit, rejects further input, and accepts the
+  remainder after a slot is freed.
+- The crop admission predicate is now exercised as one unit with custom
+  plantable tags, block mapping, explicit ID and tag blacklist entries
+  (`FarmerTileentity.java:84–95`). Rejected seeds leave the entire saved
+  station unchanged. The datapack scenario additionally marks beetroot both
+  plantable and blacklisted while allowing nether wart, then checks the
+  mature crop and simulated golem loot as before.
+- Sneak-removal now prefers the selected empty main-hand slot across station
+  families, following the source's resident/seed/workstation removal branches.
+  The trader survival scenario retrieves the preserved resident directly
+  into hotbar slot five and releases it from there, checking UUID, XP,
+  level, gossip and the custom offer data.
+- Breeder and converter ingredients now resolve the native effective
+  `villager_food` and `potion_contents` components, following
+  `BreederTileentity.java:189–229` and `ConverterTileentity.java:147–152`.
+  Default components and explicit removal are respected; the food regression
+  verifies both accepted native serialization forms and exactly one
+  24-nutrition debit after reload.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
@@ -26,8 +82,9 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   from all positive weighted gossip types; manual trades add two vanilla
   `trading` gossip points for the acting player's UUID. Existing offers advance
   vanilla demand before uses reset on restock, and successful trades advance
-  career level at vanilla XP thresholds. New offers are not synthesized when
-  the level changes because profession trade tables are not exposed to mods.
+  career level at vanilla XP thresholds. The saved-merchant host interface
+  initializes missing offers and appends native offers on career advancement
+  before the trade and resident snapshot commit together.
   A novice Trader can adopt a workstation's mapped profession before or
   after installation, while experienced villagers preserve career data.
   Restock deadlines use pinned defaults of 1,200–3,600 ticks and persist
@@ -50,14 +107,42 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - The converter waits at its completed timer until the recorded owner is
   online in any dimension, preserving its consumed ingredients and resident
   snapshot while offline. Auto Traders age baby residents even when idle.
+- Farmer and iron-farm cycles now commit partial loot and reset even when
+  output is full (cached 1.1.49 FarmerTileentity.java:140–155 and
+  IronFarmTileentity.java:77–90). Regression tests cover a full bank,
+  partial harvest, and restart before capacity becomes available.
+  Live checklist: fill all four output slots, advance the crop/golem cycle,
+  save/restart, free a slot, and verify no old harvest appears before the
+  next cycle. The converter, incubator, breeder and trader retain their
+  separate transactional output semantics.
+- Manual deposits and withdrawals now use the shared player-item transaction
+  API to compare both physical inventory slots and the exact block-entity
+  incarnation. This removes the previous split commit/refund path. Source
+  InventoryViewerBlock.java:60–99 allows a world drop if the inventory is
+  full; this port deliberately retains the entire item in the station instead
+  until a full atomic withdrawal fits. The detached callback stack is left
+  unchanged (the host handles physical slot writes). Creative commodity
+  deposits retain the item; villager capsules are always consumed.
+  The viewer scenario exercises blocked withdrawal with a full inventory,
+  then successful withdrawal after freeing space. This is live atomicity,
+  not a durable player/chunk crash journal.
+- The release boundary rejects malformed canonical named equipment before
+  spending a capsule, just as it rejects malformed legacy armor. The converter
+  regression now covers a finished cure with an online owner and full output
+  through another save/reload: ingredients and resident remain intact until
+  a slot opens, and cure gossip is applied only to the resulting capsule.
+  Source capability registration (ModTileEntities.java:47–53) ignores the
+  side, so the automation fixture now feeds the Auto Trader from above and
+  from the west before verifying the output below.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.
-- Inventory Viewer reads eight vanilla villager inventory slots and four
-  serialized armor slots, opens a safe read-only stock chest UI, accepts item
-  deposits into the villager's NBT, and controls per-slot retrieval with a
-  held clock (selection) or hopper (non-consuming extraction). Armor fitting
-  honors the equipment type and removal rejects Curse of Binding.
+- Inventory Viewer opens an editable stock chest UI for eight native inventory
+  and four serialized armor slots. Native equipment fitting and binding effects
+  govern armor edits; villager pickup predicates govern inventory insertion.
+  Managed menu changes compare exact slot preimages and commit using block
+  entity incarnation and NBT CAS. Resident removal or external inventory changes
+  invalidate old views.
 - The recovered implementation was checked against the 1.1.49+26.3 source
   and its stale test call and Clippy warnings fixed. The current host had no
   vanilla-villager interaction or storage support; the Wave 1 branch adds
@@ -113,25 +198,28 @@ persisted contents and their one-shot withdrawal after restart.
   Trader has no resource handler; Farmer and Iron Farm reject inbound items;
   Breeder accepts only food from automation; Inventory Viewer exposes its
   eight inventory slots, excluding armor and villager installation.
-- **Merchant UI:** A custom merchant menu and fresh offer generation after
-  level-up need generic host capabilities. Demand pricing, positive universal
+  Crash-durable transfers between hopper and custom block inventories still
+  require a generic cross-chunk transaction journal.
+- **Merchant UI:** A custom merchant menu needs generic host capabilities.
+  Native offer generation and career advancement use the saved-merchant
+  interface. Demand pricing, positive universal
   reputation, manual-player trading gossip, career-level XP thresholds and
   timed restock of existing offers are now handled by the mod.
   Current Trader provides a stock-client clock/empty-hand trading workflow;
   its output and merchant XP persist transactionally. The Auto Trader is
-  already functional with source-specific price behavior. Hero-of-the-Village
-  player-effect discounts and the source config switch for universal reputation
-  remain unavailable through the current player/config API.
-- **Editable Inventory Viewer menu:** Existing `inventory_menu` opens an
-  ordinary stock chest screen, but transaction commits use world saved-data
-  keys rather than direct block-entity CAS records. A generic menu-to-BE
-  atomic commit and live validity context are needed for actual click/drag
-  edits. Current Viewer exposes read-only inspection plus controlled in-world
-  deposit/withdraw, while preserving the villager's native inventory and armor.
-- **Datapack loot/harvest:** Farmer supports wheat, beetroot, carrot and
-  potato crop cycles; Iron Farm simulates vanilla golem loot. To be
-  data-pack-faithful, host APIs must expose crop tags, block loot and
-  golem loot-table evaluation before outputs are committed.
+  already functional with source-specific price behavior. Manual trades query
+  the acting player's Hero of the Village effect through the effects interface
+  and combine its amplifier-based discount with the reputation price.
+  The optional server JSON now exposes the source universal reputation switch
+  and machine timers; client controls and audio still need separate work.
+- **Inventory Viewer durability:** Live edits use managed menu transactions
+  and incarnation-aware block-entity CAS. Cross-file crash recovery for player,
+  cursor and block entity is still a separate durable-transfer dependency.
+  The coordinator must run the updated live viewer scenario.
+- **Datapack loot/harvest:** Farmer uses the live villager-plantable-seeds
+  tag, native crop age states and block loot; Iron Farm rolls the native
+  golem loot table with a synthetic lava-death context. These operations
+  are already wired in `utility.rs`; live datapack verification remains.
 - **Game UX:** Source displays animated models and dedicated menu screens.
   Stock clients see barrel models plus action-bar feedback and use native
   right-clicks to deposit/extract. No embedded original textures are shipped.
@@ -139,3 +227,181 @@ persisted contents and their one-shot withdrawal after restart.
 Do not report exact Java-mod parity or runtime verification until the new
 source passes targeted Cargo and the corresponding survival scenarios. Avoid
 other agents' build/runtime processes and working-tree changes.
+
+## Automation and lifecycle coverage (2026-12-01, static wave)
+
+Cross-checked the seven source capability registrations in
+`ModTileEntities.java:47–53` and each tile entity's handler construction in the
+cached 1.1.49 release. Faces are ignored by the source. The native host still
+registers a rejecting input callback on output-only/manual machines to prevent
+the physical barrel stand-in from becoming an unintended vanilla inventory.
+An extraction hopper normally pulls from the block above it; side-facing
+insertion is tested separately. No claim is made that a vanilla hopper can
+pull horizontally.
+
+| Machine | Source automation and progression | Authored scenario / static regression | Runtime check still required |
+| --- | --- | --- | --- |
+| Auto Trader | Any face, 4 input / 4 output; one trade per 20 ticks; input, uses, XP and full result commit together; matching workstation restocks after 1,200–3,599 ticks. | `utility-automation` (top + west inputs, full receiving hopper, unblock one slot, bottom output, restart); `auto-trader*`; trading full-output rollback tests. | Run all three auto-trader fixtures and automation; fill all four station output slots, verify a fifth trade does not spend inputs or increment uses/XP, drain one slot, verify exactly one retry and restart. |
+| Trader | No item capability; manual trade and matching-workstation restock; novice profession assignment; full demand pricing. | `utility-trader-survival` now checks blocked top input and bottom extraction, two manual offers, XP/level/gossip after release. | Verify diamond remains in upper hopper, both output items reach player, restart and restored XP/level/gossip. Real merchant menu, fresh career offers, Hero discount and dynamic POI registry remain host dependencies. |
+| Breeder | 4 food-only inputs / 4 capsule outputs; two adult residents installed manually; 24 nutrition per baby, every 1,200 game ticks; transaction aborts when output full. | `utility-breeder-farmer` manual birth plus west hopper food, invalid stone rejection, lower capsule output and restart; expanded full-bank rollback/reload regression. | Verify exact food consumption, unique baby UUID and Age -24000 before aging, no food/parent loss while output full, next scheduled cycle after freeing one slot, and hopper capsule persistence. |
+| Incubator | 4 capsule inputs / 4 capsule outputs, +2 age per baby tick and >20 adult threshold; finished adult waits in resident slot when output full. | `utility-incubator`, `utility-automation` now uses a real hopper menu, stone rejection and lower output; full-bank/reload regression. | Verify actual hopper insertion through menu, stone rejection, advance baby to adult, full-output wait and retry after restart, same UUID on release. |
+| Converter | 4 typed inputs / 4 capsule outputs, one apple + one weakness-component carrier + one capsule; 6,180 ticks to finalization, online owner and free output required. | `utility-converter-iron`, `utility-automation` now routes the capsule through a real hopper menu and uses long-weakness tipped arrows; regression covers distinct ingredient consumption, offline/full output/restart. | Verify hopper menu slot 32 transfer, pending ownerless cure at 6,180, empty-hand ownership claim, exactly one cure, one arrow retained, original UUID/XP and owner gossip, no repeat after restart. |
+| Farmer | 4 output-only slots; seed installed manually; crop grows without resident, harvest needs adult farmer; 1 in 10 chance per 20 ticks; source discards newly generated overflow and resets. | `utility-breeder-farmer`, `utility-automation` checks blocked seed hopper and harvested wheat; full/partial output cycle regressions. | Verify seed remains in feeder, correct farmer profession and crop reset, full bank retains existing contents, next harvest only after new growth. Native datapack crop tags/loot are wired; verify custom crops and blacklist configuration separately. |
+| Iron Farm | 4 output-only slots; any resident advances 4,800-tick timer; source commits fitting golem loot and resets even when bank full. | `utility-converter-iron` now covers rejected top input, lower iron output and restart; full/partial bank regressions. | Verify 3–5 ingots per cycle, 0–2 poppies, stone feeder unchanged, existing full bank unchanged and timer reset, no retroactive loot after restart. Native datapack golem loot evaluation is wired; live override verification remains. |
+| Inventory Viewer | Eight ordinary inventory slots available on all faces, armor excluded; resident age is frozen; no hopper install of a resident. | `utility-inventory-viewer` exercises full inventory rejection, concurrent editable views, slot preservation, native head equipment, stale resident removal and restart/release; `utility-viewer-lifecycle` covers component-bearing hopper transfers and block replacement. | Verify exact items, UUID, one-item equipment limits and stale-click rejection; run both scenarios on the integrated host. Cross-file crash durability remains separate. |
+
+For every machine with a full destination, verify the receiving hopper cannot
+void the source item, then free a slot and verify the same component-bearing
+stack is transferred exactly once. Breeder, incubator, converter and trader
+transactions retain inputs/residents and all existing outputs until a complete
+result fits. Farmer and Iron Farm intentionally match the source's different
+rule: only *newly generated* overflow is discarded; no already stored output
+is overwritten. The player withdrawal path retains entire stacks if inventory
+space is insufficient.
+
+All fixtures in this section are authored and statically reviewed, not executed.
+The coordinator must run the exact-commit locked crate test and Clippy,
+package the verified binary, and run scenarios on fresh dedicated ports.
+The `utility-viewer-lifecycle` fixture covers fixed-slot identity, distinct
+custom-data markers on player/hopper transfers, confirmed chunk unload/reload,
+occupied replacement, capsule recovery, reinstallation and final UUID,
+equipment and inventory component checks. The new unit regression stages a
+hopper peek before a player removes its item; the stale peek cannot consume a
+different component-bearing item, including after save/reload. The converter
+fixture also asserts the original captured UUID and both exact gossip values
+against Alice's offline UUID, even after Bob attempts to claim the cure.
+The full-output trade regression now frees exactly one of four slots and checks
+one successful retry without affecting the other three slots.
+
+### Four-slot station acceptance fixtures
+
+The following independent scenarios fill all four actual station output slots
+through normal production, checkpoint with a pending fifth result, restart,
+and allow exactly one result to retry. No output NBT is injected. Source:
+`AutoTraderTileentity.java:43–90`, `BreederTileentity.java:127–161,180–230`,
+`IncubatorTileentity.java:35–80`, and `ConverterTileentity.java:49–108`.
+
+| Scenario suffix | Authoritative conservation checks |
+| --- | --- |
+| `auto-trader-full-output` | Five emeralds, four 64-bread outputs, one emerald left and four uses/120 XP while blocked. One player withdrawal allows the last trade. Total 320 bread, five uses/125 XP, original resident UUID. |
+| `utility-breeder-full-output` | Thirty bread, four babies and six bread left after a blocked cycle; one withdrawal and next scheduled boundary consume the last six bread. All five babies must release as distinct live entities, both original parent UUIDs recover. |
+| `utility-incubator-full-output` | Five known captured UUIDs, four output capsules and fifth adult retained with Age greater than 20. After restart a real hopper with four full sentinel slots takes exactly one capsule, allowing the fifth to complete. Lock hopper, transfer recovered capsule through its actual menu, release all five UUIDs with original XP. |
+| `utility-converter-full-output` | Five distinct captured UUIDs, four completed outputs and fifth resident at 6,180 ticks, one reserve apple and long-weakness arrow after five starts. Only the cure timer is advanced by command. After retry, release all five UUIDs and check XP and both exact owner-targeted cure gossip values; recover the two reserve ingredients and check potion component. |
+
+The incubator advances adult age while blocked, as in
+`IncubatorTileentity.java:63–79` and `VillagerTileentity.java:89–100`.
+It still batches output attempts in 20-tick intervals. The converter caps
+progress at 6,180 while blocked, unlike `ConverterTileentity.java:108`.
+All four scenarios are static-only and runtime pending.
+
+### Farmer and Iron Farm overflow and replacement
+
+The `utility-farmer-full-output` and `utility-iron-farm-full-output`
+scenarios initialize four valid 64-item production stacks directly in the
+native serialized bank. This controlled setup avoids hundreds of production
+cycles; it does not establish that a naturally filled bank works. Residents
+and the farmer seed are installed through actual player interaction. Only
+the initial bank and cycle counters are injected.
+
+Both fixtures verify the entire bank is unchanged across a blocked harvest
+or golem cycle and a confirmed chunk unload/reload. After another blocked
+cycle, one player withdrawal leaves an empty slot; a newly advanced cycle
+produces exactly one wheat or three to five ingots. A lower hopper with one
+item of capacity takes exactly one seed or poppy, and the player takes the
+remaining 63. Replacement drops are checked separately: 64 of each stored
+commodity, the farmer's one installed seed, and one resident capsule. The
+capsule is reinstalled in a new station, recovered and released with its
+original UUID and XP; the farmer must retain its assigned profession.
+These checks exercise the port's loose-drop behavior, not upstream portable
+station items. The fixtures are statically reviewed and runtime pending.
+
+All five remaining station families now have confirmed chunk-unload/reload
+steps in their existing acceptance fixtures, with a separate cold restart.
+The four producing stations retain their full bank and pending state
+(Auto Trader uses/XP and emerald, Breeder food and parents, Incubator adult
+and empty input bank, Converter owner UUID, timer and reserve ingredients).
+The manual Trader retains its selected offer and pending iron result across
+unload, then recovers its lectern and original resident from an occupied
+replacement after restart. Its receiving hopper is locked for loose-drop
+recovery; the input hopper retains its original diamond. A new producer
+regression stages a hopper peek, removes the output by player extraction,
+refills the slot with a different component-bearing item or villager UUID,
+reloads the state and rejects the stale transfer. It then checks one-item
+hopper transfer and exact remaining drop contents. These remain unexecuted.
+
+Four separate occupied replacement scenarios now cover the Auto Trader,
+Breeder, Incubator and Converter. They use real captured residents, normal
+input insertion and genuine production; only the converter cure timer is
+advanced by command. The Auto Trader retains one emerald after four allowed
+trades and verifies 255 bread on the player plus exactly one new bread in a
+nearly full hopper, original UUID, four uses and XP 120. The Breeder retains
+five marked bread after four births, recovers five capsules via player and
+replacement and the sixth through the receiving hopper menu, and releases
+both original parent UUIDs and four distinct newborns. The Incubator recovers
+four finished outputs, an adult waiting for output space and one queued baby,
+checking all six UUIDs, XP and age class. The Converter recovers four cured
+outputs, the finished but uncommitted resident, a queued capsule, one marked
+apple and one marked long-weakness arrow. All six UUIDs and XP are checked;
+only the four completed outputs may carry Alice's cure reputation.
+
+Both the Incubator and Converter then exercise a fresh replacement station,
+asserting that the old utility record is absent. A locked upper hopper
+receives a captured capsule through its five-slot menu; unlocking it while
+the player inserts a second marked capsule gives both paths an opportunity
+to commit. Two completed capsules are split between the player and a lower
+hopper with exactly one free slot, then released with their exact UUIDs,
+XP and distinct diamond inventory markers. The Incubator checks adult age.
+The Converter additionally combines one feeder apple with two player apples
+carrying the same marker, receives three marked long-weakness arrows, and
+recovers exactly one of each after two cures. Bob claims the replacement
+converter: its stored owner bytes and both new villagers' gossip must target
+Bob (20 major positive, 25 minor positive), never the old owner Alice.
+The final input, resident and output banks are empty.
+
+The Auto Trader and Breeder replacement fixtures now also combine player and
+top-hopper commodity input during normal production (four plus one emeralds,
+and twenty plus nine marked bread). After the existing occupied replacement
+and release checks, the empty Auto Trader receives three marked diamonds and
+the empty Breeder six marked bread from both paths. Neither can produce
+anything without residents; manual withdrawal returns the exact count and
+marker and leaves the input bank empty. All eight station families check that
+command replacement starts without the old station record before any new
+installation. This is native loose-content conservation, not portable item
+parity.
+
+The manual Trader survival fixture now checks the exact two-trade reputation
+of four points for Alice's UUID and the custom-data marker on both the
+withdrawn iron result and the released villager's offer. The Auto Trader
+replacement fixture fills its four input slots with normal player deposits,
+accepts only one of three additional marked diamonds, retains a different
+marked two-item feeder stack while full, then accepts it after a withdrawal.
+The final count is 66 withdrawn/retained player diamonds, two feeder
+diamonds and 192 remaining bank diamonds. A utility regression separately
+rechecks a full Breeder, Converter and manual Trader bank after an earlier
+capacity observation and a save/reload, and retries after space opens.
+These are authored checks, not a forced host CAS interleaving or executed
+acceptance evidence.
+
+The Auto Trader, Breeder, Incubator and Converter fixtures enable a nearly full receiving hopper
+and immediately request a player withdrawal, then lock the hopper before
+replacement. The final accounting does not depend on which destination
+took the first output. This exercises overlapping opportunities through the
+real host paths; the harness cannot force an exact simultaneous CAS
+interleaving. Those fixtures remain unexecuted. The Incubator and Converter
+retry the player output click after locking the hopper; the input clicks
+still require a successful commit under ordinary scheduling. The generic
+durable cross-participant journal and unloaded UUID ledger are still required
+for guarantees against arbitrary process termination. Real-client animations,
+sounds and original interactive screens remain separate acceptance checks.
+
+**Portable stations:** The seven craftable station loot tables in the pinned
+1.1.49 release use `easy_villagers:copy_block_entity`.
+`CopyBlockEntityData.java:27–36` copies the block entity into the dropped
+block item's data component, including inventories and progress. The current
+port instead spawns individual contents on replacement; the viewer fixture
+checks that conservation behavior, not portable-station parity. The
+`content.on_replaced` observer has no mutable pending loot or held placement
+stack, and `interaction.on_player_will_destroy` only observes player breaks.
+Exact portable item behavior requires a coordinator-owned generic
+block-entity-aware drop and placement transfer that handles player breaks,
+explosions and non-dropping replacements without duplicate drops.

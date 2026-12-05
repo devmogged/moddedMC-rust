@@ -3,6 +3,19 @@
 #[path = "flight_raevyx.rs"]
 mod raevyx;
 
+pub(crate) fn corridor_clear(
+    world: World<'_>,
+    mut body: EntityBody,
+    at: [f64; 3],
+    from: [f64; 3],
+    to: [f64; 3],
+) -> bool {
+    let shift = offset(from, at);
+    body.min = add(body.min, shift);
+    body.max = add(body.max, shift);
+    raevyx::corridor(world, body, from, to)
+}
+
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -30,6 +43,7 @@ struct Flight {
     heading: f64,
     start: u64,
     landing: bool,
+    takeoff: bool,
     released: bool,
     cruise: Option<raevyx::Cruise>,
 }
@@ -41,9 +55,148 @@ struct FlightState {
     last_landing: u64,
     pending: Option<raevyx::Cruise>,
     cindervane_weather: Option<(bool, bool)>,
+    space: raevyx::FlightSpace,
+}
+
+impl FlightState {
+    fn clear_for_water(&mut self) -> bool {
+        self.pending = None;
+        self.active.take().is_some()
+    }
+}
+
+#[test]
+fn ignivorus_water_handoff_clears_autonomous_flight() {
+    let mut state = FlightState {
+        active: Some(Flight {
+            home: [0.0; 3],
+            heading: 0.0,
+            start: 0,
+            landing: true,
+            takeoff: false,
+            released: true,
+            cruise: None,
+        }),
+        ..Default::default()
+    };
+    assert!(state.clear_for_water());
+    assert!(state.active.is_none());
+    assert!(!state.clear_for_water());
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
+
+const CINDER_FLIGHT: &str = "saintsdragons:cindervane_flight";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct CinderFlight {
+    flying: bool,
+    takeoff: bool,
+    hovering: bool,
+    landing: bool,
+    time_flying: i32,
+}
+
+impl CinderFlight {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(CINDER_FLIGHT)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(self, mob: Entity<'_>) {
+        if let Ok(data) = fastnbt::to_bytes(&self) {
+            mob.set_data(CINDER_FLIGHT, &data);
+        }
+    }
+
+    // RideableDragonBase.loadRideableData cancels both transient phases.
+    fn restored(mut self) -> Self {
+        self.takeoff = false;
+        self.landing = false;
+        self
+    }
+
+    fn tick(mut self, dry_ground: bool, previous_time: i32) -> Self {
+        if dry_ground && !self.takeoff {
+            self.flying = false;
+            self.landing = false;
+        }
+        self.time_flying = if self.flying {
+            previous_time.wrapping_add(1)
+        } else {
+            0
+        };
+        self
+    }
+}
+
+pub(crate) fn cinder_on_load(mob: Entity<'_>) {
+    let saved = CinderFlight::load(mob).restored();
+    if let Some(mobs) = MOBS.get() {
+        if saved.flying && mobs.passengers(mob).is_empty() {
+            released(mob);
+        }
+        mobs.set_no_gravity(mob, saved.flying || saved.hovering);
+    }
+    saved.save(mob);
+}
+
+pub(crate) fn cinder_tick(mob: Entity<'_>) {
+    let (Some(view), Some(mobs)) = (mob.view(), MOBS.get()) else {
+        return;
+    };
+    let now = tick_count();
+    let previous = CinderFlight::load(mob);
+    let autonomous = landing(mob.id());
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let flying = autonomous.is_some()
+        || crate::rider_flight::airborne(mob.id(), now)
+        || crate::combat::cindervane_combat_air(mob);
+    let takeoff = autonomous_takeoff(mob.id()) || rider_clip == Some("takeoff");
+    let hovering = rider_clip == Some("fly_idle");
+    let wet = mob.water_contact().is_some_and(|(water, _, _)| water);
+    let current = CinderFlight {
+        flying,
+        takeoff,
+        hovering,
+        landing: autonomous == Some(true) || rider_clip == Some("landing"),
+        time_flying: 0,
+    }
+    .tick(view.on_ground && !wet, previous.time_flying);
+    if current.flying {
+        mob.reset_fall_distance();
+    }
+    if previous != current {
+        current.save(mob);
+    }
+    if previous.flying && !current.flying && view.on_ground && !wet {
+        mobs.set_no_gravity(mob, false);
+    }
+}
+
+#[test]
+fn cindervane_flight_save_round_trip_cancels_transient_phases() {
+    for (takeoff, landing) in [(true, false), (false, true), (false, false)] {
+        let saved = CinderFlight {
+            flying: true,
+            takeoff,
+            hovering: true,
+            landing,
+            time_flying: 271,
+        };
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let loaded: CinderFlight = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(loaded, saved);
+        let restored = loaded.restored();
+        assert!(restored.flying && restored.hovering);
+        assert!(!restored.takeoff && !restored.landing);
+        assert_eq!(restored.tick(false, restored.time_flying).time_flying, 272);
+        assert_eq!(restored.tick(true, restored.time_flying).time_flying, 0);
+        assert!(!restored.tick(true, restored.time_flying).flying);
+    }
+}
 
 pub fn forget(id: i32) {
     crate::landing::forget(id);
@@ -74,7 +227,19 @@ pub fn autonomous_landing(id: i32) -> Option<bool> {
         .as_ref()
         .and_then(|states| states.get(&id))
         .and_then(|state| state.active.as_ref())
-        .map(|flight| flight.landing)
+        .map(|flight| flight.landing && flight.cruise.is_none())
+}
+
+pub(crate) fn autonomous_takeoff(id: i32) -> bool {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|states| states.get(&id))
+        .and_then(|state| state.active.as_ref())
+        .is_some_and(|flight| {
+            flight.takeoff && !flight.landing && tick_count().saturating_sub(flight.start) < 31
+        })
 }
 
 pub fn released(mob: Entity<'_>) {
@@ -90,6 +255,7 @@ pub fn released(mob: Entity<'_>) {
             heading: f64::from(view.yaw).to_radians(),
             start: tick_count(),
             landing: false,
+            takeoff: false,
             released: true,
             cruise: None,
         });
@@ -141,11 +307,48 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
+    let wet_handoff = match mobs.kind(mob) {
+        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::wet(world, mob),
+        Some("saintsdragons:raevyx") if mobs.passengers(mob).is_empty() => mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava),
+        _ => false,
+    };
+    if wet_handoff {
+        let was_flying = FLIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|states| states.get_mut(&mob.id()))
+            .is_some_and(FlightState::clear_for_water);
+        if was_flying {
+            crate::flight_route::forget(mob.id());
+            crate::landing::forget(mob.id());
+            if mobs.passengers(mob).is_empty() {
+                ai.stop(mob);
+                mobs.set_no_gravity(mob, false);
+            }
+        }
+        return false;
+    }
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && crate::stun::raevyx_stunned(mob)
+    {
+        return false;
+    }
     // AutonomousFlightBehaviour.canUse/ContinueAutonomousFlight. Check before
     // acquiring the flight state lock: sleep goals also consult flight state.
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && !released_active(mob.id())
-        && mobs.kind(mob) == Some("saintsdragons:cindervane")
+        && matches!(
+            mobs.kind(mob),
+            Some(
+                "saintsdragons:cindervane"
+                    | "saintsdragons:ignivorus"
+                    | "saintsdragons:volitans"
+                    | "saintsdragons:raevyx"
+            )
+        )
         && (crate::breed::in_love(mob)
             || taming::order_name(mob) == "stay"
             || crate::roost::sleep_clip(mob.id()).is_some())
@@ -212,6 +415,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 heading: f64::from(view.yaw).to_radians(),
                 start: now,
                 landing: false,
+                takeoff: false,
                 released: false,
                 cruise: None,
             });
@@ -227,6 +431,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::STOP => {
             crate::flight_route::forget(mob.id());
             crate::landing::forget(mob.id());
+            if released
+                && mobs.kind(mob) == Some("saintsdragons:raevyx")
+                && mobs.passengers(mob).is_empty()
+            {
+                mobs.set_no_gravity(mob, false);
+            }
             state.active = None;
             state.retry = now + LANDING_COOLDOWN;
             false
@@ -253,6 +463,11 @@ fn fly(
 ) -> bool {
     if flight.released {
         if grounded {
+            if let Some(mobs) = MOBS.get()
+                && mobs.kind(mob) == Some("saintsdragons:raevyx")
+            {
+                mobs.set_no_gravity(mob, false);
+            }
             return false;
         }
         flight.landing = true;

@@ -1,0 +1,79 @@
+# The released Refined Storage controller exposes one receive-only FE store
+# through every face. Two New Age connector routes must quote it only once.
+mods target/mods/create.mmc target/mods/create-new-age.mmc target/mods/refinedstorage.mmc
+start
+expect stationary controller FE endpoint registered
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3154.5 301 3154.5
+await-cmd 30 ^Test passed && execute if loaded 3147 300 3147 if loaded 3166 307 3164
+cmd fill 3147 300 3147 3166 300 3164 minecraft:stone
+cmd fill 3147 301 3147 3166 307 3164 minecraft:air
+cmd setblock 3157 301 3156 refinedstorage:controller
+# The default buffer is implicit until the first committed receive.
+cmd data merge block 3157 301 3156 {stored:250L}
+cmd setblock 3151 301 3155 create_new_age:electrical_connector[facing=up,mode=pull]
+cmd setblock 3156 301 3156 create_new_age:electrical_connector[facing=west,mode=inert]
+cmd setblock 3157 301 3155 create_new_age:electrical_connector[facing=north,mode=inert]
+await-cmd 15 ^Test passed && execute if block 3151 301 3155 create_new_age:electrical_connector if block 3156 301 3156 create_new_age:electrical_connector if block 3157 301 3155 create_new_age:electrical_connector
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+await 10 Replaced a slot on tester
+bot hotbar 0
+wait 2
+bot use 3151 301 3155
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3156 301 3156
+await-cmd 5 block data: "COPPER"$ && data get block 3151 301 3155 connections[0].wire
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+await 10 Replaced a slot on tester
+wait 0.5
+bot use 3151 301 3155
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3157 301 3155
+await-cmd 5 block data: "COPPER"$ && data get block 3151 301 3155 connections[1].wire
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=750 extract=0$ && new_age_state 3151 301 3155
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=750 extract=0$ && new_age_state 3151 301 3155
+await-cmd 5 block data: 250L$ && data get block 3157 301 3156 stored
+cmd setblock 3151 300 3155 create_new_age:basic_energiser[facing=east]
+cmd data merge block 3151 300 3155 {Energy:2000L}
+await-cmd 10 block data: 1000L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 1000L$ && data get block 3157 301 3156 capacity
+await-cmd 5 block data: 1250L$ && data get block 3151 300 3155 Energy
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=0 extract=0$ && new_age_state 3151 301 3155
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3154.5 301 3154.5
+await-cmd 10 block data: 1000L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 1250L$ && data get block 3151 300 3155 Energy
+cmd data merge block 3157 301 3156 {stored:600L}
+await-cmd 10 block data: 1000L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 850L$ && data get block 3151 300 3155 Energy
+cmd setblock 3156 301 3156 minecraft:air
+cmd data merge block 3157 301 3156 {stored:900L}
+await-cmd 10 block data: 1000L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 750L$ && data get block 3151 300 3155 Energy
+cmd setblock 3157 301 3155 minecraft:air
+cmd data merge block 3157 301 3156 {stored:800L}
+wait 1
+await-cmd 5 block data: 800L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 750L$ && data get block 3151 300 3155 Energy
+# Independent pull connector on the controller cannot extract.
+cmd setblock 3157 302 3156 create_new_age:electrical_connector[facing=up,mode=pull]
+cmd setblock 3153 302 3156 create_new_age:street_light
+cmd data merge block 3153 302 3156 {energy:0L,ScrollValue:0}
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+wait 0.5
+bot use 3157 302 3156
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3153 302 3156
+await-cmd 5 block data: "COPPER"$ && data get block 3157 302 3156 connections[0].wire
+wait 2
+await-cmd 5 block data: 800L$ && data get block 3157 301 3156 stored
+await-cmd 5 block data: 0L$ && data get block 3153 302 3156 energy
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing|\[bot\] error
+stop

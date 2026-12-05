@@ -18,6 +18,29 @@ pub const OPEN: u64 = 3;
 pub const MOOP_BUCKET: &str = "saintsdragons:bucket_of_moop";
 const ITEM_ACTION: &str = "saintsdragons:item/";
 
+// ModItems registers these for advancement displays, outside the creative tab.
+const ICONS: &[(&str, &str, &str)] = &[
+    ("dragon_encounter_icon", "Dragon Encounter", "dragon_head"),
+    (
+        "draconian_nucleus_particle_icon",
+        "Draconian Nucleus",
+        "ender_eye",
+    ),
+    ("dragon_binder_icon", "Dragon Binders", "echo_shard"),
+    ("dragon_scale_icon", "Dragon Scales", "armadillo_scute"),
+    ("water_splash_icon", "Water Splash", "water_bucket"),
+    (
+        "blood_tempest_armor_set_icon",
+        "Blood Tempest Armor Set",
+        "netherite_chestplate",
+    ),
+    (
+        "dragonlord_armor_set_icon",
+        "Dragonlord Armor Set",
+        "netherite_helmet",
+    ),
+];
+
 const GOODS: &[Item<'static>] = &[
     Item {
         id: venom_arrow::ID,
@@ -231,8 +254,21 @@ pub fn register(
         if let Some(max_damage) = max_damage {
             components.insert("minecraft:max_damage".to_owned(), Value::Int(max_damage));
             components.insert("minecraft:damage".to_owned(), Value::Int(0));
+            components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
         } else if matches!(item.id, CREATIVE_MEAL | GENDER_WAND | VARIANT_BRUSH) {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
+            let description = match item.id {
+                CREATIVE_MEAL => "Right-click an untamed dragon to tame it instantly.",
+                GENDER_WAND => "Right-click a dragon to switch its gender.",
+                _ => "Right-click a dragon to cycle through its variants.",
+            };
+            components.insert(
+                "minecraft:lore".to_owned(),
+                Value::List(vec![
+                    Value::String("Creative Mode only".into()),
+                    Value::String(description.into()),
+                ]),
+            );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
         }
@@ -247,6 +283,22 @@ pub fn register(
             items.add_item(registry, &item)?;
         }
     }
+    for &(name, display_name, fallback) in ICONS {
+        let model = if cfg!(feature = "original-assets") {
+            format!("saintsdragons:item/{name}")
+        } else {
+            format!("minecraft:item/{fallback}")
+        };
+        items.add_item(
+            registry,
+            &Item {
+                id: &format!("saintsdragons:{name}"),
+                display_name,
+                carrier: "minecraft:paper",
+                model: &model,
+            },
+        )?;
+    }
     for (name, display) in roster::egg_names() {
         // 1.20.1 tinted the removed template egg with ModItems' two colours; the textures are pre-tinted.
         let model = if cfg!(feature = "original-assets") {
@@ -254,12 +306,16 @@ pub fn register(
         } else {
             "minecraft:item/chicken_spawn_egg".to_owned()
         };
+        let carrier = roster::native_egg(name).map_or_else(
+            || "minecraft:paper".to_owned(),
+            |(_, carrier)| format!("minecraft:{carrier}_spawn_egg"),
+        );
         items.add_item(
             registry,
             &Item {
                 id: &format!("saintsdragons:{name}_spawn_egg"),
                 display_name: &format!("{display} Spawn Egg"),
-                carrier: "minecraft:paper",
+                carrier: &carrier,
                 model: &model,
             },
         )?;
@@ -350,6 +406,24 @@ pub fn click(player: &Player<'_>, action: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn advancement_icons_are_registered_but_not_in_creative_tab() {
+        let creative = include_str!("../resources/assets/saintsdragons/moddedmc/creative.json");
+        let root = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/resources/data/saintsdragons/advancement"
+        ));
+        let advancements: String = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| std::fs::read_to_string(entry.unwrap().path()).ok())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for &(name, _, _) in super::ICONS {
+            assert!(advancements.contains(&format!("saintsdragons:{name}")));
+            assert!(!creative.contains(&format!("\"{name}\"")));
+        }
+    }
+
     #[test]
     fn every_spawn_egg_has_a_tinted_model() {
         let root = concat!(

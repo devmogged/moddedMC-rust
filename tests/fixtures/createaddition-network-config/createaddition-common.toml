@@ -1,0 +1,25 @@
+[wires]
+connector_network_internal_buffer = 160000
+small_connector_max_input = 250
+small_connector_max_output = 350
+small_connector_wire_length = 24
+small_light_connector_consumption = 4
+large_connector_max_input = 6000
+large_connector_max_output = 7000
+large_connector_wire_length = 48
+connector_ignore_face_check = false
+connector_allow_passive_io = false
+
+[accumulator]
+accumulator_max_input = 200
+accumulator_max_output = 300
+accumulator_capacity = 100000
+accumulator_max_height = 4
+accumulator_max_width = 2
+
+[portable_energy_interface]
+pei_max_input = 400
+pei_max_output = 500
+
+[compatibility]
+docking_connector_capacity = 90000

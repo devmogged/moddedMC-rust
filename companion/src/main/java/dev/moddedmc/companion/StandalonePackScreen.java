@@ -12,6 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -29,6 +30,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -44,7 +46,11 @@ final class StandalonePackScreen extends Screen {
     private boolean waiting;
     private EditBox input;
     private Button nameConfirm;
+    private final HashMap<String, EditBox> formInputs = new HashMap<>();
+    private final HashMap<String, ItemStack> formIcons = new HashMap<>();
+    private int formChoice;
     private int choiceScroll;
+    private int keyboardRow;
     private int animationTicks;
     private final long openedAt = now();
     private long textAt, lastBlipAt, cameraAt;
@@ -74,6 +80,7 @@ final class StandalonePackScreen extends Screen {
         textAt = now();
         choicesAt = -1;
         choiceScroll = 0;
+        keyboardRow = 0;
         skipped = false;
         lastBlip = 0;
         lastBlipAt = 0;
@@ -81,6 +88,10 @@ final class StandalonePackScreen extends Screen {
         inputVisibility();
         if (selected.isEmpty()) selected = string(state, "selected");
         if (selectedEntry() == null) { selected = ""; page = 0; }
+        var form = layout.form();
+        if (form != null) {
+            formChoice = Math.clamp(number(state, form.choice().name(), 0), 0, form.choice().options().size() - 1);
+        }
     }
 
     @Override protected void init() {
@@ -104,7 +115,49 @@ final class StandalonePackScreen extends Screen {
                 nameConfirm = addRenderableWidget(Button.builder(Component.literal("Confirm"), button -> submitName())
                         .bounds(inputX + inputWidth + 6, inputY, 64, 20).build());
             inputVisibility();
+            if ("true".equals(string(state, "keyboard_rows"))) setInitialFocus(input);
         }
+        var form = layout.form();
+        if (form != null) {
+            for (var field : form.fields()) {
+                var previous = formInputs.get(field.name());
+                String value = previous == null ? string(state, field.name()) : previous.getValue();
+                var box = addRenderableWidget(new EditBox(font, left + field.x(), top + field.y(),
+                        field.width(), field.height(), Component.literal(field.label())));
+                box.setMaxLength(field.maxLength());
+                box.setBordered(false);
+                box.setCentered(field.center());
+                box.setTextShadow(false);
+                box.setTextColor(0xffffffff);
+                box.setTooltip(Tooltip.create(Component.literal(field.label())));
+                box.setValue(value);
+                formInputs.put(field.name(), box);
+            }
+            var first = formInputs.get(form.fields().getFirst().name());
+            setInitialFocus(first);
+            first.setHighlightPos(0);
+            formIcons.clear();
+            if (form.icons() != null) for (var icon : form.icons()) {
+                var model = Identifier.parse(icon.model());
+                var definitionFile = Identifier.fromNamespaceAndPath(model.getNamespace(), "items/" + model.getPath() + ".json");
+                if (minecraft.getResourceManager().getResource(definitionFile).isEmpty()) continue;
+                var stack = new ItemStack(Items.PAPER);
+                stack.set(DataComponents.ITEM_MODEL, model);
+                formIcons.put(icon.model(), stack);
+            }
+        }
+    }
+
+    private void submitForm() {
+        var form = layout.form();
+        String action = string(state, form.action());
+        if (waiting || action.isEmpty()) return;
+        var values = new JsonObject();
+        for (var field : form.fields()) values.addProperty(field.name(), formInputs.get(field.name()).getValue());
+        values.addProperty(form.choice().name(), formChoice);
+        waiting = true;
+        PackScreens.click(token, action, values.toString());
+        minecraft.gui.setScreen(null);
     }
 
     private void inputVisibility() {
@@ -327,7 +380,8 @@ final class StandalonePackScreen extends Screen {
         String action = string(row, list.actionField());
         String typedAction = string(row, list.inputActionField());
         String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
-        if (waiting || action.isEmpty() || (layout.dialogue() == null
+        boolean freeText = "true".equals(string(row, "free_text"));
+        if (waiting || action.isEmpty() || (layout.dialogue() == null && !freeText
                 ? !value.matches("[A-Za-z0-9_. -]{0,64}")
                 : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl)
                     || value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
@@ -432,6 +486,12 @@ final class StandalonePackScreen extends Screen {
         }
         var custom = catalogItems.get(id);
         if (custom != null) return custom;
+        var definitionFile = Identifier.fromNamespaceAndPath(id.getNamespace(), "items/" + id.getPath() + ".json");
+        if (!id.getNamespace().equals("minecraft") && minecraft.getResourceManager().getResource(definitionFile).isPresent()) {
+            var stack = new ItemStack(Items.PAPER);
+            stack.set(DataComponents.ITEM_MODEL, id);
+            return stack;
+        }
         return BuiltInRegistries.ITEM.getOptional(id).map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
     private JsonArray rows(String source) {
@@ -464,7 +524,8 @@ final class StandalonePackScreen extends Screen {
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
         var a = layout.atlases().get(name);
-        blit(graphics, a.texture(), x, y, a.width(), a.height(), a.width(), a.height());
+        graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
+                left + x, top + y, a.u(), a.v(), a.width(), a.height(), a.sourceWidth(), a.sourceHeight(), 0xffffffff);
     }
     private void blit(GuiGraphicsExtractor graphics, String texture, int x, int y, int w, int h, int tw, int th) {
         graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), texture),
@@ -499,14 +560,28 @@ final class StandalonePackScreen extends Screen {
         return overviewPages(lines) + Math.min(2, sections().size());
     }
 
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+        if (!layout.bottomAligned()) super.extractBackground(graphics, mx, my, tick);
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
         dialogueFrame();
-        if (!layout.bottomAligned()) extractBackground(graphics, mx, my, tick);
-        if (layout.backgroundHeight() == 0) {
+        if ("true".equals(string(state, "keyboard_rows"))) {
+            // List editors need a clean panel, rather than an inventory-slot texture.
+            graphics.fill(left, top, left + layout.width(), top + layout.height(), 0xff514331);
+            graphics.fill(left + 1, top + 1, left + layout.width() - 1, top + layout.height() - 1, 0xffead9bd);
+            var field = layout.input();
+            if (field != null) {
+                graphics.fill(left + field.x() - 2, top + field.y() - 1,
+                        left + field.x() + field.width() + 2, top + field.y() + field.height() + 1, 0xff9c8060);
+                graphics.fill(left + field.x() - 1, top + field.y(),
+                        left + field.x() + field.width() + 1, top + field.y() + field.height(), 0xfff8edda);
+            }
+        } else if (layout.backgroundHeight() == 0) {
             blit(graphics, layout.texture(), 0, 0, layout.width(), layout.height(), layout.textureWidth(), layout.textureHeight());
         } else {
             graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
-                    left, top + layout.backgroundY(), 0, layout.backgroundV(), layout.width(), layout.backgroundHeight(),
+                    left, top + layout.backgroundY(), layout.backgroundU(), layout.backgroundV(), layout.cropWidth(), layout.backgroundHeight(),
                     layout.textureWidth(), layout.textureHeight(), 0xffffffff);
         }
         var entry = selectedEntry();
@@ -535,20 +610,25 @@ final class StandalonePackScreen extends Screen {
                 var row = rows.get(start + i);
                 if (list.actionField() != null) {
                     int y = list.y() + i * list.spacing();
-                    boolean hover = hit(mx - left, my - top, list.x(), y, list.width(), list.spacing());
+                    boolean keyboard = start + i == keyboardRow && "true".equals(string(state, "keyboard_rows"));
+                    boolean hover = keyboard || hit(mx - left, my - top, list.x(), y, list.width(), list.spacing());
                     graphics.fill(left + list.x(), top + y, left + list.x() + list.width(), top + y + list.spacing() - 2,
                             hover ? 0xffe3c7a3 : 0xffd0b28c);
-                    var lines = wrap(rowText(row, list), list.width() - 8);
+                    String iconId = string(row, "icon");
+                    var icon = list.spacing() >= 18 && !iconId.isEmpty() ? icon(iconId) : ItemStack.EMPTY;
+                    int iconWidth = icon.isEmpty() ? 0 : 20;
+                    if (!icon.isEmpty()) graphics.item(icon, left + list.x() + 2, top + y + 1);
+                    var lines = wrap(rowText(row, list), list.width() - 8 - iconWidth);
                     for (int n = 0; n < Math.min(lines.size(), (list.spacing() - 2) / 9); n++)
-                        graphics.text(font, lines.get(n), left + list.x() + 4, top + y + 2 + n * 9, color, false);
+                        graphics.text(font, lines.get(n), left + list.x() + 4 + iconWidth, top + y + 2 + n * 9, color, false);
                     continue;
                 }
                 var value = font.plainSubstrByWidth(rowText(row, list), list.width());
                 int ink = list.select() && selected.equals(string(row, "id")) ? 0xff8b0000 : color;
                 text(graphics, value, list.x(), list.y() + i * list.spacing(), ink);
             }
-            if (start > 0) text(graphics, "â†‘", list.x() + list.width() - 9, list.y(), color);
-            if (start + list.count() < rows.size()) text(graphics, "â†“", list.x() + list.width() - 9, list.y() + (list.count() - 1) * list.spacing(), color);
+            if (start > 0) text(graphics, "\u2191", list.x() + list.width() - 9, list.y(), color);
+            if (start + list.count() < rows.size()) text(graphics, "\u2193", list.x() + list.width() - 9, list.y() + (list.count() - 1) * list.spacing(), color);
         }
         if (choicesAt >= 0 && arrowList() != null) {
             var arrow = layout.dialogue().arrow();
@@ -621,6 +701,27 @@ final class StandalonePackScreen extends Screen {
             if (hit(mx - left, my - top, control.x(), control.y(), a.width(), a.height()))
                 graphics.setTooltipForNextFrame(Component.literal(control.label()), mx, my);
         }
+        if (layout.form() != null) {
+            var choice = layout.form().choice();
+            graphics.text(font, choice.options().get(formChoice), left + choice.x() + 4,
+                    top + choice.y() + 6, 0xffffffff, true);
+            if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+            }
+            if (layout.form().icons() != null) for (var icon : layout.form().icons()) {
+                var stack = formIcons.get(icon.model());
+                if (stack == null) continue;
+                var pose = graphics.pose();
+                pose.pushMatrix();
+                try {
+                    pose.translate(left + icon.x(), top + icon.y());
+                    pose.scale(icon.size() / 16.0f);
+                    graphics.item(stack, 0, 0);
+                } finally {
+                    pose.popMatrix();
+                }
+            }
+        }
         super.extractRenderState(graphics, mx, my, tick);
         if (layout.previews() != null) for (var definition : layout.previews())
             if (visible(definition.tab())) preview(graphics, definition, entry, mx, my, tick);
@@ -655,6 +756,10 @@ final class StandalonePackScreen extends Screen {
         for (var control : layout.controls()) if (visible(control.tab()) && (!control.selected() || entry != null)) {
             var a = layout.atlases().get(control.atlas());
             if (!hit(x, y, control.x(), control.y(), a.width(), a.height())) continue;
+            if (layout.form() != null && layout.form().action().equals(control.action())) {
+                submitForm();
+                return true;
+            }
             String action = string(control.selected() ? entry : state, control.action());
             String value = control.input() && input != null ? input.getValue().trim() : "";
             if (waiting || action.isEmpty() || control.input() && value.isEmpty()) return true;
@@ -697,6 +802,27 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+        if (enter && layout.form() != null) {
+            submitForm();
+            return true;
+        }
+        if ("true".equals(string(state, "keyboard_rows"))) {
+            for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
+                var choices = rows(list.source());
+                if (choices.isEmpty()) continue;
+                if (enter) {
+                    sendRow(list, choices.get(Math.clamp(keyboardRow, 0, choices.size() - 1)));
+                    return true;
+                }
+                if (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN) {
+                    keyboardRow = Math.clamp(keyboardRow + (event.key() == InputConstants.KEY_DOWN ? 1 : -1), 0, choices.size() - 1);
+                    int start = offset(list);
+                    if (keyboardRow < start) offsets.put(list.source(), keyboardRow);
+                    else if (keyboardRow >= start + list.count()) offsets.put(list.source(), keyboardRow - list.count() + 1);
+                    return true;
+                }
+            }
+        }
         if ((enter || event.key() == InputConstants.KEY_SPACE) && advanceDialogue()) return true;
         if (enter && layout.dialogue() != null && dialogueComplete() && "true".equals(string(state, "name_input"))) {
             submitName();
@@ -719,6 +845,13 @@ final class StandalonePackScreen extends Screen {
             return super.mouseScrolled(mx, my, horizontal, vertical);
         }
         if (vertical != 0) {
+            if (layout.form() != null) {
+                var choice = layout.form().choice();
+                if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                    formChoice = Math.clamp(formChoice + (vertical > 0 ? 1 : -1), 0, choice.options().size() - 1);
+                    return true;
+                }
+            }
             for (var list : layout.lists()) if (visible(list.tab()) && hit(mx-left, my-top, list.x(), list.y(), list.width(), list.count()*list.spacing())) {
                 offsets.put(list.source(), Math.clamp(offset(list) + (vertical < 0 ? 1 : -1), 0, Math.max(0, rows(list.source()).size()-list.count())));
                 return true;

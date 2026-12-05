@@ -10,7 +10,7 @@ use crate::{
     ai::random,
     flight::{add, cell},
 };
-use moddedmc_api::entities::{ENTITY_LIVING, Entity};
+use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity};
 
 const IMPRINT_RADIUS: i32 = 9;
 
@@ -35,19 +35,34 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
         .filter(|id| {
             entities
                 .with_entity(world, *id, |target| {
-                    target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                    crash_protects(target.view().map_or(0, |v| v.kind), target.flags())
                 })
                 .unwrap_or(false)
         })
         .collect();
-    effects.custom_explosion(
+    let destroy = griefing(world);
+    let _ = effects.custom_explosion_with_fire(
         mob,
         add(position, [0.0, 0.2, 0.0]),
         15.0,
-        griefing(world),
+        moddedmc_api::effects::CustomExplosionOptions {
+            destroy,
+            fire: destroy && crate::config::gameplay("fireDragonBlockIgnitionEnabled"),
+        },
         &immune,
         &protected,
     );
+}
+
+fn crash_protects(kind: u8, flags: u32) -> bool {
+    kind & ENTITY_LIVING != 0 && flags & ENTITY_ALIVE != 0
+}
+
+#[test]
+fn native_crash_protects_only_living_entities_that_are_alive() {
+    assert!(crash_protects(ENTITY_LIVING, ENTITY_ALIVE));
+    assert!(!crash_protects(ENTITY_LIVING, 0));
+    assert!(!crash_protects(0, ENTITY_ALIVE));
 }
 
 fn griefing(world: World<'_>) -> bool {
@@ -104,7 +119,7 @@ fn unit_random() -> f64 {
 }
 
 /// CindervaneFireBodyAbility.applyFireAura: six samples each tick, with 12% ignition chance.
-pub(super) fn aura(world: World<'_>, position: [f64; 3]) {
+pub(super) fn aura(world: World<'_>, center: [f64; 3]) {
     if !griefing(world) {
         return;
     }
@@ -113,14 +128,18 @@ pub(super) fn aura(world: World<'_>, position: [f64; 3]) {
         let radius = 0.5 + unit_random() * 3.0;
         let height = unit_random() * 2.5;
         if unit_random() <= 0.12 {
-            let pos = cell([
-                position[0] + angle.cos() * radius,
-                position[1] + 1.375 - 1.25 + height - 0.5,
-                position[2] + angle.sin() * radius,
-            ]);
+            let pos = aura_sample(center, angle, radius, height);
             ignite(world, pos, true);
         }
     }
+}
+
+fn aura_sample(center: [f64; 3], angle: f64, radius: f64, height: f64) -> Pos {
+    cell([
+        center[0] + angle.cos() * radius,
+        center[1] - 1.25 + height - 0.5,
+        center[2] + angle.sin() * radius,
+    ])
 }
 
 fn cooking_positions(position: [f64; 3]) -> impl Iterator<Item = Pos> {
@@ -274,6 +293,66 @@ pub(crate) fn ignivorus_ignite(world: World<'_>, position: [f64; 3], scale: f32)
     }
 }
 
+/// Legacy IgnivorusFlameEntity only applies ignition and furnace acceleration.
+pub(crate) fn legacy_flame_impact(world: World<'_>, point: [f64; 3], radius: f64) {
+    let center = cell(point);
+    let r = radius.ceil() as i32;
+    let fire = CONTENT
+        .get()
+        .and_then(|content| content.state("minecraft:fire"));
+    let ignition = griefing(world) && crate::config::gameplay("fireDragonBlockIgnitionEnabled");
+    for x in -r..=r {
+        for y in -r..=r {
+            for z in -r..=r {
+                let pos = offset(center, x, y, z);
+                let distance_sq: f64 = [pos.x, pos.y, pos.z]
+                    .into_iter()
+                    .zip(point)
+                    .map(|(coordinate, impact)| (f64::from(coordinate) + 0.5 - impact).powi(2))
+                    .sum();
+                if distance_sq > radius * radius {
+                    continue;
+                }
+                if ignition
+                    && unit_random() <= 0.6
+                    && let Some(fire) = fire
+                    && let Some(state) = block(world, pos)
+                {
+                    let candidate = if is_air(state) {
+                        Some(pos)
+                    } else if unit_random() < 0.35 {
+                        Some(offset(pos, 0, 1, 0))
+                    } else {
+                        None
+                    };
+                    if let Some(candidate) = candidate
+                        && block(world, candidate).is_some_and(is_air)
+                        && world.can_survive(candidate, fire) == Some(true)
+                    {
+                        world.write(&[BlockUpdate {
+                            position: candidate,
+                            state: fire,
+                            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+                        }]);
+                    }
+                }
+                // Cooking is independent of mob griefing.
+                if let Some(containers) = crate::CONTAINERS.get()
+                    && let Some(state) = containers.furnace_heat(world, pos, 0, 0)
+                    && state.total > 0
+                {
+                    let boost = match state.kind {
+                        1 => 10,
+                        2 | 3 => 20,
+                        _ => continue,
+                    };
+                    containers.furnace_heat(world, pos, boost, 40);
+                }
+            }
+        }
+    }
+}
+
 fn imprint_depth(dx: i32, dz: i32) -> Option<i32> {
     let radius = f64::from(IMPRINT_RADIUS);
     let distance_sq = f64::from(dx * dx + dz * dz);
@@ -312,14 +391,28 @@ pub(super) fn crash_imprint(world: World<'_>, position: [f64; 3]) {
 
 /// Final fire placement runs after the impact effects have sampled the ground.
 pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
-    if !griefing(world) {
+    crash_fire_positions(
+        position,
+        griefing(world) && crate::config::gameplay("fireDragonBlockIgnitionEnabled"),
+        || unit_random() as f32,
+        |pos| ignite(world, pos, false),
+    );
+}
+
+fn crash_fire_positions(
+    position: [f64; 3],
+    allowed: bool,
+    mut sample: impl FnMut() -> f32,
+    mut place: impl FnMut(Pos),
+) {
+    if !allowed {
         return;
     }
     let center = cell(position);
     for dx in -3..=3 {
         for dz in -3..=3 {
-            if unit_random() <= 0.45 {
-                ignite(world, offset(center, dx, 0, dz), false);
+            if sample() <= 0.45_f32 {
+                place(offset(center, dx, 0, dz));
             }
         }
     }
@@ -328,6 +421,41 @@ pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crash_fire_samples_only_when_allowed_and_uses_impact_floor() {
+        crash_fire_positions(
+            [0.0; 3],
+            false,
+            || panic!("sampled disabled fire"),
+            |_| panic!("placed disabled fire"),
+        );
+        let mut samples = 0;
+        let mut placed = Vec::new();
+        crash_fire_positions(
+            [-0.5, 7.9, 2.1],
+            true,
+            || {
+                samples += 1;
+                if samples == 1 || samples == 49 {
+                    0.45
+                } else {
+                    0.46
+                }
+            },
+            |p| placed.push((p.x, p.y, p.z)),
+        );
+        assert_eq!(samples, 49);
+        assert_eq!(placed, [(-4, 7, -1), (2, 7, 5)]);
+    }
+
+    #[test]
+    fn aura_ignition_samples_follow_the_actual_body_center() {
+        let low = aura_sample([0.0, 11.0, 0.0], 0.0, 2.0, 0.5);
+        let high = aura_sample([0.0, 14.0, 0.0], 0.0, 2.0, 0.5);
+        assert_eq!((low.x, low.y, low.z), (2, 9, 0));
+        assert_eq!((high.x, high.y, high.z), (2, 12, 0));
+    }
 
     #[test]
     fn crash_imprint_is_a_shallow_parabolic_bowl() {

@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:soul_lantern",
+    "minecraft:lantern",
+    "minecraft:iron_shovel",
+    "minecraft:detector_rail",
+    "minecraft:iron_chain",
+    "minecraft:activator_rail",
+    "create:chute"
+  ]
+}

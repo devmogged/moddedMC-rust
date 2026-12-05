@@ -1,0 +1,63 @@
+# Comparator output 0 for all registered Lootr variants; preseed power_comparators=false for disabled.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode creative alice
+cmd tp alice 1025.5 105 1024.5
+wait 2
+cmd fill 1021 105 1021 1033 108 1030 minecraft:air
+cmd fill 1021 104 1021 1033 104 1030 minecraft:stone
+cmd setblock 1023 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1023 105 1026 lootr:chest
+cmd setblock 1024 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1024 105 1026 lootr:trapped_chest
+cmd setblock 1025 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1025 105 1026 lootr:barrel
+cmd setblock 1026 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1026 105 1026 lootr:copper_chest
+cmd setblock 1027 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1027 105 1026 lootr:exposed_copper_chest
+cmd setblock 1028 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1028 105 1026 lootr:weathered_copper_chest
+cmd setblock 1029 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1029 105 1026 lootr:oxidized_copper_chest
+wait 2
+cmd data get block 1023 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1024 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1025 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1026 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1027 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1028 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1029 105 1027 OutputSignal
+await 5 has the following block data: 0$
+bot quit
+stop
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+wait 2
+cmd data get block 1023 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1024 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1025 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1026 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1027 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1028 105 1027 OutputSignal
+await 5 has the following block data: 0$
+cmd data get block 1029 105 1027 OutputSignal
+await 5 has the following block data: 0$
+bot quit
+stop

@@ -8,8 +8,9 @@ The separate 26.2 build is not the engine target.
 
 ## Implemented slice
 
-- All seven source chest/barrel block identities, with 60 exact single-chest
-  or barrel states. Copper uses the corresponding waxed physical template.
+- All eight source chest, barrel and shulker block identities, with 66
+  single-chest, barrel or shulker states. Copper uses the corresponding
+  waxed physical template.
 - Explicit `LootTable` and `LootTableSeed` block-entity fields.
 - Independent saved inventories per persistent container identity and player UUID,
   with a stock 27-slot menu and staged take/insert transactions.
@@ -57,12 +58,21 @@ must leave the original block and its table untouched. The source explicitly
 clears the table before replacement to avoid duplicate generated drops.
 Scanning every position on every tick is not a substitute.
 
-The mod callback now maps vanilla chest, trapped chest, barrel and both
-waxed/unwaxed copper states to their matching Lootr state. The engine
-transaction currently covers single ordinary chests; other variants need
-the corresponding host-side eligible-container support and live verification.
-Team UUIDs, full lock predicates, richer text components, actual opener
-signals, visuals, structure/table filtering and break rules remain pending.
+The mod callback consults the released `lootr:convert/*` block tags in
+provider priority order (trapped chest +10, ordinary chest -10, other
+providers 0 in Fabric service order). Datapacks can remove a candidate
+from its default provider or select another supported chest provider.
+The selected state preserves facing and the same-family flag; an unsupported
+destination or cross-family mapping is declined without touching the source.
+The engine transaction now covers single ordinary, trapped and copper
+chests, barrels and shulker boxes under the same inventory-access fence.
+Live verification remains pending.
+Conversion checks the released block-entity blacklist against the source NBT's
+type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
+structure identity and bounding-box queries (#974).
+Full lock predicates, richer text components, actual opener redstone signals
+and client-specific visuals remain pending. Structure/table restrictions and
+player-break rules are implemented within the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
 
@@ -132,12 +142,91 @@ refresh_start_while_ticking=false
 # refresh_dimensions=minecraft:overworld
 ```
 
+The released `break_mode` values are `default`, `always`, and `never`.
+For the eight supported container blocks, a loot table or data-reference
+inventory triggers protection: default requires sneaking in survival and
+creative; always permits destruction; never permits only sneaking creative
+players. Unconfigured containers are unaffected. The native pre-destruction
+permission callback does not generate loot or assign identities on a denied
+attempt. It requires the shared player block permission extension (#540).
+Datapack `prevent_break`/`enable_break` tag overrides use the released nested
+block tags and the host's current merged datapack memberships. Removing a
+container from the prevention tag or adding it to the enable tag permits
+destruction even if it contains private loot. Missing prevention-tag data fails
+closed. Fake-player overrides, source mining-progress cancellation, localized
+messages, and minecart protection are not covered by this slice. Denials use
+the released English message text and aqua style unless styling is disabled,
+and leave the block and its loot intact.
+
+The eight supported blocks now ship the release's block loot tables, using
+the host datapack loot-table format: permitted survival destruction drops the
+corresponding vanilla container (waxed for copper variants), subject to the
+native explosion survival condition. The tables request only the custom name
+component, never private contents or Lootr identity. Creative destruction
+uses the native no-drop path. The default break scenario checks a vanilla
+chest drop, no private loot, and no creative barrel or reference-item drop.
+The custom-name transfer and live scenario still require runtime verification.
+
+The opt-in `should_drop_player_loot` and `break_to_drop_loot` settings remain
+unsupported. The accepted-break hook cannot atomically settle a private
+archive debit, block removal and multiple world item publications; the
+permission hook is explicitly read-only and cannot publish loot while denying
+destruction. Both need a host transaction that compares the private archive
+and publishes all stacks exactly once, including for a denied break that
+leaves the container in place. Do not enable these settings by independently
+spawning items and saving the archive.
+All three fresh/restart scenarios passed on shared server `708ecbb610b4`
+with seed 20261126 and package SHA-256
+`D64231ADEEA3278CC0DBECFF1E63F5C01D531B629E74C4CDA5B1B85E16C5C611`:
+`run/w9-lootr-break-default-v4/scenario.log`,
+`run/w9-lootr-break-never-v1/scenario.log`, and
+`run/w9-lootr-break-always-v1/scenario.log`. They check denied survival
+destruction and warnings, permitted ordinary and sneaking destruction,
+creative reference protection, and configuration persistence across restart.
+The initial default fixtures failed to reach the survival permission callback
+reliably; the corrected fixture uses haste to overcome the bot's mining
+speed penalty and verifies that a denial actually emits its warning.
+
+The fresh `lootr-break-tags` scenario passed on shared server `63386bef0035`
+with seed 20261126 and debug package SHA-256
+`044CEA343931EC39040BF34321D84A891D961AD3B832C549C001361644E94F60`.
+The world datapack explicitly enables the chest and replaces the nested
+barrel prevention tag with an empty list. Both loot-table containers break
+without sneaking, while the trapped chest remains protected and emits the
+release warning. All three checks pass again after restart.
+
 `/lootr refresh` is permission level 2, targets the block at the player’s
 feet or one below, and resets its persisted deadline to the configured
 delay. Tick expiry requires a prior private claim; opening an already-due
 container also refreshes even when tick expiry is disabled. The configured
-duration does not extend an existing timer on ordinary re-open. Structure
-tag filters and source status notifications are not supported yet.
+duration does not extend an existing timer on ordinary re-open.
+
+The release's `lootr:blacklist`, `lootr:whitelist`, `lootr:refresh` and
+`lootr:decay` structure tags are loaded from the current datapack registry.
+Conversion respects the first nonempty restriction tag, including the
+release's inverted whitelist check. Matching uses loaded structure start
+bounds expanded by eight blocks, the desert-pyramid basement bounds, and
+optionally expanded piece bounds (`perform_piecewise_check=true` by
+default). An unavailable structure query defers restricted conversion and
+does not start a tag-based timer. Tag decay requires guarded replacement
+(`replace_when_decayed=true`); drop-producing decay remains unsupported.
+The released refresh and decay start, ongoing, and completion messages use
+the native action bar, with red/blue bold styles by default. The server-wide
+`disable_message_styles`, `disable_notifications` and
+`maximum_notification_delay` options reproduce the overlay wording and
+threshold (600 ticks by default, -1 for unlimited). Fabric client-only
+toast, particle, texture and per-player notification settings are not
+available in the generic companion protocol.
+
+`tick_delay` (default 20) sets the scheduler's probe interval together with
+a stable 0..20-tick offset derived from the container ID. Existing absolute
+deadlines and view validity remain authoritative; loaded events may probe
+immediately and the bounded work queue can delay expiry under load.
+The release names `perform_refresh_while_ticking`,
+`start_refresh_while_ticking`, and their decay equivalents are accepted
+alongside the original port keys. `randomise_seed` in this file overrides
+`randomise_seed.txt`; `pinned_team_resolver` accepts the built-in
+`minecraft:vanilla_default` resolver or the default selector.
 
 The new source path supports opt-in no-drop decay with
 `replace_when_decayed=true` and requires the host's
@@ -184,15 +273,19 @@ The host journals the player inventory and cursor with the one-shard archive
 after-image, fences that archive until the checkpoint is acknowledged, and
 recovers an interrupted commit on login. Nonparticipating save roots and
 unsafe transactions fail closed. This guarantee applies to native menu clicks,
-not arbitrary world/block-entity replacement or world-item spawning.
+including journaled world-item throws (#484), not arbitrary world/block-entity
+replacement or world-item spawning outside a native menu transaction.
 Every inventory click compares all occupied and empty slots with the current
 private archive record under its mutation lock. Unavailable, stale or malformed
 preimages reject the entire click, including its proposed player/cursor changes.
 The comparator preserves all item components, treating only NBT compound order
 and absent versus empty component compounds as equivalent. Exact preimages
 alone would not establish crash-atomic transfers; the joint host journal is
-required as well. The release's world-item throw/drop behavior still depends
-on the host's separate world-entity transaction work (#484).
+required as well. The host's world-entity transaction path (#484) journals
+native-menu throws before publishing their exact item entities; the host
+scenarios cover slot and outside-window cursor throws, injected termination,
+and repeated recovery. Lootr-specific release parity and graphical checks
+remain separate.
 
 ## Scenarios
 
@@ -385,3 +478,269 @@ including another restart and empty private claims. The retained scenario
 logs are `run/w9-lootr-checkpoint-boundaries-v2/scenario.log` and
 `run/w9-lootr-checkpoint-fence-v1/scenario.log`.
 This is not evidence of crash-atomic block replacement or world item drops.
+
+### Conversion restrictions and private world-drop regression (2026-12-02)
+
+`config/lootr/lifecycle.txt` accepts `dimension_whitelist`,
+`dimension_blacklist`, `modid_dimension_whitelist`,
+`modid_dimension_blacklist`, `loot_table_blacklist`,
+`loot_table_modid_blacklist`, and `loot_table_force_whitelist` as comma-separated
+IDs or namespaces. Dimension blacklists take precedence over whitelists;
+an exact forced loot table bypasses the exact table blacklist (including
+the built-in entries), but not a namespace blacklist. The filters run
+before assigning a new container identity or requesting replacement.
+
+The retained debug package (SHA-256
+`6BA6F72B2EDA2D891032ECC183E4BCA3F4E1B5315E13463C69B6CBE12FC8E476`)
+passed `lootr-conversion-restrictions` v1: a denied vanilla chest stays
+unchanged with its original seed, and two allowed tables remain converted
+across restart, including the checked forced table's original seed. The same package passed
+`lootr-durable-world-drops` v3 with forced termination before slot-throw
+entity persistence and after outside-window cursor-throw entity persistence.
+Bob's private claim remained empty; he recovered exactly seven diamonds
+with custom data marker 71 and three gold ingots with marker 32, while Alice
+retained two gold ingots in her claim. The final restart preserved Bob's
+counts and found no matching marked item entities. The first recovered throw
+was moved clear of the second login to prevent ordinary player pickup from
+interfering with the fixture. The crash test used the standard scenario
+harness with a local 120-second process-exit allowance instead of 15 seconds;
+the scenario assertions and crash injection remained unchanged.
+Logs: `run/w9-lootr-conversion-restrictions-v1/scenario.log` and
+`run/w9-lootr-durable-world-drops-v3/scenario.log`.
+The rebased root workspace gate at `6dd8afbb` printed `check: passed`.
+The fresh debug build (561013 bytes, SHA-256
+`A088C3C7C24B47B191C7CFF74C977265450BDD6E43FFF074CCC1ADFB67BE9D30`)
+repeated both complete scenarios successfully on shared server `8ca489424864`
+(seed 20261126, port 25720). Logs:
+`run/w9-lootr-conversion-restrictions-v2/scenario.log` and
+`run/w9-lootr-durable-world-drops-v4/scenario.log`.
+
+Set `disable=true` in `config/lootr/lifecycle.txt` to stop automatic
+conversion without disabling existing Lootr containers. Default: `false`.
+This follows the release's `Conversion.disable` and `BlockEntityTicker`.
+The fresh gated debug package (560965 bytes, SHA-256
+`26FFAB0235F8611A92E9DAEBCA7892596FBCD1CED0B39F9C128C56B3B4721216`)
+passed `lootr-conversion-disabled` v1 on shared server `ef192e716cb1`:
+the vanilla chest retained its original seed and type, while an explicit
+Lootr chest stored seven diamonds before and after restart. The full root
+gate at `1c1a6283` printed `check: passed`. Log:
+`run/w9-lootr-conversion-disabled-v1/scenario.log`.
+
+### Administrative selector clear (2026-12-02)
+
+`/lootr cclear <entities>` uses the operator-protected command selector,
+ignores non-player targets and clears each selected player's private claims
+across initialized and legacy-bearing shards. Successful writes preserve
+container bindings, allocation high-water marks and other owners' claims.
+Affected live menu epochs are retired after the shard commit, allowing the
+host to return held cursor items. Each changed shard is committed separately;
+a fenced or failed shard reports partial completion rather than global success.
+`/lootr clear <profile>` resolves an online player's individual UUID, or
+accepts an explicit compact or hyphenated owner UUID (including an offline
+owner) when the command source has a world. Unlike the team-resolved selector
+command, an explicit UUID identifies exactly the stored owner. Offline
+profile-name lookup remains a host parity gap.
+
+The full root gate at `e97d14c2` printed `check: passed`, including legacy
+migration and partial-commit retry unit regressions. The gated debug package
+(565980 bytes, SHA-256
+`F9F5416DEAF5C75B6319B8DA68DC91E5E96BA633969FA5FDD83442A557714F76`)
+passed `lootr-cclear` v1 on shared server `ef192e716cb1`, seed 20261126,
+port 25720. Alice's two claims were cleared, three gold ingots held on the
+cursor returned to her inventory, a repeated clear reported no inventories,
+and Bob's four emeralds remained in his own claim after restart. Both cleared
+chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
+Graphical menu-close and cursor correction remain manual client checks.
+
+### Scoreboard team inventories
+
+`team_loot=true` in `config/lootr/lifecycle.txt` opts into the released
+MinecraftDefaultTeamResolver behavior (default: false). Team members share
+the inventory and opener marker keyed by Java's version-3 UUID of the
+scoreboard team's UTF-8 name; unteamed players retain their individual UUID.
+Sneak-use and selector clearing resolve the same owner. Open menus are
+invalidated when the resolved owner changes, and clicks recheck the owner
+and exact inventory preimage before committing. Concurrent stale views
+cannot overwrite another member's changes; reopen to obtain the latest
+contents. Alternate third-party team resolvers and live synchronized
+shared-menu updates remain outside this slice. Host-backed verification is pending.
+
+### Comparator configuration (2026-12-02)
+
+`power_comparators` in `config/lootr/lifecycle.txt` defaults to `true`.
+The released API returns strength 1 when enabled and its supplied default
+(0 for every registered variant) otherwise. Both configurations retain
+analog-output support and register the appropriate strength for every state.
+On shared server `3c624f9697de`, the fresh gated debug package (565922 bytes,
+SHA-256 `4FDE1362C4A8A3C317568AE42B5373DA417EFEB472A3AF45CA6704681FF85103`)
+passed the default and disabled comparator scenarios with all seven block
+types before and after restart. The scenarios place the comparator first,
+then its input block, to trigger a neighbor update; placing the comparator
+last in the initial fixture left the final comparator stale. That separate
+engine placement behavior is not claimed fixed here. Logs:
+`run/w9-lootr-comparators-default-v2/scenario.log` and
+`run/w9-lootr-comparators-disabled-v2/scenario.log`.
+
+### Blast resistance configuration (2026-12-02)
+
+The released `Breaking.blastResistance` option is available at startup in
+`config/lootr/lifecycle.txt` as `blast_resistance=none` (default),
+`blast_resistance=resistant`, or `blast_resistance=immune`. The corresponding
+explosion resistances are 2.5, 16 and `f32::MAX`; `LootrConstants.BlockProperties`
+sets hardness and the default resistance to 2.5 even for the copper variants.
+The separate native material and physics registrations retain mining hardness,
+inherited tool requirements and sounds. The three scenarios exercised all seven
+registered containers on shared server `3c624f9697de` with package 569982 bytes,
+SHA-256 `8AD8FC9A8B3731D0E88E15B70D4E6769743B6CF2B5B5DB1930F96DFE7D16F546`.
+All 63 block checks passed (placement, blast outcome and restart). The initial
+power-4 blast within a resistance-16 block sometimes exceeds its resistance;
+the corrected v2 fixtures use power 3 for the default and resistant controls,
+and power 12 for immune. These are block survival checks, not validation of
+private-inventory drop or player-break policy. Logs: `run/w9-lootr-blast-none-v2/`,
+`run/w9-lootr-blast-resistant-v2/`, and `run/w9-lootr-blast-immune-v2/`.
+
+### Unresolved loot table notifications (2026-12-02)
+
+`report_unresolved_tables` in `config/lootr/lifecycle.txt` defaults to true,
+matching the release. If the host cannot resolve or generate a table for a
+new claim, the server logs its name, dimension and position; the player
+receives a plain system message unless notifications are disabled. Unlike
+the release's empty-table fallback, the native port deliberately fails closed
+without claiming an empty inventory, so a repaired datapack can still supply
+the intended loot. The host does not distinguish unresolved tables from other
+generation/encoding errors, and the message therefore avoids claiming that a
+table is definitely missing. The gated debug package (571710 bytes, SHA-256
+`C8C8D7901632BDEBB3E6364FB20097EA5BCCEA8200A84320E3E0C21BDB725965`)
+passed both v2 scenarios on `3c624f9697de`: enabled chat, disabled chat with
+server warning, successful repair, single sword withdrawal and persistence of
+the emptied slot after restart. Logs `run/w9-lootr-unresolved-notification-v2/`
+and `run/w9-lootr-unresolved-silent-v2/`. Localized/styled feedback and source
+empty-table claim parity are not asserted.
+
+### Conversion provider tags (2026-12-03)
+
+The released provider order and all 15 block/block-entity conversion tag
+files were checked against the Fabric 1.25.42.124 JAR. The gated debug
+package (586708 bytes, SHA-256
+`59A9B259662AC63C8C93A37B3F18862995B11D0C37F45C89D6AB85B2B5C261BC`)
+passed three fresh/restart scenarios on shared server `0cb912a141fd`:
+`w9-lootr-conversion-provider-tags-v2` preserves a vanilla east-facing chest
+and seed 12345 when the provider tag is replaced with an empty list;
+`w9-lootr-conversion-provider-priority-v1` selects the trapped provider over
+the ordinary chest provider, preserves facing and seed 34567, and persists
+the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
+conversion and private inventory persistence. Logs are in their respective
+`run/` directories. Structure restrictions now use the host capability from #974.
+
+### Advancement criteria
+
+The port registers all 16 criterion IDs from the Fabric release and ships its
+21 advancement definitions. Opening a supported chest or barrel for the first
+time as the actual inventory owner fires the corresponding criterion after a
+successful claim and menu open. Sneak-use does not reset actual opener
+membership; refreshing a container does. The direct criteria use the host's
+generic custom criterion interface. The mod registers the release's native
+`lootr:looted_stat` per-player counter, imports any previous sharded score
+on the first new award, and fires the exact score
+criterion after each new successful private claim. The released 10, 25,
+50 and 100-container milestones can therefore work across normal restarts.
+Existing claims do not contribute retroactively. The count is saved
+independently of inventory and advancement progress, so an interrupted
+first open can miss an increment. The counter is stored by resource ID in
+native player data; the unextended Java statistics screen cannot display it.
+Native advancement completion events fire the released `lootr:advancement`
+criterion with the completed resource ID, including chained milestones.
+Triggers for unsupported container types are not yet wired. Original
+background artwork is not included.
+
+### Centennial Trophy
+
+The released `lootr:trophy` block and epic block item are registered with
+four horizontal facings, player-relative placement, strength 15, metal
+sound, non-occluding geometry and light emission 15. The collision boxes
+round the source's half-sixteenth bounds outward to the SDK's whole-unit
+shape representation. A newly authored gold model uses vanilla textures;
+the original art is not shipped. Both block-drop and reward loot tables
+are included. Native advancement completion resolves the reward loot table
+and inserts its stacks into the player's inventory (dropping overflow).
+The released 100th-claim advancement therefore grants the trophy through
+its own data definition. Runtime verification remains pending.
+
+### Administrative opener and owner views
+
+`/lootr openers x y z` lists actual saved claim UUIDs, independently of
+the visual marker. The host's command ABI supports absolute integer
+coordinates, rather than Java's relative Vec3 argument or offline profile
+name resolution. `/lootr open_as <online-name>` and
+`/lootr open_as_uuid <uuid>` open an existing inventory in the container
+at or immediately below the operator. They do not create claims or award
+progression. The managed operator view binds the acting player, target
+owner, container incarnation, site, epoch and deadline, and uses the
+same exact preimage and durable inventory transfer as ordinary views.
+An offline owner's UUID can be supplied directly, including a shared
+team UUID. A stale view fails closed; reopen after another viewer changes
+the inventory.
+
+### Shulker boxes
+
+`lootr:shulker_box` supports six placement directions, an independent
+27-slot inventory, half-block lid clearance, first-open criteria, the vanilla
+open statistic and the released name-only vanilla shulker drop. The static
+model uses vanilla textures. The generic chest menu and closed collision
+shape do not reproduce the animated shulker lid or entity pushing; native
+conversion still depends on the host candidate provider. Runtime verification
+is pending.
+
+### Explicit loot container creation
+
+Operators can use `/lootr chest <table>`, `/lootr barrel <table>` and the
+equivalent literal for each supported block identity, including `shulker_box`.
+The command places the player-facing variant in loaded air at the player's
+feet and assigns a fresh identity and seed with a guarded entity edit. It
+does not replace occupied cells. If the metadata edit fails, it reports
+failure and can leave an empty block rather than overwriting a concurrent
+change. Table existence is resolved at first open, as with explicit NBT;
+the host does not expose the table registry or suggestions for random
+selection. The no-argument form asks for an explicit table. Console creation
+and relative command-source position are not supported by the command ABI.
+
+### Remaining host boundaries (release 1.25.42.124)
+
+- Native deferred conversion accepts untouched single ordinary, trapped
+  and copper chests, barrels and supported shulker states under the same
+  saved-record/inventory-access fence. Unopened decorated pots now convert
+  with their loot table, seed and decorations preserved. The engine can also
+  propose untouched brushable sources, but Lootr does not yet register those
+  destinations. The public conversion interface
+  registers a proposal callback; it cannot schedule forced chunk, radius
+  or global conversion. Custom-area conversion additionally requires a
+  guarded snapshot and replacement of populated native inventories.
+- Decorated pots now register a private single-slot claim on player attack
+  and use, with one guarded archive decision for the loot and four
+  decoration drops (including an empty loot roll). Repeat opens do not
+  publish again; pot claims cannot refresh or decay. The static stock-client
+  model does not reproduce decoration patterns, per-viewer collision,
+  wobble or break effects. Projectile-hit attribution is not yet supported.
+  The new path has unit coverage; server and client verification is pending.
+- Suspicious sand and gravel require private brush progress and loot,
+  support/falling behavior and per-viewer dust/brush effects. The native
+  brush path downcasts the block entity to its own brushable type, and
+  cannot drive a Lootr custom entity. These blocks are not registered.
+- Lootr minecarts and item frames require native moving-entity conversion,
+  private cart menus or private frame contents, and owner-sensitive
+  tracking/interaction. The saved-root entity discard transaction does not
+  replace a native cart or frame while preserving its state, and the
+  native frame item is shared tracked data. Entity conversion, protection,
+  creation commands and associated advancement triggers remain blocked.
+- Native opener-count redstone, fake-player break overrides, source
+  client-local settings/visual markers, configurable world-border bypass,
+  and offline profile-name resolution remain host gaps. The port uses
+  fixed saved-data shards rather than the release's configurable save mode.
+- The host provides native named statistics, advancement-completion
+  callbacks and advancement loot rewards. Custom statistic client
+  presentation remains unsupported.
+
+These limitations are intentionally not emulated by exposing shared vanilla
+loot or performing independent archive writes and item spawns. The new
+shulker, command, progression and lifecycle regression scenarios are
+pending CI/runtime validation.

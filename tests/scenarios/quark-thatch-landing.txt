@@ -1,0 +1,78 @@
+# Quark 4.1-489 ThatchBlock fallOn: release default 0.5.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 301 3000 3015 312 3015 minecraft:air
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd setblock 3002 300 3004 quark:thatch
+cmd setblock 3005 300 3004 quark:thatch_slab[type=double,waterlogged=false]
+cmd setblock 3008 300 3004 quark:thatch_stairs[facing=north,half=top,shape=straight,waterlogged=false]
+cmd setblock 3002 300 3010 quark:thatch
+cmd setblock 3011 300 3010 quark:thatch
+cmd fill 3001 301 3004 3001 311 3004 minecraft:stone
+cmd fill 3003 301 3004 3003 311 3004 minecraft:stone
+cmd fill 3002 301 3003 3002 311 3003 minecraft:stone
+cmd fill 3002 301 3005 3002 311 3005 minecraft:stone
+cmd fill 3004 301 3004 3004 311 3004 minecraft:stone
+cmd fill 3006 301 3004 3006 311 3004 minecraft:stone
+cmd fill 3005 301 3003 3005 311 3003 minecraft:stone
+cmd fill 3005 301 3005 3005 311 3005 minecraft:stone
+cmd fill 3007 301 3004 3007 311 3004 minecraft:stone
+cmd fill 3009 301 3004 3009 311 3004 minecraft:stone
+cmd fill 3008 301 3003 3008 311 3003 minecraft:stone
+cmd fill 3008 301 3005 3008 311 3005 minecraft:stone
+cmd fill 3010 301 3004 3010 311 3004 minecraft:stone
+cmd fill 3012 301 3004 3012 311 3004 minecraft:stone
+cmd fill 3011 301 3003 3011 311 3003 minecraft:stone
+cmd fill 3011 301 3005 3011 311 3005 minecraft:stone
+cmd fill 3001 301 3010 3001 311 3010 minecraft:stone
+cmd fill 3003 301 3010 3003 311 3010 minecraft:stone
+cmd fill 3002 301 3009 3002 311 3009 minecraft:stone
+cmd fill 3002 301 3011 3002 311 3011 minecraft:stone
+cmd fill 3010 301 3010 3010 311 3010 minecraft:stone
+cmd fill 3012 301 3010 3012 311 3010 minecraft:stone
+cmd fill 3011 301 3009 3011 311 3009 minecraft:stone
+cmd fill 3011 301 3011 3011 311 3011 minecraft:stone
+wait 1
+cmd summon minecraft:pig 3002.5 309.5 3004.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_full"]}
+cmd summon minecraft:pig 3005.5 309.5 3004.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_slab"]}
+cmd summon minecraft:pig 3008.5 309.5 3004.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_stairs"]}
+cmd summon minecraft:pig 3011.5 309.5 3004.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_stone"]}
+cmd summon minecraft:pig 3002.5 303.5 3010.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_safe"]}
+wait 6
+cmd data get entity @e[tag=thatch_full,limit=1] Pos
+cmd data get entity @e[tag=thatch_full,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_full,nbt={Health:8.0f,OnGround:1b},limit=1]
+cmd data get entity @e[tag=thatch_slab,limit=1] Pos
+cmd data get entity @e[tag=thatch_slab,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_slab,nbt={Health:6.0f,OnGround:1b},limit=1]
+cmd data get entity @e[tag=thatch_stairs,limit=1] Pos
+cmd data get entity @e[tag=thatch_stairs,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_stairs,nbt={Health:6.0f,OnGround:1b},limit=1]
+cmd data get entity @e[tag=thatch_stone,limit=1] Pos
+cmd data get entity @e[tag=thatch_stone,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_stone,nbt={Health:6.0f,OnGround:1b},limit=1]
+cmd data get entity @e[tag=thatch_safe,limit=1] Pos
+cmd data get entity @e[tag=thatch_safe,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_safe,nbt={Health:10.0f,OnGround:1b},limit=1]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 60 ^Test passed$ && execute if loaded 3011 300 3010 if block 3002 300 3004 quark:thatch
+cmd summon minecraft:pig 3011.5 309.5 3010.5 {PersistenceRequired:1b,Health:10.0f,Tags:["thatch_after_restart"]}
+wait 6
+cmd data get entity @e[tag=thatch_after_restart,limit=1] Pos
+cmd data get entity @e[tag=thatch_after_restart,limit=1] Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=thatch_after_restart,nbt={Health:8.0f,OnGround:1b},limit=1]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,40 @@
+# Stage tests/fixtures/corpse-fire/corpse-synced.toml in RunDir/config; omit -Fresh.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory false
+botstart owner
+await 30 \[bot\] joined as owner
+cmd gamemode spectator owner
+cmd forceload add 1025 1025
+cmd tp owner 1025.5 300 1025.5
+await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1025
+cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
+await 15 Successfully filled 64 block
+cmd gamemode survival owner
+cmd item replace entity owner hotbar.0 with minecraft:diamond[minecraft:custom_data={CorpseFire:73}] 3
+cmd kill owner
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+cmd damage @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2,limit=1] 10 minecraft:generic
+cmd damage @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2,limit=1] 1 minecraft:in_fire
+wait 1
+cmd execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+await ^Test passed[.] Count: 1$
+cmd damage @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2,limit=1] 2 minecraft:lava
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+cmd data get entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,limit=1] Item.components."minecraft:custom_data".CorpseFire
+await following entity data: 73$
+cmd data get entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,limit=1] Item.count
+await following entity data: 3$
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1025
+cmd execute unless entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+await ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4]
+await ^Test passed[.] Count: 1$
+stop

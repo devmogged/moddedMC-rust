@@ -6,7 +6,7 @@ moddedMC-rust is Pumpkin (a Rust Minecraft Java server, our fork) plus a content
 
 | Path | What | License |
 | --- | --- | --- |
-| `engine/pumpkin` | Our Pumpkin fork: submodule on `devmogged/Pumpkin`, branch `moddedmc`. Engine changes are commits there. | GPL-3.0 |
+| `engine/pumpkin` | Our Pumpkin fork: submodule on `devmogged/mmc-engine`, branch `moddedmc`. Engine changes are commits there. | GPL-3.0 |
 | `engine/Cargo.toml` | The engine workspace: Pumpkin as path dependencies, Pumpkin's lints and profiles, and the fast `pack` profile. | GPL-3.0 |
 | `engine/moddedmc-host` | Content host linked into the server: mod loader, host side of the ABI, registry, persistence, batched ticks, block events. | GPL-3.0 |
 | `engine/moddedmc-bot` | Headless Java client for scenario tests (join flow from Pumpkin's `pumpkin-tester`). | GPL-3.0 |
@@ -20,7 +20,7 @@ moddedMC-rust is Pumpkin (a Rust Minecraft Java server, our fork) plus a content
 
 There are two Cargo workspaces. `engine/` builds the server with Pumpkin's lints and profiles; `scripts\engine.ps1 build` produces `engine\target\pack\pack-dev.exe`. The root workspace builds everything that only talks to the server through the ABI: `api`, `mods/*`, `recompiler/fabric-host` and `host`. Nothing in the root workspace has to match the server's build.
 
-## Engine changes (devmogged/Pumpkin, branch `moddedmc`)
+## Engine changes (devmogged/mmc-engine, branch `moddedmc`)
 
 1. **Embedding** (`crates/pumpkin`). `pumpkin::run(Launch)` starts the server. The pack binary uses `before_world_open` to load libraries and freeze real content against the configured world folder. `on_server_created` installs the commands and attaches the host event handlers. The stock Pumpkin binary uses `Launch::default()`.
 2. **`/forceload` fix**: forced chunks also take a chunk-load ticket (upstream only marked them active, so they never loaded). Upstreamable as is.

@@ -1,0 +1,25 @@
+# Native active-hand checks honor front and rear damage. Wear keeps the shield active.
+mods target\mods\epic-knights.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1024.5 101 1024.5 0 0
+wait 4
+cmd fill 1020 100 1020 1030 100 1030 minecraft:stone
+cmd item replace entity tester weapon.offhand with magistuarmory:wood_pavese
+bot look 0 0
+bot use-item off
+wait 0.6
+cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1028.5
+await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1028.5
+await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 5 following entity data: 20\.0f$ && data get entity tester Health
+cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1021.5
+await-cmd 5 following entity data: 16\.0f$ && data get entity tester Health
+await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+bot release-item
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

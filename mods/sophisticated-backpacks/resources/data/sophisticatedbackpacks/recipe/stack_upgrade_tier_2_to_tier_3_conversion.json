@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "DDD",
+                    "DLD",
+                    "DDD"
+                ],
+    "key":  {
+                "D":  "minecraft:diamond_block",
+                "L":  "minecraft:leather"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:stack_upgrade_tier_2_to_tier_3_conversion",
+                   "count":  1
+               }
+}

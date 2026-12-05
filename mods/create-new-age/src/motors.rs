@@ -287,10 +287,6 @@ fn step(tier: usize, energy: i64, rpm: i32, multiplier: f32, extra: i64, enabled
     }
 }
 
-pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64 {
-    receive_energy(content, world, pos, amount, false)
-}
-
 pub(crate) fn receive_energy(
     content: Content,
     world: World<'_>,

@@ -1,0 +1,56 @@
+# Creative tank handlers survive live cycling but are recreated on world load.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1027.5 104 1024.5 0 0
+wait 4
+cmd fill 1020 99 1018 1032 108 1031 minecraft:air
+cmd fill 1020 98 1018 1032 98 1031 minecraft:stone
+cmd setblock 1025 100 1025 create:creative_motor[facing=up]
+cmd setblock 1025 101 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 102 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1027 100 1026 create:fluid_tank
+cmd setblock 1027 101 1026 create:fluid_pipe
+cmd setblock 1027 103 1026 create:fluid_pipe
+cmd setblock 1027 104 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=down,waterlogged=false]
+wait 1
+cmd kinetics 1025 100 1025 0
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake
+wait 0.5
+bot use 1027 104 1026
+await-cmd 5 Test passed && execute if block 1027 104 1026 create_enchantment_industry:blaze_enchanter[blaze=kindled,facing=north]
+bot use 1027 104 1026
+await-cmd 5 Test passed && execute if block 1027 104 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+await-cmd 5 block data: 1b$ && data get block 1027 104 1026 CreativeNormal
+cmd kinetics 1025 100 1025 64
+await-cmd 40 Tank\(create_enchantment_industry:experience 8000/8000 mB\) && fluidpipe 1027 100 1026
+await-cmd 5 block data: 4000$ && data get block 1027 104 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 4000$ && data get block 1027 104 1026 Tanks[1].TankContent.Fluid.amount
+cmd kinetics 1025 100 1025 0
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1027.5 104 1024.5
+wait 3
+await-cmd 5 Test passed && execute if block 1027 104 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+await-cmd 5 Found no elements matching CreativeNormal && data get block 1027 104 1026 CreativeNormal
+cmd data remove block 1027 100 1026 TankContent.Fluid
+cmd kinetics 1025 100 1025 64
+await-cmd 40 Tank\(create_enchantment_industry:experience 8000/8000 mB\) && fluidpipe 1027 100 1026
+await-cmd 5 Found no elements matching Tanks\[0\]\.TankContent\.Fluid && data get block 1027 104 1026 Tanks[0].TankContent.Fluid
+await-cmd 5 block data: 4000$ && data get block 1027 104 1026 Tanks[1].TankContent.Fluid.amount
+cmd kinetics 1025 100 1025 0
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake
+wait 0.5
+bot use 1027 104 1026
+await-cmd 5 Test passed && execute if block 1027 104 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+await-cmd 5 Found no elements matching Tanks\[1\]\.TankContent\.Fluid && data get block 1027 104 1026 Tanks[1].TankContent.Fluid
+reject (?i)panicked|trapped|failed to register|registration failed|Kinetic block entity is unavailable
+bot quit
+stop

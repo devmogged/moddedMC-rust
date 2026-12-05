@@ -1,0 +1,121 @@
+# Exact item transfers, persistent ghost, fuzzy setting and redstone gate.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:storage_monitor[facing=east]
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 12
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:iron_ingot 12
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-click 51 left
+wait 0.3
+bot inventory-close
+wait 0.5
+await-cmd 5 following block data: .*Marker: 1 && data get block 1026 100 1025 refinedstorage_storage_monitor.filter.components
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.5
+expect Inserted 12 items
+bot expect slot 37 minecraft:air 0
+await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:2}] 3
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 37 minecraft:iron_ingot 3
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 46 left
+wait 0.5
+expect Extracted 1 items
+await-cmd 5 following block data: 11L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot expect slot 81 minecraft:iron_ingot 1
+bot inventory-click 49 left
+wait 0.5
+bot inventory-click 45 left
+wait 0.5
+await-cmd 5 following block data: 11L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot inventory-close
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 2
+await Replaced a slot on tester
+bot hotbar 2
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 38 minecraft:iron_ingot 2
+await-cmd 5 following block data: 11L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following block data: 1b$ && data get block 1026 100 1025 refinedstorage_storage_monitor.fuzzy
+await-cmd 5 following block data: 1b$ && data get block 1026 100 1025 refinedstorage_storage_monitor.redstone
+cmd setblock 1026 100 1026 minecraft:redstone_block
+await Changed the block
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 45 left
+wait 0.5
+expect Extracted 11 items
+bot expect slot 81 minecraft:iron_ingot 12
+bot expect slot 82 minecraft:iron_ingot 3
+bot expect slot 83 minecraft:iron_ingot 2
+bot inventory-close
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.items
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+# Fill every inventory slot, leaving room for only one matching ingot.
+cmd clear tester
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 4
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.6
+expect Inserted 4 items
+await-cmd 5 following block data: 4L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 63
+await Replaced a slot on tester
+wait 0.5
+bot inventory-click 45 left
+wait 0.5
+expect Extracted 4 items
+bot expect slot 81 minecraft:iron_ingot 64
+bot inventory-close
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.items
+await-cmd 5 following entity data: 3$ && data get entity @e[type=minecraft:item,distance=..8,x=1025.5,y=101,z=1023.5,nbt={Item:{id:"minecraft:iron_ingot"}},limit=1] Item.count
+await-cmd 5 following entity data: 1$ && data get entity @e[type=minecraft:item,distance=..8,x=1025.5,y=101,z=1023.5,nbt={Item:{id:"minecraft:iron_ingot"}},limit=1] Item.components."minecraft:custom_data".Marker
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

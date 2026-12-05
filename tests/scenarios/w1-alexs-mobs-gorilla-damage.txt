@@ -1,0 +1,43 @@
+# Tamed gorillas reduce non-player causing-entity damage before mitigation.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1026.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:zombie 1030.5 105 1030.5 {Tags:["damage_source"],NoAI:1b,PersistenceRequired:1b}
+await 15 Summoned new Zombie
+cmd alexsmobs gorilla 1028 105 1028
+await 15 Gorilla spawned:
+cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:gorilla"}}},limit=1] add wild_gorilla
+await 15 Added tag 'wild_gorilla'
+cmd data merge entity @e[tag=wild_gorilla,limit=1] {NoAI:1b,Health:30.0f,data:{"alexsmobs:pack3_variant":{Silverback:0b,SilverbackAttributes:0b}}}
+await 15 Modified entity data
+cmd damage @e[tag=wild_gorilla,limit=1] 9 minecraft:mob_attack by @e[tag=damage_source,limit=1]
+await-cmd 5 following entity data: 21.0f && data get entity @e[tag=wild_gorilla,limit=1] Health
+cmd alexsmobs gorilla 1034 105 1034
+await 15 Gorilla spawned:
+cmd tag @e[x=1034.5,y=105,z=1034.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:gorilla"}}},limit=1] add tame_gorilla
+await 15 Added tag 'tame_gorilla'
+cmd data merge entity @e[tag=tame_gorilla,limit=1] {NoAI:1b,Health:30.0f,data:{"alexsmobs:pack3_variant":{Silverback:0b,SilverbackAttributes:0b},"alexsmobs:pack3_taming":{Feedings:0,Owner:[B;1b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,1b]}}}
+await 15 Modified entity data
+cmd damage @e[tag=tame_gorilla,limit=1] 9 minecraft:mob_attack by @e[tag=damage_source,limit=1]
+await-cmd 5 following entity data: 25.0f && data get entity @e[tag=tame_gorilla,limit=1] Health
+cmd alexsmobs gorilla 1034 105 1028
+await 15 Gorilla spawned:
+cmd tag @e[x=1034.5,y=105,z=1028.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:gorilla"}}},limit=1] add player_hit_gorilla
+await 15 Added tag 'player_hit_gorilla'
+cmd data merge entity @e[tag=player_hit_gorilla,limit=1] {NoAI:1b,Health:30.0f,data:{"alexsmobs:pack3_variant":{Silverback:0b,SilverbackAttributes:0b},"alexsmobs:pack3_taming":{Feedings:0,Owner:[B;1b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,1b]}}}
+await 15 Modified entity data
+cmd damage @e[tag=player_hit_gorilla,limit=1] 9 minecraft:player_attack by tester
+await-cmd 5 following entity data: 21.0f && data get entity @e[tag=player_hit_gorilla,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

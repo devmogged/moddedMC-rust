@@ -1,0 +1,23 @@
+# Epic Knights 10.18: only equipped jousting armor refreshes Slowness II.
+# Requires prepare-resources.py before packaging.
+mods target\mods\epic-knights.mmc
+start
+expect registered content item magistuarmory:big_plume_decoration
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with magistuarmory:stechhelm
+await-cmd 5 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
+cmd item replace entity tester armor.head with magistuarmory:stechhelm
+await-cmd 5 Speed for entity tester is 0\.07 && attribute tester minecraft:movement_speed get
+cmd item replace entity tester armor.head with minecraft:air
+await-cmd 8 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
+cmd item replace entity tester armor.feet with magistuarmory:jousting_boots
+await-cmd 5 Speed for entity tester is 0\.07 && attribute tester minecraft:movement_speed get
+cmd item replace entity tester armor.feet with minecraft:air
+await-cmd 8 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
+cmd recipe give tester magistuarmory:big_plume_decoration
+await 5 Unlocked 1 recipe
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

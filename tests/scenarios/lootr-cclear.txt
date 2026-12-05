@@ -1,0 +1,103 @@
+# Administrative clear spans two shards, preserves other owners and retires old menus.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode creative alice
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 2
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd setblock 1025 105 1026 lootr:chest
+cmd data merge block 1025 105 1026 {LootrId:"00000000000000000000000000000001"}
+cmd setblock 1027 105 1026 lootr:chest
+cmd data merge block 1027 105 1026 {LootrId:"fc000000000000000000000000000001"}
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with minecraft:diamond 7
+wait 1
+bot use 1025 105 1026
+wait 0.5
+bot inventory-click 54 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot inventory-close
+cmd tp alice 1027.5 105 1024.5 0 0
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 5
+wait 1
+bot use 1027 105 1026
+wait 0.5
+bot inventory-click 54 shift-left
+wait 0.5
+bot expect slot 0 minecraft:gold_ingot 5
+await expect inventory ok slot 0 gold_ingot 5
+bot inventory-close
+botstart bob
+await 10 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 1025.5 105 1024.5 0 0
+cmd item replace entity bob hotbar.0 with minecraft:emerald 4
+wait 1
+bot use 1025 105 1026
+wait 0.5
+bot inventory-click 54 shift-left
+wait 0.5
+bot expect slot 0 minecraft:emerald 4
+await expect inventory ok slot 0 emerald 4
+bot inventory-close
+botselect alice
+bot use 1027 105 1026
+wait 0.5
+bot inventory-click 0 right
+wait 0.5
+bot expect cursor minecraft:gold_ingot 3
+await expect inventory ok cursor gold_ingot 3
+cmd lootr clear alice
+await 15 Cleared stored inventories for alice
+wait 1
+cmd clear alice minecraft:gold_ingot 0
+await 5 Found 3 matching item
+cmd lootr cclear alice
+await 5 No stored inventories for alice to clear
+cmd lootr clear alice
+await 5 No stored inventories for alice to clear
+bot use 1027 105 1026
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot inventory-close
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+await 10 \[bot\] joined as alice
+wait 1
+bot use 1027 105 1026
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot inventory-close
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 1
+bot use 1025 105 1026
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot inventory-close
+cmd clear alice minecraft:gold_ingot 0
+await 5 Found 3 matching item
+botstart bob
+await 10 \[bot\] joined as bob
+wait 1
+bot use 1025 105 1026
+wait 0.5
+bot expect slot 0 minecraft:emerald 4
+await expect inventory ok slot 0 emerald 4
+bot inventory-close
+bot quit
+botselect alice
+bot quit
+stop

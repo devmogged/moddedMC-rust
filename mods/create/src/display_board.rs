@@ -262,6 +262,68 @@ fn line_data(width: i32, text: Option<&str>) -> Value {
         ),
     ]))
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SingleLayout {
+    Default,
+    Number,
+    Progress,
+}
+
+pub(crate) struct LinkedLine<'a> {
+    pub source: Pos,
+    pub value: &'a str,
+    pub label: &'a str,
+    pub layout: SingleLayout,
+}
+
+fn single_line_data(width: i32, line: &LinkedLine<'_>) -> Value {
+    let (key, cycle) = match line.layout {
+        SingleLayout::Default => ("Default", "alphabet"),
+        SingleLayout::Number => ("Number", "numeric"),
+        SingleLayout::Progress => ("Progress", "pixel"),
+    };
+    let max_chars = max_chars(width);
+    let mut sections = Vec::with_capacity(2);
+    let section = |chars: i32, cycle: &str, text: &str, wide: bool| {
+        let mut fields = HashMap::from([
+            ("Width".into(), Value::Float((chars * 7) as f32)),
+            ("Cycle".into(), Value::String(cycle.into())),
+            ("Text".into(), Value::String(text.into())),
+        ]);
+        if wide {
+            fields.insert("Wide".into(), Value::Byte(1));
+        }
+        Value::Compound(fields)
+    };
+    let label_chars = line.label.encode_utf16().count() as i32;
+    let label_width = if label_chars == 0 {
+        0
+    } else {
+        (label_chars + 1).min(max_chars)
+    };
+    if label_width > 0 {
+        let text = serde_json::Value::String(format!("{} ", line.label)).to_string();
+        sections.push(section(label_width, "alphabet", &text, false));
+    }
+    if label_width < max_chars {
+        sections.push(section(
+            max_chars - label_width,
+            cycle,
+            line.value,
+            line.layout == SingleLayout::Progress,
+        ));
+    }
+    let key = if label_chars == 0 {
+        key.to_owned()
+    } else {
+        format!("{label_chars}_Labeled_{key}")
+    };
+    Value::Compound(HashMap::from([
+        ("Key".into(), Value::String(key)),
+        ("Sections".into(), Value::List(sections)),
+    ]))
+}
 fn boiler_line_data(width: i32, row: usize, text: &str) -> Value {
     let label = ["Size", "Water", "Heat"][row - 1];
     let label_text = serde_json::Value::String(format!("{label:>5}")).to_string();
@@ -290,10 +352,12 @@ fn is_indexed(key: &str, prefix: &str) -> bool {
         .is_some()
 }
 fn board_field(key: &str) -> bool {
-    matches!(key, "Controller" | "XSize" | "YSize" | "moddedmc:Running")
-        || ["Display", "CustomLine", "GlowingLine", "Dye"]
-            .iter()
-            .any(|p| is_indexed(key, p))
+    matches!(
+        key,
+        "Controller" | "XSize" | "YSize" | "moddedmc:Running" | "DisplayLink"
+    ) || ["Display", "CustomLine", "GlowingLine", "Dye"]
+        .iter()
+        .any(|p| is_indexed(key, p))
 }
 pub(crate) fn load_kinetics(bytes: &[u8]) -> Option<KineticData> {
     let mut fields = fastnbt::from_bytes::<Compound>(bytes).ok()?;
@@ -445,7 +509,75 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
         reconcile_data(world, states, pos, running);
     }
 }
-fn update_line(world: World<'_>, pos: Pos, line: i32, text: Option<&str>, manual: bool) -> bool {
+// Java BlockPos.asLong: 26 signed X bits, 26 signed Z bits, 12 signed Y bits.
+fn packed_position(pos: Pos) -> i64 {
+    ((i64::from(pos.x) & 0x3ff_ffff) << 38)
+        | ((i64::from(pos.z) & 0x3ff_ffff) << 12)
+        | (i64::from(pos.y) & 0xfff)
+}
+
+fn unpacked_position(packed: i64) -> Pos {
+    Pos {
+        x: (packed >> 38) as i32,
+        y: (packed << 52 >> 52) as i32,
+        z: (packed << 26 >> 38) as i32,
+    }
+}
+
+fn reserve(fields: &mut Compound, line: i32, source: Pos) -> bool {
+    if line == 0 {
+        return false;
+    }
+    let reservations = fields
+        .entry("DisplayLink".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()));
+    if !matches!(reservations, Value::Compound(_)) {
+        *reservations = Value::Compound(HashMap::new());
+    }
+    let Value::Compound(reservations) = reservations else {
+        unreachable!()
+    };
+    let key = format!("Line{line}");
+    let value = Value::Long(packed_position(source));
+    if reservations.get(&key) == Some(&value) {
+        return false;
+    }
+    reservations.insert(key, value);
+    true
+}
+
+/// Return (reserved by another link, modified). An unloaded position is unknown,
+/// not evidence that its link was removed. Keep its reservation until loaded.
+fn reservation(
+    fields: &mut Compound,
+    line: i32,
+    source: Pos,
+    exists: impl FnOnce(Pos) -> bool,
+) -> (bool, bool) {
+    let Some(Value::Compound(reservations)) = fields.get_mut("DisplayLink") else {
+        return (false, false);
+    };
+    let key = format!("Line{line}");
+    let Some(Value::Long(packed)) = reservations.get(&key) else {
+        return (false, false);
+    };
+    let owner = unpacked_position(*packed);
+    if owner != source && exists(owner) {
+        return (true, false);
+    }
+    reservations.remove(&key);
+    if reservations.is_empty() {
+        fields.remove("DisplayLink");
+    }
+    (false, true)
+}
+
+enum LineContent<'a> {
+    Manual(Option<&'a str>),
+    Link(LinkedLine<'a>),
+}
+
+fn update_line(world: World<'_>, pos: Pos, line: i32, content: LineContent<'_>) -> bool {
     update_data(world, pos, |fields| {
         let width = int(fields, "XSize", 1).clamp(1, MAX_DIM);
         let height = int(fields, "YSize", 1).clamp(1, MAX_DIM);
@@ -455,16 +587,23 @@ fn update_line(world: World<'_>, pos: Pos, line: i32, text: Option<&str>, manual
         {
             return false;
         }
+        let (value, changed, manual) = match content {
+            LineContent::Manual(text) => (line_data(width, text), false, Some(text.is_some())),
+            LineContent::Link(ref input) => (
+                single_line_data(width, input),
+                reserve(fields, line, input.source),
+                None,
+            ),
+        };
         let key = format!("Display{line}");
-        let value = line_data(width, text);
         if fields.get(&key) == Some(&value)
-            && (!manual || flag(fields, &format!("CustomLine{line}")) == text.is_some())
+            && manual.is_none_or(|enabled| flag(fields, &format!("CustomLine{line}")) == enabled)
         {
-            return false;
+            return changed;
         }
         fields.insert(key, value);
-        if manual {
-            marker(fields, &format!("CustomLine{line}"), text.is_some());
+        if let Some(enabled) = manual {
+            marker(fields, &format!("CustomLine{line}"), enabled);
         }
         true
     })
@@ -502,20 +641,26 @@ pub(crate) fn display_from_link(
     states: &StateIds,
     pos: Pos,
     line: i32,
-    text: &str,
+    input: LinkedLine<'_>,
 ) {
     if let Some(pos) = controller(world, states, pos) {
-        update_line(world, pos, line, Some(text), false);
+        update_line(world, pos, line, LineContent::Link(input));
     }
 }
+pub(crate) enum ListLayout<'a> {
+    Plain,
+    Boiler,
+    Values(&'a crate::display_value_list::ValueList),
+}
+
 pub(crate) fn display_list_from_link(
     world: World<'_>,
     states: &StateIds,
     pos: Pos,
     start: i32,
     rows: &[String],
-    reserved: &[i32],
-    boiler_layout: bool,
+    source: Pos,
+    layout: ListLayout<'_>,
 ) {
     let Some(pos) = controller(world, states, pos) else {
         return;
@@ -529,17 +674,30 @@ pub(crate) fn display_list_from_link(
         {
             return false;
         }
-        let mut changed = false;
+        let value_rows = match layout {
+            ListLayout::Values(list) => Some(list.board_rows(width)),
+            _ => None,
+        };
+        let mut changed = reserve(fields, start, source);
         for line in start..height * 2 {
-            if line != start
-                && (reserved.contains(&line) || flag(fields, &format!("CustomLine{line}")))
-            {
-                break;
+            if line != start {
+                let (reserved, removed) = reservation(fields, line, source, |owner| {
+                    let state = read(world, owner);
+                    state == content::UNLOADED_STATE || states.display_links.contains_key(&state)
+                });
+                changed |= removed;
+                if reserved || flag(fields, &format!("CustomLine{line}")) {
+                    break;
+                }
             }
             let key = format!("Display{line}");
             let row = (line - start) as usize;
             let text = rows.get(row).map(String::as_str);
-            let value = if boiler_layout && (1..=3).contains(&row) {
+            let value = if let Some(rows) = &value_rows {
+                rows.get(row)
+                    .cloned()
+                    .unwrap_or_else(|| line_data(width, None))
+            } else if matches!(layout, ListLayout::Boiler) && (1..=3).contains(&row) {
                 text.map_or_else(
                     || line_data(width, None),
                     |text| boiler_line_data(width, row, text),
@@ -569,7 +727,7 @@ pub(crate) fn target_width(world: World<'_>, states: &StateIds, pos: Pos) -> Opt
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let states = crate::states()?;
     states.display_boards.get(&ctx.state)?;
-    if ctx.sneaking || !ctx.main_hand || !ctx.player.is_some_and(|p| p.may_build()) {
+    if ctx.sneaking || !ctx.player.is_some_and(|p| p.may_build()) {
         return None;
     }
     let Some(pos) = controller(ctx.world, states, ctx.position) else {
@@ -651,7 +809,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             Some("minecraft:name_tag") => Some(crate::nixie_tube::name_component(item.as_ref()?)?),
             _ => return None,
         };
-        update_line(ctx.world, pos, line, text.as_deref(), true)
+        update_line(ctx.world, pos, line, LineContent::Manual(text.as_deref()))
     };
     Some(if changed {
         BlockUseResult::Success
@@ -663,6 +821,57 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 mod tests {
     use super::*;
     #[test]
+    fn labeled_layout_uses_remaining_width_and_wide_progress_flaps() {
+        let input = LinkedLine {
+            source: Pos { x: 0, y: 0, z: 0 },
+            value: "\"7\"",
+            label: "P",
+            layout: SingleLayout::Number,
+        };
+        let Value::Compound(data) = single_line_data(2, &input) else {
+            panic!()
+        };
+        assert_eq!(data["Key"], Value::String("1_Labeled_Number".into()));
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        let Value::Compound(label) = &sections[0] else {
+            panic!()
+        };
+        let Value::Compound(value) = &sections[1] else {
+            panic!()
+        };
+        assert_eq!(label["Width"], Value::Float(14.0));
+        assert_eq!(value["Width"], Value::Float(42.0));
+        assert_eq!(value["Cycle"], Value::String("numeric".into()));
+        let progress = LinkedLine {
+            layout: SingleLayout::Progress,
+            ..input
+        };
+        let Value::Compound(data) = single_line_data(2, &progress) else {
+            panic!()
+        };
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        let Value::Compound(value) = &sections[1] else {
+            panic!()
+        };
+        assert_eq!(value["Wide"], Value::Byte(1));
+        assert_eq!(value["Cycle"], Value::String("pixel".into()));
+        let long = LinkedLine {
+            label: "LongLabel",
+            ..progress
+        };
+        let Value::Compound(data) = single_line_data(1, &long) else {
+            panic!()
+        };
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        assert_eq!(sections.len(), 1);
+    }
+    #[test]
     fn release_states_and_line_width() {
         assert_eq!(
             Board::all().map(Board::props).collect::<HashSet<_>>().len(),
@@ -672,6 +881,40 @@ mod tests {
         assert_eq!(max_chars(2), 8);
         assert_eq!(max_chars(32), 145);
         assert!(board_field("Display31"));
+        assert!(board_field("DisplayLink"));
         assert!(!board_field("Speed"));
+    }
+
+    #[test]
+    fn target_reservations_survive_serialization_and_lazy_owner_cleanup() {
+        let owner = Pos {
+            x: -123,
+            y: -64,
+            z: 321,
+        };
+        let other = Pos {
+            x: 20,
+            y: 100,
+            z: -20,
+        };
+        assert_eq!(unpacked_position(packed_position(owner)), owner);
+        assert_eq!(unpacked_position(packed_position(other)), other);
+        let mut fields = Compound::new();
+        assert!(!reserve(&mut fields, 0, owner));
+        assert!(reserve(&mut fields, 2, owner));
+        assert!(!reserve(&mut fields, 2, owner));
+        let mut fields: Compound =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        assert_eq!(
+            reservation(&mut fields, 2, other, |pos| pos == owner),
+            (true, false)
+        );
+        assert_eq!(reservation(&mut fields, 2, other, |_| false), (false, true));
+        assert!(!fields.contains_key("DisplayLink"));
+        assert!(reserve(&mut fields, 3, owner));
+        assert_eq!(
+            reservation(&mut fields, 3, owner, |_| panic!("same owner")),
+            (false, true)
+        );
     }
 }

@@ -13,7 +13,34 @@ The reference is Create 6.0.10 for NeoForge 1.21.1, tag `mc1.21.1-6.0.10`.
 - New Overworld chunks generate zinc from Y -63 to 70 using the ore placement from Create 6.0.10. An iron pickaxe yields raw zinc, and Silk Touch yields the ore block. Both ores and raw zinc can be smelted or blasted. `scripts/scenario.ps1 -Scenario tests/scenarios/create-zinc-ore.txt -RunDir run/create-zinc-ore` checks generated stone and deepslate ores, block identity after restart, and both mining drops with a Survival bot.
 - Chutes and andesite funnels can insert into a basin and extract from either inventory. Input slots are offered first. `scripts/scenario.ps1 -Scenario tests/scenarios/create-basin-automation.txt -RunDir run/create-basin-automation` feeds a basin from a chest, checks partial insertion at the slot limit, drains the ingredients into a chest after restart, and collects two mixer outputs through a side funnel.
 - Sequenced assemblies can drive spouts and presses. `scripts/scenario.ps1 -Scenario tests/scenarios/create-sturdy-sheet.txt -RunDir run/create-sturdy-sheet` spends 500 mB of lava on powdered obsidian, moves the intermediate through a player inventory, and keeps the first press stroke across restart. The second stroke finishes one sturdy sheet and clears the assembly progress.
-- Shapeless and brewing recipes, automatic basin spouts and visible basin fluid levels remain open. So do live-entity blaze capture, empty cage placement and the original burner cage models.
+- Shapeless and brewing recipes and automatic basin spouts remain open. So do live-entity blaze capture, empty cage placement and the original burner cage models.
+
+### Basin contents presentation (#1405)
+
+The companion renders the saved input and output inventories as transient,
+count-dependent item piles using the released ground transforms. The mixer
+rotates those piles during processing. Input and output fluids share the
+released nonlinear fill-height curve and proportional, ordered atlas-sprite
+partitions. Open vessels sample world illumination at their opening and
+attenuated adjacent cells rather than inside an opaque wire carrier. No
+visual copy owns or changes an inventory item.
+
+Real-client acceptance:
+
+- [Basin lifecycle](../../tests/client/create-basin-contents.txt): exact
+  resolved input/output item display counts, water/lava and honey/chocolate
+  geometry and sprite IDs, skylight, mixer rotation, actual empty-hand
+  collection and bucket drain, removal and restart restoration.
+- [Ultimate Factory processing](../../tests/client/create-ultimate-factory-processing.txt):
+  actual lit calcite and gunpowder output models before collection, in
+  addition to the existing recipe/collection assertions.
+
+Both ran in the isolated Fabric 26.3 client with the released Create 6.0.10
+assets: 105/105 and 155/155 steps passed respectively. Framebuffer inspection
+confirmed distinct colored fluids, visible items after restart, an empty
+basin after collection, and the finished calcite and gunpowder piles. See
+[#1405](https://github.com/devmogged/moddedMC-rust/issues/1405) for artifact
+hashes, run directories and final integration evidence.
 
 - Sand Paper and Red Sand Paper polish one offhand item or a dropped item at the player's ray hit in 32 ticks. Releasing returns the reserved ingredient. Eight completed Survival uses break the tool. In-progress input stays on the tool across restart.
 - `scripts/scenario.ps1 -Scenario tests/scenarios/create-sandpaper.txt -RunDir run/create-sandpaper` checks both input paths, early release, restart and resume, Red Sand Paper breaking on the eighth use, and crafting an Electron Tube and four Train Signals. For the real-client check, hold Sand Paper with Rose Quartz in the offhand, release early once, then hold use until one Polished Rose Quartz appears. Check the animation, returned input and durability bar. Sandpaper block scraping and waxing removal are still pending.

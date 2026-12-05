@@ -20,6 +20,8 @@ use crate::{CONTENT, DIRECTIONS, contraption::PaletteEntry, kinetics::face_axis}
 const PREFIX: &str = "create:door_control/";
 const SESSION_TICKS: u64 = 1200;
 const FIELD: &str = "DoorControl";
+const SHORT_NAME: &str = "ShortName";
+const LONG_NAME: &str = "LongName";
 const CONTROLLERS: [&str; 2] = ["create:track_station", "create:elevator_contact"];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -118,6 +120,7 @@ pub(crate) fn sync_adjacent(world: World<'_>, pos: Pos, axis: u8, open: bool) {
 
 struct Session {
     nonce: u64,
+    actor: i32,
     expires: u64,
     dimension: String,
     pos: Pos,
@@ -128,24 +131,32 @@ struct Session {
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 
+#[derive(Deserialize)]
+struct ContactNames {
+    short: String,
+    long: String,
+    doors: usize,
+}
+
+fn valid_name(name: &str, max_length: usize) -> bool {
+    name.encode_utf16().count() <= max_length && !name.chars().any(char::is_control)
+}
+
 pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let (state, controller) = controller_at(context.world, context.position)?;
     let from_station = controller == CONTROLLERS[0];
     if state != context.state || context.sneaking || !context.main_hand {
         return None;
     }
-    if from_station {
-        // Empty-hand station use still boards and toggles assembly mode.
-        let wrench = context
+    let wrench = context.with_item
+        && context
             .stack
             .read()
             .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
             .is_some_and(|stack| stack.get("id") == Some(&Value::String("create:wrench".into())));
-        if !context.with_item || !wrench {
-            return None;
-        }
-    } else if context.with_item {
-        return (context.stack.count() == 0).then_some(BlockUseResult::TryEmptyHand);
+    // Stations keep their boarding action. Contacts leave the wrench to normal rotation.
+    if from_station != wrench {
+        return None;
     }
     let Some(entity) = context.player.filter(|player| player.may_build()) else {
         return Some(BlockUseResult::Fail);
@@ -160,6 +171,50 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let now = moddedmc_api::tick_count();
     let nonce = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let current = mode(Some(&data.nbt));
+    let mut buttons: Vec<_> = DoorControl::VALUES
+        .into_iter()
+        .enumerate()
+        .map(|(index, mode)| MenuButton {
+            label: mode.label().into(),
+            tooltip: String::new(),
+            action: format!("{PREFIX}{nonce}/{index}"),
+        })
+        .collect();
+    if from_station {
+        if let Some(editor) = crate::trains::train_names::button(
+            &player,
+            context.world,
+            context.position,
+            entity.id(),
+            data.incarnation,
+            &buttons,
+        ) {
+            buttons.extend(editor);
+        }
+    } else {
+        let nbt = fastnbt::from_bytes::<HashMap<String, Value>>(&data.nbt).ok()?;
+        let name = |key| match nbt.get(key) {
+            Some(Value::String(value)) => value.as_str(),
+            _ => "",
+        };
+        let action = format!("{PREFIX}{nonce}/edit");
+        buttons.push(MenuButton {
+            label: String::new(),
+            action: "moddedmc:pack_screen".into(),
+            tooltip: serde_json::json!({
+                "id": "create:elevator_contact",
+                "state": {
+                    "title": "Elevator Contact",
+                    "short": name(SHORT_NAME), "long": name(LONG_NAME),
+                    "doors": DoorControl::VALUES.iter().position(|mode| *mode == current),
+                    "apply": action,
+                },
+                "actions": {(action.clone()): true},
+                "free_text_actions": [action]
+            })
+            .to_string(),
+        });
+    }
     {
         let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.retain(|_, session| session.expires > now);
@@ -167,6 +222,7 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
             player.name().into(),
             Session {
                 nonce,
+                actor: entity.id(),
                 expires: now.saturating_add(SESSION_TICKS),
                 dimension: dimension.into(),
                 pos: context.position,
@@ -178,26 +234,35 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     player.show_menu(&Menu {
         title: "Door Control".into(),
         body: format!("Current setting: {}", current.label()),
-        buttons: DoorControl::VALUES
-            .into_iter()
-            .enumerate()
-            .map(|(index, mode)| MenuButton {
-                label: mode.label().into(),
-                tooltip: String::new(),
-                action: format!("{PREFIX}{nonce}/{index}"),
-            })
-            .collect(),
+        buttons,
     });
     Some(BlockUseResult::Success)
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some((nonce, index)) = action
+    let Some((nonce, operation)) = action
         .strip_prefix(PREFIX)
         .and_then(|action| action.split_once('/'))
-        .and_then(|(nonce, index)| {
-            Some((nonce.parse::<u64>().ok()?, index.parse::<usize>().ok()?))
-        })
+        .and_then(|(nonce, operation)| Some((nonce.parse::<u64>().ok()?, operation)))
+    else {
+        return;
+    };
+    let names = match operation.strip_prefix("edit/") {
+        Some(payload) => {
+            let Ok(names) = serde_json::from_str::<ContactNames>(payload) else {
+                return;
+            };
+            if !valid_name(&names.short, 4) || !valid_name(&names.long, 30) {
+                return;
+            }
+            Some(names)
+        }
+        None => None,
+    };
+    let Some(index) = names
+        .as_ref()
+        .map(|names| names.doors)
+        .or_else(|| operation.parse::<usize>().ok())
     else {
         return;
     };
@@ -227,12 +292,34 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 at.y + 1.62 - f64::from(pos.y) - 0.5,
                 at.z - f64::from(pos.z) - 0.5,
             ];
-            if !entity.may_build()
+            if entity.id() != session.actor
+                || !entity.may_build()
                 || world.dimension_id() != Some(session.dimension.as_str())
-                || distance.into_iter().map(|n| n * n).sum::<f64>() > 36.0
                 || controller_at(world, pos)
                     .is_none_or(|(_, controller)| controller != session.controller)
             {
+                return false;
+            }
+            let contact = session.controller == CONTROLLERS[1];
+            if names.is_some() && !contact {
+                return false;
+            }
+            let too_far = if contact {
+                let eye_height = entity.eye_height().unwrap_or(1.62);
+                let reach = entity
+                    .attribute_value("minecraft:block_interaction_range")
+                    .unwrap_or(4.5)
+                    + 20.0;
+                let [dx, dy, dz] = distance;
+                let squared = [dx, dy + eye_height - 1.62, dz]
+                    .into_iter()
+                    .map(|offset| (offset.abs() - 0.5).max(0.0).powi(2))
+                    .sum::<f64>();
+                squared >= reach * reach
+            } else {
+                distance.into_iter().map(|n| n * n).sum::<f64>() > 36.0
+            };
+            if too_far {
                 return false;
             }
             let Some(before) = world.entity_snapshot(pos) else {
@@ -241,9 +328,26 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             if before.incarnation != session.data.incarnation {
                 return false;
             }
-            let expected = EntitySnapshot {
-                state: before.state,
-                ..session.data
+            let expected = if contact {
+                let Ok(original) = fastnbt::from_bytes::<HashMap<String, Value>>(&session.data.nbt)
+                else {
+                    return false;
+                };
+                let Ok(live) = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt) else {
+                    return false;
+                };
+                if [FIELD, SHORT_NAME, LONG_NAME]
+                    .iter()
+                    .any(|key| original.get(*key) != live.get(*key))
+                {
+                    return false;
+                }
+                before
+            } else {
+                EntitySnapshot {
+                    state: before.state,
+                    ..session.data
+                }
             };
             let Ok(mut nbt) = fastnbt::from_bytes::<HashMap<String, Value>>(&expected.nbt) else {
                 return false;
@@ -252,10 +356,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 return false;
             };
             nbt.insert(FIELD.into(), value);
+            if let Some(names) = &names {
+                nbt.insert(SHORT_NAME.into(), Value::String(names.short.clone()));
+                nbt.insert(LONG_NAME.into(), Value::String(names.long.clone()));
+            }
             fastnbt::to_bytes(&nbt).is_ok_and(|bytes| world.compare_entity(pos, &expected, &bytes))
         })
         .unwrap_or(false);
-    if applied {
+    if applied && names.is_none() {
         player.action_bar(&format!("Door Control: {}", setting.label()));
     }
 }

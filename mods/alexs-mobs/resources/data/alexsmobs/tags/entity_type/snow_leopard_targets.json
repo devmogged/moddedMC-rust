@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:cow",
+    "minecraft:chicken",
+    "minecraft:donkey",
+    "minecraft:horse",
+    "minecraft:llama",
+    "minecraft:mule",
+    "minecraft:parrot",
+    "minecraft:pig",
+    "minecraft:rabbit",
+    "minecraft:sheep",
+    "minecraft:goat",
+    "minecraft:trader_llama",
+    {"id": "alexsmobs:capuchin_monkey", "required": false},
+    {"id": "alexsmobs:crow", "required": false},
+    {"id": "alexsmobs:gelada_monkey", "required": false},
+    {"id": "alexsmobs:caiman", "required": false}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " D ",
+                    "GCG",
+                    "RRR"
+                ],
+    "key":  {
+                "C":  "sophisticatedbackpacks:compacting_upgrade",
+                "D":  "minecraft:diamond",
+                "G":  "minecraft:gold_ingot",
+                "R":  "minecraft:redstone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:advanced_compacting_upgrade",
+                   "count":  1
+               }
+}

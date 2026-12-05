@@ -1,6 +1,9 @@
 //! Steam Engine placement and linkage to its tank and powered shaft.
 
-use std::cell::Cell;
+use std::{
+    cell::Cell,
+    hash::{BuildHasher, RandomState},
+};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -9,7 +12,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    AXES, AXIS_ROTATIONS, CONTENT, DIRECTIONS, SHAFT, StateIds,
+    AXES, AXIS_ROTATIONS, CONTENT, DIRECTIONS, EFFECTS, SHAFT, StateIds,
     belt_tunnel::read,
     fluids::{
         boiler::{Attachment, Attachments, Controllers},
@@ -374,21 +377,32 @@ pub(crate) fn shaft_state(states: &StateIds, pos: Pos, axis: u8, wet: bool) -> O
 pub(crate) struct Engine {
     block: EngineBlock,
     reversed: bool,
+    placer: Option<[u8; 16]>,
 }
 
 impl Engine {
     fn load(world: World<'_>, pos: Pos, block: EngineBlock) -> Self {
-        let reversed = world.entity(pos)
-            .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
-            .is_some_and(|data| {
-                matches!(data, fastnbt::Value::Compound(fields) if fields.get("ScrollValue") == Some(&fastnbt::Value::Int(1)))
-            });
-        Self { block, reversed }
+        let data = crate::advancements::block_data(world, pos);
+        let reversed = data
+            .as_ref()
+            .is_some_and(|data| data.get("ScrollValue") == Some(&fastnbt::Value::Int(1)));
+        let placer = data.as_ref().and_then(crate::advancements::owner);
+        Self {
+            block,
+            reversed,
+            placer,
+        }
     }
 
     fn set_reversed(&mut self, world: World<'_>, pos: Pos, reversed: bool) -> bool {
-        let tag = fastnbt::nbt!({ "ScrollValue": i32::from(reversed) });
-        if !fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        let Some(mut data) = crate::advancements::block_data(world, pos) else {
+            return false;
+        };
+        data.insert(
+            "ScrollValue".into(),
+            fastnbt::Value::Int(i32::from(reversed)),
+        );
+        if !crate::advancements::write_block_data(world, pos, &data) {
             return false;
         }
         self.reversed = reversed;
@@ -497,6 +511,7 @@ pub(crate) fn tick(
     kinetics.boilers.loaded_tanks(world, events);
     let efficiency = kinetics.boilers.tick(
         world,
+        states,
         &mut groups,
         |owner, pos, kind| {
             let state = read(world, pos);
@@ -542,9 +557,17 @@ pub(crate) fn tick(
         }
         let direction;
         let power;
-        let mut update_direction = false;
+        let mut engine_changed = false;
         if let Some(owner) = owner {
             power = efficiency[&owner];
+            if power > 0.0 {
+                engine_changed = crate::advancements::award_placer(
+                    world,
+                    pos,
+                    &mut engine.placer,
+                    "create:steam_engine",
+                );
+            }
             let mut proposed = if power == 0.0 {
                 1
             } else {
@@ -557,7 +580,7 @@ pub(crate) fn tick(
                 && be.speed != 0.0
                 && be.speed.is_sign_positive() != (proposed > 0)
             {
-                update_direction = engine.set_reversed(world, pos, !engine.reversed);
+                engine_changed |= engine.set_reversed(world, pos, !engine.reversed);
                 proposed = -proposed;
             }
             direction = proposed;
@@ -573,19 +596,24 @@ pub(crate) fn tick(
         if shaft.update(target, pos, direction, power) {
             kinetics.update_generated_rotation(level, target);
         }
-        if update_direction {
+        if engine_changed {
             kinetics.steam_engines.insert(pos, engine);
         }
         if let Some(be) = kinetics.get(target) {
             let rpm = be.get_speed();
-            kinetics.steam_displays.entry(pos).or_default().show(
+            let exhausted = kinetics.steam_displays.entry(pos).or_default().show(
                 world,
                 time,
                 pos,
                 engine.block,
-                axis,
-                rpm,
+                (axis, rpm),
+                power != 0.0,
             );
+            if exhausted && let Some(owner) = owner {
+                kinetics
+                    .boilers
+                    .queue_exhaust(owner, engine.block.connection, pos);
+            }
             visible.insert(pos);
         }
     }
@@ -684,6 +712,7 @@ fn place_shaft(
 pub(crate) struct SteamDisplays {
     parts: [crate::display_model::ModelDisplay; 3],
     last_pose: Option<(u8, u8, f32)>,
+    exhaust_angle: f32,
 }
 
 impl SteamDisplays {
@@ -693,13 +722,13 @@ impl SteamDisplays {
         time: u64,
         pos: Pos,
         block: EngineBlock,
-        axis: u8,
-        rpm: f32,
-    ) {
+        (axis, rpm): (u8, f32),
+        powered: bool,
+    ) -> bool {
         let origin = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
         let pose = (block.connection, axis, rpm);
         if rpm == 0.0 && self.last_pose == Some(pose) && !time.is_multiple_of(20) {
-            return;
+            return false;
         }
         self.last_pose = Some(pose);
 
@@ -723,13 +752,24 @@ impl SteamDisplays {
             spin(1, f32::to_radians(roll)),
         );
         let shaft = block.shaft(pos);
-        let parity = [shaft.x, shaft.y, shaft.z][usize::from(axis)].rem_euclid(2);
-        let cam_offset = if parity == 0 { 180.0 } else { 0.0 };
+        let coordinates = [shaft.x, shaft.y, shaft.z].map(|coordinate| coordinate.rem_euclid(2));
+        let axial_offset = if coordinates[usize::from(axis)] == 0 {
+            180.0
+        } else {
+            0.0
+        };
+        let transverse_parity =
+            (coordinates.into_iter().sum::<i32>() - coordinates[usize::from(axis)]) % 2;
+        let stagger = if transverse_parity == 0 { 22.5 } else { 0.0 };
         let facing_axis = face_axis(block.connection);
         let flipped = (axis != 1 && ((facing_axis == 0) ^ positive(block.connection)))
             ^ (axis == 0 && block.connection == 0);
-        let phase = ((time as f64 * f64::from(rpm) * 0.3 + cam_offset) % 360.0) as f32;
-        let angle = if flipped { -phase } else { phase }.to_radians();
+        let phase = ((time as f64 * f64::from(rpm) * 0.3 + axial_offset + stagger) % 360.0) as f32;
+        let angle = if flipped { -phase } else { phase };
+        let exhausted = powered
+            && rpm != 0.0
+            && self.emit_exhaust(world, time, pos, block.connection, yaw, angle);
+        let angle = angle.to_radians();
 
         // SteamEngineRenderer's slider-crank geometry, in block units.
         let crank = 6.0 / 16.0;
@@ -769,12 +809,61 @@ impl SteamDisplays {
                 },
             );
         }
+        exhausted
+    }
+
+    fn emit_exhaust(
+        &mut self,
+        world: World<'_>,
+        time: u64,
+        pos: Pos,
+        connection: u8,
+        yaw: f32,
+        angle: f32,
+    ) -> bool {
+        let angle = (angle + if angle < 0.0 { -105.0 } else { 285.0 }) % 360.0;
+        let previous = std::mem::replace(&mut self.exhaust_angle, angle);
+        let fired = if angle < 0.0 {
+            previous < -180.0 && angle > -180.0
+        } else {
+            previous > 180.0 && angle < 180.0
+        };
+        if !fired {
+            return false;
+        }
+
+        let random = RandomState::new().hash_one((pos, time));
+        let u = (random as u32) as f32 / u32::MAX as f32 - 0.5;
+        let v = (random >> 32) as f32 / u32::MAX as f32 - 0.5;
+        let radius = u.hypot(v);
+        let scale = if radius == 0.0 { 0.0 } else { 0.5 / radius };
+        let tilt: f32 = match connection {
+            0 => 90.0,
+            1 => -90.0,
+            _ => 0.0,
+        };
+        let rotation = compose(spin(1, yaw.to_radians()), spin(0, tilt.to_radians()));
+        let plume = rotate_vector(rotation, [u * scale, v * scale, 1.0]).map(f64::from);
+        let facing = FACES[usize::from(connection)];
+        let origin = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
+        steam_jet(
+            world,
+            std::array::from_fn(|i| origin[i] + plume[i] * 0.5),
+            std::array::from_fn(|i| plume[i] - f64::from(facing[i]) * 0.75),
+        );
+        true
     }
 
     fn clear(&mut self, world: World<'_>) {
         for part in &mut self.parts {
             part.clear(world);
         }
+    }
+}
+
+pub(crate) fn steam_jet(world: World<'_>, position: [f64; 3], direction: [f64; 3]) {
+    if let Some(effects) = EFFECTS.get() {
+        effects.custom_particles(world, "create:steam_jet", position, direction, 1.0, 0, 32.0);
     }
 }
 

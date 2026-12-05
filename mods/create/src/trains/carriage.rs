@@ -16,7 +16,7 @@ use super::{
     railway,
     save::RailwayData,
     schedule::Schedule,
-    targeting::{Selection, coords, directed_edge, pos},
+    targeting::{Selection, coords, directed_edge, pos, state_at},
     travelling_point::{TravellingPoint, select_edge},
 };
 use crate::{
@@ -37,6 +37,8 @@ pub(super) struct Train {
     pub(super) station: Selection,
     #[serde(default)]
     pub(super) id: i32,
+    #[serde(rename = "Name", default = "super::train_names::default_component")]
+    pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
     pub(super) carriages: Vec<Carriage>,
@@ -52,6 +54,8 @@ pub(super) struct Carriage {
     pub(super) wheels: Vec<[TravellingPoint; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     frame: Option<CarriageFrame>,
+    #[serde(skip)]
+    previous_dock_frame: Option<crate::collider::Frame>,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
@@ -175,6 +179,7 @@ impl Train {
                 blocks,
                 wheels: wheel_points[index..next].to_vec(),
                 frame: None,
+                previous_dock_frame: None,
             });
             index = next;
         }
@@ -184,6 +189,7 @@ impl Train {
         Ok(Self {
             station,
             id: 0,
+            name: super::train_names::default_component(),
             stopped_at: None,
             carriages,
             schedule: None,
@@ -491,6 +497,24 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
+        if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty) {
+            return false;
+        }
+        let (transform, translation) = self.transform();
+        if state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            let had_dock = !self.blocks.docks.is_empty();
+            self.blocks.docks.clear();
+            self.previous_dock_frame = None;
+            return had_dock;
+        }
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        let before = self.previous_dock_frame.replace(frame).unwrap_or(frame);
+        crate::addon_mounted_energy::tick_carriage_docks(&mut self.blocks, world, before, frame)
+    }
+
     fn wheel_frame(
         &self,
         graph: &TrackGraph,
@@ -577,8 +601,14 @@ struct BogeyDisplay {
 }
 
 impl CarriageDisplays {
-    pub(super) fn apply_clicks(&mut self, world: World<'_>, carriage: &mut Carriage) -> bool {
-        self.blocks.apply_clicks(world, &mut carriage.blocks)
+    pub(super) fn apply_clicks(
+        &mut self,
+        world: World<'_>,
+        carriage: &mut Carriage,
+        door_toggles: &mut Vec<(fastnbt::Value, bool)>,
+    ) -> bool {
+        self.blocks
+            .apply_clicks_with_door_toggles(world, &mut carriage.blocks, Some(door_toggles))
     }
 
     pub(super) fn has_doors(&mut self, carriage: &Carriage) -> bool {

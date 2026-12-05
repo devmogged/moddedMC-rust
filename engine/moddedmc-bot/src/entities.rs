@@ -6,7 +6,7 @@ use pumpkin_data::{
     entity::{EntityPose, EntityType},
     meta_data_type::MetaDataType as Meta,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
-    tracked_data::{block_display, entity, living_entity, shulker},
+    tracked_data::{block_display, display, entity, living_entity, shulker},
 };
 use pumpkin_protocol::{
     ServerPacket as _, VarInt,
@@ -28,6 +28,7 @@ pub struct Entities {
 
 pub struct Tracked {
     pub kind: &'static EntityType,
+    pub uuid: uuid::Uuid,
     anchor: Vector3<f64>,
     pub position: Vector3<f64>,
     pub yaw: f32,
@@ -42,6 +43,7 @@ pub struct Tracked {
     peek_target: f32,
     peek: f32,
     block_display_state: Option<BlockStateId>,
+    block_display_translation: Option<Vector3<f64>>,
 }
 
 impl Tracked {
@@ -141,10 +143,18 @@ impl Tracked {
                             u16::try_from(raw).ok().and_then(BlockStateId::new);
                     }
                 }
-                Meta::VECTOR3 | Meta::QUATERNION
-                    if self.kind.id == EntityType::BLOCK_DISPLAY.id =>
-                {
-                    for _ in 0..if kind == Meta::VECTOR3 { 3 } else { 4 } {
+                Meta::VECTOR3 if self.kind.id == EntityType::BLOCK_DISPLAY.id => {
+                    let translation = Vector3::new(
+                        f64::from(bytes.get_f32_be()?),
+                        f64::from(bytes.get_f32_be()?),
+                        f64::from(bytes.get_f32_be()?),
+                    );
+                    if field == display::TRANSLATION.id.get(&version) {
+                        self.block_display_translation = Some(translation);
+                    }
+                }
+                Meta::QUATERNION if self.kind.id == EntityType::BLOCK_DISPLAY.id => {
+                    for _ in 0..4 {
                         bytes.get_f32_be()?;
                     }
                 }
@@ -190,6 +200,7 @@ impl Entities {
                         spawn.entity_id.0,
                         Tracked {
                             kind,
+                            uuid: spawn.entity_uuid,
                             anchor: spawn.position,
                             position: spawn.position,
                             yaw: unpack_degrees(spawn.yaw),
@@ -205,6 +216,7 @@ impl Entities {
                             peek: 0.0,
                             block_display_state: (kind.id == EntityType::BLOCK_DISPLAY.id)
                                 .then_some(BlockStateId::AIR),
+                            block_display_translation: None,
                         },
                     );
                 }
@@ -320,6 +332,33 @@ impl Entities {
         state: Option<&str>,
     ) -> Result<VarInt, String> {
         let state = state.map(WireState::parse).transpose()?;
+        self.target_matching(name, anchor, |entity| {
+            state.as_ref().is_none_or(|state| {
+                entity
+                    .block_display_state
+                    .is_some_and(|actual| state.matches(actual))
+            })
+        })
+    }
+
+    pub fn target_display_offset(
+        &self,
+        anchor: Vector3<f64>,
+        offset: Vector3<f64>,
+    ) -> Result<VarInt, String> {
+        self.target_matching("minecraft:block_display", anchor, |entity| {
+            entity
+                .block_display_translation
+                .is_some_and(|translation| (translation - offset).length_squared() <= 1e-10)
+        })
+    }
+
+    fn target_matching(
+        &self,
+        name: &str,
+        anchor: Vector3<f64>,
+        matches: impl Fn(&Tracked) -> bool,
+    ) -> Result<VarInt, String> {
         let kind =
             EntityType::from_name(name).ok_or_else(|| format!("unknown entity type {name}"))?;
         let mut targets = self.tracked.iter().filter(|(_, entity)| {
@@ -327,11 +366,7 @@ impl Entities {
                 && (entity.anchor.x - anchor.x).abs() <= 1e-6
                 && (entity.anchor.y - anchor.y).abs() <= 1e-6
                 && (entity.anchor.z - anchor.z).abs() <= 1e-6
-                && state.as_ref().is_none_or(|state| {
-                    entity
-                        .block_display_state
-                        .is_some_and(|actual| state.matches(actual))
-                })
+                && matches(entity)
         });
         let (&id, _) = targets
             .next()

@@ -1,0 +1,171 @@
+# BUILD is checked before actual player placement/debit and destruction.
+# Adjacent providers are consulted even on their nonconnecting display face.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart alice
+botstart bob
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1024.5 101 1022.5
+await Teleported alice
+cmd tp bob 1027.5 101 1023.5
+await Teleported bob
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1024 minecraft:stone
+await Changed the block
+botselect alice
+cmd item replace entity alice hotbar.0 with minecraft:diamond
+await Replaced a slot on alice
+bot hotbar 0
+wait 0.5
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd data merge block 1025 100 1026 {w8_build_checks:[I;101,102,103,104,105,106,107,108,109,110,111,112,113]}
+await Modified block data
+cmd item replace entity alice hotbar.0 with refinedstorage:security_manager
+await Replaced a slot on alice
+bot hotbar 0
+bot place 1026 100 1024 south
+wait 1
+await-cmd 5 following block data: 101$ && execute if block 1026 100 1025 refinedstorage:security_manager run data get block 1025 100 1026 w8_build_checks[0]
+await-cmd 5 following block data: "[a-f0-9]{32}"$ && data get block 1026 100 1025 refinedstorage_security_manager.owner
+# Default fallback permissions allow opening but explicitly deny BUILD.
+cmd item replace entity alice hotbar.0 with refinedstorage:fallback_security_card
+await Replaced a slot on alice
+wait 0.5
+bot use-item main
+wait 0.5
+bot expect slot 4 minecraft:lime_dye 1
+await-cmd 5 following entity data: .*nonce && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card"
+bot inventory-click 4 left
+wait 0.5
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.build
+bot expect slot 4 minecraft:red_dye 1
+bot inventory-close
+bot use 1026 100 1025
+wait 0.5
+expect Security card installed
+await-cmd 5 following block data: 0b$ && data get block 1026 100 1025 refinedstorage_security_manager.fallback.components."minecraft:custom_data"."refinedstorage:security_card".permissions.build
+botselect bob
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 1
+bot inventory-close
+cmd item replace entity bob hotbar.0 with refinedstorage:cable 2
+await Replaced a slot on bob
+bot hotbar 0
+# Front face of the Grid is not a network connection, but its provider
+# is still returned by the release's placement security lookup.
+bot place 1025 99 1023 up
+wait 0.5
+await-cmd 5 following block data: 102$ && execute if block 1025 100 1023 minecraft:air run data get block 1025 100 1026 w8_build_checks[1]
+await-cmd 5 Found 2 matching item && clear bob refinedstorage:cable 0
+bot expect slot 36 minecraft:paper 2
+bot place 1027 99 1025 up
+wait 0.5
+await-cmd 5 following block data: 103$ && execute if block 1027 100 1025 minecraft:air run data get block 1025 100 1026 w8_build_checks[2]
+await-cmd 5 Found 2 matching item && clear bob refinedstorage:cable 0
+# Disconnected placement is not covered by this network's BUILD policy.
+bot place 1028 99 1023 up
+wait 0.5
+await-cmd 5 following block data: 104$ && execute if block 1028 100 1023 refinedstorage:cable run data get block 1025 100 1026 w8_build_checks[3]
+await-cmd 5 Found 1 matching item && clear bob refinedstorage:cable 0
+cmd item replace entity bob hotbar.0 with minecraft:diamond_pickaxe
+await Replaced a slot on bob
+bot dig start 1025 100 1024 north
+wait 3
+bot dig finish
+wait 0.5
+await-cmd 5 following block data: 105$ && execute if block 1025 100 1024 refinedstorage:grid run data get block 1025 100 1026 w8_build_checks[4]
+cmd gamemode creative bob
+bot break 1026 100 1025
+wait 0.5
+await-cmd 5 following block data: 106$ && execute if block 1026 100 1025 refinedstorage:security_manager run data get block 1025 100 1026 w8_build_checks[5]
+# The owner override applies only to the manager's provider.
+botselect alice
+cmd item replace entity alice hotbar.0 with refinedstorage:cable 2
+await Replaced a slot on alice
+bot place 1027 99 1025 up
+wait 0.5
+await-cmd 5 following block data: 107$ && execute if block 1027 100 1025 refinedstorage:cable run data get block 1025 100 1026 w8_build_checks[6]
+await-cmd 5 Found 1 matching item && clear alice refinedstorage:cable 0
+bot place 1024 99 1025 up
+wait 0.5
+await-cmd 5 following block data: 108$ && execute if block 1024 100 1025 minecraft:air run data get block 1025 100 1026 w8_build_checks[7]
+await-cmd 5 Found 1 matching item && clear alice refinedstorage:cable 0
+# A bound allow card now grants Alice BUILD on the controller too.
+cmd item replace entity alice hotbar.0 with refinedstorage:security_card
+await Replaced a slot on alice
+bot use-item main
+wait 0.5
+bot inventory-close
+bot use 1026 100 1025
+wait 0.5
+expect Security card installed
+cmd item replace entity alice hotbar.0 with refinedstorage:cable
+await Replaced a slot on alice
+bot place 1024 99 1025 up
+wait 0.5
+await-cmd 5 following block data: 109$ && execute if block 1024 100 1025 refinedstorage:cable run data get block 1025 100 1026 w8_build_checks[8]
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+botstart bob
+wait 3
+cmd tp alice 1024.5 101 1022.5
+await Teleported alice
+cmd tp bob 1027.5 101 1023.5
+await Teleported bob
+botselect bob
+bot break 1026 100 1025
+wait 0.5
+await-cmd 5 following block data: 110$ && execute if block 1026 100 1025 refinedstorage:security_manager run data get block 1025 100 1026 w8_build_checks[9]
+botselect alice
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+cmd gamemode creative alice
+bot break 1026 100 1025
+wait 0.5
+await-cmd 5 following block data: 111$ && execute if block 1026 100 1025 minecraft:air run data get block 1025 100 1026 w8_build_checks[10]
+botselect bob
+cmd gamemode survival bob
+await Set bob's game mode to Survival Mode
+cmd item replace entity bob hotbar.0 with refinedstorage:cable
+await Replaced a slot on bob
+bot hotbar 0
+wait 0.5
+bot expect slot 36 minecraft:paper 1
+await-cmd 5 following block data: 112$ && execute if block 1025 100 1023 minecraft:air if block 1025 99 1023 minecraft:stone run data get block 1025 100 1026 w8_build_checks[11]
+bot place 1025 99 1023 up
+wait 0.5
+await-cmd 5 following block data: 113$ && execute if block 1025 100 1023 refinedstorage:cable run data get block 1025 100 1026 w8_build_checks[12]
+bot expect slot 36 minecraft:air 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+botselect alice
+bot quit
+stop

@@ -1,0 +1,84 @@
+# Transparent wire routing into and out of a real mounted accumulator,
+# via the stationary dock. A restart while mounted must retain exact FE.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1036 108 1033
+cmd fill 1020 99 1018 1036 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1036 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 minecraft:slime_block
+cmd setblock 1026 101 1025 createaddition:modular_accumulator
+cmd setblock 1026 101 1024 minecraft:slime_block
+cmd setblock 1027 101 1024 minecraft:slime_block
+cmd data merge block 1026 101 1025 {EnergyContent:{energy:1999000}}
+await-cmd 8 block data: 1999000$ && data get block 1026 101 1025 EnergyContent.energy
+cmd setblock 1027 101 1025 createaddition:portable_energy_interface[facing=east]
+cmd setblock 1029 101 1025 createaddition:portable_energy_interface[facing=west]
+cmd setblock 1030 101 1025 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd setblock 1033 101 1027 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd tp tester 1031.5 101 1025.5
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+bot hotbar 0
+wait 1
+bot use 1030 101 1025
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1033 101 1027
+await-cmd 5 block data: "COPPER"$ && data get block 1030 101 1025 connections[0].wire
+cmd setblock 1034 101 1027 createaddition:creative_energy
+cmd tp tester 1025.5 100 1023.5
+cmd setblock 1025 100 1024 createaddition:creative_energy
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 servo_active
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1026 101 1025 minecraft:air if block 1027 101 1025 minecraft:air
+wait 3
+cmd setblock 1034 101 1027 minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 2000000$ && data get block 1026 101 1025 EnergyContent.energy
+cmd tp tester 1031.5 101 1025.5
+cmd setblock 1033 101 1025 create_new_age:street_light[light_level=0,mode=inert]
+cmd data merge block 1033 101 1025 {ScrollValue:0,energy:9000L}
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+wait 0.5
+bot use 1030 101 1025
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1033 101 1025
+await-cmd 5 block data: "COPPER"$ && data get block 1030 101 1025 connections[1].wire
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 1030 101 1025 up
+await-cmd 5 Test passed && execute if block 1030 101 1025 create_new_age:electrical_connector[facing=east,mode=pull]
+cmd tp tester 1025.5 100 1023.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 10000L$ && data get block 1033 101 1025 energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1031.5 101 1025.5
+await-cmd 10 block data: 10000L$ && data get block 1033 101 1025 energy
+cmd setblock 1029 102 1025 minecraft:redstone_block
+wait 1
+cmd data merge block 1033 101 1025 {energy:8000L}
+cmd setblock 1029 102 1025 minecraft:air
+await-cmd 10 block data: 10000L$ && data get block 1033 101 1025 energy
+cmd tp tester 1025.5 100 1023.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 1997000$ && data get block 1026 101 1025 EnergyContent.energy
+await-cmd 8 block data: 2000000$ && data get block 1026 101 1025 EnergyCapacity
+reject (?i)panicked|trapped|refund failed|settlement mismatch|failed to register|dependencies missing|\[bot\] error
+stop

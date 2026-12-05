@@ -1,0 +1,65 @@
+# A written book cloning recipe returns its original, unlike an item default
+# crafting remainder. Verify the original slot and copied generation across restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:crafting_grid
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:written_book[minecraft:written_book_content={title:"Guide",author:"Alex",generation:0,pages:[]}] 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:writable_book 1
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 40 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 44 left
+wait 0.5
+bot expect slot 40 minecraft:written_book 1
+bot expect slot 44 minecraft:writable_book 1
+bot expect slot 49 minecraft:written_book 1
+bot inventory-click 49 left
+wait 1
+bot expect slot 40 minecraft:written_book 1
+bot expect slot 44 minecraft:air 0
+bot expect slot 49 minecraft:air 0
+bot expect slot 81 minecraft:written_book 1
+bot inventory-close
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:written_book_content".generation
+await-cmd 5 following block data: 0$ && data get block 1025 100 1024 refinedstorage_matrix[4].components."minecraft:written_book_content".generation
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 40 minecraft:written_book 1
+bot expect slot 44 minecraft:air 0
+bot expect slot 81 minecraft:written_book 1
+bot inventory-close
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:written_book_content".generation
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

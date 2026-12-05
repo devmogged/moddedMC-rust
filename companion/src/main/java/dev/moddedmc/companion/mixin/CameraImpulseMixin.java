@@ -4,6 +4,7 @@ import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
+import dev.moddedmc.companion.rig.ShipCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
@@ -28,6 +29,7 @@ abstract class CameraImpulseMixin {
     @Shadow public abstract float getCameraEntityPartialTicks(DeltaTracker tracker);
     @Shadow public abstract Entity entity();
     @Shadow protected abstract void setPosition(Vec3 position);
+    @Shadow public abstract Vec3 position();
     @Shadow protected abstract void setRotation(float yaw, float pitch);
     @Shadow public abstract boolean isDetached();
     @Shadow public abstract float yRot();
@@ -47,16 +49,20 @@ abstract class CameraImpulseMixin {
             shift = At.Shift.AFTER))
     private void moddedmc$seatPivot(float partial, CallbackInfo ci) {
         Entity rider = entity();
+        if (rider != null) RiderSeats.prepare(rider.getVehicle(), rider, partial);
         moddedmc$cameraFrame = moddedmc$dragonCamera.update(rider, partial, isDetached());
         if (rider == null) return;
         Vec3 seat = RiderSeats.eyePosition(rider.getVehicle(), rider, partial);
         if (seat != null) setPosition(seat);
+        Vec3 pivot = ShipCamera.pivot(rider, position(), partial, isDetached());
+        if (!pivot.equals(position())) setPosition(pivot);
     }
 
     @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), index = 0)
     private float moddedmc$dragonZoom(float vanilla) {
-        return moddedmc$cameraFrame.zoom() < 0 ? vanilla : moddedmc$cameraFrame.zoom();
+        return moddedmc$cameraFrame.zoom() < 0
+                ? ShipCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))

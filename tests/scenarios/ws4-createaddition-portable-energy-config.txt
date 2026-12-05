@@ -1,0 +1,42 @@
+# Portable interface uses its configured 400 FE/t input limit while docking.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 createaddition:modular_accumulator
+cmd data merge block 1025 101 1025 {EnergyContent:{energy:1900000}}
+await-cmd 8 block data: 1900000$ && data get block 1025 101 1025 EnergyContent.energy
+cmd setblock 1026 101 1025 minecraft:slime_block
+cmd setblock 1027 101 1025 createaddition:portable_energy_interface[facing=east]
+cmd setblock 1029 101 1025 createaddition:portable_energy_interface[facing=west]
+cmd setblock 1030 101 1025 createaddition:creative_energy
+cmd setblock 1025 100 1024 createaddition:creative_energy
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 servo_active
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 101 1025 minecraft:air if block 1027 101 1025 minecraft:air
+wait 15
+cmd setblock 1030 101 1025 minecraft:air
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1023.5
+await-cmd 15 block data: 1b$ && data get block 1025 100 1025 Running
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 block data: 2000000$ && data get block 1025 101 1025 EnergyContent.energy
+await-cmd 8 block data: 2000000$ && data get block 1025 101 1025 EnergyCapacity
+await-cmd 8 Test passed && execute if block 1027 101 1025 createaddition:portable_energy_interface[facing=east] if block 1029 101 1025 createaddition:portable_energy_interface[facing=west]
+reject (?i)panicked|trapped|failed to register|dependencies missing|accumulator rollback failed
+stop

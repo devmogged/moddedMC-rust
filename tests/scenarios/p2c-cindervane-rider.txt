@@ -1,5 +1,21 @@
-# Registration smoke; the headless bot cannot send companion action payloads.
+# Registration smoke; movement parity is also covered by rider_actions unit tests.
 # Live companion verification: tame and saddle a Cindervane, mount as owner.
+# Rebind ascend and accelerate, then check press/hold/release for both and Alt descent.
+# Press ascend under a blocked ceiling; clear it while holding ascend. The dragon
+# must wait for a new press on dry ground. In flight, hold Shift to descend without
+# dismounting. After stable touchdown, Shift dismounts. A passenger never steers.
+# Dismount while holding a movement key; remount without it and check no stale input.
+# In flight, hold forward and pitch down 70 degrees, then pull up while still moving.
+# Throttle rises toward the species dive cap; momentum persists for 60 ticks and then bleeds.
+# Release movement to check drag, and dismount/remount to check throttle resets.
+# Hold forward and strafe together for a barrel roll; release strafe to align.
+# Repeat near landing terrain, then touch down; the roll must reset upright.
+# Disable gameplay.barrelRollEnabled and verify that input no longer adds roll.
+# With all movement released in the air, check fly_idle even while coasting.
+# Descend within eight blocks of solid support, then release descend before
+# touching down: landing blend lasts three ticks. On touchdown, attempt to
+# move or take off: controls remain locked for 34 ticks.
+# The second-seat passenger's movement bindings must not steer the dragon.
 # Left-click a durable target ahead; X changes left-click to grounded slash.
 # R hits twice (ticks 4 and 11); H launches three volleys ten ticks apart.
 # Hold G: nearby enemies burn, passengers gain resistance. Release: aura ends.
@@ -8,6 +24,6 @@
 # Ctrl+4 on ground: flex for 69 ticks, no movement. Repeat within cooldown: rejected.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
-expect-all registered mob saintsdragons:cindervane && registered player action moddedmc:mounted_attack && registered player action saintsdragons:ability_primary && registered player action saintsdragons:ability_secondary && registered player action saintsdragons:ability_tertiary && registered player action saintsdragons:toggle_melee && registered player action saintsdragons:flex
+expect-all registered mob saintsdragons:cindervane && registered player action moddedmc:mounted_attack && registered player action saintsdragons:ability_primary && registered player action saintsdragons:ability_secondary && registered player action saintsdragons:ability_tertiary && registered player action saintsdragons:toggle_melee && registered player action saintsdragons:flex && registered player action saintsdragons:ascend && registered player action saintsdragons:descend && registered player action saintsdragons:accelerate
 reject (?i)panic|panicked
 stop

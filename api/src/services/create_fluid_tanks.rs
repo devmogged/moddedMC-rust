@@ -19,13 +19,16 @@ pub fn require() -> Result<Tanks, InterfaceUnavailable> {
 }
 
 impl Tanks {
-    /// Declare an exact state during registration. The loaded block entity
-    /// stores one fluid in a root compound `field` with the Create tank
-    /// format `{Fluid:{id:string,amount:int,components:compound?}}`.
-    /// A missing field or empty compound represents an empty tank. The
-    /// capacity is in mB; face bits are down/up/north/south/west/east.
-    /// All declared faces allow both insertion and extraction. The provider
-    /// changes only that tank field using a guarded entity transaction.
+    /// Declare an exact state during registration. `field` is an NBT path
+    /// to the Create tank-content compound, using dot-separated compound keys
+    /// and optional list indexes (for example, `Tanks[0].TankContent` for
+    /// `SmartFluidTankBehaviour.single`). The target compound stores
+    /// `{Fluid:{id:string,amount:int,components:compound?}}`; a missing path
+    /// or empty compound represents an empty tank. The provider changes only
+    /// its `Fluid` member, preserving sibling data such as the lerped `Level`
+    /// field, and commits through a guarded entity transaction. Capacity is
+    /// in mB; face bits are down/up/north/south/west/east. All declared faces
+    /// allow both insertion and extraction.
     pub fn declare_state(self, selector: &str, capacity: u32, faces: u8, field: &str) -> bool {
         // SAFETY: the strings are borrowed for this synchronous call.
         unsafe {

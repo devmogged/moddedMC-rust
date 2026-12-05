@@ -1,0 +1,29 @@
+# Observe a completed world frame, not an on-demand extraction.
+seed 1511
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+cmd summon minecraft:pig 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1511]}
+client-step 10 wait_ticks {"ticks":10}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e7","expected":{"renderer":"net.minecraft.client.renderer.entity.PigRenderer","custom":false,"pose":"standing","visible":true,"hurt_overlay":false,"animation":null}}
+client assert_result {"pointer":"/texture","equals":"minecraft:textures/entity/pig/pig_temperate.png"}
+client assert_result {"pointer":"/layers","equals":["net.minecraft.client.renderer.entity.layers.SimpleEquipmentLayer"]}
+client screenshot {"name":"vanilla-presentation","hide_hud":true}
+cmd damage @e[type=minecraft:pig,limit=1] 1 minecraft:generic
+client-step 1 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e7","expected":{"hurt_overlay":true}}
+client-step 15 wait_ticks {"ticks":15}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e7","expected":{"hurt_overlay":false}}
+cmd effect give @e[type=minecraft:pig,limit=1] minecraft:invisibility 10 0 true
+client-step 2 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e7","expected":{"visible":false,"invisible":true,"invisible_to_player":true}}
+cmd effect clear @e[type=minecraft:pig,limit=1] minecraft:invisibility
+client-step 2 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e7","expected":{"visible":true,"invisible":false}}
+client assert_no_render_errors
+client disconnect
+stop

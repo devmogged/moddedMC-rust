@@ -1,0 +1,51 @@
+# Issue #5: natural litter and generated oak, seed 20261120.
+seed 20261120
+area 0 -64 0 0 319 0
+properties gamemode=creative
+properties difficulty=peaceful
+properties view-distance=4
+properties simulation-distance=4
+world-file ../fixtures/worldgen-leaf-parity/tree/pack.mcmeta datapacks/tree/pack.mcmeta
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/dimension/tree.json datapacks/tree/data/leaf_parity/dimension/tree.json
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/tags/block/foundation_targets.json datapacks/tree/data/leaf_parity/tags/block/foundation_targets.json
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/biome/tree.json datapacks/tree/data/leaf_parity/worldgen/biome/tree.json
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/block_state_provider/foundation.json datapacks/tree/data/leaf_parity/worldgen/block_state_provider/foundation.json
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/feature/oak.json datapacks/tree/data/leaf_parity/worldgen/feature/oak.json
+world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/placed_feature/oak.json datapacks/tree/data/leaf_parity/worldgen/placed_feature/oak.json
+start
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:advance_weather false
+cmd time set noon
+cmd weather clear
+cmd forceload add 944 976 1087 1087
+cmd execute in leaf_parity:tree run forceload add 1008 1008 1040 1040
+tick 100
+# Both fixed camera positions are above air in the generated terrain. Invisible
+# platforms hold the player still without changing any observed leaf or trunk.
+cmd setblock 1002 60 1046 minecraft:barrier
+cmd execute in leaf_parity:tree run setblock 1032 296 1026 minecraft:barrier
+client join
+client camera {"pos":[1002.5,61,1046.5],"yaw":0,"pitch":35}
+client wait_chunks
+client assert_model {"pos":[1000,59,1050]}
+client assert_result {"pointer":"/block","equals":"minecraft:leaf_litter"}
+client assert_model {"pos":[1001,58,1051]}
+client assert_result {"pointer":"/block","equals":"minecraft:leaf_litter"}
+client assert_model {"pos":[1002,58,1051]}
+client assert_result {"pointer":"/block","equals":"minecraft:leaf_litter"}
+client screenshot {"name":"natural-leaf-litter","yaw":0,"pitch":35,"hide_hud":true}
+cmd execute in leaf_parity:tree run tp TestClient 1032.5 297 1026.5 0 0
+client wait_position {"pos":[1032.5,297,1026.5],"tolerance":0.2,"timeout_ms":60000}
+client ping
+client assert_result {"pointer":"/dimension","equals":"leaf_parity:tree"}
+client wait_chunks
+client assert_model {"pos":[1032,295,1032]}
+client assert_result {"pointer":"/block","equals":"minecraft:oak_log"}
+client assert_model {"pos":[1030,298,1030]}
+client assert_result {"pointer":"/block","equals":"minecraft:oak_leaves"}
+client assert_model {"pos":[1032,294,1032]}
+client assert_result {"pointer":"/block","equals":"minecraft:gold_block"}
+client screenshot {"name":"generated-oak","yaw":0,"pitch":0,"hide_hud":true}
+client assert_no_render_errors
+stop

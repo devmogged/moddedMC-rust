@@ -9,7 +9,9 @@ final class Protocol {
     static final int HASHED_ASSETS = 1;
     static final int PLAYER_ACTIONS = 2;
     static final int BLOCK_DISPLAY_USE = 4;
-    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE;
+    static final int ZIP_ASSETS = 8;
+    static final int PRE_USE_RAY = 16;
+    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS | PRE_USE_RAY;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {
@@ -21,13 +23,17 @@ final class Protocol {
         var data = ByteBuffer.wrap(bytes);
         if (data.getShort() != VERSION) return null;
         int flags = data.getInt() & FLAGS;
-        if ((flags & HASHED_ASSETS) == 0) return new Answer(flags, null);
-        if (data.remaining() < 32 + 20) return null;
-        byte[] manifest = new byte[32];
+        boolean hashed = (flags & HASHED_ASSETS) != 0;
+        boolean zipOnly = (flags & ZIP_ASSETS) != 0;
+        if (hashed && zipOnly) return null;
+        if (!hashed && !zipOnly) return new Answer(flags, null);
+        if (data.remaining() < (hashed ? 32 + 20 : 20)) return null;
+        byte[] manifest = hashed ? new byte[32] : null;
         byte[] zip = new byte[20];
-        data.get(manifest).get(zip);
+        if (hashed) data.get(manifest);
+        data.get(zip);
         var hex = HexFormat.of();
-        return new Answer(flags, new Offer(hex.formatHex(manifest), hex.formatHex(zip)));
+        return new Answer(flags, new Offer(hashed ? hex.formatHex(manifest) : null, hex.formatHex(zip)));
     }
 
     static byte[] rigBone(int entity, String bone, double x, double y, double z) {

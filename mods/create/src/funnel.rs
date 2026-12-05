@@ -427,11 +427,14 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
         let mut state = funnel.state;
         state.powered = world.has_neighbor_signal(pos);
         let below = shift(pos, DOWN);
-        let belt = match states.kind(state_at(world, below)) {
+        let below_state = state_at(world, below);
+        let belt = match states.kind(below_state) {
             Some(Kind::Belt(belt)) if can_transport_objects(belt) => Some(belt.facing),
             _ => None,
         };
-        let valid = belt.is_some() || kinetics.depots.contains_key(&below);
+        let valid = belt.is_some()
+            || kinetics.depots.contains_key(&below)
+            || crate::addon_stationary_item_output::supports_funnel(below_state);
         if state.facing >= 2 && valid {
             let desired = shape_for_position(belt, state.facing, state.extracting);
             state.shape = match (desired, state.shape) {
@@ -468,6 +471,11 @@ pub fn insert(
     item: &TransportedItemStack,
     simulate: bool,
 ) -> i32 {
+    if let Some(accepted) =
+        crate::portable_storage::insert(world, kinetics, pos, &item.item, simulate)
+    {
+        return accepted;
+    }
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::insert(&item.item);
     }
@@ -527,6 +535,9 @@ fn extract_custom(
     accepts: Option<&dyn Fn(&Value) -> bool>,
 ) -> Option<Value> {
     let pos = crate::belt_tunnel::item_target(kinetics, pos);
+    if kinetics.portable_interfaces.storage_at(pos) {
+        return crate::portable_storage::extract(world, kinetics, pos, amount, simulate, accepts);
+    }
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::extract_batch(world, pos, amount, accepts);
     }

@@ -19,21 +19,46 @@ NeoForge's default-enabled recipe flags. The native port currently uses the defa
 module settings; Zeta's configurable flags are not yet implemented.
 
 The stage is scenario-verified for actual charcoal compression/uncompression, survival placement,
-charcoal loot and mining tag, all three stick axes, and restart. The registered content is not
-full module parity: fuel registration (16,000/24,000/900 ticks), exact block flammability and lava
-ignition, infinite burning, composting, and the glowberry sack's light level 14 are still missing
-host capabilities. Its current carrier emits 15. Config toggles and real-client visual/sound
-checks are outstanding.
+charcoal loot and mining tag, all three stick axes, and restart. The native interfaces added by
+#279 also restore fuel (16,000/24,000/900 ticks), Zeta's wood and wool fire spread and burn odds,
+lava ignition, infinite burning, all ten guaranteed compostables, and light emission 14 for
+glowberry sacks and 15 for blaze lanterns. The optional `config/quark/compressed-blocks.json`
+accepts `burnsForever`, `charcoalBlockFuelTime`, `blazeLanternFuelTime` and `stickBlockFuelTime`;
+omitted keys retain release defaults, zero disables fuel, and the engine limits fuel times to
+65,535 ticks. Invalid configurations log an error and use release defaults. Per-block module
+flags, larger fuel times and real-client visual/sound checks are outstanding.
+
+`quark-compressed-properties.txt` passed on engine tree `c2093b1b8cd1f7de9e12fff8cdc43c185127df62`
+with all three furnace durations, ten positive and two negative hopper compost checks, enclosed
+light measurements, fire persistence, stick combustion, positive/negative lava ignition and
+restart. SHA-256: MMC `742242BED9CAB68D96FAFD806A6F1D7C3BEAEAC369F6C14DF87B3B8728BBEB26`,
+scenario `836A4A9292271F8E058CB1F6E4E8E77509202DEC38748BBFC8D839E64AED1851`, log
+`FE513F8D3D6873FE86B8DE182FFE6E1F91BDA13A981EAC4D9B7C108CCDF56468`.
+`quark-compressed-properties-config.txt` passed with 1,200-tick charcoal, the unchanged
+24,000-tick blaze fuel, disabled stick fuel (item retained), and fire extinguishing on both
+configured blocks while remaining on vanilla netherrack. Scenario SHA-256
+`121E39D94185FA74B8A365CCDF39E7AD7AC370C5771DFA1638786CC2C099C8B1`, log
+`BB05D1BC9E0B9F1BB70AE5F1FF4E7E06AEFCB3B0599EFD87482A0B0F72C6FDFD`.
 
 ## Vertical planks
 
 `VerticalPlanksModule` registers the eleven vanilla wood families in Zeta 1.1-41's
 `VanillaWoods.ALL`, with their matching vanilla plank materials, original models, 22 crafting
 recipes and eleven loot tables. The original plank and non-flammable wood block/item tags are
-included. The host accepts the plank tag but does not recognize the release's `non_flammable_wood`
-block tag in `execute if block`; fire immunity and fuel parity remain unverified (issue #279).
+included. Zeta's copied plank material supplies spread/burn odds of 5/20 and lava ignition for
+the nine overworld plank families; their plank item tag grants 300 ticks of furnace fuel. Crimson
+and warped planks are non-flammable and excluded from fuel. These properties are registered through
+the host's fire and block-item-default interfaces (issue #279). The separate runtime command-tag
+fix is tracked in #399.
 Ancient, azalea and blossom vertical planks depend on the three Quark woodsets, which remain
 unimplemented, as do the other modules. Manual visual and sound checks are pending.
+
+`quark-vertical-planks-properties.txt` passed on integrated Pumpkin `501a750b0`: all nine
+overworld fuels measured 300 ticks, both Nether fuels were retained with zero burn duration,
+oak ignited beside lava while crimson/warped did not, and Nether blocks/fuel persisted across
+restart. MMC SHA-256 `0315C9AC4264FFFDE40AFE4A18B21403608F57C4718F9469A26AE326B3F1704D`,
+scenario `344AA57474205FFBB5326C3726F5FFDE6923125B5B2C2263567587D8B552808A`, log
+`53B146D3ACB17D06801DCC10FBE034BBD73E7F685A9E1745D9468F2C8F94F444`.
 
 Live verification on engine tree `75ec520113e42752804291a689e672a3fbc49011`, base
 `4446da26604dc297a9170024213e49c933d0b65d`: `quark-vertical-planks.txt` passed crafting in both
@@ -51,9 +76,22 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 4.1-489: bent bread/cookies/paper, nine vanilla chest boats and rafts, five coral dyes,
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
-contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes,
-variant-dependent log-to-chest recipes and stone-tool material tags remain open. Torch fuel,
-compostable toxins and dragon-breath crafting remainder changes require host support.
+contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
+variant-dependent log-to-chest recipes remain open.
+
+The vanilla item rules use the host interface from #897. Torches and soul
+torches burn for 400 ticks. Poisonous potatoes and rotten flesh compost with
+chances of 85% and 30%. The 4.1-489 `effectiveDragonBreath` handler clears the
+glass bottle crafting remainder when enabled. Set `compostableToxins`,
+`effectiveDragonBreath` or `torchesBurn` to `false` in
+`config/quark/utility-items.json` before startup to disable that rule. Omitted
+options default to `true`.
+
+`quark-utility-items.txt` and `quark-utility-items-disabled.txt` passed against
+engine `d5dc22ff5f3a`: survival furnace input, both 400-tick durations, manual
+and hopper compost, the exact crafting remainder, restored behavior when
+disabled, and saved furnace outputs and composter levels after restart.
+MMC SHA-256 `CB60522B463D47F6377BDE26A30A3CC634A128F3E4622B8D3C468F18E1579C30`.
 
 `quark-utility-recipes.txt` passed on base `b3770181f46ab3e19f5a4789d3bb2403c8f38984`,
 engine tree `0ac7362375342fc4e32be64e96c58092f003bc25`: survival bent bread, 16 sticks from
@@ -64,6 +102,24 @@ DLL `EECA02EFCC54341786DB8A149597FC8D8F9F2B11C70B5CB0647AEF9760C3DB1B`, MMC
 `33A1CFE62B2CF5D843598BB69E49ED7DF19B82E3FEECEC875EFC8179EE3D6773`, log
 `F39405393DB7DC982B6FDFDFB1090A4439BCCB764C7B14EEC2EBA8BEA411D4C6`. Other recipes
 in this slice have release-data coverage; they have not each been individually crafted.
+
+Better stone tools adds the five released recipes and their five tick-triggered
+recipe advancements. The source's stone material tag includes `#c:stones`,
+`#c:cobblestones`, flint, sandstone, blackstone, calcite and the four released
+Quark stones, excluding infested cobblestone. The native loader does not yet
+implement NeoForge `remove`; use the three non-infested cobblestone subtags as
+an equivalent projection for the current registered material set. Direct
+additions to the parent tag are not covered until #1012 lands.
+
+Fresh `quark-better-stone-tools-01` passed on base `a575c3300`, engine tree
+`c08190672687e9776cee14916177a7b7cb44bb38`: all five tools in survival,
+limestone, calcite, jasper, flint, mossy cobblestone, shale and permafrost,
+exact input consumption, infested cobblestone/dirt rejection with unchanged
+inputs, vanilla cobblestone control and tool persistence after restart.
+SHA-256: DLL `54319D0DA4BB7AFAD412CFE46415FB44079965C9CD4E5E66579E31CD39080A25`,
+MMC `104D5A6D84CA01A539944D72F9255B469DF17F38226F800306DE1CD49157347A`,
+scenario `76CAB726573CD24B266905797EAC15BF765B0CBC8F344C60EAC1A5A48C883A0A`,
+log `A6901958EC65A242A546276834D307C0C893BDD3311E92F531D0E9D81D580F23`.
 
 Vertical slab parity is pending the native placement/replacement, directional shape and water
 behavior requested in #293.
@@ -342,8 +398,16 @@ Fresh/restart `quark-midori.txt` passed with mod base
 four paste recovered from the furnace, four blocks crafted from four paste,
 six slabs crafted from three blocks, recipe unlocks, three pillar axes,
 slab merging and double loot, wet upside-down stairs and restart persistence.
-Composting chance 0.5 needs #279, vertical slabs need #293, and module
-configuration, furnace XP and official-client appearance remain pending.
+Moss paste now registers the released compost chance 0.5 through #279;
+the Midori block itself is not compostable. The expanded fresh/restart
+scenario passed all prior checks, hopper composting, and retention of the
+non-compostable Midori block after restart. The probability is source-derived.
+MMC SHA-256 `BD1BCB6CB128922E8EC2F0F660F06DD6CF9FE5349D8C24E77E940C2C41B93DFA`,
+scenario `0F330F0C6FB85513B37035E28A57CE231E5A260B13FC7BE358039F457DBD1FF2`,
+log `28CBEBCF53FCA21AD7D1C830BAD010F1C02206E30398BF53F8B844355893FB05`
+(server engine `eb9e79095841`, run `quark-midori-compost-01`). Vertical slabs
+need #293; module configuration, furnace XP and official-client appearance
+remain pending.
 
 SHA-256: DLL `250A60F6C765D45895F87E26BE15616A5EE8246728FA773F7CE7FB8B420F90D0`,
 MMC `7827179387D7C8A617E84FD8A7E10BED740691B5CF297EFCD779E1BD37E5816B`,
@@ -368,9 +432,20 @@ ingredient conservation, stacked placement, axe tag, loot and persistence.
 The generated resource pack contains both released models and their
 textures, distinct carrier variants, and both exact two-box collision
 descriptors, without missing-asset warnings. Manual visual/collision/light
-checks remain pending. Fire behavior (flammability 30, spread 60) needs
-#279; bamboo mats are a separate slice, and module
+checks remain pending. Fire behavior (flammability 30, spread 60) is now
+registered through #279, including lava ignition. Bamboo mats are a separate slice, and module
 configuration is not yet ported.
+
+Japanese palette fire verification: `quark-japanese-fire.txt` exercised all five
+paper variants (spread 60, burn 30) and both bamboo mats (spread 5, burn 20),
+with isolated lava ignition chambers and a nonflammable stone control. Dry
+lantern and mat combustion, wet wall survival and restart assertions passed.
+Run `quark-japanese-fire-05`, engine `4031d35d52fb30b35f3b9d5d7727495bb1065031`.
+MMC SHA-256 `2609298CB0D5E80C1AB618D702A1DE2D4D6C963CE0348FFA92B42F2AA8DB241F`,
+scenario `4AC0D7AB1B19E6D4EE5052C195D7144B90950D29D1ECA216B9D8EC13D6194D38`,
+log `CF70E1E648EE95CDA1F4FB86A8AABDE712FD43CBDD8C515DA6BABA2E27E95537`.
+The exact odds are source-derived, not statistically fitted. Client fire visuals
+and timing comparison remain pending.
 
 SHA-256: DLL `48E1CA7F7FC1773099D7092307FC7DF7BD48C962FC1A605BE8D4DAE8C6ECD9D3`,
 MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
@@ -421,8 +496,21 @@ ingredient conservation, stacked placement, pickaxe tag, loot and persistence.
 The existing sky-light fixture measured adjacent brightness 14 with enclosed
 sky light 0 for both variants, at night and after restart. Generated resource
 pack contains both released models and textures. Strict Quark Clippy and all
-four tests passed. Manual client checks, the advanced-only anniversary tooltip
-and configurable emission (#279) remain pending. The previously blocked workspace gate (#179) was restored by #405;
+four tests passed. Manual client checks and the advanced-only anniversary tooltip
+remain pending. Configurable emission now uses the native block-light interface
+from #279. At startup, `config/quark/celebratory-lamps.json` accepts `lightLevel`
+in 0–15 (default 15); malformed values log an error and fall back to 15.
+The 14 and 0 scenarios verified both variants with enclosed adjacent brightness
+13 and 0, respectively, against a separate vanilla glowstone control, including
+restart. Both passed on Pumpkin `2489070e1`, server SHA-256
+`8DE01845D58CC15155F1978F44423C07D1292E579D553BF251475D4155D84986`,
+MMC `663F5FEF6730D623D60DDC3948C8C8A4A27D8B2E62FD49A944FB5320867C9565`,
+fixture `562E817DCF0BEDB1FC6478BD2171C2FA6AC6A5483285E626D560574FC76EA4EC`,
+scenarios 14/0 `755946ADD134FF4D302330EF3AFC7A11250969441D6E34D8DF5E6979627C2215` /
+`870F6FCDBF4091814F8A5CB431A484332F22CD9AD1A9B41396C1177CDD8CAEFF`, logs
+`ABBA48FB1E7D65E049DE223C712229DCC0C77A1B808C38DD0EDAA7F176E698E2` /
+`184EB04864FC5962AB90CAC29D2B82540C22A0828422B4827E09E92FA24DE0B4`.
+The previously blocked workspace gate (#179) was restored by #405;
 celebratory lamps merged in #411 after the complete gate passed.
 
 SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
@@ -547,7 +635,7 @@ copied MMC hash. The subsequent rebase onto `253bed2e` did not change the
 Quark, API, engine or map-washing scenario inputs.
 ## Renewable spore blossoms
 
-`RenewableSporeBlossomsModule` handles player bone meal clicks on a spore
+`RenewableSporeBlossomsModule` handles player and dispenser bone meal use on a spore
 blossom. The source's default roll is strictly less than 0.2; every positive
 chance attempt consumes one bone meal in survival even on a failed roll,
 and a success pops one new spore blossom without changing the original block.
@@ -568,8 +656,9 @@ complete statistical or drop-count measurement). The first guaranteed test
 had a fixture pickup race: one offhand drop was collected before the entity
 query. Moving the bot away corrected that without modifying the package.
 Strict Quark Clippy and six unit tests passed, including exact threshold and
-config behavior. Player feedback uses generic particles/sound; exact growth
-world event, vibration and dispenser support require #398/#397. Full module
+config behavior. The original player-only implementation used generic feedback;
+the native bonemeal callback (#398) now owns consumption and growth feedback.
+Sculk vibration parity (#397) and full module
 configuration and real-client execution remain outstanding. The original root
 gate failure (#179) was subsequently fixed by #405.
 
@@ -581,6 +670,16 @@ MMC `3054983D1E0A4965DAE5D9BCCA54135CC9F3E10DDB81DC36231AB10721CAADAA`.
 | Guaranteed | `7B390BBBFF2E27319B253C1BE623B0C9EFCA5D45322FB9D87C229A193EEADBB4` | `BF219645E6B4CDB80E283CCC1FB73546390DFF7E7C53F328CCCAB06E6AF15DED` |
 | Disabled | `627CEEBACBA281D99D8F8BA3505E1A381478D514056A2576B325FEE34EE7CD5E` | `F58502875F5A5058D2113828DB31D4AF6FA5C854525C5ED5E7361AC271E67152` |
 | Default | `ABF3F22EC18066B2C95D7FAB8AC8CF7A15C06CE26570E92C8D4CB7350BC7D793` | `C119DF971053F99152ECEE2296D0D05B9F320B574B6A18EF85F4D7B0C0B2C55A` |
+
+Native bonemeal follow-up: all three fresh `spore-native-*-02` scenarios passed
+on root `539591660`, engine tree `63386bef003544188994eac554f3d554e4b8e488`.
+Survival, creative, offhand, restart, dispenser two-pulse exact debit and
+disabled dispenser retention passed. Default consumed 64 meals and collected
+14 blossoms (one observation). DLL `355F4645C7EDF2E556E1AEBB06E8B8F901E28F92702241E1E2A074CD26E30255`,
+MMC `8F2A3A4D1063954A4746622E114E1504D98747CDFC938951720D8C86156CDCA9`.
+Passing log SHA-256: guaranteed `BFA7477A1E2AE91BCF8A415E093BF757F3B8475870969CE6D89C8DD967F96D6E`,
+disabled `66284A3926D637D0486C16AC60272B94122D8D8D7D83E8BA0929AE934E8E9611`,
+default `F7B997BACE825CB05368A186A512CA3F4EFD76423CCE0E0D7FAD774A7377D651`.
 
 Initial failed guaranteed scenario hash `5C9414D35DAC3BFD42A90F388DCB532A3D506C41F836B79E385EB258D7453136`,
 log `7B3FCCA00411DE3233F061ACC30B13C9F86C31E4C93C0F3B993D7D650A965F18`.
@@ -613,7 +712,7 @@ release jar byte-for-byte. The dye recipes use undyed framed glass, not an
 arbitrary stained color. The clear block belongs to the colorless glass tag.
 Display models follow the established Create glass precedent; this does not
 reproduce the clear cutout/stained translucent distinction or same-block
-face culling (#400). The 17 pane variants are deferred to #354.
+face culling (#400). All 17 pane variants are registered in the pane slice below.
 
 Fresh/restart `quark-framed-glass.txt` passed on base
 `da04d96774f01bd0966b256743109a4ee90076e9`, engine
@@ -643,6 +742,31 @@ scenario `11325D7B47268C1EEED213FA7E162ADAB2E68D8B451CFEB81BD105A9427A4AF4`,
 log `92F734B84450FEEF39838C7A65ACD4D239E98AB645E469C72E234974B6EE4F30`.
 The subsequent rebase onto `462356b5` did not change the Quark, API, engine
 or scenario inputs.
+## Framed and dirty glass panes
+
+All 18 pane block items register 32 states each (576 states), using the
+shared pane registration and display carrier from #354. The 34 recipes,
+18 loot tables and six block/item tag files are copied from 4.1-489.
+Framed panes drop themselves normally; dirty panes require Silk Touch.
+The generated resource pack contains 288 connection-mask composites and
+162 oriented model parts for these panes. Exact render semantics (#400)
+and silica-tag command lookup (#399) remain outstanding.
+
+Fresh/restart `quark-glass-panes.txt` passed on base `57fda879`, engine
+`8c271d42b`: 16 clear and dirty panes from six matching cubes, eight red
+panes from eight clear and one dye, ingredient conservation, survival
+placement, mixed reciprocal connections, isolated/full display masks,
+waterlogging, framed and dirty loot, persistence and neighbor removal.
+Earlier attempts exposed intermittent bot crafting-menu synchronization;
+reconnecting between the first two crafting sessions and allowing server
+processing time yielded a clean pass. Both the Quark and matching Java
+26.3 client jars were supplied to the asset loader; no missing-assets
+warning appeared in the final log. Actual client rendering remains manual.
+
+SHA-256: MMC `52DB06CA8B7C388FBA1159A625CC2ACC4F775820F5C0E21CD687DDEB870B1E89`,
+scenario `75B9A307C7D0C10B7F0BD977AB8731D1999FE80F64FFB970DE6ACD58FE03865B`,
+log `E43EB80BEB12B8B1834D7C0895BFB415FBDF7E0E88ECD31B7693CFB699A78CE9`.
+
 ## Glass shards and dirty glass cube
 
 `GlassShardModule` registers all eighteen released shard items (clear, dirty,
@@ -653,10 +777,13 @@ translucency and internal-face suppression depend on #400. The 18 uniform
 2x2 recipes, dirty glass loot table, shard tag and two silica tags match the
 release data. Ordinary dirty glass loot yields 2–4 shards, Fortune increases
 the count subject to the cap of four, and Silk Touch yields the intact cube.
-The mixed-shard exclusion recipe and additive vanilla glass shard loot
-modifiers are not enabled yet (#408); this slice does not provide the full
-survival acquisition loop. Dirty glass pane and its recipe need #354, and
-the brown beacon beam multiplier needs #409.
+The mixed-shard exclusion recipe and all seventeen additive vanilla glass
+shard loot modifiers are enabled by #408. They retain the vanilla and other
+datapack pools, apply the released tool, Fortune and explosion conditions,
+and exclude all eighteen uniform recipes from mixed-shard matching.
+The dirty glass pane and its recipe are registered in the pane slice below.
+The brown beacon beam multiplier (#409) and exact glass rendering (#400)
+remain outstanding.
 
 `quark-glass-shards.txt` passed fresh/restart on base `5f30052b`, engine
 `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: clear/red/dirty uniform recipes,
@@ -681,6 +808,83 @@ shard log `1EEF59D58977E269838088EA4083A19B008E3A71CF8634AA846C78754BB33C2B`,
 framed-glass log `6586A5B25B2D32AC76B3A486AC51404C65DF8D6EFE896A8822C394683A48752B`.
 Rebase to `706b89d4` did not change the Quark, API, engine or scenario inputs.
 
+### Additive vanilla glass loot and mixed shard recipe
+
+The generic datapack implementation honors global modifier ordering,
+definition replacement, list replacement and reload. Additions use the
+root loot context and RNG, without replacing vanilla tables. Recipe
+exclusions are applied before exposing matching crafting recipes to
+Polymorph. The integrated debug engine at `bb2eefc708d42ca2cee0835e37cbb626069e7ec9`
+passed all four scenarios: vanilla clear/red shard acquisition, Fortune,
+Silk Touch, uniform/mixed crafting with exactly one matching recipe,
+independent additive packs and override/replace/disable behavior, dirty
+glass and framed glass crafting, placement, loot, and restart.
+
+SHA-256: server `6D8E0AAFA7897C7643DF8673A638630A959C4AC9D3DE82B551BC92A9BA9B75C8`,
+bot `C9C871B8DB5E077ACB9C56118B6E5F3EC35E73823A91E256410B13D7658AC7BA`,
+Quark MMC `23BCD7799A54E14453699FBCDE3C3ABF669C15ADDCCE77F4E2F18D1A8F520E4C`,
+Polymorph MMC `81E38369C80BFCDB901DBE0F0A409CB53E6E427BED560552942945CEEFA13703`.
+Passed logs under `run/`: `quark-glass-shards-additive-408-rebased-v2/scenario.log`
+`0223DE3966521473FDE696E065253274FDA4EFB97B6D6DEA06237EAF8454C02C`,
+`quark-glass-loot-overlap-408-rebased-v2/scenario.log`
+`818EFBC6D00B49EC7A71B68C052DBC8C0360C35A9E90548D31F7FC6F57F980E5`,
+`quark-glass-shards-408-rebased-v3/scenario.log`
+`227479FED621F8E0854E597E07842B2AB1F8359A72A2AC68F889C4F2EEC09574`,
+`quark-framed-glass-408-rebased-v4/scenario.log`
+`615E4C5DEBE78D1C61DCDE4DEB594FC9CDFB97625FC3F1065A0420CDE74564B6`.
+Earlier failed runs exposed unloaded chunks and inventory-packet timing;
+the scenarios now wait for chunk readiness and verify cursor transitions.
+All four passed again on engine `73a7d3fad7f28d5bcba92db74551dceedc53c504`
+and freshly rebuilt packages. SHA-256: server
+`FFFD5B171FF524C4294C706329F2579F1E67CC969621439E0033A2B6744FA037`,
+bot `3ADF606C1F38086EEB3468429F2F96BB74FC7E130D6E68672CC8A0AC12916518`,
+Quark MMC `6779C6CE02E43CD7028B7D5052BE3E2F1C1331617851E1FFFF346C87A919AB7C`,
+Polymorph MMC `08A67856DB4AEC5D94483B8E63ED115F6AC08D57D467B48D5092F8F13B81EB96`.
+Logs under `run/` with suffix `-408-engine73a7/scenario.log`, respectively:
+additive `58EF34015288EB4D0D77AE5368F950A94107B4519601B685365150843E12A9D5`,
+overlap `00BE63005C474969A7C4980188C16787EB369AAE69C2BD24222B533370BCED2C`,
+dirty glass `0F3240DC651135DB7BBC11E8506BEE2DB299557359B93AFF33F310FCE57BEC0B`,
+framed glass `83E4D6ED4A9F1BB2ACC3D33BEDE673C7C84FFAB886B6293410ED9B9FBDFEFE2E`.
+The subsequent engine rebase onto `50149f60c` changes only upstream tests;
+`1c0dab323` adds a targeted explosion-context regression, not production code.
+Explosion-decay uses the released function, but has not been independently
+exercised by a live explosion scenario. Real-client checklist remains pending.
+
+Revalidated after the engine integration on Pumpkin `8fc9b71dddd4dcc3cb9ebb62ed5e10cba75dc65d`.
+The additive and overlap scenarios passed; the standalone shard scenario initially
+missed a craft during a 43-tick backlog, so its input and cursor assertions were
+strengthened. The shard and framed-glass retries both passed. The three modifier
+tests, one exclusion-matching test and two dye tests passed on this engine.
+SHA-256: server `627910865F25F1DF20C055D8E1739CB08EECE54AB4F51C39CE6F6556D543B828`,
+bot `C6515640BF69DF82F3A1FE9F0B7924453245E69526B074E26D2AA8C756E35721`,
+Quark MMC `1EE0350E232ACB3C4085546A3A53E509D425F20973757E7A4F716D7E889CCB2A`,
+Polymorph MMC `2C59FD4BE2630B01ABF71D0F8320871BB6FDF6B55CCAB8A12586B18EA29B8BF9`.
+Scenario logs under `run/`: additive `-408-engine8fc9`
+(`7C5E5AC5B34CFD9CD1CBD74484469D152AE8DCF2266EA561CA6D18E7289A7B77`),
+overlap `-408-engine8fc9`
+(`522464971689E190FCE1E9B3F3015BF2FA069B0DC3C2A0F584AD3B88062DB4E1`),
+shards `-408-retry8fc9`
+(`CB76814CB47D7CC0F0BC513B98FC44F5278D7A1DC3F3AD9E7C3E5397DE88FFF3`),
+framed `-408-retry8fc9`
+(`1345BBBB2A6BA48DD63CCA319C45F9D151A871D9589B29C79A3E67FD68F5D5A8`).
+
+All four fresh scenarios passed on root `7148c74b`, rebased onto `b021d1d7`,
+and Pumpkin `9ce1f5a8040eb0e818433474b5318b867a3b0832` after integration of the
+live hand-slot fix. Root `scripts/check.ps1` printed `check: passed`;
+engine format check and debug server/bot build passed. Both mods were
+rebuilt and repacked from the rebased checkout. SHA-256:
+server `67B6E188233EEBC0348D8D55F6E0DB57D7F865BCB4F0D95E4DB565893FB1F49D`,
+bot `B15D7E18390359CFFBD686225FA0D74A478986329AE4C5D2151B35AFA9FE1FD2`,
+Quark MMC `F769878A8D342615906414AB21C63E1C84230786F57EF2449CF72197D86523BB`,
+Polymorph MMC `55FD29DB6D7FBC59B211C88AF4FF35E65BBD5CD9AF482C6965FDE079EBEFA000`.
+Logs under `run/` with suffix `-408-engine9ce1/scenario.log`:
+additive `405737351DA2A36ACC311747C467B7CD43778920C8E6D485ED4F172E1B6CE87D`,
+overlap `D1DB0DA6BEA0F399B9DB79426751864AC22C4EAEDDE9D70DA1D6C8808F081066`,
+shards `CCF36CF841722E24E9FAC280B7FCA1031110A64346E13E1212B24F3A8CD70189`,
+framed `DF2489CD67E10CA5E2C7A05671A6E42E5F13309398340390D63CB7375BD3E7C2`.
+All four reported `all checks passed`. Official-client rendering and live
+explosion checks remain pending.
+
 ## Thatch building family
 
 `ThatchModule` adds a full cube, six slab states and eighty stair states.
@@ -689,10 +893,13 @@ no required tool; the existing release hoe/slab/stair tags apply. The
 full-cube moss template avoids borrowing vanilla hay's fall reduction.
 Four release crafting recipes (including reversible wheat conversion)
 and three loot tables are copied byte-for-byte. The source's full-block
-fall-damage multiplier (default 0.5) needs #396; the slab and stair
-classes inherit flammability but not the fall override. Fire behavior
-(flammability 300), compost chance 0.65 and module settings remain
-pending (#279), vertical slabs require #293, and the stone slab/stair
+fall-damage multiplier (default 0.5) uses the #396 native landing interface;
+the slab and stair classes inherit flammability but not the fall override.
+`config/quark/thatch.json` accepts `fallDamageMultiplier` from 0 to 1 at startup;
+invalid values log an error and fall back to 0.5. Native fire and
+compost registration now preserve Zeta's burn odds 300, spread odds 0,
+no lava ignition, and full-block compost chance 0.65. Module settings
+remain pending, vertical slabs require #293, and the stone slab/stair
 carrier's inherited pickaxe tag is tracked by #317.
 
 Fresh `quark-thatch.txt` passed on base `a9b1c435`, engine
@@ -705,6 +912,231 @@ SHA-256: DLL `75656A5AC1765BC640ED4C5A3BEBED62B23F5DF6FD6757606A54D42883859052`,
 MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
 scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
 log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
+
+`quark-thatch-properties.txt` passed on engine tree `eb9e7909584152e2d29cb42741859b304e6d5fca`:
+dry block/slab/stair combustion, wet slab/stair survival, full-block
+composting with both shape items retained, lava ignition negative with
+oak positive control, and restart. The exact 0.65 chance follows the
+source; the scenario verifies the gameplay path, not a statistical fit.
+SHA-256: MMC `9E89BC2BE5330D6EE22CC601F000E2A3032D1677CCD43FA77588277CF154C0DA`,
+scenario `33871115B8A32D34FB75E1BD1D1A16AAFED09251FC75C28ACD7FCCA15722EB81`,
+log `F803181C6A6543566B7C8D47F4C1F7BA3A67A0B6D1352796EE3A41AB0F99A0E1`.
+
+Three fresh landing scenarios (default, 0 and 1) passed on Pumpkin
+`a43a69cb2`. Confined, gravity-enabled pigs landed from the same height:
+stone, a double thatch slab and a top thatch stair took four damage; the
+full block took two, zero and four respectively. A short safe fall caused
+no damage, and a new full-block landing after restart repeated each result.
+The initial NoAI fixture did not fall; the corrected fixture verifies
+ground contact and actual health. Thirteen unit tests passed. SHA-256:
+DLL `573480C32C5F86E153FA07317389EE86DA436F9BA549E01C872227E58C575EBF`,
+MMC `1CDF43DBB22104AEB30F3E175EE612E579DE2D67EB4A08E52A15ABED9F206ED9`,
+server `5F537056EECB0A4293430618178D45076C49BF0B31DFD13D0E35161F036ED978`.
+Scenario hashes (default/0/1): `2BE025AA12BAAA489E95BA3034C18F96768B3735CCFA520910031F757D404C56`,
+`65E27D62066A126F64EC1E7CAD188AFE83EA74DC30CE32532FA52837CCA669BB`,
+`B9DD0127AF6004E5068450DF00D82B664C4790D94F6822BD47CBBC00ADFDF86A`.
+Log hashes (default/0/1): `8FAE80DE63BEADD22251BC52466412FF8089AEF10B6141FC5664CAE2299809E6`,
+`3853CB80EEEC6DD0DE93F244CA4275AEEDD28FD611A1B0970EAB904FC4F31F7C`,
+`10C20AE119CBA45E145437DBFA2F578A06C0FE5F2C20FD7D3BB9D76FE0A3F5D2`.
+
+## Sturdy stone
+
+`SturdyStoneBlock` uses stone sound, hardness 4, resistance 10, correct-tool
+loot and a blocking piston reaction. The native block inherits the full cube
+collision and immovable reaction from lodestone, with stone material and the
+release's own mining tag. Its two crafting recipes compress nine cobblestone
+and reverse the conversion; its original loot table is included. The generic
+generator fix (#351) maps all 99 extracted `IMMOVEABLE` states to `Block`
+instead of `Ignore`; no Quark-specific piston exception is needed.
+
+Fresh `quark-sturdy-stone.txt` passed on root `d9f85c2c`, base `3410ac52`,
+Pumpkin `8c271d42b`: compression and ingredient conservation, survival
+placement, wooden-pickaxe loot, ordinary stone push and sticky pull controls,
+blocked push/pull for sturdy stone, lodestone and obsidian, restart, renewed
+piston power, and reverse crafting. Root gate printed `check: passed` and
+the focused generated-state regression passed. SHA-256:
+server `A27963987C9074CC5E58E855A3AB9C15EA1F33740FBF75A87A0BF939F7CBFDE2`,
+bot `7D16D3ADDD4A9CFDD9B4D0E5DF694F378946B26CA0ECB037D7B7BBC64F1EB611`,
+MMC `AB8907FF1B01417BCC81ADB33AD9474C82F8383B59802F62D2BE16AA96B8DE9F`,
+scenario `EA96C23E89C0139CCEE298A124C4B35709C5E033C09CFC710B62B5494385ED0F`,
+log `FC89B74155AEF9ADC4371BA85CC0B688A8862F963A9529E2C82C91B1A5946CE9`.
+Official-client appearance, actual mining duration and blast resistance
+comparison remain manual checks.
+
+## Permafrost building family
+
+`PermafrostModule` supplies raw permafrost and permafrost bricks, both with
+slabs, stairs and walls (eight block items, 822 native states). The release
+uses stone sound, light-blue map color, hardness 1.5, resistance 10 and
+pickaxe mining. Seventeen crafting/stonecutting recipes, eight loot tables
+and the common stone tags are copied from 4.1-489. The vertical slabs still
+require #293. Natural frozen-peaks cavity decoration (packed-ice walls,
+permafrost floors/ceilings and pillars) remains pending #302; registering the
+building content does not generate deposits in survival worlds.
+
+Fresh `quark-permafrost.txt` passed on Pumpkin `2489070e1`: four raw blocks
+to four bricks, three raw blocks to six slabs, ingredient conservation,
+stonecutter recipe unlock, survival placement, merged-slab loot, waterlogged
+top stair, reciprocal vanilla wall connections, stone/mining/shape tags,
+raw and brick loot and restart. The first two runs returned all three slab
+ingredients without crafting; a longer grid synchronization wait resolved
+the bot interaction on the third run. Twelve focused unit tests passed.
+Manual client appearance, sound, mining duration, blast resistance and
+stonecutter interaction remain unchecked.
+
+SHA-256: DLL `0E67275F358923480CEC5506E35F0D0B2A12360592FA97068AEAD49AD13B42A9`,
+MMC `839491DE28360A5ECC5A2E36D1C75E62F30A4BE4EA55F4185A6FC0C2449186DD`,
+scenario `7CAB0C927A7BDCDA2FEA35ADD3F91576659DA7660F8895EC05B51BA0138D9578`,
+log `2392EBDD0A1ED3B17A58F264383BF702720AFEC0FED83C3348DC2FDF87106441`.
+
+## Vanilla-derived vertical slabs
+
+VerticalSlabsModule registers all 59 vanilla-parent variants (590 exact states),
+including eight copper stages, 185 recipes, 118 advancements and 59 loot tables.
+All four directional half shapes and the double use the source collision and
+clicked-face/local-hit rules; the native placement API owns consumption and
+collision rejection, wet neighbor scheduling and copper transitions. Doubles
+have full face and center support and cannot receive water. The two obsolete
+`quark:polished_tuff` stonecutter inputs and corresponding double-model
+references use the vanilla 26.3 material; the released revert advancement
+still checks vertical oak planks. Wooden fuel and fire properties are registered
+but require a separate live property comparison.
+
+Fresh/restart `quark-vertical-slabs-03` passed on engine tree
+`3e74507faa36cddbfd8f8e3348406e5136b184f4` (Pumpkin
+`461c9d3dd25ceae0dec496dae3b01b187090daf0`), source `7db420da7`:
+actual forward/reverse crafting and recipe unlocks, inventory conservation,
+12 directional placements, direct and adjacent merges, rejected consumption,
+full-face pane/wall connections, bucket fill/drain and water propagation,
+single/double loot, copper waxing/scraping/oxidation and restart. No placeholder
+asset warning with the release and 26.3 client jars. Perpendicular partial-face
+connections and the corresponding option remain #943; custom-parent slab
+families are the next slice. Real-client rendering, collision, mining, sound,
+stonecutter UI and fuel/fire checks remain pending.
+
+SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
+MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
+scenario `D0C8126B8D11D2A2003090F89A173E92F9B63CB7DD78593EEEEF9360D3F9DA9F`,
+log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
+
+## Quark-parent vertical slabs
+
+All 57 currently registered Quark horizontal slab families now register their
+released vertical counterparts through the same directional placement path as
+the 59 vanilla families. This adds 570 states, 209 recipes, 114 advancements
+and 57 loot tables. The parent palette supplies hardness, resistance, tool,
+sound and map-color properties; thatch inherits its source burn odds (300),
+zero spread and no lava ignition. The remaining unregistered parent families,
+module switches and independent perpendicular pane/wall connections (#943)
+remain separate work. Dirt and other carrier mining-tag isolation is tracked
+in #317.
+
+Fresh `quark-custom-vertical-slabs-01` passed on engine tree
+`f146520e6eb7c041d9ba1eb0ff70d63a503c581a`: all 116 vertical slab families
+registered (1,160 states), granite brick forward/reverse crafting and automatic
+recipe unlocks, all four orientations, merge and two-item loot, representative
+shingle/iron/dirt placement and tags, dry thatch combustion, wet thatch survival
+and restart. The same MMC passed `quark-vertical-slabs-custom-regression-01`,
+including the previously accepted copper and water behavior. No placeholder
+asset warning. All 380 added JSON files parsed, and the 16 whitespace-only
+differences between the tested package and committed JSON have no semantic
+differences. Client collision, visuals, timing and stonecutter UI are pending.
+
+SHA-256: DLL `B24C5F7F479C460B6CA262CDA63637B35F34D365C7034B261EC6F7B508F85B3D`,
+MMC `91AEF787E04C11ED775952FE947DA94D03F5A95224CBD4E265058D388AD0132E`,
+scenario `2455F0FBBBA54EB8A279465E7B40B26804FF8ED6BE5121611E8436BA8AB1D3B1`,
+log `3DB2864A420FA77CB9C7760EE7D813DC92B062237AA14B0DE382A8DDFE58E333`,
+vanilla regression log `556BED082F5D818A9214E24181C6A641CBBA00BBBA82FE0011E03811F6973B81`.
+
+## Endermosh record
+
+`EndermoshMusicDiscModule` registers the rare, nonstacking record with the
+released 189.4-second song, comparator strength 14 and original sound and
+translation keys. The fresh `quark-endermosh-01` scenario on engine tree
+`9472eefc4bf88d0fcd846cbddbf37df480bf32f0` passed survival insertion and debit,
+exact saved record identity, comparator strength before and after restart,
+and ejection. The generated pack contains the original item model and texture.
+The host resolves the streaming track and song description translations from
+the local release jar (#996). The weighted End City loot entry is pending #991,
+and the optional dragon-fight client music remains unimplemented.
+
+SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
+MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
+scenario `CCAED6F811DDB4E8AF9130AA62B98B17369AF30A7BB02BD51E533F9C6E2125CF`,
+log `03AA6EDBF9D702EC0353F10B5E47AC9015B45300285876A2FFAA3813E4DD2EC1`.
+
+## Abacus
+
+The released six-plank, two-stick and iron-ingot recipe creates a nonstacking
+Abacus. Right-click a block to store its exact coordinates on that item; click
+another block to display the inclusive Manhattan distance and clear the anchor.
+The distance is capped at `48+`, as in the original HUD. The original coordinate
+component is projected into vanilla custom data to preserve stack identity.
+The generic companion measurement descriptor supplies the continuous crosshair
+counter, released bead models and X/Y/Z outline from the actual client pick
+(#1026). The action-bar confirmation remains available with a vanilla client.
+
+All 18 Quark unit tests passed. Fresh `quark-abacus-02` on engine tree
+`c08190672687e9776cee14916177a7b7cb44bb38` passed survival crafting and exact
+ingredient debit, coordinate binding, both action-bar messages, restart,
+independent stack markers, anchor clearing and item conservation. The first
+run's gameplay assertions passed but its generic error check caught unrelated
+Bedrock OIDC network failures; the rerun used the standard Quark gameplay
+error check and passed. The #1026 regression passed the server scenario again,
+all 19 Quark unit tests and all 132 real-client steps, including the resolved
+bead model, live HUD and outline, reach changes, invalid picks, hand switching,
+dimension changes and persistent reconnect. See the client acceptance checklist
+for the pinned artifact evidence.
+
+SHA-256: DLL `383528F9DA201845014EA19D260D236B69EFB0C71D37602B26868BFACB43C40D`,
+MMC `43346BE361DF65E8E94B5B5C2B624470CC85F762650949A4457D8EBD8EA2153F`,
+scenario `35D2F6BA7A0510E853609F5E74718C6F8917756C7D020BF81023F7EDCC347816`,
+log `1160F9C1945A61D65C22CD842E447AD683418740183BA1296F9C9DDC5114ABFE`.
+
+## Gold Bars and fortress generation (#835)
+
+Gold Bars use the five vanilla iron-bar state properties and released Quark
+recipe, loot and advancement data. The default-enabled Zeta structure rule
+replaces nether-brick fences only while the natural `minecraft:fortress`
+structure is being decorated, transferring compatible state properties.
+Set `{"generateInNetherFortress":false}` in `config/quark/gold-bars.json`
+before startup to disable generation without disabling the block or recipe.
+This does not retrofit existing terrain.
+
+The acceptance fixtures in `tests/fixtures/quark-fortress-replacement`
+use seed 20261120 and a placement-only datapack selecting start chunk
+(67,16). A second datapack uses the same generator but a different
+structure ID to check the scope. See the corresponding
+`tests/scenarios/quark-gold-bars-fortress*.txt` files and
+`tests/client/quark-gold-bars-fortress.txt`.
+On the refreshed root tree `731640cac` (built from `429a7f246`, with identical
+engine/API/Quark source) and engine `4b83fb337`, all five server scenarios
+passed, including the two exact generated display IDs before and after
+restart. The real 26.3 client passed all 39 steps with no render errors;
+all three framebuffer captures were inspected and showed natural golden bars
+in the fortress corridors. The merged engine `476bf69e3` has the identical
+source tree. See [#835's acceptance report](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7417146421)
+for artifact hashes and report paths, and the [matched worldgen benchmark](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7417522397)
+for nine successful 256-chunk probes against the pre-change engine and the
+candidate with the rule disabled/enabled. The probes found no clear
+regression at their polling resolution.
+
+## Ladders
+
+`VariantLaddersModule` registers Zeta's ten non-oak vanilla wood variants.
+`IndustrialPaletteModule` adds the iron ladder with metal break, place and hit
+sounds and ladder step and fall sounds. Each variant uses the native ladder's
+four facings, waterlogging, backing-block checks and climbing. The wood
+variants keep the ladder material and use their plank sounds. Overworld wood
+variants burn for 300 ticks. The release recipes include the four-ladder oak
+alternative for the vanilla item. The vanilla `Oak Ladder` rename and the
+ancient, azalea and blossom woodset ladders remain open.
+
+`quark-ladders.txt` passed on engine `d5dc22ff5f3a`: four spruce ladders from
+the released recipe, wet spruce and dry iron placement, mining and climbable
+tags, spruce fuel at 300 ticks, crimson/warped/iron fuel controls, both placed
+states after restart, and one exact ladder drop each when backing blocks were
+removed. MMC SHA-256 `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD`.
 
 ## Assets and license
 

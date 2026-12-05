@@ -56,6 +56,48 @@ all placed states and the furnace output after restart. The first run exposed
 a legacy loot predicate and overly broad regex; both were corrected before
 this passing run.
 
+### Decorative slabs
+
+All six released slab IDs have their complete six-state layouts, including
+top, bottom, double and waterlogged variants. The source JAR supplies 16
+additional recipes and six loot tables (57 recipes and 25 block IDs total).
+The released loot tables return one slab even for a double; this unusual
+behavior is preserved. The exact artifact audit checks the three model
+references per family, recipes, loot and mining tags against release 2.2.4.
+
+`legendary-monsters-slabs.txt` passed at source commit `ac908148`,
+server cache `690f7e68c198`, debug MMC SHA-256
+`F245162EDA63B43E0505AC02176111E715A7E7BC527C8BB47813921A062F3696`
+(595310 bytes), port 25720, seed 20261126. All six IDs registered; the
+bot placed and merged two Enderstone slabs in survival, found zero
+remaining held slabs, verified one source loot drop from the double,
+placed a waterlogged upper Ancient Dripstone Tile slab, unlocked two
+released recipes, and verified both states after restart.
+Actual client textures, sounds, map color and mining timing remain to be
+compared with the original; stairs, walls and custom blocks remain separate.
+
+### Decorative stairs and walls
+
+Six stair families (480 states) and six wall families (1944 states)
+now use the host's native vanilla shape behavior. All 240 dry stair
+model variants match the pinned release's rotations, and the wall
+multipart model references match the original. The 35 additional recipes
+include the source's misnamed `stonecutter_enderstone_brick_pillar`
+recipe, which outputs a wall. The artifact audit verifies 37 block/item
+model pairs, 92 recipes, block loot and mining/wall tags.
+The source does not ship a vanilla stairs tag; no extra tag is invented.
+
+`legendary-monsters-stairs-walls.txt` passed on shared server
+`3ee0ee25c315` using the debug package (621037 bytes, SHA-256
+`4EC5B5FF23991C38971FE2DFD7DB076CE48A4C90803EA171E3D90CDBD5A3348B`)
+with seed 20261126 and port 25720. The v2 scenario verified all twelve
+registrations, stair placement/consumption, corner formation and reset,
+wet upper stairs, tall/low wall arms, pane connection, waterlogging,
+client carrier/display packets, exact wall loot, recipe unlock and
+restart. The first run used two separate startup-log assertions and
+incorrectly required an absent source tag; v2 corrected both.
+Graphical assets and actual mining timing remain manual checks.
+
 The Ancient Sandstone Shard drop, Corrupted Soul and both Somber Key parts
 now preserve their original English hover text through vanilla item lore.
 The source's rich gray/italic styling needs a richer text-component path in
@@ -180,13 +222,13 @@ It keeps its original 3.5-block reach, initial nine-tick windup and later
 survives world reload without serializing transient world-local entity IDs. It ignores
 arrow, trident, fire-in-block and fall damage. The source loot is one to three
 Infected Chorus Fruits. That fruit is consumable with the correct five
-nutrition, 0.2 saturation modifier and 1.6-second use time; it does not apply
-the original custom `ChorusInfection` (160 ticks) yet. Chorusling's attack also
-needs that original infection for 60 ticks on unblocked victims, plus the
-40-tick shield cooldown. The native attack now attempts to apply the correctly
-named 60-tick infection after a successful unblocked hit; the vanilla entity
-interface will return false until the shared host registers that custom status
-effect. Accurate shield state/cooldowns require a generic host extension.
+nutrition, 0.2 saturation modifier and 1.6-second use time; applying the
+original custom `ChorusInfection` (160 ticks) on consumption needs #1025.
+Chorusling's attack now applies the registered harmful infection for 60 ticks.
+The released effect overrides `applyEffectTick` but not the inherited scheduling
+predicate, so its random damage/teleport helper is not called by ordinary effect
+ticks. Accurate shield state and the 40-tick shield cooldown still require a
+generic host extension.
 The source `chorusling_attack` sound is now sent to nearby stock clients once
 on entering each nine-tick swing window; audible playback requires the owner's
 original licensed sound assets. The original attack also deals **8** damage
@@ -609,6 +651,68 @@ without copying restricted assets.
 
 See docs/ws/legendary-monsters.md and docs/ws/legendary-monsters-inventory.md
 for the full version-pinned inventory, constraints, remaining scope and ABI dependencies.
+
+## Atmospheric Boots and Blastproof Helmet (2026-12-03)
+
+The release's worn armor damage event multiplies fall damage by 0.5 for
+Atmospheric Boots and both explosion damage IDs by 0.65 for Blastproof
+Helmet, before ordinary armor mitigation. The port uses the native worn
+equipment hook and exact slots, plus the released material attributes,
+crafting inputs and trim membership. The source constructors do not
+specify durability; the non-damageable paper carrier avoids inheriting
+vanilla armor durability. Original wearable geometry and tooltip styling
+remain client gaps.
+
+The gated debug package (703053 bytes, SHA-256
+`0F51277096D53FA3DDF557A8FDA742579F36B9F634BAADE0E5B9D510E27FEA5F`)
+passed the fresh/restart `w9-legendary-protective-armor-v2` scenario on
+server `c08190672687`: both crafted item identities and consumed inputs,
+fall damage 10 versus 5, explosion damage 6.344 after ordinary armor,
+other damage unaffected by the special ability, attributes and repeated
+damage checks after restart. The v1 fixture had two early inventory
+queries and an invulnerable join-time hit; v2 uses shift-click, polling
+the inventory and a three-second reconnect delay. The release audit
+passed with 103 recipes and 70 standalone item-model paths.
+
+## Passive armor (2026-12-03)
+
+The 2.2.4 artifact registers Shulker Helmet, Chorus Mask, Mossy Chestplate
+and Withered Ribcage as direct ArmorItem subclasses. The released
+Shulker tick and pre-damage handlers remove levitation when worn; the
+native damage hook executes earlier in the damage pipeline. The Mossy
+and Withered tick handlers remove poison and wither respectively: the
+separate instanceof ModArmorItem checks in both are false for these
+registered classes, so they do not grant night vision. Chorus Mask's
+private effect helpers have no registered caller. Do not treat tooltip
+claims about Chorus Infection or retaliatory wither as executed behavior.
+The actual Mossy key-triggered poison cloud remains to be ported.
+
+The exact released crafting recipes (including the misspelled
+`withered_ripcage` recipe ID), armor material components, fire resistance
+for the ribcage, and applicable trim tag entries are registered. Original
+wearable geometry, tooltip presentation and the source's unconditional
+isEnchantable override are not proven on the stock client.
+
+The debug package (706606 bytes, SHA-256
+`1B4DAD1AE432A30F5B8F07CF01475782D1A578F4B3F306B56C64D494224416A0`)
+passed `w9-legendary-passive-armor-v1` on `c08190672687`:
+all four crafting outputs and inputs, slot-specific attributes and
+carried/worn effect controls, no invented night vision, preservation
+of unrelated effects, and restart persistence. The independent release
+artifact audit passed with 107 recipes and 74 standalone model paths.
+
+## Chorus Infection (2026-12-03)
+
+The fresh/restart scenario `legendary-monsters-chorus-infection.txt` passed
+in `run/w9-legendary-chorus-infection-v2` on server `c08190672687`, using
+the debug package (712591 bytes, SHA-256
+`F87363E665C500AB1880D353F4C663E191E55119CADF314B95B47B8A45CAC987`).
+A real Chorusling strike applied the registered effect, which expired after
+the attacker was removed. A separate long-duration instance preserved the
+target's health and position, survived restart and was removed by effect clear.
+The first scenario incorrectly required a serialized zero amplifier and used
+the effect command, which does not resolve this custom ID; v2 uses native NBT
+and the actual attack. Custom client icon and fruit completion remain open.
 
 ## Rights
 

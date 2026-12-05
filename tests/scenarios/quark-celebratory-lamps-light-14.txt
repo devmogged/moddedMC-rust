@@ -1,0 +1,39 @@
+# Before running, create config/quark/celebratory-lamps.json with {"lightLevel":14}.
+# Use a new run directory without -Fresh; build host-block-properties fixture first.
+mods target/mods/quark.mmc target/fixtures/host_block_properties_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3004.5 300 3004.5
+await-cmd 60 ^Test passed$ && execute if loaded 2998 300 2998 if loaded 3010 300 3002
+cmd weather clear 100000
+wait 3
+cmd fill 2998 298 2998 3010 302 3002 minecraft:stone
+cmd setblock 3000 300 3000 minecraft:air
+cmd setblock 3000 299 3000 quark:stone_lamp
+cmd setblock 3008 300 3000 minecraft:air
+cmd setblock 3008 299 3000 minecraft:glowstone
+wait 5
+bot cmd abi_properties_on
+await abi properties tag=1 passed=true
+cmd setblock 3000 299 3000 quark:stone_brick_lamp
+wait 5
+bot cmd abi_properties_on
+await abi properties tag=1 passed=true
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3004.5 300 3004.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 299 3000 if block 3000 299 3000 quark:stone_brick_lamp
+wait 5
+bot cmd abi_properties_on
+await abi properties tag=1 passed=true
+reject (?i)invalid celebratory-lamps|panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

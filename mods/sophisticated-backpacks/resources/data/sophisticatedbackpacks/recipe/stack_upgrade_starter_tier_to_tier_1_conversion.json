@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " I ",
+                    "ILI",
+                    " I "
+                ],
+    "key":  {
+                "I":  "minecraft:iron_block",
+                "L":  "minecraft:leather"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_1_conversion",
+                   "count":  1
+               }
+}

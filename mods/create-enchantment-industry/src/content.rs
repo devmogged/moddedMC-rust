@@ -39,6 +39,28 @@ const FOIL_ITEMS: [(&str, &str); 3] = [
     ("super_experience_nugget", "Nugget of Super Experience"),
 ];
 
+const TEMPLATES: [(&str, &str); 2] = [
+    ("enchanting_template", "Enchanting Template"),
+    ("super_enchanting_template", "Super Enchanting Template"),
+];
+
+// The Fabric jar gives both templates the same rarity as its foil items,
+// but EnchantingTemplateItem only glints when stored enchantments are present.
+fn template_defaults() -> Result<Vec<u8>, RegistrationError> {
+    fastnbt::to_bytes(&Value::Compound(HashMap::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:rarity".into(),
+                Value::String("rare".into()),
+            )])),
+        ),
+    ])))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
 // Both released FoilItem entries are ordinary, non-food items with rare rarity
 // and unconditional glint (FoilItem.isFoil returns true).
 fn foil_defaults() -> Result<Vec<u8>, RegistrationError> {
@@ -73,12 +95,24 @@ impl Mod for EnchantmentIndustry {
         crate::hand_polishing::require()?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
+        crate::effective_enchantments::require()?;
+        crate::modern_registry::require()?;
+        crate::processing_config::load();
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
+        crate::experience_hatch::require(content)?;
+        crate::experience_lantern::require(content)?;
+        crate::printer::require(content)?;
+        crate::blaze_fuel::require(content)?;
+        crate::lightning_charge::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -117,6 +151,19 @@ impl Mod for EnchantmentIndustry {
                 &nbt,
             )?;
         }
+        let nbt = template_defaults()?;
+        for (name, display_name) in TEMPLATES {
+            defaults.add_item(
+                registry,
+                &Item {
+                    id: &format!("create_enchantment_industry:{name}"),
+                    display_name,
+                    carrier: "minecraft:paper",
+                    model: &format!("create_enchantment_industry:item/{name}"),
+                },
+                &nbt,
+            )?;
+        }
         crate::experience_materials::register(
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
@@ -125,6 +172,23 @@ impl Mod for EnchantmentIndustry {
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        crate::experience_hatch::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::experience_lantern::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::printer::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::blaze_fuel::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::lightning_charge::register(registry)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -136,8 +200,29 @@ impl Mod for EnchantmentIndustry {
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .on_use_block(registry, crate::grindstone_machine::use_block)?;
+            .on_use_block(registry, use_block)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        crate::hatch_controls::click(&player, action);
+        crate::blaze_enchanting::click(&player, action);
+        crate::blaze_forger::click(&player, action);
+    }
+}
+
+fn use_block(context: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    let result = crate::blaze_fuel::use_block(context);
+    if !matches!(result, interaction::BlockUseResult::Pass) {
+        return result;
+    }
+    let result = crate::printer::use_block(context);
+    if !matches!(result, interaction::BlockUseResult::Pass) {
+        return result;
+    }
+    match crate::experience_hatch::use_block(context) {
+        interaction::BlockUseResult::Pass => crate::grindstone_machine::use_block(context),
+        result => result,
     }
 }
 

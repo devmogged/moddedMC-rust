@@ -6,9 +6,14 @@
 //! custom data on a vanilla stand-in block entity (saved by Pumpkin with the
 //! chunk), and delivers due block entities to each mod in one batch per tick.
 
+mod actor_controls;
+mod actor_leashes;
 mod actor_visual;
 mod beam_wires;
 mod block_displays;
+mod block_entity_presentation;
+mod block_output;
+mod block_tooltips;
 mod companion;
 mod console;
 mod container_loot;
@@ -26,6 +31,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod effects;
+mod enchantments;
 mod entities;
 mod equipment;
 mod fluid_world;
@@ -34,23 +40,38 @@ mod interfaces;
 mod inventory_menu;
 mod live_stats;
 mod load_order;
+mod loaded_volume;
+mod loaded_worlds;
 mod menu_checkpoint;
 mod mob_ai;
+mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod pack_item_filter;
 mod pack_screen;
 mod player_actions;
+mod player_damage;
 mod player_death;
 mod player_transactions;
+mod private_container;
+mod private_mesh;
+mod projectile_world;
 mod resources;
+mod saved_chunk_snapshots;
 mod saved_data;
+mod scoreboard;
 mod services;
 mod stacks;
 mod stats;
 mod tags;
+mod text_localization;
+mod trade_compost;
+mod world_points;
+mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_structure_replacements;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -78,7 +99,10 @@ use pumpkin_core::{
                 entity_death::EntityDeathEvent,
                 entity_potion_effect::EntityPotionEffectEvent,
             },
-            player::player_interact_entity_event::PlayerInteractEntityEvent,
+            player::{
+                player_interact_entity_event::PlayerInteractEntityEvent,
+                player_join::PlayerJoinEvent,
+            },
         },
         block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
@@ -160,25 +184,50 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_player_join: Option<abi::PlayerJoinCallback>,
+    on_config_reload: Option<abi::ConfigReloadCallback>,
+    on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
+    villager_work: Option<abi::VillagerWorkFn>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
+    criterion_triggers: Vec<String>,
+    custom_statistics: Vec<String>,
+    advancement_completed: Option<abi::AdvancementCompletedFn>,
+    target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
+    player_damage: Option<abi::PlayerPreDamageFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
+    pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
+    hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
-    native_actor: Option<(u64, abi::NativeEntityCallback)>,
+    native_actor: Option<native_entity::Registration>,
+    private_container: Option<abi::PrivateContainerCallback>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
+    item_loss: Option<abi::ItemLossFn>,
+    item_void: Option<abi::GroundVoidFn>,
+    item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
+    item_pickup: Option<player_transactions::PickupHook>,
+    block_pick: Option<abi::BlockPickFn>,
+    journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
-    loot_pools: Option<abi::LootPoolsFn>,
+    disabled_pack_items: Vec<String>,
+    worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
+    structure_replacements: Vec<worldgen_structure_replacements::Rule>,
+    loot_pools: Option<container_loot::PoolCallback>,
+    loot_tables: Option<abi::LootAppendTablesFn>,
+    loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
+    trade_compost: trade_compost::Registration,
+    enchantment_support: Vec<enchantments::Support>,
 }
 
 /// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
@@ -237,6 +286,7 @@ pub fn load_mods() {
             };
             !eager || register_mod(index, module)
         });
+        worldgen_features::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -246,18 +296,52 @@ pub fn load_mods() {
 
 /// Hooks the host into the server's tick and block events and loads the mods in `mods/`.
 /// Call before the server starts ticking.
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the ordered server hook registration in one place."
+)]
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
+    console::register_reload_command(server);
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
+    let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
+    let _ = pumpkin_core::world::install_protected_cell_hook(
+        content::protected_cell,
+        content::protected_break,
+    );
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
+    interaction::attach_pre_mine(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
+    let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
+    let _ = pumpkin_core::entity::item::install_item_explosion_immunity(
+        entities::item_explosion_immunity,
+    );
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::living::install_death_tick_hook(mob_ai::death_tick);
+    let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::world::loot::install_looting_bonus_hook(mobs::killer_looting_bonus);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_travel_override(
+        mobs::lifecycle_travel_override,
+    );
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
+    let _ =
+        pumpkin_core::block::registry::install_block_item_placed_hook(content::block_item_placed);
+    let _ = pumpkin_core::entity::lightning::install_first_strike_hook(effects::first_strike);
+    let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
+        content::player_block_permission,
+    );
+    let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
+    pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
+        Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
+    );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -487,8 +571,14 @@ fn valid_mod_id(id: &str) -> bool {
 
 /// `namespace:path`, lowercase resource-location characters, and not the vanilla namespace.
 fn valid_id(id: &str) -> bool {
+    !id.starts_with("minecraft:") && valid_resource_id(id)
+}
+
+/// Resource reference syntax, including the vanilla namespace.
+fn valid_resource_id(id: &str) -> bool {
     id.split_once(':').is_some_and(|(namespace, path)| {
-        valid_namespace(namespace)
+        !namespace.is_empty()
+            && namespace.chars().all(ns_char)
             && !path.is_empty()
             && path.chars().all(|c| ns_char(c) || c == '/')
     })
@@ -521,15 +611,25 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            mob_ai::journal_pending_deaths();
+            saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
                 discover(server);
                 stats::TIMING.add_discover(started);
             }
-            tick_due(event.tick);
-            content::tick(server, event.tick as u64);
-            beam_wires::tick(server);
+            // Pumpkin updates this decision before the start event. Use the same
+            // gate as Server::tick: skip frozen waits but dispatch the last step
+            // even when no further steps remain queued.
+            if server.tick_rate_manager.runs_game_elements() {
+                containers::tick_chest_viewers();
+                tick_due(event.tick);
+                content::tick(server, event.tick as u64);
+                beam_wires::tick(server);
+            }
             effects::tick_display(event.tick as u64);
+            mob_presentation::tick(server, event.tick as u64);
+            block_entity_presentation::tick(server);
         })
     }
 }
@@ -565,25 +665,50 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_player_join,
+        on_config_reload,
+        on_first_strike,
         definitions,
         content_items,
         content_hooks,
         mobs,
+        villager_work,
         ai,
+        criterion_triggers,
+        custom_statistics,
+        advancement_completed,
+        target_veto,
         saved_keys,
         player_death_callback,
+        player_damage_callback,
         brewed_potion_callback,
+        pre_actions,
         projectile_impact_callback,
+        hurt_cooldown_callback,
         inventory_menu_kind,
         native_actor_kind,
+        private_container_kind,
         services,
         player_actions,
         equipment_hooks,
         item_destroyed,
+        item_loss,
+        item_void,
+        item_explosion_immunity,
+        item_pickup,
+        block_pick,
+        journaled_block_pick,
         disabled_structure_sets,
+        disabled_pack_items,
+        worldgen_features,
+        structure_replacements,
         loot_pools,
+        loot_tables,
+        loot_weighted_entries,
         crafting_finishers,
         custom_effects,
+        trade_compost,
+        enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -594,25 +719,50 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
+            on_config_reload: None,
+            on_first_strike: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
+            villager_work: None,
             mob_ai: std::collections::BTreeMap::new(),
+            criterion_triggers: Vec::new(),
+            custom_statistics: Vec::new(),
+            advancement_completed: None,
+            target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
+            pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
+            hurt_cooldown: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
+            private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            item_loss: None,
+            item_void: None,
+            item_explosion_immunity: None,
+            item_pickup: None,
+            block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
+            worldgen_features: Vec::new(),
+            structure_replacements: Vec::new(),
             loot_pools: None,
+            loot_tables: None,
+            loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            trade_compost: trade_compost::Registration::default(),
+            enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
         (
@@ -622,25 +772,50 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_player_join,
+            staging.on_config_reload,
+            staging.on_first_strike,
             staging.content,
             staging.content_items,
             staging.content_hooks,
             staging.mobs,
+            staging.villager_work,
             staging.mob_ai,
+            staging.criterion_triggers,
+            staging.custom_statistics,
+            staging.advancement_completed,
+            staging.target_veto,
             staging.saved_keys,
             staging.player_death,
+            staging.player_damage,
             staging.brewed_potion,
+            staging.pre_actions,
             staging.projectile_impact,
+            staging.hurt_cooldown,
             staging.inventory_menu,
             staging.native_actor,
+            staging.private_container,
             staging.services,
             staging.player_actions,
             staging.equipment,
             staging.item_destroyed,
+            staging.item_loss,
+            staging.item_void,
+            staging.item_explosion_immunity,
+            staging.item_pickup,
+            staging.block_pick,
+            staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.disabled_pack_items,
+            staging.worldgen_features,
+            staging.structure_replacements,
             staging.loot_pools,
+            staging.loot_tables,
+            staging.loot_weighted_entries,
             staging.crafting_finishers,
             staging.custom_effects,
+            staging.trade_compost,
+            staging.enchantment_support,
         )
     };
     let result = match result {
@@ -672,25 +847,56 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
     }
+    if let Some(callback) = on_player_join {
+        interfaces::register_join(callback);
+    }
+    if let Some(callback) = on_config_reload {
+        interfaces::register_config_reload(module.id, callback);
+    }
+    if let Some(callback) = on_first_strike {
+        effects::register_first_strike(callback);
+    }
     content::register(mod_idx, definitions, content_items, content_hooks);
-    mobs::register(mobs);
+    mobs::register(module.id, mobs);
+    mobs::register_villager_work(villager_work);
     mob_ai::register(ai);
+    for id in criterion_triggers {
+        let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
+    }
+    mobs::register_custom_statistics(custom_statistics);
+    mobs::register_advancement_completed(advancement_completed);
+    mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    player_damage::register(player_damage_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
+    interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
+    mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
+    private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
+    entities::register_item_loss(item_loss);
+    stacks::register_item_void(item_void);
+    entities::register_item_explosion_immunity(item_explosion_immunity);
+    player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    resources::commit_pack_item_filter(module.id, disabled_pack_items);
+    worldgen_features::commit(worldgen_features);
+    worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
+    container_loot::commit_tables(loot_tables);
+    container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
+    trade_compost::commit(trade_compost);
+    enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,
@@ -923,7 +1129,7 @@ fn tick_due(tick: i32) {
         return;
     };
     let started = Instant::now();
-    let batches = collect_batches(tick);
+    let batches = collect_batches();
     stats::TIMING.add_collect(started, batches.iter().map(|b| b.entries.len()).sum());
     for batch in batches {
         let Some(module) = module(batch.mod_idx) else {
@@ -962,7 +1168,7 @@ fn tick_due(tick: i32) {
     }
 }
 
-fn collect_batches(tick: u64) -> Vec<Batch> {
+fn collect_batches() -> Vec<Batch> {
     let registry = read(&HOST.registry);
     let index = lock(&HOST.index);
     let mut batches: Vec<Batch> = Vec::new();
@@ -970,12 +1176,16 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
+        // The server iteration counter advances even while frozen. Use the
+        // world's simulation clock so interval phases are not skipped on resume.
+        let tick = world.get_world_age();
         for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
+            let Some(positions) = phases.get(&(tick.rem_euclid(i64::from(interval)) as usize))
+            else {
                 continue;
             };
             if positions.is_empty() {
@@ -1133,6 +1343,20 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
     );
     stack.set_custom_name(block.display_name.clone());
     Some(stack)
+}
+
+struct JoinHandler;
+
+impl EventRwHandler<PlayerJoinEvent> for JoinHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerJoinEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            interfaces::player_join(&event.player);
+        })
+    }
 }
 
 struct UseHandler;

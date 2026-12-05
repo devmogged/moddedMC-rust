@@ -99,6 +99,22 @@ pub fn valid(validity: Validity<'_>) -> bool {
     };
     session.owner == validity.player.name()
         && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
+        && RUNTIME.get().copied().is_some_and(|api| {
+            super::security_manager::can_open(
+                api,
+                validity.world,
+                session.site,
+                session.block,
+                &validity.player,
+            ) && (session.role != Role::Monitor
+                || super::security_manager::allowed(
+                    api,
+                    validity.world,
+                    session.site,
+                    &validity.player,
+                    super::security_manager::Permission::Autocrafting,
+                ))
+        })
         && if session.opened.wireless() {
             RUNTIME.get().copied().is_some_and(|api| {
                 wireless_access(api, validity.world, &validity.player, session.site)
@@ -106,9 +122,12 @@ pub fn valid(validity: Validity<'_>) -> bool {
                         .opened
                         .remote()
                         .is_some_and(|(remote, _)| remote.is_opening())
-                        || session
-                            .opened
-                            .valid(&validity.player, &session.dimension, session.site))
+                        || session.opened.valid_with_energy(
+                            &validity.player,
+                            &session.dimension,
+                            session.site,
+                            !session.opened.monitor() && crate::energy::required(),
+                        ))
             })
         } else {
             within_reach(&validity.player, &session.dimension, session.site)
@@ -159,6 +178,16 @@ pub fn changed(mut event: ManagedChange<'_>) {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    let uuid = format!("{:032x}", u128::from_be_bytes(event.change.player_uuid));
+    if !super::security_manager::allowed_uuid(
+        api,
+        world,
+        session.site,
+        Some(&uuid),
+        super::security_manager::Permission::Open,
+    ) {
+        return;
+    }
     if graph(api, world, session.site).is_err() {
         return;
     }
@@ -284,7 +313,15 @@ fn give(api: Runtime, player: &Player<'_>, stack: &[u8]) {
 /// `CraftingGridResultSlot.onTake`, or `onQuickCraft` with `stack`: crafts
 /// from the matrix, refilling a cell's last item from the network.
 pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, stack: bool) -> u32 {
-    let net = graph(api, world, site).ok();
+    let net = graph(api, world, site).ok().filter(|_| {
+        super::security_manager::allowed(
+            api,
+            world,
+            site,
+            player,
+            super::security_manager::Permission::Extract,
+        )
+    });
     let mut crafted = 0u32;
     let mut first: Option<Stack> = None;
     while let Some(before) = world.entity_snapshot(site) {
@@ -294,10 +331,10 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
         let Some(choices) = matching_recipes(api.crafting, world, &pattern) else {
             break;
         };
-        let Some(result) = pattern
-            .selected_recipe(&choices)
-            .and_then(|recipe| Stack::parse(&recipe.result))
-        else {
+        let Some(selected) = pattern.selected_recipe(&choices) else {
+            break;
+        };
+        let Some(result) = Stack::parse(&selected.result) else {
             break;
         };
         // `onQuickCraft` stops at one stack of the result or when it changes.
@@ -317,15 +354,12 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
         if crafted >= limit {
             break;
         }
-        let mut remainders: [Option<Stack>; matrix::SLOTS] = Default::default();
-        for (cell, remainder) in current.items.iter().zip(remainders.iter_mut()) {
-            if let Some(item) = cell {
-                *remainder = api
-                    .crafting
-                    .remainder(&item.raw)
-                    .and_then(|raw| Stack::parse(&raw));
-            }
-        }
+        let Some(placement) = pattern.placement(api.crafting, world, selected) else {
+            break;
+        };
+        let Some(remainders) = super::craft::Pattern::placement_remainders(&placement) else {
+            break;
+        };
         let mut refilled = Vec::new();
         let mut leftover = Vec::new();
         let mut next = current.clone();
@@ -389,7 +423,15 @@ pub fn clear(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> 
     if !world.compare_entity(site, &before, &bytes) {
         return false;
     }
-    let net = graph(api, world, site).ok();
+    let net = graph(api, world, site).ok().filter(|_| {
+        super::security_manager::allowed(
+            api,
+            world,
+            site,
+            player,
+            super::security_manager::Permission::Insert,
+        )
+    });
     for item in current.items.iter().flatten() {
         let stored = net
             .as_ref()

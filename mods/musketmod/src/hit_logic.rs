@@ -24,6 +24,25 @@ impl Bounds {
             && (0..3).all(|i| self.max.0[i] >= self.min.0[i])
     }
 
+    /// BulletEntity translates the current box to the previous tick's
+    /// position only if its current box misses the ray.
+    pub fn previous_hit(
+        self,
+        segment: Segment,
+        current_position: Vec3,
+        previous_position: Vec3,
+    ) -> Option<(f64, Self)> {
+        if self.clip(segment).is_some() {
+            return None;
+        }
+        let delta = previous_position.plus(current_position.scale(-1.0));
+        let previous = Self {
+            min: self.min.plus(delta),
+            max: self.max.plus(delta),
+        };
+        previous.clip(segment).map(|fraction| (fraction, previous))
+    }
+
     /// Slab clipping against the *finite* segment. Returns entry time in
     /// [0,1] or None. Also accepts a point ray originating inside a box.
     pub fn clip(self, segment: Segment) -> Option<f64> {
@@ -69,6 +88,14 @@ impl Bounds {
         let mut head = self;
         head.min.0[1] = (self.max.0[1] - width).max(self.min.0[1]);
         Some(head)
+    }
+
+    /// BulletEntity.java:347-353 uses AABB.clip, which requires an entry
+    /// face strictly between the ray endpoints.
+    pub fn clips_head(self, segment: Segment) -> bool {
+        self.head_zone()
+            .and_then(|head| head.clip(segment))
+            .is_some_and(|fraction| fraction > 0.0 && fraction < 1.0)
     }
 }
 
@@ -118,12 +145,7 @@ pub fn nearest_entity_hit<'a>(
         if block_time.is_some_and(|block| fraction >= block) {
             continue;
         }
-        let headshot = pellet_count == 1
-            && target.headshotable
-            && bounds
-                .head_zone()
-                .and_then(|zone| zone.clip(segment))
-                .is_some();
+        let headshot = pellet_count == 1 && target.headshotable && bounds.clips_head(segment);
         let candidate = EntityHit {
             stable_id: target.stable_id,
             fraction,
@@ -306,6 +328,30 @@ mod tests {
     }
 
     #[test]
+    fn headshots_require_entering_the_head_between_ray_endpoints() {
+        let bounds = target("player", 3.0).current_bounds;
+        let inside = Vec3([3.0, 1.65, 0.0]);
+        let outside = Vec3([0.0, 1.65, 0.0]);
+        let face = Vec3([bounds.min.0[0], 1.65, 0.0]);
+        assert!(bounds.clips_head(Segment {
+            from: outside,
+            to: inside,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: inside,
+            to: outside,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: outside,
+            to: face,
+        }));
+        assert!(!bounds.clips_head(Segment {
+            from: face,
+            to: inside,
+        }));
+    }
+
+    #[test]
     fn moving_entity_previous_bounds_are_considered_on_miss() {
         let entity = Target {
             current_bounds: target("zombie", 20.0).current_bounds,
@@ -314,6 +360,25 @@ mod tests {
         };
         let hit = nearest_entity_hit(segment(), None, [entity], 1).unwrap();
         assert!((hit.fraction - 7.7 / 12.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn previous_position_translates_the_box_only_when_current_box_misses() {
+        let current = target("zombie", 8.0).current_bounds;
+        let moved = Bounds {
+            min: current.min.plus(Vec3([0.0, 0.0, 0.5])),
+            max: current.max.plus(Vec3([0.0, 0.0, 0.5])),
+        };
+        let (fraction, previous) = moved
+            .previous_hit(segment(), Vec3([8.0, 0.0, 0.5]), Vec3([8.0, 0.0, 0.0]))
+            .unwrap();
+        assert!((fraction - 7.7 / 12.0).abs() < 1e-10);
+        assert!(previous.clips_head(segment()));
+        assert!(
+            current
+                .previous_hit(segment(), Vec3([8.0, 0.0, 0.0]), Vec3([2.0, 0.0, 0.0]))
+                .is_none()
+        );
     }
 
     #[test]

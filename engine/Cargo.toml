@@ -1,5 +1,5 @@
 # The engine workspace: the content host, the test bot and the pack servers, built against our
-# Pumpkin fork (engine/pumpkin, devmogged/Pumpkin branch moddedmc) through path dependencies.
+# Pumpkin fork (engine/pumpkin, devmogged/mmc-engine branch moddedmc) through path dependencies.
 #
 [workspace]
 resolver = "3"

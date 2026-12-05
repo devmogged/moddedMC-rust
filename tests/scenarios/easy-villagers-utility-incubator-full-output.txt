@@ -1,0 +1,255 @@
+# Fill all four real incubator outputs with captured babies, then block the fifth.
+# Persist the completed resident through restart; release all five known UUIDs.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+wait 2
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1026 101 1025 easy_villagers:incubator
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot hotbar 0
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1060],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:10}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1060\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+await-cmd 20 1026, 101, 1025 has the following block data: \[B; 10b && data get block 1026 101 1025 EasyVillagersUtility.Output[0]
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1061],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:11}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1061\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+await-cmd 20 1026, 101, 1025 has the following block data: \[B; 10b && data get block 1026 101 1025 EasyVillagersUtility.Output[1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1062],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:12}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1062\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+await-cmd 20 1026, 101, 1025 has the following block data: \[B; 10b && data get block 1026 101 1025 EasyVillagersUtility.Output[2]
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1063],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:13}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1063\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+await-cmd 20 1026, 101, 1025 has the following block data: \[B; 10b && data get block 1026 101 1025 EasyVillagersUtility.Output[3]
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1064],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:14}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1064\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+wait 8
+cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers[0]
+await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, (?:-?[1-9][0-9]*b, -?[0-9]+b|0b, (?:2[1-9]|[3-9][0-9]|1[0-9]{2}|-[0-9]+)b)
+cmd data get block 1026 101 1025 EasyVillagersUtility.Output
+await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
+cmd data get block 1026 101 1025 EasyVillagersUtility.Input
+await 5 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+# Confirm the occupied chunk actually unloads before the cold restart.
+cmd gamemode spectator alice
+cmd tp alice 2048.5 300 2048.5
+cmd forceload remove 1020 1020 1033 1033
+await-cmd 45 ^Test passed$ && execute unless loaded 1026 101 1025
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+cmd tp alice 1023.5 101 1024.5
+wait 2
+cmd gamemode survival alice
+cmd data get block 1026 101 1025 EasyVillagersUtility.Output
+await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
+cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers[0]
+await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, (?:-?[1-9][0-9]*b, -?[0-9]+b|0b, (?:2[1-9]|[3-9][0-9]|1[0-9]{2}|-[0-9]+)b)
+cmd data get block 1026 101 1025 EasyVillagersUtility.Input
+await 5 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
+cmd save-all flush
+await 4 Saved the game
+bot quit
+stop
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1033 1033
+botstart alice
+wait 3
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot hotbar 0
+cmd data get block 1026 101 1025 EasyVillagersUtility.Output
+await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
+cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers[0]
+await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, (?:-?[1-9][0-9]*b, -?[0-9]+b|0b, (?:2[1-9]|[3-9][0-9]|1[0-9]{2}|-[0-9]+)b)
+# Open exactly one receiving hopper slot. Power it before placement so
+# no capsule can be overwritten while the sentinel stacks are installed.
+cmd setblock 1026 99 1025 minecraft:redstone_block
+cmd setblock 1026 100 1025 minecraft:hopper[facing=down]
+await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 minecraft:hopper[enabled=false]
+cmd item replace block 1026 100 1025 container.0 with minecraft:stone 64
+cmd item replace block 1026 100 1025 container.1 with minecraft:stone 64
+cmd item replace block 1026 100 1025 container.2 with minecraft:stone 64
+cmd item replace block 1026 100 1025 container.3 with minecraft:stone 64
+cmd setblock 1026 99 1025 minecraft:stone
+await-cmd 12 following block data: "easy_villagers:villager"$ && data get block 1026 100 1025 Items[4].id
+cmd data get block 1026 100 1025 Items[4].count
+await 3 following block data: 1$
+cmd setblock 1026 99 1025 minecraft:redstone_block
+await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 minecraft:hopper[enabled=false]
+await-cmd 15 1026, 101, 1025 has the following block data: \[\[B;\], \[B;\]\]$ && data get block 1026 101 1025 EasyVillagersUtility.Villagers
+cmd data get block 1026 101 1025 EasyVillagersUtility.Output
+await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
+# Transfer the exact recovered capsule to hotbar zero via the real
+# five-slot hopper menu (hotbar zero is menu slot 32).
+bot use 1026 100 1025 west
+wait 1
+bot inventory-click 4 left
+wait 1
+bot inventory-click 32 left
+wait 1
+bot expect cursor minecraft:air 0
+bot inventory-close
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 12 following entity data: \[I; 123, 456, 789, 1060\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Age
+await 3 following entity data: [0-9]+$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
+await 3 following entity data: 10$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd execute positioned 1028.5 101 1025.5 run tp @e[type=minecraft:villager,distance=..1.5,limit=1] 1032.5 101 1032.5
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 12 following entity data: \[I; 123, 456, 789, 1064\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Age
+await 3 following entity data: [0-9]+$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
+await 3 following entity data: 14$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd execute positioned 1028.5 101 1025.5 run tp @e[type=minecraft:villager,distance=..1.5,limit=1] 1032.5 101 1032.5
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 12 following entity data: \[I; 123, 456, 789, 1061\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Age
+await 3 following entity data: [0-9]+$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
+await 3 following entity data: 11$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd execute positioned 1028.5 101 1025.5 run tp @e[type=minecraft:villager,distance=..1.5,limit=1] 1032.5 101 1032.5
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 12 following entity data: \[I; 123, 456, 789, 1062\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Age
+await 3 following entity data: [0-9]+$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
+await 3 following entity data: 12$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd execute positioned 1028.5 101 1025.5 run tp @e[type=minecraft:villager,distance=..1.5,limit=1] 1032.5 101 1032.5
+cmd tp alice 1023.5 101 1024.5
+wait 1
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 12 following entity data: \[I; 123, 456, 789, 1063\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Age
+await 3 following entity data: [0-9]+$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
+await 3 following entity data: 13$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd execute positioned 1028.5 101 1025.5 run tp @e[type=minecraft:villager,distance=..1.5,limit=1] 1032.5 101 1032.5
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd data get block 1026 101 1025 EasyVillagersUtility.Output
+await 5 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+cmd data get block 1026 100 1025 Items[0].count
+await 3 following block data: 64$
+cmd data get block 1026 100 1025 Items[1].count
+await 3 following block data: 64$
+cmd data get block 1026 100 1025 Items[2].count
+await 3 following block data: 64$
+cmd data get block 1026 100 1025 Items[3].count
+await 3 following block data: 64$
+cmd execute unless data block 1026 100 1025 Items[4]
+await 3 ^Test passed$
+bot use 1026 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+bot quit
+reject (?i)panic|panicked|failed to refund|failed to drop utility station contents|\[bot\] error:
+stop

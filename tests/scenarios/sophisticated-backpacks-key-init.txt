@@ -1,0 +1,52 @@
+# Open a fresh bag from an unselected hotbar slot, retain its contents across restart.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stone
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity tester hotbar.2 with minecraft:diamond 7
+bot hotbar 0
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+wait 0.5
+bot expect slot 36 minecraft:stone 1
+bot expect slot 37 minecraft:paper 1
+bot expect slot 38 minecraft:air 0
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+wait 0.5
+# A fresh offhand backpack takes priority over the initialized hotbar bag.
+cmd item replace entity tester weapon.offhand with sophisticatedbackpacks:backpack
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+bot expect slot 45 minecraft:paper 1
+cmd item replace entity tester weapon.offhand with minecraft:air
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+bot quit
+reject (?i)panicked|failed to register|cannot finish recipe|\[bot\] error
+stop

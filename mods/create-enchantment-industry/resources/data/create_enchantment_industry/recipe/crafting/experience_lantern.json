@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","key":{"a":{"item":"create:experience_block"},"c":{"item":"create:copper_casing"},"s":{"item":"minecraft:sponge"}},"pattern":["a","s","c"],"result":{"id":"create_enchantment_industry:experience_lantern","count":1},"show_notification":true}

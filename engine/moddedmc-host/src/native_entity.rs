@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
     ptr,
     sync::{
@@ -12,12 +13,13 @@ use pumpkin_core::{
     entity::{
         Entity, EntityBase, RemovalReason,
         interaction::{InteractionBehavior, InteractionEntity},
+        item::ItemEntity,
         player::Player,
     },
     world::World,
 };
 use pumpkin_data::entity::EntityType;
-use pumpkin_nbt::tag::NbtTag;
+use pumpkin_nbt::{Nbt, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
@@ -33,23 +35,298 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
+    use_item: Option<abi::UseMobFn>,
+    damage: Option<DamageCallback>,
+    item_spawn: Option<ItemSpawn>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Registration {
+    id: u64,
+    callback: abi::NativeEntityCallback,
+    use_item: Option<abi::UseMobFn>,
+    damage: Option<DamageCallback>,
+    item_spawn: Option<ItemSpawn>,
+}
+
+#[derive(Clone, Copy)]
+struct ItemSpawn {
+    width: f32,
+    height: f32,
+    physics: bool,
+    callback: abi::NativeActorItemSpawnFn,
+}
+
+#[derive(Clone, Copy)]
+enum DamageCallback {
+    Legacy(abi::NativeEntityDamageFn),
+    Details(abi::NativeEntityDamageDetailsFn),
+    Region(abi::NativeEntityDamageRegionFn),
 }
 
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Visual = abi::NativeEntitiesV1Visual {
-    base: abi::NativeEntitiesV1 {
-        size: size_of::<abi::NativeEntitiesV1Visual>(),
-        register: stage,
-        spawn,
-        data,
-        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1DamageRegion = abi::NativeEntitiesV1DamageRegion {
+    base: abi::NativeEntitiesV1Riding {
+        base: abi::NativeEntitiesV1ItemSpawn {
+            base: abi::NativeEntitiesV1JournaledSpawn {
+                base: abi::NativeEntitiesV1JournaledData {
+                    base: abi::NativeEntitiesV1DamageDetails {
+                        base: abi::NativeEntitiesV1Combat {
+                            base: abi::NativeEntitiesV1Seats {
+                                visual: abi::NativeEntitiesV1Visual {
+                                    base: abi::NativeEntitiesV1 {
+                                        size: size_of::<abi::NativeEntitiesV1DamageRegion>(),
+                                        register: stage,
+                                        spawn,
+                                        data,
+                                        set_data,
+                                    },
+                                    player_profile: crate::actor_visual::player_profile,
+                                    show_sleeping: crate::actor_visual::show_sleeping,
+                                },
+                                configure_seats,
+                                mount_seat,
+                                passenger_seat,
+                                switch_seat,
+                                seat_dismounts,
+                                clicked_hit,
+                            },
+                            on_damage,
+                        },
+                        on_damage_details,
+                    },
+                    set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+                },
+                spawn_journaled: crate::player_transactions::spawn_journaled,
+            },
+            on_item_spawn,
+        },
+        seat_policies,
     },
-    player_profile: crate::actor_visual::player_profile,
-    show_sleeping: crate::actor_visual::show_sleeping,
+    on_damage_region,
 };
+
+unsafe extern "C" fn seat_policies(
+    raw: abi::EntityRef,
+    entries: *const abi::SeatPolicy,
+    count: usize,
+) -> bool {
+    // SAFETY: the actor is borrowed for the call.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    if count > 64 || (count != 0 && entries.is_null()) {
+        return false;
+    }
+    let entries = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies count readable seat policies.
+        unsafe { std::slice::from_raw_parts(entries, count) }
+    };
+    carrier.entity.set_seat_policies(
+        entries
+            .iter()
+            .map(|policy| pumpkin_core::entity::riding_policy::SeatPolicy {
+                allowed: policy.allowed,
+                rotate: policy.rotate,
+                floor_search: policy.floor_search,
+                yaw_limit: policy.yaw_limit,
+            })
+            .collect(),
+    )
+}
+
+type ClickedHit = Option<(i32, [f64; 3])>;
+thread_local! {
+    static CLICKED_HIT: Cell<ClickedHit> = const { Cell::new(None) };
+}
+
+pub fn with_clicked_hit<R>(
+    target: &dyn EntityBase,
+    hit: Option<Vector3<f64>>,
+    callback: impl FnOnce() -> R,
+) -> R {
+    struct Reset<'a>(&'a Cell<ClickedHit>, ClickedHit);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+    CLICKED_HIT.with(|slot| {
+        let hit = hit
+            .map(|hit| [hit.x, hit.y, hit.z])
+            .filter(|hit| hit.iter().all(|v| v.is_finite()))
+            .map(|hit| (target.get_entity().entity_id, hit));
+        let _reset = Reset(slot, slot.replace(hit));
+        callback()
+    })
+}
+
+pub fn clicked_hit_for(entity_id: i32) -> Option<[f64; 3]> {
+    CLICKED_HIT
+        .get()
+        .filter(|(id, _)| *id == entity_id)
+        .map(|(_, hit)| hit)
+}
+
+unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>())
+    else {
+        return false;
+    };
+    let Some(hit) = clicked_hit_for(carrier.entity.entity_id) else {
+        return false;
+    };
+    // SAFETY: output is borrowed by the caller.
+    unsafe { out.write(abi::Vec3(hit)) };
+    true
+}
+
+unsafe extern "C" fn configure_seats(
+    raw: abi::EntityRef,
+    seats: *const abi::Vec3,
+    count: usize,
+    dismounts: *const abi::Vec3,
+    dismount_count: usize,
+) -> bool {
+    // SAFETY: the entity is borrowed during the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>())
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+    else {
+        return false;
+    };
+    if count == 0
+        || count > 512
+        || seats.is_null()
+        || dismount_count > 512
+        || (dismount_count != 0 && dismounts.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the nonempty inputs are borrowed arrays for this call.
+    let seats = unsafe { std::slice::from_raw_parts(seats, count) };
+    let dismounts = if dismount_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the nonempty array is borrowed for this call.
+        unsafe { std::slice::from_raw_parts(dismounts, dismount_count) }
+    };
+    if !seats
+        .iter()
+        .chain(dismounts)
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    if !carrier.entity.configure_stable_seats(count) {
+        return false;
+    }
+    for (index, offset) in seats.iter().enumerate() {
+        carrier.entity.set_custom_seat(index, offset.0);
+    }
+    carrier
+        .entity
+        .set_custom_dismount(dismounts.iter().map(|v| v.0).collect());
+    carrier.set_passenger_limit(count);
+    true
+}
+
+fn seated_carrier(base: &dyn EntityBase) -> Option<&InteractionEntity> {
+    base.cast_any()
+        .downcast_ref::<InteractionEntity>()
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && carrier.forced_passenger_limit().is_some()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+}
+
+unsafe extern "C" fn mount_seat(
+    raw: abi::EntityRef,
+    rider: abi::EntityRef,
+    seat: usize,
+    force: bool,
+) -> bool {
+    // SAFETY: both handles are borrowed by the callback.
+    let (Some(carrier), Some(rider)) = (
+        (unsafe { content::entity(raw) }).and_then(seated_carrier),
+        unsafe { content::entity(rider) },
+    ) else {
+        return false;
+    };
+    if !Arc::ptr_eq(
+        &carrier.entity.world.load(),
+        &rider.get_entity().world.load(),
+    ) {
+        return false;
+    }
+    crate::entities::start_riding_in_seat(rider, carrier.entity.entity_id, force, Some(seat))
+}
+
+unsafe extern "C" fn passenger_seat(raw: abi::EntityRef, rider: i32) -> i32 {
+    // SAFETY: the entity is borrowed during the callback.
+    (unsafe { content::entity(raw) })
+        .and_then(seated_carrier)
+        .and_then(|carrier| carrier.entity.passenger_seat(rider))
+        .and_then(|seat| i32::try_from(seat).ok())
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn switch_seat(raw: abi::EntityRef, rider: i32, seat: usize) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    carrier.entity.switch_passenger_seat(carrier, rider, seat)
+}
+
+unsafe extern "C" fn seat_dismounts(
+    raw: abi::EntityRef,
+    offsets: *const abi::Vec3,
+    count: usize,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    if count > 512 || (count != 0 && offsets.is_null()) {
+        return false;
+    }
+    let offsets = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller borrows the nonempty array through the call.
+        unsafe { std::slice::from_raw_parts(offsets, count) }
+    };
+    if !offsets
+        .iter()
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    carrier
+        .entity
+        .set_stable_seat_dismounts(offsets.iter().map(|v| v.0).collect())
+}
 
 unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *mut u64) -> i32 {
     if out.is_null() {
@@ -61,23 +338,191 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         return code::DUPLICATE_ID;
     }
     let id = NEXT_KIND.fetch_add(1, Ordering::Relaxed);
-    staging.native_actor = Some((id, callback));
+    staging.native_actor = Some(Registration {
+        id,
+        callback,
+        use_item: None,
+        damage: None,
+        item_spawn: None,
+    });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
     code::OK
 }
 
-pub fn register(owner: &'static str, binding: Option<(u64, abi::NativeEntityCallback)>) {
-    if let Some((id, callback)) = binding {
+pub fn register(owner: &'static str, binding: Option<Registration>) {
+    if let Some(Registration {
+        id,
+        callback,
+        use_item,
+        damage,
+        item_spawn,
+    }) = binding
+    {
         lock(&KINDS).insert(
             owner,
             Kind {
                 id,
                 owner,
                 callback,
+                use_item,
+                damage,
+                item_spawn,
             },
         );
+        if item_spawn.is_some() {
+            let _ = pumpkin_core::world::install_item_spawn_replacement(replace_item_spawn);
+        }
     }
+}
+
+unsafe extern "C" fn on_item_spawn(
+    reg: Reg,
+    width: f32,
+    height: f32,
+    physics: bool,
+    callback: abi::NativeActorItemSpawnFn,
+) -> i32 {
+    if !(0.001..=16.0).contains(&width) || !(0.001..=16.0).contains(&height) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.item_spawn.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.item_spawn = Some(ItemSpawn {
+        width,
+        height,
+        physics,
+        callback,
+    });
+    code::OK
+}
+
+#[derive(Default)]
+struct ItemSpawnPayload {
+    bytes: Option<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_item_spawn_payload(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: the host owns the sink context for the synchronous callback.
+    let output = unsafe { &mut *ctx.cast::<ItemSpawnPayload>() };
+    if output.invalid
+        || output.bytes.is_some()
+        || key != 0
+        || value.len == 0
+        || value.len > abi::MAX_ENTITY_DATA_BYTES
+        || value.ptr.is_null()
+    {
+        output.invalid = true;
+        return;
+    }
+    // SAFETY: the callback borrows readable payload bytes until put returns.
+    output.bytes = Some(unsafe { value.bytes() }.to_vec());
+}
+
+fn replace_item_spawn(item: &ItemEntity) -> Option<Arc<dyn EntityBase>> {
+    let (kind, plan, bytes) = {
+        let stack = lock(item.get_item_stack());
+        if stack.is_empty() {
+            return None;
+        }
+        let (owner, _) = stack.item.registry_key.split_once(':')?;
+        let kind = lock(&KINDS).get(owner).copied()?;
+        let plan = kind.item_spawn?;
+        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        (kind, plan, bytes)
+    };
+    let mut output = ItemSpawnPayload::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut output).cast(),
+        put: collect_item_spawn_payload,
+    };
+    // SAFETY: the stack bytes and sink are borrowed until the callback returns.
+    if !unsafe { (plan.callback)(Str::new(&bytes), sink) } || output.invalid {
+        return None;
+    }
+    let data = output.bytes?;
+    let entity = item.get_entity();
+    let world = entity.world.load();
+    let position = entity.pos.load();
+    let settings = abi::NativeEntitySpawn {
+        world: Arc::as_ptr(&world).cast(),
+        kind: kind.id,
+        uuid: *entity.entity_uuid.as_bytes(),
+        position: abi::Vec3([position.x, position.y, position.z]),
+        width: plan.width,
+        height: plan.height,
+        physics: plan.physics,
+        data: Str::new(&data),
+    };
+    let (_, actor) = prepare_spawn_with_id(&settings, Some(entity.entity_id))?;
+    actor.entity.set_velocity(entity.velocity.load());
+    Some(actor)
+}
+
+pub unsafe extern "C" fn on_use_actor(reg: Reg, callback: abi::UseMobFn) -> i32 {
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.use_item.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.use_item = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_damage(reg: Reg, callback: abi::NativeEntityDamageFn) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Legacy(callback)) }
+}
+
+unsafe extern "C" fn on_damage_details(
+    reg: Reg,
+    callback: abi::NativeEntityDamageDetailsFn,
+) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Details(callback)) }
+}
+
+unsafe extern "C" fn on_damage_region(reg: Reg, callback: abi::NativeEntityDamageRegionFn) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Region(callback)) }
+}
+
+const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.damage.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.damage = Some(callback);
+    code::OK
+}
+
+pub fn damageable(entity: &dyn EntityBase) -> bool {
+    entity.cast_any().is::<InteractionEntity>() && entity.can_be_hit_by_projectile()
+}
+
+pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if carrier.entity.is_removed() {
+        return None;
+    }
+    let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
+        return None;
+    };
+    lock(&KINDS).get(owner.as_ref())?.use_item
 }
 
 pub fn attach(entity: &Arc<dyn EntityBase>) {
@@ -124,6 +569,74 @@ impl Kind {
 }
 
 impl InteractionBehavior for Kind {
+    fn accepts_damage(&self) -> bool {
+        self.damage.is_some()
+    }
+
+    fn damage_region(
+        &self,
+        carrier: &InteractionEntity,
+        amount: f32,
+        damage_type: pumpkin_data::damage::DamageType,
+        position: Option<Vector3<f64>>,
+        source: Option<&dyn EntityBase>,
+        cause: Option<&dyn EntityBase>,
+        region: Option<usize>,
+    ) -> bool {
+        let Some(callback) = self.damage else {
+            return false;
+        };
+        let world = carrier.entity.world.load();
+        let actor: &dyn EntityBase = carrier;
+        let position = position.map(|pos| abi::Vec3([pos.x, pos.y, pos.z]));
+        let event = abi::NativeEntityDamage {
+            world: Arc::as_ptr(&world).cast(),
+            entity: ptr::from_ref(&actor).cast(),
+            source: source
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            cause: cause
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            position: position.as_ref().map_or(ptr::null(), ptr::from_ref),
+            amount,
+            message_id: Str::new(damage_type.message_id.as_bytes()),
+        };
+        match callback {
+            // SAFETY: all borrowed handles and the position remain live until the callback returns.
+            DamageCallback::Legacy(callback) => unsafe { callback(&raw const event) },
+            DamageCallback::Details(_) | DamageCallback::Region(_) => {
+                let key = world.server.upgrade().map_or_else(
+                    || pumpkin_data::data_component_impl::IDSetContent::to_string(&damage_type),
+                    |server| crate::mob_ai::damage_type_name(&server, &damage_type),
+                );
+                let details = abi::NativeEntityDamageDetails {
+                    base: event,
+                    registry_key: Str::new(key.as_bytes()),
+                    actor_tick: carrier.entity.tick_count.load(Ordering::Relaxed),
+                };
+                match callback {
+                    // SAFETY: all event fields, including the key, live through this synchronous call.
+                    DamageCallback::Details(callback) => unsafe { callback(&raw const details) },
+                    DamageCallback::Region(callback) => {
+                        let event = abi::NativeEntityDamageRegion {
+                            base: details,
+                            region: region
+                                .and_then(|index| i32::try_from(index).ok())
+                                .unwrap_or(-1),
+                        };
+                        // SAFETY: the extended event and all borrowed fields live through the call.
+                        unsafe { callback(&raw const event) }
+                    }
+                    // SAFETY: details.base borrows the same live handles as event above.
+                    DamageCallback::Legacy(callback) => unsafe {
+                        callback(&raw const details.base)
+                    },
+                }
+            }
+        }
+    }
+
     fn loaded(&self, carrier: &InteractionEntity) {
         self.send(&carrier.entity.world.load(), carrier, None, phase::LOADED);
     }
@@ -136,13 +649,24 @@ impl InteractionBehavior for Kind {
     }
 
     fn interact(&self, carrier: &InteractionEntity, player: &Player) -> bool {
+        self.interact_at(carrier, player, None)
+    }
+
+    fn interact_at(
+        &self,
+        carrier: &InteractionEntity,
+        player: &Player,
+        hit: Option<Vector3<f64>>,
+    ) -> bool {
         !carrier.entity.is_removed()
-            && self.send(
-                &carrier.entity.world.load(),
-                carrier,
-                Some(player),
-                phase::USED,
-            )
+            && with_clicked_hit(carrier, hit, || {
+                self.send(
+                    &carrier.entity.world.load(),
+                    carrier,
+                    Some(player),
+                    phase::USED,
+                )
+            })
     }
 
     fn removed(&self, carrier: &InteractionEntity, reason: RemovalReason) {
@@ -161,6 +685,22 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
     let Some(settings) = (unsafe { settings.as_ref() }) else {
         return false;
     };
+    let Some((world, carrier)) = prepare_spawn(settings) else {
+        return false;
+    };
+    world.spawn_entity(carrier)
+}
+
+pub fn prepare_spawn(
+    settings: &abi::NativeEntitySpawn,
+) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
+    prepare_spawn_with_id(settings, None)
+}
+
+fn prepare_spawn_with_id(
+    settings: &abi::NativeEntitySpawn,
+    entity_id: Option<i32>,
+) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
     let id = Uuid::from_bytes(settings.uuid);
     let [x, y, z] = settings.position.0;
     let position = Vector3::new(x, y, z);
@@ -169,32 +709,35 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
         || !(0.001..=16.0).contains(&settings.width)
         || !(0.001..=16.0).contains(&settings.height)
         || settings.data.len > abi::MAX_ENTITY_DATA_BYTES
+        || (settings.data.len != 0 && settings.data.ptr.is_null())
     {
-        return false;
+        return None;
     }
     // SAFETY: the world handle is borrowed during the spawn call.
-    let Some(world) = (unsafe { content::world(settings.world) }).and_then(content::shared) else {
-        return false;
-    };
-    let Some(kind) = lock(&KINDS)
+    let world = (unsafe { content::world(settings.world) }).and_then(content::shared)?;
+    let kind = lock(&KINDS)
         .values()
         .find(|kind| kind.id == settings.kind)
-        .copied()
-    else {
-        return false;
-    };
+        .copied()?;
     if !world
         .level
         .is_chunk_loaded(&BlockPos::floored_v(position).chunk_position())
     {
-        return false;
+        return None;
     }
-    let carrier = InteractionEntity::new(Entity::from_uuid(
-        id,
-        world.clone(),
-        position,
-        &EntityType::INTERACTION,
-    ));
+    let entity = entity_id.map_or_else(
+        || Entity::from_uuid(id, world.clone(), position, &EntityType::INTERACTION),
+        |entity_id| {
+            Entity::from_uuid_with_id(
+                entity_id,
+                id,
+                world.clone(),
+                position,
+                &EntityType::INTERACTION,
+            )
+        },
+    );
+    let carrier = InteractionEntity::new(entity);
     carrier.set_width(settings.width);
     carrier.set_height(settings.height);
     carrier
@@ -207,7 +750,7 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
     );
     // SAFETY: the actor payload is borrowed during the spawn call.
     store_data(&carrier.entity, unsafe { settings.data.bytes() });
-    world.spawn_entity(carrier)
+    Some((world, carrier))
 }
 
 fn store_data(carrier: &Entity, data: &[u8]) {
@@ -220,7 +763,10 @@ fn store_data(carrier: &Entity, data: &[u8]) {
 
 unsafe extern "C" fn data(raw: abi::EntityRef, out: abi::Sink) -> bool {
     // SAFETY: the entity is borrowed by the current callback.
-    let Some(carrier) = (unsafe { content::entity(raw) }).map(EntityBase::get_entity) else {
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .filter(|entity| entity.cast_any().is::<InteractionEntity>())
+        .map(EntityBase::get_entity)
+    else {
         return false;
     };
     let Some(NbtTag::ByteArray(data)) = carrier.get_custom_data(DATA_NAMESPACE, DATA_KEY) else {
@@ -238,8 +784,15 @@ unsafe extern "C" fn set_data(raw: abi::EntityRef, data: Str) -> bool {
     }
     // SAFETY: the entity is borrowed by the current callback.
     let Some(carrier) = (unsafe { content::entity(raw) })
+        .filter(|entity| entity.cast_any().is::<InteractionEntity>())
         .map(EntityBase::get_entity)
-        .filter(|entity| !entity.is_removed())
+        .filter(|entity| {
+            !entity.is_removed()
+                && matches!(
+                    entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
     else {
         return false;
     };

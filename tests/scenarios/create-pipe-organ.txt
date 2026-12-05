@@ -1,0 +1,58 @@
+# Eleven unique notes, one duplicate, and a surviving owner across restart.
+mods target/mods/create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1024.5 104 1026.5
+wait 4
+cmd fill 1023 103 1023 1031 112 1031 minecraft:air
+cmd fill 1023 103 1023 1031 103 1031 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:fluid_tank
+wait 0.5
+bot place 1026 103 1026 up
+await-cmd 12 ^Test passed && execute if data block 1026 104 1026 Owner
+cmd fill 1026 104 1026 1028 105 1028 create:fluid_tank keep
+await-cmd 12 block data: 3$ && data get block 1026 104 1026 Size
+cmd setblock 1026 105 1025 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 1027 105 1025 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 1027 106 1025 create:steam_whistle_extension[shape=single,size=small]
+cmd setblock 1028 105 1025 create:steam_whistle[facing=south,powered=false,size=small,wall=true]
+cmd setblock 1028 106 1025 create:steam_whistle_extension[shape=double,size=small]
+cmd setblock 1025 105 1026 create:steam_whistle[facing=east,powered=false,size=small,wall=true]
+cmd setblock 1025 106 1026 create:steam_whistle_extension[shape=double_connected,size=small]
+cmd setblock 1025 107 1026 create:steam_whistle_extension[shape=single,size=small]
+cmd setblock 1026 105 1029 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 1027 105 1029 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 1027 106 1029 create:steam_whistle_extension[shape=single,size=medium]
+cmd setblock 1028 105 1029 create:steam_whistle[facing=north,powered=false,size=medium,wall=true]
+cmd setblock 1028 106 1029 create:steam_whistle_extension[shape=double,size=medium]
+cmd setblock 1029 105 1026 create:steam_whistle[facing=west,powered=false,size=medium,wall=true]
+cmd setblock 1029 106 1026 create:steam_whistle_extension[shape=double_connected,size=medium]
+cmd setblock 1029 107 1026 create:steam_whistle_extension[shape=single,size=medium]
+cmd setblock 1025 105 1027 create:steam_whistle[facing=east,powered=false,size=large,wall=true]
+cmd setblock 1025 105 1028 create:steam_whistle[facing=east,powered=false,size=large,wall=true]
+cmd setblock 1025 106 1028 create:steam_whistle_extension[shape=single,size=large]
+cmd setblock 1029 105 1027 create:steam_whistle[facing=west,powered=false,size=large,wall=true]
+cmd setblock 1029 106 1027 create:steam_whistle_extension[shape=double,size=large]
+cmd setblock 1029 105 1028 create:steam_whistle[facing=west,powered=false,size=large,wall=true]
+cmd setblock 1029 106 1028 create:steam_whistle_extension[shape=double,size=large]
+await-cmd 12 block data: 2$ && data get block 1029 105 1028 Pitch
+await-cmd 12 block data: 12$ && data get block 1026 104 1026 Boiler.Whistles
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={create:pipe_organ=false}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 block data: 2$ && data get block 1029 105 1028 Pitch
+cmd setblock 1029 107 1028 create:steam_whistle_extension[shape=single,size=large]
+await-cmd 12 block data: 3$ && data get block 1029 105 1028 Pitch
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:pipe_organ=true}]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,advancements={create:pipe_organ=true}]
+stop

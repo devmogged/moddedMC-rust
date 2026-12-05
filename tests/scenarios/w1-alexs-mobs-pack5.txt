@@ -1,0 +1,35 @@
+# Pack 5 identity, release attributes and immunity.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs anaconda 1028 105 1028
+await 15 Anaconda spawned:
+cmd alexsmobs komodo_dragon 1032 105 1028
+await 15 Komodo Dragon spawned:
+cmd alexsmobs warped_toad 1036 105 1028
+await 15 Warped Toad spawned:
+cmd alexsmobs tarantula_hawk 1028 105 1036
+await 15 Tarantula Hawk spawned:
+cmd alexsmobs bone_serpent 1036 105 1036
+await 15 Bone Serpent spawned:
+await-cmd 5 following entity data: 40.0f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},limit=1] Health
+await-cmd 5 following entity data: 30.0f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}},limit=1] Health
+await-cmd 5 following entity data: 30.0f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:warped_toad"}}},limit=1] Health
+await-cmd 5 following entity data: 18.0f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:tarantula_hawk"}}},limit=1] Health
+await-cmd 5 following entity data: 25.0f$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent"}}},limit=1] Health
+cmd effect give @e[nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}},limit=1] minecraft:poison 10 0
+cmd effect give @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent"}}},limit=1] minecraft:wither 10 0
+await-cmd 5 ^Test passed && execute unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}},active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 5 ^Test passed && execute unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent"}},active_effects:[{id:"minecraft:wither"}]}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

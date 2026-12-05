@@ -10,16 +10,16 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::heightmap,
+    abi::{CollisionBox, heightmap},
     content::World,
-    entities::ENTITY_ALIVE,
+    entities::{ENTITY_ALIVE, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     worldgen_lookup::{self, WorldgenLookup},
 };
 
 use crate::{
     ENTITIES, MOBS,
     ai::random,
-    spawns::{density, dragons_near, dry_ground},
+    spawns::{density, dragons_near, raevyx_spawn_space, stegonaut_spawn_space},
 };
 
 const SPECTATOR: i32 = 3;
@@ -91,6 +91,21 @@ struct State {
     clusters: [HashSet<(i32, i32)>; 3],
 }
 
+impl State {
+    // CommonServerLifecycleEvents invokes only enabled custom spawners.
+    fn advance(&mut self, index: usize, enabled: bool) -> bool {
+        if !enabled {
+            return false;
+        }
+        self.counters[index] += 1;
+        if self.counters[index] < SPAWNERS[index].interval {
+            return false;
+        }
+        self.counters[index] = 0;
+        true
+    }
+}
+
 static STATE: Mutex<Option<HashMap<usize, State>>> = Mutex::new(None);
 
 struct Player {
@@ -99,18 +114,12 @@ struct Player {
 }
 
 pub fn tick(world: World<'_>) {
+    let enabled = SPAWNERS.map(|spawner| crate::config::custom_spawner_active(spawner.kind));
     let due: Vec<usize> = {
         let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
         let state = state.get_or_insert_default().entry(world.id()).or_default();
         (0..SPAWNERS.len())
-            .filter(|&index| {
-                state.counters[index] += 1;
-                let due = state.counters[index] >= SPAWNERS[index].interval;
-                if due {
-                    state.counters[index] = 0;
-                }
-                due
-            })
+            .filter(|&index| state.advance(index, enabled[index]))
             .collect()
     };
     for index in due {
@@ -201,8 +210,9 @@ fn players(world: World<'_>) -> Vec<Player> {
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |player| {
+                let view = player.view()?;
                 (mobs.game_mode(player) != Some(SPECTATOR)).then(|| Player {
-                    position: player.view().map_or([0.0; 3], |view| view.position),
+                    position: view.position,
                     alive: player.flags() & ENTITY_ALIVE != 0,
                 })
             })?
@@ -237,7 +247,7 @@ fn player_clear(pos: Pos, players: &[Player]) -> bool {
         (0..3)
             .map(|i| (player.position[i] - center[i]).powi(2))
             .sum::<f64>()
-            > 24.0 * 24.0
+            >= 24.0 * 24.0
     })
 }
 
@@ -245,34 +255,53 @@ fn overlaps(min: [f64; 3], max: [f64; 3], other_min: [f64; 3], other_max: [f64; 
     (0..3).all(|i| min[i] < other_max[i] && max[i] > other_min[i])
 }
 
+fn block_space_clear(
+    min: [f64; 3],
+    max: [f64; 3],
+    mut shape_at: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
+) -> bool {
+    let first = min.map(|v| v.floor() as i32);
+    let last = max.map(|v| (v - 1e-7).floor() as i32);
+    // Fence and wall shapes may extend outside their owning block.
+    for x in first[0] - 1..=last[0] + 1 {
+        for y in first[1] - 1..=last[1] + 1 {
+            for z in first[2] - 1..=last[2] + 1 {
+                let cell = [x, y, z];
+                let Some(shape) = shape_at(Pos { x, y, z }) else {
+                    if (0..3).all(|i| (first[i]..=last[i]).contains(&cell[i])) {
+                        return false;
+                    }
+                    continue;
+                };
+                let base = cell.map(f64::from);
+                if shape.iter().any(|b| {
+                    overlaps(
+                        min,
+                        max,
+                        std::array::from_fn(|i| base[i] + b.min[i]),
+                        std::array::from_fn(|i| base[i] + b.max[i]),
+                    )
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// `Level.noCollision` for the registered species' box at the block's center.
 fn fits(world: World<'_>, spawner: &Spawner, pos: Pos) -> bool {
     let (width, height) = spawner.size;
     let half = width / 2.0;
     let [cx, cz] = [f64::from(pos.x) + 0.5, f64::from(pos.z) + 0.5];
-    let range = |min: f64, max: f64| (min.floor() as i32)..=((max - 1e-7).floor() as i32);
     let y = f64::from(pos.y);
     let min = [cx - half, y, cz - half];
     let max = [cx + half, y + height, cz + half];
-    range(cx - half, cx + half).all(|x| {
-        range(cz - half, cz + half).all(|z| {
-            range(y, y + height).all(|y| {
-                world.collision_shape(Pos { x, y, z }).is_some_and(|shape| {
-                    let base = [x, y, z].map(f64::from);
-                    shape.iter().all(|b| {
-                        !overlaps(
-                            min,
-                            max,
-                            std::array::from_fn(|i| base[i] + b.min[i]),
-                            std::array::from_fn(|i| base[i] + b.max[i]),
-                        )
-                    })
-                })
-            })
-        })
-    }) && ENTITIES
-        .get()
-        .is_some_and(|entities| entities.mob_spawn_clear(world, spawner.kind, [cx, y, cz]))
+    block_space_clear(min, max, |pos| world.collision_shape(pos))
+        && ENTITIES
+            .get()
+            .is_some_and(|entities| entities.mob_spawn_clear(world, spawner.kind, [cx, y, cz]))
 }
 
 fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Option<Pos> {
@@ -284,7 +313,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
             // `Raevyx.canSpawnHere` for a natural spawn: the thunder check passed already.
             (world.in_biome(pos, RAEVYX.biomes) == Some(true)
                 && world.can_see_sky(pos)
-                && dry_ground(world, pos)
+                && raevyx_spawn_space(world, pos, true)
                 && density(world, RAEVYX.kind, pos)
                 && fits(world, &RAEVYX, pos))
             .then_some(pos)
@@ -299,7 +328,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
                     world.in_biome(pos, STEGONAUT.biomes) == Some(true)
                         && !world.can_see_sky(pos)
                         && player_clear(pos, players)
-                        && dry_ground(world, pos)
+                        && stegonaut_spawn_space(world, pos)
                         && fits(world, &STEGONAUT, pos)
                         && density(world, STEGONAUT.kind, pos)
                 })
@@ -321,18 +350,14 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
     let wet = |y: i32| {
         world
             .fluid_id(Pos { x, y, z })
-            .is_some_and(|fluid| fluid != "minecraft:empty")
+            .map(|fluid| fluid != "minecraft:empty")
     };
     // Nothing above the world surface heightmap holds fluid, so start there.
     let surface = world.surface_height(x, z, heightmap::WORLD_SURFACE)?;
     let (min, max) = bounds(world)?;
     let start = max_y.clamp(min, max).min(surface - 1);
     let end = min_y.clamp(min, max);
-    let top = (end..=start).rev().find(|&y| wet(y))?;
-    let bottom = (end..=top).rev().take_while(|&y| wet(y)).last()?;
-    if top - bottom + 1 < 3 {
-        return None;
-    }
+    let bottom = highest_fluid_column(end, start, wet)?;
     let pos = Pos { x, y: bottom, z };
     (world.in_biome(pos, VOLITANS.biomes) == Some(true)
         && (0..3).all(|dy| {
@@ -340,12 +365,34 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
                 y: bottom + dy,
                 ..pos
             };
-            wet(above.y)
+            wet(above.y) == Some(true)
                 && world
                     .collision_shape(above)
                     .is_some_and(|shape| shape.is_empty())
         }))
     .then_some(pos)
+}
+
+// Java stops after the first contiguous nonempty fluid column, even if it
+// is too shallow. Unlike an empty fluid state, an unavailable host cell
+// cannot establish a column boundary or prove the space above is dry.
+fn highest_fluid_column(
+    min: i32,
+    max: i32,
+    mut wet: impl FnMut(i32) -> Option<bool>,
+) -> Option<i32> {
+    let mut top = None;
+    let mut bottom = None;
+    for y in (min..=max).rev() {
+        if wet(y)? {
+            top.get_or_insert(y);
+            bottom = Some(y);
+        } else if top.is_some() {
+            break;
+        }
+    }
+    let (top, bottom) = (top?, bottom?);
+    (top - bottom + 1 >= 3).then_some(bottom)
 }
 
 /// A pack member's spot near the first: an `EVENT` spawn, so no thunder or density check.
@@ -355,8 +402,10 @@ fn near(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -> Opti
             let (x, z) = (origin.x + offset(8), origin.z + offset(8));
             let y = world.surface_height(x, z, heightmap::MOTION_BLOCKING_NO_LEAVES)?;
             let pos = Pos { x, y, z };
-            (world.can_see_sky(pos) && dry_ground(world, pos) && fits(world, &RAEVYX, pos))
-                .then_some(pos)
+            (world.can_see_sky(pos)
+                && raevyx_spawn_space(world, pos, false)
+                && fits(world, &RAEVYX, pos))
+            .then_some(pos)
         }),
         1 => (0..12).find_map(|_| {
             let (x, z) = (origin.x + offset(6), origin.z + offset(6));
@@ -366,8 +415,7 @@ fn near(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -> Opti
                 .find(|&pos| {
                     world.in_biome(pos, STEGONAUT.biomes) == Some(true)
                         && player_clear(pos, players)
-                        && dry_ground(world, pos)
-                        && !world.can_see_sky(pos)
+                        && stegonaut_spawn_space(world, pos)
                         && fits(world, &STEGONAUT, pos)
                 })
         }),
@@ -410,7 +458,7 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
         return false;
     };
     // The wild appearance roll is `finalizeSpawn`, on its first AI tick (`roster::finalize_spawn`).
-    mobs.spawn(
+    let Some(id) = mobs.spawn(
         world,
         spawner.kind,
         [
@@ -418,13 +466,73 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
             f64::from(pos.y),
             f64::from(pos.z) + 0.5,
         ],
-    )
-    .is_some()
+    ) else {
+        return false;
+    };
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, id, |dragon| {
+            if index == 0 {
+                dragon.set_air_supply(crate::roster::RAEVYX_MAX_AIR);
+            }
+            dragon.change(&spawn_rotation(random(1 << 24)));
+        });
+    }
+    true
+}
+
+fn spawn_rotation(roll: u64) -> EntityChange {
+    let yaw = roll as f32 / (1 << 24) as f32 * 360.0;
+    EntityChange {
+        mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+        yaw,
+        body_yaw: yaw,
+        head_yaw: yaw,
+        ..EntityChange::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{offset, overlaps};
+    use super::*;
+
+    #[test]
+    fn disabled_custom_spawner_pauses_its_own_interval() {
+        let mut state = State::default();
+        for _ in 0..299 {
+            assert!(!state.advance(2, true));
+        }
+        for _ in 0..600 {
+            assert!(!state.advance(2, false));
+        }
+        assert_eq!(state.counters, [0, 0, 299]);
+        assert!(state.advance(2, true));
+        assert_eq!(state.counters, [0; 3]);
+        assert!(!state.advance(2, true));
+    }
+
+    #[test]
+    fn highest_fluid_column_requires_a_known_contiguous_boundary() {
+        let scan = |cells: &[Option<bool>]| {
+            highest_fluid_column(0, cells.len() as i32 - 1, |y| cells[y as usize])
+        };
+        let (wet, dry) = (Some(true), Some(false));
+        assert_eq!(scan(&[dry, wet, wet, wet, dry]), Some(1));
+        assert_eq!(scan(&[wet, wet, wet, dry, wet, dry]), None);
+        assert_eq!(scan(&[None, wet, wet, wet, dry]), None);
+        assert_eq!(scan(&[dry, wet, wet, wet, None]), None);
+        assert_eq!(scan(&[wet, wet, wet, dry]), Some(0));
+    }
+
+    #[test]
+    fn custom_spawns_randomize_all_yaw_angles_like_java_next_float() {
+        let rotation = spawn_rotation(1 << 22);
+        assert_eq!(rotation.yaw, 90.0);
+        assert_eq!(rotation.body_yaw, rotation.yaw);
+        assert_eq!(rotation.head_yaw, rotation.yaw);
+        assert_eq!(rotation.mask, SET_YAW | SET_BODY_YAW | SET_HEAD_YAW);
+        assert_eq!(spawn_rotation(0).yaw, 0.0);
+        assert!(spawn_rotation((1 << 24) - 1).yaw < 360.0);
+    }
 
     #[test]
     fn partial_shapes_only_collide_when_they_overlap() {
@@ -443,9 +551,47 @@ mod tests {
     }
 
     #[test]
+    fn spawn_clearance_checks_fence_protruding_from_below() {
+        let min = [0.0, 1.0, 0.0];
+        let max = [1.0, 2.0, 1.0];
+        let below = Pos { x: 0, y: 0, z: 0 };
+        let check = |height| {
+            block_space_clear(min, max, |pos| {
+                Some(if pos == below {
+                    vec![CollisionBox {
+                        min: [0.375, 0.0, 0.375],
+                        max: [0.625, height, 0.625],
+                    }]
+                } else {
+                    vec![]
+                })
+            })
+        };
+        assert!(check(1.0));
+        assert!(!check(1.5));
+    }
+
+    #[test]
     fn offsets_stay_in_the_search_square() {
         for _ in 0..1000 {
             assert!((-96..=96).contains(&offset(96)));
         }
+    }
+
+    #[test]
+    fn cave_spawn_clearance_excludes_only_alive_players_strictly_within_24_blocks() {
+        let pos = Pos {
+            x: 5,
+            y: -20,
+            z: -3,
+        };
+        let at = [5.5, -20.0, -2.5];
+        let player = |position, alive| Player { position, alive };
+        assert!(!player_clear(pos, &[player(at, true)]));
+        assert!(player_clear(pos, &[player(at, false)]));
+        assert!(player_clear(pos, &[player([29.5, -20.0, -2.5], true)]));
+        assert!(!player_clear(pos, &[player([29.499, -20.0, -2.5], true)]));
+        assert!(player_clear(pos, &[player([5.5, 4.0, -2.5], true)]));
+        assert!(!player_clear(pos, &[player([5.5, 3.999, -2.5], true)]));
     }
 }

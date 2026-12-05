@@ -34,7 +34,7 @@ use pumpkin_protocol::{
         data_component::data_to_proto_sound, item_stack_seralizer::ItemStackTemplateSerializer,
     },
     java::client::play::{
-        BosseventAction, CBossEvent, CCustomPayload, CEntitySoundEffect, CParticle,
+        BosseventAction, CBossEvent, CCustomPayload, CEntitySoundEffect, CParticle, CSoundEffect,
     },
 };
 use pumpkin_util::{
@@ -89,6 +89,7 @@ struct AudioLoop {
     source: u8,
     volume: f32,
     pitch: f32,
+    looping: bool,
     until: u64,
     playback: Uuid,
     viewers: HashSet<i32>,
@@ -234,8 +235,8 @@ fn tick_shakes(time: u64) {
     });
 }
 
-/// Replays an active loop only to new trackers, with the original playback identity
-/// and remaining lease duration. Leaving tracking removes the player from the set.
+/// Replays active loops and records only to new trackers, with the original
+/// playback identity and remaining lifetime. Other one-shot effects stay one-shot.
 fn tick_audio_loops(time: u64) {
     let mut loops = crate::lock(&AUDIO_LOOPS);
     if loops.is_empty() {
@@ -278,7 +279,7 @@ fn tick_audio_loops(time: u64) {
             let Ok(payload) = serde_json::to_vec(&serde_json::json!({
                 "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
                 "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
-                "duration": duration, "loop": true, "playback": audio.playback.to_string(),
+                "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
             })) else {
                 continue;
             };
@@ -591,6 +592,38 @@ fn sound_event(name: &str) -> IdOr<SoundEvent> {
     )
 }
 
+unsafe extern "C" fn emit_game_event(
+    raw: WorldRef,
+    event: Str,
+    position: abi::Vec3,
+    source: i32,
+) -> bool {
+    // SAFETY: world and event key are borrowed for this call.
+    let (Some(world), Some(kind), Some(position)) = (
+        unsafe { world(raw) },
+        pumpkin_data::game_event::GameEvent::from_name(unsafe { event.str() }),
+        finite(position),
+    ) else {
+        return false;
+    };
+    let source = if source == -1 {
+        None
+    } else {
+        let Some(entity) = world.get_entity_by_id(source) else {
+            return false;
+        };
+        Some(entity)
+    };
+    world.emit_game_event_with_context(
+        kind.name(),
+        position,
+        &pumpkin_core::world::game_event::GameEventContext {
+            source_entity: source.as_deref(),
+        },
+    );
+    true
+}
+
 unsafe extern "C" fn play_sound(
     raw: WorldRef,
     position: abi::Vec3,
@@ -652,6 +685,39 @@ unsafe extern "C" fn play_entity_sound(
     true
 }
 
+unsafe extern "C" fn play_player_sound(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    sound: Str,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the entity and sound ID are borrowed for this call.
+    let (Some(player), name) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        unsafe { sound.str() },
+    ) else {
+        return false;
+    };
+    let (Some(&category), Some(position)) = (SOURCES.get(usize::from(source)), finite(position))
+    else {
+        return false;
+    };
+    if name.is_empty() || !volume.is_finite() || !pitch.is_finite() {
+        return false;
+    }
+    player.try_send_client_packet(&CSoundEffect::new(
+        data_to_proto_sound(&sound_event(name)),
+        category,
+        &position,
+        volume,
+        pitch,
+        get_seed() as i64,
+    ));
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn start_entity_audio(
     raw: WorldRef,
@@ -704,7 +770,7 @@ unsafe extern "C" fn start_entity_audio(
     );
     let audio_key = (world.uuid, emitter.entity_uuid, key.to_owned());
     let mut loops = crate::lock(&AUDIO_LOOPS);
-    if looping {
+    if looping || source == abi::SOUND_RECORDS {
         let tracked = world.entity_tracker.get_tracked_entity(emitter.entity_id);
         let viewers = world
             .players
@@ -731,6 +797,7 @@ unsafe extern "C" fn start_entity_audio(
                 source,
                 volume,
                 pitch,
+                looping,
                 until: now().saturating_add(u64::from(duration)),
                 playback,
                 viewers,
@@ -817,7 +884,7 @@ unsafe extern "C" fn particles(
 }
 
 // Option-bearing particles cannot be sent with the legacy option-free API.
-fn simple_particle(particle: Particle) -> bool {
+const fn simple_particle(particle: Particle) -> bool {
     !matches!(
         particle,
         Particle::Block
@@ -872,6 +939,9 @@ fn particle_payload(particle: Particle, options: abi::ParticleOptions) -> Option
             data.extend_from_slice(&options.rgb.to_be_bytes());
             data.extend_from_slice(&options.scale.clamp(0.01, 4.0).to_be_bytes());
         }
+        (Particle::EntityEffect, abi::PARTICLE_ENTITY_EFFECT) => {
+            data.extend_from_slice(&options.rgb.to_be_bytes());
+        }
         // 26.3 ParticleTypes registers these as option-bearing particle types.
         // Never send an empty payload for them.
         (_, abi::PARTICLE_SIMPLE) if simple_particle(particle) => {}
@@ -905,6 +975,71 @@ unsafe extern "C" fn particles_with_options(
     let Some(data) = particle_payload(particle, options) else {
         return false;
     };
+    send_particle(
+        world, particle, position, spread, speed, count, &data, viewer,
+    )
+}
+
+fn item_stack_particle_payload(stack: Str) -> Option<Vec<u8>> {
+    if stack.len == 0 || stack.ptr.is_null() {
+        return None;
+    }
+    let stack = crate::stacks::read_stack(stack)?;
+    if stack.is_empty() {
+        return None;
+    }
+    let mut data = Vec::new();
+    // The template serializer applies the same native item projection as inventories.
+    ItemStackTemplateSerializer::from(stack)
+        .write(&mut data)
+        .ok()?;
+    Some(data)
+}
+
+unsafe extern "C" fn item_stack_particles(
+    raw: WorldRef,
+    stack: Str,
+    position: abi::Vec3,
+    spread: abi::Vec3,
+    speed: f32,
+    count: u32,
+    viewer: i32,
+) -> bool {
+    // SAFETY: world is borrowed for this call.
+    let (Some(world), Some(position), Some(spread), true) = (
+        unsafe { world(raw) },
+        finite(position),
+        particle_spread(spread),
+        speed.is_finite() && viewer >= -1,
+    ) else {
+        return false;
+    };
+    let Some(data) = item_stack_particle_payload(stack) else {
+        return false;
+    };
+    send_particle(
+        world,
+        Particle::Item,
+        position,
+        spread,
+        speed,
+        count,
+        &data,
+        viewer,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_particle(
+    world: &World,
+    particle: Particle,
+    position: Vector3<f64>,
+    spread: Vector3<f32>,
+    speed: f32,
+    count: u32,
+    data: &[u8],
+    viewer: i32,
+) -> bool {
     let packet = CParticle::new(
         false,
         false,
@@ -913,7 +1048,7 @@ unsafe extern "C" fn particles_with_options(
         speed,
         i32::try_from(count).unwrap_or(i32::MAX),
         VarInt(i32::from(particle.to_id())),
-        &data,
+        data,
     );
     if viewer == -1 {
         world.broadcast_packet_all(&packet);
@@ -928,6 +1063,49 @@ unsafe extern "C" fn particles_with_options(
             return false;
         }
         player.try_send_client_packet(&packet);
+    }
+    true
+}
+
+unsafe extern "C" fn custom_particles(
+    raw: WorldRef,
+    particle: Str,
+    position: abi::Vec3,
+    spread: abi::Vec3,
+    speed: f32,
+    count: u32,
+    radius: f32,
+) -> bool {
+    // SAFETY: the world and particle id are borrowed for this call.
+    let (Some(world), name) = (unsafe { world(raw) }, unsafe { particle.str() }) else {
+        return false;
+    };
+    let (Some(at), Some(spread)) = (finite(position), particle_spread(spread)) else {
+        return false;
+    };
+    if !crate::content_pack::valid_model(name)
+        || !name.contains(':')
+        || name.len() > 256
+        || !speed.is_finite()
+        || !radius.is_finite()
+        || !(0.0..=512.0).contains(&radius)
+        || count > 4096
+    {
+        return false;
+    }
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "particle": name, "position": position.0,
+        "spread": [spread.x, spread.y, spread.z], "speed": speed, "count": count
+    })) else {
+        return false;
+    };
+    let packet = CCustomPayload::new("moddedmc:custom_particles", &payload);
+    let radius_sq = f64::from(radius).powi(2);
+    for player in world.players.load().iter() {
+        let pos = player.position();
+        if (pos.x - at.x).powi(2) + (pos.y - at.y).powi(2) + (pos.z - at.z).powi(2) <= radius_sq {
+            player.try_send_client_packet(&packet);
+        }
     }
     true
 }
@@ -966,7 +1144,7 @@ unsafe extern "C" fn fall_distance(raw: abi::EntityRef) -> f32 {
     // SAFETY: entity is borrowed for this call.
     unsafe { crate::content::entity(raw) }
         .and_then(EntityBase::get_living_entity)
-        .map_or(f32::NAN, |living| living.fall_distance.load())
+        .map_or(f32::NAN, |living| living.entity.fall_distance.load() as f32)
 }
 
 unsafe extern "C" fn entity_chatter(
@@ -1155,10 +1333,16 @@ unsafe extern "C" fn debug_overlay(raw: WorldRef, player: i32, payload: Str) -> 
         return false;
     }
     // SAFETY: borrowed ABI handles and bytes.
-    let Some(world) = (unsafe { world(raw) }) else { return false };
-    let Some(player) = world.get_player_by_id(player) else { return false };
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(player) = world.get_player_by_id(player) else {
+        return false;
+    };
     // SAFETY: the caller lends the payload bytes for the duration of this call.
-    player.try_send_client_packet(&CCustomPayload::new("moddedmc:debug_overlay", unsafe { payload.bytes() }));
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:debug_overlay", unsafe {
+        payload.bytes()
+    }));
     true
 }
 
@@ -1174,29 +1358,42 @@ unsafe extern "C" fn debug_ground_path(raw: abi::EntityRef, out: abi::Sink) -> b
     let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
-    let mut nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut nav = mob
+        .get_mob_entity()
+        .navigator
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let point = |pos: pumpkin_util::math::position::BlockPos| {
         let p = pos.0;
         [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
     };
     let mut snapshot = serde_json::json!({"mode":"ground","stuck":nav.is_stuck()});
     if let Some(path) = nav.get_path() {
-        snapshot["route"] = serde_json::json!(path.get_remaining_nodes().iter().take(512)
-            .map(|node| point(node.pos)).collect::<Vec<_>>());
+        snapshot["route"] = serde_json::json!(
+            path.get_remaining_nodes()
+                .iter()
+                .take(512)
+                .map(|node| point(node.pos))
+                .collect::<Vec<_>>()
+        );
         snapshot["target"] = serde_json::json!(point(path.get_target()));
         snapshot["reached"] = serde_json::json!(path.can_reach());
         snapshot["index"] = serde_json::json!(path.get_next_node_index());
         snapshot["total"] = serde_json::json!(path.get_node_count());
     }
     if let Some(search) = nav.debug_search() {
-        snapshot["open"] = serde_json::json!(search.open.iter().copied().map(point).collect::<Vec<_>>());
-        snapshot["closed"] = serde_json::json!(search.closed.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["open"] =
+            serde_json::json!(search.open.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["closed"] =
+            serde_json::json!(search.closed.iter().copied().map(point).collect::<Vec<_>>());
         snapshot["visited"] = serde_json::json!(search.visited);
         snapshot["candidateCount"] = serde_json::json!(search.candidates);
         snapshot["elapsedMicros"] = serde_json::json!(search.elapsed_micros);
     }
     drop(nav);
-    let Ok(bytes) = serde_json::to_vec(&snapshot) else { return false };
+    let Ok(bytes) = serde_json::to_vec(&snapshot) else {
+        return false;
+    };
     // SAFETY: the sink copies the borrowed bytes synchronously.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -1209,14 +1406,22 @@ unsafe extern "C" fn debug_goals(raw: abi::EntityRef, out: abi::Sink) -> bool {
         return false;
     };
     let mob = mob.get_mob_entity();
-    let goals: Vec<_> = mob.goals_selector.debug_goals().into_iter()
+    let goals: Vec<_> = mob
+        .goals_selector
+        .debug_goals()
+        .into_iter()
         .chain(mob.target_selector.debug_goals())
-        .map(|(key, priority, running, controls)| serde_json::json!({
-            "key":key, "priority":priority, "running":running,
-            "move":controls.get(Controls::MOVE), "look":controls.get(Controls::LOOK),
-            "jump":controls.get(Controls::JUMP), "target":controls.get(Controls::TARGET)
-        })).collect();
-    let Ok(bytes) = serde_json::to_vec(&goals) else { return false };
+        .map(|(key, priority, running, controls)| {
+            serde_json::json!({
+                "key":key, "priority":priority, "running":running,
+                "move":controls.get(Controls::MOVE), "look":controls.get(Controls::LOOK),
+                "jump":controls.get(Controls::JUMP), "target":controls.get(Controls::TARGET)
+            })
+        })
+        .collect();
+    let Ok(bytes) = serde_json::to_vec(&goals) else {
+        return false;
+    };
     // SAFETY: the sink copies the borrowed bytes synchronously.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -1235,6 +1440,54 @@ unsafe extern "C" fn experience_orb_value(raw: abi::EntityRef) -> u32 {
     unsafe { crate::content::entity(raw) }
         .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
         .map_or(0, ExperienceOrbEntity::pickup_value)
+}
+
+unsafe extern "C" fn absorb_experience_orb(raw: abi::EntityRef, expected: u32) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .is_some_and(|orb| orb.try_absorb(expected))
+}
+
+unsafe extern "C" fn experience_orb_snapshot(
+    raw: abi::EntityRef,
+    out: *mut abi::ExperienceOrbSnapshot,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    let Some((value, count)) = (unsafe { crate::content::entity(raw) })
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .and_then(ExperienceOrbEntity::experience_snapshot)
+    else {
+        return false;
+    };
+    let snapshot = abi::ExperienceOrbSnapshot {
+        value,
+        count,
+        total: u64::from(value) * u64::from(count),
+    };
+    // SAFETY: the caller supplies writable storage for the snapshot.
+    unsafe { out.write(snapshot) };
+    true
+}
+
+unsafe extern "C" fn debit_experience_orb(
+    raw: abi::EntityRef,
+    expected: abi::ExperienceOrbSnapshot,
+    amount: u64,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if expected.total != u64::from(expected.value) * u64::from(expected.count) {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .is_some_and(|orb| orb.try_debit_experience((expected.value, expected.count), amount))
 }
 
 struct CustomExplosion {
@@ -1291,6 +1544,33 @@ unsafe extern "C" fn custom_explosion(
     protected: *const i32,
     protected_count: usize,
 ) -> bool {
+    // SAFETY: the same borrowed source and slices are forwarded unchanged.
+    unsafe {
+        custom_explosion_with_fire(
+            source,
+            position,
+            power,
+            destroy,
+            false,
+            immune_states,
+            immune_count,
+            protected,
+            protected_count,
+        )
+    }
+}
+
+unsafe extern "C" fn custom_explosion_with_fire(
+    source: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    destroy: bool,
+    fire: bool,
+    immune_states: *const u32,
+    immune_count: usize,
+    protected: *const i32,
+    protected_count: usize,
+) -> bool {
     if !power.is_finite()
         || power <= 0.0
         || power > 64.0
@@ -1329,10 +1609,181 @@ unsafe extern "C" fn custom_explosion(
             BlockInteraction::Keep
         },
     )
+    .with_fire(fire)
     .with_source(source)
     .with_damage_calculator(Arc::new(calculator));
     world.run_explosion(&explosion);
     true
+}
+
+fn valid_mob_explosion_power(power: f32) -> bool {
+    power.is_finite() && power > 0.0 && power <= 64.0
+}
+
+unsafe extern "C" fn mob_explosion(
+    raw: WorldRef,
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    source: i32,
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+    if !valid_mob_explosion_power(power) {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(position),
+    ) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let source = if source == -1 {
+        None
+    } else {
+        let Some(entity) = world.get_entity_by_id(source) else {
+            return false;
+        };
+        Some(entity)
+    };
+    let blast = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_fire(fire);
+    let blast = match source.as_deref() {
+        Some(source) => blast.with_source(source),
+        None => blast,
+    };
+    world.run_explosion(&blast);
+    true
+}
+
+unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let (Some(owner), Some(target)) = (
+        world.get_entity_by_id(owner),
+        world.get_entity_by_id(target),
+    ) else {
+        return false;
+    };
+    owner.do_teams_allow_damage(target.as_ref())
+}
+
+fn world_pvp_allowed(world: &World) -> bool {
+    world.level_info.load().game_rules.pvp
+        && world
+            .server
+            .upgrade()
+            .is_some_and(|server| server.advanced_config.pvp.enabled)
+}
+
+unsafe extern "C" fn pvp_allowed(raw: WorldRef) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).is_some_and(world_pvp_allowed)
+}
+
+unsafe extern "C" fn can_harm_player(raw: WorldRef, attacker: i32, target: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !world_pvp_allowed(world) {
+        return false;
+    }
+    let (Some(attacker), Some(target)) = (
+        world.get_entity_by_id(attacker),
+        world.get_entity_by_id(target),
+    ) else {
+        return false;
+    };
+    attacker.get_player().is_some()
+        && target.get_player().is_some()
+        && attacker.do_teams_allow_damage(target.as_ref())
+}
+
+unsafe extern "C" fn projectile_left_owner(
+    raw: WorldRef,
+    owner: i32,
+    min: abi::Vec3,
+    max: abi::Vec3,
+) -> bool {
+    use pumpkin_core::entity::projectile::owner::ProjectileOwner;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(min), Some(max)) = (unsafe { world(raw) }, finite(min), finite(max))
+    else {
+        return false;
+    };
+    if min.x > max.x || min.y > max.y || min.z > max.z {
+        return false;
+    }
+    world.get_entity_by_id(owner).is_none_or(|owner| {
+        ProjectileOwner::outside_owner_collision_box(&BoundingBox::new(min, max), owner.as_ref())
+    })
+}
+
+unsafe extern "C" fn projectile_can_hit(
+    raw: WorldRef,
+    owner: i32,
+    target: i32,
+    left_owner: bool,
+) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(target) = world.get_entity_by_id(target) else {
+        return false;
+    };
+    target.can_be_hit_by_projectile()
+        && (left_owner
+            || world
+                .get_entity_by_id(owner)
+                .is_none_or(|owner| !owner.is_passenger_of_same_vehicle(target.as_ref())))
+}
+
+unsafe extern "C" fn ignite_at(raw: WorldRef, pos: abi::Pos, volume: f32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    pumpkin_core::item::items::ignite::ignition::Ignition::ignite_at(
+        &world,
+        crate::content::block_pos(pos),
+        volume,
+    )
+}
+
+unsafe extern "C" fn spawn_visual_lightning(raw: WorldRef, position: abi::Vec3) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_visual_only(true);
+    world.spawn_entity(lightning)
 }
 
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
@@ -1368,11 +1819,485 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     custom_explosion,
     register_custom_effect: crate::custom_effects::register,
     effect_instance: crate::custom_effects::instance,
+    emit_game_event,
+    mob_sounds: crate::mobs::mob_sounds,
+    play_player_sound,
+    mob_explosion,
+    teams_allow_damage,
+    projectile_left_owner,
+    projectile_can_hit,
+    ignite_at,
+    absorb_experience_orb,
+    custom_explosion_with_fire,
+    spawn_visual_lightning,
+    custom_particles,
+    pvp_allowed,
+    experience_orb_snapshot,
+    debit_experience_orb,
+    can_harm_player,
+    item_stack_particles,
 };
+
+pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
+    size: size_of::<abi::LightningV1>(),
+    dimension_flags,
+    rods,
+    spawn: spawn_lightning,
+    on_first_strike,
+};
+
+unsafe extern "C" fn dimension_flags(raw: WorldRef) -> u8 {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).map_or(0, |world| {
+        u8::from(world.dimension.has_skylight) | (u8::from(world.dimension.has_ceiling) << 1)
+    })
+}
+
+unsafe extern "C" fn rods(
+    raw: WorldRef,
+    center: abi::Pos,
+    radius: u32,
+    ctx: *mut std::ffi::c_void,
+    visit: abi::RodVisit,
+) -> bool {
+    use pumpkin_data::poi_type::PoiType;
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if radius > 128 || center.x.unsigned_abs() > 30_000_000 || center.z.unsigned_abs() > 30_000_000
+    {
+        return false;
+    }
+    let candidates = world
+        .portal_poi
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_in_square(
+            crate::content::block_pos(center),
+            radius as i32,
+            Some("minecraft:lightning_rod"),
+        );
+    let radius = i64::from(radius);
+    for pos in candidates {
+        let dx = i64::from(pos.0.x) - i64::from(center.x);
+        let dy = i64::from(pos.0.y) - i64::from(center.y);
+        let dz = i64::from(pos.0.z) - i64::from(center.z);
+        if dx.abs() > radius
+            || dy.abs() > radius
+            || dz.abs() > radius
+            || dx * dx + dy * dy + dz * dz > radius * radius
+        {
+            continue;
+        }
+        if !world
+            .get_block_state_id_if_loaded(&pos)
+            .is_some_and(|state| {
+                state.is_vanilla()
+                    && PoiType::from_state_id(state.as_u16()) == Some(PoiType::LightningRod)
+            })
+        {
+            continue;
+        }
+        // SAFETY: the caller lends the visitor and context throughout this synchronous query.
+        unsafe {
+            visit(
+                ctx,
+                abi::Pos {
+                    x: pos.0.x,
+                    y: pos.0.y,
+                    z: pos.0.z,
+                },
+            );
+        }
+    }
+    true
+}
+
+unsafe extern "C" fn spawn_lightning(raw: WorldRef, position: abi::Vec3, marker: u64) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    if position.x.abs() > 30_000_000.0
+        || position.z.abs() > 30_000_000.0
+        || position.y.abs() > 30_000_000.0
+    {
+        return false;
+    }
+    let pos = BlockPos::floored(position.x, position.y, position.z);
+    if !world.has_chunks_at(pos.0.x, pos.0.z, pos.0.x, pos.0.z) {
+        return false;
+    }
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_origin(marker) && world.spawn_entity(lightning)
+}
+
+static STRIKE_CALLBACKS: Mutex<Vec<abi::FirstStrikeFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.on_first_strike;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_first_strike(callback: abi::FirstStrikeFn) {
+    STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(callback);
+}
+
+pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
+    let callbacks = STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for callback in callbacks {
+        // SAFETY: the world lives throughout the synchronous callback; the mod stays loaded.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi::Vec3([pos.x, pos.y, pos.z]),
+                marker.is_some(),
+                marker.unwrap_or_default(),
+            );
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn player_harm_respects_live_pvp_and_friendly_fire()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            world::scoreboard::{CollisionRule, NameTagVisibility, Team},
+        };
+        use pumpkin_data::game_rules::{GameRule, GameRuleValue};
+        use pumpkin_util::{GameMode, text::color::NamedColor};
+
+        let root = std::env::temp_dir().join(format!("mmc-pvp-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let make_player = |name: &str| {
+            Arc::new(Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: name.into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            ))
+        };
+        let attacker = make_player("PvpAttacker");
+        let target = make_player("PvpTarget");
+        world.add_player(&attacker)?;
+        world.add_player(&target)?;
+        let raw = Arc::as_ptr(&world).cast();
+        let query = || {
+            // SAFETY: the world remains alive for both queries.
+            unsafe {
+                (
+                    pvp_allowed(raw),
+                    can_harm_player(raw, attacker.entity_id(), target.entity_id()),
+                )
+            }
+        };
+        assert_eq!(query(), (true, true));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(false)));
+        assert_eq!(query(), (false, false));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(true)));
+        let mut team = Team {
+            name: "test".into(),
+            display_name: TextComponent::empty(),
+            options: 0,
+            nametag_visibility: NameTagVisibility::Always,
+            collision_rule: CollisionRule::Always,
+            color: NamedColor::White,
+            player_prefix: TextComponent::empty(),
+            player_suffix: TextComponent::empty(),
+            players: vec!["PvpAttacker".into(), "PvpTarget".into()],
+        };
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .add_team(&world, team.clone());
+        assert_eq!(query(), (true, false));
+        team.options = 1; // Native scoreboard friendly-fire flag.
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .update_team(&world, team);
+        assert_eq!(query(), (true, true));
+        // SAFETY: the world remains alive for the query.
+        let missing = unsafe { can_harm_player(raw, attacker.entity_id(), -1) };
+        assert!(!missing);
+        server.shutdown().await;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn absorb_experience_orb_rejects_stale_and_mismatched_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            entity::{Entity, experience_orb::ExperienceOrbEntity},
+        };
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_util::math::vector3::Vector3;
+
+        let root = std::env::temp_dir().join(format!("mmc-orb-absorb-{}", uuid::Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            let orb = Arc::new(ExperienceOrbEntity::new(
+                Entity::new(
+                    world.clone(),
+                    Vector3::new(0.0, 64.0, 0.0),
+                    &EntityType::EXPERIENCE_ORB,
+                ),
+                7,
+            ));
+            assert!(world.add_entity_silent(orb.clone()));
+            let base: &dyn EntityBase = orb.as_ref();
+            let raw = (&raw const base).cast();
+            // SAFETY: the borrowed orb stays alive for each call.
+            assert!(!unsafe { absorb_experience_orb(raw, 7) });
+            // SAFETY: null is an accepted invalid entity reference.
+            assert!(!unsafe { absorb_experience_orb(std::ptr::null(), 7) });
+            for _ in 0..3 {
+                orb.tick(orb.as_ref(), &server);
+            }
+            // SAFETY: the Arc retains the entity even after removal.
+            assert_eq!(unsafe { experience_orb_value(raw) }, 7);
+            // SAFETY: raw borrows the retained entity for the call.
+            assert!(!unsafe { absorb_experience_orb(raw, 6) });
+            // SAFETY: raw borrows the retained entity for the call.
+            assert!(unsafe { absorb_experience_orb(raw, 7) });
+            // SAFETY: the Arc retains the removed entity.
+            assert_eq!(unsafe { experience_orb_value(raw) }, 0);
+            // SAFETY: the Arc retains the removed entity.
+            assert!(!unsafe { absorb_experience_orb(raw, 7) });
+            assert!(orb.get_entity().is_removed());
+            assert!(world.get_entity_by_id(orb.get_entity().entity_id).is_none());
+            drop(orb);
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    fn orb_snapshot(orb: &dyn EntityBase) -> Option<abi::ExperienceOrbSnapshot> {
+        let mut value = abi::ExperienceOrbSnapshot::default();
+        // SAFETY: the entity and writable output are borrowed for this call.
+        unsafe { (EFFECTS.experience_orb_snapshot)((&raw const orb).cast(), &raw mut value) }
+            .then_some(value)
+    }
+
+    fn debit_orb(orb: &dyn EntityBase, expected: abi::ExperienceOrbSnapshot, amount: u64) -> bool {
+        // SAFETY: the entity is borrowed for this call.
+        unsafe { (EFFECTS.debit_experience_orb)((&raw const orb).cast(), expected, amount) }
+    }
+
+    const fn orb_state(value: u32, count: u32, total: u64) -> abi::ExperienceOrbSnapshot {
+        abi::ExperienceOrbSnapshot {
+            value,
+            count,
+            total,
+        }
+    }
+
+    fn new_test_orb(
+        world: &Arc<World>,
+        amount: u32,
+    ) -> Arc<pumpkin_core::entity::experience_orb::ExperienceOrbEntity> {
+        use pumpkin_core::entity::{Entity, experience_orb::ExperienceOrbEntity};
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_util::math::vector3::Vector3;
+
+        Arc::new(ExperienceOrbEntity::new(
+            Entity::new(
+                world.clone(),
+                Vector3::new(0.0, 64.0, 0.0),
+                &EntityType::EXPERIENCE_ORB,
+            ),
+            amount,
+        ))
+    }
+
+    fn verify_single_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
+        let single = new_test_orb(world, 7);
+        assert!(world.add_entity_silent(single.clone()));
+        let initial = orb_snapshot(single.as_ref()).ok_or("No single orb snapshot")?;
+        assert_eq!(initial, orb_state(7, 1, 7));
+        assert!(!debit_orb(single.as_ref(), initial, 0));
+        assert!(!debit_orb(single.as_ref(), initial, 8));
+        assert!(!debit_orb(single.as_ref(), orb_state(7, 1, 8), 1));
+        assert!(debit_orb(single.as_ref(), initial, 3));
+        let remainder = orb_snapshot(single.as_ref()).ok_or("No partial orb snapshot")?;
+        assert_eq!(remainder, orb_state(4, 1, 4));
+        assert!(!debit_orb(single.as_ref(), initial, 1));
+        assert_eq!(orb_snapshot(single.as_ref()), Some(remainder));
+        assert!(debit_orb(single.as_ref(), remainder, 4));
+        assert!(single.get_entity().is_removed());
+        assert_eq!(orb_snapshot(single.as_ref()), None);
+        assert!(!debit_orb(single.as_ref(), remainder, 1));
+        Ok(())
+    }
+
+    fn verify_stacked_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_nbt::compound::NbtCompound;
+
+        let stack = new_test_orb(world, 1);
+        let mut saved = NbtCompound::new();
+        saved.put_short("Value", 7);
+        saved.put_int("Count", 4);
+        stack.read_custom_nbt(&saved);
+        assert!(world.add_entity_silent(stack.clone()));
+        let initial = orb_snapshot(stack.as_ref()).ok_or("No stacked orb snapshot")?;
+        assert_eq!(initial, orb_state(7, 4, 28));
+        // Same total, different denomination and count: still stale.
+        assert!(!debit_orb(stack.as_ref(), orb_state(14, 2, 28), 9));
+        assert!(debit_orb(stack.as_ref(), initial, 9));
+        assert!(!debit_orb(stack.as_ref(), initial, 1));
+        let whole = orb_snapshot(stack.as_ref()).ok_or("No whole units left")?;
+        assert_eq!(whole, orb_state(7, 2, 14));
+        let orbs: Vec<_> = world
+            .entities
+            .load()
+            .iter()
+            .filter_map(|entity| orb_snapshot(entity.as_ref()).map(|value| (entity.clone(), value)))
+            .collect();
+        assert_eq!(orbs.len(), 2);
+        assert_eq!(orbs.iter().map(|(_, value)| value.total).sum::<u64>(), 19);
+        let (split, tail) = orbs
+            .iter()
+            .find(|(orb, _)| orb.get_entity().entity_id != stack.get_entity().entity_id)
+            .ok_or("No fractional remainder orb")?;
+        assert_eq!(*tail, orb_state(5, 1, 5));
+        let mut saved = NbtCompound::new();
+        stack.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_short("Value"), Some(7));
+        assert_eq!(saved.get_int("Count"), Some(2));
+        assert!(debit_orb(stack.as_ref(), whole, 7));
+        let last = orb_snapshot(stack.as_ref()).ok_or("No final whole unit")?;
+        assert_eq!(last, orb_state(7, 1, 7));
+        assert!(debit_orb(stack.as_ref(), last, 7));
+        assert!(debit_orb(split.as_ref(), *tail, 5));
+        assert!(stack.get_entity().is_removed());
+        assert!(split.get_entity().is_removed());
+        assert_eq!(orb_snapshot(stack.as_ref()), None);
+        assert_eq!(orb_snapshot(split.as_ref()), None);
+        Ok(())
+    }
+
+    #[test]
+    fn guarded_experience_orb_debit_conserves_single_and_stacked_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::data::VanillaData;
+
+        let root = std::env::temp_dir().join(format!("mmc-orb-debit-{}", uuid::Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            verify_single_orb_debit(&world)?;
+            verify_stacked_orb_debit(&world)?;
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn mob_explosions_reject_unbounded_or_nonfinite_power() {
+        for invalid in [0.0, -1.0, 64.01, f32::NAN, f32::INFINITY] {
+            assert!(!valid_mob_explosion_power(invalid));
+        }
+        for valid in [0.01, 2.5, 3.5, 64.0] {
+            assert!(valid_mob_explosion_power(valid));
+        }
+    }
 
     #[test]
     fn shake_snapshot_keeps_remaining_hold_and_clears_on_expiry() {
@@ -1419,6 +2344,17 @@ mod tests {
     }
 
     #[test]
+    fn entity_effect_payload_preserves_alpha_and_color() {
+        let mut effect = options(abi::PARTICLE_ENTITY_EFFECT);
+        effect.rgb = 0xffab_1200;
+        assert_eq!(
+            particle_payload(Particle::EntityEffect, effect),
+            Some(vec![0xff, 0xab, 0x12, 0])
+        );
+        assert!(particle_payload(Particle::Dust, effect).is_none());
+    }
+
+    #[test]
     fn particle_options_must_match_the_particle_type() {
         assert!(particle_payload(Particle::Dust, options(abi::PARTICLE_ITEM)).is_none());
         assert!(particle_payload(Particle::Item, options(abi::PARTICLE_SIMPLE)).is_none());
@@ -1442,8 +2378,11 @@ mod tests {
 
     #[test]
     fn particle_spread_must_fit_packet_floats() {
-        let spread = particle_spread(abi::Vec3([0.25, 1.0, -0.5])).unwrap();
-        assert_eq!((spread.x, spread.y, spread.z), (0.25, 1.0, -0.5));
+        assert_eq!(
+            particle_spread(abi::Vec3([0.25, 1.0, -0.5]))
+                .map(|spread| (spread.x, spread.y, spread.z)),
+            Some((0.25, 1.0, -0.5))
+        );
         assert!(particle_spread(abi::Vec3([f64::MAX, 0.0, 0.0])).is_none());
         assert!(particle_spread(abi::Vec3([0.0, f64::NAN, 0.0])).is_none());
         assert!(particle_spread(abi::Vec3([0.0, 0.0, f64::NEG_INFINITY])).is_none());
@@ -1462,5 +2401,43 @@ mod tests {
             particle_payload(Particle::Item, options(abi::PARTICLE_ITEM)),
             Some(expected)
         );
+    }
+
+    #[test]
+    fn stack_particle_payload_preserves_count_and_components()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_data::data_component_impl::DamageImpl;
+        use pumpkin_nbt::Nbt;
+        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+        use pumpkin_util::version::JavaMinecraftVersion;
+
+        let mut stack = ItemStack::new(3, &Item::IRON_PICKAXE);
+        stack.set_data_component(DamageImpl { damage: 17 });
+        stack.set_custom_name("Particle fixture".to_owned());
+        let saved = Nbt::from(stack.to_nbt().ok_or("missing stack NBT")?)
+            .write_canonical()
+            .to_vec();
+        let data = item_stack_particle_payload(Str::new(&saved)).ok_or("missing payload")?;
+        let mut wire = data.as_slice();
+        let decoded = ItemStackSerializer::read_template_with_version(
+            &mut wire,
+            &JavaMinecraftVersion::V_26_3,
+        )?
+        .to_stack();
+        assert!(wire.is_empty());
+        assert_eq!(decoded.item, stack.item);
+        assert_eq!(decoded.item_count, 3);
+        assert_eq!(
+            decoded.get_data_component::<DamageImpl>().map(|d| d.damage),
+            Some(17)
+        );
+        assert_eq!(decoded.to_nbt(), stack.to_nbt());
+
+        let mut trailing = saved;
+        trailing.push(0);
+        assert!(item_stack_particle_payload(Str::new(&trailing)).is_none());
+        assert!(item_stack_particle_payload(Str::EMPTY).is_none());
+        assert!(item_stack_particle_payload(Str::new(b"invalid")).is_none());
+        Ok(())
     }
 }

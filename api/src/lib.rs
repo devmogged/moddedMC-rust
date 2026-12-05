@@ -21,7 +21,12 @@
 
 pub mod abi;
 pub mod block_displays;
+pub mod block_entity_presentation;
+pub mod block_fire;
+pub mod block_light;
+pub mod block_output;
 pub mod block_physics;
+pub mod block_tooltips;
 pub mod chunks;
 pub mod commands;
 pub mod container_conversion;
@@ -30,6 +35,7 @@ pub mod containers;
 pub mod content;
 pub mod crafting;
 pub mod effects;
+pub mod enchantments;
 pub mod entities;
 pub mod equipment;
 pub mod fluid_world;
@@ -38,21 +44,35 @@ pub mod inventory_menu;
 pub mod item_input;
 pub mod items;
 pub mod lifecycle;
+pub mod lightning;
+pub mod loaded_volume;
 pub mod mob_ai;
 pub mod mobs;
+pub mod multi_entity_cas;
 pub mod native_entity;
 pub mod player_actions;
+pub mod player_damage;
 pub mod player_death;
 pub mod player_transactions;
+pub mod private_container;
+pub mod private_mesh;
+pub mod projectile_world;
 pub mod resources;
 pub mod saved_data;
+pub mod scoreboard;
 pub mod services;
 pub mod stacks;
 pub mod tags;
+pub mod text_localization;
+pub mod villager_trades;
+pub mod wandering_trades;
 pub mod weathering_copper;
 pub mod world;
+pub mod world_points;
+pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
+pub mod worldgen_structure_replacements;
 
 use std::{
     ffi::c_void,
@@ -70,7 +90,7 @@ static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
 // Read individual fields. An older ABI 1 server owns only the published prefix.
 macro_rules! host_field {
     ($field:ident) => {{
-        let host = HOST.load(Ordering::Acquire);
+        let host = $crate::HOST.load(std::sync::atomic::Ordering::Acquire);
         assert!(
             !host.is_null(),
             "moddedmc: host API used before the mod was loaded"
@@ -185,7 +205,9 @@ impl<T> InterfacePrefix<T> {
             return None;
         }
         // SAFETY: size is part of the checked ABI 1 prefix.
-        if unsafe { host_field!(size) } < size_of::<HostApi>() {
+        if unsafe { host_field!(size) }
+            < std::mem::offset_of!(HostApi, get_interface) + size_of::<usize>()
+        {
             return None;
         }
         // SAFETY: the size check includes get_interface and the name is borrowed for the call.

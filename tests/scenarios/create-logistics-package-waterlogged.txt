@@ -1,0 +1,51 @@
+# A physical package contacting a waterlogged open trapdoor spills once.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 104 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3060 minecraft:air
+cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3050.5 100 3052.5 180 45
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Wet",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}},{slot:3,item:{id:"minecraft:emerald",count:11}}]}}]
+bot hotbar 0
+wait 1
+bot use 3050 99 3050 up main 0.5 1 0.5
+wait 1
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 1
+cmd setblock 3050 100 3049 minecraft:stone
+cmd setblock 3050 100 3051 minecraft:stone
+cmd setblock 3049 100 3050 minecraft:stone
+cmd setblock 3051 100 3050 minecraft:stone
+cmd setblock 3050 100 3050 minecraft:oak_trapdoor[facing=north,half=bottom,open=true,powered=false,waterlogged=true]
+wait 2
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 0
+bot expect entity minecraft:item_display near 3050.5 100 3050.5 within 1 count 0
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 2
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3052.5
+wait 2
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 0
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 2
+cmd setblock 3050 100 3050 minecraft:air
+cmd setblock 3050 100 3051 minecraft:air
+cmd tp tester 3050.5 100 3050.5
+wait 2
+cmd clear tester minecraft:diamond 0
+cmd clear tester minecraft:emerald 0
+wait 0.5
+expect-all Found 17 matching item && Found 11 matching item
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

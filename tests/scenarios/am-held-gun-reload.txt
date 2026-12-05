@@ -1,0 +1,27 @@
+# The final shot consumes one sac and ends the burst even while the use key is held.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 1024.5 101 1024.5 0 -10
+wait 4
+cmd fill 1020 100 1020 1030 100 1030 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:hemolymph_blaster[minecraft:damage=148]
+cmd item replace entity tester inventory.3 with alexsmobs:hemolymph_sac 2
+bot hotbar 0
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:hemolymph_sac 0
+wait 1
+await-cmd 5 Test passed && execute if items entity tester weapon.mainhand alexsmobs:hemolymph_blaster[minecraft:damage=0]
+bot release-item
+cmd item replace entity tester hotbar.0 with alexsmobs:blood_sprayer[minecraft:damage=98]
+cmd item replace entity tester inventory.3 with alexsmobs:blood_sac 2
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:blood_sac 0
+wait 1
+await-cmd 5 Test passed && execute if items entity tester weapon.mainhand alexsmobs:blood_sprayer[minecraft:damage=0]
+bot release-item
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

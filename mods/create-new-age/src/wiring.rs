@@ -458,10 +458,6 @@ pub(crate) fn connector_kind(state: u32) -> Option<&'static str> {
     }
 }
 
-fn receive_light(world: World<'_>, pos: Pos, amount: i64) -> i64 {
-    receive_light_energy(world, pos, amount, false)
-}
-
 pub(crate) fn receive_light_energy(world: World<'_>, pos: Pos, amount: i64, simulate: bool) -> i64 {
     let Some(snapshot) = world
         .entity_snapshot(pos)
@@ -490,73 +486,109 @@ pub(crate) fn receive_light_energy(world: World<'_>, pos: Pos, amount: i64, simu
 
 /// Actual receiver writes, never merely a simulated capacity.
 pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
-    if amount <= 0 {
-        return 0;
-    }
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[pos], &mut state) {
-        return 0;
-    }
-    if light_selector(state[0]).is_some() {
-        return receive_light(world, pos, amount);
-    }
-    let Some(content) = CONTENT.get().copied() else {
-        return 0;
-    };
-    if crate::motors::is_motor(content, state[0]) {
-        return crate::motors::receive(content, world, pos, amount);
-    }
-    if crate::energising::is_block(content, state[0]) {
-        return crate::energising::receive(content, world, pos, amount);
-    }
-    if selector(state[0]).is_none() {
-        return 0;
-    }
-    receive_connector(world, pos, amount, false)
+    crate::stationary::service().map_or(0, |service| {
+        service.transfer(world, pos, 0, amount, true, false)
+    })
 }
 
-/// Transparent connector input, limited to native receivers until the shared
-/// composite-routing service can safely compose independent providers.
+/// Transparent connector input. No graph lock spans another owner's callback;
+/// reserve the selected path first, then refund exactly the unused bandwidth.
 pub(crate) fn receive_connector(world: World<'_>, pos: Pos, amount: i64, simulate: bool) -> i64 {
     if amount <= 0 {
         return 0;
     }
-    let Some(content) = CONTENT.get().copied() else {
+    let Some(service) = crate::stationary::service() else {
         return 0;
     };
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[pos], &mut state) || selector(state[0]).is_none() {
         return 0;
     }
-    let Ok(mut networks) = NETWORKS.try_lock() else {
-        return 0;
-    };
-    let Some(network) = networks.get_mut(&world.id()) else {
-        return 0;
-    };
-    let eligible = |p| receiver(content, world, p).is_some();
-    if simulate {
-        // Multiple connectors may terminate at the same physical storage.
-        // Share its remaining capacity within this one simulated request.
-        let mut remaining = HashMap::new();
-        network.distribute_simulated(pos, amount, eligible, |p, n| {
-            let Some((target, kind)) = receiver(content, world, p) else {
-                return 0;
-            };
-            let capacity = remaining
-                .entry(target)
-                .or_insert_with(|| kind.receive(content, world, target, i64::MAX, true));
-            let taken = n.min(*capacity);
-            *capacity -= taken;
-            taken
+    let nodes = NETWORKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&world.id())
+        .map(|network| network.component_positions(pos))
+        .unwrap_or_default();
+    let consumers: Vec<_> = nodes
+        .into_iter()
+        .filter_map(|node| {
+            let (target, face) = receiver(world, node)?;
+            (service.access(world, target, face)
+                & moddedmc_api::services::stationary_energy::RECEIVE
+                != 0)
+                .then_some((node, target, face))
         })
-    } else {
-        network.distribute_committed(pos, amount, eligible, |p, n| {
-            receiver(content, world, p).map_or(0, |(target, kind)| {
-                kind.receive(content, world, target, n, false)
-            })
-        })
+        .collect();
+    if consumers.is_empty() {
+        return 0;
     }
+    let count = consumers.len() as i64;
+    let share = amount / count + i64::from(amount % count != 0);
+    let mut inserted = 0;
+    while inserted < amount {
+        let before = inserted;
+        for &(node, target, face) in &consumers {
+            if node == pos {
+                continue;
+            }
+            let requested = share.min(amount - inserted);
+            let accepted = if simulate {
+                let path = NETWORKS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&world.id())
+                    .and_then(|network| network.path_budget(pos, node));
+                let Some(path) = path else {
+                    continue;
+                };
+                let entries: Vec<_> = path
+                    .edges
+                    .iter()
+                    .map(
+                        |edge| moddedmc_api::services::stationary_energy::BudgetEntry {
+                            id: edge.generation,
+                            available: edge.available,
+                        },
+                    )
+                    .collect();
+                let offered = service.reserve_simulated(&entries, requested);
+                if offered <= 0 {
+                    continue;
+                }
+                let accepted = service.transfer(world, target, face, offered, true, true);
+                service.refund_simulated(&entries, offered - accepted);
+                accepted
+            } else {
+                let reservation = NETWORKS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get_mut(&world.id())
+                    .and_then(|network| network.reserve(pos, node, requested));
+                let Some(reservation) = reservation else {
+                    continue;
+                };
+                let accepted =
+                    service.transfer(world, target, face, reservation.offered, true, false);
+                if let Some(network) = NETWORKS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get_mut(&world.id())
+                {
+                    network.settle(reservation, accepted);
+                }
+                accepted
+            };
+            inserted += accepted;
+            if inserted == amount {
+                break;
+            }
+        }
+        if inserted == before {
+            break;
+        }
+    }
+    inserted
 }
 
 pub fn has_energy_storage(state: u32) -> bool {
@@ -566,38 +598,13 @@ pub fn has_energy_storage(state: u32) -> bool {
         })
 }
 
-enum Receiver {
-    Light,
-    Motor,
-    Energiser,
-}
-
-impl Receiver {
-    fn receive(
-        self,
-        content: Content,
-        world: World<'_>,
-        target: Pos,
-        amount: i64,
-        simulate: bool,
-    ) -> i64 {
-        match self {
-            Self::Light => receive_light_energy(world, target, amount, simulate),
-            Self::Motor => crate::motors::receive_energy(content, world, target, amount, simulate),
-            Self::Energiser => {
-                crate::energising::transfer_energy(content, world, target, amount, true, simulate)
-            }
-        }
-    }
-}
-
-fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, Receiver)> {
+fn receiver(world: World<'_>, node: Pos) -> Option<(Pos, u8)> {
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[node], &mut state) {
         return None;
     }
     if light_selector(state[0]).is_some() {
-        return Some((node, Receiver::Light));
+        return Some((node, 0));
     }
     let selector = selector(state[0])?;
     let face = DIRECTIONS
@@ -607,13 +614,9 @@ fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, Recei
     if !world.read(&[target], &mut state) {
         return None;
     }
-    if crate::motors::is_motor(content, state[0]) {
-        Some((target, Receiver::Motor))
-    } else if crate::energising::is_block(content, state[0]) {
-        Some((target, Receiver::Energiser))
-    } else {
-        None
-    }
+    // Released ElectricalNetwork excludes other AbstractElectricalConnector
+    // support blocks (including street lights), but accepts foreign stores.
+    (!is_connector(state[0]) && state[0] != content::UNLOADED_STATE).then_some((target, face))
 }
 
 /// A pull connector can extract from its supporting brush.
@@ -626,7 +629,10 @@ pub fn pulls_from(world: World<'_>, pos: Pos, facing: &str) -> bool {
 
 /// Released NetworkTicker also pulls from extraction-capable supporting
 /// machines. Brushes have their own transient reservation path in machines::tick.
-fn tick_pulls(content: Content, world: World<'_>) {
+fn tick_pulls(world: World<'_>) {
+    let Some(service) = crate::stationary::service() else {
+        return;
+    };
     let mut pulls = NETWORKS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -649,38 +655,7 @@ fn tick_pulls(content: Content, world: World<'_>) {
             continue;
         };
         let source = crate::machines::relative(pos, face as u8 ^ 1);
-        if !world.read(&[source], &mut state) || !crate::energising::is_block(content, state[0]) {
-            continue;
-        }
-        let available =
-            crate::energising::transfer_energy(content, world, source, i64::MAX, false, true);
-        if available <= 0 {
-            continue;
-        }
-        let offered = receive_connector(world, pos, available, true);
-        if offered <= 0 {
-            continue;
-        }
-        let Some(snapshot) = world.entity_snapshot(source) else {
-            continue;
-        };
-        let reserved =
-            crate::energising::transfer_energy(content, world, source, offered, false, false);
-        if reserved <= 0 {
-            continue;
-        }
-        let accepted = receive_connector(world, pos, reserved, false);
-        if accepted < reserved {
-            let refund = reserved - accepted;
-            if !world
-                .entity_snapshot(source)
-                .is_some_and(|s| s.incarnation == snapshot.incarnation)
-                || crate::energising::transfer_energy(content, world, source, refund, true, false)
-                    != refund
-            {
-                moddedmc_api::error("New Age pull energy reservation refund failed");
-            }
-        }
+        service.move_to(world, source, face as u8, pos, 0, i64::MAX);
     }
 }
 
@@ -909,9 +884,11 @@ fn preview_selection(saved: &[u8]) -> Option<(WireType, Pos)> {
 }
 
 /// Render only to the viewer, without mutating a link, inventory or world.
-/// The exact first-person renderer and attribute-dependent reach need #394.
+/// The exact first-person renderer and unfiltered outline trace need #394.
 fn held_previews(world: World<'_>) {
-    use crate::wire_visuals::{collider_distance, endpoint, preview_points, view_direction};
+    use crate::wire_visuals::{
+        collider_distance, endpoint, preview_points, preview_reach, view_direction,
+    };
     let (Some(&entities), Some(&effects), Some(&mobs)) =
         (ENTITIES.get(), EFFECTS.get(), MOBS.get())
     else {
@@ -939,7 +916,10 @@ fn held_previews(world: World<'_>) {
                 let mut eye = view.position;
                 eye[1] += entity.eye_height()?;
                 let mode = mobs.game_mode(entity)?;
-                let range = if mode == 1 { 5.0 } else { 4.5 };
+                let range = preview_reach(
+                    mode == 1,
+                    entity.attribute_value("minecraft:block_interaction_range"),
+                );
                 Some((
                     wire,
                     bound,
@@ -1581,6 +1561,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     {
         network.tick();
     }
+    drop(_lock);
     // Rendering is read-only and deliberately outside the graph lock.
     if time.is_multiple_of(20) {
         let edges = NETWORKS
@@ -1596,7 +1577,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         crate::motors::tick(content, world, events);
         crate::energising::tick(content, world, events);
         crate::machines::tick(content, world, time, events);
-        tick_pulls(content, world);
+        tick_pulls(world);
     }
     tick_lights(world, time, events);
     tick_selected_wire(world);

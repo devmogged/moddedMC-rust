@@ -1,0 +1,87 @@
+# Frogport owns a caught package during its ten-tick animation and across restart.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3086 3104 110 3103 minecraft:air
+cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
+cmd setblock 3090 99 3090 create:creative_motor[facing=up]
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3096 100 3090 create:chain_conveyor
+wait 1
+cmd kinetics 3090 99 3090 64
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
+bot hotbar 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 1
+bot use 3096 100 3090 south main 0.5 0.5 1
+wait 1
+await-cmd 8 3090, 100, 3090 has the following block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 3096, 100, 3090 has the following block data:.*-6, 0, 0 && data get block 3096 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+cmd item replace entity tester hotbar.0 with create:package_frogport
+wait 0.5
+bot use 3096 100 3090 south main 0.5 0.5 1
+cmd tp tester 3096.5 100 3093.5 180 45
+wait 1
+bot use 3096 99 3092 up main 0.5 1 0.5
+await-cmd 8 block data:.*create:chain_conveyor && data get block 3096 100 3092 Target
+cmd setblock 3096 99 3092 minecraft:chest
+cmd data merge block 3096 100 3092 {AddressFilter:"Depot"}
+cmd item replace entity tester hotbar.0 with create:package_frogport
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+cmd tp tester 3090.5 100 3093.5 180 45
+wait 1
+bot use 3090 99 3092 up main 0.5 1 0.5
+await-cmd 8 block data:.*create:chain_conveyor && data get block 3090 100 3092 Target
+cmd data merge block 3090 100 3092 {AddressFilter:"Origin"}
+cmd setblock 3090 99 3092 minecraft:chest
+cmd kinetics 3090 99 3090 0
+wait 1
+cmd item replace block 3090 99 3092 container.0 with minecraft:stone 3
+cmd item replace block 3090 99 3092 container.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Origin",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:7}}]}}]
+cmd item replace block 3090 99 3092 container.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+wait 3
+cmd data get block 3090 99 3092 Items
+wait 0.5
+expect 3090, 99, 3092 has the following block data:.*minecraft:stone.*Origin.*minecraft:gold_ingot.*Depot.*minecraft:diamond
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+cmd kinetics 3090 99 3090 64
+await-cmd 60 3096, 100, 3092 has the following block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3096 100 3092 AnimatedPackage
+cmd tick freeze
+await-cmd 5 3096, 100, 3092 has the following block data: \[\] && data get block 3096 100 3092 Inventory.Items
+await-cmd 5 3096, 100, 3092 has the following block data: [1-9][0-9]?b?$ && data get block 3096 100 3092 AnimationTicks
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tick unfreeze
+cmd tick rate 20
+cmd tp tester 3094.5 101 3093.5
+await-cmd 15 3096, 99, 3092 has the following block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3096 99 3092 Items
+cmd data get block 3096 100 3092 AnimatedPackage
+wait 0.5
+expect Found no elements matching AnimatedPackage
+cmd data get block 3090 99 3092 Items
+wait 0.5
+expect 3090, 99, 3092 has the following block data:.*minecraft:stone.*Origin.*count: 7, id: "minecraft:gold_ingot".*\]$
+cmd data get block 3096 99 3092 Items
+wait 0.5
+expect 3096, 99, 3092 has the following block data: \[\{.*count: 17, id: "minecraft:diamond".*\}\]$
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

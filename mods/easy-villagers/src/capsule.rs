@@ -14,7 +14,10 @@ pub const ITEM: &str = "easy_villagers:villager";
 pub const VILLAGER: &str = "minecraft:villager";
 const COMPONENT: &str = "minecraft:custom_data";
 const KEY: &str = "easy_villagers";
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
+const LEGACY_VERSION: i32 = 1;
+const ENTITY_NAME: &str = "CustomName";
+const ITEM_NAME: &str = "minecraft:custom_name";
 pub const MAX_NBT: usize = 64 * 1024;
 
 type Compound = HashMap<String, Value>;
@@ -91,14 +94,17 @@ pub fn encode_item(mob: &[u8]) -> Result<Vec<u8>, Error> {
             ),
         ])),
     )]));
-    let components = Value::Compound(Compound::from([
+    let mut components = Compound::from([
         (COMPONENT.into(), custom),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
-    ]));
+    ]);
+    if let Some(name) = parse(mob)?.remove(ENTITY_NAME) {
+        components.insert(ITEM_NAME.into(), name);
+    }
     let item = Compound::from([
         ("id".into(), Value::String(ITEM.into())),
         ("count".into(), Value::Int(1)),
-        ("components".into(), components),
+        ("components".into(), Value::Compound(components)),
     ]);
     let bytes = fastnbt::to_bytes(&item).map_err(|_| Error::Corrupt)?;
     if bytes.len() > MAX_NBT {
@@ -127,15 +133,43 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
     }
     let custom = compound(components.get(COMPONENT).ok_or(Error::Missing)?)?;
     let ours = compound(custom.get(KEY).ok_or(Error::Missing)?)?;
-    if ours.get("version") != Some(&Value::Int(VERSION)) {
-        return Err(Error::Corrupt);
-    }
+    let legacy = match ours.get("version") {
+        Some(Value::Int(VERSION)) => false,
+        Some(Value::Int(LEGACY_VERSION)) => true,
+        _ => return Err(Error::Corrupt),
+    };
     let Some(Value::ByteArray(mob)) = ours.get("mob") else {
         return Err(Error::Corrupt);
     };
     let mob: Vec<u8> = mob.iter().map(|byte| *byte as u8).collect();
     validate_mob(&mob)?;
-    Ok(mob)
+    // Java VillagerData.loadInto applies the item custom name, including its
+    // absence. Legacy capsules did not expose their captured names as components.
+    let mut saved = parse(&mob)?;
+    let name = match components.get(ITEM_NAME) {
+        Some(Value::String(text)) if text.starts_with('{') => {
+            // Pumpkin's entity loader treats a leading brace as legacy JSON.
+            Some(Value::Compound(Compound::from([(
+                "text".into(),
+                Value::String(text.clone()),
+            )])))
+        }
+        Some(name @ (Value::String(_) | Value::Compound(_) | Value::List(_))) => Some(name.clone()),
+        Some(_) => return Err(Error::Corrupt),
+        None if legacy => return Ok(mob),
+        None => None,
+    };
+    if saved.get(ENTITY_NAME) == name.as_ref() {
+        return Ok(mob);
+    }
+    if let Some(name) = name {
+        saved.insert(ENTITY_NAME.into(), name);
+    } else {
+        saved.remove(ENTITY_NAME);
+    }
+    let updated = fastnbt::to_bytes(&saved).map_err(|_| Error::Corrupt)?;
+    validate_mob(&updated)?;
+    Ok(updated)
 }
 
 /// Older viewers wrote positional armor, which the 26.3 entity loader ignores.
@@ -144,7 +178,29 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
 pub fn restore_payload(mob: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
     validate_mob(mob)?;
     let mut fields = parse(mob)?;
-    if fields.contains_key("equipment") || !fields.contains_key("ArmorItems") {
+    if let Some(equipment) = fields.get("equipment") {
+        // The native loader can silently ignore malformed equipment. Refuse
+        // release before spending the capsule instead of losing those items.
+        for value in compound(equipment)?.values() {
+            let stack = compound(value)?;
+            if stack.is_empty() {
+                continue;
+            }
+            if !matches!(stack.get("id"), Some(Value::String(id)) if id.contains(':') && id != "minecraft:air")
+                || !matches!(
+                    stack.get("count"),
+                    Some(Value::Int(1..=99) | Value::Byte(1..=99))
+                )
+                || stack
+                    .get("components")
+                    .is_some_and(|value| !matches!(value, Value::Compound(_)))
+            {
+                return Err(Error::Corrupt);
+            }
+        }
+        return Ok(Cow::Borrowed(mob));
+    }
+    if !fields.contains_key("ArmorItems") {
         return Ok(Cow::Borrowed(mob));
     }
     let Some(Value::List(armor)) = fields.remove("ArmorItems") else {
@@ -172,10 +228,46 @@ pub fn restore_payload(mob: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
     Ok(Cow::Owned(updated))
 }
 
+/// The source dispenser faces the released villager along its output direction.
+/// Keep all other saved state and run the same equipment checks as hand release.
+pub fn dispenser_payload(mob: &[u8], facing: u8) -> Result<Vec<u8>, Error> {
+    let yaw = match facing {
+        0 | 1 => 270.0,
+        2 => 180.0,
+        3 => 0.0,
+        4 => 90.0,
+        5 => 270.0,
+        _ => return Err(Error::Corrupt),
+    };
+    let restored = restore_payload(mob)?;
+    let mut fields = parse(&restored)?;
+    fields.insert(
+        "Rotation".into(),
+        Value::List(vec![Value::Float(yaw), Value::Float(0.0)]),
+    );
+    let payload = fastnbt::to_bytes(&fields).map_err(|_| Error::Corrupt)?;
+    validate_mob(&payload)?;
+    Ok(payload)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use fastnbt::IntArray;
+
+    #[test]
+    fn dispenser_changes_only_rotation_and_preserves_identity() {
+        let original = sample();
+        let mut expected = parse(&original).unwrap();
+        expected.insert(
+            "Rotation".into(),
+            Value::List(vec![Value::Float(90.0), Value::Float(0.0)]),
+        );
+        let payload = dispenser_payload(&original, 4).unwrap();
+        assert_eq!(parse(&payload).unwrap(), expected);
+        assert_eq!(validate_mob(&payload), validate_mob(&original));
+        assert_eq!(dispenser_payload(&original, 6), Err(Error::Corrupt));
+    }
 
     pub fn sample() -> Vec<u8> {
         let offer = Value::Compound(Compound::from([
@@ -221,6 +313,54 @@ pub(crate) mod tests {
         assert_eq!(decode_item(&first).unwrap(), original);
         assert_eq!(decode_item(&reloaded).unwrap(), original);
         assert_eq!(validate_mob(&original).unwrap(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn capsule_name_follows_item_renames_and_removal_without_losing_legacy_names() {
+        let mut resident = parse(&sample()).unwrap();
+        let original_name = Value::Compound(Compound::from([
+            ("text".into(), Value::String("Ada".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        resident.insert(ENTITY_NAME.into(), original_name.clone());
+        let original = fastnbt::to_bytes(&resident).unwrap();
+        let mut item = parse(&encode_item(&original).unwrap()).unwrap();
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        assert_eq!(components.get(ITEM_NAME), Some(&original_name));
+        components.insert(ITEM_NAME.into(), Value::String("Grace".into()));
+        let renamed = decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap();
+        resident.insert(ENTITY_NAME.into(), Value::String("Grace".into()));
+        assert_eq!(parse(&renamed).unwrap(), resident);
+        let reencoded = parse(&encode_item(&renamed).unwrap()).unwrap();
+        assert_eq!(
+            compound(&reencoded["components"]).unwrap().get(ITEM_NAME),
+            resident.get(ENTITY_NAME)
+        );
+
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        components.remove(ITEM_NAME);
+        let cleared = decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap();
+        resident.remove(ENTITY_NAME);
+        assert_eq!(parse(&cleared).unwrap(), resident);
+
+        let Some(Value::Compound(components)) = item.get_mut("components") else {
+            panic!("missing item components");
+        };
+        let Some(Value::Compound(custom)) = components.get_mut(COMPONENT) else {
+            panic!("missing custom data");
+        };
+        let Some(Value::Compound(payload)) = custom.get_mut(KEY) else {
+            panic!("missing capsule data");
+        };
+        payload.insert("version".into(), Value::Int(LEGACY_VERSION));
+        assert_eq!(
+            decode_item(&fastnbt::to_bytes(&item).unwrap()).unwrap(),
+            original
+        );
     }
 
     #[test]
@@ -274,6 +414,42 @@ pub(crate) mod tests {
         );
         assert_eq!(decode_item(&[0, 1, 2]), Err(Error::Corrupt));
         assert_eq!(encode_item(&vec![0; MAX_NBT + 1]), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn release_refuses_malformed_canonical_equipment_without_falling_back() {
+        let mut fields = parse(&sample()).unwrap();
+        fields.insert("equipment".into(), Value::String("broken".into()));
+        assert_eq!(
+            restore_payload(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Corrupt)
+        );
+        fields.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "head".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:iron_helmet".into())),
+                    ("count".into(), Value::Int(0)),
+                ])),
+            )])),
+        );
+        assert_eq!(
+            restore_payload(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Corrupt)
+        );
+        fields.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "mainhand".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:bread".into())),
+                    ("count".into(), Value::Int(3)),
+                ])),
+            )])),
+        );
+        let valid = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(restore_payload(&valid).unwrap().as_ref(), valid);
     }
 
     #[test]

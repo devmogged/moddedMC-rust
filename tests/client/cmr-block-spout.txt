@@ -1,0 +1,79 @@
+# CMR 1.2.1-fix1: visual and gameplay check for the 500 mB block-spouting recipe.
+seed 69
+area -8 145 -8 8 160 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 1 minecraft:dirt
+cmd setblock 0 151 1 cmr:block_spout[signal=0]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_model {"pos":[0,151,1],"expected":"create:block/spout/block"}
+client assert_result {"pointer":"/quads","equals":26}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+client assert_model {"pos":[0,151,1],"expected":"cmr:moddedmc/parts/block_spout/top"}
+client assert_model {"pos":[0,151,1],"expected":"cmr:moddedmc/parts/block_spout/middle"}
+client assert_model {"pos":[0,151,1],"expected":"cmr:moddedmc/parts/block_spout/bottom"}
+cmd data merge block 0 151 1 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}},Custom:7}]}
+client-step 120 wait_ticks {"ticks":120,"timeout_ms":30000}
+cmd execute if block 0 149 1 minecraft:dirt
+expect Test passed
+cmd execute if block 0 151 1 cmr:block_spout[signal=7]
+expect Test passed
+cmd data get block 0 151 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 499$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
+expect entity data: 151\.5d?$
+client screenshot {"name":"cmr-spout-insufficient","hide_hud":true}
+cmd data merge block 0 151 1 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}},Custom:7}]}
+client-step 20 assert_particle {"id":"minecraft:block","timeout_ms":12000}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
+expect entity data: 151(\.0)?d?$
+client assert_model {"pos":[0,151,1],"expected":"cmr:moddedmc/parts/block_spout/bottom"}
+client screenshot {"name":"cmr-spout-active","hide_hud":true}
+client-step 100 wait_ticks {"ticks":100,"timeout_ms":30000}
+cmd execute if block 0 149 1 minecraft:grass_block
+expect Test passed
+cmd execute if block 0 151 1 cmr:block_spout[signal=8]
+expect Test passed
+cmd data get block 0 151 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 500$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
+expect entity data: 151\.5d?$
+client screenshot {"name":"cmr-spout-completed","hide_hud":true}
+cmd setblock 0 149 1 minecraft:dirt
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+cmd data get block 0 151 1 ProcessingTicks
+expect block data: ([1-8][0-9]|9[0-9])$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client-step 130 wait_ticks {"ticks":130,"timeout_ms":30000}
+cmd execute if block 0 149 1 minecraft:grass_block
+expect Test passed
+cmd execute if block 0 151 1 cmr:block_spout[signal=0]
+expect Test passed
+cmd data get block 0 151 1 Tanks[0].TankContent.Fluid
+expect Found no elements matching Tanks
+cmd data get block 0 151 1 Tanks[0].Custom
+expect block data: 7$
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
+expect entity data: 151\.5d?$
+client assert_model {"pos":[0,151,1],"expected":"cmr:moddedmc/parts/block_spout/bottom"}
+client screenshot {"name":"cmr-spout-restarted","hide_hud":true}
+client assert_no_render_errors
+cmd setblock 0 151 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":30000}
+cmd execute unless entity @e[type=minecraft:item_display]
+expect Test passed
+stop

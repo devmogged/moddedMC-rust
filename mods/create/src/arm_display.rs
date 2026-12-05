@@ -32,9 +32,9 @@ impl Angles {
     }
 
     /// ArmAngleTarget's two-segment inverse kinematics.
-    fn towards(point: Selection, ceiling: bool) -> Self {
+    fn towards(point: &Selection, ceiling: bool) -> Self {
         let [x, y, z] = point.pos.map(f64::from);
-        let height = match point.kind {
+        let height = match &point.kind {
             PointType::Belt | PointType::Depot => 14.0 / 16.0,
             PointType::Chute => 1.0,
             _ => 0.5,
@@ -186,10 +186,9 @@ impl ArmDisplay {
     pub(crate) fn render(&mut self, world: World<'_>, pos: Pos, ceiling: bool, arm: &Arm) {
         let target = arm
             .target_point_index
-            .and_then(|i| arm.interaction_points.get(i))
-            .copied();
-        if target != self.target {
-            self.target = target;
+            .and_then(|i| arm.interaction_points.get(i));
+        if target != self.target.as_ref() {
+            self.target = target.cloned();
             self.from = self.shown;
         }
         let rest = Angles::rest(self.from.map_or(0.0, |angles| angles.base));

@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:propeller"
+    }
+  ],
+  "results": [
+    {
+      "count": 12,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 9,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create:andesite_alloy"
+    }
+  ],
+  "processing_time": 100
+}

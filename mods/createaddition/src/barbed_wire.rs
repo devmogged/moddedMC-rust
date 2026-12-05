@@ -1,5 +1,5 @@
 //! Release barbed wire placement and contact damage.
-//! Native makeStuckInBlock multipliers still require a host hook.
+//! Uses the native transient makeStuckInBlock multiplier.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Place, Placement, State, World, WorldExtension},
@@ -12,6 +12,7 @@ const ID: &str = "createaddition:barbed_wire";
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static STUCK: OnceLock<entities::StuckMovement> = OnceLock::new();
 static STATES: OnceLock<Vec<u32>> = OnceLock::new();
 
 fn props(face: usize, vertical: bool, wet: bool) -> String {
@@ -34,9 +35,11 @@ fn variants() -> impl Iterator<Item = (usize, bool, bool)> {
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::FluidId)?;
     content.require_block_material()?;
+    moddedmc_api::block_physics::require()?;
     let _ = CONTENT.set(content);
     let _ = EFFECTS.set(effects::require()?);
     entities::require()?;
+    let _ = STUCK.set(entities::require_stuck_movement()?);
     Ok(())
 }
 
@@ -115,6 +118,10 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
             map_color: None,
         },
     )?;
+    // CABlocks starts from COBWEB, requires a correct tool and sets strength(4).
+    moddedmc_api::block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, ID, 4.0, 4.0, true, "minecraft:cobweb")?;
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_entity_inside(reg, inside)
@@ -123,6 +130,9 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
 fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
     if !handles_state(state) {
         return;
+    }
+    if let Some(stuck) = STUCK.get() {
+        stuck.apply(entity, state, [0.25, 0.05, 0.25]);
     }
     let (Some(view), Some(old)) = (entity.view(), entity.previous_position()) else {
         return;
@@ -133,7 +143,10 @@ fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
             .iter()
             .zip(old)
             .any(|(a, b)| (a - b).abs() > 0.0)
-        && entity.hurt("createaddition:barbed_wire", 2.0)
+        && entity.hurt(
+            "createaddition:barbed_wire",
+            crate::config::get().barbed_wire_damage as f32,
+        )
         && let Some(effects) = EFFECTS.get()
     {
         effects.play_sound(

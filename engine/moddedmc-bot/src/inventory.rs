@@ -174,10 +174,10 @@ impl Inventory {
                         && target.z == z
                         && y.is_none_or(|y| target.y == y)
                     {
-                        return Ok(match y {
-                            Some(y) => format!("tracker {slot} {dimension} {x} {y} {z}"),
-                            None => format!("tracker {slot} {dimension} {x} {z}"),
-                        });
+                        return Ok(y.map_or_else(
+                            || format!("tracker {slot} {dimension} {x} {z}"),
+                            |y| format!("tracker {slot} {dimension} {x} {y} {z}"),
+                        ));
                     }
                 }
                 _ => {}
@@ -242,6 +242,10 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "missing fixture entries must fail the test"
+)]
 mod tests {
     use super::*;
     use pumpkin_data::data_component_impl::LodestoneTarget;

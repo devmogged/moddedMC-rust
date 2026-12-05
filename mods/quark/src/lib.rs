@@ -6,15 +6,24 @@
 
 use std::sync::OnceLock;
 
+mod abacus;
 mod bamboo_mats;
 mod bookshelves;
+mod celebratory_lamps;
+mod compressed_properties;
+mod endermosh;
 mod framed_glass;
 mod glass_shards;
+mod gold_bars;
+mod ladders;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
 mod stone_palette;
+mod thatch_landing;
+mod utility_items;
 mod vertical_planks;
+mod vertical_slabs;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -237,7 +246,7 @@ const BLOCKS: [BlockSpec; 19] = [
     BlockSpec {
         path: "glowberry_sack",
         display_name: "Glowberry Sack",
-        // Shroomlight supplies a full-cube, burnable light carrier (15; Quark emits 14).
+        // Full-cube light carrier; the native light interface sets the release's 14.
         physical: "minecraft:shroomlight",
         material_template: "minecraft:glass",
         sound_from: "minecraft:white_wool",
@@ -262,7 +271,7 @@ const BLOCKS: [BlockSpec; 19] = [
     BlockSpec {
         path: "bonded_leather",
         display_name: "Bonded Leather",
-        // Full-cube carrier; exact lava ignition still requires a host interface.
+        // Full-cube carrier; native fire properties provide lava ignition.
         physical: "minecraft:stone",
         material_template: "minecraft:glass",
         sound_from: "minecraft:white_wool",
@@ -318,12 +327,23 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::FluidId)?;
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
+        physics.require_sound_profile()?;
         let items = items::require()?;
+        items::require_defaults()?;
+        items::require_vanilla_overrides()?;
+        moddedmc_api::block_fire::require()?;
+        moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
+        compressed_properties::require()?;
+        celebratory_lamps::require()?;
+        thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        abacus::require()?;
+        gold_bars::require()?;
+        vertical_slabs::require()?;
         Ok(())
     }
 
@@ -349,6 +369,10 @@ impl Mod for Quark {
                     model: "quark:item/moss_paste",
                 },
             )?;
+        // MidoriModule.loadComplete registers moss paste (not its block variants).
+        items::require_compostability()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(registry, "quark:moss_paste", 0.5)?;
 
         for spec in &BLOCKS {
             if spec.pillar {
@@ -357,20 +381,30 @@ impl Mod for Quark {
                 register_solid(content, physics, registry, spec)?;
             }
         }
+        compressed_properties::register(registry)?;
+        utility_items::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        ladders::register(content, physics, registry)?;
+        vertical_slabs::register(content, registry)?;
+        thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
+        celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         framed_glass::register(content, physics, registry)?;
+        gold_bars::register(content, physics, registry)?;
         glass_shards::register(
             content,
             physics,
             *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        renewable_spore_blossoms::register(registry)?;
+        endermosh::register(registry)?;
+        abacus::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }
@@ -379,7 +413,6 @@ fn vanilla_use_on_block(
     args: &mut moddedmc_api::interaction::UseOnBlock<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match args.item {
-        "bone_meal" | "minecraft:bone_meal" => renewable_spore_blossoms::bonemeal(args),
         "filled_map" | "minecraft:filled_map" => map_washing::wash(args),
         _ => moddedmc_api::interaction::UseResult::Pass,
     }
@@ -470,6 +503,76 @@ fn register_pillar(
     };
 
     content.add_block(registry, &block, Some(place_block))?;
+    configure_block(content, physics, registry, &id, spec)
+}
+
+/// Native pane shapes share the host's connection and waterlogging machinery.
+/// Use a display model so these panes do not occupy dedicated Create carriers.
+fn register_pane(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    path: &str,
+    display_name: &str,
+    spec: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    register_pane_with_template(
+        content,
+        physics,
+        registry,
+        path,
+        display_name,
+        spec,
+        "minecraft:glass_pane",
+    )
+}
+
+fn register_pane_with_template(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    path: &str,
+    display_name: &str,
+    spec: &BlockSpec,
+    physical_template: &str,
+) -> Result<(), RegistrationError> {
+    let id = format!("quark:{path}");
+    let post = format!("quark:block/{path}_post");
+    let item_model = format!("quark:item/{path}");
+    let variants: [(String, String); 32] = std::array::from_fn(|index| {
+        let flag = |bit: usize| index & (1 << bit) != 0;
+        let properties = format!(
+            "east={},north={},south={},waterlogged={},west={}",
+            flag(1),
+            flag(0),
+            flag(2),
+            flag(4),
+            flag(3)
+        );
+        let physical = format!("{physical_template}[{properties}]");
+        (properties, physical)
+    });
+    let states = variants.each_ref().map(|(properties, physical)| State {
+        properties,
+        physical,
+        model: "",
+        rotating_model: &post,
+        x: 0,
+        y: 0,
+        orientation: IDENTITY,
+        shape: &[],
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: &id,
+            display_name,
+            entity: "",
+            item_model: &item_model,
+            states: &states,
+        },
+        None,
+    )?;
     configure_block(content, physics, registry, &id, spec)
 }
 

@@ -1,0 +1,119 @@
+# Both released cake flavors: actual survival depot interaction and exact 500 mB debit.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 0 102 1 create:spout
+cmd setblock 4 100 1 create:depot
+cmd setblock 4 102 1 create:spout
+cmd setblock 0 100 -1 minecraft:smooth_stone
+cmd setblock 4 100 -1 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client-step 20 wait_ticks {"ticks":20}
+cmd data merge block 0 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:499}}}]}
+cmd data merge block 4 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:499}}}]}
+cmd item replace entity TestClient hotbar.0 with createaddition:cake_base_baked
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use
+tick 2
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient createaddition:cake_base_baked 0
+expect No items were found
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "createaddition:cake_base_baked"
+cmd item replace entity TestClient hotbar.0 with createaddition:cake_base_baked
+client camera {"pos":[4.5,101,-0.5],"yaw":0,"pitch":40}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[4.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 5 use
+tick 2
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "createaddition:cake_base_baked"
+cmd clear TestClient createaddition:cake_base_baked 0
+expect No items were found
+client-step 60 wait_ticks {"ticks":60}
+cmd data get block 0 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 499$
+cmd data get block 4 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 499$
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":0}
+client screenshot {"name":"cake-spouts-insufficient","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "createaddition:cake_base_baked"
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "createaddition:cake_base_baked"
+client-step 40 wait_ticks {"ticks":40}
+client camera {"pos":[2.5,100,-4.5],"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+cmd data merge block 0 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:501}}}]}
+cmd data merge block 4 102 1 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:501}}}]}
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"cake-spouts-active","hide_hud":true}
+client-step 60 wait_ticks {"ticks":60}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "createaddition:chocolate_cake"
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "createaddition:honey_cake"
+cmd data get block 0 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+cmd data get block 4 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+client screenshot {"name":"cake-spouts-completed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "createaddition:chocolate_cake"
+cmd data get block 4 100 1 HeldItem.Item.id
+expect block data: "createaddition:honey_cake"
+cmd data get block 0 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+cmd data get block 4 102 1 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+cmd clear TestClient
+client hotbar_select {"slot":0}
+client-step 40 wait_ticks {"ticks":40}
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":40}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use
+tick 2
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient createaddition:chocolate_cake 0
+expect Found 1 matching item
+client hotbar_select {"slot":8}
+client-step 20 wait_ticks {"ticks":20}
+client camera {"pos":[4.5,101,-0.5],"yaw":0,"pitch":40}
+client look_at {"pos":[4.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 5 use
+tick 2
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient createaddition:honey_cake 0
+expect Found 1 matching item
+cmd data get block 0 100 1 HeldItem.Item
+expect Found no elements matching HeldItem
+cmd data get block 4 100 1 HeldItem.Item
+expect Found no elements matching HeldItem
+client screenshot {"name":"cake-spouts-recovered","hide_hud":false}
+client assert_no_render_errors
+stop

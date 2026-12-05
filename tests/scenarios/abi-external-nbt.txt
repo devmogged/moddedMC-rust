@@ -1,0 +1,71 @@
+# Pack both independent fixtures with tests/fixtures/abi-external-nbt/pack.ps1.
+mods target\mods\abi_nbt.mmc target\mods\abi_nbt_legacy.mmc
+start
+expect loaded abi_nbt
+expect loaded abi_nbt_legacy
+cmd forceload add 0 0
+wait 3
+cmd fill 0 149 0 3 149 3 minecraft:stone
+cmd setblock 0 150 0 abi_nbt:cell
+cmd setblock 2 150 0 abi_nbt_legacy:cell
+cmd setblock 0 150 2 minecraft:stone
+wait 1
+cmd abi_nbt_seed
+wait 1
+cmd abi_nbt_check
+await 5 abi_nbt check count=0 energy=120 same=false
+cmd data merge block 2 150 0 {energy:123}
+wait 1
+cmd abi_nbt_legacy_check
+await 5 abi_nbt_legacy check count=0 energy=123 same=false
+cmd tick freeze
+wait 1
+cmd data merge block 0 150 0 {energy:121}
+cmd tick step 1
+await 5 abi_nbt notified count=1 energy=121
+cmd abi_nbt_check
+await 5 abi_nbt check count=1 energy=121 same=true
+cmd execute if block 0 150 2 minecraft:gold_block
+await 5 Test passed
+# No-op native load must neither replace identity nor notify.
+cmd setblock 0 150 0 abi_nbt:cell{energy:121}
+cmd tick step 1
+wait 1
+cmd abi_nbt_check
+await 5 abi_nbt check count=1 energy=121 same=true
+# Owner CAS writes neither replace identity nor notify.
+cmd abi_nbt_cas
+cmd tick step 1
+wait 1
+cmd abi_nbt_check
+await 5 abi_nbt check count=1 energy=122 same=true
+# Two edits in one frozen interval: only the surviving incarnation is delivered.
+cmd data merge block 0 150 0 {energy:124}
+cmd data merge block 0 150 0 {energy:123}
+cmd tick step 1
+await 5 abi_nbt notified count=2 energy=123
+cmd abi_nbt_check
+await 5 abi_nbt check count=2 energy=123 same=true
+# An entity removed before dispatch must not notify for its replacement.
+cmd data merge block 0 150 0 {energy:124}
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 0 150 0 abi_nbt:cell
+cmd tick step 1
+wait 1
+cmd abi_nbt_check
+await 5 abi_nbt check count=2 energy=-1 same=false
+cmd abi_nbt_seed
+cmd data merge block 0 150 0 {energy:121}
+cmd tick step 1
+await 5 abi_nbt notified count=3 energy=121
+cmd tick unfreeze
+stop
+start
+cmd forceload add 0 0
+wait 3
+cmd abi_nbt_check
+await 5 abi_nbt check count=0 energy=121 same=false
+cmd abi_nbt_legacy_check
+await 5 abi_nbt_legacy check count=0 energy=123 same=false
+reject (?i)abi_nbt (unexpected|missing|state mismatch|marker write failed)|panicked|trapped
+stop

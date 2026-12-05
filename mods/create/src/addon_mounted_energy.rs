@@ -9,7 +9,11 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
     content::World,
-    services::{self, create_mounted_energy::*},
+    services::{
+        self,
+        create_mounted_energy::*,
+        stationary_energy::{SinkCallback, StoreQuote, checked_amount},
+    },
 };
 
 use crate::{
@@ -19,11 +23,15 @@ use crate::{
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: Table = Table {
-    size: size_of::<Table>(),
-    declare_storage,
-    declare_interface,
-    transfer,
+static TABLE: IdentifiedTable = IdentifiedTable {
+    base: Table {
+        size: size_of::<IdentifiedTable>(),
+        declare_storage,
+        declare_interface,
+        transfer,
+    },
+    quote,
+    extract_to,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
 static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -62,6 +70,28 @@ pub(crate) struct Dock {
     state: u32,
     timer: u8,
     tick: i64,
+    native: bool,
+    distance: f64,
+}
+
+impl Dock {
+    pub(crate) fn native_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        (self.native
+            && (4..=TIMEOUT + 4).contains(&self.timer)
+            && (0..=1).contains(&(now - self.tick))
+            && !world.has_neighbor_signal(self.target)
+            && world.entity_snapshot(self.target).is_some_and(|snapshot| {
+                snapshot.incarnation == self.incarnation
+                    && crate::portable_interface::same_port(snapshot.state, self.state)
+            }))
+        .then_some((self.target, self.distance * 0.5))
+    }
+
+    pub(crate) fn keep_native_alive(&mut self, port: Pos) {
+        if self.target == port && self.native && self.timer >= 4 {
+            self.timer = TIMEOUT + 4;
+        }
+    }
 }
 
 const DIRECTIONS: [[f64; 3]; 6] = [
@@ -73,6 +103,7 @@ const DIRECTIONS: [[f64; 3]; 6] = [
     [1., 0., 0.],
 ];
 const TIMEOUT: u8 = 60;
+const MAX_CARRIAGE_DOCK_SPEED_SQUARED: f64 = 0.25 * 0.25;
 fn point(frame: Frame, local: [i32; 3], direction: [f64; 3]) -> [f64; 3] {
     frame.to_world(std::array::from_fn(|i| {
         f64::from(local[i]) + 0.5 + 1.85 * direction[i]
@@ -90,7 +121,7 @@ fn dock_target(
     entry: &PaletteEntry,
     local: [i32; 3],
     frame: Frame,
-) -> Option<(Pos, u64, u32)> {
+) -> Option<(Pos, u64, u32, f64)> {
     let facing = entry.facing()? as usize;
     let center = frame.to_world(local.map(|n| f64::from(n) + 0.5));
     let active = point(frame, local, DIRECTIONS[facing]);
@@ -110,7 +141,19 @@ fn dock_target(
             && other.facing() == Some((face ^ 1) as u8)
             && !world.has_neighbor_signal(candidate)
         {
-            return Some((candidate, snap.incarnation, snap.state));
+            let distance = xyz(candidate)
+                .into_iter()
+                .zip(active)
+                .zip(DIRECTIONS[face])
+                .map(|((coord, from), direction)| (f64::from(coord) + 0.5 - from) * direction)
+                .sum::<f64>()
+                .abs();
+            return Some((
+                candidate,
+                snap.incarnation,
+                snap.state,
+                (distance + 0.85).min(2.0),
+            ));
         }
     }
     None
@@ -122,6 +165,25 @@ pub(crate) fn tick_docks(
     before: Frame,
     after: Frame,
 ) -> bool {
+    tick_docks_inner(blocks, world, before, after, false).0
+}
+
+pub(crate) fn tick_carriage_docks(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    tick_docks_inner(blocks, world, before, after, true).1
+}
+
+fn tick_docks_inner(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+    carriage: bool,
+) -> (bool, bool) {
     if blocks.dock_actors.is_none() {
         blocks.dock_actors = Some(
             blocks
@@ -129,52 +191,76 @@ pub(crate) fn tick_docks(
                 .iter()
                 .enumerate()
                 .filter_map(|(i, b)| {
-                    interface(&blocks.palette[b.palette_index()].name).then_some(i)
+                    let name = &blocks.palette[b.palette_index()].name;
+                    (crate::portable_interface::is_interface(name)
+                        || (!carriage && interface(name)))
+                    .then_some(i)
                 })
                 .collect(),
         );
     }
     let Some(now) = world.game_time() else {
-        return false;
+        return (false, false);
     };
     let mut stall = false;
+    let mut attachment_changed = false;
     for &i in blocks.dock_actors.as_ref().unwrap() {
         let Some(block) = blocks.block_list.get(i) else {
             continue;
         };
         let entry = &blocks.palette[block.palette_index()];
+        let native = crate::portable_interface::is_interface(&entry.name);
+        if native && blocks.disabled_actors.disables(&entry.name) {
+            attachment_changed |= blocks.docks.remove(&i).is_some_and(|dock| dock.timer >= 4);
+            continue;
+        }
         let local = block.local_pos();
-        let Some((target, incarnation, state)) = dock_target(world, entry, local, before) else {
-            blocks.docks.remove(&i);
+        let Some(face) = entry.facing() else { continue };
+        let direction = DIRECTIONS[usize::from(face)];
+        let frame = if carriage { after } else { before };
+        let too_fast = carriage
+            && distance2(
+                point(before, local, direction),
+                point(after, local, direction),
+            ) > MAX_CARRIAGE_DOCK_SPEED_SQUARED;
+        let target = (!too_fast)
+            .then(|| dock_target(world, entry, local, frame))
+            .flatten();
+        let Some((target, incarnation, state, distance)) = target else {
+            attachment_changed |= blocks.docks.remove(&i).is_some_and(|dock| dock.timer >= 4);
             continue;
         };
-        let dock = blocks.docks.entry(i).or_insert(Dock {
+        let initial = Dock {
             target,
             incarnation,
             state,
             timer: 14,
             tick: now,
+            native,
+            distance,
+        };
+        let dock = blocks.docks.entry(i).or_insert_with(|| {
+            attachment_changed = true;
+            initial.clone()
         });
-        if dock.target != target || dock.incarnation != incarnation || dock.state != state {
-            *dock = Dock {
-                target,
-                incarnation,
-                state,
-                timer: 14,
-                tick: now,
-            };
+        let was_connected = dock.timer >= 4;
+        let same_state = dock.state == state
+            || (native && crate::portable_interface::same_port(dock.state, state));
+        if dock.target != target || dock.incarnation != incarnation || !same_state {
+            *dock = initial;
+            attachment_changed = true;
         } else if now > dock.tick {
             dock.timer = dock.timer.saturating_sub((now - dock.tick).min(255) as u8);
             dock.tick = now;
         }
-        if dock.timer > 4 {
-            let direction = DIRECTIONS[entry.facing().unwrap() as usize];
+        attachment_changed |= was_connected != (dock.timer >= 4);
+        if !carriage && dock.timer > 4 {
             let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
             stall |= distance2(point(before, local, direction), target_center)
                 < distance2(point(after, local, direction), target_center);
         }
     }
-    stall
+    (stall, attachment_changed)
 }
 
 pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool {
@@ -186,7 +272,8 @@ pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool 
     };
     !world.has_neighbor_signal(target)
         && blocks.docks.values().any(|dock| {
-            dock.target == target
+            !dock.native
+                && dock.target == target
                 && dock.incarnation == snapshot.incarnation
                 && dock.state == snapshot.state
                 && (4..=TIMEOUT + 4).contains(&dock.timer)
@@ -227,6 +314,66 @@ pub(crate) fn move_energy(blocks: &mut Blocks, amount: i32, receive: bool, simul
         }
     }
     initial - left
+}
+
+pub(crate) fn available(blocks: &Blocks, receive: bool) -> Option<i64> {
+    let mounted = Mounted::read(blocks)?;
+    Some(
+        mounted
+            .groups
+            .iter()
+            .map(|(_, _, _, group)| {
+                i64::from(if receive {
+                    group.capacity - group.energy
+                } else {
+                    group.energy
+                })
+            })
+            .sum(),
+    )
+}
+
+/// Refund only the unaccepted suffix of the extraction, preserving the exact
+/// original distribution across independent mounted accumulator controllers.
+pub(crate) fn refund_extraction(
+    blocks: &mut Blocks,
+    before: &Blocks,
+    reserved: i32,
+    accepted: i32,
+) -> bool {
+    if !(0..=reserved).contains(&accepted) {
+        return false;
+    }
+    let mut expected = before.clone();
+    if move_energy(&mut expected, reserved, false, false) != reserved {
+        return false;
+    }
+    let (Some(current), Some(expected_groups)) = (Mounted::read(blocks), Mounted::read(&expected))
+    else {
+        return false;
+    };
+    if current.groups != expected_groups.groups {
+        return false;
+    }
+    let mut desired = before.clone();
+    if move_energy(&mut desired, accepted, false, false) != accepted {
+        return false;
+    }
+    let Some(desired) = Mounted::read(&desired) else {
+        return false;
+    };
+    let replacements: HashMap<_, _> = current
+        .groups
+        .iter()
+        .zip(desired.groups)
+        .filter_map(|(current, desired)| (current.3 != desired.3).then_some((desired.0, desired.3)))
+        .collect();
+    for block in &mut blocks.block_list {
+        if let Some(group) = replacements.get(&pos(block.local_pos())) {
+            group.write(block.nbt.as_mut().expect("validated mounted controller"));
+        }
+    }
+    true
 }
 
 pub(crate) fn transfer_body(
@@ -273,6 +420,48 @@ unsafe extern "C" fn transfer(
     })
 }
 
+unsafe extern "C" fn quote(
+    raw: abi::WorldRef,
+    target: Pos,
+    receive: bool,
+    out: *mut StoreQuote,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let Some(value) = crate::addon_bearings::energy_quote(world, target, receive) else {
+            return false;
+        };
+        // SAFETY: caller supplies writable output for this call.
+        unsafe { out.write(value) };
+        true
+    })
+}
+
+unsafe extern "C" fn extract_to(
+    raw: abi::WorldRef,
+    target: Pos,
+    amount: i32,
+    sink: SinkCallback,
+    context: *mut std::ffi::c_void,
+) -> i64 {
+    if amount <= 0 || context.is_null() {
+        return 0;
+    }
+    let mut accepted = 0;
+    crate::addon_kinetics::guarded(raw, |world| {
+        accepted = crate::addon_bearings::extract_to(world, target, amount, |reserved| {
+            // SAFETY: dispatcher lends a single-use callback for this synchronous route.
+            checked_amount(i64::from(reserved), unsafe {
+                sink(context, i64::from(reserved))
+            }) as i32
+        });
+        true
+    });
+    i64::from(accepted)
+}
+
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: process-lifetime table of the advertised layout.
@@ -283,10 +472,11 @@ fn capacity(spec: StorageSpec, width: u8, height: u8) -> Option<i32> {
     if !(1..=spec.max_width).contains(&width) || !(1..=spec.max_height).contains(&height) {
         return None;
     }
-    spec.capacity_per_block
-        .checked_mul(i32::from(width).pow(2))?
-        .checked_mul(i32::from(height))
-        .filter(|&n| n > 0)
+    (spec.capacity_per_block >= 0).then(|| {
+        spec.capacity_per_block
+            .saturating_mul(i32::from(width).pow(2))
+            .saturating_mul(i32::from(height))
+    })
 }
 
 unsafe extern "C" fn declare_storage(id: abi::Str, spec: StorageSpec) -> bool {
@@ -368,9 +558,9 @@ impl Group {
         let width = u8::try_from(number("Size", 1)?).ok()?;
         let height = u8::try_from(number("Height", 1)?).ok()?;
         let capacity = capacity(spec, width, height)?;
-        if number("EnergyCapacity", capacity)? != capacity {
-            return None;
-        }
+        // Capacity is derived from the current mod configuration. The saved
+        // value is metadata and may be stale after an operator changes it.
+        let _saved_capacity = number("EnergyCapacity", capacity)?;
         let energy = match tag.get("EnergyContent") {
             None if width == 1 && height == 1 => 0,
             Some(Value::Compound(energy)) => match energy.get("energy") {
@@ -379,10 +569,10 @@ impl Group {
             },
             _ => return None,
         };
-        (0..=capacity).contains(&energy).then_some(Self {
+        (energy >= 0).then_some(Self {
             width,
             height,
-            energy,
+            energy: energy.min(capacity),
             capacity,
         })
     }
@@ -680,6 +870,82 @@ mod tests {
         assert_eq!(energy(&blocks), 7_500_000);
         blocks.block_list.pop();
         assert_eq!(move_energy(&mut blocks, 1, false, false), 0);
+    }
+
+    #[test]
+    fn changed_storage_capacity_recomputes_and_clamps_saved_energy() {
+        let blocks = fixture();
+        let root = pos([0, 0, 0]);
+        let tag = blocks
+            .block_list
+            .iter()
+            .find(|block| pos(block.local_pos()) == root)
+            .and_then(|block| block.nbt.as_ref())
+            .unwrap();
+
+        let expanded = Group::read(
+            tag,
+            StorageSpec {
+                capacity_per_block: 3_000_000,
+                max_width: 8,
+                max_height: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(expanded.capacity, 12_000_000);
+        assert_eq!(expanded.energy, 7_500_000);
+
+        let reduced = Group::read(
+            tag,
+            StorageSpec {
+                capacity_per_block: 1_000_000,
+                max_width: 8,
+                max_height: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(reduced.capacity, 4_000_000);
+        assert_eq!(reduced.energy, 4_000_000);
+        let mut rewritten = tag.clone();
+        reduced.write(&mut rewritten);
+        assert_eq!(
+            rewritten.get("EnergyCapacity"),
+            Some(&Value::Int(4_000_000))
+        );
+    }
+
+    #[test]
+    fn partial_extraction_refunds_the_original_group_distribution() {
+        let mut blocks = fixture();
+        let mut palette = HashMap::new();
+        let root = pos([4, 0, 0]);
+        let group = Group {
+            width: 1,
+            height: 1,
+            energy: 5000,
+            capacity: 2_000_000,
+        };
+        blocks.push(root, PaletteEntry::parse(ID), &mut palette).nbt =
+            Some(placed_tag(Tag::new(), root, root, group));
+        // Make the first controller insufficient so both groups are debited.
+        let first = pos([0, 0, 0]);
+        for block in &mut blocks.block_list {
+            if pos(block.local_pos()) == first {
+                let tag = block.nbt.as_mut().unwrap();
+                let mut group = Group::read(tag, SPEC).unwrap();
+                group.energy = 1000;
+                group.write(tag);
+            }
+        }
+        let before = blocks.clone();
+        assert_eq!(available(&blocks, false), Some(6000));
+        assert_eq!(move_energy(&mut blocks, 5000, false, false), 5000);
+        assert!(refund_extraction(&mut blocks, &before, 5000, 1500));
+        let groups = Mounted::read(&blocks).unwrap().groups;
+        assert_eq!(groups[0].3.energy, 0);
+        assert_eq!(groups[1].3.energy, 4500);
+        assert_eq!(available(&blocks, false), Some(4500));
+        assert!(!refund_extraction(&mut blocks, &before, 5000, 1500));
     }
 
     #[test]

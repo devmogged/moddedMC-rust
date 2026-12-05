@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "mmm",
+    "mbm",
+    "mmm"
+  ],
+  "key": {
+    "m": "minecraft:oak_planks",
+    "b": "minecraft:lever"
+  },
+  "result": {
+    "id": "sophisticatedstorage:chest",
+    "count": 1
+  }
+}

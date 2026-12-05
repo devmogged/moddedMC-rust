@@ -4,12 +4,14 @@ import dev.moddedmc.companion.Companion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -43,26 +45,44 @@ abstract class CarrierShapeMixin {
 
     @Inject(method = {"getFaceOcclusionShape", "getOcclusionShape"}, at = @At("HEAD"), cancellable = true)
     private void moddedmc$occlusion(CallbackInfoReturnable<VoxelShape> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(Shapes.empty());
+        if (moddedmc$transparent()) result.setReturnValue(Shapes.empty());
     }
 
-    @Inject(method = {"isSolidRender", "canOcclude", "isCollisionShapeFullBlock"}, at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"isSolidRender", "canOcclude"}, at = @At("HEAD"), cancellable = true)
     private void moddedmc$notSolid(CallbackInfoReturnable<Boolean> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(false);
+        if (moddedmc$transparent()) result.setReturnValue(false);
+    }
+
+    @Inject(method = "isCollisionShapeFullBlock", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$notFullCollision(CallbackInfoReturnable<Boolean> result) {
+        var shape = Companion.carrierShape((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(Block.isShapeFullBlock(shape));
     }
 
     @Inject(method = "propagatesSkylightDown", at = @At("HEAD"), cancellable = true)
     private void moddedmc$skylight(CallbackInfoReturnable<Boolean> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(true);
+        if (moddedmc$transparent()) result.setReturnValue(true);
     }
 
     @Inject(method = "getLightDampening", at = @At("HEAD"), cancellable = true)
     private void moddedmc$light(CallbackInfoReturnable<Integer> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(0);
+        if (moddedmc$transparent()) result.setReturnValue(0);
     }
 
     @Inject(method = "getShadeBrightness", at = @At("HEAD"), cancellable = true)
     private void moddedmc$shade(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(1.0F);
+        if (moddedmc$transparent()) result.setReturnValue(1.0F);
+    }
+
+    @Inject(method = "skipRendering", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$glassFaces(BlockState neighbor, Direction direction, CallbackInfoReturnable<Boolean> result) {
+        var skip = Companion.glassSkipRendering((BlockState)(Object)this, neighbor);
+        if (skip != null) result.setReturnValue(skip);
+    }
+
+    @Unique
+    private boolean moddedmc$transparent() {
+        var state = (BlockState)(Object)this;
+        return Companion.glassLayer(state) != null || Companion.carrierShape(state) != null;
     }
 }

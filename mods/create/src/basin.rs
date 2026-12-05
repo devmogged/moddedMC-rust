@@ -20,6 +20,9 @@ use crate::{
     },
 };
 
+mod visual;
+pub(crate) use visual::Visuals;
+
 pub const ID: &str = "create:basin";
 pub const FACINGS: [&str; 5] = ["down", "north", "south", "west", "east"];
 
@@ -159,8 +162,27 @@ pub struct Basin {
 }
 
 impl Basin {
+    pub(crate) fn tooltip_contents(bytes: &[u8]) -> Option<(Vec<BasinStack>, Vec<FluidStack>)> {
+        let basin = Self::from_bytes(bytes)?;
+        let items = basin
+            .inventories
+            .iter()
+            .flat_map(|inventory| (0..BASIN_SLOTS).filter_map(|slot| inventory.slot(slot)))
+            .cloned()
+            .collect();
+        let fluids = BasinTanks::load(&basin.data)?
+            .rendered_fluids()
+            .cloned()
+            .collect();
+        Some((items, fluids))
+    }
+
     pub fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let data: HashMap<String, Value> = fastnbt::from_bytes(&world.entity(pos)?).ok()?;
+        Self::from_bytes(&world.entity(pos)?)
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
         let mut inventories = [BasinInventory::default(), BasinInventory::output()];
         inventories[0].load(data.get("InputItems"));
         inventories[1].load(data.get("OutputItems"));

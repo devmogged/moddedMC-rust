@@ -1,0 +1,53 @@
+# Seed tests/fixtures/createaddition-charge-config/createaddition-common.toml
+# into the new run directory config/createaddition/createaddition-common.toml.
+# Do not use -Fresh after seeding the file.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 108 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 108 2159 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:1500}
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"createaddition:capacitor",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 1500$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+await-cmd 5 block data: 0$ && data get block 2161 102 2152 energy
+cmd setblock 2163 100 2152 create:depot
+cmd setblock 2163 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2163 102 2152 {energy:4001}
+cmd summon minecraft:item 2163.5 101.5 2152.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "createaddition:electrum_nugget"$ && data get block 2163 100 2152 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2163 102 2152 energy
+cmd setblock 2165 102 2152 createaddition:tesla_coil[facing=north,powered=false]
+cmd setblock 2166 102 2152 createaddition:creative_energy
+await-cmd 10 block data: 10000$ && data get block 2165 102 2152 energy
+cmd item replace entity tester weapon.mainhand with createaddition:capacitor[minecraft:custom_data={energy:100},minecraft:max_stack_size=1]
+cmd item replace entity tester weapon.offhand with createaddition:electrum_amulet
+cmd tick sprint 2400t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 100$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 5 block data: 1500$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+cmd data merge block 2161 102 2152 {energy:400}
+await-cmd 10 block data: 1800$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+await-cmd 5 block data: 100$ && data get block 2161 102 2152 energy
+await-cmd 5 block data: 10000$ && data get block 2165 102 2152 energy
+cmd setblock 2166 102 2152 minecraft:air
+cmd setblock 2165 100 2155 createaddition:tesla_coil[facing=north,powered=false]
+cmd data merge block 2165 100 2155 {energy:750}
+await-cmd 5 block data: 750$ && data get block 2165 100 2155 energy
+cmd setblock 2165 100 2154 minecraft:redstone_block
+await-cmd 5 block data: 0$ && data get block 2165 100 2155 energy
+cmd setblock 2165 100 2154 minecraft:air
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error|sound: createaddition:little_zap|sound: createaddition:loud_zap
+stop

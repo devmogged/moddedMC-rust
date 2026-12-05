@@ -1,0 +1,41 @@
+# The released backtank shell, cogs and lowered shaft attach to the equipped player's torso.
+seed 12345
+area -8 147 -8 8 158 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 158 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client screenshot {"name":"backtank-no-armor","hide_hud":true}
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":400}]
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"copper-backtank-worn","hide_hud":true}
+tick 14
+client screenshot {"name":"copper-backtank-cogs-turned","hide_hud":true}
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:enchantments={"minecraft:protection":2}]
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"netherite-backtank-worn","hide_hud":true}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client screenshot {"name":"netherite-backtank-armor-layers","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd time set noon
+tick 10
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "create:netherite_backtank"$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client screenshot {"name":"netherite-backtank-worn-restart","hide_hud":true}
+client assert_no_render_errors
+stop

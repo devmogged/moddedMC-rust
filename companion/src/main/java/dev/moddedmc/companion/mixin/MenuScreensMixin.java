@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.PackScreen;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.WideMenuCounts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.network.chat.Component;
@@ -17,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MenuScreensMixin {
     @Inject(method = "create", at = @At("HEAD"), cancellable = true)
     private static void moddedmc$create(MenuType<?> type, Minecraft client, int syncId, Component title, CallbackInfo ci) {
+        WideMenuCounts.clear();
         String name = title.getString();
         if (!Companion.negotiated() || !name.startsWith(PackScreen.PREFIX) || client.player == null) return;
         if (type != MenuType.GENERIC_9x1 && type != MenuType.GENERIC_9x2 && type != MenuType.GENERIC_9x3

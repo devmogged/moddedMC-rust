@@ -8,7 +8,173 @@ use crate::{
     entities::Entity, guard, s,
 };
 
-pub use abi::{goal_control, goal_phase};
+pub use abi::target_reason;
+pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
+
+/// Global pre-commit attack target filter for native and mod mobs.
+#[derive(Clone, Copy)]
+pub struct TargetVeto(&'static abi::MobTargetVetoV1);
+
+pub type TargetVetoHandler = fn(World<'_>, Entity<'_>, Entity<'_>, u32) -> bool;
+static TARGET_VETO: OnceLock<TargetVetoHandler> = OnceLock::new();
+
+pub fn require_target_veto() -> Result<TargetVeto, InterfaceUnavailable> {
+    // SAFETY: the named version identifies this exact immutable table.
+    unsafe { crate::require_interface(abi::MOB_TARGET_VETO, 1) }.map(TargetVeto)
+}
+
+unsafe extern "C" fn target_veto(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    candidate: abi::EntityRef,
+    reason: u32,
+) -> bool {
+    guard("mob target veto", true, || {
+        let (Some(handler), Some(world), Some(mob), Some(candidate)) = (
+            TARGET_VETO.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+            Entity::borrowed(candidate),
+        ) else {
+            return true;
+        };
+        handler(world, mob, candidate, reason)
+    })
+}
+
+impl TargetVeto {
+    /// Register one read-only filter. Return false to deny a new target; clears are not filtered.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        handler: TargetVetoHandler,
+    ) -> Result<(), RegistrationError> {
+        TARGET_VETO
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed and the trampoline is process-lifetime.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, target_veto) })
+    }
+}
+
+/// Native carrier goals and committed attack targets.
+#[derive(Clone, Copy)]
+pub struct GoalControl(&'static abi::MobGoalControlV1);
+
+pub type TargetChangedHandler = fn(World<'_>, Entity<'_>, Option<i32>, Option<i32>);
+static TARGET_CHANGED: OnceLock<TargetChangedHandler> = OnceLock::new();
+
+unsafe extern "C" fn target_changed(world: abi::WorldRef, mob: abi::EntityRef, old: i32, new: i32) {
+    guard("target changed", (), || {
+        if let (Some(handler), Some(world), Some(mob)) = (
+            TARGET_CHANGED.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            handler(
+                world,
+                mob,
+                (old >= 0).then_some(old),
+                (new >= 0).then_some(new),
+            );
+        }
+    });
+}
+
+/// Require the appended host goal-control table without reading past older hosts.
+pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
+    let unavailable = InterfaceUnavailable {
+        name: "moddedmc:mob_goal_control",
+        version: 1,
+    };
+    let host = crate::HOST.load(std::sync::atomic::Ordering::Acquire);
+    if host.is_null() {
+        return Err(unavailable);
+    }
+    // SAFETY: the size field is part of every supported host prefix.
+    if unsafe { (&raw const (*host).size).read() }
+        < std::mem::offset_of!(abi::HostApi, mob_goal_control) + std::mem::size_of::<usize>()
+    {
+        return Err(unavailable);
+    }
+    // SAFETY: the size check includes the appended pointer; it is process-lifetime.
+    let ptr = unsafe { (&raw const (*host).mob_goal_control).read() };
+    if ptr.is_null()
+        || unsafe { ptr.cast::<usize>().read() } < std::mem::size_of::<abi::MobGoalControlV1>()
+    {
+        return Err(unavailable);
+    }
+    // SAFETY: the checked table contains every field and is immutable.
+    Ok(GoalControl(unsafe { &*ptr }))
+}
+
+impl GoalControl {
+    /// Add the native class at the specified priority. Speed is used for movement goals;
+    /// target_type is used for ACTIVE_TARGET and LOOK_AT_ENTITY (where speed is the look range).
+    pub fn add(
+        self,
+        mob: Entity<'_>,
+        kind: u32,
+        priority: u8,
+        speed: f64,
+        target_type: &str,
+    ) -> bool {
+        // SAFETY: the entity and string are borrowed for the call.
+        unsafe { (self.0.add)(mob.raw(), kind, priority, speed, s(target_type)) }
+    }
+
+    /// Remove native registrations of one class, optionally restricted to one priority.
+    pub fn remove(self, mob: Entity<'_>, kind: u32, priority: Option<u8>) -> usize {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.remove)(mob.raw(), kind, priority.map_or(-1, i32::from)) }
+    }
+
+    /// Clear native goals in the selected selector, keeping mod callback goals.
+    pub fn clear(self, mob: Entity<'_>, targets: bool) -> usize {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.clear)(mob.raw(), targets) }
+    }
+
+    pub fn set_target(self, world: World<'_>, mob: Entity<'_>, target: Option<i32>) -> bool {
+        // SAFETY: the world and entity are borrowed for the call.
+        unsafe { (self.0.set_target)(world.raw(), mob.raw(), target.unwrap_or(-1)) }
+    }
+
+    pub fn target(self, mob: Entity<'_>) -> Option<i32> {
+        // SAFETY: the entity is borrowed for the call.
+        let id = unsafe { (self.0.target)(mob.raw()) };
+        (id >= 0).then_some(id)
+    }
+
+    /// Native combat predicates for a loaded entity; zero when no candidate exists.
+    pub fn target_predicates(self, mob: Entity<'_>, target: i32) -> u32 {
+        // SAFETY: the mob is borrowed for the call.
+        unsafe { (self.0.target_predicates)(mob.raw(), target) }
+    }
+
+    pub fn set_target_changed_handler(
+        self,
+        handler: TargetChangedHandler,
+    ) -> Result<(), RegistrationError> {
+        TARGET_CHANGED
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    pub fn on_target_changed(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        if TARGET_CHANGED.get().is_none() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and the kind are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_target_changed)(reg.reg, s(kind), target_changed)
+        })
+    }
+}
 
 /// Answers a goal phase (`goal_phase`) for one mob; the answer counts for `CAN_START` and
 /// `CONTINUE`. `key` is the goal's.
@@ -40,6 +206,13 @@ pub enum MobAiExtension {
     HurtFinal,
     Heal,
     ArmorWear,
+    VanillaTempt,
+    NavigationGoals,
+    RandomSwimming,
+    /// Add goals to native mobs and use their movement, aggression and sensing.
+    VanillaGoals,
+    MountedMobControl,
+    NavigationQueries,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +226,17 @@ pub struct Goal<'a> {
     pub priority: u32,
     /// `goal_control` bits.
     pub controls: u32,
+}
+
+/// Native flee goal installed on a vanilla mob type for a logical mod species.
+pub struct VanillaAvoid<'a> {
+    pub kind: &'a str,
+    pub avoid_kind: &'a str,
+    pub priority: u8,
+    pub target_selector: bool,
+    pub distance: f64,
+    pub slow_speed: f64,
+    pub fast_speed: f64,
 }
 
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
@@ -175,6 +359,30 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, on_armor_wear),
                 "moddedmc:mob_ai.on_armor_wear",
             ),
+            MobAiExtension::VanillaTempt => (
+                std::mem::offset_of!(abi::MobAiV1, add_vanilla_tempt),
+                "moddedmc:mob_ai.add_vanilla_tempt",
+            ),
+            MobAiExtension::NavigationGoals => (
+                std::mem::offset_of!(abi::MobAiV1, add_navigation_goal),
+                "moddedmc:mob_ai.add_navigation_goal",
+            ),
+            MobAiExtension::RandomSwimming => (
+                std::mem::offset_of!(abi::MobAiV1, add_random_swimming),
+                "moddedmc:mob_ai.add_random_swimming",
+            ),
+            MobAiExtension::VanillaGoals => (
+                std::mem::offset_of!(abi::MobAiV1, can_see),
+                "moddedmc:mob_ai.vanilla_goals",
+            ),
+            MobAiExtension::MountedMobControl => (
+                std::mem::offset_of!(abi::MobAiV1, prepare_horse),
+                "moddedmc:mob_ai.mounted_mob_control",
+            ),
+            MobAiExtension::NavigationQueries => (
+                std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
+                "moddedmc:mob_ai.navigation_queries",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -295,6 +503,90 @@ impl MobAi {
             .then_some((causing, direct))
     }
 
+    /// Add a separate native temptation goal to a vanilla mob type. This does not change breeding food.
+    pub fn add_vanilla_tempt(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        item: &str,
+        priority: u8,
+        speed: f64,
+        can_scare: bool,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_tempt))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and both strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_tempt).read())(
+                reg.reg,
+                s(kind),
+                s(item),
+                priority,
+                speed,
+                can_scare,
+            )
+        })
+    }
+
+    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    pub fn add_navigation_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        goal: u32,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_navigation_goal))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and the kind string are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_navigation_goal).read())(
+                reg.reg,
+                s(kind),
+                goal,
+                priority,
+                speed,
+            )
+        })
+    }
+
+    /// Stage native random swimming with a positive interval in game ticks.
+    /// The mob's carrier supplies its navigator and movement control.
+    pub fn add_random_swimming(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+        interval: i32,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_random_swimming))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and the kind string are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_random_swimming).read())(
+                reg.reg,
+                s(kind),
+                priority,
+                speed,
+                interval,
+            )
+        })
+    }
+
     /// Set the mod's goal handler, once, before adding goals. Needs `moddedmc:entities`.
     pub fn on_goal(self, handler: GoalHandler) -> Result<(), RegistrationError> {
         HANDLER
@@ -323,6 +615,129 @@ impl MobAi {
         })
     }
 
+    /// Add a goal to a vanilla type, taking precedence over native goals of equal priority.
+    pub fn add_vanilla_goal(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &Goal<'_>,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_goal))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if HANDLER.get().is_none() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let def = abi::GoalDefinition {
+            kind: s(goal.kind),
+            key: goal.key,
+            priority: goal.priority,
+            controls: goal.controls,
+            callback: self::goal,
+        };
+        // SAFETY: the table field is size checked and registration and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_goal).read())(reg.reg, &def)
+        })
+    }
+
+    pub fn require_spawn_goal(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_spawn_goal))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_spawn_goal",
+                version: 1,
+            })
+    }
+
+    pub fn require_vanilla_avoid(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_vanilla_avoid",
+                version: 1,
+            })
+    }
+
+    pub fn add_vanilla_avoid(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &VanillaAvoid<'_>,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let def = abi::VanillaAvoidDefinition {
+            kind: s(goal.kind),
+            avoid_kind: s(goal.avoid_kind),
+            priority: goal.priority,
+            target_selector: goal.target_selector,
+            distance: goal.distance,
+            slow_speed: goal.slow_speed,
+            fast_speed: goal.fast_speed,
+        };
+        // SAFETY: the table field is size checked and the registration and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_avoid).read())(reg.reg, &def)
+        })
+    }
+
+    /// Attach a callback goal to this mob only during its fresh vanilla spawn callback.
+    pub fn add_spawn_goal(self, mob: Entity<'_>, goal: &Goal<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_spawn_goal))
+        else {
+            return false;
+        };
+        if HANDLER.get().is_none() {
+            return false;
+        }
+        let def = abi::GoalDefinition {
+            kind: s(goal.kind),
+            key: goal.key,
+            priority: goal.priority,
+            controls: goal.controls,
+            callback: self::goal,
+        };
+        // SAFETY: the field is size checked and the entity and definition are borrowed.
+        unsafe { ((&raw const (*api).add_spawn_goal).read())(mob.raw(), &def) }
+    }
+
+    pub fn strafe(self, mob: Entity<'_>, forward: f32, sideways: f32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, strafe)) else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).strafe).read())(mob.raw(), forward, sideways) }
+    }
+
+    pub fn set_aggressive(self, mob: Entity<'_>, aggressive: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_aggressive))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).set_aggressive).read())(mob.raw(), aggressive) }
+    }
+
+    pub fn can_see(self, mob: Entity<'_>, target: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, can_see)) else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and both entities are borrowed.
+        unsafe { ((&raw const (*api).can_see).read())(mob.raw(), target.raw()) }
+    }
+
     /// Mobs of `kind` drop their carrier's own goals and targets.
     pub fn replace_goals(
         self,
@@ -333,6 +748,42 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).replace_goals).read())(reg.reg, s(kind))
         })
+    }
+
+    /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
+    pub fn navigation_score(
+        self,
+        mob: Entity<'_>,
+        pos: crate::Pos,
+    ) -> Option<abi::NavigationScore> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_score))?;
+        let mut score = abi::NavigationScore::default();
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).navigation_score).read())(mob.raw(), pos, &raw mut score) }
+            .then_some(score)
+    }
+
+    /// Test a fresh native path without changing the current destination or path.
+    /// Distance is the accepted error for an incomplete path. None means unavailable.
+    pub fn navigation_reaches(
+        self,
+        mob: Entity<'_>,
+        target: [f64; 3],
+        distance: f32,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_reaches))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe {
+            ((&raw const (*api).navigation_reaches).read())(mob.raw(), abi::Vec3(target), distance)
+        } {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        }
     }
 
     /// Path to `target` at `speed` times the movement speed.
@@ -354,6 +805,20 @@ impl MobAi {
     pub fn look_at(self, mob: Entity<'_>, position: [f64; 3]) -> bool {
         // SAFETY: the mob is live for this callback.
         unsafe { ((&raw const (*self.0.ptr).look_at).read())(mob.raw(), abi::Vec3(position)) }
+    }
+
+    /// Tame and saddle an adult horse without taking it from another owner.
+    pub fn prepare_horse(self, horse: Entity<'_>, owner: Option<[u8; 16]>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_horse))
+        else {
+            return false;
+        };
+        // SAFETY: the horse is live for the callback and the extension is present.
+        unsafe {
+            ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
+        }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

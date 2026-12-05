@@ -110,12 +110,39 @@ pub(crate) fn place(args: &Placement<'_>, states: &StateIds) -> Option<u32> {
         threshold_switch::supports_stock(states, id)
             || states.funnels.contains_key(&id)
             || crate::fluids::runtime::has_transport(id)
+            || owned_storage(states, id)
     });
     ObserverState {
         mount,
         powered: false,
     }
     .id(states)
+}
+
+fn owned_storage(states: &StateIds, id: u32) -> bool {
+    states.vaults.contains_key(&id)
+        || crate::toolbox::is_toolbox(id)
+        || crate::creative_crate::is_crate(states, id)
+}
+
+/// These Create handlers allow unsided extraction of the entire visible slot.
+/// A missing or inconsistent owned snapshot must not fall back to a carrier.
+fn owned_items(world: World<'_>, pos: Pos) -> Option<Vec<Value>> {
+    let states = crate::states()?;
+    let id = read(world, pos);
+    if states.vaults.contains_key(&id) {
+        Some(crate::item_vault::visible_items(world, pos, states).unwrap_or_default())
+    } else if crate::toolbox::is_toolbox(id) {
+        Some(crate::toolbox::visible_items(world, pos).unwrap_or_default())
+    } else if crate::creative_crate::is_crate(states, id) {
+        Some(
+            crate::creative_crate::extract_batch(world, pos, i32::MAX, None)
+                .into_iter()
+                .collect(),
+        )
+    } else {
+        None
+    }
 }
 
 pub(crate) fn connects(state: ObserverState, direction: u8) -> bool {
@@ -168,6 +195,14 @@ impl Observer {
         state: ObserverState,
     ) -> i32 {
         let target = shift(pos, state.mount.target);
+        if let Some(items) = owned_items(world, target) {
+            return items
+                .iter()
+                .filter(|stack| self.data.filter.matches(stack))
+                .fold(0i32, |total, stack| {
+                    total.saturating_add(belt_inventory::count(stack).max(0))
+                });
+        }
         // Smart Observer's InvManipulationBehaviour bypasses sidedness.
         let Some(container) = crate::CONTAINERS
             .get()
@@ -218,6 +253,10 @@ impl Observer {
         state: ObserverState,
     ) -> Vec<Value> {
         let target = shift(pos, state.mount.target);
+        if let Some(mut items) = owned_items(world, target) {
+            items.retain(|stack| self.data.filter.matches(stack));
+            return items;
+        }
         let Some(container) = crate::CONTAINERS
             .get()
             .and_then(|containers| containers.at(world, target, NO_FACE))
@@ -248,6 +287,14 @@ impl Observer {
                 && belt_inventory::count(stack) > 0
                 && self.data.filter.matches(stack)
         };
+        if let Some(items) = owned_items(world, target) {
+            return items
+                .iter()
+                .find(|item| matches(item))
+                .map_or_else(String::new, |item| {
+                    crate::logistics_package::address(item).into()
+                });
+        }
         if let Some(container) = crate::CONTAINERS
             .get()
             .and_then(|containers| containers.at(world, target, NO_FACE))
@@ -352,6 +399,13 @@ fn source_signal(
             .0
             .is_some_and(|held| filter.matches(&held.item))
         {
+            DEFAULT_DELAY
+        } else {
+            0
+        };
+    }
+    if let Some(items) = owned_items(world, pos) {
+        return if items.iter().any(|item| filter.matches(item)) {
             DEFAULT_DELAY
         } else {
             0

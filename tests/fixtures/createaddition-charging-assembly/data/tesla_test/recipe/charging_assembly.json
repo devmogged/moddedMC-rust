@@ -1,0 +1,23 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {"item": "minecraft:gold_nugget"},
+  "transitional_item": {"id": "createaddition:electrum_ingot"},
+  "loops": 1,
+  "sequence": [
+    {
+      "type": "createaddition:charging",
+      "ingredients": [{"item": "createaddition:electrum_ingot"}],
+      "results": [{"id": "createaddition:electrum_ingot"}],
+      "energy": 1000,
+      "max_charge_rate": 100
+    },
+    {
+      "type": "createaddition:charging",
+      "ingredients": [{"item": "createaddition:electrum_ingot"}],
+      "results": [{"id": "createaddition:electrum_ingot"}],
+      "energy": 2000,
+      "max_charge_rate": 200
+    }
+  ],
+  "results": [{"id": "minecraft:diamond", "count": 2}]
+}

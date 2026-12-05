@@ -1,0 +1,1185 @@
+//! Release 10.18 melee effects, using the player's native equipment callbacks.
+use crate::{
+    ENTITIES, PENALTY_KEY, TRANSACTIONS,
+    catalog::{Tier, Weapon},
+    weapon_profile, weapon_stats,
+};
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
+    entities::{EntitiesExtension, Entity},
+    equipment,
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUseControl, ItemUseStagePhase, UseItem, UseResult,
+    },
+    mobs::{self, MobsExtension},
+    player_transactions::SlotEdit,
+    stacks, tags,
+};
+use std::{cell::Cell, collections::HashMap};
+
+const LACERATION: &str = "magistuarmory:laceration";
+const RAISED: &str = "magistuarmory:lance_raised";
+// LacerationEffect.java:20-21,54-55 (release 10.18).
+const LACERATION_COLOR: u32 = 0x660000;
+const LACERATION_HEALTH_PER_LEVEL: f64 = -2.0;
+const LACERATION_MAX_AMPLIFIER: u8 = 2;
+const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
+
+pub fn start() -> Result<(), InterfaceUnavailable> {
+    let equipment = equipment::require()?;
+    equipment.require_successful_weapon_hit()?;
+    equipment.require_blocking_hit()?;
+    equipment.require_attack_strength()?;
+    let entities = moddedmc_api::entities::require()?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::CombatEffects)?;
+    effects::require()?.require_custom_effects()?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    tags::require()?;
+    stacks::require()?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::ItemUseControl)?;
+    Ok(())
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    effects::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_custom_effect(
+            reg,
+            LACERATION,
+            EffectCategory::Harmful,
+            LACERATION_COLOR,
+            &[EffectModifier {
+                attribute: "minecraft:max_health",
+                id: LACERATION,
+                amount: LACERATION_HEALTH_PER_LEVEL,
+                operation: EffectModifierOperation::AddValue,
+            }],
+            // In 26.3 MobEffect.shouldApplyEffectTickThisTick returns false by
+            // default. LacerationEffect does not override it, so its
+            // applyEffectTick method is never called by the vanilla tick loop.
+            |_, _, _| true,
+        )?;
+    let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    interaction.on_item_use_control(reg, blocking_use)?;
+    interaction.on_use_item(reg, use_item)
+}
+
+type StackNbt = HashMap<String, fastnbt::Value>;
+
+fn stack_marker(stack: &StackNbt, key: &str) -> Option<i32> {
+    use fastnbt::Value;
+    match stack.get("components") {
+        None => Some(0),
+        Some(Value::Compound(components)) => match components.get("minecraft:custom_data") {
+            None => Some(0),
+            Some(Value::Compound(data)) => match data.get(key) {
+                None => Some(0),
+                Some(Value::Int(n)) => Some(*n),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+// LanceItem.java:312-319 (10.18): only the integer 1 means raised.
+fn lance_raised(stack: &StackNbt) -> Option<bool> {
+    stack_marker(stack, RAISED).map(|marker| marker == 1)
+}
+
+// MedievalWeaponItem.java:84-87,156-165 selects the built-in modifiers
+// according to the penalty marker, independently of saved attribute overrides.
+fn effect_attack_damage(weapon: Weapon, tier: Tier, stack: Option<&StackNbt>) -> f32 {
+    let penalized = stack
+        .and_then(|stack| stack_marker(stack, PENALTY_KEY))
+        .is_some_and(|marker| marker > 0);
+    let level = if penalized { weapon.two_handed } else { 0 };
+    weapon_stats(weapon, tier, level).0
+}
+
+// LanceItem.java:158-161 (10.18) scales impact wear by the held stack's
+// maximum damage, which can differ from the registered item default.
+fn lance_max_damage(stack: Option<&StackNbt>, default: i32) -> i32 {
+    use fastnbt::Value;
+    if let Some(Value::Compound(components)) = stack.and_then(|s| s.get("components"))
+        && let Some(Value::Int(max)) = components.get("minecraft:max_damage")
+        && *max > 0
+    {
+        return *max;
+    }
+    default
+}
+
+fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    data.insert(RAISED.into(), Value::Int(i32::from(raised)));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+// MedievalWeaponItem.java:219-229 (10.18): a shield in either hand
+// prevents a weapon from entering its blocking stance.
+fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str>) -> bool {
+    weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+        && [main, off]
+            .into_iter()
+            .flatten()
+            .any(|held| held == "minecraft:shield" || crate::shield_profile(held).is_some())
+}
+
+// CommonEvents.java:77-92 gives the victim's medieval blocking item priority
+// over the attacker's weapon effects. A vanilla shield does not take this branch.
+fn medieval_blocking_item(item: &str) -> bool {
+    crate::shield_profile(item).is_some()
+        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+}
+
+fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
+    let Ok(equipment) = equipment::require() else {
+        return false;
+    };
+    equipment
+        .living_use_state(target)
+        .filter(|state| state.blocking)
+        .and_then(|state| state.main_hand)
+        .and_then(|hand| equipment.living_held_item(target, hand))
+        .is_some_and(|item| medieval_blocking_item(&item))
+}
+
+// MedievalShieldItem.java:116-120 and MedievalWeaponItem.java:232-237.
+fn blocking_duration(item: &str) -> Option<std::num::NonZeroU32> {
+    let ticks = if let Some((shield, tier)) = crate::shield_profile(item) {
+        12_000.0 * shield.weight(tier)
+    } else {
+        let (weapon, _) = weapon_profile(item)?;
+        if weapon.block_limit <= 0.0 {
+            return None;
+        }
+        500.0 / weapon.weight
+    };
+    std::num::NonZeroU32::new(ticks as u32)
+}
+
+fn blocking_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, _: u32) -> ItemUseControl {
+    let Some(duration) = blocking_duration(ctx.item) else {
+        return ItemUseControl::Pass;
+    };
+    if ctx.phase != ItemUseStagePhase::Start {
+        return ItemUseControl::Handled;
+    }
+    if weapon_profile(ctx.item).is_some() {
+        let (Some(player), Ok(equipment)) = (ctx.player, equipment::require()) else {
+            return ItemUseControl::Handled;
+        };
+        let main = equipment.living_held_item(player, true);
+        let off = equipment.living_held_item(player, false);
+        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref())
+            || equipment
+                .attack_strength(player)
+                .is_none_or(|strength| strength < 1.0)
+        {
+            return ItemUseControl::Handled;
+        }
+    }
+    ItemUseControl::Start(duration)
+}
+
+pub(super) fn blocking_hit(
+    hit: &equipment::BlockingHit<'_>,
+) -> moddedmc_api::abi::BlockingResolution {
+    use rand::Rng;
+    let weapon = weapon_profile(hit.item).map(|(profile, _)| profile);
+    let parried = weapon.is_none_or(|weapon| {
+        hit.direct
+            .zip(hit.attacker)
+            .is_some_and(|(direct, attacker)| direct.id() == attacker.id())
+            && !matches!(
+                hit.damage_type,
+                "minecraft:explosion" | "minecraft:player_explosion"
+            )
+            && f32::from(rand::rng().random_range(0_u8..18)) > weapon.weight
+    });
+    let attacker_weapon = hit
+        .attacker
+        .and_then(|attacker| equipment::require().ok()?.living_held_item(attacker, true));
+    let piercing = attacker_weapon
+        .as_deref()
+        .and_then(weapon_profile)
+        .map(|(weapon, _)| {
+            let fraction = f32::from(weapon.armor_piercing) / 100.0;
+            fraction / (1.0 - fraction)
+        })
+        .unwrap_or(1.0);
+    let limit = weapon
+        .map(|weapon| weapon.block_limit)
+        .or_else(|| {
+            let (shield, tier) = crate::shield_profile(hit.item)?;
+            Some(shield.max_block_damage(tier))
+        })
+        .unwrap_or(hit.blocked);
+    // The overflow remains in the native damage source.
+    let factor = if parried && hit.incoming > limit {
+        1.5 * piercing
+    } else {
+        piercing
+    };
+    moddedmc_api::abi::BlockingResolution {
+        blocked: if parried { hit.blocked.min(limit) } else { 0.0 },
+        wear: hit.wear.saturating_add((factor * hit.incoming) as i32),
+    }
+}
+
+fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
+    if ctx.item == crate::heraldry::BAG {
+        return crate::heraldry::open_bag(ctx);
+    }
+    if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
+        return UseResult::Pass;
+    }
+    let Some(stack) = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(raised) = lance_raised(&stack) else {
+        return UseResult::Pass;
+    };
+    if set_raised(stack, !raised).is_some_and(|bytes| ctx.stack.write(&bytes)) {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+// LanceItem.java:164-168,218-223 (10.18): raise on impact and while cooling down.
+pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
+    if crate::config::general().disable_lance {
+        return;
+    }
+    let Some(slot) = player.player_selected_slot() else {
+        return;
+    };
+    let Some(item) = player.player_inventory_item(slot) else {
+        return;
+    };
+    if !weapon_profile(&item).is_some_and(|(w, _)| w.id == "chivalrylance")
+        || player.player_item_ready(&item, 0)
+    {
+        return;
+    }
+    raise_lance(world, player, slot, &item);
+}
+
+fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
+    let stack = fastnbt::from_bytes::<StackNbt>(before).ok()?;
+    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == item)
+        || lance_raised(&stack) != Some(false)
+    {
+        return None;
+    }
+    set_raised(stack, true)
+}
+
+fn raise_lance(world: World<'_>, player: Entity<'_>, slot: u32, item: &str) {
+    let Some(before) = player.player_inventory_stack(slot) else {
+        return;
+    };
+    if let (Some(after), Some(transactions)) =
+        (raised_lance_replacement(&before, item), TRANSACTIONS.get())
+    {
+        transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &before,
+                replacement: &after,
+            }],
+            None,
+        );
+    }
+}
+
+fn special(weapon: Weapon, tier: Tier) -> bool {
+    weapon.armor_piercing > 0
+        || tier.id == "silver"
+        || weapon.flamebladed
+        || weapon.halberd
+        || weapon.id == "chivalrylance"
+}
+
+pub fn register_weapon(
+    reg: &mut Registry<'_>,
+    id: &str,
+    weapon: Weapon,
+    tier: Tier,
+) -> Result<(), RegistrationError> {
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if weapon.block_limit > 0.0 {
+        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    }
+    if special(weapon, tier) {
+        equipment.on_weapon_hit(reg, id, before_hit)?;
+        equipment.on_successful_weapon_hit(reg, id, after_hit)?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Defenses {
+    armor: f32,
+    toughness: f32,
+    resistance: f32,
+    protection: u32,
+}
+
+// Saved equipment may encode enchantments directly or under a levels map.
+fn protection_level(stack: &[u8]) -> u32 {
+    use fastnbt::Value;
+    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
+        return 0;
+    };
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return 0;
+    };
+    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
+        return 0;
+    };
+    let levels = match enchantments.get("levels") {
+        Some(Value::Compound(levels)) => levels,
+        Some(_) => return 0,
+        None => enchantments,
+    };
+    let level = match levels.get("minecraft:protection") {
+        Some(Value::Byte(level)) => i32::from(*level),
+        Some(Value::Short(level)) => i32::from(*level),
+        Some(Value::Int(level)) => *level,
+        _ => 0,
+    };
+    level.clamp(0, 20) as u32
+}
+
+impl Defenses {
+    fn read(entity: Entity<'_>) -> Self {
+        let resistance = effects::require()
+            .ok()
+            .and_then(|e| e.effect_instance(entity, "minecraft:resistance"))
+            .map_or(1.0, |e| {
+                (1.0 - 0.2 * (f32::from(e.amplifier) + 1.0)).max(0.0)
+            });
+        Self {
+            armor: attribute(entity, "minecraft:armor").floor() as f32,
+            toughness: attribute(entity, "minecraft:armor_toughness") as f32,
+            resistance,
+            protection: (36..=39)
+                .filter_map(|slot| entity.player_inventory_stack(slot))
+                .map(|stack| protection_level(&stack))
+                .sum(),
+        }
+    }
+
+    // CombatHelper.java:88-134 (10.18): enchantment protection follows
+    // armor and resistance. For ordinary melee, use player armor Protection;
+    // other enchantments and absorption still require native mitigation.
+    fn remaining(self, damage: f32) -> f32 {
+        let armor = (self.armor - damage / (2.0 + self.toughness / 4.0))
+            .max(self.armor / 5.0)
+            .min(20.0);
+        damage
+            * (1.0 - armor / 25.0)
+            * self.resistance
+            * (1.0 - self.protection.min(20) as f32 / 25.0)
+    }
+}
+
+fn attribute(entity: Entity<'_>, id: &str) -> f64 {
+    entity.attribute_value(id).unwrap_or(0.0).max(0.0)
+}
+
+fn extra_damage(
+    weapon: Weapon,
+    tier: Tier,
+    undead: bool,
+    defenses: Defenses,
+    damage: f32,
+    scale: f32,
+) -> f32 {
+    if tier.id == "silver" && undead {
+        defenses.remaining(weapon.silver_damage(tier)) * scale
+    } else if defenses.armor > 0.0 {
+        f32::from(weapon.armor_piercing) / 100.0 * (damage - defenses.remaining(damage)).max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn mass(entity: Entity<'_>) -> f32 {
+    let volume = entity.body().map_or(0.0, |b| {
+        (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2])
+    });
+    (f64::from(volume as f32)
+        + (attribute(entity, "minecraft:armor") + attribute(entity, "minecraft:armor_toughness"))
+            / 20.0) as f32
+}
+
+#[derive(Clone, Copy)]
+struct Mount {
+    id: i32,
+    motion: [f64; 3],
+    minimum: f64,
+}
+
+fn mass_and_mount(world: World<'_>, entity: Entity<'_>) -> (f32, Option<Mount>) {
+    let Some(entities) = ENTITIES.get() else {
+        return (mass(entity), None);
+    };
+    let mut total = mass(entity);
+    let mut vehicle = entity.vehicle();
+    let mut root = None;
+    let mut visited = vec![entity.id()];
+    while let Some(id) = vehicle {
+        if visited.contains(&id) || visited.len() >= 16 {
+            break;
+        }
+        visited.push(id);
+        let Some((weight, next, mount)) = entities.with_entity(world, id, |v| {
+            let mount = v.view().map(|view| Mount {
+                id,
+                motion: view.motion,
+                minimum: if v.type_id().trim_start_matches("minecraft:") == "horse" {
+                    attribute(v, "minecraft:movement_speed")
+                } else {
+                    0.233
+                },
+            });
+            (mass(v), v.vehicle(), mount)
+        }) else {
+            break;
+        };
+        total += weight;
+        root = mount;
+        vehicle = next;
+    }
+    if let Ok(mobs) = mobs::require() {
+        for id in mobs.passengers(entity) {
+            total += entities.with_entity(world, id, mass).unwrap_or(0.0);
+        }
+    }
+    // An incomplete vehicle chain cannot identify the root reliably.
+    (total, if vehicle.is_none() { root } else { None })
+}
+
+fn direction(yaw: f32, pitch: f32) -> [f64; 3] {
+    let (y, p) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    [-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()]
+}
+
+// LanceItem.java:108-118, 233-237, 250-298 (10.18).
+fn charge_bonus(speed: f64, minimum: f64, mass: f32, base: f32) -> f32 {
+    let speed = speed as f32;
+    if f64::from(speed) < minimum || speed <= 0.0 {
+        return 0.0;
+    }
+    (3.0 * mass * speed).clamp(0.0, 0.7 * base)
+}
+
+fn charge_target_allowed(attacker_root: i32, target_root: i32) -> bool {
+    // ClientEvents.java:35-39 excludes living targets sharing the root vehicle.
+    attacker_root != target_root
+}
+
+// MedievalWeaponItem.java:110-113 (10.18): a uniform integer in [0, 20),
+// multiplied by the incoming damage relative to the current weapon modifier.
+fn roll_dismount(scale: f32, roll: u8) -> bool {
+    f32::from(roll) * scale >= 14.0
+}
+
+// The release attempts the dismount before applying the hit's damage.
+fn halberd_dismount(
+    weapon: Weapon,
+    passenger: bool,
+    scale: f32,
+    roll: impl FnOnce() -> u8,
+) -> bool {
+    weapon.halberd && passenger && roll_dismount(scale, roll())
+}
+
+#[derive(Clone, Copy)]
+struct Pending {
+    attacker: i32,
+    target: i32,
+    weapon: &'static str,
+    tier: &'static str,
+    laceration: f32,
+    impulse: Option<[f64; 3]>,
+    lance_wear: u32,
+}
+
+// LanceItem.java:153-161 (10.18): armored or blocking victims can consume
+// a substantial fraction of the lance's maximum durability on impact.
+fn lance_wear(
+    armor: f32,
+    blocking: bool,
+    tier: Tier,
+    max_damage: i32,
+    bonus: f32,
+    roll: f64,
+) -> u32 {
+    if blocking || armor >= 9.0 * (tier.bonus + 1.0) {
+        (f64::from(0.6 + bonus / 20.0) * roll * f64::from(max_damage)) as u32
+    } else {
+        1
+    }
+}
+
+// LanceItem.java:64-80,301-308 (10.18): recover the shaft and
+// the material-specific fragments when the lance breaks.
+fn lance_break_drops(tier: Tier) -> impl Iterator<Item = (&'static str, i32)> {
+    let material: &[(&str, i32)] = match tier.id {
+        "iron" => &[("minecraft:iron_ingot", 1)],
+        "gold" => &[("minecraft:gold_ingot", 1)],
+        "diamond" => &[("minecraft:diamond", 1)],
+        "netherite" => &[("minecraft:netherite_ingot", 1), ("minecraft:diamond", 1)],
+        "steel" => &[("magistuarmory:steel_ingot", 1)],
+        _ => &[],
+    };
+    std::iter::once(("minecraft:stick", 2)).chain(material.iter().copied())
+}
+
+fn drop_broken_lance(world: World<'_>, attacker: Entity<'_>, tier: Tier) {
+    let (Some(view), Ok(stacks)) = (attacker.view(), stacks::require()) else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    for (id, count) in lance_break_drops(tier) {
+        if let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})) {
+            stacks.spawn(world, [x, y + 1.0, z], [0.0, 0.18, 0.0], &stack);
+        }
+    }
+}
+
+// The native pre/post hooks are synchronous on the same thread. Replace the
+// pending record on every relevant pre-hit, including rejected hits.
+thread_local! { static PENDING: Cell<Option<Pending>> = const { Cell::new(None) }; }
+
+fn before_hit(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    _: &str,
+    damage: f32,
+) -> f32 {
+    PENDING.set(None);
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return damage;
+    };
+    if damage <= 0.0
+        || !target
+            .view()
+            .is_some_and(|v| v.kind & moddedmc_api::abi::ENTITY_LIVING != 0)
+    {
+        return damage;
+    }
+    if weapon.id != "chivalrylance" && victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
+    let held = attacker
+        .player_selected_slot()
+        .and_then(|slot| attacker.player_inventory_stack(slot))
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
+    let base = effect_attack_damage(weapon, tier, held.as_ref());
+    let defenses = Defenses::read(target);
+    let undead = tags::require()
+        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let mut bonus = 0.0;
+    let mut impulse = None;
+    // A stock client's direct mounted strike stands in for the release's
+    // client collision packet. An immediate strike is the dismount attempt.
+    if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
+        if held.as_ref().and_then(lance_raised) != Some(false)
+            || !attacker.player_item_ready(item, 0)
+        {
+            return 0.0;
+        }
+        let Some(view) = attacker.view() else {
+            return 0.0;
+        };
+        let (weight, mount) = mass_and_mount(world, attacker);
+        if let Some(mount) = mount {
+            let dir = direction(view.yaw, view.pitch);
+            let speed = dir.iter().zip(mount.motion).map(|(d, v)| d * v).sum();
+            let (target_mass, target_mount) = mass_and_mount(world, target);
+            if (target.vehicle().is_some() && target_mount.is_none())
+                || !charge_target_allowed(mount.id, target_mount.map_or(target.id(), |m| m.id))
+            {
+                return 0.0;
+            }
+            bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
+            if bonus > 0.0 {
+                let strength = (speed as f32 * weight / target_mass.max(f32::EPSILON)).min(1.0);
+                impulse = Some(dir.map(|d| d * f64::from(strength)));
+            }
+        }
+        if impulse.is_none() {
+            return 0.0;
+        }
+    }
+    if victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
+    let damage = damage + bonus;
+    let scale = damage / base.max(f32::EPSILON);
+    // MedievalWeaponItem.java:105-122 (10.18): the dismount precedes damage
+    // resolution and does not require a successful health-damaging hit.
+    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
+        rand::random_range(0..20)
+    }) {
+        target.stop_riding();
+    }
+    let lance_wear = if impulse.is_some() {
+        lance_wear(
+            defenses.armor,
+            target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
+            tier,
+            lance_max_damage(held.as_ref(), weapon.durability(tier)),
+            bonus,
+            rand::random::<f64>(),
+        )
+    } else {
+        0
+    };
+    PENDING.set(Some(Pending {
+        attacker: attacker.id(),
+        target: target.id(),
+        weapon: weapon.id,
+        tier: tier.id,
+        laceration: defenses.remaining(damage * scale),
+        impulse,
+        lance_wear,
+    }));
+    damage + extra_damage(weapon, tier, undead, defenses, damage, scale)
+}
+
+fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
+    let (duration, amplifier) = (
+        (damage * LACERATION_TICKS_PER_DAMAGE) as i32,
+        (damage as u8).min(LACERATION_MAX_AMPLIFIER),
+    );
+    existing.map_or((duration, amplifier), |(d, a)| {
+        (d.max(duration), a.max(amplifier))
+    })
+}
+
+fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<'_>, dealt: f32) {
+    let Some(pending) = PENDING.take() else {
+        return;
+    };
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return;
+    };
+    if pending.attacker != attacker.id()
+        || pending.target != target.id()
+        || pending.weapon != weapon.id
+        || pending.tier != tier.id
+        || dealt <= 0.0
+    {
+        return;
+    }
+    if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
+        let existing = effects::require()
+            .ok()
+            .and_then(|e| e.effect_instance(target, LACERATION))
+            .map(|e| (e.duration, e.amplifier));
+        let (duration, amplifier) = laceration(pending.laceration, existing);
+        if duration > 0 {
+            if existing.is_some() {
+                target.remove_effect(LACERATION);
+            }
+            target.add_effect(LACERATION, duration, amplifier, true, true);
+        }
+    }
+    if let Some(impulse) = pending.impulse {
+        let speed = attribute(attacker, "minecraft:attack_speed");
+        if speed > 0.0 {
+            let ticks = (20.0 / speed).clamp(1.0, 1200.0) as u32;
+            for slot in 0..36 {
+                if let Some(id) = attacker.player_inventory_item(slot) {
+                    attacker.player_item_ready(&id, ticks);
+                }
+            }
+        }
+        let push = |entity: Entity<'_>| {
+            if let Some(view) = entity.view() {
+                entity.change(&moddedmc_api::abi::EntityChange {
+                    mask: moddedmc_api::abi::SET_MOTION,
+                    motion: std::array::from_fn(|i| view.motion[i] + impulse[i]),
+                    ..Default::default()
+                });
+            }
+        };
+        if let Some(mount) = mass_and_mount(world, target).1 {
+            if let Some(entities) = ENTITIES.get() {
+                entities.with_entity(world, mount.id, push);
+            }
+            target.stop_riding();
+        } else {
+            push(target);
+        }
+        // Native held-item damage provides break handling and creative immunity.
+        // The lance's weapon component disables the normal post-hit wear.
+        if pending.lance_wear > 0
+            && let Some(slot) = attacker.player_selected_slot()
+            && attacker.player_inventory_item(slot).as_deref() == Some(item)
+            && attacker.player_damage_held_item(pending.lance_wear)
+        {
+            // The native call returns true for any durability change. Only
+            // recover materials if the original one-item stack was removed.
+            if attacker.player_inventory_item(slot).is_none() {
+                drop_broken_lance(world, attacker, tier);
+            }
+        }
+        // Raise the surviving lance before the player can switch slots.
+        if let Some(slot) = attacker.player_selected_slot() {
+            raise_lance(world, attacker, slot, item);
+        }
+    }
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+mod tests {
+    use super::*;
+    #[test]
+    fn special_effects_use_builtin_damage_selected_by_penalty_marker() {
+        use fastnbt::Value;
+        let id = "magistuarmory:iron_concavehalberd";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        assert!(weapon.two_handed > 1);
+        let mut attributes = crate::weapon_attributes(id, weapon, tier, 0);
+        let Value::Compound(damage) = &mut attributes[0] else {
+            panic!("expected attack damage modifier");
+        };
+        damage.insert("amount".into(), Value::Double(20.0));
+        let full = weapon_stats(weapon, tier, 0).0;
+        let reduced = weapon_stats(weapon, tier, weapon.two_handed).0;
+        assert!(reduced < full);
+        for (marker, expected) in [(0, full), (-1, full), (1, reduced), (3, reduced)] {
+            let stack = HashMap::from([(
+                "components".into(),
+                crate::map([
+                    (
+                        "minecraft:attribute_modifiers",
+                        Value::List(attributes.clone()),
+                    ),
+                    (
+                        "minecraft:custom_data",
+                        crate::map([(PENALTY_KEY, Value::Int(marker))]),
+                    ),
+                ]),
+            )]);
+            assert!((effect_attack_damage(weapon, tier, Some(&stack)) - expected).abs() < 0.0001);
+        }
+        assert!((effect_attack_damage(weapon, tier, None) - full).abs() < 0.0001);
+    }
+
+    #[test]
+    fn shield_use_duration_is_weighted_and_not_truncated_to_u16() {
+        let shield = "magistuarmory:iron_heatershield";
+        let (profile, tier) = crate::shield_profile(shield).unwrap();
+        assert_eq!(
+            blocking_duration(shield).unwrap().get(),
+            (12_000.0 * profile.weight(tier)) as u32
+        );
+        assert!(blocking_duration(shield).unwrap().get() > u32::from(u16::MAX));
+    }
+
+    #[test]
+    fn lance_break_drops_match_release_materials() {
+        // LanceItem.java:64-80 (10.18).
+        for tier in crate::catalog::TIERS {
+            let mut expected = vec![("minecraft:stick", 2)];
+            match tier.id {
+                "iron" => expected.push(("minecraft:iron_ingot", 1)),
+                "gold" => expected.push(("minecraft:gold_ingot", 1)),
+                "diamond" => expected.push(("minecraft:diamond", 1)),
+                "netherite" => {
+                    expected.extend([("minecraft:netherite_ingot", 1), ("minecraft:diamond", 1)])
+                }
+                "steel" => expected.push(("magistuarmory:steel_ingot", 1)),
+                _ => {}
+            }
+            assert_eq!(
+                lance_break_drops(*tier).collect::<Vec<_>>(),
+                expected,
+                "{}",
+                tier.id
+            );
+        }
+    }
+    #[test]
+    fn medieval_blocking_takes_priority_over_attacker_effects() {
+        assert!(medieval_blocking_item("magistuarmory:iron_pavese"));
+        assert!(medieval_blocking_item("magistuarmory:iron_ranseur"));
+        assert!(!medieval_blocking_item("minecraft:shield"));
+        assert!(!medieval_blocking_item("minecraft:iron_sword"));
+        for weapon in crate::catalog::WEAPONS {
+            let id = format!("magistuarmory:iron_{}", weapon.id);
+            if let Some((profile, _)) = weapon_profile(&id) {
+                assert_eq!(medieval_blocking_item(&id), profile.block_limit > 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn shield_in_either_hand_prevents_weapon_blocking() {
+        // MedievalWeaponItem.java:219-229 checks both hands for ShieldItem.
+        let weapon = "magistuarmory:steel_ranseur";
+        for shield in [
+            "minecraft:shield",
+            "magistuarmory:steel_rondache",
+            "magistuarmory:corruptedroundshield",
+        ] {
+            assert!(shield_prevents_weapon_block(
+                weapon,
+                Some(weapon),
+                Some(shield)
+            ));
+            assert!(shield_prevents_weapon_block(
+                weapon,
+                Some(shield),
+                Some(weapon)
+            ));
+            assert!(!shield_prevents_weapon_block(
+                shield,
+                Some(weapon),
+                Some(shield)
+            ));
+        }
+        assert!(!shield_prevents_weapon_block(weapon, Some(weapon), None));
+        assert!(!shield_prevents_weapon_block(
+            weapon,
+            Some(weapon),
+            Some("minecraft:torch")
+        ));
+        assert!(!shield_prevents_weapon_block(
+            weapon,
+            Some(weapon),
+            Some("other:steel_rondache")
+        ));
+        assert!(!shield_prevents_weapon_block(
+            "magistuarmory:steel_stylet",
+            None,
+            Some("minecraft:shield")
+        ));
+    }
+
+    #[test]
+    fn lance_impact_wear_uses_material_armor_threshold_and_charge_bonus() {
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let max = weapon.durability(tier);
+        let threshold = 9.0 * (tier.bonus + 1.0);
+        // LanceItem.java:158-161: threshold is inclusive; blocking is independent.
+        assert_eq!(lance_wear(threshold - 1.0, false, tier, max, 8.0, 0.5), 1);
+        assert_eq!(
+            lance_wear(threshold, false, tier, max, 8.0, 0.5),
+            (max / 2) as u32
+        );
+        assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), (max / 2) as u32);
+        assert_eq!(lance_wear(threshold, false, tier, max, 0.0, 0.0), 0);
+    }
+    #[test]
+    fn lance_impact_wear_uses_the_held_stacks_max_damage() {
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let default = weapon.durability(tier);
+        let stack = HashMap::from([(
+            "components".into(),
+            crate::map([("minecraft:max_damage", fastnbt::Value::Int(2000))]),
+        )]);
+        let max = lance_max_damage(Some(&stack), default);
+        assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), 1000);
+        assert_eq!(lance_wear(0.0, false, tier, max, 8.0, 0.5), 1);
+        assert_eq!(lance_max_damage(Some(&HashMap::new()), default), default);
+        assert_eq!(lance_max_damage(None, default), default);
+    }
+
+    #[test]
+    fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
+        let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 1.0,
+            protection: 0,
+        };
+        assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
+        // MedievalWeaponItem.java:118-119,282-285: only armored victims;
+        // the piercing percentage applies to damage prevented by defenses.
+        // The stiletto's release piercing percentage is 15 (catalog fixture).
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
+        let no_armor = Defenses {
+            armor: 0.0,
+            ..defenses
+        };
+        assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
+        let resistance = Defenses {
+            resistance: 0.8,
+            ..defenses
+        };
+        // CombatHelper.java:97-103: Resistance I leaves 80% of damage.
+        assert!((extra_damage(weapon, tier, false, resistance, 10.0, 1.0) - 1.02).abs() < 0.001);
+        // Piercing does not apply the attack scale a second time.
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
+    }
+    #[test]
+    fn silver_bonus_scales_and_takes_precedence_over_piercing() {
+        let (weapon, silver) = weapon_profile("magistuarmory:silver_stylet").unwrap();
+        let (_, iron) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 1.0,
+            protection: 0,
+        };
+        let no_armor = Defenses {
+            armor: 0.0,
+            ..defenses
+        };
+        // CombatHelper.java:61-64: round 6 / weapon speed to two decimal places.
+        assert!((weapon.silver_damage(silver) - 3.75).abs() < 0.001);
+        // MedievalWeaponItem.java:110,116-119,270-277: undead only, scaled
+        // by attack strength, even without armor; never stack with piercing.
+        assert!((extra_damage(weapon, silver, true, no_armor, 10.0, 0.5) - 1.875).abs() < 0.001);
+        assert!((extra_damage(weapon, silver, true, defenses, 10.0, 0.5) - 0.515625).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, silver, false, no_armor, 10.0, 1.0),
+            0.0
+        );
+        assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
+        assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
+    }
+    #[test]
+    fn melee_estimate_includes_worn_protection_after_resistance() {
+        use fastnbt::Value;
+        let enchantments = HashMap::from([
+            ("minecraft:protection".to_owned(), Value::Int(4)),
+            ("minecraft:projectile_protection".to_owned(), Value::Int(4)),
+        ]);
+        let stack = |enchantments| {
+            fastnbt::to_bytes(&crate::map([(
+                "components",
+                crate::map([("minecraft:enchantments", enchantments)]),
+            )]))
+            .unwrap()
+        };
+        let direct = stack(Value::Compound(enchantments.clone()));
+        let nested = stack(crate::map([("levels", Value::Compound(enchantments))]));
+        let protection = protection_level(&direct) + protection_level(&nested);
+        assert_eq!(protection, 8);
+        assert_eq!(protection_level(&[]), 0);
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 0.8,
+            protection,
+        };
+        // 10 -> 4 after armor -> 3.2 after Resistance I -> 2.176 after Protection VIII.
+        assert!((defenses.remaining(10.0) - 2.176).abs() < 0.001);
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 1.1736).abs() < 0.001);
+        let capped = Defenses {
+            protection: 40,
+            ..defenses
+        };
+        assert!((capped.remaining(10.0) - 0.64).abs() < 0.001);
+    }
+
+    #[test]
+    fn charge_threshold_cap_and_direction() {
+        // LanceItem.java:108-118, 233-237: float projection, double minimum, 70% cap.
+        assert_eq!(charge_bonus(0.232, 0.233, 3.0, 10.0), 0.0);
+        assert_eq!(charge_bonus(0.233, 0.233, 3.0, 10.0), 0.0);
+        assert!((charge_bonus(0.233_001, 0.233, 3.0, 10.0) - 2.097).abs() < 0.001);
+        assert_eq!(charge_bonus(1.0, 0.233, 10.0, 10.0), 7.0);
+        assert_eq!(charge_bonus(-1.0, 0.233, 10.0, 10.0), 0.0);
+        assert_eq!(charge_bonus(0.25, 0.25, 2.0, 10.0), 1.5);
+        assert_eq!(direction(0.0, 0.0), [0.0, 0.0, 1.0]);
+    }
+    #[test]
+    fn lance_excludes_own_mount_and_other_passengers() {
+        // ClientEvents.java:35-39.
+        assert!(!charge_target_allowed(42, 42));
+        assert!(charge_target_allowed(42, 43));
+    }
+
+    #[test]
+    fn lance_uses_mount_specific_minimum_and_forward_speed() {
+        // LanceItem.java:110-114, 250-264.
+        let forward = direction(90.0, 0.0);
+        let projected: f64 = forward
+            .iter()
+            .zip([-0.3, 0.0, 0.0])
+            .map(|(d, v)| d * v)
+            .sum();
+        assert!(charge_bonus(projected, 0.25, 2.0, 10.0) > 1.79);
+        assert_eq!(charge_bonus(projected, 0.35, 2.0, 10.0), 0.0);
+        assert_eq!(charge_bonus(-projected, 0.233, 2.0, 10.0), 0.0);
+    }
+    #[test]
+    fn halberd_dismount_probability_matches_release() {
+        // MedievalWeaponItem.java:110-113, 162-165.
+        let successes = |scale| (0..20).filter(|&roll| roll_dismount(scale, roll)).count();
+        assert_eq!(successes(0.5), 0);
+        assert_eq!(successes(1.0), 6);
+        assert_eq!(successes(2.0), 13);
+        assert!(!roll_dismount(1.0, 13));
+        assert!(roll_dismount(1.0, 14));
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_concavehalberd").unwrap();
+        assert!(weapon.halberd);
+        let full = weapon_stats(weapon, tier, 0).0;
+        let penalized = weapon_stats(weapon, tier, weapon.two_handed).0;
+        assert_eq!(successes(penalized / penalized), 6);
+        assert!(successes(penalized / full) <= 6);
+    }
+
+    #[test]
+    fn laceration_refresh() {
+        assert_eq!(laceration(1.5, None), (75, 1));
+        assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
+        assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
+    }
+
+    #[test]
+    fn halberd_roll() {
+        assert!(!roll_dismount(1.0, 13));
+        assert!(roll_dismount(1.0, 14));
+        assert!(!roll_dismount(0.5, 19));
+    }
+
+    #[test]
+    fn incoming_halberd_hit_can_dismount_before_health_damage() {
+        let (halberd, _) = weapon_profile("magistuarmory:iron_concavehalberd").unwrap();
+        let (sword, _) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        assert!(halberd_dismount(halberd, true, 1.0, || 14));
+        assert!(!halberd_dismount(halberd, false, 1.0, || panic!(
+            "not mounted"
+        )));
+        assert!(!halberd_dismount(sword, true, 1.0, || panic!(
+            "not a halberd"
+        )));
+        assert!(!halberd_dismount(halberd, true, 1.0, || 13));
+    }
+
+    #[test]
+    fn laceration_truncates_caps_and_refreshes_independently() {
+        // LacerationEffect.java:20-21: RGB color and max-health modifier.
+        assert_eq!(LACERATION_COLOR, 0x660000);
+        assert_eq!(LACERATION_HEALTH_PER_LEVEL, -2.0);
+        // LacerationEffect.java:54-55: truncate both values, cap amplifier at 2.
+        assert_eq!(laceration(0.0, None), (0, 0));
+        assert_eq!(laceration(0.125, None), (6, 0));
+        assert_eq!(laceration(1.5, None), (75, 1));
+        assert_eq!(laceration(10.0, None), (500, 2));
+        // LacerationEffect.java:57-65: preserve the larger duration and
+        // amplifier separately, even when they come from different hits.
+        assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
+        assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
+        assert_eq!(laceration(0.0, Some((80, 1))), (80, 1));
+    }
+
+    #[test]
+    fn impact_raises_only_the_surviving_lance_and_preserves_wear() {
+        use fastnbt::Value;
+        let item = "magistuarmory:iron_chivalrylance";
+        let before = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": item,
+            "count": 1i32,
+            "components": {
+                "minecraft:damage": 17i32,
+                "minecraft:custom_data": { "other": 42i32 }
+            }
+        }))
+        .unwrap();
+        let after = raised_lance_replacement(&before, item).unwrap();
+        let stack: StackNbt = fastnbt::from_bytes(&after).unwrap();
+        assert_eq!(stack_marker(&stack, RAISED), Some(1));
+        assert_eq!(stack_marker(&stack, "other"), Some(42));
+        let Some(Value::Compound(components)) = stack.get("components") else {
+            panic!("missing components");
+        };
+        assert_eq!(components.get("minecraft:damage"), Some(&Value::Int(17)));
+        assert!(raised_lance_replacement(&after, item).is_none());
+        assert!(raised_lance_replacement(&before, "minecraft:stick").is_none());
+        assert!(raised_lance_replacement(&[], item).is_none());
+    }
+
+    #[test]
+    fn only_one_is_a_raised_lance_marker() {
+        let item = "magistuarmory:iron_chivalrylance";
+        for marker in [-1i32, 0, 1, 2] {
+            let before = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": item,
+                "count": 1i32,
+                "components": {
+                    "minecraft:custom_data": { "magistuarmory:lance_raised": marker }
+                }
+            }))
+            .unwrap();
+            let stack: StackNbt = fastnbt::from_bytes(&before).unwrap();
+            assert_eq!(lance_raised(&stack), Some(marker == 1));
+            let replacement = raised_lance_replacement(&before, item);
+            if marker == 1 {
+                assert!(replacement.is_none());
+            } else {
+                let after: StackNbt = fastnbt::from_bytes(&replacement.unwrap()).unwrap();
+                assert_eq!(lance_raised(&after), Some(true));
+            }
+        }
+    }
+
+    #[test]
+    fn lance_raised_marker_preserves_penalty_and_other_data() {
+        use fastnbt::Value;
+        let stack = HashMap::from([(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([
+                    (PENALTY_KEY.into(), Value::Int(2)),
+                    ("other".into(), Value::String("keep".into())),
+                ])),
+            )])),
+        )]);
+        assert_eq!(stack_marker(&stack, RAISED), Some(0));
+        let raised: StackNbt =
+            fastnbt::from_bytes(&set_raised(stack.clone(), true).unwrap()).unwrap();
+        assert_eq!(stack_marker(&raised, RAISED), Some(1));
+        assert_eq!(stack_marker(&raised, PENALTY_KEY), Some(2));
+        let lowered: StackNbt = fastnbt::from_bytes(&set_raised(raised, false).unwrap()).unwrap();
+        assert_eq!(
+            lowered,
+            fastnbt::from_bytes::<StackNbt>(&set_raised(stack, false).unwrap()).unwrap()
+        );
+    }
+}

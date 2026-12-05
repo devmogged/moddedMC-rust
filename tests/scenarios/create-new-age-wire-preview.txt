@@ -13,16 +13,32 @@ cmd fill 3137 301 3137 3148 305 3148 minecraft:air
 wait 2
 cmd setblock 3140 301 3142 create_new_age:electrical_connector[facing=up,mode=inert]
 cmd setblock 3144 301 3142 create_new_age:street_light[light_level=0,mode=inert]
+await-cmd 10 ^Test passed && execute if block 3140 301 3142 create_new_age:electrical_connector if block 3144 301 3142 create_new_age:street_light
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 2
+await 10 Replaced a slot on tester
 cmd item replace entity tester hotbar.1 with minecraft:stick
+await 10 Replaced a slot on tester
 bot hotbar 0
+wait 1
 bot use 3140 301 3142 up
 await-cmd 8 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 wait 2
 await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
 await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
+# Live reach changes must not consume the held wire or create a world entity.
+# Exact preview extent is a graphical client check.
+cmd attribute tester minecraft:block_interaction_range base set 8
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 8(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+wait 1
+cmd attribute tester minecraft:block_interaction_range base set 2
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 2(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+wait 1
+await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
+await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
+cmd attribute tester minecraft:block_interaction_range base set 4.5
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
 bot hotbar 1
 wait 1
 await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"

@@ -119,7 +119,14 @@ impl NodeKind {
         u8::from(self == Self::Relay && slot >= 4)
     }
     fn length(self) -> i32 {
-        if self == Self::Large { 32 } else { 16 }
+        self.length_with(crate::config::get())
+    }
+    fn length_with(self, settings: &crate::config::Settings) -> i32 {
+        if self == Self::Large {
+            settings.large_connector_wire_length
+        } else {
+            settings.small_connector_wire_length
+        }
     }
 }
 
@@ -142,6 +149,7 @@ pub struct Vertex {
     loaded: bool,
     relay_demand: i32,
     throughput: i32,
+    relay_due: Option<i64>,
 }
 
 impl Vertex {
@@ -154,6 +162,7 @@ impl Vertex {
             loaded: true,
             relay_demand: 0,
             throughput: 0,
+            relay_due: None,
         }
     }
 
@@ -265,6 +274,24 @@ pub enum NodeRotation {
     Z270,
 }
 impl NodeRotation {
+    /// Create's settlement hook uses right-handed turns; the Java add-on's
+    /// named clockwise rotations use the opposite convention on each axis.
+    pub fn from_create_turns(axis: u8, turns: u8) -> Option<Self> {
+        Some(match (axis, turns) {
+            (0..=2, 0) => Self::None,
+            (0, 1) => Self::X270,
+            (0, 2) => Self::X180,
+            (0, 3) => Self::X90,
+            (1, 1) => Self::Y270,
+            (1, 2) => Self::Y180,
+            (1, 3) => Self::Y90,
+            (2, 1) => Self::Z270,
+            (2, 2) => Self::Z180,
+            (2, 3) => Self::Z90,
+            _ => return None,
+        })
+    }
+
     pub fn apply(self, BlockPos(x, y, z): BlockPos) -> BlockPos {
         let (nx, ny, nz) = (x.wrapping_neg(), y.wrapping_neg(), z.wrapping_neg());
         match self {
@@ -297,6 +324,9 @@ pub struct EnergyNetwork {
 
 impl EnergyNetwork {
     pub fn max_buffer(&self) -> i32 {
+        self.max_buffer_with(crate::config::get().connector_network_internal_buffer)
+    }
+    fn max_buffer_with(&self, configured_limit: i32) -> i32 {
         // Java int arithmetic, including the original demand-dependent limit.
         (self.members.len() as i32)
             .wrapping_mul(
@@ -304,7 +334,7 @@ impl EnergyNetwork {
                     .wrapping_add(self.in_demand.wrapping_mul(2))
                     .wrapping_add(10),
             )
-            .min(80_000)
+            .min(configured_limit)
     }
     pub fn push(&mut self, amount: i32, simulate: bool) -> i32 {
         let n = self
@@ -325,6 +355,17 @@ impl EnergyNetwork {
             self.pulled = self.pulled.wrapping_add(n);
         }
         n
+    }
+    pub(crate) fn refund_pull(&mut self, amount: i32) -> bool {
+        if amount < 0 {
+            return false;
+        }
+        let Some(output) = self.output.checked_add(amount) else {
+            return false;
+        };
+        self.output = output;
+        self.pulled = self.pulled.wrapping_sub(amount);
+        true
     }
     pub fn demand(&mut self, amount: i32) -> i32 {
         self.in_demand = self.in_demand.wrapping_add(amount);
@@ -383,6 +424,63 @@ impl WireGraph {
         self.vertices.get(&pos)
     }
 
+    pub(crate) fn positions(&self) -> impl Iterator<Item = BlockPos> + '_ {
+        self.vertices.keys().copied()
+    }
+
+    pub(crate) fn stats(&self) -> (usize, usize, usize, usize) {
+        (
+            self.vertices.len(),
+            self.vertices.values().filter(|v| v.loaded).count(),
+            self.vertices.values().filter(|v| v.verified).count(),
+            self.networks.len(),
+        )
+    }
+
+    /// Retry all saved, unverified vertices, including those already queued.
+    pub(crate) fn verify_all(&mut self) -> usize {
+        let unverified = self
+            .vertices
+            .iter()
+            .filter(|(_, v)| !v.verified)
+            .map(|(p, _)| *p);
+        let count = unverified.clone().count();
+        self.verification.extend(unverified);
+        self.verification_cursor = None;
+        count
+    }
+
+    /// Reconstruct components from authoritative live vertices and preserve
+    /// the released per-network anchor buffer restoration semantics.
+    pub(crate) fn rebuild_loaded(&mut self, vertices: Vec<(BlockPos, Vertex)>) -> bool {
+        self.rebuild();
+        let mut next = Self::default();
+        for (p, mut vertex) in vertices {
+            if vertex.kind == NodeKind::Relay {
+                vertex.relay_due = self.relay_due(p);
+            }
+            next.observe(p, vertex, true);
+        }
+        next.rebuild();
+        // Fail closed if rebuilding from the available observations would
+        // discard an existing buffer or require an unloaded disk observation.
+        if !next.verification.is_empty() {
+            return false;
+        }
+        for (&anchor, network) in &self.networks {
+            if network.stored() == (0, 0) {
+                continue;
+            }
+            let Some(target) = next.network(anchor) else {
+                return false;
+            };
+            target.restore(network.input, network.output);
+        }
+        next.persistent_dirty = true;
+        *self = next;
+        true
+    }
+
     /// Supply an authoritative world observation. Disk observations should use
     /// loaded=false; later live data replaces them. Saved graph entries are
     /// trusted for connectivity but not for proving a partner absent.
@@ -415,6 +513,9 @@ impl WireGraph {
             }
             vertex.relay_demand = old.relay_demand;
             vertex.throughput = old.throughput;
+            if old.kind == NodeKind::Relay && vertex.kind == NodeKind::Relay {
+                vertex.relay_due = old.relay_due;
+            }
         }
         self.remove_vertex(pos);
         self.persistent_dirty = true;
@@ -483,6 +584,28 @@ impl WireGraph {
         if let Some(v) = self.vertices.get_mut(&pos) {
             self.persistent_dirty |= v.kind == NodeKind::Relay && v.powered != powered;
             v.powered = powered;
+        }
+    }
+
+    pub fn relay_due(&self, pos: BlockPos) -> Option<i64> {
+        self.vertices.get(&pos).and_then(|v| v.relay_due)
+    }
+
+    pub fn schedule_relay(&mut self, pos: BlockPos, due: i64) {
+        if let Some(v) = self.vertices.get_mut(&pos)
+            && v.kind == NodeKind::Relay
+            && v.relay_due.is_none()
+        {
+            v.relay_due = Some(due);
+            self.persistent_dirty = true;
+        }
+    }
+
+    pub fn clear_relay_tick(&mut self, pos: BlockPos) {
+        if let Some(v) = self.vertices.get_mut(&pos)
+            && v.relay_due.take().is_some()
+        {
+            self.persistent_dirty = true;
         }
     }
 
@@ -758,6 +881,16 @@ impl WireGraph {
         self.networks.get_mut(&key)
     }
 
+    /// A read-only capability quote cannot rebuild or redistribute buffers.
+    /// If topology is dirty, wait for the authoritative graph tick.
+    pub(crate) fn inspect_network(&self, port: Port) -> Option<(Port, &EnergyNetwork)> {
+        if !self.dirty.is_empty() {
+            return None;
+        }
+        let key = *self.by_port.get(&port)?;
+        Some((key, self.networks.get(&key)?))
+    }
+
     // Both endpoints belong to this graph. Resolve them here rather than
     // recursively entering the stationary-energy provider under its lock.
     pub fn transfer_between(
@@ -832,6 +965,7 @@ impl WireGraph {
                 }
                 .to_owned(),
                 powered: (v.kind == NodeKind::Relay).then_some(i8::from(v.powered)),
+                relay_due: v.relay_due,
                 slots: v
                     .slots
                     .iter()
@@ -888,6 +1022,9 @@ impl WireGraph {
                 _ => continue,
             };
             let mut v = Vertex::new(kind, vertex.powered.unwrap_or(0) != 0);
+            if kind == NodeKind::Relay {
+                v.relay_due = vertex.relay_due;
+            }
             v.loaded = false;
             v.verified = false;
             for slot in vertex.slots {
@@ -939,6 +1076,8 @@ struct SavedVertex {
     kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     powered: Option<i8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay_due: Option<i64>,
     slots: Vec<SavedSlot>,
 }
 #[derive(Serialize, Deserialize)]
@@ -1104,6 +1243,26 @@ mod tests {
     }
 
     #[test]
+    fn admin_rebuild_preserves_buffers_and_refuses_unknown_partners() {
+        let mut g = graph(&[0, 1]);
+        g.connect(p(0), 0, p(1), 0, WireType::Copper).unwrap();
+        g.network(port(0)).unwrap().restore(37, 63);
+        let first = g.vertex(p(0)).unwrap().clone();
+        let second = g.vertex(p(1)).unwrap().clone();
+        assert!(!g.rebuild_loaded(vec![(p(0), first.clone())]));
+        assert_eq!(g.network(port(0)).unwrap().stored(), (37, 63));
+        assert!(g.rebuild_loaded(vec![(p(0), first), (p(1), second)]));
+        assert_eq!(g.stats(), (2, 2, 2, 1));
+        assert_eq!(g.network(port(1)).unwrap().stored(), (37, 63));
+        let bytes = g.save().unwrap();
+        let mut restored = WireGraph::load(&bytes).unwrap();
+        assert_eq!(restored.stats(), (2, 0, 0, 1));
+        assert_eq!(restored.verify_all(), 2);
+        assert_eq!(restored.unresolved(), BTreeSet::from([p(0), p(1)]));
+        assert_eq!(restored.network(port(1)).unwrap().stored(), (37, 63));
+    }
+
+    #[test]
     fn relay_ports_are_distinct_and_unloaded_powered_bridge_transfers() {
         let mut g = graph(&[0, 2]);
         g.observe(p(1), Vertex::new(NodeKind::Relay, true), true);
@@ -1121,6 +1280,25 @@ mod tests {
         g.tick();
         assert_eq!(g.relay_throughput(p(1)), Some(0));
         assert_eq!(g.network(port(2)).unwrap().pull(100, false), 100);
+    }
+
+    #[test]
+    fn pending_relay_tick_survives_observation_unload_and_save() {
+        let mut g = WireGraph::default();
+        g.observe(p(1), Vertex::new(NodeKind::Relay, false), true);
+        g.schedule_relay(p(1), 102);
+        g.schedule_relay(p(1), 104);
+        g.unload(p(1));
+        let mut restored = WireGraph::load(&g.save().unwrap()).unwrap();
+        assert_eq!(restored.relay_due(p(1)), Some(102));
+        restored.observe(p(1), Vertex::new(NodeKind::Relay, false), true);
+        assert_eq!(restored.relay_due(p(1)), Some(102));
+        restored.clear_relay_tick(p(1));
+        assert!(restored.needs_save());
+        assert_eq!(restored.relay_due(p(1)), None);
+        restored.schedule_relay(p(1), 105);
+        restored.mark_missing(p(1));
+        assert_eq!(restored.relay_due(p(1)), None);
     }
 
     #[test]
@@ -1182,6 +1360,32 @@ mod tests {
     }
 
     #[test]
+    fn create_quarter_turns_match_settled_body_coordinates() {
+        let input = BlockPos(2, 3, 4);
+        for (axis, expected) in [
+            (0, BlockPos(2, -4, 3)),
+            (1, BlockPos(4, 3, -2)),
+            (2, BlockPos(-3, 2, 4)),
+        ] {
+            let step = NodeRotation::from_create_turns(axis, 1).unwrap();
+            assert_eq!(step.apply(input), expected);
+            let mut actual = input;
+            for turns in 0..4 {
+                assert_eq!(
+                    NodeRotation::from_create_turns(axis, turns)
+                        .unwrap()
+                        .apply(input),
+                    actual
+                );
+                actual = step.apply(actual);
+            }
+            assert_eq!(actual, input);
+        }
+        assert_eq!(NodeRotation::from_create_turns(3, 1), None);
+        assert_eq!(NodeRotation::from_create_turns(0, 4), None);
+    }
+
+    #[test]
     fn dirty_save_and_bounded_verification() {
         let mut g = graph(&[0, 1, 2, 3, 4, 5]);
         assert!(g.needs_save());
@@ -1198,5 +1402,31 @@ mod tests {
         assert!(!g.needs_save());
         g.network(port(0)).unwrap().push(8, false);
         assert!(g.needs_save());
+    }
+
+    #[test]
+    fn connector_lengths_and_network_buffer_follow_common_config() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        assert_eq!(NodeKind::Small.length_with(&settings), 24);
+        assert_eq!(NodeKind::Large.length_with(&settings), 48);
+        assert_eq!(NodeKind::Relay.length_with(&settings), 24);
+
+        let mut network = EnergyNetwork::default();
+        network.members.insert(port(0));
+        network.in_demand = 100_000;
+        network.out_demand = 100_000;
+        assert_eq!(
+            network.max_buffer_with(settings.connector_network_internal_buffer),
+            160_000
+        );
+        assert_eq!(
+            network.max_buffer(),
+            crate::config::DEFAULT.connector_network_internal_buffer
+        );
     }
 }

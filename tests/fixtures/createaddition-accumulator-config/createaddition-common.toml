@@ -1,0 +1,6 @@
+[accumulator]
+accumulator_max_input = 200
+accumulator_max_output = 300
+accumulator_capacity = 100000
+accumulator_max_height = 4
+accumulator_max_width = 2

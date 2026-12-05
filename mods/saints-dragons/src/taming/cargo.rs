@@ -1,6 +1,6 @@
 //! DragonInventoryMenu: two attachment slots and species-specific persistent cargo.
 use super::{CHEST, SADDLE, Tamed, tamed, with_attachment_lock};
-use crate::{ENTITIES, MOBS, STACKS};
+use crate::{EFFECTS, ENTITIES, MOBS, STACKS};
 use fastnbt::Value;
 use moddedmc_api::{
     abi::MENU_ROUTE_PLAYER_FALLBACK,
@@ -169,18 +169,27 @@ fn access(context: &[u8; 18]) -> [Access; SLOTS] {
     })
 }
 
-fn accessible(player: Entity<'_>, mob: Entity<'_>, state: Tamed) -> bool {
+fn accessible(player: Entity<'_>, mob: Entity<'_>, state: Tamed, opening: bool) -> bool {
     let Some(mobs) = MOBS.get() else { return false };
     mob.flags() & ENTITY_ALIVE != 0
         && mobs.uuid(player) == Some(state.owner)
         && mob.view().zip(player.view()).is_some_and(|(a, b)| {
-            a.position
+            let distance_squared = a
+                .position
                 .iter()
                 .zip(b.position)
                 .map(|(a, b)| (a - b).powi(2))
-                .sum::<f64>()
-                < 64.0
+                .sum::<f64>();
+            in_menu_range(distance_squared, opening)
         })
+}
+
+fn in_menu_range(distance_squared: f64, opening: bool) -> bool {
+    if opening {
+        distance_squared <= 64.0
+    } else {
+        distance_squared < 64.0
+    }
 }
 
 pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
@@ -199,7 +208,7 @@ pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
     let Some(context) = context(mob, state) else {
         return;
     };
-    if !accessible(rider, mob, state) {
+    if !accessible(rider, mob, state, true) {
         return;
     }
     // Attachment transitions invalidate the old view; tick_reopen opens the updated one.
@@ -277,7 +286,7 @@ pub(crate) fn valid(view: Validity<'_>) -> bool {
                     tamed(mob)
                         .zip(Cargo::load(mob))
                         .is_some_and(|(state, cargo)| {
-                            accessible(rider, mob, state)
+                            accessible(rider, mob, state, false)
                                 && matches(mob, state, &cargo, view.inventory, view.context)
                         })
                 }) == Some(true)
@@ -391,10 +400,27 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
                     }
                     true
                 })
-                .then_some((drops, transitioned))
+                .then_some((drops, transitioned, state, next))
         });
-        if let Some((drops, transitioned)) = drops {
+        if let Some((drops, transitioned, before, after)) = drops {
             drop_stacks(world, mob, drops);
+            if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+                for sound in attachment_sounds(before, after).into_iter().flatten() {
+                    effects.play_sound(
+                        world,
+                        view.position,
+                        sound,
+                        moddedmc_api::effects::SOUND_NEUTRAL,
+                        1.0,
+                        1.0,
+                    );
+                }
+            }
+            if attachment_removals(before, after).0 {
+                for passenger in mobs.passengers(mob) {
+                    entities.with_entity(world, passenger, |rider| rider.stop_riding());
+                }
+            }
             if transitioned
                 && let (Some(dimension), Some(uuid)) = (world.dimension_id(), mobs.uuid(mob))
             {
@@ -406,6 +432,41 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
             }
         }
     });
+}
+
+fn attachment_removals(before: Tamed, after: Tamed) -> (bool, bool) {
+    (before.saddle && !after.saddle, before.chest && !after.chest)
+}
+
+fn attachment_sounds(before: Tamed, after: Tamed) -> [Option<&'static str>; 2] {
+    [
+        (!before.saddle && after.saddle).then_some("minecraft:entity.horse.saddle"),
+        (before.chest != after.chest).then_some("minecraft:entity.donkey.chest"),
+    ]
+}
+
+#[test]
+fn stegonaut_attachments_restore_saddle_and_detect_removal() {
+    let mut data = [0; 24];
+    data[0] = 1;
+    data[23] = 1;
+    let restored = Tamed::decode(&data).unwrap();
+    assert!(restored.saddle && restored.chest);
+    let without_chest = Tamed {
+        chest: false,
+        ..restored
+    };
+    assert_eq!(attachment_removals(restored, without_chest), (false, true));
+    assert_eq!(
+        attachment_removals(
+            without_chest,
+            Tamed {
+                saddle: false,
+                ..without_chest
+            }
+        ),
+        (true, false)
+    );
 }
 
 pub(super) fn take_on_death(mob: Entity<'_>) -> Vec<Stack> {
@@ -431,6 +492,39 @@ pub(super) fn drop_stacks(world: World<'_>, mob: Entity<'_>, stacks: Vec<Stack>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_attachment_transitions_and_distance_match_the_carriers() {
+        let mut data = [0; 24];
+        data[0] = 1;
+        data[23] = 1;
+        let equipped = Tamed::decode(&data).unwrap();
+        let saddled = Tamed {
+            chest: false,
+            ..equipped
+        };
+        let bare = Tamed {
+            saddle: false,
+            ..saddled
+        };
+        assert_eq!(
+            attachment_sounds(bare, saddled),
+            [Some("minecraft:entity.horse.saddle"), None]
+        );
+        assert_eq!(
+            attachment_sounds(saddled, equipped),
+            [None, Some("minecraft:entity.donkey.chest")]
+        );
+        assert_eq!(
+            attachment_sounds(equipped, saddled),
+            [None, Some("minecraft:entity.donkey.chest")]
+        );
+        assert_eq!(attachment_sounds(saddled, bare), [None, None]);
+        assert!(attachment_removals(saddled, bare).0);
+        assert!(in_menu_range(64.0, true));
+        assert!(!in_menu_range(64.0, false));
+        assert!(in_menu_range(63.99, false));
+    }
 
     #[test]
     fn saved_cargo_preserves_stack_components_and_empty_slots() {

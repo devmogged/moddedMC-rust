@@ -1,0 +1,104 @@
+# Smart Observer reads physical vault/toolbox stacks and a bottomless crate sample.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+cmd setblock 3002 201 3006 create:display_board[facing=north]
+cmd setblock 3001 201 3006 create:display_board[facing=north]
+cmd setblock 3002 200 3006 create:display_board[facing=north]
+cmd setblock 3001 200 3006 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3002 201 3006 YSize
+cmd setblock 3003 201 3006 create:cogwheel[axis=z]
+cmd setblock 3003 201 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 201 3007
+cmd kinetics 3003 201 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 201 3006 "moddedmc:Running"
+cmd setblock 3001 200 3004 create:item_vault[axis=x]
+cmd setblock 3003 200 3004 create:item_vault[axis=x]
+cmd setblock 3001 201 3004 minecraft:hopper[facing=down]
+cmd setblock 3003 201 3004 minecraft:hopper[facing=down]
+cmd item replace block 3001 201 3004 container.0 with minecraft:iron_ingot 5
+cmd item replace block 3003 201 3004 container.0 with minecraft:iron_ingot 7
+cmd item replace block 3003 201 3004 container.1 with minecraft:copper_ingot 3
+await-cmd 8 following block data: 5$ && data get block 3001 200 3004 Inventory.Items[0].count
+await-cmd 8 following block data: 3$ && data get block 3003 200 3004 Inventory.Items[1].count
+cmd setblock 3002 200 3004 create:item_vault[axis=x]
+await-cmd 5 following block data: 3$ && data get block 3001 200 3004 Length
+cmd setblock 3000 200 3004 create:content_observer[facing=east,powered=false,target=wall]
+cmd tp tester 3002.5 200 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 3001 201 3006 north
+wait 0.5
+bot use 3000 200 3004 up
+await-cmd 5 Test passed && execute if block 3000 201 3004 create:display_link[facing=up]
+bot hotbar 1
+wait 0.5
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label Count Items
+await-cmd 8 following block data: .*15.* && data get block 3002 201 3006 Display0.Sections[0].Text
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label List Items - Full Number
+await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*iron_ingot.* && data get block 3002 201 3006 Display0.Sections[1].Text
+await-cmd 5 following block data: .*3.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*copper_ingot.* && data get block 3002 201 3006 Display1.Sections[1].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: 5$ && data get block 3001 200 3004 Inventory.Items[0].count
+await-cmd 5 following block data: 7$ && data get block 3003 200 3004 Inventory.Items[0].count
+cmd setblock 3002 200 3004 minecraft:air
+await-cmd 8 following block data: .*5.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display1.Sections[0].Text
+cmd setblock 3001 200 3004 create:brown_toolbox
+cmd item replace block 3001 201 3004 container.0 with minecraft:gold_ingot 9
+await-cmd 8 following block data: 9$ && data get block 3001 200 3004 Items[0].count
+await-cmd 8 following block data: .*9.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*gold_ingot.* && data get block 3002 201 3006 Display0.Sections[1].Text
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label Count Items
+await-cmd 8 following block data: .*9.* && data get block 3002 201 3006 Display0.Sections[0].Text
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+wait 0.5
+bot use 3000 200 3004 west main 0 0.5 0.5
+await-cmd 8 following block data: "minecraft:iron_ingot" && data get block 3000 200 3004 Filter.id
+await-cmd 8 following block data: .*0.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: 9$ && data get block 3001 200 3004 Items[0].count
+cmd setblock 3001 201 3004 minecraft:air
+cmd setblock 3001 200 3004 create:creative_crate[facing=up]
+bot use 3001 200 3004 up main 0.5 0.875 0.5
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3001 200 3004 Filter.id
+await-cmd 8 following block data: .*64.* && data get block 3002 201 3006 Display0.Sections[0].Text
+bot hotbar 1
+wait 0.5
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label List Items - Full Number
+await-cmd 8 following block data: .*64.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*iron_ingot.* && data get block 3002 201 3006 Display0.Sections[1].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*64.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3001 200 3004 Filter.id
+bot hotbar 1
+wait 0.5
+bot use 3001 200 3004 up main 0.5 0.875 0.5
+await-cmd 8 Found no elements matching && data get block 3002 201 3006 Display0.Sections[0].Text
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

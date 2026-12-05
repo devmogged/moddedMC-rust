@@ -16,8 +16,8 @@ cmd fill 2521 101 2519 2521 101 2520 minecraft:slime_block
 cmd setblock 2521 101 2518 minecraft:cobblestone
 cmd summon minecraft:armor_stand 2521.5 102 2518.5
 wait 0.5
-cmd tick rate 1
-await 5 Set the target tick rate to 1\.0
+cmd tick freeze
+await 5 The game is frozen
 cmd kinetics 2519 101 2520 6
 # About 32 degrees around the X axis. The stand rises over a block as the support tilts.
 cmd tick sprint 18t
@@ -29,8 +29,8 @@ wait 0.5
 expect ^\[bot\] expect entity ok minecraft:armor_stand
 expect ^\[bot\] expect entity ok minecraft:block_display
 cmd kinetics 2519 101 2520 0
-wait 1.2
-cmd tick rate 20
+cmd tick unfreeze
+await 5 The game is running normally
 
 cmd tp tester 2543.5 100 2543.5
 wait 1
@@ -44,8 +44,8 @@ cmd fill 2540 101 2541 2541 101 2541 minecraft:slime_block
 cmd setblock 2542 101 2541 minecraft:cobblestone
 cmd summon minecraft:armor_stand 2542.5 102 2541.5
 wait 0.5
-cmd tick rate 1
-await 5 Set the target tick rate to 1\.0
+cmd tick freeze
+await 5 The game is frozen
 cmd kinetics 2540 101 2539 6
 cmd tick sprint 18t
 await 5 \[bot\].*commands.tick.sprint.report

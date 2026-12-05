@@ -1,0 +1,650 @@
+//! EntityGust and its sole source, BlockGustmaker (Alex's Mobs 1.22.9).
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
+    effects,
+    entities::{self, Entity, EntityChange},
+    mobs,
+    native_entity::{self, ActorKind, Event, Phase, Spawn},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    hash::{BuildHasher, Hasher, RandomState},
+    sync::{LazyLock, Mutex, OnceLock},
+};
+
+const ID: &str = "alexsmobs:gustmaker";
+const FACES: [(&str, [f64; 3]); 6] = [
+    ("north", [0., 0., -1.]),
+    ("south", [0., 0., 1.]),
+    ("west", [-1., 0., 0.]),
+    ("east", [1., 0., 0.]),
+    ("down", [0., -1., 0.]),
+    ("up", [0., 1., 0.]),
+];
+static KIND: OnceLock<ActorKind> = OnceLock::new();
+type Makers = HashMap<usize, HashMap<Pos, u64>>;
+static MAKERS: LazyLock<Mutex<Makers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Serialize, Deserialize)]
+struct Gust {
+    // Unique payload field; native actors from other mods must not merge.
+    gust_dir: [f32; 3],
+    vertical: bool,
+    #[serde(default)]
+    age: u16,
+    #[serde(default)]
+    motion: [f64; 3],
+    #[serde(default)]
+    pushed: Option<[u8; 16]>,
+}
+
+impl Gust {
+    fn new(direction: [f64; 3]) -> Self {
+        Self {
+            gust_dir: direction.map(|v| (v * 0.1) as f32),
+            vertical: direction[1] != 0.,
+            age: 0,
+            motion: [0.; 3],
+            pushed: None,
+        }
+    }
+    fn direction(&self) -> [f64; 3] {
+        self.gust_dir.map(f64::from)
+    }
+    fn merge(&mut self, other: &Self) {
+        for i in 0..3 {
+            self.gust_dir[i] += other.gust_dir[i];
+        }
+    }
+    fn next_motion(&self) -> [f64; 3] {
+        let mut motion = self.direction();
+        motion[1] -= f64::from(0.06_f32);
+        motion
+    }
+}
+
+fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|i| a[i] + b[i])
+}
+fn cell(p: [f64; 3]) -> Pos {
+    Pos {
+        x: p[0].floor() as i32,
+        y: p[1].floor() as i32,
+        z: p[2].floor() as i32,
+    }
+}
+fn bounds(p: [f64; 3], inflate: f64) -> ([f64; 3], [f64; 3]) {
+    let half = f64::from(0.8_f32) / 2.;
+    (
+        [p[0] - half - inflate, p[1] - inflate, p[2] - half - inflate],
+        [
+            p[0] + half + inflate,
+            p[1] + 2. * half + inflate,
+            p[2] + half + inflate,
+        ],
+    )
+}
+fn push_motion(mut motion: [f64; 3], touching: bool) -> [f64; 3] {
+    motion[1] += if touching { 0.068 } else { 0.063 };
+    if touching {
+        motion[1] = motion[1].max(0.);
+    }
+    motion
+}
+fn push(entity: Entity<'_>, motion: [f64; 3], touching: bool) {
+    entity.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion: push_motion(motion, touching),
+        ..Default::default()
+    });
+    if touching {
+        entity.reset_fall_distance();
+    }
+}
+
+// Ray/AABB entry fraction, including a ray starting inside the box.
+pub(super) fn entry(from: [f64; 3], delta: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+    let (mut lo, mut hi) = (0_f64, 1_f64);
+    for i in 0..3 {
+        if delta[i] == 0. {
+            if from[i] < min[i] || from[i] > max[i] {
+                return None;
+            }
+        } else {
+            let a = (min[i] - from[i]) / delta[i];
+            let b = (max[i] - from[i]) / delta[i];
+            lo = lo.max(a.min(b));
+            hi = hi.min(a.max(b));
+            if lo > hi {
+                return None;
+            }
+        }
+    }
+    Some(lo)
+}
+fn water(world: World<'_>, p: Pos) -> bool {
+    world
+        .fluid_id(p)
+        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+}
+fn wet(world: World<'_>, at: [f64; 3]) -> bool {
+    let (min, max) = bounds(at, 0.);
+    let (min, max) = (cell(min.map(|v| v + 0.001)), cell(max.map(|v| v - 0.001)));
+    (min.x..=max.x)
+        .any(|x| (min.y..=max.y).any(|y| (min.z..=max.z).any(|z| water(world, Pos { x, y, z }))))
+}
+
+// The controlled snowball trace admits only living entities. Gusts must also
+// hit items and other gusts, so use the native actor's real box and a mod-owned
+// sweep, clipped by the host's collider ray.
+fn impact(
+    world: World<'_>,
+    actor: Entity<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+) -> (Option<i32>, Option<Pos>) {
+    let Ok(es) = entities::require() else {
+        return (None, None);
+    };
+    let Ok(m) = mobs::require() else {
+        return (None, None);
+    };
+    let block = world
+        .raycast(at, add(at, motion), Some(actor.id()))
+        .and_then(|(b, _)| b);
+    let cutoff = block.map_or(1., |p| {
+        let base = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
+        world
+            .collision_shape(p)
+            .into_iter()
+            .flatten()
+            .filter_map(|b| entry(at, motion, add(base, b.min), add(base, b.max)))
+            .min_by(f64::total_cmp)
+            .unwrap_or(1.)
+    });
+    let (min, max) = bounds(at, 1.);
+    let min = std::array::from_fn(|i| min[i] + motion[i].min(0.));
+    let max = std::array::from_fn(|i| max[i] + motion[i].max(0.));
+    let hit = es
+        .entities_matching(world, min, max, actor.id(), 0)
+        .into_iter()
+        .filter_map(|id| {
+            es.with_entity(world, id, |e| {
+                if m.game_mode(e) == Some(3) {
+                    return None;
+                }
+                let b = e.body()?;
+                let t = entry(at, motion, b.min.map(|v| v - 0.3), b.max.map(|v| v + 0.3))?;
+                (t <= cutoff).then_some((id, t))
+            })
+            .flatten()
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((id, _)) = hit {
+        (Some(id), None)
+    } else {
+        (None, block)
+    }
+}
+
+fn event(event: Event<'_>) -> bool {
+    let actor = event.actor.entity;
+    let world = event.world;
+    let Some(data) = event.actor.data() else {
+        return false;
+    };
+    // The host provides one native actor callback per mod; route saved payloads.
+    let Ok(mut gust) = serde_json::from_slice::<Gust>(&data) else {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&data) {
+            if v.get("squid_grapple_owner").is_some() {
+                return super::squid_grapple::event(event, &data);
+            }
+            if v.get("board_stack").is_some() {
+                return super::straddleboard::event(event, &data);
+            }
+            if v.get("worm_shot_owner").is_some() {
+                return super::void_worm::shot_event(event, &data);
+            }
+            if v.get("void_portal_destination").is_some() {
+                return super::void_portal::event(event, &data);
+            }
+            if v.get("rocket_lifetime").is_some() {
+                return super::enderiophage_rocket::event(event, &data);
+            }
+            if v.get("ice_shard_owner").is_some() {
+                return super::ice_shard::event(event, &data);
+            }
+            if v.get("sand_shot_owner").is_some() {
+                return super::guster::shot_event(event, &data);
+            }
+            if v.get("tossed_item_owner").is_some() {
+                return super::pack3_capuchin_combat::shot_event(event, &data);
+            }
+            if v.get("mud_ball_owner").is_some() {
+                return super::mud_ball::event(event, &data);
+            }
+            if v.get("pollen_owner").is_some() {
+                return super::pack6h_pollen::event(event, &data);
+            }
+            if v.get("lasso_owner").is_some() {
+                return super::pack6h_lasso::event(event, &data);
+            }
+            if v.get("fart_owner").is_some() {
+                return super::fart::event(event, &data);
+            }
+            if v.get("tendon_segment_owner").is_some() {
+                return super::tendon_whip::event(event, &data);
+            }
+        }
+        if serde_json::from_slice::<serde_json::Value>(&data)
+            .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())
+        {
+            return super::cachalot_echo::event(event, &data);
+        }
+        return super::hemolymph::event(event, &data);
+    };
+    if event.phase == Phase::Loaded {
+        // Java saves the direction/vertical flag but not tickCount or pushedEntity.
+        gust.age = 0;
+        gust.pushed = None;
+        gust.motion = [0.; 3];
+    } else if event.phase == Phase::Tick {
+        if !tick(world, actor, &mut gust) {
+            actor.discard();
+            return false;
+        }
+    } else {
+        return false;
+    }
+    if let Ok(data) = serde_json::to_vec(&gust) {
+        event.actor.set_data(&data);
+    }
+    false
+}
+
+fn tick(world: World<'_>, actor: Entity<'_>, gust: &mut Gust) -> bool {
+    let (Some(view), Ok(es), Ok(m), Ok(actors)) = (
+        actor.view(),
+        entities::require(),
+        mobs::require(),
+        native_entity::require(),
+    ) else {
+        return false;
+    };
+    let at = view.position;
+    gust.age += 1;
+    // shortcut: the ABI has no dimension height accessor; use vanilla limits.
+    let ceiling = if matches!(
+        world.dimension_id(),
+        Some("minecraft:the_nether" | "minecraft:the_end")
+    ) {
+        256.
+    } else {
+        320.
+    };
+    if gust.age > 300 || at[1] > ceiling {
+        return false;
+    }
+    if let Ok(fx) = effects::require() {
+        // shortcut: stock dust approximates the source's client-only orbiting sprite.
+        let jitter = || super::random(1 << 24) as f64 / f64::from(1 << 24);
+        let origin = at.map(|v| v + 0.5 * (jitter() - 0.5));
+        let color = [0xf3c389_u32, 0xefb578, 0xf8d49a, 0xffe6ad][super::random(4) as usize];
+        let [_, r, g, b] = color.to_be_bytes();
+        fx.particles_with_options(
+            world,
+            "minecraft:dust",
+            origin,
+            [0.; 3],
+            0.,
+            1,
+            effects::ParticleOption::Dust {
+                rgb: [r, g, b],
+                scale: (0.4 + jitter() * 1.4) as f32,
+            },
+            None,
+        );
+    }
+    // Capture the direction before impacts, as in the source tick.
+    let direction = gust.direction();
+    if gust.age > 4 {
+        let (target, block) = impact(world, actor, at, gust.motion);
+        if block.is_some_and(|p| water(world, p)) {
+            return false;
+        }
+        if let Some(id) = target {
+            let merged = es
+                .with_entity(world, id, |e| {
+                    if let Some(mut other) = actors
+                        .data(e)
+                        .and_then(|b| serde_json::from_slice::<Gust>(&b).ok())
+                    {
+                        let Some(v) = e.view() else { return false };
+                        other.merge(gust);
+                        if let Ok(bytes) = serde_json::to_vec(&other)
+                            && actors.set_data(e, &bytes)
+                        {
+                            e.set_position(add(at, v.position).map(|v| v / 2.));
+                            return true;
+                        }
+                    } else {
+                        gust.pushed = m.uuid(e);
+                    }
+                    false
+                })
+                .unwrap_or(false);
+            if merged {
+                return false;
+            }
+        }
+    }
+    if wet(world, at) {
+        return false;
+    }
+    let (min, max) = bounds(at, 0.1);
+    let touching = es.entities_matching(world, min, max, actor.id(), 0);
+    let motion = gust.next_motion();
+    gust.motion = motion;
+    actor.set_position(add(at, direction));
+    actor.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion,
+        ..Default::default()
+    });
+    if let Some(uuid) = gust.pushed {
+        let keep = m
+            .by_uuid(world, &uuid)
+            .and_then(|id| {
+                es.with_entity(world, id, |e| {
+                    if e.view().is_some_and(|v| {
+                        v.position
+                            .into_iter()
+                            .zip(at)
+                            .map(|(a, b)| (a - b).powi(2))
+                            .sum::<f64>()
+                            <= 4.
+                    }) {
+                        push(e, motion, false);
+                        true
+                    } else {
+                        false
+                    }
+                })
+            })
+            .unwrap_or(false);
+        if !keep {
+            gust.pushed = None;
+        }
+    }
+    for id in touching {
+        es.with_entity(world, id, |e| push(e, motion, true));
+    }
+    true
+}
+
+fn spawn(world: World<'_>, p: Pos, facing: usize) {
+    let direction = FACES[facing].1;
+    let position = add(
+        [
+            f64::from(p.x) + 0.5,
+            f64::from(p.y) + 0.15,
+            f64::from(p.z) + 0.5,
+        ],
+        direction.map(|v| v * 0.7),
+    );
+    let Ok(data) = serde_json::to_vec(&Gust::new(direction)) else {
+        return;
+    };
+    spawn_actor(world, position, 0.8, &data);
+    // Neither EntityGust nor BlockGustmaker plays a sound in the source.
+}
+
+pub(super) fn spawn_actor(world: World<'_>, position: [f64; 3], size: f32, data: &[u8]) -> bool {
+    spawn_sized_actor(world, position, size, size, false, data)
+}
+
+pub(super) fn spawn_sized_actor(
+    world: World<'_>,
+    position: [f64; 3],
+    width: f32,
+    height: f32,
+    physics: bool,
+    data: &[u8],
+) -> bool {
+    spawn_sized_actor_id(world, position, width, height, physics, data).is_some()
+}
+
+pub(super) fn spawn_sized_actor_id(
+    world: World<'_>,
+    position: [f64; 3],
+    width: f32,
+    height: f32,
+    physics: bool,
+    data: &[u8],
+) -> Option<[u8; 16]> {
+    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
+        return None;
+    };
+    let mut uuid = [0; 16];
+    for chunk in uuid.as_chunks_mut::<8>().0 {
+        chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
+    }
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    actors
+        .spawn(
+            &world,
+            *kind,
+            &Spawn {
+                uuid,
+                position,
+                width,
+                height,
+                physics,
+                data,
+            },
+        )
+        .then_some(uuid)
+}
+
+fn selector(facing: usize, triggered: bool) -> String {
+    format!("{ID}[facing={},triggered={triggered}]", FACES[facing].0)
+}
+fn state(c: content::Content, id: u32) -> Option<(usize, bool)> {
+    let name = c.describe_state(id)?;
+    let properties = name
+        .strip_prefix(ID)?
+        .strip_prefix('[')?
+        .strip_suffix(']')?;
+    let facing = FACES.iter().position(|(name, _)| {
+        properties
+            .split(',')
+            .any(|p| p.strip_prefix("facing=") == Some(*name))
+    })?;
+    Some((facing, properties.split(',').any(|p| p == "triggered=true")))
+}
+pub(super) fn place(p: Placement<'_>) -> Option<u32> {
+    let yaw = f64::from(p.yaw).to_radians();
+    let pitch = f64::from(p.pitch).to_radians();
+    let opposite = [
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        -yaw.cos() * pitch.cos(),
+    ];
+    let dot = |d: [f64; 3]| d.into_iter().zip(opposite).map(|(a, b)| a * b).sum::<f64>();
+    let facing = (0..6).max_by(|&a, &b| dot(FACES[a].1).total_cmp(&dot(FACES[b].1)))?;
+    content::require().ok()?.state(&selector(facing, false))
+}
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    native_entity::require()?;
+    let c = content::require()?;
+    c.require_block_material()?;
+    for extension in [
+        WorldExtension::NeighborSignal,
+        WorldExtension::CompareState,
+        WorldExtension::CollisionShape,
+        WorldExtension::Raycast,
+        WorldExtension::FluidId,
+    ] {
+        c.require_extension(extension)?;
+    }
+    Ok(())
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let actors = native_entity::require().map_err(missing)?;
+    let _ = KIND.set(actors.register(reg, event)?);
+    let c = content::require().map_err(missing)?;
+    let variants: Vec<_> = (0..6)
+        .flat_map(|f| [false, true].map(|on| (f, on)))
+        .collect();
+    let props: Vec<_> = variants
+        .iter()
+        .map(|&(f, on)| format!("facing={},triggered={on}", FACES[f].0))
+        .collect();
+    let states: Vec<_> = variants
+        .iter()
+        .zip(&props)
+        .map(|(&(f, _), properties)| {
+            // shortcut: vanilla dispenser models until the original asset pack is available.
+            let (x, y) = [(0, 0), (0, 180), (0, 270), (0, 90), (180, 0), (0, 0)][f];
+            State {
+                properties,
+                physical: "minecraft:sandstone",
+                model: if f >= 4 {
+                    "minecraft:block/dispenser_vertical"
+                } else {
+                    "minecraft:block/dispenser"
+                },
+                rotating_model: "",
+                x,
+                y,
+                orientation: [0., 0., 0., 1.],
+                shape: &[],
+            }
+        })
+        .collect();
+    c.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Gustmaker",
+            entity: "",
+            item_model: "minecraft:item/dispenser",
+            states: &states,
+        },
+        Some(super::feeder::place),
+    )?;
+    c.set_block_material(
+        reg,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:sandstone",
+            hardness: Some(1.5),
+            map_color: Some("sand"),
+        },
+    )
+}
+
+pub fn tick_makers(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    let Ok(c) = content::require() else { return };
+    let mut makers = MAKERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&world.id())
+        .unwrap_or_default();
+    let mut changed = std::collections::HashSet::new();
+    for event in events {
+        if event.reason == content::UNLOADED {
+            makers.remove(&event.position);
+        } else if let Some((_, triggered)) = state(c, event.state) {
+            makers
+                .entry(event.position)
+                .or_insert(if triggered { now + 20 } else { now });
+            if event.reason == content::NEIGHBOR_CHANGED {
+                changed.insert(event.position);
+            }
+        }
+    }
+    makers.retain(|&p, due| {
+        if now < *due && !changed.contains(&p) {
+            return true;
+        }
+        let mut current = [0];
+        if !world.read(&[p], &mut current) {
+            return false;
+        }
+        let Some((facing, triggered)) = state(c, current[0]) else {
+            return false;
+        };
+        if triggered {
+            if now >= *due
+                && let Some(next) = c.state(&selector(facing, false))
+                && world.compare_state(p, current[0], next)
+            {
+                *due = now + 20;
+            }
+        } else if [p, Pos { y: p.y - 1, ..p }, Pos { y: p.y + 1, ..p }]
+            .into_iter()
+            .any(|p| world.has_neighbor_signal(p))
+        {
+            if let Some(next) = c.state(&selector(facing, true))
+                && world.compare_state(p, current[0], next)
+            {
+                spawn(world, p, facing);
+                *due = now + 20;
+            }
+        } else {
+            *due = now;
+        }
+        true
+    });
+    if !makers.is_empty() {
+        MAKERS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(world.id())
+            .or_default()
+            .extend(makers);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gust_moves_at_fixed_direction_and_lifts_contacts() {
+        let gust = Gust::new([1., 0., 0.]);
+        let motion = gust.next_motion();
+        assert!((gust.direction()[0] - 0.1).abs() < 1e-7);
+        assert!((motion[1] + 0.06).abs() < 1e-7);
+        assert!((push_motion(motion, true)[1] - 0.008).abs() < 1e-7);
+        assert!((push_motion(motion, false)[1] - 0.003).abs() < 1e-7);
+        let down = Gust::new([0., -1., 0.]);
+        assert!(down.vertical);
+        assert!(push_motion(down.next_motion(), true)[1].abs() < 1e-7);
+        assert!(push_motion(down.next_motion(), false)[1] < 0.);
+    }
+    #[test]
+    fn gusts_add_float_directions_without_drag() {
+        let mut a = Gust::new([1., 0., 0.]);
+        a.merge(&Gust::new([0., 1., 0.]));
+        assert!((a.direction()[0] - 0.1).abs() < 1e-7);
+        assert!((a.direction()[1] - 0.1).abs() < 1e-7);
+        a.merge(&Gust::new([-1., 0., 0.]));
+        assert!(a.direction()[0].abs() < 1e-7);
+    }
+    #[test]
+    fn sweep_respects_segment_and_initial_overlap() {
+        assert!(
+            (entry([0.; 3], [2., 0., 0.], [1., -1., -1.], [2., 1., 1.]).unwrap() - 0.5).abs()
+                < 1e-7
+        );
+        assert_eq!(entry([0.; 3], [0.; 3], [-1.; 3], [1.; 3]), Some(0.));
+        assert_eq!(entry([0.; 3], [0., 1., 0.], [1.; 3], [2.; 3]), None);
+    }
+}

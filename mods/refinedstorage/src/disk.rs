@@ -1,5 +1,6 @@
-//! Persistent Refined Storage 2.0.9 item-disk contents. The source variants
-//! use 1024, 4096, 16384 and 65536 item units. Each drive has eight slots.
+//! Persistent Refined Storage v3.2.1 item and fluid disks. The source item
+//! variants use 1024, 4096, 16384 and 65536 item units; fluid variants use
+//! 64, 256, 1024 and 4096 buckets. Each drive has eight shared slots.
 //! Every inventory mutation is a CAS of one complete drive block entity.
 
 use crate::stack::Stack;
@@ -26,6 +27,11 @@ pub enum Tier {
     SixteenK,
     SixtyFourK,
     Creative,
+    Fluid64,
+    Fluid256,
+    Fluid1024,
+    Fluid4096,
+    FluidCreative,
 }
 
 impl Tier {
@@ -36,6 +42,11 @@ impl Tier {
             "refinedstorage:16k_storage_disk" => Some(Self::SixteenK),
             "refinedstorage:64k_storage_disk" => Some(Self::SixtyFourK),
             "refinedstorage:creative_storage_disk" => Some(Self::Creative),
+            "refinedstorage:64b_fluid_storage_disk" => Some(Self::Fluid64),
+            "refinedstorage:256b_fluid_storage_disk" => Some(Self::Fluid256),
+            "refinedstorage:1024b_fluid_storage_disk" => Some(Self::Fluid1024),
+            "refinedstorage:4096b_fluid_storage_disk" => Some(Self::Fluid4096),
+            "refinedstorage:creative_fluid_storage_disk" => Some(Self::FluidCreative),
             _ => None,
         }
     }
@@ -46,6 +57,11 @@ impl Tier {
             Self::SixteenK => "refinedstorage:16k_storage_disk",
             Self::SixtyFourK => "refinedstorage:64k_storage_disk",
             Self::Creative => "refinedstorage:creative_storage_disk",
+            Self::Fluid64 => "refinedstorage:64b_fluid_storage_disk",
+            Self::Fluid256 => "refinedstorage:256b_fluid_storage_disk",
+            Self::Fluid1024 => "refinedstorage:1024b_fluid_storage_disk",
+            Self::Fluid4096 => "refinedstorage:4096b_fluid_storage_disk",
+            Self::FluidCreative => "refinedstorage:creative_fluid_storage_disk",
         }
     }
     pub fn from_block(id: &str) -> Option<Self> {
@@ -55,11 +71,35 @@ impl Tier {
             "refinedstorage:16k_storage_block" => Some(Self::SixteenK),
             "refinedstorage:64k_storage_block" => Some(Self::SixtyFourK),
             "refinedstorage:creative_storage_block" => Some(Self::Creative),
+            "refinedstorage:64b_fluid_storage_block" => Some(Self::Fluid64),
+            "refinedstorage:256b_fluid_storage_block" => Some(Self::Fluid256),
+            "refinedstorage:1024b_fluid_storage_block" => Some(Self::Fluid1024),
+            "refinedstorage:4096b_fluid_storage_block" => Some(Self::Fluid4096),
+            "refinedstorage:creative_fluid_storage_block" => Some(Self::FluidCreative),
             _ => None,
         }
     }
     pub fn part(self) -> Option<String> {
-        (self != Self::Creative).then(|| format!("refinedstorage:{}_storage_part", self.name()))
+        (!self.unlimited()).then(|| {
+            if self.fluid() {
+                format!("refinedstorage:{}_fluid_storage_part", self.name())
+            } else {
+                format!("refinedstorage:{}_storage_part", self.name())
+            }
+        })
+    }
+    pub fn fluid(self) -> bool {
+        matches!(
+            self,
+            Self::Fluid64
+                | Self::Fluid256
+                | Self::Fluid1024
+                | Self::Fluid4096
+                | Self::FluidCreative
+        )
+    }
+    pub fn unlimited(self) -> bool {
+        matches!(self, Self::Creative | Self::FluidCreative)
     }
     fn name(self) -> &'static str {
         match self {
@@ -68,6 +108,11 @@ impl Tier {
             Self::SixteenK => "16k",
             Self::SixtyFourK => "64k",
             Self::Creative => "creative",
+            Self::Fluid64 => "64b",
+            Self::Fluid256 => "256b",
+            Self::Fluid1024 => "1024b",
+            Self::Fluid4096 => "4096b",
+            Self::FluidCreative => "creative_fluid",
         }
     }
     fn from_name(name: &str) -> Option<Self> {
@@ -77,6 +122,11 @@ impl Tier {
             "16k" => Some(Self::SixteenK),
             "64k" => Some(Self::SixtyFourK),
             "creative" => Some(Self::Creative),
+            "64b" => Some(Self::Fluid64),
+            "256b" => Some(Self::Fluid256),
+            "1024b" => Some(Self::Fluid1024),
+            "4096b" => Some(Self::Fluid4096),
+            "creative_fluid" => Some(Self::FluidCreative),
             _ => None,
         }
     }
@@ -87,11 +137,16 @@ impl Tier {
             Self::SixteenK => 16384,
             Self::SixtyFourK => 65536,
             Self::Creative => u64::MAX,
+            Self::Fluid64 => 64000,
+            Self::Fluid256 => 256000,
+            Self::Fluid1024 => 1024000,
+            Self::Fluid4096 => 4096000,
+            Self::FluidCreative => u64::MAX,
         }
     }
 
     pub fn capacity_label(self) -> String {
-        if self == Self::Creative {
+        if self.unlimited() {
             "Unlimited".into()
         } else {
             self.capacity().to_string()
@@ -117,6 +172,8 @@ pub struct Disk {
     pub tier: Tier,
     pub items: Vec<Record>,
     pub tracked: Vec<Tracked>,
+    pub fluids: Vec<crate::fluid_storage::Record>,
+    pub fluid_tracked: Vec<crate::fluid_storage::Tracked>,
 }
 
 impl Disk {
@@ -125,21 +182,38 @@ impl Disk {
             tier,
             items: Vec::new(),
             tracked: Vec::new(),
+            fluids: Vec::new(),
+            fluid_tracked: Vec::new(),
         }
     }
     pub fn used(&self) -> u64 {
+        if self.tier.fluid() {
+            return self
+                .fluids
+                .iter()
+                .fold(0u64, |sum, entry| sum.saturating_add(entry.amount));
+        }
         self.items
             .iter()
             .fold(0u64, |acc, entry| acc.saturating_add(entry.count))
     }
     pub fn remaining(&self) -> u64 {
-        if self.tier == Tier::Creative {
+        if self.tier.unlimited() {
             u64::MAX
         } else {
             self.tier.capacity().saturating_sub(self.used())
         }
     }
     pub(crate) fn validate(&self) -> bool {
+        if self.tier.fluid() {
+            return self.items.is_empty()
+                && self.tracked.is_empty()
+                && self.fluid_tracked.len() <= MAX_TRACKED
+                && crate::fluid_storage::valid_records(&self.fluids, self.tier.capacity());
+        }
+        if !self.fluids.is_empty() || !self.fluid_tracked.is_empty() {
+            return false;
+        }
         self.items.len() <= MAX_TYPES
             && self.tracked.len() <= MAX_TRACKED
             && self.used() <= self.tier.capacity()
@@ -151,7 +225,7 @@ impl Disk {
             } /* storage disks cannot nest */)
     }
     pub(crate) fn insert(&mut self, item: &Stack, amount: u32) -> u32 {
-        if Tier::from_item(&item.id).is_some() {
+        if self.tier.fluid() || Tier::from_item(&item.id).is_some() {
             return 0;
         }
         let mut accepted = amount.min(self.remaining().min(u64::from(u32::MAX)) as u32);
@@ -183,6 +257,9 @@ impl Disk {
         accepted
     }
     pub(crate) fn withdraw(&mut self, item: &Stack, amount: u32) -> u32 {
+        if self.tier.fluid() {
+            return 0;
+        }
         let Some(idx) = self.items.iter().position(|r| r.sample.same_item(item)) else {
             return 0;
         };
@@ -226,6 +303,25 @@ impl Disk {
     }
     fn encode(&self) -> Option<Compound> {
         self.validate().then_some(())?;
+        if self.tier.fluid() {
+            let mut fields = Compound::from([
+                ("tier".into(), Value::String(self.tier.name().into())),
+                (
+                    "fluids".into(),
+                    crate::fluid_storage::encode_records(&self.fluids),
+                ),
+            ]);
+            if !self.fluid_tracked.is_empty() {
+                let budget = moddedmc_api::abi::MAX_STACK_BYTES
+                    .saturating_sub(512 + fastnbt::to_bytes(&fields).ok()?.len())
+                    .min(16 * 1024);
+                fields.insert(
+                    "fluid_tracked".into(),
+                    crate::fluid_storage::encode_history(&self.fluid_tracked, budget),
+                );
+            }
+            return Some(fields);
+        }
         let items = self
             .items
             .iter()
@@ -284,6 +380,20 @@ impl Disk {
             return None;
         };
         let tier = Tier::from_name(tier)?;
+        if tier.fluid() {
+            if fields.contains_key("items") || fields.contains_key("tracked") {
+                return None;
+            }
+            let mut disk = Self::empty(tier);
+            disk.fluids = crate::fluid_storage::decode_records(fields.get("fluids")?)?;
+            if let Some(history) = fields.get("fluid_tracked") {
+                disk.fluid_tracked = crate::fluid_storage::decode_history(history)?;
+            }
+            return disk.validate().then_some(disk);
+        }
+        if fields.contains_key("fluids") || fields.contains_key("fluid_tracked") {
+            return None;
+        }
         let Value::List(entries) = fields.get("items")? else {
             return None;
         };
@@ -348,6 +458,8 @@ impl Disk {
             tier,
             items,
             tracked,
+            fluids: Vec::new(),
+            fluid_tracked: Vec::new(),
         };
         disk.validate().then_some(disk)
     }
@@ -370,6 +482,7 @@ impl Drive {
         self.disks
             .iter()
             .filter_map(Option::as_ref)
+            .filter(|disk| !disk.tier.fluid())
             .map(|d| d.tier.capacity())
             .fold(0u64, u64::saturating_add)
     }
@@ -377,6 +490,7 @@ impl Drive {
         self.disks
             .iter()
             .filter_map(Option::as_ref)
+            .filter(|disk| !disk.tier.fluid())
             .map(Disk::used)
             .fold(0u64, u64::saturating_add)
     }
@@ -389,6 +503,20 @@ impl Drive {
         };
         *slot = Some(disk);
         true
+    }
+    pub fn fluid_capacity(&self) -> u64 {
+        self.disks
+            .iter()
+            .flatten()
+            .filter(|disk| disk.tier.fluid())
+            .fold(0u64, |sum, disk| sum.saturating_add(disk.tier.capacity()))
+    }
+    pub fn fluid_used(&self) -> u64 {
+        self.disks
+            .iter()
+            .flatten()
+            .filter(|disk| disk.tier.fluid())
+            .fold(0u64, |sum, disk| sum.saturating_add(disk.used()))
     }
     pub fn eject(&mut self, slot: usize) -> Option<Disk> {
         self.disks.get_mut(slot)?.take()
@@ -574,6 +702,38 @@ pub fn cartridge_item(disk: &Disk) -> Option<Vec<u8>> {
         )])),
     );
     fastnbt::to_bytes(&data).ok()
+}
+
+/// Rewrite only the saved storage contents of an already-owned cartridge.
+/// All unrelated item components (including custom_data siblings) survive.
+/// This is not a tier upgrade and cannot change the cartridge's item identity.
+pub fn replace_cartridge_contents(item: &Stack, contents: &Disk) -> Option<Stack> {
+    if load_cartridge(item)?.tier != contents.tier {
+        return None;
+    }
+    let mut data = item.key.clone();
+    data.insert("count".into(), Value::Int(1));
+    let Value::Compound(components) = data
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    custom.insert(
+        "refinedstorage_disk".into(),
+        Value::Compound(contents.encode()?),
+    );
+    let bytes = fastnbt::to_bytes(&data).ok()?;
+    if bytes.len() > moddedmc_api::abi::MAX_STACK_BYTES {
+        return None;
+    }
+    Stack::parse(&bytes)
 }
 
 /// A Storage Block has one permanently mounted capacity tier. Source RS 2

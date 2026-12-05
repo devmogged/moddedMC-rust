@@ -6,6 +6,435 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 pub use abi::{FurnaceHeat, NO_FACE};
 
 #[derive(Clone, Copy)]
+pub struct MixedItemTransfer(&'static abi::MixedItemTransferV1);
+
+pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 1) }.map(MixedItemTransfer)
+}
+
+impl MixedItemTransfer {
+    /// Settle the exact requested physical slot delta together with all opaque
+    /// digital participants. The caller accounts for the moved stack in their
+    /// replacement images. Re-read and retry if the operation rejects.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        container: &Container<'_>,
+        slot: u32,
+        expected_state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        self.compare_at(
+            container.world,
+            container.position,
+            container.face,
+            slot,
+            expected_state,
+            expected,
+            moved,
+            insert,
+            participants,
+        )
+    }
+
+    /// Coordinate-based variant: avoids discovering a live handler before
+    /// the transaction validates the loaded native endpoint.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if moved.is_empty()
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len())
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the world, descriptors and their images are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                face,
+                slot,
+                expected_state,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                insert,
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+}
+
+/// Exact native block inventory debit coupled to a durable mod mob state change.
+#[derive(Clone, Copy)]
+pub struct MobExtract(&'static abi::ContainerMobExtractV1);
+
+/// Exact entity inventory debit coupled to durable mod mob state.
+#[derive(Clone, Copy)]
+pub struct EntityMobExtract(&'static abi::EntityContainerMobExtractV1);
+
+pub fn require_entity_mob_extract() -> Result<EntityMobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) }.map(EntityMobExtract)
+}
+
+impl EntityMobExtract {
+    /// Zero for an unavailable or unsupported inventory.
+    pub fn slots(self, source: crate::entities::Entity<'_>) -> u32 {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.slots)(source.raw()) }
+    }
+
+    pub fn stack(self, source: crate::entities::Entity<'_>, slot: u32) -> Option<Vec<u8>> {
+        // SAFETY: the entity and output sink are borrowed for the call.
+        collect(|out| unsafe { (self.0.stack)(source.raw(), slot, out) })
+    }
+
+    /// Debit only if the complete source stack and destination state still match.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        source: crate::entities::Entity<'_>,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: both entities and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                source.raw(),
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
+pub fn require_mob_extract() -> Result<MobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobExtract)
+}
+
+impl MobExtract {
+    /// The caller owns the opaque destination state and must account for the
+    /// exact number of items removed, including their components.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                position,
+                face,
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
+/// Opt-in durable extraction into a registered saved-data stack key.
+#[derive(Clone, Copy)]
+pub struct JournaledExtract(&'static abi::JournaledContainerExtractV1);
+
+/// The complete source image and the selected logical output slot.
+pub struct ExtractPlan<'a> {
+    pub state: u32,
+    pub face: u8,
+    pub slot: u32,
+    pub entity: &'a [u8],
+}
+
+/// Complete replacement entity NBT and exactly one saved item.
+pub struct ExtractedItem {
+    pub entity: Vec<u8>,
+    pub stack: Vec<u8>,
+}
+
+type ExtractPlanner = fn(ExtractPlan<'_>) -> Option<ExtractedItem>;
+static EXTRACT_PLAN: std::sync::OnceLock<ExtractPlanner> = std::sync::OnceLock::new();
+
+pub fn require_journaled_extract() -> Result<JournaledExtract, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::JOURNALED_CONTAINER_EXTRACT, 1) }.map(JournaledExtract)
+}
+
+impl JournaledExtract {
+    /// Register a pure plan for blocks with a legacy output.
+    /// The callback computes the replacement and item without side effects.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        blocks: &[&str],
+        plan: ExtractPlanner,
+    ) -> Result<(), crate::RegistrationError> {
+        EXTRACT_PLAN
+            .set(plan)
+            .map_err(|_| crate::RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: registration and the block id are borrowed for this call.
+            crate::RegistrationError::from_code(unsafe {
+                (self.0.register)(registry.reg, abi::Str::from(*block), plan_extract)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Atomically extract one item into a durably saved destination stack.
+    /// Expected bytes must match the key exactly (empty bytes for an empty stack).
+    /// On success the key already contains the credited stack.
+    pub fn extract(
+        self,
+        container: &Container<'_>,
+        slot: u32,
+        destination: crate::saved_data::Key,
+        expected: &[u8],
+    ) -> bool {
+        // SAFETY: the world and expected bytes are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot,
+                destination.0,
+                abi::Str::new(expected),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn plan_extract(
+    state: u32,
+    face: u8,
+    slot: u32,
+    entity: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    let Some(plan) = EXTRACT_PLAN.get() else {
+        return false;
+    };
+    // SAFETY: the image is borrowed for the synchronous callback.
+    let entity = unsafe { entity.bytes() };
+    let Some(replacement) = std::panic::catch_unwind(|| {
+        plan(ExtractPlan {
+            state,
+            face,
+            slot,
+            entity,
+        })
+    })
+    .ok()
+    .flatten() else {
+        return false;
+    };
+    // SAFETY: the host copies both images before the sink returns.
+    unsafe {
+        (out.put)(out.ctx, 0, abi::Str::new(&replacement.entity));
+        (out.put)(out.ctx, 1, abi::Str::new(&replacement.stack));
+    }
+    true
+}
+
+/// Atomically move a ground stack into a native or opted-in mod container.
+#[derive(Clone, Copy)]
+pub struct GroundInsert(&'static abi::GroundContainerInsertV1);
+
+pub fn require_ground_insert() -> Result<GroundInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::GROUND_CONTAINER_INSERT, 1) }.map(GroundInsert)
+}
+
+impl GroundInsert {
+    /// Move exactly amount items; an empty receiver preimage denotes an empty slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn native(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        source: crate::entities::Entity<'_>,
+        expected: &[u8],
+        receiver: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: all handles and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.native)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                destination.2,
+                source.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(receiver),
+                amount,
+            )
+        }
+    }
+
+    /// Move exactly amount items through the registered pure receiver plan.
+    pub fn custom(
+        self,
+        container: &Container<'_>,
+        slot: Option<u32>,
+        source: crate::entities::Entity<'_>,
+        expected: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: all handles and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.custom)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot.unwrap_or(u32::MAX),
+                source.raw(),
+                abi::Str::new(expected),
+                amount,
+            )
+        }
+    }
+}
+
+/// Opt-in durable insertion from a registered saved-data stack key.
+#[derive(Clone, Copy)]
+pub struct JournaledInsert(&'static abi::JournaledContainerInsertV1);
+
+/// The complete receiver image and one offered item, both saved NBT.
+pub struct InsertPlan<'a> {
+    pub state: u32,
+    pub face: u8,
+    pub entity: &'a [u8],
+    pub stack: &'a [u8],
+}
+
+type Plan = fn(InsertPlan<'_>) -> Option<Vec<u8>>;
+static INSERT_PLAN: std::sync::OnceLock<Plan> = std::sync::OnceLock::new();
+
+pub fn require_journaled_insert() -> Result<JournaledInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::JOURNALED_CONTAINER_INSERT, 1) }.map(JournaledInsert)
+}
+
+impl JournaledInsert {
+    /// Register a pure plan for blocks that already registered a legacy input.
+    /// The callback must only compute replacement entity NBT, without effects.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        blocks: &[&str],
+        plan: Plan,
+    ) -> Result<(), crate::RegistrationError> {
+        INSERT_PLAN
+            .set(plan)
+            .map_err(|_| crate::RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: registration and the block id are borrowed for this call.
+            crate::RegistrationError::from_code(unsafe {
+                (self.0.register)(registry.reg, abi::Str::from(*block), plan_insert)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Atomically debit one item from the key's exact stack NBT and insert it
+    /// into the receiver. None selects stacked insertion; Some selects a slot.
+    /// On success the key already contains the remainder (empty bytes if empty).
+    pub fn insert(
+        self,
+        container: &Container<'_>,
+        slot: Option<u32>,
+        source: crate::saved_data::Key,
+        expected: &[u8],
+    ) -> bool {
+        // SAFETY: the world and expected bytes are borrowed for this call.
+        unsafe {
+            (self.0.insert)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot.unwrap_or(u32::MAX),
+                source.0,
+                abi::Str::new(expected),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn plan_insert(
+    state: u32,
+    face: u8,
+    entity: abi::Str,
+    stack: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    let Some(plan) = INSERT_PLAN.get() else {
+        return false;
+    };
+    // SAFETY: both images are borrowed for the synchronous callback.
+    let (entity, stack) = unsafe { (entity.bytes(), stack.bytes()) };
+    let Some(replacement) = std::panic::catch_unwind(|| {
+        plan(InsertPlan {
+            state,
+            face,
+            entity,
+            stack,
+        })
+    })
+    .ok()
+    .flatten() else {
+        return false;
+    };
+    // SAFETY: the host copies the replacement before the sink returns.
+    unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+    true
+}
+
+#[derive(Clone, Copy)]
 pub struct Containers(InterfacePrefix<abi::ContainersV1>);
 
 pub fn require() -> Result<Containers, InterfaceUnavailable> {
@@ -25,9 +454,16 @@ pub fn require() -> Result<Containers, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub struct Container<'a> {
     api: *const abi::ContainersV1,
+    page_api: Option<*const abi::ContainersV1>,
     world: World<'a>,
     position: Pos,
     face: u8,
+}
+
+/// A bounded scan of a container's logical slots.
+pub struct ContainerPage {
+    pub next: u32,
+    pub stacks: Vec<(u32, Vec<u8>)>,
 }
 
 /// Runs a host call that answers through a byte sink.
@@ -41,6 +477,29 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    /// Present a native chest as open without creating a player menu. Older
+    /// hosts and unsupported or unloaded containers return false.
+    pub fn open_chest_for(self, world: World<'_>, position: Pos, ticks: u16) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainersV1, open_chest_for))
+        else {
+            return false;
+        };
+        // SAFETY: the table extension and the live world borrow are checked.
+        unsafe { ((*api).open_chest_for)(world.raw(), position, ticks) }
+    }
+
+    pub fn require_pages(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainersV1, page))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINERS,
+                version: 1,
+            })
+    }
+
     pub fn require_furnace_heat(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainersV1, furnace_heat))
@@ -75,6 +534,7 @@ impl Containers {
             api: self
                 .0
                 .upto(std::mem::offset_of!(abi::ContainersV1, extract))?,
+            page_api: self.0.upto(std::mem::offset_of!(abi::ContainersV1, page)),
             world,
             position,
             face,
@@ -84,6 +544,24 @@ impl Containers {
 }
 
 impl Container<'_> {
+    /// Read occupied slots and the next logical slot to visit. A page scans at
+    /// most MAX_CONTAINER_PAGE_SLOTS slots; empty slots are omitted.
+    pub fn page(&self, start: u32, max: u32) -> Option<ContainerPage> {
+        let api = self.page_api?;
+        let mut entries = Vec::<(u32, Vec<u8>)>::new();
+        let out = abi::Sink {
+            ctx: (&raw mut entries).cast(),
+            put: collect_page,
+        };
+        // SAFETY: the appended field is present and the sink borrows entries for this call.
+        let next =
+            unsafe { ((*api).page)(self.world.raw(), self.position, self.face, start, max, out) };
+        Some(ContainerPage {
+            next: u32::try_from(next).ok()?,
+            stacks: entries,
+        })
+    }
+
     /// `getSlots`; `None` once the container is gone.
     pub fn slots(&self) -> Option<u32> {
         // SAFETY: the world is live for the call.
@@ -154,6 +632,12 @@ impl Container<'_> {
     }
 }
 
+unsafe extern "C" fn collect_page(ctx: *mut std::ffi::c_void, key: u64, bytes: abi::Str) {
+    let Ok(slot) = u32::try_from(key) else { return };
+    // SAFETY: the synchronous sink borrows the entries vector and stack bytes.
+    unsafe { (&mut *ctx.cast::<Vec<(u32, Vec<u8>)>>()).push((slot, bytes.bytes().to_vec())) };
+}
+
 /// Live atomic vanilla-container transactions.
 #[derive(Clone, Copy)]
 pub struct Transfers(&'static abi::ContainerTransferV1);
@@ -186,6 +670,131 @@ impl Transfers {
                 destination.1,
                 destination.2,
                 amount,
+            )
+        }
+    }
+}
+
+/// Opt-in crash-durable native slot transfers.
+#[derive(Clone, Copy)]
+pub struct JournaledTransfers(&'static abi::ContainerTransferV2);
+
+pub fn require_journaled_transfers() -> Result<JournaledTransfers, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v2 table.
+    unsafe { crate::require_interface(abi::CONTAINER_TRANSFER, 2) }.map(JournaledTransfers)
+}
+
+impl JournaledTransfers {
+    /// Move exactly amount between loaded native inventories. Empty destination
+    /// bytes mean an empty slot. False means neither owner was changed.
+    pub fn transfer(
+        self,
+        world: World<'_>,
+        source: (Pos, u8, u32),
+        expected: &[u8],
+        destination: (Pos, u8, u32),
+        destination_expected: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: the world and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.transfer)(
+                world.raw(),
+                source.0,
+                source.1,
+                source.2,
+                abi::Str::new(expected),
+                destination.0,
+                destination.1,
+                destination.2,
+                abi::Str::new(destination_expected),
+                amount,
+            )
+        }
+    }
+}
+
+/// Opt-in durable insertion from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);
+
+pub fn require_archive_insert() -> Result<ArchiveInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 1) }.map(ArchiveInsert)
+}
+
+impl ArchiveInsert {
+    /// Insert the entire offered stack into the exact destination preimage.
+    /// An empty expected slice denotes an empty slot. The archive replacement
+    /// must debit the offered stack; do not write the archive separately.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        expected: &[u8],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: Option<&[u8]>,
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: archive_before.is_some(),
+            expected: abi::Str::new(archive_before.unwrap_or_default()),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world, stack bytes and archive descriptor live through the call.
+        unsafe {
+            (self.0.insert)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                destination.2,
+                abi::Str::new(expected),
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
+}
+
+/// Opt-in durable stacked insertion from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveStackedInsert(&'static abi::ContainerArchiveStackedInsertV1);
+
+pub fn require_archive_stacked_insert() -> Result<ArchiveStackedInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) }
+        .map(ArchiveStackedInsert)
+}
+
+impl ArchiveStackedInsert {
+    /// Insert the entire offered stack, matching existing stacks before empty slots.
+    /// The archive replacement must debit the offered stack; do not save it separately.
+    pub fn insert_stacked(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8),
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: Option<&[u8]>,
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: archive_before.is_some(),
+            expected: abi::Str::new(archive_before.unwrap_or_default()),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world, stack bytes and archive descriptor live through the call.
+        unsafe {
+            (self.0.insert_stacked)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                abi::Str::new(offered),
+                &raw const archive,
             )
         }
     }

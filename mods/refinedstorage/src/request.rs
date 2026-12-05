@@ -169,3 +169,50 @@ pub fn start(
     })
     .ok_or("Autocrafter task list is full")
 }
+
+/// Released ensureTask: subtract work already scheduled for the exact
+/// resource, then attempt the deficit (or the largest craftable amount).
+pub fn ensure(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &super::Network,
+    resource: &Stack,
+    amount: u64,
+) {
+    let key = autocrafting::Item(resource.clone());
+    let mut running = 0u64;
+    for provider in super::autocrafters(net) {
+        let Some(state) = autocrafting::load(world, provider) else {
+            return;
+        };
+        for task in state.tasks {
+            if !task.cancelled && task.state != task::TaskState::Completed && task.resource == key {
+                running = running.saturating_add(task.amount);
+            }
+        }
+    }
+    let deficit = amount.saturating_sub(running);
+    if deficit == 0 {
+        return;
+    }
+    let Some((repository, stored)) = network(api, world, site) else {
+        return;
+    };
+    let plan = task::calculate_plan(&repository, &stored, &key, deficit).or_else(|| {
+        let partial = task::max_amount(&repository, &stored, &key).min(deficit);
+        (partial > 0)
+            .then(|| task::calculate_plan(&repository, &stored, &key, partial))
+            .flatten()
+    });
+    let Some(plan) = plan else {
+        return;
+    };
+    let provider = repository.providers[plan.root_pattern];
+    let mut created = task::Task::new(&repository, plan);
+    created.id = autocrafting::new_task_id();
+    created.started = autocrafting::now_millis();
+    let _ = autocrafting::update(world, provider, |state| {
+        state.add_task(created).then_some(())
+    });
+}

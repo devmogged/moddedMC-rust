@@ -1,0 +1,99 @@
+# Player-owned links, private lock permissions, stale cart denial, automation and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 3394.5 104 3394.5
+wait 3
+cmd fill 3386 97 3386 3405 110 3405 minecraft:air
+cmd fill 3386 99 3386 3405 99 3405 minecraft:stone
+cmd setblock 3390 100 3390 minecraft:chest
+cmd setblock 3390 100 3391 create:packager[facing=south,powered=false]
+cmd item replace block 3390 100 3390 container.0 with minecraft:diamond 12
+cmd gamemode survival alice
+cmd tp alice 3390.5 101 3393.5 180 30
+cmd item replace entity alice hotbar.0 with create:stock_link
+bot hotbar 0
+wait 1
+bot input sneak
+wait 0.5
+bot use 3390 100 3391 up main 0.5 1 0.5
+wait 1
+bot input none
+await-cmd 8 3390, 101, 3391 has the following block data: \[I; && data get block 3390 101 3391 PlacedBy
+cmd data merge block 3390 101 3391 {Freq:[I;101,202,303,404]}
+await-cmd 8 block data:.*101, 202, 303, 404 && data get block 3390 101 3391 Freq
+cmd setblock 3394 100 3394 create:stock_ticker[facing=south]
+cmd setblock 3395 100 3394 create:blaze_burner
+cmd setblock 3394 100 3397 create:redstone_requester[axis=z,powered=false]
+wait 0.5
+cmd data merge block 3394 100 3394 {Freq:[I;101,202,303,404],PreviousAddress:"Depot"}
+cmd data merge block 3394 100 3397 {Freq:[I;101,202,303,404],EncodedAddress:"Automation",AllowPartial:0b,EncodedRequest:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:3}]},ordered_crafts:[]}}
+cmd tp alice 3394.5 100 3396.5 180 0
+wait 0.5
+botstart bob
+wait 3
+cmd gamemode survival bob
+cmd tp bob 3395.5 100 3396.5 180 0
+wait 1
+bot use 3395 100 3394 south main 0.5 0.5 1
+wait 1
+reject dialog button: Network: open
+await 5 dialog button: minecraft:diamond x 12
+bot click-label minecraft:diamond x 12 [request 0]
+await 5 dialog button: Back to stock
+bot click-label +1
+wait 0.5
+bot click-label Back to stock
+await 5 dialog button: Send request
+botselect alice
+wait 0.5
+bot use 3395 100 3394 south main 0.5 0.5 1
+await 5 dialog button: Network: open
+bot click-label Network: open
+await 5 dialog button: Network: locked
+botselect bob
+wait 0.5
+bot click-label Send request
+await 5 Stock request unavailable
+bot use 3395 100 3394 south main 0.5 0.5 1
+await 5 Stock network locked
+cmd data get block 3390 100 3390 Items
+wait 0.5
+expect 3390, 100, 3390 has the following block data:.*count: 12
+# The owner lock is permission-only; existing redstone automation keeps running.
+cmd setblock 3395 100 3397 minecraft:redstone_block
+await-cmd 10 3394, 100, 3397 has the following block data: 1b && data get block 3394 100 3397 Success
+cmd data get block 3390 100 3390 Items
+cmd data get block 3390 100 3391 HeldBox
+wait 0.5
+expect-all 3390, 100, 3390 has the following block data:.*count: 9 && 3390, 100, 3391 has the following block data:.*Automation.*count: 3
+cmd save-all flush
+wait 1
+stop
+start
+botstart bob
+wait 3
+cmd tp bob 3395.5 100 3396.5 180 0
+wait 2
+bot use 3395 100 3394 south main 0.5 0.5 1
+await 5 Stock network locked
+botstart alice
+wait 3
+cmd tp alice 3394.5 100 3396.5 180 0
+wait 1
+bot use 3395 100 3394 south main 0.5 0.5 1
+await 5 dialog button: Network: locked
+bot click-label Network: locked
+await 5 dialog button: Network: open
+botselect bob
+bot use 3395 100 3394 south main 0.5 0.5 1
+await 5 dialog button: minecraft:diamond x 9
+reject dialog button: Network: open
+cmd data get block 3390 100 3390 Items
+wait 0.5
+expect 3390, 100, 3390 has the following block data:.*count: 9
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error|failed to serialize packet
+stop

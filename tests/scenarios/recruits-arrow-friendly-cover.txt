@@ -33,18 +33,19 @@ bot cmd recruits hold
 await 15 Order hold: updated 1/1
 cmd summon minecraft:villager 1029.5 101 1025.5 {NoAI:1b,Tags:["cover"],Health:20.0f}
 await 15 Summoned new Villager
-cmd summon minecraft:zombie 1033.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+cmd summon minecraft:zombie 1033.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["arrow_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
 await 15 Summoned new Zombie
 bot cmd recruits aggressive
 await 15 Order aggressive: updated 1/1
 wait 3
 cmd data get entity @e[tag=cover,limit=1] Health
 await 15 has the following entity data: 20f$
-cmd execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:zombie,distance=..0.6,limit=1] Health
+cmd data get entity @e[type=minecraft:zombie,tag=arrow_target,limit=1] Health
 await 15 has the following entity data: 40f$
 cmd kill @e[tag=cover]
 await 15 Killed Villager
-await-cmd 15 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:zombie,distance=..0.6,limit=1] Health
+# NoAI stops autonomous movement, not damage knockback. Track the same zombie.
+await-cmd 15 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[type=minecraft:zombie,tag=arrow_target,limit=1] Health
 bot quit
 reject (?i)panic|panicked
 stop

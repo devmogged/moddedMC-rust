@@ -12,20 +12,24 @@ use moddedmc_api::{
     tick_count,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, PoisonError},
 };
 
 type Point = [f64; 3];
 const TOUCHDOWN_HEIGHT: f64 = 3.0;
+pub(crate) const FAILURE_RETRY_TICKS: u64 = 100;
 #[derive(Default)]
 struct Search {
     anchor: Point,
+    origin: Point,
     separation: f64,
     sample: usize,
+    columns: HashSet<(i32, i32)>,
     best: Option<(Point, f64)>,
     water: Option<(Point, f64)>,
     selected: Option<Point>,
+    retry_until: u64,
     touched: u64,
 }
 static SEARCHES: LazyLock<Mutex<HashMap<i32, Search>>> =
@@ -36,6 +40,20 @@ pub const RECOVERY: u64 = 644;
 struct Recovery {
     descent_at: u64,
     until: u64,
+}
+impl Recovery {
+    fn recent_descent(&self, now: u64) -> bool {
+        self.until == 0 && now.saturating_sub(self.descent_at) <= 5
+    }
+
+    fn start(&mut self, now: u64, duration: u64) -> bool {
+        if self.recent_descent(now) {
+            self.until = now + duration;
+            true
+        } else {
+            false
+        }
+    }
 }
 static RECOVERIES: LazyLock<Mutex<HashMap<i32, Recovery>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -49,14 +67,32 @@ fn recovery_duration(mob: Entity<'_>) -> u64 {
         Some("saintsdragons:cindervane") => 34,
         Some("saintsdragons:volitans") => 23,
         Some("saintsdragons:ignivorus") => {
-            if crate::combat_ignivorus::phase_two(mob) {
-                20
-            } else {
-                18
-            }
+            ignivorus_duration(crate::combat_ignivorus::phase_two(mob))
         }
         _ => 0,
     }
+}
+
+fn ignivorus_duration(phase_two: bool) -> u64 {
+    if phase_two { 20 } else { 18 }
+}
+
+pub(crate) fn note_descent(mob: Entity<'_>) {
+    if recovery_duration(mob) == 0 {
+        return;
+    }
+    let now = tick_count();
+    let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
+    if now.is_multiple_of(100) {
+        recoveries.retain(|_, r| now.saturating_sub(r.descent_at) <= 100);
+    }
+    recoveries.insert(
+        mob.id(),
+        Recovery {
+            descent_at: now,
+            until: 0,
+        },
+    );
 }
 
 pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -69,11 +105,25 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         recoveries.remove(&mob.id());
         return false;
     }
-    let dry = !mob.water_contact().map_or_else(
-        || crate::swim_route::wet(world, v.position),
-        |(water, _, _)| water,
+    let (water, lava) = mob.water_contact().map_or_else(
+        || (crate::swim_route::wet(world, v.position), false),
+        |(water, _, lava)| (water, lava),
     );
-    if !v.on_ground || !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+    let dry = !water && !lava;
+    if !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+        let descent = recoveries.remove(&mob.id());
+        if water
+            && mobs.kind(mob) == Some(crate::CINDERVANE)
+            && mobs.passengers(mob).is_empty()
+            && mob.vehicle().is_none()
+            && descent.is_some_and(|state| state.recent_descent(now))
+        {
+            drop(recoveries);
+            crate::roost::wake(mob, false, 60);
+        }
+        return false;
+    }
+    if !v.on_ground {
         return false;
     }
     let Some(state) = recoveries.get_mut(&mob.id()) else {
@@ -81,8 +131,13 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     match phase {
         goal_phase::CAN_START => {
-            if state.until == 0 && now.saturating_sub(state.descent_at) <= 5 {
-                state.until = now + recovery_duration(mob);
+            if state.start(now, recovery_duration(mob))
+                && matches!(
+                    mobs.kind(mob),
+                    Some("saintsdragons:volitans" | "saintsdragons:ignivorus" | crate::CINDERVANE)
+                )
+            {
+                crate::roost::wake(mob, true, 60);
             }
             state.until > now
         }
@@ -106,6 +161,70 @@ pub fn forget(id: i32) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
+}
+
+/// A recovery flight is part of the same failed landing request.
+pub(crate) fn reanchor_recovery(id: i32, anchor: Point, now: u64) {
+    let mut searches = SEARCHES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(search) = searches.get_mut(&id) {
+        search.anchor = anchor;
+        search.touched = now;
+    }
+}
+
+/// True only after this tick's search exhausted all columns without a site.
+pub(crate) fn search_exhausted(id: i32) -> bool {
+    SEARCHES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .is_some_and(|s| s.exhausted(tick_count()))
+}
+
+impl Search {
+    fn new(anchor: Point, origin: Point, separation: f64, now: u64) -> Self {
+        Self {
+            anchor,
+            origin,
+            separation,
+            touched: now,
+            ..Default::default()
+        }
+    }
+
+    // DragonLandingSites.java:74-94: score every distinct column, with dry
+    // ground always preferred and ties retaining the first candidate.
+    fn consider(&mut self, point: Point, is_water: bool) {
+        let delta = offset(point, self.anchor);
+        let score = (delta[0].hypot(delta[2]) - self.separation).abs() * 2.0
+            + length_squared(offset(point, self.origin)).sqrt() * 0.1;
+        let best = if is_water {
+            &mut self.water
+        } else {
+            &mut self.best
+        };
+        if best.is_none_or(|(_, old)| score < old) {
+            *best = Some((point, score));
+        }
+    }
+
+    fn finish(&mut self, now: u64) -> Option<Point> {
+        self.selected = self.best.or(self.water).map(|(p, _)| p);
+        if self.selected.is_none() {
+            self.sample = 0;
+            self.columns.clear();
+            self.retry_until = now + FAILURE_RETRY_TICKS;
+        }
+        self.selected
+    }
+
+    fn cooling_down(&self, now: u64) -> bool {
+        now < self.retry_until
+    }
+
+    fn exhausted(&self, now: u64) -> bool {
+        self.retry_until == now + FAILURE_RETRY_TICKS && self.selected.is_none()
+    }
 }
 
 fn valid(
@@ -164,12 +283,10 @@ fn site(
     mob: Entity<'_>,
     body: EntityBody,
     at: Point,
+    col: Pos,
     anchor: Point,
-    dx: f64,
-    dz: f64,
     water: bool,
 ) -> Option<(Point, bool)> {
-    let col = cell(add(anchor, [dx, 0.0, dz]));
     let top = world.surface_height(col.x, col.z, heightmap::MOTION_BLOCKING)?;
     let y = top.min(anchor[1].max(at[1]).ceil() as i32);
     for height in (y - 96..=y).rev() {
@@ -223,51 +340,48 @@ pub(crate) fn choose(
     if now.is_multiple_of(100) {
         searches.retain(|_, s| now.saturating_sub(s.touched) <= 100);
     }
-    let s = searches.entry(mob.id()).or_default();
+    let s = searches
+        .entry(mob.id())
+        .or_insert_with(|| Search::new(anchor, v.position, separation, now));
     if length_squared(offset(s.anchor, anchor)) > 16.0
         || s.separation != separation
-        || now.saturating_sub(s.touched) > 2
+        || (!s.cooling_down(now) && now.saturating_sub(s.touched) > 2)
     {
-        *s = Search {
-            anchor,
-            separation,
-            ..Default::default()
-        };
+        *s = Search::new(anchor, v.position, separation, now);
+    }
+    if s.cooling_down(now) {
+        s.touched = now;
+        return None;
+    }
+    if s.sample == 0 && s.selected.is_none() {
+        *s = Search::new(anchor, v.position, separation, now);
     }
     s.touched = now;
     if let Some(point) = s.selected {
         if !now.is_multiple_of(20) || valid(world, mob, body, v.position, point, water).is_some() {
             return Some(point);
         }
-        *s = Search {
-            anchor,
-            separation,
-            touched: now,
-            ..Default::default()
-        };
+        *s = Search::new(anchor, v.position, separation, now);
     }
     for _ in 0..4 {
         let Some((x, z)) = sample(s.sample) else {
-            s.selected = s.best.or(s.water).map(|(p, _)| p);
-            if s.selected.is_none() {
-                s.sample = 0;
-            }
-            return s.selected;
+            return s.finish(now);
         };
         s.sample += 1;
-        if let Some((point, is_water)) = site(world, mob, body, v.position, anchor, x, z, water) {
-            let delta = offset(point, anchor);
-            let score = (delta[0].hypot(delta[2]) - separation).abs() * 2.0
-                + length_squared(offset(point, v.position)).sqrt() * 0.1;
-            let best = if is_water { &mut s.water } else { &mut s.best };
-            if best.is_none_or(|(_, old)| score < old) {
-                *best = Some((point, score));
-            }
-            // A dry point in the desired ring is already a useful touchdown.
-            if !is_water && (delta[0].hypot(delta[2]) - separation).abs() < 1.0 {
-                s.selected = Some(point);
-                return s.selected;
-            }
+        let col = cell(add(s.anchor, [x, 0.0, z]));
+        if !s.columns.insert((col.x, col.z)) {
+            continue;
+        }
+        if let Some((point, is_water)) = site(
+            world,
+            mob,
+            body,
+            v.position,
+            col,
+            s.anchor,
+            water && s.best.is_none(),
+        ) {
+            s.consider(point, is_water);
         }
     }
     None
@@ -308,19 +422,8 @@ pub fn motion(
     };
     let delta = offset(point, v.position);
     if (-TOUCHDOWN_HEIGHT..=0.1).contains(&delta[1]) && delta[0].hypot(delta[2]) <= 1.0 {
-        if !v.on_ground && recovery_duration(mob) > 0 {
-            let now = tick_count();
-            let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
-            if now.is_multiple_of(100) {
-                recoveries.retain(|_, r| now.saturating_sub(r.descent_at) <= 100);
-            }
-            recoveries.insert(
-                mob.id(),
-                Recovery {
-                    descent_at: now,
-                    until: 0,
-                },
-            );
+        if !v.on_ground {
+            note_descent(mob);
         }
         mob.reset_fall_distance();
         let velocity = touchdown_velocity(v.motion, delta, speed);
@@ -335,6 +438,17 @@ pub fn motion(
     }
     let approach = add(point, [0.0, TOUCHDOWN_HEIGHT, 0.0]);
     let waypoint = crate::flight_route::waypoint(world, mob, v.position, approach, false);
+    let waypoint = crate::flight_route::guide_descent(
+        world,
+        mob,
+        body,
+        v,
+        waypoint,
+        point,
+        v.on_ground,
+        false,
+        speed,
+    );
     let d = offset(waypoint, v.position);
     let norm = length_squared(d).sqrt().max(speed);
     let step = [
@@ -353,6 +467,78 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_scores_the_whole_ring_and_prefers_dry_ground() {
+        // DragonLandingSites.java:61-94: no early return for a near-perfect ring.
+        let mut search = Search::new([0.0; 3], [10.0, 10.0, 0.0], 5.0, 1);
+        let first = [-5.0, 0.0, 0.0];
+        let closer = [5.0, 0.0, 0.0];
+        search.consider(first, false);
+        assert!(search.selected.is_none());
+        search.consider(closer, false);
+        search.consider([5.0, 10.0, 0.0], true);
+        assert_eq!(search.finish(2), Some(closer));
+    }
+
+    #[test]
+    fn water_is_a_fallback_and_score_ties_keep_first_column() {
+        // DragonLandingSites.java:74-94: strict comparison and dry-first result.
+        let mut search = Search::new([0.0; 3], [0.0; 3], 5.0, 1);
+        search.consider([5.0, 0.0, 0.0], true);
+        search.consider([-5.0, 0.0, 0.0], true);
+        assert_eq!(search.finish(2), Some([5.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn only_completed_unsuccessful_landing_search_needs_reposition() {
+        // DragonAIMovementController.java:35, 296-305, 430-446:
+        // recover only after no safe site, then wait 100 ticks.
+        let mut search = Search {
+            touched: 10,
+            sample: 4,
+            ..Default::default()
+        };
+        assert!(!search.exhausted(10));
+        assert_eq!(search.finish(10), None);
+        assert!(search.exhausted(10));
+        assert!(!search.exhausted(11));
+        assert!(search.cooling_down(109));
+        assert!(!search.cooling_down(110));
+        let replacement = Search::new([10.0, 0.0, 0.0], [0.0; 3], 0.0, 11);
+        assert!(!replacement.cooling_down(11));
+        search.selected = Some([0.0; 3]);
+        assert!(!search.exhausted(10));
+    }
+    #[test]
+    fn cindervane_touchdown_is_recent_and_recovery_cannot_repeat() {
+        let mut state = Recovery {
+            descent_at: 100,
+            until: 0,
+        };
+        assert!(state.recent_descent(105));
+        assert!(!state.recent_descent(106));
+        assert!(state.start(105, 34));
+        assert_eq!(state.until, 139);
+        assert!(!state.recent_descent(105));
+    }
+    #[test]
+    fn ignivorus_touchdown_recovery_has_phase_specific_duration_and_cannot_restart() {
+        for (phase_two, duration) in [(false, 18), (true, 20)] {
+            let mut recovery = Recovery {
+                descent_at: 100,
+                until: 0,
+            };
+            assert!(recovery.start(101, ignivorus_duration(phase_two)));
+            assert_eq!(recovery.until, 101 + duration);
+            assert!(!recovery.start(102, ignivorus_duration(phase_two)));
+        }
+        let mut stale = Recovery {
+            descent_at: 100,
+            until: 0,
+        };
+        assert!(!stale.start(106, ignivorus_duration(false)));
+    }
     #[test]
     fn final_descent_removes_upward_momentum_and_limits_horizontal_speed() {
         let m = touchdown_velocity([2.0, 1.0, 0.0], [0.2, -2.0, 0.0], 1.25);

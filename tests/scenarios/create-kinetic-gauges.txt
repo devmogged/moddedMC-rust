@@ -1,0 +1,55 @@
+# Read a shaft-driven gauge, propagate its comparator signal, and restore the network.
+mods target/mods/create.mmc
+start
+expect registered content block create:speedometer \(12 states\)
+expect registered content block create:stressometer \(12 states\)
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 8 151 8
+cmd fill 4 150 4 14 154 14 minecraft:air
+cmd fill 4 150 4 14 150 14 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 8 151 8 create:speedometer[axis_along_first=true,facing=north]
+cmd setblock 9 151 8 create:stressometer[axis_along_first=true,facing=north]
+cmd setblock 10 151 8 create:mechanical_press[facing=east]
+cmd setblock 8 151 9 minecraft:comparator[facing=north]
+cmd setblock 9 151 9 minecraft:comparator[facing=north]
+cmd setblock 8 151 10 minecraft:redstone_wire
+cmd setblock 9 151 10 minecraft:redstone_wire
+await-cmd 12 ^create:speedometer.* Speed=16 && kinetics 8 151 8
+cmd kinetics 7 151 8 64
+await-cmd 12 ^create:speedometer.* Speed=64 && kinetics 8 151 8
+await-cmd 8 block data: 0\.595714[0-9]*f$ && data get block 8 151 8 Value
+await-cmd 8 block data: (?:4\.8828125E-4|0\.00048828125)f$ && data get block 9 151 8 Value
+await-cmd 8 ^Test passed && execute if block 8 151 9 minecraft:comparator[powered=true] if block 9 151 9 minecraft:comparator[powered=true]
+# Read both live networks through distinct Display Links.
+cmd setblock 6 151 12 minecraft:oak_sign
+cmd setblock 11 151 12 minecraft:oak_sign
+cmd setblock 8 152 8 create:display_link[facing=up,powered=false]
+cmd setblock 9 152 8 create:display_link[facing=up,powered=false]
+cmd data merge block 8 152 8 {TargetOffset:[I;-2,-1,4],TargetLine:0,Source:{Id:"create:kinetic_speed",Directional:1}}
+cmd data merge block 9 152 8 {TargetOffset:[I;2,-1,4],TargetLine:0,Source:{Id:"create:kinetic_stress",Mode:2}}
+await-cmd 10 following block data: .*64 RPM && data get block 6 151 12 front_text.messages[0]
+await-cmd 10 following block data: .*512su && data get block 11 151 12 front_text.messages[0]
+cmd data modify block 9 152 8 Source.Mode set value 3
+await-cmd 10 following block data: .*1048576su && data get block 11 151 12 front_text.messages[0]
+cmd data modify block 9 152 8 Source.Mode set value 4
+await-cmd 10 following block data: .*1048064su && data get block 11 151 12 front_text.messages[0]
+cmd data modify block 9 152 8 Source.Mode set value 1
+await-cmd 10 following block data: .*0% && data get block 11 151 12 front_text.messages[0]
+cmd data modify block 9 152 8 Source.Mode set value 2
+await-cmd 10 following block data: .*512su && data get block 11 151 12 front_text.messages[0]
+stop
+start
+await-cmd 20 ^create:speedometer.* Speed=64 && kinetics 8 151 8
+await-cmd 8 block data: 0\.595714[0-9]*f$ && data get block 8 151 8 Value
+await-cmd 8 block data: (?:4\.8828125E-4|0\.00048828125)f$ && data get block 9 151 8 Value
+cmd kinetics 7 151 8 -64
+await-cmd 10 following block data: .*-64 RPM && data get block 6 151 12 front_text.messages[0]
+await-cmd 10 following block data: .*512su && data get block 11 151 12 front_text.messages[0]
+cmd kinetics 7 151 8 0
+await-cmd 8 block data: 0(?:\.0)?f$ && data get block 8 151 8 Value
+await-cmd 8 block data: 0(?:\.0)?f$ && data get block 9 151 8 Value
+await-cmd 10 following block data: .*0 RPM && data get block 6 151 12 front_text.messages[0]
+await-cmd 10 following block data: .*0su && data get block 11 151 12 front_text.messages[0]
+await-cmd 8 ^Test passed && execute if block 8 151 9 minecraft:comparator[powered=false] if block 9 151 9 minecraft:comparator[powered=false]
+stop

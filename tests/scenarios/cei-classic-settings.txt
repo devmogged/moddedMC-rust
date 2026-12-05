@@ -1,0 +1,53 @@
+# Nondefault normal XP coefficient (2.0) doubles the released 300 mB cost.
+# Copy classic-nondefault.json to config/create-enchantment-industry/classic.json.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 1029.5 105 1026.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd tp tester 1029.5 100 1026.5
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 1031 100 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:599}}},{TankContent:{}}]}
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=fading,facing=west]
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template[minecraft:stored_enchantments={"minecraft:efficiency":4}] 2
+bot hotbar 0
+wait 0.5
+bot use 1031 100 1026 west main 0.15625 0.5 0.5
+await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 Filter.components
+await-cmd 5 Found 2 matching item && clear tester create_enchantment_industry:enchanting_template 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:custom_data={Marker:14}]
+wait 0.5
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Marker: 14 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1031 100 1026 ActiveEnchanting
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:601}}},{TankContent:{}}]}
+await-cmd 5 block data: 600$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:599}}},{TankContent:{}}]}
+await-cmd 5 block data: 599$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 block data: 600$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 5 Marker: 14 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:601}}},{TankContent:{}}]}
+await-cmd 20 block data: 1$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1031 100 1026 ActiveEnchanting
+cmd clear tester
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Marker: 14 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 minecraft:efficiency: 4 && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 Found no elements matching HeldItem && data get block 1031 100 1026 HeldItem
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

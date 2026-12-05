@@ -1,16 +1,10 @@
 //! Source-faithful Musket 1.5.4 reload timing and resumable stage transitions.
 //!
-//! The existing ItemUse host callback has only Start/Finish/Release without
-//! the elapsed ticks on Release or mid-use tick notifications. Only total
-//! Quick Charge duration and Infinity admission are live; the pure stage
-//! machine below is ready for host support, but MUST NOT spend ammo before a
-//! host-provided durable inventory/held-stack transaction is committed.
+//! Timed use callbacks preserve completed stages in the held stack and journal
+//! the first completed stage together with its inventory-wide cartridge debit.
 
 use fastnbt::Value;
 
-const NORMAL_STAGES: u8 = 3;
-const STAGE_SECONDS: f32 = 0.5;
-const QUICK_CHARGE_REDUCTION: f32 = 0.15;
 const CODEC_MAGIC: [u8; 4] = *b"MSRL";
 const CODEC_VERSION: u8 = 1;
 
@@ -52,18 +46,24 @@ pub struct Timing {
 
 impl Timing {
     pub fn for_quick_charge(level: u8) -> Self {
-        let seconds = ((f32::from(NORMAL_STAGES) * STAGE_SECONDS
-            - f32::from(level) * QUICK_CHARGE_REDUCTION)
-            / f32::from(NORMAL_STAGES))
+        let config = crate::config::get();
+        let normal_stages = config.loading_stages;
+        let seconds = ((f32::from(normal_stages) * config.loading_stage_duration
+            - f32::from(level) * config.reduction_per_quick_charge_level)
+            / f32::from(normal_stages))
         .max(0.25);
         Self {
-            stages: if level == 3 { 2 } else { NORMAL_STAGES },
+            stages: if level == 3 {
+                normal_stages - 1
+            } else {
+                normal_stages
+            },
             stage_ticks: (20.0 * seconds) as u16,
         }
     }
 
     pub fn total_ticks(self) -> u16 {
-        u16::from(self.stages) * self.stage_ticks
+        u16::from(self.stages).saturating_mul(self.stage_ticks)
     }
 }
 
@@ -99,12 +99,36 @@ impl Progress {
         })
     }
 
+    pub fn remaining_ticks(self, timing: Timing) -> u16 {
+        // Resuming at the cocking stage skips its duration, but upstream
+        // still starts item use and marks the gun loaded on its next tick.
+        if self.ammo_committed && self.stage >= timing.stages {
+            return 1;
+        }
+        u16::from(timing.stages.saturating_sub(self.stage).saturating_add(1))
+            .saturating_mul(timing.stage_ticks)
+    }
+
     /// Decide what a completed/released timed-use segment should do. The
     /// caller must atomically commit the `spend_cartridge` obligation with
     /// the returned next stage; this function never performs side effects.
     pub fn release(self, timing: Timing, elapsed_ticks: u16) -> Change {
         if self.ready || self.stage == 0 || timing.stage_ticks == 0 {
             return Change::Noop;
+        }
+        if self.ammo_committed && self.stage >= timing.stages {
+            return if elapsed_ticks == 0 {
+                Change::Noop
+            } else {
+                Change::Update(
+                    Self {
+                        stage: 0,
+                        ammo_committed: true,
+                        ready: true,
+                    },
+                    false,
+                )
+            };
         }
         let completed = (elapsed_ticks / timing.stage_ticks).min(u16::from(timing.stages));
         if completed == 0 && self.stage == 1 {
@@ -121,9 +145,8 @@ impl Progress {
         Change::Update(next, debit)
     }
 
-    /// A versioned, checksummed capsule for future per-stack stage persistence.
-    /// The current host lacks elapsed-use event data and therefore does not
-    /// write this capsule; old `[1]` loaded stacks remain readable. A tampered
+    /// A versioned, checksummed capsule for per-stack stage persistence.
+    /// Old `[1]` loaded stacks remain readable. A tampered
     /// or torn partial capsule is rejected rather than interpreted as empty.
     pub fn encode(self) -> [u8; 9] {
         let mut bytes = [0; 9];
@@ -163,8 +186,8 @@ impl Progress {
         };
         let valid = matches!(
             (stage, ammo_committed, ready),
-            (0, false, false) | (0, true, true) | (1, false, false) | (2..=3, true, false)
-        );
+            (0, false, false) | (0, true, true) | (1, false, false) | (2..=u8::MAX, true, false)
+        ) && stage <= crate::config::get().loading_stages;
         valid.then_some(Self {
             stage,
             ammo_committed,
@@ -183,6 +206,22 @@ pub enum Change {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn resumed_duration_uses_only_remaining_stages() {
+        let timing = Timing::for_quick_charge(0);
+        let first = Progress {
+            stage: 1,
+            ..Progress::empty()
+        };
+        assert_eq!(first.remaining_ticks(timing), 30);
+        let Change::Update(next, true) = first.release(timing, 10) else {
+            unreachable!("first stage must debit");
+        };
+        assert_eq!(next.remaining_ticks(timing), 20);
+        assert_eq!(Progress::decode(&next.encode()), Some(next));
+        assert!(next.begin(timing, false).is_some());
+    }
 
     fn saved(level: Value) -> Value {
         Value::Compound(HashMap::from([(
@@ -299,6 +338,30 @@ mod tests {
             assert!(debit);
             assert!(next.begin(timing, true).is_none());
             assert_eq!(next.release(timing, timing.total_ticks()), Change::Noop);
+        }
+    }
+
+    #[test]
+    fn resumed_cocking_completes_on_first_use_tick_without_another_cartridge() {
+        for level in 0..=3 {
+            let timing = Timing::for_quick_charge(level);
+            let first = Progress::empty().begin(timing, true).unwrap();
+            let Change::Update(cocking, true) =
+                first.release(timing, timing.total_ticks() - timing.stage_ticks)
+            else {
+                panic!("cartridge must be committed before cocking");
+            };
+            let resumed = Progress::decode(&cocking.encode())
+                .unwrap()
+                .begin(timing, false)
+                .unwrap();
+            assert_eq!(resumed.stage, timing.stages);
+            assert_eq!(resumed.remaining_ticks(timing), 1);
+            assert_eq!(resumed.release(timing, 0), Change::Noop);
+            let Change::Update(loaded, false) = resumed.release(timing, 1) else {
+                panic!("first use tick must finish cocking without ammo");
+            };
+            assert!(loaded.ready);
         }
     }
 

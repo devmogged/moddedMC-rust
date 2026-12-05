@@ -1,0 +1,44 @@
+# Moose release identity, egg debit, health, wolf damage amplification and base attack damage.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_moose
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_moose" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:moose" && data get entity @e[type=minecraft:cow,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:cow,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] add moose_fixture
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 55f$ && data get entity @e[tag=moose_fixture,limit=1] Health
+cmd summon minecraft:wolf 1028 105 1028
+await 5 Summoned
+cmd damage @e[tag=moose_fixture,limit=1] 2 minecraft:mob_attack by @e[type=minecraft:wolf,x=1028,y=105,z=1028,distance=..1,limit=1]
+await-cmd 5 following entity data: 46f$ && data get entity @e[tag=moose_fixture,limit=1] Health
+cmd kill @e[type=minecraft:wolf,x=1028,y=105,z=1028,distance=..1,limit=1]
+cmd tick step 20
+wait 2
+cmd attribute @e[tag=moose_fixture,limit=1] minecraft:attack_damage base set 11
+cmd summon minecraft:pig 1025.5 105 1026.5 {NoAI:1b,Tags:["moose_melee_target"]}
+cmd attribute @e[tag=moose_melee_target,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=moose_melee_target,limit=1] {Health:100.0f}
+await-cmd 5 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=moose_melee_target,limit=1] Health
+cmd damage @e[tag=moose_fixture,limit=1] 2 minecraft:mob_attack by @e[tag=moose_melee_target,limit=1]
+cmd tick unfreeze
+# Poll for the first few 11-damage strikes; the old 7.5-damage path cannot match them.
+await-cmd 10 following entity data: (89|78|67)(?:\.0)?f$ && data get entity @e[tag=moose_melee_target,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -28,6 +28,57 @@ pub struct LootPool {
 pub type LootPools = fn(&str) -> Vec<LootPool>;
 static POOLS: std::sync::OnceLock<LootPools> = std::sync::OnceLock::new();
 
+/// The actual loot roll's tool, not the player's currently selected item.
+pub struct LootContext<'a> {
+    pub tool_id: Option<&'a str>,
+    pub tool_nbt: &'a [u8],
+    pub silk_touch: i32,
+    pub fortune: i32,
+    pub luck: f32,
+}
+pub type ContextLootPools = fn(&str, LootContext<'_>) -> Vec<LootPool>;
+static CONTEXT_POOLS: std::sync::OnceLock<ContextLootPools> = std::sync::OnceLock::new();
+
+pub struct LootTableAppend {
+    pub table: String,
+    pub inherit_modifiers: bool,
+}
+
+pub enum WeightedLootKind<'a> {
+    Item {
+        id: &'a str,
+        min_count: u32,
+        max_count: u32,
+    },
+    Table(&'a str),
+}
+
+pub struct WeightedLootEntry<'a> {
+    pub kind: WeightedLootKind<'a>,
+    pub weight: i32,
+    pub quality: i32,
+}
+
+pub type LootTables = fn(&str) -> Vec<LootTableAppend>;
+static TABLES: std::sync::OnceLock<LootTables> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn supply_tables(table: abi::Str, out: abi::Sink) {
+    crate::guard("loot append tables", (), || {
+        if let Some(callback) = TABLES.get() {
+            // SAFETY: the host lends the table ID and sink for this call.
+            for entry in callback(unsafe { table.str() }) {
+                unsafe {
+                    (out.put)(
+                        out.ctx,
+                        u64::from(entry.inherit_modifiers),
+                        abi::Str::from(entry.table.as_str()),
+                    )
+                };
+            }
+        }
+    });
+}
+
 unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
     crate::guard("loot pools", (), || {
         if let Some(callback) = POOLS.get() {
@@ -45,9 +96,71 @@ unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
     });
 }
 
+unsafe extern "C" fn supply_context_pools(
+    table: abi::Str,
+    context: *const abi::LootPoolContext,
+    out: abi::LootPoolSink,
+) {
+    crate::guard("context loot pools", (), || {
+        // SAFETY: the host borrows the context and its fields for this call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return;
+        };
+        let Some(callback) = CONTEXT_POOLS.get() else {
+            return;
+        };
+        // SAFETY: the host supplies valid borrowed strings and bytes.
+        let tool_id = unsafe { context.tool_id.str() };
+        let context = LootContext {
+            tool_id: (!tool_id.is_empty()).then_some(tool_id),
+            tool_nbt: unsafe { context.tool_nbt.bytes() },
+            silk_touch: context.silk_touch,
+            fortune: context.fortune,
+            luck: context.luck,
+        };
+        for pool in callback(unsafe { table.str() }, context) {
+            // SAFETY: the item and sink remain valid for this synchronous call.
+            unsafe {
+                (out.put)(
+                    out.ctx,
+                    abi::Str::from(pool.item.as_str()),
+                    pool.count,
+                    pool.chance,
+                )
+            };
+        }
+    });
+}
+
 struct Output {
     slots: Vec<Option<Vec<u8>>>,
     valid: bool,
+}
+
+#[derive(Default)]
+struct Rolls {
+    stacks: Vec<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_roll(ctx: *mut c_void, index: u64, bytes: abi::Str) {
+    // SAFETY: the synchronous call borrows this output.
+    let out = unsafe { &mut *ctx.cast::<Rolls>() };
+    if index != out.stacks.len() as u64 || bytes.len == 0 || bytes.len > abi::MAX_STACK_BYTES {
+        out.invalid = true;
+        return;
+    }
+    // SAFETY: the bytes are borrowed for this call.
+    out.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+fn roll_output(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<Vec<u8>>> {
+    let mut out = Rolls::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut out).cast(),
+        put: collect_roll,
+    };
+    (call(sink) && !out.invalid).then_some(out.stacks)
 }
 
 unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
@@ -69,6 +182,194 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    pub fn require_weighted_entries(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_weighted_entry
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Append a competing entry to an existing zero-based pool of the active table.
+    pub fn register_weighted_entry(
+        self,
+        reg: &mut Registry<'_>,
+        table_id: &str,
+        pool: u32,
+        entry: WeightedLootEntry<'_>,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_weighted_entry
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let (id, min_count, max_count, table_reference) = match entry.kind {
+            WeightedLootKind::Item {
+                id,
+                min_count,
+                max_count,
+            } => (id, min_count, max_count, false),
+            WeightedLootKind::Table(id) => (id, 1, 1, true),
+        };
+        let raw = abi::LootWeightedEntry {
+            table: abi::Str::from(table_id),
+            id: abi::Str::from(id),
+            pool,
+            weight: entry.weight,
+            quality: entry.quality,
+            min_count,
+            max_count,
+            table_reference,
+        };
+        // SAFETY: the checked table, registration handle and identifiers are live.
+        RegistrationError::from_code(unsafe { ((*table).register_weighted_entry)(reg.reg, raw) })
+    }
+
+    pub fn require_explicit_rolls(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_entity))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    pub fn require_tables(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_tables))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    pub fn item_block_state(self, item: &str) -> Option<u32> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, item_block_state))?;
+        // SAFETY: the table extension and identifier are live.
+        let state = unsafe { ((*table).item_block_state)(abi::Str::from(item)) };
+        (state != abi::UNLOADED_STATE).then_some(state)
+    }
+
+    pub fn integer_state(self, state: u32, property: &str, value: i32) -> Option<(u32, i32)> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, integer_state))?;
+        let mut max = 0;
+        // SAFETY: the table extension, identifier and output are live.
+        let state = unsafe {
+            ((*table).integer_state)(state, abi::Str::from(property), value, &raw mut max)
+        };
+        (state != abi::UNLOADED_STATE).then_some((state, max))
+    }
+
+    pub fn roll_block(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        tool: &[u8],
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_block))?;
+        // SAFETY: the synchronous call borrows world, tool and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_block)(world.raw(), pos, state, abi::Str::new(tool), seed, sink)
+        })
+    }
+
+    pub fn roll_entity(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        table_id: &str,
+        entity: &str,
+        damage: &str,
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_entity))?;
+        // SAFETY: the synchronous call borrows world, identifiers and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_entity)(
+                world.raw(),
+                pos,
+                abi::Str::from(table_id),
+                abi::Str::from(entity),
+                abi::Str::from(damage),
+                seed,
+                sink,
+            )
+        })
+    }
+
+    /// Append native weighted tables using the same seeded random stream as
+    /// the original table. This does not run global append callbacks again
+    /// within the appended subtree.
+    pub fn register_tables(
+        self,
+        reg: &mut Registry<'_>,
+        callback: LootTables,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_tables))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*TABLES.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration handle and checked table are live.
+        RegistrationError::from_code(unsafe { ((*table).register_tables)(reg.reg, supply_tables) })
+    }
+
+    pub fn require_context_pools(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_context_pools
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Register one supplier per mod, in place of the legacy supplier.
+    pub fn register_context_pools(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ContextLootPools,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_context_pools
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*CONTEXT_POOLS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration handle and table extension are live.
+        RegistrationError::from_code(unsafe {
+            ((*table).register_context_pools)(reg.reg, supply_context_pools)
+        })
+    }
+
     pub fn require_pools(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainerLootV1, register_pools))
@@ -137,5 +438,23 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_pools),
         16
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 24);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_context_pools),
+        24
+    );
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, item_block_state),
+        32
+    );
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, roll_entity), 56);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_tables),
+        std::mem::offset_of!(abi::ContainerLootV1, roll_entity) + std::mem::size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_weighted_entry),
+        72
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 80);
+    assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

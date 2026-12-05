@@ -1,0 +1,54 @@
+# Actual client: use an empty snowman cooler on living vanilla targets.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with cmr:empty_snowman_cooler
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":12}
+cmd summon minecraft:pig 0.5 149 0.5 {NoAI:1b,Tags:["cmr_control"],UUID:[I;0,0,0,6903]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,149.6,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[tag=cmr_control]
+expect Test passed
+cmd clear TestClient cmr:empty_snowman_cooler 0
+expect Found 1 matching item
+cmd tp @e[tag=cmr_control] -5.5 149 0.5
+cmd summon minecraft:snow_golem 0.5 149 0.5 {NoAI:1b,Tags:["cmr_capture"],UUID:[I;0,0,0,6904]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,150,0.5]}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000001af8","expected":"net.minecraft.client.renderer.entity.SnowGolemRenderer"}
+client screenshot {"name":"cmr-before-capture"}
+client-step 8 use {"ticks":1}
+cmd execute unless entity @e[tag=cmr_capture]
+expect Test passed
+cmd clear TestClient cmr:snowman_cooler 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect cmr:snowman_cooler
+client assert_sound {"id":"minecraft:entity.snow_golem.hurt","since_tick":0}
+client assert_sound {"id":"minecraft:item.bucket.fill_powder_snow","since_tick":0}
+client assert_particle {"id":"minecraft:item_snowball","since_tick":0}
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client assert_particle {"id":"minecraft:smoke","since_tick":0}
+client screenshot {"name":"cmr-after-capture"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute unless entity @e[tag=cmr_capture]
+expect Test passed
+cmd execute if entity @e[tag=cmr_control]
+expect Test passed
+client assert_no_render_errors
+stop

@@ -39,6 +39,12 @@ const ROOST: Profile = Profile {
     transition_ticks: 40,
     all_rings: true,
 };
+const PREFERENCE: Profile = Profile {
+    radius: 20,
+    detour: 30.0,
+    transition_ticks: 40,
+    all_rings: true,
+};
 
 #[derive(Default)]
 pub(crate) struct Entry {
@@ -65,6 +71,20 @@ struct Search {
 }
 
 impl Entry {
+    pub(crate) fn tick_preference(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        now: u64,
+    ) -> bool {
+        if self.failed {
+            return false;
+        }
+        let destination = self.search.as_ref().map_or(view.position, |s| s.target);
+        self.tick_destination(world, mob, view, destination, now, PREFERENCE)
+    }
+
     pub(crate) fn roost() -> Self {
         Self {
             failures: 1,

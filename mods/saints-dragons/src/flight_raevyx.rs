@@ -1,8 +1,11 @@
 //! AutonomousFlightBehaviour, species profiles and DragonFlightSpace (0.9.88).
+use std::collections::VecDeque;
+
 use super::{Flight, FlightState, cell, length_squared, offset};
 use crate::{MOB_AI, MOBS, ai::random, taming};
 use moddedmc_api::{
     Pos,
+    abi::CollisionBox,
     content::World,
     entities::{Entity, EntityBody, EntityChange, EntityView, SET_MOTION},
     mob_ai::goal_phase,
@@ -176,37 +179,60 @@ fn random_unit() -> f64 {
 }
 
 fn clear(world: World<'_>, body: EntityBody, shift: [f64; 3], travel: [f64; 3]) -> bool {
-    let min =
-        std::array::from_fn::<_, 3, _>(|i| body.min[i] + shift[i] + travel[i].min(0.0) + 1e-4);
-    let max =
-        std::array::from_fn::<_, 3, _>(|i| body.max[i] + shift[i] + travel[i].max(0.0) - 1e-4);
-    let lo = cell(min);
-    let hi = cell(max);
+    let min = std::array::from_fn(|i| body.min[i] + shift[i] + 1e-4);
+    let max = std::array::from_fn(|i| body.max[i] + shift[i] - 1e-4);
+    let lo = cell(std::array::from_fn(|i| min[i] + travel[i].min(0.0)));
+    let hi = cell(std::array::from_fn(|i| max[i] + travel[i].max(0.0)));
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let mut positions = Vec::new();
     for x in lo.x..=hi.x {
         for y in lo.y..=hi.y {
             for z in lo.z..=hi.z {
-                let pos = Pos { x, y, z };
-                let Some(shapes) = world.collision_shape(pos) else {
-                    return false;
-                };
-                let origin = [f64::from(x), f64::from(y), f64::from(z)];
-                if shapes.iter().any(|shape| {
-                    (0..3).all(|i| {
-                        origin[i] + shape.max[i] > min[i] && origin[i] + shape.min[i] < max[i]
-                    })
-                }) || world.fluid_id(pos).as_deref() != Some("minecraft:empty")
-                {
-                    return false;
-                }
+                positions.push(Pos { x, y, z });
             }
+        }
+    }
+    let mut states = vec![moddedmc_api::content::UNLOADED_STATE; positions.len()];
+    if !world.read(&positions, &mut states) {
+        return false;
+    }
+    for (pos, state) in positions.into_iter().zip(states) {
+        if state == moddedmc_api::content::UNLOADED_STATE {
+            return false;
+        }
+        if air.contains(&Some(state)) {
+            continue;
+        }
+        let Some(shapes) = world.collision_shape(pos) else {
+            return false;
+        };
+        let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+        if shapes.iter().any(|shape| {
+            crate::flight_route::sweep_hits(
+                min,
+                max,
+                travel,
+                super::add(origin, shape.min),
+                super::add(origin, shape.max),
+            )
+        }) || world.fluid_id(pos).as_deref() != Some("minecraft:empty")
+        {
+            return false;
         }
     }
     true
 }
 
-/// DragonFlightSpace.corridorClear. A conservative swept box every four blocks.
-fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) -> bool {
+/// DragonFlightSpace.corridorClear: exact swept block shapes every four blocks.
+pub(super) fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = offset(to, from);
+    if !delta.iter().all(|v| v.is_finite()) || length_squared(delta) > 256.0 * 256.0 {
+        return false;
+    }
     let steps = (length_squared(delta).sqrt() / 4.0).ceil().max(1.0) as u32;
     let step = delta.map(|v| v / f64::from(steps));
     (0..steps).all(|i| clear(world, body, step.map(|v| v * f64::from(i)), step))
@@ -215,47 +241,173 @@ fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) ->
 struct Space {
     floor: Option<f64>,
     ceiling: Option<f64>,
+    lower: f64,
+    upper: f64,
+    clear: bool,
 }
 
-/// shortcut: vertical limits use the center column, while the full carrier body is checked
-/// along the corridor. Upgrade to the released cached full-body flight-space planner.
-fn observe(world: World<'_>, at: [f64; 3], height: f64) -> Option<Space> {
+struct Column {
+    lower: f64,
+    upper: f64,
+    obstacles: Vec<CollisionBox>,
+}
+
+impl Column {
+    // FlightClearance.measure: only surfaces overlapping the whole dragon's
+    // horizontal footprint contribute, and intersecting solids invalidate it.
+    fn measure(&self, body: CollisionBox) -> Space {
+        let mut space = Space {
+            floor: None,
+            ceiling: None,
+            lower: self.lower,
+            upper: self.upper,
+            clear: true,
+        };
+        for obstacle in &self.obstacles {
+            if obstacle.max[0] <= body.min[0]
+                || obstacle.min[0] >= body.max[0]
+                || obstacle.max[2] <= body.min[2]
+                || obstacle.min[2] >= body.max[2]
+            {
+                continue;
+            }
+            if obstacle.max[1] <= body.min[1] + 1.0e-4 {
+                let top = obstacle.max[1];
+                if top >= space.lower {
+                    space.lower = top;
+                    space.floor = Some(top);
+                }
+            } else if obstacle.min[1] >= body.max[1] - 1.0e-4 {
+                let bottom = obstacle.min[1];
+                if bottom <= space.upper {
+                    space.upper = bottom;
+                    space.ceiling = Some(bottom);
+                }
+            } else {
+                space.clear = false;
+            }
+        }
+        space
+    }
+}
+
+#[derive(Default)]
+pub(super) struct FlightSpace {
+    tick: Option<u64>,
+    dimension: Option<&'static str>,
+    size: [f64; 3],
+    columns: VecDeque<(Pos, Column)>,
+}
+
+impl FlightSpace {
+    fn observe(
+        &mut self,
+        world: World<'_>,
+        at: [f64; 3],
+        body: EntityBody,
+        origin: [f64; 3],
+        now: u64,
+    ) -> Option<Space> {
+        if !at.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let size = offset(body.max, body.min);
+        let dimension = world.dimension_id();
+        if self.tick.is_none_or(|tick| now < tick || now - tick >= 10)
+            || offset(self.size, size).iter().any(|v| v.abs() > 1.0e-6)
+            || self.dimension != dimension
+        {
+            self.tick = Some(now);
+            self.dimension = dimension;
+            self.size = size;
+            self.columns.clear();
+        }
+        let key = cell(at);
+        let index = match self.columns.iter().position(|(pos, _)| *pos == key) {
+            Some(index) => index,
+            None => {
+                let column = scan_column(world, key, size)?;
+                if self.columns.len() >= 32 {
+                    self.columns.pop_front();
+                }
+                self.columns.push_back((key, column));
+                self.columns.len() - 1
+            }
+        };
+        let shift = offset(at, origin);
+        let translated = CollisionBox {
+            min: super::add(body.min, shift),
+            max: super::add(body.max, shift),
+        };
+        Some(self.columns[index].1.measure(translated))
+    }
+}
+
+fn scan_column(world: World<'_>, pos: Pos, size: [f64; 3]) -> Option<Column> {
     let bounds = moddedmc_api::worldgen_lookup::require()
         .ok()?
         .height_bounds(world)?;
-    let pos = cell(at);
-    let mut floor = None;
-    let mut ceiling = None;
-    for y in ((pos.y - 32).max(bounds.0)..=pos.y).rev() {
-        for shape in world.collision_shape(Pos { y, ..pos })? {
-            let top = f64::from(y) + shape.max[1];
-            if top <= at[1] + 1e-4 {
-                floor = Some(floor.map_or(top, |old: f64| old.max(top)));
+    let radius = size[0].max(size[2]) * 0.5 + 1.0;
+    let lower = f64::from((pos.y - 32).max(bounds.0));
+    let upper = (f64::from(pos.y + 33) + size[1]).min(f64::from(bounds.1));
+    if upper <= lower {
+        return None;
+    }
+    let lo = cell([f64::from(pos.x) - radius, lower, f64::from(pos.z) - radius]);
+    let hi = cell([
+        f64::from(pos.x + 1) + radius,
+        upper - 1.0e-4,
+        f64::from(pos.z + 1) + radius,
+    ]);
+    let mut positions = Vec::new();
+    for x in lo.x..=hi.x {
+        for z in lo.z..=hi.z {
+            for y in lo.y..=hi.y {
+                positions.push(Pos { x, y, z });
             }
         }
-        if floor.is_some() {
-            break;
-        }
     }
-    let top = (at[1] + height).floor() as i32;
-    for y in top..=(top + 32).min(bounds.1 - 1) {
-        for shape in world.collision_shape(Pos { y, ..pos })? {
-            let bottom = f64::from(y) + shape.min[1];
-            if bottom >= at[1] + height - 1e-4 {
-                ceiling = Some(ceiling.map_or(bottom, |old: f64| old.min(bottom)));
+    // Batch loaded-state reads and skip the three air states before requesting
+    // collision shapes. This keeps the large released scan out of per-air-cell FFI.
+    let content = crate::CONTENT.get()?;
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let mut obstacles = Vec::new();
+    for batch in positions.chunks(1024) {
+        let mut states = vec![moddedmc_api::content::UNLOADED_STATE; batch.len()];
+        if !world.read(batch, &mut states) {
+            return None;
+        }
+        for (&pos, state) in batch.iter().zip(states) {
+            if state == moddedmc_api::content::UNLOADED_STATE {
+                return None;
             }
-        }
-        if ceiling.is_some() {
-            break;
+            if air.contains(&Some(state)) {
+                continue;
+            }
+            let offset = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            obstacles.extend(
+                world
+                    .collision_shape(pos)?
+                    .into_iter()
+                    .map(|shape| CollisionBox {
+                        min: super::add(shape.min, offset),
+                        max: super::add(shape.max, offset),
+                    }),
+            );
         }
     }
-    Some(Space { floor, ceiling })
+    Some(Column {
+        lower,
+        upper,
+        obstacles,
+    })
 }
 
 fn fit_height(wanted: f64, space: &Space, height: f64) -> Option<f64> {
-    let min = space.floor.map_or(f64::NEG_INFINITY, |y| y + 1.5);
-    let max = space.ceiling.map_or(f64::INFINITY, |y| y - height - 1.5);
-    (min <= max).then(|| wanted.clamp(min, max))
+    let min = space.lower + 1.5;
+    let max = space.upper - height - 1.5;
+    (space.clear && min <= max).then(|| wanted.clamp(min, max))
 }
 
 /// AutonomousFlightBehaviour.buildAutonomousDiveTarget.
@@ -267,6 +419,29 @@ fn dive_height(current_y: f64, floor: f64, distance: f64) -> Option<f64> {
 }
 
 fn cruise_target(
+    space: &mut FlightSpace,
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    p: Profile,
+    now: u64,
+    wider: bool,
+) -> Option<Cruise> {
+    let ignivorus = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus");
+    // Ignivorus retries the complete sixteen-candidate search up to ten times.
+    for _ in 0..if ignivorus { 10 } else { 1 } {
+        let cruise = cruise_candidate(space, world, mob, view, p, now, wider);
+        if let Some(cruise) = cruise
+            && (!ignivorus || crate::roost::allows_wander_target(world, mob, cruise.target))
+        {
+            return Some(cruise);
+        }
+    }
+    None
+}
+
+fn cruise_candidate(
+    space: &mut FlightSpace,
     world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
@@ -277,7 +452,7 @@ fn cruise_target(
     let body = mob.body()?;
     let height = body.max[1] - body.min[1];
     let at = view.position;
-    let local = observe(world, at, height)?;
+    let local = space.observe(world, at, body, at, now)?;
     let enclosed = local.ceiling.is_some();
     let wanted = local.floor.map_or(at[1], |floor| {
         floor
@@ -293,7 +468,7 @@ fn cruise_target(
         let range = if nearby {
             6.0 + random_unit() * 18.0
         } else {
-            p.range.0 + random_unit() * p.range.1
+            (p.range.0 + random_unit() * p.range.1).min(192.0)
         };
         let turn = if nearby || wider { 360.0 } else { 180.0 };
         let angle = (f64::from(view.yaw) + (random_unit() - 0.5) * turn).to_radians();
@@ -302,7 +477,7 @@ fn cruise_target(
             wanted + (random_unit() - 0.5) * 3.0,
             at[2] + angle.cos() * range,
         ];
-        let Some(there) = observe(world, target, height) else {
+        let Some(there) = space.observe(world, target, body, at, now) else {
             continue;
         };
         let Some(y) = fit_height(target[1], &there, height) else {
@@ -312,8 +487,8 @@ fn cruise_target(
             continue;
         }
         target[1] = y;
-        if (view.on_ground && !corridor(world, body, at, target))
-            || (!view.on_ground && !clear(world, body, offset(target, at), [0.0; 3]))
+        if !corridor(world, body, at, target)
+            || !crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
         {
             continue;
         }
@@ -329,7 +504,9 @@ fn cruise_target(
                 .and_then(|floor| dive_height(at[1], floor, range))
         {
             let diving = [target[0], y, target[2]];
-            if corridor(world, body, at, diving) {
+            if corridor(world, body, at, diving)
+                && crate::flight_route::box_clear(world, mob, body, at, offset(diving, at))
+            {
                 target = diving;
                 dive = true;
             }
@@ -397,12 +574,19 @@ fn local_touchdown(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Optio
     None
 }
 
-fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
+fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) -> bool {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = local_touchdown(world, mob, view)
-        .unwrap_or_else(|| crate::landing::motion(world, mob, view, anchor, 0.0, 0.7));
+    let local = local_touchdown(world, mob, view);
+    let motion = if let Some(motion) = local {
+        if !view.on_ground {
+            crate::landing::note_descent(mob);
+        }
+        motion
+    } else {
+        crate::landing::motion(world, mob, view, anchor, 0.0, 0.7)
+    };
     mob.reset_fall_distance();
     crate::combat::air::update_pitch(mob, view, motion, false);
     mob.change(&EntityChange {
@@ -410,6 +594,50 @@ fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
         motion,
         ..Default::default()
     });
+    local.is_none() && crate::landing::search_exhausted(mob.id())
+}
+
+// DragonAIMovementController.java:413-427: water contact completes an aquatic landing.
+fn water_landing(species: &str, contact: Option<(bool, bool, bool)>) -> bool {
+    species == "volitans" && contact.is_some_and(|(water, _, lava)| water && !lava)
+}
+
+// AutonomousFlightBehaviour.java:192-209: only established flight can roll to land.
+fn may_roll_landing(
+    grounded: bool,
+    taking_off: bool,
+    landing: bool,
+    roll: impl FnOnce() -> bool,
+) -> bool {
+    !grounded && !taking_off && !landing && roll()
+}
+
+// DragonFlightSpace.java:171-188: prefer level flight along momentum, then turn.
+fn recovery_target(
+    origin: [f64; 3],
+    motion: [f64; 3],
+    yaw: f32,
+    mut clear: impl FnMut([f64; 3]) -> bool,
+) -> Option<[f64; 3]> {
+    let heading = if motion[0] * motion[0] + motion[2] * motion[2] > 0.01 {
+        (-motion[0]).atan2(motion[2])
+    } else {
+        f64::from(yaw).to_radians()
+    };
+    for turn in [0.0_f64, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 180.0] {
+        let angle = heading + turn.to_radians();
+        for range in [48.0, 24.0, 12.0] {
+            let target = [
+                origin[0] - angle.sin() * range,
+                origin[1],
+                origin[2] + angle.cos() * range,
+            ];
+            if clear(target) {
+                return Some(target);
+            }
+        }
+    }
+    None
 }
 pub(super) fn goal(
     phase: u32,
@@ -434,8 +662,8 @@ pub(super) fn goal(
     );
     let free =
         mobs.passengers(mob).is_empty() && mob.vehicle().is_none() && ai.target(mob).is_none();
-    let protecting =
-        crate::family::protecting(mob.id()) && (!cinder || !danger(world, view.position));
+    let protecting = crate::family::protecting(mob.id())
+        && (!matches!(species, "cindervane" | "raevyx") || !danger(world, view.position));
     let storm = species == "raevyx" && crate::combat_raevyx::storm_casting(mob);
     let night = world
         .day_time()
@@ -443,11 +671,15 @@ pub(super) fn goal(
     if cinder && night {
         p.keep = 100;
     }
+    let phase_two = species == "ignivorus" && crate::combat_ignivorus::phase_two(mob);
     let restricted = (species == "cindervane"
         && view.on_ground
         && crate::cindervane_wild::assigned_follower(mob))
-        || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob));
-    let wet = world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
+        || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob))
+        || phase_two;
+    let contact = mob.water_contact();
+    let wet = contact.is_some_and(|(water, _, lava)| water || lava)
+        || world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
         goal_phase::CAN_START => {
             if cinder {
@@ -457,7 +689,7 @@ pub(super) fn goal(
                     weather.raining,
                 );
             }
-            if protecting && free && !view.on_ground && !storm {
+            if (protecting || (phase_two && !wet)) && free && !view.on_ground && !storm {
                 state.pending = None;
                 return true;
             }
@@ -489,20 +721,22 @@ pub(super) fn goal(
                 || random(p.takeoff) == 0
                     && mob
                         .body()
-                        .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 10.0, 0.0]));
+                        .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 3.0, 0.0]));
             if !should_fly {
                 return false;
             }
-            state.pending = cruise_target(world, mob, view, p, now, false);
+            state.pending = cruise_target(&mut state.space, world, mob, view, p, now, false);
             state.pending.is_some() || !view.on_ground
         }
         goal_phase::START => {
             let cruise = state.pending.take();
+            let takeoff = species == "volitans" && view.on_ground && cruise.is_some();
             state.active = Some(Flight {
                 home: view.position,
                 heading: f64::from(view.yaw).to_radians(),
                 start: now,
                 landing: cruise.is_none(),
+                takeoff,
                 released: false,
                 cruise,
             });
@@ -513,17 +747,20 @@ pub(super) fn goal(
             let Some(flight) = state.active.as_mut() else {
                 return false;
             };
-            if !free || storm {
+            if !free || storm || water_landing(species, contact) {
                 return false;
             }
             let landing = protecting
                 || restricted
                 || wet
                 || taming::is_tamed(mob)
-                || (!view.on_ground && random(p.keep) == 0 && !danger(world, view.position));
+                || may_roll_landing(view.on_ground, flight.takeoff, flight.landing, || {
+                    random(p.keep) == 0 && !danger(world, view.position)
+                });
             if landing && !flight.landing {
                 flight.home = view.position;
                 flight.landing = true;
+                flight.cruise = None;
                 crate::flight_route::forget(mob.id());
             }
             !flight.landing || !view.on_ground
@@ -536,7 +773,7 @@ pub(super) fn goal(
             }
             state.active = None;
             state.pending = None;
-            if view.on_ground {
+            if view.on_ground || water_landing(species, contact) {
                 state.last_landing = now;
             }
             false
@@ -546,20 +783,118 @@ pub(super) fn goal(
                 return false;
             };
             if flight.landing {
-                if !view.on_ground {
-                    land(world, mob, view, flight.home);
+                if view.on_ground || water_landing(species, contact) {
+                    return false;
+                }
+                // A failed landing search may reposition before searching again.
+                // Keep the landing request latched while the recovery flight runs.
+                if let Some(recovery) = flight.cruise {
+                    if !wet
+                        && length_squared(offset(recovery.target, view.position)) > 9.0
+                        && now.saturating_sub(recovery.since) <= p.target_age
+                        && !crate::flight_route::exhausted(mob.id(), recovery.target)
+                    {
+                        crate::combat::air::steer_flight(
+                            world,
+                            mob,
+                            view,
+                            recovery.target,
+                            None,
+                            0.7,
+                            12.0,
+                            true,
+                            false,
+                            3.0,
+                            crate::combat::air::AirPurpose::Cruise,
+                        );
+                        return false;
+                    }
+                    flight.cruise = None;
+                    flight.home = view.position;
+                    crate::flight_route::forget(mob.id());
+                    crate::landing::reanchor_recovery(mob.id(), flight.home, now);
+                }
+                if land(world, mob, view, flight.home) && !wet {
+                    flight.cruise = mob
+                        .body()
+                        .and_then(|body| {
+                            recovery_target(view.position, view.motion, view.yaw, |target| {
+                                corridor(world, body, view.position, target)
+                                    && crate::flight_route::box_clear(
+                                        world,
+                                        mob,
+                                        body,
+                                        view.position,
+                                        offset(target, view.position),
+                                    )
+                            })
+                        })
+                        .map(|target| Cruise {
+                            target,
+                            since: now,
+                            dive: false,
+                        });
+                    if flight.cruise.is_some() {
+                        crate::flight_route::forget(mob.id());
+                    }
                 }
                 return false;
             }
             let Some(cruise) = flight.cruise else {
                 return false;
             };
+            if flight.takeoff {
+                let age = now.saturating_sub(flight.start);
+                if let Some(motion) = volitans_takeoff_motion(age, view.on_ground) {
+                    if age >= 15
+                        && !mob
+                            .body()
+                            .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 1.5, 0.0]))
+                    {
+                        flight.landing = true;
+                        flight.cruise = None;
+                        return false;
+                    }
+                    mob.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..Default::default()
+                    });
+                    if age >= 15 {
+                        mobs.set_no_gravity(mob, true);
+                        mob.reset_fall_distance();
+                    }
+                    return false;
+                }
+                if age >= 31 {
+                    flight.takeoff = false;
+                    if view.on_ground {
+                        flight.landing = true;
+                        flight.cruise = None;
+                        return false;
+                    }
+                }
+            }
             let distance = length_squared(offset(cruise.target, view.position));
+            let exhausted = crate::flight_route::exhausted(mob.id(), cruise.target);
+            let invalid = now.is_multiple_of(20)
+                && mob.body().is_none_or(|body| {
+                    !corridor(world, body, view.position, cruise.target)
+                        || !crate::flight_route::box_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            offset(cruise.target, view.position),
+                        )
+                });
             let retarget = distance < p.reached_sq && !view.on_ground
                 || now.saturating_sub(cruise.since) > p.target_age
-                || crate::flight_route::exhausted(mob.id(), cruise.target);
+                || exhausted
+                || invalid;
             if retarget {
-                flight.cruise = cruise_target(world, mob, view, p, now, false);
+                flight.cruise =
+                    cruise_target(&mut state.space, world, mob, view, p, now, exhausted);
             }
             if let Some(cruise) = flight.cruise {
                 let speed = crate::combat::air::flight_speed(mob, species, p.base_speed)
@@ -578,6 +913,12 @@ pub(super) fn goal(
                     12.0,
                     !cruise.dive,
                     cruise.dive,
+                    0.0,
+                    if cruise.dive {
+                        crate::combat::air::AirPurpose::Dive
+                    } else {
+                        crate::combat::air::AirPurpose::Cruise
+                    },
                 );
             } else {
                 flight.home = view.position;
@@ -590,9 +931,71 @@ pub(super) fn goal(
     }
 }
 
+// Volitans begins lifting after 15 ticks, with a 31-tick takeoff animation.
+fn volitans_takeoff_motion(age: u64, grounded: bool) -> Option<[f64; 3]> {
+    if age < 15 {
+        Some([0.0; 3])
+    } else if age < 31 && grounded {
+        Some([0.0, 0.12, 0.0])
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_landing_roll_requires_safe_established_flight() {
+        assert!(may_roll_landing(false, false, false, || true));
+        assert!(!may_roll_landing(true, false, false, || panic!(
+            "grounded roll"
+        )));
+        assert!(!may_roll_landing(false, true, false, || panic!(
+            "takeoff roll"
+        )));
+        assert!(!may_roll_landing(false, false, true, || panic!(
+            "landing roll"
+        )));
+        assert!(!may_roll_landing(false, false, false, || false));
+    }
+
+    #[test]
+    fn landing_recovery_checks_level_forward_ranges_before_turning() {
+        // DragonFlightSpace.java:171-188.
+        let origin = [0.0, 70.0, 0.0];
+        let mut attempts = Vec::new();
+        let target = recovery_target(origin, [0.0, 0.0, 1.0], 90.0, |point| {
+            attempts.push(point);
+            attempts.len() == 4
+        })
+        .unwrap();
+        assert_eq!(
+            &attempts[..3],
+            &[[0.0, 70.0, 48.0], [0.0, 70.0, 24.0], [0.0, 70.0, 12.0]]
+        );
+        assert!((target[0] + 24.0).abs() < 1e-8);
+        assert_eq!(target[1], 70.0);
+        assert_eq!(recovery_target(origin, [0.0; 3], 0.0, |_| false), None);
+    }
+
+    #[test]
+    fn only_volitans_water_contact_completes_aquatic_landing() {
+        assert!(water_landing("volitans", Some((true, false, false))));
+        assert!(!water_landing("volitans", Some((true, false, true))));
+        assert!(!water_landing("volitans", None));
+        assert!(!water_landing("raevyx", Some((true, false, false))));
+    }
+
+    #[test]
+    fn volitans_autonomous_takeoff_delay_and_handoff() {
+        assert_eq!(volitans_takeoff_motion(14, true), Some([0.0; 3]));
+        assert_eq!(volitans_takeoff_motion(15, true), Some([0.0, 0.12, 0.0]));
+        assert_eq!(volitans_takeoff_motion(16, false), None);
+        assert_eq!(volitans_takeoff_motion(30, true), Some([0.0, 0.12, 0.0]));
+        assert_eq!(volitans_takeoff_motion(31, true), None);
+    }
 
     #[test]
     fn cindervane_night_and_weather_follow_release() {
@@ -658,9 +1061,48 @@ mod tests {
         let space = Space {
             floor: Some(20.0),
             ceiling: Some(30.0),
+            lower: 20.0,
+            upper: 30.0,
+            clear: true,
         };
         assert_eq!(fit_height(40.0, &space, 3.0), Some(25.5));
         assert_eq!(fit_height(0.0, &space, 3.0), Some(21.5));
         assert_eq!(fit_height(25.0, &space, 8.0), None);
+    }
+
+    #[test]
+    fn clearance_measures_off_center_obstacles_and_rejects_intersections() {
+        let mut column = Column {
+            lower: 0.0,
+            upper: 40.0,
+            obstacles: vec![
+                CollisionBox {
+                    min: [2.0, 8.0, 2.0],
+                    max: [3.0, 10.0, 3.0],
+                },
+                CollisionBox {
+                    min: [2.0, 18.0, 2.0],
+                    max: [3.0, 19.0, 3.0],
+                },
+                CollisionBox {
+                    min: [4.0, 12.0, 0.0],
+                    max: [5.0, 13.0, 1.0],
+                },
+            ],
+        };
+        let body = CollisionBox {
+            min: [0.0, 12.0, 0.0],
+            max: [4.0, 16.0, 4.0],
+        };
+        let measured = column.measure(body);
+        assert_eq!(
+            (measured.floor, measured.ceiling, measured.clear),
+            (Some(10.0), Some(18.0), true)
+        );
+        column.obstacles.push(CollisionBox {
+            min: [0.0, 13.0, 0.0],
+            max: [1.0, 14.0, 1.0],
+        });
+        assert!(fit_height(12.0, &column.measure(body), 4.0).is_none());
     }
 }

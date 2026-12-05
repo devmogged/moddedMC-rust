@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "DHD",
+                    "RSH",
+                    "GHG"
+                ],
+    "key":  {
+                "D":  "minecraft:diamond",
+                "G":  "minecraft:gold_ingot",
+                "H":  "minecraft:hopper",
+                "R":  "minecraft:redstone",
+                "S":  "sophisticatedbackpacks:smoking_upgrade"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:auto_smoking_upgrade",
+                   "count":  1
+               }
+}

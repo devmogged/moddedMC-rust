@@ -1,0 +1,54 @@
+# Each directed chain strand uses the release tangent points and a local guard.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3086 3104 110 3103 minecraft:air
+cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
+cmd setblock 3090 99 3090 create:creative_motor[facing=up]
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3096 100 3090 create:chain_conveyor
+await-cmd 10 create:creative_motor.*Speed= && kinetics 3090 99 3090
+cmd kinetics 3090 99 3090 64
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
+bot hotbar 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 1
+bot use 3096 100 3090 south main 0.5 0.5 1
+await-cmd 8 block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_31"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3092.524,y=100.375,z=3091.217,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+cmd kinetics 3090 99 3090 -64
+await-cmd 8 create:chain_conveyor.*Speed=-64 && kinetics 3096 100 3090
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3092.524,y=100.375,z=3089.783,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3092.524,y=100.375,z=3091.217,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3094.5 101 3093.5
+await-cmd 8 create:chain_conveyor.*Speed=-64 && kinetics 3096 100 3090
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3092.524,y=100.375,z=3089.783,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+cmd setblock 3090 100 3090 minecraft:air
+await-cmd 8 block data: \[\] && data get block 3096 100 3090 Connections
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_31"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

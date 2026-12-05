@@ -1,0 +1,87 @@
+# Pack 6a block-use eggs, exact mod identity, health and Sunbird damage immunity.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await 15 marked for force loading|already marked
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_orca
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_orca" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:orca" && data get entity @e[type=minecraft:dolphin,nbt={data:{moddedmc:{mob:"alexsmobs:orca"}}},x=1024.5,y=105,z=1026.5,distance=..0.5,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:dolphin,nbt={data:{moddedmc:{mob:"alexsmobs:orca"}}},x=1024.5,y=105,z=1026.5,distance=..0.5,limit=1] add pack6a_orca
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 60f$ && data get entity @e[tag=pack6a_orca,limit=1] Health
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_sunbird
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_sunbird" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1026 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:sunbird" && data get entity @e[type=minecraft:parrot,nbt={data:{moddedmc:{mob:"alexsmobs:sunbird"}}},x=1026.5,y=105,z=1026.5,distance=..0.5,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:parrot,nbt={data:{moddedmc:{mob:"alexsmobs:sunbird"}}},x=1026.5,y=105,z=1026.5,distance=..0.5,limit=1] add pack6a_sunbird
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_endergrade
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_endergrade" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1024 up
+await-cmd 10 following entity data: "alexsmobs:endergrade" && data get entity @e[type=minecraft:pig,nbt={data:{moddedmc:{mob:"alexsmobs:endergrade"}}},x=1024.5,y=105,z=1024.5,distance=..0.5,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:pig,nbt={data:{moddedmc:{mob:"alexsmobs:endergrade"}}},x=1024.5,y=105,z=1024.5,distance=..0.5,limit=1] add pack6a_endergrade
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_endergrade,limit=1] Health
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_hammerhead_shark
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_hammerhead_shark" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1026 104 1024 up
+await-cmd 10 following entity data: "alexsmobs:hammerhead_shark" && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:hammerhead_shark"}}},x=1026.5,y=105,z=1024.5,distance=..0.5,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:hammerhead_shark"}}},x=1026.5,y=105,z=1024.5,distance=..0.5,limit=1] add pack6a_hammerhead_shark
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 30f$ && data get entity @e[tag=pack6a_hammerhead_shark,limit=1] Health
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_lobster
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_lobster" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1025 104 1027 up
+await-cmd 10 following entity data: "alexsmobs:lobster" && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},x=1025.5,y=105,z=1027.5,distance=..0.5,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},x=1025.5,y=105,z=1027.5,distance=..0.5,limit=1] add pack6a_lobster
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 5f$ && data get entity @e[tag=pack6a_lobster,limit=1] Health
+cmd damage @e[tag=pack6a_sunbird,limit=1] 10 minecraft:fall
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
+cmd damage @e[tag=pack6a_endergrade,limit=1] 10 minecraft:fall
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_endergrade,limit=1] Health
+cmd damage @e[tag=pack6a_sunbird,limit=1] 10 minecraft:lava
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
+cmd damage @e[tag=pack6a_lobster,limit=1] 10 minecraft:dry_out
+await-cmd 5 following entity data: 5f$ && data get entity @e[tag=pack6a_lobster,limit=1] Health
+cmd damage @e[tag=pack6a_sunbird,limit=1] 1 minecraft:player_attack by tester
+await-cmd 5 following entity data: 19f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_curse",amplifier:0b}]}]
+cmd data merge entity @e[tag=pack6a_sunbird,limit=1] {NoAI:1b,NoGravity:0b}
+cmd data merge entity @e[tag=pack6a_endergrade,limit=1] {NoAI:1b,NoGravity:0b}
+cmd effect clear tester alexsmobs:sunbird_curse
+cmd tick unfreeze
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_endergrade,limit=1] NoGravity
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_sunbird,limit=1] NoGravity
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_blessing",amplifier:0b}]}]
+cmd effect give tester alexsmobs:orcas_might 60 0
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:orcas_might",amplifier:0b}]}]
+cmd damage @e[tag=pack6a_orca,limit=1] 1 minecraft:player_attack by tester
+await-cmd 10 ^Test passed && execute unless entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:orcas_might",amplifier:0b}]}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

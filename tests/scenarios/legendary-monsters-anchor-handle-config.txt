@@ -1,0 +1,29 @@
+# Seed RunDir/config/legendary-monsters/anchor_handle.txt with
+# damage_multiplier=2 and speed_multiplier=0.5. Run without -Fresh.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:anchor_handle$
+botstart smith
+await 10 \[bot\] joined as smith
+cmd item replace entity smith hotbar.0 with legendary_monsters:anchor_handle
+bot hotbar 0
+await-cmd 10 is 9\.5[0-9]*$ && attribute smith minecraft:attack_damage get
+await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
+cmd item replace entity smith hotbar.1 with legendary_monsters:knights_sword
+bot hotbar 1
+await-cmd 10 is 3\.7[0-9]*$ && attribute smith minecraft:attack_damage get
+bot hotbar 0
+await-cmd 10 is 9\.5[0-9]*$ && attribute smith minecraft:attack_damage get
+bot quit
+stop
+start
+botstart smith
+await 10 \[bot\] joined as smith
+await-cmd 5 Found 1 matching item && clear smith legendary_monsters:anchor_handle 0
+bot hotbar 1
+bot hotbar 0
+await-cmd 10 is 9\.5[0-9]*$ && attribute smith minecraft:attack_damage get
+await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

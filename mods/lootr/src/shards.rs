@@ -202,6 +202,46 @@ pub trait Store {
     fn mark_migrated(&mut self, bytes: &[u8]) -> bool;
 }
 
+/// Clear only published or legacy-bearing shards. The callback commits each
+/// changed shard and retires its live views; a failure reports the number
+/// already committed so a retry cannot silently claim global success.
+pub(crate) fn clear_player(
+    store: &mut impl Store,
+    owner: [u8; 16],
+    mut commit: impl FnMut(&mut dyn Store, usize, &[u8], &[crate::state::Site]) -> bool,
+) -> Result<usize, usize> {
+    // Initialize the directory if needed, including legacy-only saves. This
+    // also checks that a missing directory is not hiding orphan shards.
+    if store.manifest().is_none() && load_or_init(store, 0).is_none() {
+        return Err(0);
+    }
+    let manifest = store
+        .manifest()
+        .and_then(|bytes| Manifest::decode(&bytes))
+        .ok_or(0_usize)?;
+    let mut cleared = 0;
+    for index in 0..COUNT {
+        if !manifest.contains(index) && !manifest.requires_legacy(index) {
+            continue;
+        }
+        let Some(mut shard) = load_or_init(store, index) else {
+            return Err(cleared);
+        };
+        let (count, sites) = shard.archive.clear_player_sites(owner);
+        if count == 0 {
+            continue;
+        }
+        let Some(bytes) = shard.encode() else {
+            return Err(cleared);
+        };
+        if !commit(store, index, &bytes, &sites) {
+            return Err(cleared);
+        }
+        cleared += count;
+    }
+    Ok(cleared)
+}
+
 /// Read only a published shard. A tick or live menu must never adopt an
 /// orphan, or create a new archive after an initialization failure.
 pub fn read_initialized(store: &impl Store, index: usize) -> Option<Shard> {
@@ -441,6 +481,68 @@ mod tests {
             b,
             c,
         )
+    }
+
+    #[test]
+    fn administrative_clear_migrates_legacy_and_preserves_other_owners() {
+        let (mut store, a, b, c) = fixture();
+        let mut sites = Vec::new();
+        assert_eq!(
+            clear_player(&mut store, [1; 16], |store, index, bytes, changed| {
+                sites.extend_from_slice(changed);
+                store.write(index, bytes)
+            }),
+            Ok(2)
+        );
+        assert_eq!(sites.len(), 1);
+        let first = read_initialized(&store, shard_for(A).unwrap()).unwrap();
+        let last = read_initialized(&store, shard_for(B).unwrap()).unwrap();
+        assert!(first.archive.get(a, [1; 16]).is_none());
+        assert!(first.archive.get(b, [2; 16]).is_some());
+        assert!(last.archive.get(c, [1; 16]).is_none());
+        assert!(first.archive.site_available(A, &sites[0]));
+        assert_eq!(store.shards.len(), 2);
+        assert_eq!(
+            clear_player(&mut store, [1; 16], |_, _, _, _| panic!("unchanged shard")),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn administrative_clear_reports_partial_commit_and_retries_only_remaining_claims() {
+        let (mut store, a, b, c) = fixture();
+        assert_eq!(
+            clear_player(&mut store, [1; 16], |store, index, bytes, _| {
+                index == shard_for(A).unwrap() && store.write(index, bytes)
+            }),
+            Err(1)
+        );
+        assert!(
+            read_initialized(&store, shard_for(A).unwrap())
+                .unwrap()
+                .archive
+                .get(a, [1; 16])
+                .is_none()
+        );
+        assert!(
+            read_initialized(&store, shard_for(B).unwrap())
+                .unwrap()
+                .archive
+                .get(c, [1; 16])
+                .is_some()
+        );
+        assert_eq!(
+            clear_player(&mut store, [1; 16], |store, index, bytes, _| store
+                .write(index, bytes)),
+            Ok(1)
+        );
+        assert!(
+            read_initialized(&store, shard_for(A).unwrap())
+                .unwrap()
+                .archive
+                .get(b, [2; 16])
+                .is_some()
+        );
     }
 
     #[test]

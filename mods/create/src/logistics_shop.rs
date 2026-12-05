@@ -158,8 +158,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 session.amount = price_delta(session.amount, delta);
                 fields.insert("FilterAmount".into(), Value::Int(session.amount));
             }
-            fastnbt::to_bytes(&fields)
-                .is_ok_and(|bytes| world.compare_entity(session.position, &before, &bytes))
+            let saved = fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(session.position, &before, &bytes));
+            if saved {
+                crate::logistics_table::dirty(world, session.position);
+            }
+            saved
         })
         .unwrap_or(false);
     if success && op != "clear" {
@@ -309,10 +313,10 @@ fn get_list(stack: &Value) -> Option<ShoppingList> {
     }
     Some(list)
 }
-fn make_list(list: &ShoppingList) -> Option<Vec<u8>> {
+fn make_list(list: &ShoppingList) -> Option<Value> {
     let mut stack = fastnbt::nbt!({"id":LIST,"count":1i32});
     *settings_mut(&mut stack, LIST_DATA)? = compound(&encode(list)?)?.clone();
-    fastnbt::to_bytes(&stack).ok()
+    Some(stack)
 }
 
 fn add(entries: &mut Vec<Entry>, item: &Value, amount: i32) -> Option<()> {
@@ -472,10 +476,10 @@ pub(crate) fn use_shop(
     if ctx.sneaking && held.as_ref().and_then(item_id) == Some(LIST) {
         return BlockUseResult::Pass;
     }
-    // The managed editor is opened with an empty sneaking hand. A normal
-    // currency click selects the item: vanilla skips block use for sneaking
-    // players holding an item.
+    // Keep the managed value editor's sneak gesture, but restrict both
+    // price interactions to the released value-box hit region.
     if owner(&fields).is_some_and(|owner| Some(owner) == network::player_uuid(player))
+        && crate::logistics_table::targets_price_tag(ctx.world, ctx.position, &fields, ctx.hit)
         && (ctx.sneaking
             || held
                 .as_ref()
@@ -522,27 +526,37 @@ pub(crate) fn use_shop(
         if fastnbt::to_bytes(&fields)
             .is_ok_and(|b| ctx.world.compare_entity(ctx.position, before, &b))
         {
+            crate::logistics_table::dirty(ctx.world, ctx.position);
             ctx.action_bar("Shop price updated");
             return BlockUseResult::Success;
         }
         return BlockUseResult::Fail;
     }
-    if held
-        .as_ref()
-        .is_some_and(|item| item_id(item) != Some(LIST))
-    {
-        ctx.action_bar("Use an empty hand or Shopping List");
-        return BlockUseResult::Success;
-    }
     let Some(shop) = shop(ctx.world, ctx.position, &fields) else {
         ctx.action_bar("Stock keeper missing or shop price not set");
         return BlockUseResult::Success;
     };
-    let Some(dimension) = ctx.world.dimension_id() else {
-        return BlockUseResult::Fail;
-    };
-    let mut list = held
-        .as_ref()
+    if crate::logistics_checkout::enqueue_basket(ctx, before, shop.network, held).is_some() {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+/// Compute the updated list using live shop and stock data. Inventory ownership
+/// is transferred separately by the guarded tick transaction.
+pub(crate) fn add_to_basket(
+    world: World<'_>,
+    position: Pos,
+    fields: &Compound,
+    frequency: Frequency,
+    previous: Option<&Value>,
+) -> Result<Value, &'static str> {
+    let shop = shop(world, position, fields)
+        .filter(|shop| shop.network == frequency)
+        .ok_or("Stock keeper missing or shop price not set")?;
+    let dimension = world.dimension_id().ok_or("Shop dimension unavailable")?;
+    let mut list = previous
         .and_then(get_list)
         .filter(|list| {
             list.shop_owner == uuid(shop.owner)
@@ -556,48 +570,30 @@ pub(crate) fn use_shop(
             dimension: dimension.into(),
             address: String::new(),
         });
-    let Some((reserved, _)) = basket(ctx.world, &list, Some(ctx.position)) else {
-        ctx.action_bar("Shopping list contains an unavailable shop");
-        return BlockUseResult::Success;
-    };
+    let (reserved, _) =
+        basket(world, &list, Some(position)).ok_or("Shopping list contains an unavailable shop")?;
     let mut order = Vec::new();
-    if add_order(&mut order, &shop.request.encoded_request, 1).is_none() {
-        return BlockUseResult::Fail;
-    }
-    let max = available_orders(&stock::summary(ctx.world, shop.network), &order, &reserved);
+    add_order(&mut order, &shop.request.encoded_request, 1).ok_or("Invalid shop order")?;
+    let max = available_orders(&stock::summary(world, shop.network), &order, &reserved);
     if max <= 0 {
-        ctx.action_bar("Shop out of stock");
-        return BlockUseResult::Success;
+        return Err("Shop out of stock");
     }
     if let Some(purchase) = list
         .purchases
         .iter_mut()
-        .find(|p| pos(&p.position) == Some(ctx.position))
+        .find(|p| pos(&p.position) == Some(position))
     {
         purchase.count = purchase.count.saturating_add(1).min(max);
     } else if list.purchases.len() < MAX_PURCHASES {
         list.purchases.push(Purchase {
-            position: array(ctx.position),
+            position: array(position),
             count: 1,
         });
     } else {
-        return BlockUseResult::Fail;
+        return Err("Shopping list is full");
     }
     list.address = shop.request.encoded_target_address;
-    let Some(bytes) = make_list(&list) else {
-        return BlockUseResult::Fail;
-    };
-    let saved = if held.is_some() {
-        ctx.stack.write(&bytes)
-    } else {
-        ctx.give(&bytes)
-    };
-    if saved {
-        ctx.action_bar("Added to shopping list");
-        BlockUseResult::Success
-    } else {
-        BlockUseResult::Fail
-    }
+    make_list(&list).ok_or("Invalid shopping list")
 }
 
 pub(crate) fn discard(ctx: &mut ItemUse<'_>) -> ItemUseResult {

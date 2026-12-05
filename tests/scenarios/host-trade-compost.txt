@@ -1,0 +1,32 @@
+# Build tests/fixtures/host-trade-compost and stage the DLL in target/fixtures.
+mods target\fixtures\host_trade_compost_fixture.dll
+datapack tests/fixtures/host-trade-compost/datapack trade-compost
+start
+await 30 abi trade compost ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd forceload add 1024 1024
+cmd tp tester 1025.5 101 1025.5
+cmd fill 1024 100 1024 1030 100 1030 minecraft:stone
+cmd fill 1024 101 1024 1030 105 1030 minecraft:air
+cmd setblock 1026 101 1025 minecraft:composter[level=0]
+cmd item replace entity tester hotbar.0 with abi_trade_compost:blossom 2
+await-cmd 10 Test passed && execute if block 1026 101 1025 minecraft:composter[level=0]
+bot use 1026 101 1025 up
+await-cmd 10 Test passed && execute if block 1026 101 1025 minecraft:composter[level=1]
+cmd setblock 1028 101 1025 minecraft:composter[level=0]
+cmd setblock 1028 102 1025 minecraft:hopper[facing=down]
+cmd item replace block 1028 102 1025 container.0 with abi_trade_compost:peel 3
+await-cmd 10 Test passed && execute if block 1028 101 1025 minecraft:composter[level=3]
+await-cmd 10 block data: \[\] && data get block 1028 102 1025 Items
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd summon minecraft:wandering_trader 1025.5 101 1027.5 {NoAI:1b,Tags:["trade_compost_probe"]}
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:wandering_trader,tag=trade_compost_probe,limit=1]
+bot use-entity wandering_trader 1025.5 101 1027.5 main
+await-cmd 10 Offers: .*abi_trade_compost:blossom && data get entity @e[type=minecraft:wandering_trader,tag=trade_compost_probe,limit=1]
+await-cmd 10 Offers: .*abi_trade_compost:peel && data get entity @e[type=minecraft:wandering_trader,tag=trade_compost_probe,limit=1]
+await-cmd 10 Offers: .*minecraft:bread && data get entity @e[type=minecraft:wandering_trader,tag=trade_compost_probe,limit=1]
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

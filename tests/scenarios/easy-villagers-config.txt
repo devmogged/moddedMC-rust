@@ -1,0 +1,96 @@
+# Before start, copy easy-villagers-config-fixtures/easy-villagers.json into
+# <RunDir>/config/easy-villagers/easy-villagers.json. Do not use -Fresh after staging.
+# The fixture shortens iron production and restock, lengthens trade cooldown,
+# and disables universal gossip. No timer or output NBT is injected.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+await-cmd 20 ^Test passed$ && execute if loaded 1026 101 1025
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1026 101 1025 easy_villagers:auto_trader
+cmd setblock 1028 101 1025 easy_villagers:iron_farm
+botstart alice
+await 10 alice joined the game
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1091],NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Gossips:[{Target:[I;9,8,7,6],Type:"major_positive",Value:20}],Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:1},uses:0,maxUses:2,xp:0,priceMultiplier:0.05f}]}}
+await-cmd 10 following entity data: 20$ && data get entity 0000007b-0000-01c8-0000-031500000443 Gossips[0].Value
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1026 101 1025
+await-cmd 10 No items were found && clear alice easy_villagers:villager 0
+# One emerald would buy bread with universal positive gossip enabled.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 1
+bot use 1026 101 1025
+await-cmd 10 No items were found && clear alice minecraft:emerald 0
+cmd tick sprint 220t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 following block data: \[B;\s*\]$
+# Add seven emeralds: exactly two full-price trades are affordable.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 7
+bot use 1026 101 1025
+await-cmd 10 No items were found && clear alice minecraft:emerald 0
+await-cmd 15 following block data: \[B; 10b && data get block 1026 101 1025 EasyVillagers.Output[0]
+cmd tick freeze
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b
+cmd tick sprint 80t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b
+cmd tick sprint 200t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 2b
+cmd tick unfreeze
+# A matching workstation immediately restocks the exhausted offers.
+cmd item replace entity alice hotbar.0 with minecraft:lectern
+bot use 1026 101 1025
+await-cmd 10 No items were found && clear alice minecraft:lectern 0
+await-cmd 10 following block data: [1-9][0-9]*L?$ && data get block 1026 101 1025 EasyVillagers.NextRestock
+# Two more trades exhaust the initial restock. The next pair can only be
+# produced after the configured 800-tick deadline (default is >=1200 ticks).
+cmd item replace entity alice hotbar.0 with minecraft:emerald 16
+bot use 1026 101 1025
+await-cmd 10 No items were found && clear alice minecraft:emerald 0
+cmd tick freeze
+cmd tick sprint 450t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 4b
+cmd tick sprint 650t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd data get block 1026 101 1025 EasyVillagers.Output[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 6b
+cmd tick unfreeze
+bot use 1026 101 1025
+await-cmd 10 Found 6 matching item && clear alice minecraft:bread 0
+# Shortened production must finish well before the default 4800 ticks.
+cmd tp alice 1026.5 101 1024.5
+cmd summon minecraft:villager 1027.5 101 1024.5 {UUID:[I;123,456,789,1092],NoAI:1b,Age:0}
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1092\]$ && data get entity 0000007b-0000-01c8-0000-031500000444 UUID
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot input sneak
+bot use-entity villager 1027.5 101 1024.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1028 101 1025
+await-cmd 10 No items were found && clear alice easy_villagers:villager 0
+cmd tick freeze
+cmd tick sprint 700t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following block data: \[B; 10b && data get block 1028 101 1025 EasyVillagersUtility.Output[0]
+cmd tick unfreeze
+bot use 1028 101 1025
+await-cmd 10 Found [345] matching item && clear alice minecraft:iron_ingot 0
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop

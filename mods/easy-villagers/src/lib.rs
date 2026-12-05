@@ -6,6 +6,8 @@
 //! a full villager capsule when the player's inventory is full.
 
 pub mod capsule;
+mod config;
+mod sound;
 pub mod station;
 pub mod trading;
 pub mod utility;
@@ -22,10 +24,12 @@ use moddedmc_api::{
     content::{self, Content, WorldExtension},
     entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
-    inventory_menu::{self, Menus},
+    inventory_menu::{self, Managed},
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
+    player_transactions::{self, Transactions},
+    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
 };
@@ -42,8 +46,16 @@ struct Runtime {
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
     entities: Entities,
-    menus: Menus,
+    menus: Managed,
+    equipment: moddedmc_api::equipment::Equipment,
+    transactions: Transactions,
+    tags: moddedmc_api::tags::Tags,
+    loot: moddedmc_api::container_loot::ContainerLoot,
     worldgen: Option<WorldgenLookup>,
+    effects: moddedmc_api::effects::Effects,
+    presentation: moddedmc_api::block_entity_presentation::Presentation,
+    lifecycle: moddedmc_api::lifecycle::Lifecycle,
+    projectile_world: ProjectileWorld,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -96,29 +108,60 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
         let input = item_input::require()?;
         input.require_output()?;
+        let menus = inventory_menu::require_managed()?;
+        menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
+        let equipment = moddedmc_api::equipment::require()?;
+        equipment.require_stack_slot()?;
+        equipment.require_armor_change()?;
+        let stacks = stacks::require()?;
+        stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
+        let loot = moddedmc_api::container_loot::require()?;
+        loot.require_explicit_rolls()?;
+        let effects = moddedmc_api::effects::require()?;
+        effects.require_player_sound()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
             content,
             storage: mobs::require_storage()?,
             input,
-            stacks: Some(stacks::require()?),
+            stacks: Some(stacks),
             mobs: Some(mobs),
             entities,
-            menus: inventory_menu::require()?,
+            menus,
+            equipment,
+            transactions: player_transactions::require()?,
+            tags: moddedmc_api::tags::require()?,
+            loot,
             worldgen: worldgen_lookup::require().ok(),
+            effects,
+            presentation: moddedmc_api::block_entity_presentation::require()?,
+            lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
+            projectile_world: projectile_world::require()?,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        config::load(moddedmc_api::data_dir()).map_err(|error| {
+            moddedmc_api::warn(&error);
+            RegistrationError::InvalidDefinition
+        })?;
         let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
+        runtime
+            .lifecycle
+            .on_config_reload(registry, config::reload)?;
         // This carrier can render on a stock client without redistributing
         // Easy Villagers' copyrighted item textures or requiring a client mod.
         let defaults = fastnbt::to_bytes(&HashMap::<String, Value>::from([
@@ -147,13 +190,16 @@ impl Mod for EasyVillagers {
             .interaction
             .on_use_mob(registry, VILLAGER, pick_up)?;
         runtime.interaction.on_use_on_block(registry, release)?;
+        runtime
+            .projectile_world
+            .register_dispense::<VillagerDispense>(registry, ITEM)?;
         station::register(runtime.content, registry)?;
         utility::register(runtime.content, registry)?;
         utility::register_viewer_menu(runtime.menus, registry)?;
         runtime.interaction.on_use_block(registry, used_station)?;
         runtime
             .interaction
-            .on_player_placed(registry, utility::placed)?;
+            .on_player_placed(registry, placed_station)?;
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_replaced(registry, replaced_station)?;
         runtime.input.register(
@@ -188,22 +234,92 @@ impl Mod for EasyVillagers {
 }
 
 fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
-    if RUNTIME
+    let result = if RUNTIME
         .get()
         .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(ctx.state))
     {
         station::used(ctx)
     } else {
         utility::used(ctx)
+    };
+    if matches!(
+        result,
+        interaction::BlockUseResult::Success | interaction::BlockUseResult::Consume
+    ) {
+        publish_station(ctx.world, ctx.position, ctx.state);
+    }
+    result
+}
+
+fn placed_station(
+    world: content::World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    pos: Pos,
+    state: u32,
+) {
+    utility::placed(world, player, pos, state);
+    publish_station(world, pos, state);
+}
+
+fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
+    let auto = runtime.content.state(station::BLOCK) == Some(state);
+    if !auto && !utility::has_presentation(state) {
+        return;
+    }
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| snapshot.state == state)
+    else {
+        return;
+    };
+    let data = if auto {
+        station::Station::read(&snapshot.nbt).map(|station| {
+            presentation_json(
+                station.workstation.as_deref(),
+                !station.machine.villager.is_empty(),
+                None,
+            )
+        })
+    } else {
+        utility::presentation(state, &snapshot.nbt)
+    };
+    if let Some(data) = data {
+        let _ = runtime.presentation.publish(world, pos, 32, &data);
     }
 }
 
+fn presentation_json(model: Option<&str>, occupied: bool, crop_age: Option<i32>) -> String {
+    serde_json::json!({
+        "item_model": model,
+        "occupied": occupied,
+        "crop_age": crop_age,
+    })
+    .to_string()
+}
+
 fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    for event in events {
+        if event.reason != content::UNLOADED && event.reason != content::MOVED_STATE_CHANGED {
+            publish_station(world, event.position, event.state);
+        }
+    }
     station::on_tick(world, tick, events);
     utility::on_tick(world, tick, events);
+    sound::inventory(world);
 }
 
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
+    if event.previous != event.state
+        && let Some(runtime) = RUNTIME.get()
+        && (runtime.content.state(station::BLOCK) == Some(event.previous)
+            || utility::has_presentation(event.previous))
+    {
+        // The host also clears snapshots when the original entity disappears.
+        let _ = runtime.presentation.publish(world, event.position, 32, "");
+    }
     station::replaced(world, event);
     utility::replaced(world, event);
 }
@@ -307,19 +423,62 @@ fn face_offset(face: u8) -> Option<[i32; 3]> {
     }
 }
 
-fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
-    let mut pos: Pos = ctx.position;
-    if !ctx.world.collision_shape(pos)?.is_empty() {
-        let delta = face_offset(ctx.face)?;
-        pos.x = pos.x.checked_add(delta[0])?;
-        pos.y = pos.y.checked_add(delta[1])?;
-        pos.z = pos.z.checked_add(delta[2])?;
-    }
-    Some([
+fn adjacent(mut pos: Pos, face: u8) -> Option<Pos> {
+    let delta = face_offset(face)?;
+    pos.x = pos.x.checked_add(delta[0])?;
+    pos.y = pos.y.checked_add(delta[1])?;
+    pos.z = pos.z.checked_add(delta[2])?;
+    Some(pos)
+}
+
+fn feet(pos: Pos) -> [f64; 3] {
+    [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
-    ])
+    ]
+}
+
+fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
+    let pos = if ctx.world.collision_shape(ctx.position)?.is_empty() {
+        ctx.position
+    } else {
+        adjacent(ctx.position, ctx.face)?
+    };
+    Some(feet(pos))
+}
+
+struct VillagerDispense;
+
+impl DispenseBehaviour for VillagerDispense {
+    fn dispense(world: content::World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8 {
+        u8::from(dispense_villager(world, position, facing, stack).is_some())
+    }
+}
+
+fn dispense_villager(
+    world: content::World<'_>,
+    position: Pos,
+    facing: u8,
+    stack: &[u8],
+) -> Option<()> {
+    // The callback owns neither the dispenser inventory nor a mutable stack.
+    // Returning one is the only debit, and only after native restore succeeds.
+    let at = feet(adjacent(position, facing)?);
+    let runtime = RUNTIME.get()?;
+    let mut captured = CAPTURED.try_lock().ok()?;
+    let mob = capsule::decode_item(stack).ok()?;
+    let identity = capsule::validate_mob(&mob).ok()?;
+    let payload = capsule::dispenser_payload(&mob, facing).ok()?;
+    if runtime
+        .mobs
+        .is_some_and(|mobs| mobs.by_uuid(world, &uuid_bytes(identity)).is_some())
+    {
+        return None;
+    }
+    runtime.storage.restore(world, VILLAGER, &payload, at)?;
+    captured.remove(&identity);
+    Some(())
 }
 
 fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
@@ -381,6 +540,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn station_presentation_contains_only_public_visual_fields() {
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&presentation_json(
+                Some("minecraft:wheat_seeds"),
+                true,
+                Some(3)
+            ))
+            .ok(),
+            Some(
+                serde_json::json!({"crop_age":3,"item_model":"minecraft:wheat_seeds","occupied":true})
+            )
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&presentation_json(None, false, None)).ok(),
+            Some(serde_json::json!({"crop_age":null,"item_model":null,"occupied":false}))
+        );
+    }
+
+    #[test]
     fn capture_rejects_a_rider_or_any_direct_passenger() {
         assert!(safe_capture_relationships(None, &[]));
         assert!(!safe_capture_relationships(Some(17), &[]));
@@ -423,5 +601,9 @@ mod tests {
         assert_eq!(face_offset(4), Some([-1, 0, 0]));
         assert_eq!(face_offset(5), Some([1, 0, 0]));
         assert_eq!(face_offset(6), None);
+        let pos = Pos { x: 4, y: 64, z: -3 };
+        assert_eq!(feet(adjacent(pos, 0).unwrap()), [4.5, 63.0, -2.5]);
+        assert_eq!(feet(adjacent(pos, 5).unwrap()), [5.5, 64.0, -2.5]);
+        assert!(adjacent(Pos { x: i32::MAX, ..pos }, 5).is_none());
     }
 }

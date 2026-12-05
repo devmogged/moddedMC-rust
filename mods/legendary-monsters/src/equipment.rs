@@ -4,9 +4,12 @@
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
+    content::{ContentEvent, World},
+    entities::Entity,
+    equipment::Equipment,
     items::{Item, ItemDefaults},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 const DURABILITY: i32 = 2450;
 const ENCHANTABILITY: i32 = 15;
@@ -16,6 +19,93 @@ const TIER_DAMAGE: f64 = 3.5;
 // single repair ingredient through a datapack tag once the registry is live.
 const INGOT: &str = "#legendary_monsters:enderitium_repair";
 const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
+const ATMOSPHERIC_BOOTS: &str = "legendary_monsters:atmospheric_boots";
+const BLASTPROOF_HELMET: &str = "legendary_monsters:blastproof_helmet";
+const SHULKER_HELMET: &str = "legendary_monsters:shulker_helmet";
+const MOSSY_CHESTPLATE: &str = "legendary_monsters:mossy_chestplate";
+const WITHERED_RIBCAGE: &str = "legendary_monsters:withered_ribcage";
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+
+pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    let _ = EQUIPMENT.set(moddedmc_api::equipment::require()?);
+    Ok(())
+}
+
+fn protective_damage(item: &str, armor: [&str; 4], damage_type: &str, amount: f32) -> f32 {
+    match (item, damage_type) {
+        (ATMOSPHERIC_BOOTS, "minecraft:fall") if armor[3] == item => amount * 0.5,
+        (BLASTPROOF_HELMET, "minecraft:explosion" | "minecraft:player_explosion")
+            if armor[0] == item =>
+        {
+            amount * 0.65
+        }
+        _ => amount,
+    }
+}
+
+fn worn_hurt(
+    _: World<'_>,
+    item: &str,
+    player: Entity<'_>,
+    armor: [&str; 4],
+    damage_type: &str,
+    amount: f32,
+    _: f32,
+) -> f32 {
+    // ShulkerHelmetItem also clears levitation in its pre-damage event.
+    if item == SHULKER_HELMET && armor[0] == item {
+        player.remove_effect("minecraft:levitation");
+    }
+    protective_damage(item, armor, damage_type, amount)
+}
+
+/// The released armor handlers inspect the worn slots, not carried stacks.
+/// MossyChestplateItem and WitheredRibcageItem extend ArmorItem directly:
+/// their instanceof ModArmorItem tests are false for these registered
+/// items, so the night-vision branches are unreachable. ChorusHelmetItem
+/// has no registered tick/damage handler; do not invent infection removal.
+fn passive_effects(head: Option<&str>, chest: Option<&str>) -> [Option<&'static str>; 2] {
+    [
+        (head == Some(SHULKER_HELMET)).then_some("minecraft:levitation"),
+        match chest {
+            Some(MOSSY_CHESTPLATE) => Some("minecraft:poison"),
+            Some(WITHERED_RIBCAGE) => Some("minecraft:wither"),
+            _ => None,
+        },
+    ]
+}
+
+pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    let (Some(entities), Some(effects)) = (super::ENTITIES.get(), super::EFFECTS.get()) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            let head = player.player_inventory_item(39);
+            let chest = player.player_inventory_item(38);
+            for effect in passive_effects(head.as_deref(), chest.as_deref())
+                .into_iter()
+                .flatten()
+            {
+                if effects.has_effect(player, effect) == Some(true) {
+                    player.remove_effect(effect);
+                }
+            }
+            // AnnihilatorArmorItem.inventoryTick: weakness takes priority
+            // over slowness when both are present.
+            if player.player_inventory_item(36).as_deref()
+                != Some("legendary_monsters:annihilator_boots")
+            {
+                return;
+            }
+            if effects.has_effect(player, "minecraft:weakness") == Some(true) {
+                player.remove_effect("minecraft:weakness");
+            } else if effects.has_effect(player, "minecraft:slowness") == Some(true) {
+                player.remove_effect("minecraft:slowness");
+            }
+        });
+    }
+}
 
 fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
@@ -24,13 +114,126 @@ fn string(s: &str) -> Value {
     Value::String(s.to_owned())
 }
 fn modifier(attribute: &str, amount: f64) -> Value {
+    modifier_with_id(attribute, attribute, amount)
+}
+fn modifier_with_id(attribute: &str, id: &str, amount: f64) -> Value {
     compound([
         ("type", string(&format!("minecraft:{attribute}"))),
-        ("id", string(&format!("minecraft:base_{attribute}"))),
+        ("id", string(&format!("minecraft:base_{id}"))),
         ("amount", Value::Double(amount)),
         ("operation", string("add_value")),
         ("slot", string("mainhand")),
     ])
+}
+
+#[derive(Debug, PartialEq)]
+struct WeaponMultipliers {
+    damage_multiplier: f64,
+    speed_multiplier: f64,
+}
+
+impl Default for WeaponMultipliers {
+    fn default() -> Self {
+        Self {
+            damage_multiplier: 1.0,
+            speed_multiplier: 1.0,
+        }
+    }
+}
+
+impl WeaponMultipliers {
+    fn parse(input: &str) -> Option<Self> {
+        let mut config = Self::default();
+        let mut seen = [false; 2];
+        for line in input.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (key, value) = line.split_once('=')?;
+            let (index, slot) = match key.trim() {
+                "damage_multiplier" => (0, &mut config.damage_multiplier),
+                "speed_multiplier" => (1, &mut config.speed_multiplier),
+                _ => return None,
+            };
+            let value: f64 = value.trim().parse().ok()?;
+            if seen[index] || !(0.0..=1000.0).contains(&value) {
+                return None;
+            }
+            seen[index] = true;
+            *slot = value;
+        }
+        Some(config)
+    }
+
+    fn load(file: &str) -> Result<Self, RegistrationError> {
+        match std::fs::read_to_string(moddedmc_api::data_dir().join(file)) {
+            Ok(value) => Self::parse(&value).ok_or(RegistrationError::InvalidDefinition),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(_) => Err(RegistrationError::InvalidDefinition),
+        }
+    }
+}
+
+fn knight_sword_components(config: &WeaponMultipliers) -> Value {
+    // The released override adds BOTH modifiers to ATTACK_DAMAGE, with
+    // separate vanilla modifier IDs. Do not silently fix the source typo.
+    compound([
+        ("minecraft:max_damage", Value::Int(250)),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(vec![
+                modifier("attack_damage", 5.0 * config.damage_multiplier),
+                modifier_with_id(
+                    "attack_damage",
+                    "attack_speed",
+                    -2.3 * config.speed_multiplier,
+                ),
+            ]),
+        ),
+    ])
+}
+
+fn somber_key_components(config: &WeaponMultipliers) -> Value {
+    // Released bytecode uses GOLDEN_HALBERD, not the vanilla GOLD tier in
+    // the older public source. Both mainhand modifiers target attack damage.
+    let Value::Compound(mut components) = tool_components("sword", 0.0, 0.0) else {
+        unreachable!("sword component builder always produces a compound");
+    };
+    components.insert("minecraft:max_damage".into(), Value::Int(350));
+    components.insert("minecraft:rarity".into(), string("epic"));
+    components.insert(
+        "minecraft:repairable".into(),
+        compound([("items", string("minecraft:gold_block"))]),
+    );
+    components.insert(
+        "minecraft:attribute_modifiers".into(),
+        Value::List(vec![
+            modifier("attack_damage", 6.5 * config.damage_multiplier),
+            modifier_with_id(
+                "attack_damage",
+                "attack_speed",
+                -2.5 * config.speed_multiplier,
+            ),
+        ]),
+    );
+    Value::Compound(components)
+}
+
+fn anchor_handle_components(config: &WeaponMultipliers) -> Value {
+    // The released SwordItem uses the iron tier and two mainhand attack
+    // damage modifiers. Preserve the carrier's iron sword tool defaults.
+    compound([(
+        "minecraft:attribute_modifiers",
+        Value::List(vec![
+            modifier("attack_damage", 5.0 * config.damage_multiplier),
+            modifier_with_id(
+                "attack_damage",
+                "attack_speed",
+                -3.0 * config.speed_multiplier,
+            ),
+        ]),
+    )])
 }
 fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
     let rules = if kind == "sword" {
@@ -83,6 +286,197 @@ fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
             ]),
         ),
     ])
+}
+
+fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
+    // The release's setDamage override always writes zero.
+    let attributes = [
+        ("armor", defense),
+        ("armor_toughness", 4.0),
+        ("knockback_resistance", 0.2),
+    ]
+    .into_iter()
+    .map(|(attribute, amount)| {
+        compound([
+            ("type", string(&format!("minecraft:{attribute}"))),
+            (
+                "id",
+                string(&format!(
+                    "legendary_monsters:annihilator/{slot}/{attribute}"
+                )),
+            ),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string(slot)),
+        ])
+    })
+    .collect();
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:rarity", string("epic")),
+        ("minecraft:unbreakable", compound([])),
+        (
+            "minecraft:damage_resistant",
+            compound([("types", string("#minecraft:is_fire"))]),
+        ),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(35))]),
+        ),
+        ("minecraft:repairable", compound([("items", string(INGOT))])),
+        ("minecraft:attribute_modifiers", Value::List(attributes)),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string(slot)),
+                (
+                    "equip_sound",
+                    string("minecraft:item.armor.equip_netherite"),
+                ),
+                // shortcut: original custom wearable geometry needs client asset support.
+                ("asset_id", string("minecraft:netherite")),
+            ]),
+        ),
+    ])
+}
+
+/// These constructors do not set a durability component in the released
+/// ModItems. Use a non-damageable carrier rather than inheriting vanilla
+/// armor wear. The 26.3 equippable component supplies the actual armor slot.
+fn protective_armor_components(atmospheric: bool) -> Value {
+    ordinary_armor_components(if atmospheric {
+        ArmorKind::Atmospheric
+    } else {
+        ArmorKind::Blastproof
+    })
+}
+
+#[derive(Clone, Copy)]
+enum ArmorKind {
+    Atmospheric,
+    Blastproof,
+    Shulker,
+    Chorus,
+    Mossy,
+    Withered,
+}
+
+fn ordinary_armor_components(kind: ArmorKind) -> Value {
+    let (path, slot, defense, toughness, knockback, repair, sound, asset) = match kind {
+        ArmorKind::Atmospheric => (
+            "atmospheric_boots",
+            "feet",
+            4.0,
+            4.0,
+            0.0,
+            "#legendary_monsters:cloud_rod_repair",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        ),
+        ArmorKind::Blastproof => (
+            "blastproof_helmet",
+            "head",
+            3.0,
+            2.0,
+            f64::from(0.1_f32),
+            "minecraft:iron_ingot",
+            "minecraft:item.armor.equip_diamond",
+            "minecraft:diamond",
+        ),
+        ArmorKind::Shulker => (
+            "shulker_helmet",
+            "head",
+            3.0,
+            2.0,
+            0.0,
+            "minecraft:shulker_shell",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        ),
+        ArmorKind::Chorus => (
+            "chorus_mask",
+            "head",
+            3.0,
+            1.0,
+            0.0,
+            "minecraft:chorus_fruit",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        ),
+        ArmorKind::Mossy => (
+            "mossy_chestplate",
+            "chest",
+            8.0,
+            2.0,
+            0.5,
+            "minecraft:iron_ingot",
+            "minecraft:entity.iron_golem.repair",
+            "minecraft:iron",
+        ),
+        ArmorKind::Withered => (
+            "withered_ribcage",
+            "chest",
+            7.0,
+            2.0,
+            f64::from(0.1_f32),
+            "minecraft:bone_block",
+            "minecraft:block.bone_block.break",
+            "minecraft:iron",
+        ),
+    };
+    let attributes = [
+        ("armor", defense),
+        ("armor_toughness", toughness),
+        ("knockback_resistance", knockback),
+    ]
+    .into_iter()
+    .map(|(attribute, amount)| {
+        compound([
+            ("type", string(&format!("minecraft:{attribute}"))),
+            (
+                "id",
+                string(&format!("legendary_monsters:{path}/{attribute}")),
+            ),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string(slot)),
+        ])
+    })
+    .collect();
+    let mut components = HashMap::from([
+        ("minecraft:max_stack_size".to_owned(), Value::Int(1)),
+        ("minecraft:rarity".to_owned(), string("epic")),
+        (
+            "minecraft:enchantable".to_owned(),
+            compound([("value", Value::Int(25))]),
+        ),
+        (
+            "minecraft:repairable".to_owned(),
+            compound([("items", string(repair))]),
+        ),
+        (
+            "minecraft:attribute_modifiers".to_owned(),
+            Value::List(attributes),
+        ),
+        (
+            "minecraft:equippable".to_owned(),
+            compound([
+                ("slot", string(slot)),
+                ("equip_sound", string(sound)),
+                ("asset_id", string(asset)),
+            ]),
+        ),
+    ]);
+    if matches!(kind, ArmorKind::Atmospheric | ArmorKind::Withered) {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            compound([("types", string("#minecraft:is_fire"))]),
+        );
+    }
+    if matches!(kind, ArmorKind::Atmospheric) {
+        components.insert("minecraft:unbreakable".into(), compound([]));
+    }
+    Value::Compound(components)
 }
 
 /// VoidSwordItem itself only extends SwordItem. Its source VOID tier has
@@ -142,6 +536,33 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
+    let somber_config = WeaponMultipliers::load("somber_key.txt")?;
+    let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;
+    register_item(
+        defaults,
+        registry,
+        "knights_sword",
+        "Knight's Sword",
+        "minecraft:iron_sword",
+        knight_sword_components(&knight_config),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "somber_key",
+        "Somber Key",
+        "minecraft:golden_sword",
+        somber_key_components(&somber_config),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "anchor_handle",
+        "Anchor Handle",
+        "minecraft:iron_sword",
+        anchor_handle_components(&anchor_config),
+    )?;
     register_item(
         defaults,
         registry,
@@ -193,6 +614,100 @@ pub fn register(
     register_item(
         defaults,
         registry,
+        "annihilator_helmet",
+        "Annihilator's Helmet",
+        "minecraft:netherite_helmet",
+        annihilator_armor_components("head", 6.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_chestplate",
+        "Annihilator's Chestplate",
+        "minecraft:netherite_chestplate",
+        annihilator_armor_components("chest", 12.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_leggings",
+        "Annihilator's Leggings",
+        "minecraft:netherite_leggings",
+        annihilator_armor_components("legs", 8.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_boots",
+        "Annihilator's Boots",
+        "minecraft:netherite_boots",
+        annihilator_armor_components("feet", 5.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "atmospheric_boots",
+        "Atmospheric Boots",
+        "minecraft:paper",
+        protective_armor_components(true),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "blastproof_helmet",
+        "Blastproof Helmet",
+        "minecraft:paper",
+        protective_armor_components(false),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "shulker_helmet",
+        "Shulker Helmet",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Shulker),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "chorus_mask",
+        "Chorus Mask",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Chorus),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "mossy_chestplate",
+        "Mossy Chestplate",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Mossy),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "withered_ribcage",
+        "Withered Ribcage",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Withered),
+    )?;
+    let equipment = EQUIPMENT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    equipment.on_worn_hurt(registry, ATMOSPHERIC_BOOTS, worn_hurt)?;
+    equipment.on_worn_hurt(registry, BLASTPROOF_HELMET, worn_hurt)?;
+    equipment.on_worn_hurt(registry, SHULKER_HELMET, worn_hurt)?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_upgrade_smithing_template",
+        "Smithing Template",
+        "minecraft:netherite_upgrade_smithing_template",
+        annihilator_template_components(),
+    )?;
+    register_item(
+        defaults,
+        registry,
         "enderitium_upgrade_smithing_template",
         "Smithing Template",
         "minecraft:netherite_upgrade_smithing_template",
@@ -218,9 +733,297 @@ pub fn register(
     )
 }
 
+fn annihilator_template_components() -> Value {
+    compound([
+        ("minecraft:max_stack_size", Value::Int(64)),
+        ("minecraft:rarity", string("uncommon")),
+        (
+            "minecraft:lore",
+            Value::List(
+                [
+                    "Annihilator's Upgrade",
+                    " ",
+                    "Applies to:",
+                    " Netherite Equipment",
+                    "Ingredients:",
+                    " Portal Shard",
+                ]
+                .into_iter()
+                .map(string)
+                .collect(),
+            ),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn passive_armor_effects_follow_actual_released_class_checks() {
+        assert_eq!(
+            passive_effects(Some(SHULKER_HELMET), Some(MOSSY_CHESTPLATE)),
+            [Some("minecraft:levitation"), Some("minecraft:poison")]
+        );
+        assert_eq!(
+            passive_effects(None, Some(WITHERED_RIBCAGE)),
+            [None, Some("minecraft:wither")]
+        );
+        assert_eq!(
+            passive_effects(Some("legendary_monsters:chorus_mask"), None),
+            [None, None]
+        );
+        assert_eq!(
+            passive_effects(Some(MOSSY_CHESTPLATE), Some(SHULKER_HELMET)),
+            [None, None]
+        );
+    }
+
+    #[test]
+    fn passive_armor_material_attributes_match_the_release() {
+        for (kind, slot, expected, repair, fire_resistant) in [
+            (
+                ArmorKind::Shulker,
+                "head",
+                [3.0, 2.0, 0.0],
+                "minecraft:shulker_shell",
+                false,
+            ),
+            (
+                ArmorKind::Chorus,
+                "head",
+                [3.0, 1.0, 0.0],
+                "minecraft:chorus_fruit",
+                false,
+            ),
+            (
+                ArmorKind::Mossy,
+                "chest",
+                [8.0, 2.0, 0.5],
+                "minecraft:iron_ingot",
+                false,
+            ),
+            (
+                ArmorKind::Withered,
+                "chest",
+                [7.0, 2.0, f64::from(0.1_f32)],
+                "minecraft:bone_block",
+                true,
+            ),
+        ] {
+            let Value::Compound(c) = ordinary_armor_components(kind) else {
+                panic!("armor components")
+            };
+            assert_eq!(
+                c["minecraft:repairable"],
+                compound([("items", string(repair))])
+            );
+            assert_eq!(c.contains_key("minecraft:damage_resistant"), fire_resistant);
+            assert!(!c.contains_key("minecraft:max_damage"));
+            let Value::List(modifiers) = &c["minecraft:attribute_modifiers"] else {
+                panic!("modifiers")
+            };
+            for (modifier, amount) in modifiers.iter().zip(expected) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier")
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+            }
+        }
+    }
+    #[test]
+    fn protective_armor_filters_exact_damage_types_and_slots() {
+        let armor = [
+            BLASTPROOF_HELMET,
+            "minecraft:air",
+            "minecraft:air",
+            ATMOSPHERIC_BOOTS,
+        ];
+        assert_eq!(
+            protective_damage(ATMOSPHERIC_BOOTS, armor, "minecraft:fall", 10.0),
+            5.0
+        );
+        for damage in ["minecraft:explosion", "minecraft:player_explosion"] {
+            assert_eq!(
+                protective_damage(BLASTPROOF_HELMET, armor, damage, 10.0),
+                6.5
+            );
+            assert_eq!(
+                protective_damage(ATMOSPHERIC_BOOTS, armor, damage, 10.0),
+                10.0
+            );
+        }
+        for damage in [
+            "minecraft:fall",
+            "minecraft:fireball",
+            "minecraft:bad_respawn_point",
+            "minecraft:generic",
+        ] {
+            assert_eq!(
+                protective_damage(BLASTPROOF_HELMET, armor, damage, 10.0),
+                10.0
+            );
+        }
+        let reversed = [
+            ATMOSPHERIC_BOOTS,
+            "minecraft:air",
+            "minecraft:air",
+            BLASTPROOF_HELMET,
+        ];
+        assert_eq!(
+            protective_damage(ATMOSPHERIC_BOOTS, reversed, "minecraft:fall", 10.0),
+            10.0
+        );
+        assert_eq!(
+            protective_damage(BLASTPROOF_HELMET, reversed, "minecraft:explosion", 10.0),
+            10.0
+        );
+    }
+
+    #[test]
+    fn protective_armor_components_match_materials() {
+        for (atmospheric, slot, amounts) in [
+            (true, "feet", [4.0, 4.0, 0.0]),
+            (false, "head", [3.0, 2.0, f64::from(0.1_f32)]),
+        ] {
+            let Value::Compound(c) = protective_armor_components(atmospheric) else {
+                panic!("armor components")
+            };
+            assert_eq!(c["minecraft:rarity"], string("epic"));
+            assert_eq!(c["minecraft:max_stack_size"], Value::Int(1));
+            assert_eq!(
+                c["minecraft:enchantable"],
+                compound([("value", Value::Int(25))])
+            );
+            assert_eq!(c.contains_key("minecraft:damage_resistant"), atmospheric);
+            assert!(!c.contains_key("minecraft:max_damage"));
+            let Value::List(modifiers) = &c["minecraft:attribute_modifiers"] else {
+                panic!("modifiers")
+            };
+            for (modifier, amount) in modifiers.iter().zip(amounts) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier")
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+            }
+        }
+    }
+    #[test]
+    fn annihilator_armor_uses_released_slot_defenses_and_never_wears() {
+        let mut ids = std::collections::HashSet::new();
+        for (slot, defense) in [("head", 6.0), ("chest", 12.0), ("legs", 8.0), ("feet", 5.0)] {
+            let Value::Compound(components) = annihilator_armor_components(slot, defense) else {
+                panic!("armor components");
+            };
+            assert_eq!(components["minecraft:unbreakable"], compound([]));
+            assert_eq!(components["minecraft:rarity"], string("epic"));
+            assert_eq!(
+                components["minecraft:enchantable"],
+                compound([("value", Value::Int(35))])
+            );
+            let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+                panic!("armor modifiers");
+            };
+            assert_eq!(modifiers.len(), 3);
+            for (modifier, amount) in modifiers.iter().zip([defense, 4.0, 0.2]) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier");
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+                let Value::String(id) = &fields["id"] else {
+                    panic!("id");
+                };
+                assert!(ids.insert(id.clone()));
+            }
+        }
+    }
+    #[test]
+    fn annihilator_template_uses_release_stack_and_lore() {
+        let Value::Compound(components) = annihilator_template_components() else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(64));
+        assert_eq!(components["minecraft:rarity"], string("uncommon"));
+        let Value::List(lore) = &components["minecraft:lore"] else {
+            panic!("lore")
+        };
+        assert_eq!(lore.len(), 6);
+        assert_eq!(lore[0], string("Annihilator's Upgrade"));
+        assert_eq!(lore[3], string(" Netherite Equipment"));
+        assert_eq!(lore[5], string(" Portal Shard"));
+    }
+    #[test]
+    fn knight_sword_preserves_release_modifier_targets_and_config_bounds() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            knight_sword_components(&config),
+            compound([
+                ("minecraft:max_damage", Value::Int(250)),
+                (
+                    "minecraft:attribute_modifiers",
+                    Value::List(vec![
+                        modifier("attack_damage", 10.0),
+                        modifier_with_id("attack_damage", "attack_speed", -1.15)
+                    ])
+                ),
+            ])
+        );
+        assert_eq!(
+            WeaponMultipliers::parse(""),
+            Some(WeaponMultipliers::default())
+        );
+        for invalid in [
+            "speed_multiplier=NaN",
+            "damage_multiplier=-1",
+            "damage_multiplier=1001",
+            "speed_multiplier=inf",
+            "damage_multiplier=1\ndamage_multiplier=2",
+            "unknown=1",
+        ] {
+            assert!(WeaponMultipliers::parse(invalid).is_none(), "{invalid}");
+        }
+    }
+    #[test]
+    fn somber_key_preserves_release_tier_repair_and_modifier_targets() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        let Value::Compound(components) = somber_key_components(&config) else {
+            panic!("components");
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(350));
+        assert_eq!(components["minecraft:rarity"], string("epic"));
+        assert_eq!(
+            components["minecraft:enchantable"],
+            compound([("value", Value::Int(15))])
+        );
+        assert_eq!(
+            components["minecraft:repairable"],
+            compound([("items", string("minecraft:gold_block"))])
+        );
+        assert_eq!(
+            components["minecraft:attribute_modifiers"],
+            Value::List(vec![
+                modifier("attack_damage", 13.0),
+                modifier_with_id("attack_damage", "attack_speed", -1.25),
+            ])
+        );
+    }
+    #[test]
+    fn anchor_handle_preserves_both_released_damage_modifiers() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            anchor_handle_components(&config),
+            compound([(
+                "minecraft:attribute_modifiers",
+                Value::List(vec![
+                    modifier("attack_damage", 10.0),
+                    modifier_with_id("attack_damage", "attack_speed", -1.5)
+                ])
+            )])
+        );
+    }
     #[test]
     fn tier_and_tool_properties_are_encoded() {
         let Value::Compound(sword) = tool_components("sword", 3.0, -2.4) else {

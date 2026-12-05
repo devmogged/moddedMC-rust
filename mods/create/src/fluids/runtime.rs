@@ -45,7 +45,7 @@ enum Kind {
 
 struct StateIndex {
     kinds: HashMap<u32, Kind>,
-    normal: [[Option<u32>; 2]; 64],
+    normal: [[[Option<u32>; 4]; 2]; 64],
     glass: [[[Option<u32>; 2]; 2]; 3],
     pump: [[Option<u32>; 2]; 6],
     water: HashSet<u32>,
@@ -63,7 +63,7 @@ impl StateIndex {
     fn load(content: Content) -> Self {
         let mut result = Self {
             kinds: HashMap::with_capacity(216),
-            normal: [[None; 2]; 64],
+            normal: [[[None; 4]; 2]; 64],
             glass: [[[None; 2]; 2]; 3],
             pump: [[None; 2]; 6],
             water: HashSet::new(),
@@ -76,7 +76,14 @@ impl StateIndex {
                         .map(|id| (id, EndpointKind::ItemDrain)),
                 )
                 .chain(content.state(spout::ID).map(|id| (id, EndpointKind::Spout)))
+                .chain(
+                    crate::portable_interface::fluid_states(content)
+                        .map(|state| (state, EndpointKind::Portable)),
+                )
                 .chain(super::cei_drain::states(content))
+                .chain(super::cei_lantern::states(content))
+                .chain(super::cei_printer::states(content))
+                .chain(super::cei_blaze::states(content))
                 .chain(
                     super::addon_tanks::states(content)
                         .keys()
@@ -96,11 +103,14 @@ impl StateIndex {
         for mask in 0..64u8 {
             for wet in [false, true] {
                 let pipe = PipeState::from_mask(mask, wet);
-                if let Some(id) =
-                    content.state(&format!("create:fluid_pipe[{}]", pipe.properties(true)))
-                {
-                    result.kinds.insert(id, Kind::Normal(pipe));
-                    result.normal[usize::from(mask)][usize::from(wet)] = Some(id);
+                for style in pipe.connector_styles() {
+                    if let Some(id) = content.state(&format!(
+                        "create:fluid_pipe[{}]",
+                        pipe.connector_properties(style)
+                    )) {
+                        result.kinds.insert(id, Kind::Normal(pipe));
+                        result.normal[usize::from(mask)][usize::from(wet)][style] = Some(id);
+                    }
                 }
             }
             let pipe = PipeState::from_mask(mask, false);
@@ -176,6 +186,20 @@ impl StateIndex {
     }
 
     fn normal_id(&self, open: OpenFaces, wet: bool) -> Option<u32> {
+        self.normal_model_id(
+            PipeState {
+                openings: open,
+                wet,
+            },
+            0,
+        )
+    }
+
+    fn normal_model_id(&self, pipe: PipeState, style: usize) -> Option<u32> {
+        let PipeState {
+            openings: open,
+            wet,
+        } = pipe;
         let mask = open
             .into_iter()
             .enumerate()
@@ -185,7 +209,7 @@ impl StateIndex {
                     if connected { mask | (1 << face) } else { mask }
                 },
             );
-        self.normal[mask][usize::from(wet)]
+        self.normal[mask][usize::from(wet)][style]
     }
 
     fn can_connect_to(&self, neighbor: u32, direction: u8) -> bool {
@@ -196,6 +220,16 @@ impl StateIndex {
                 .kinds
                 .get(&neighbor)
                 .is_some_and(|kind| can_connect_to(*kind, direction))
+    }
+
+    fn fitting_pipe(&self, state: u32) -> Option<Kind> {
+        let pipe = *self.kinds.get(&state)?;
+        match pipe {
+            Kind::Pump { facing, wet } => {
+                (self.pump[usize::from(facing)][usize::from(wet)] == Some(state)).then_some(pipe)
+            }
+            _ => Some(pipe),
+        }
     }
 }
 
@@ -219,7 +253,11 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         EndpointKind::Spout
         | EndpointKind::Hose(_)
         | EndpointKind::Basin
+        | EndpointKind::Portable
         | EndpointKind::CeiDrain(_)
+        | EndpointKind::CeiLantern(_)
+        | EndpointKind::CeiPrinter
+        | EndpointKind::CeiBlaze(_)
         | EndpointKind::Addon(_) => return None,
     })
 }
@@ -230,6 +268,10 @@ pub fn is_item_drain(state: u32) -> bool {
 
 pub(crate) fn is_tank(state: u32) -> bool {
     index().is_some_and(|ids| ids.endpoints.get(&state) == Some(&EndpointKind::Tank))
+}
+
+pub(super) fn endpoint_kind(state: u32) -> Option<EndpointKind> {
+    index()?.endpoints.get(&state).copied()
 }
 
 pub fn is_spout(state: u32) -> bool {
@@ -281,14 +323,14 @@ pub(crate) fn bracket_axis(state: u32) -> Option<Option<u8>> {
     }
 }
 
-pub(crate) fn same_bracket_pipe(before: u32, after: u32) -> bool {
-    index().is_some_and(|ids| {
-        matches!(
-            (ids.kinds.get(&before), ids.kinds.get(&after)),
-            (Some(Kind::Normal(_)), Some(Kind::Normal(_)))
-                | (Some(Kind::Glass { .. }), Some(Kind::Glass { .. }))
-        )
-    })
+pub(crate) fn bracket_pipe_changed(before: u32, after: u32) -> bool {
+    index().is_some_and(
+        |ids| match (ids.kinds.get(&before), ids.kinds.get(&after)) {
+            (Some(Kind::Normal(before)), Some(Kind::Normal(after))) => before != after,
+            (Some(Kind::Glass { .. }), Some(Kind::Glass { .. })) => before != after,
+            _ => false,
+        },
+    )
 }
 
 pub(crate) fn use_on_pipe(context: &UseOnBlock<'_>) -> Option<UseResult> {
@@ -573,13 +615,13 @@ pub(crate) fn event(world: World<'_>, kinetics: &mut Kinetics, event: &ContentEv
         pointer.clear(world);
     }
     let fittings = &mut kinetics.pipe_fittings;
-    let has_axis_pipe =
-        current.and_then(axis_pipe).is_some() || previous.and_then(axis_pipe).is_some();
+    let has_fittings =
+        ids.fitting_pipe(event.state).is_some() || ids.fitting_pipe(event.previous).is_some();
     if event.reason == content::UNLOADED {
-        if has_axis_pipe {
+        if has_fittings {
             fittings.clear(world, pos);
         }
-    } else if has_axis_pipe {
+    } else if has_fittings {
         refresh_fittings(world, ids, fittings, pos);
     }
     if event.reason != content::NEIGHBOR_CHANGED
@@ -603,6 +645,12 @@ fn axis_pipe(pipe: Kind) -> Option<u8> {
     }
 }
 
+fn drain_endpoint(endpoint: Option<EndpointKind>, side: u8) -> bool {
+    endpoint.is_some_and(|endpoint| {
+        !matches!(endpoint, EndpointKind::Hose(_)) && endpoint.accessible(side ^ 1)
+    })
+}
+
 /// StraightPipeFluidTransportBehaviour adds fittings to the base pipe-body model.
 fn straight_fitting(
     pipe: Kind,
@@ -614,10 +662,7 @@ fn straight_fitting(
     if matches!(neighbor, Some(Kind::Pump { facing, .. }) if facing == side ^ 1) {
         return None;
     }
-    let drain = endpoint.is_some_and(|endpoint| {
-        !matches!(endpoint, EndpointKind::Hose(_)) && endpoint.accessible(side ^ 1)
-    });
-    if drain {
+    if drain_endpoint(endpoint, side) {
         return (neighbor.and_then(axis_pipe) != Some(axis)).then_some(Fitting::Drain);
     }
     if matches!(pipe, Kind::Valve(_)) || matches!(neighbor, Some(Kind::Normal(_))) {
@@ -629,6 +674,41 @@ fn straight_fitting(
     (neighbor.and_then(axis_pipe) != Some(axis)).then_some(Fitting::Rim)
 }
 
+#[derive(Default)]
+struct FittingNeighbor {
+    kind: Option<Kind>,
+    endpoint: Option<EndpointKind>,
+    bracketed: bool,
+}
+
+/// StandardPipeFluidTransportBehaviour gives every open face an arm.
+fn normal_fitting(straight: bool, side: u8, neighbor: FittingNeighbor) -> (bool, Option<Fitting>) {
+    let FittingNeighbor {
+        kind,
+        endpoint,
+        bracketed,
+    } = neighbor;
+    if matches!(kind, Some(Kind::Pump { facing, .. }) if facing == side ^ 1) {
+        return (true, None);
+    }
+    if drain_endpoint(endpoint, side) {
+        return (true, Some(Fitting::Drain));
+    }
+    match kind {
+        Some(Kind::Normal(other))
+            if !bracketed || straight_pipe_axis(other.openings) == Some(face_axis(side)) =>
+        {
+            (!straight, None)
+        }
+        Some(other @ (Kind::Pump { .. } | Kind::Smart(_) | Kind::Valve(_)))
+            if can_connect_to(other, side) =>
+        {
+            (true, None)
+        }
+        _ => (true, Some(Fitting::Rim)),
+    }
+}
+
 fn refresh_fittings(
     world: World<'_>,
     ids: &'static StateIndex,
@@ -636,16 +716,36 @@ fn refresh_fittings(
     pos: Pos,
 ) {
     let topology = LoadedTopology { world, states: ids };
-    let Some((_, Some(pipe))) = topology.read(pos) else {
+    let Some((state, pipe)) = topology
+        .read(pos)
+        .and_then(|(state, _)| Some((state, ids.fitting_pipe(state)?)))
+    else {
         fittings.clear(world, pos);
         return;
     };
-    let needed = fittings_for(pipe, |side| {
+    let (needed, style) = fittings_for(pipe, |side| {
+        let neighbor = offset(pos, FACES[side]);
         topology
-            .read(offset(pos, FACES[side]))
-            .map(|(state, kind)| (kind, topology.endpoint(state)))
+            .read(neighbor)
+            .map(|(state, kind)| FittingNeighbor {
+                kind,
+                endpoint: topology.endpoint(state),
+                bracketed: matches!((pipe, kind), (Kind::Normal(_), Some(Kind::Normal(other)))
+                    if straight_pipe_axis(other.openings) != Some(face_axis(side as u8)))
+                    && crate::bracket::at(world, neighbor).is_some(),
+            })
             .unwrap_or_default()
     });
+    if let Kind::Normal(pipe) = pipe
+        && let Some(next) = ids.normal_model_id(pipe, style)
+        && next != state
+    {
+        world.write(&[BlockUpdate {
+            position: pos,
+            state: next,
+            flags: content::UPDATE_CLIENTS | content::UPDATE_KNOWN_SHAPE,
+        }]);
+    }
     for (side, next) in needed.into_iter().enumerate() {
         fittings.set(world, pos, side as u8, next);
     }
@@ -653,59 +753,113 @@ fn refresh_fittings(
 
 fn fittings_for(
     pipe: Kind,
-    mut neighbor: impl FnMut(usize) -> (Option<Kind>, Option<EndpointKind>),
-) -> [Option<Fitting>; 6] {
+    mut neighbor: impl FnMut(usize) -> FittingNeighbor,
+) -> ([Option<Fitting>; 6], usize) {
+    if let Kind::Normal(pipe) = pipe {
+        let straight = straight_pipe_axis(pipe.openings).is_some();
+        let mut style = 0;
+        let parts = std::array::from_fn(|side| {
+            if !pipe.openings[side] {
+                return None;
+            }
+            let (detailed, part) = normal_fitting(straight, side as u8, neighbor(side));
+            if straight && detailed {
+                style |= 1 << (side % 2);
+            }
+            part
+        });
+        return (parts, style);
+    }
+    if let Kind::Encased(openings) = pipe {
+        let parts = std::array::from_fn(|side| {
+            (openings[side] && drain_endpoint(neighbor(side).endpoint, side as u8))
+                .then_some(Fitting::DrainWithConnector)
+        });
+        return (parts, 0);
+    }
+    if let Kind::Pump { facing, .. } = pipe {
+        let parts = std::array::from_fn(|side| {
+            let direction = side as u8;
+            if face_axis(direction) != face_axis(facing) {
+                return None;
+            }
+            let FittingNeighbor { kind, endpoint, .. } = neighbor(side);
+            // PumpBlockEntity keeps drains and suppresses ordinary rims.
+            (!matches!(kind, Some(Kind::Pump { facing, .. }) if facing == direction ^ 1)
+                && drain_endpoint(endpoint, direction))
+            .then_some(Fitting::DrainWithConnector)
+        });
+        return (parts, 0);
+    }
     let Some(axis) = axis_pipe(pipe) else {
-        return [None; 6];
+        return ([None; 6], 0);
     };
-    std::array::from_fn(|side| {
+    let parts = std::array::from_fn(|side| {
         if face_axis(side as u8) != axis {
             return None;
         }
-        let (other, endpoint) = neighbor(side);
-        straight_fitting(pipe, axis, side as u8, other, endpoint)
-    })
+        let FittingNeighbor { kind, endpoint, .. } = neighbor(side);
+        straight_fitting(pipe, axis, side as u8, kind, endpoint)
+    });
+    (parts, 0)
 }
 
-pub(crate) fn mounted_fittings(blocks: &Blocks) -> Vec<fittings::Mounted> {
+pub(crate) fn mounted_fittings(blocks: &Blocks) -> fittings::MountedPipes {
     let Some(ids) = index() else {
-        return Vec::new();
+        return fittings::MountedPipes::default();
     };
     if !blocks.palette.iter().any(|entry| {
         matches!(
             entry.name.as_str(),
-            super::blocks::GLASS_PIPE | smart_pipe::ID | valve::ID
+            super::blocks::PIPE
+                | super::blocks::GLASS_PIPE
+                | super::blocks::ENCASED_PIPE
+                | super::blocks::PUMP
+                | smart_pipe::ID
+                | valve::ID
         )
     }) {
-        return Vec::new();
+        return fittings::MountedPipes::default();
     }
     let palette: Vec<_> = blocks.palette.iter().map(PaletteEntry::state).collect();
     let states: HashMap<_, _> = blocks
         .block_list
         .iter()
-        .filter_map(|block| Some((block.local_pos(), palette[block.palette_index()]?)))
+        .filter_map(|block| Some((block.local_pos(), (palette[block.palette_index()]?, block))))
         .collect();
-    let mut result = Vec::new();
-    for block in &blocks.block_list {
+    let mut result = fittings::MountedPipes::default();
+    for (i, block) in blocks.block_list.iter().enumerate() {
         let local = block.local_pos();
-        let Some(pipe) = palette[block.palette_index()].and_then(|state| ids.kinds.get(&state))
-        else {
+        let Some(state) = palette[block.palette_index()] else {
             continue;
         };
-        let needed = fittings_for(*pipe, |side| {
+        let Some(pipe) = ids.fitting_pipe(state) else {
+            continue;
+        };
+        let (needed, style) = fittings_for(pipe, |side| {
             let [dx, dy, dz] = FACES[side];
             let [x, y, z] = local;
             states
                 .get(&[x + dx, y + dy, z + dz])
-                .map(|state| {
-                    (
-                        ids.kinds.get(state).copied(),
-                        ids.endpoints.get(state).copied(),
-                    )
+                .map(|(state, block)| FittingNeighbor {
+                    kind: ids.kinds.get(state).copied(),
+                    endpoint: ids.endpoints.get(state).copied(),
+                    bracketed: matches!(pipe, Kind::Normal(_))
+                        && block
+                            .nbt
+                            .as_ref()
+                            .and_then(crate::bracket::Attachment::saved)
+                            .is_some(),
                 })
                 .unwrap_or_default()
         });
-        result.extend(
+        if let Kind::Normal(pipe) = pipe
+            && let Some(visual) = ids.normal_model_id(pipe, style)
+            && visual != state
+        {
+            result.visual_states.insert(i, visual);
+        }
+        result.parts.extend(
             needed
                 .into_iter()
                 .enumerate()
@@ -957,6 +1111,20 @@ pub fn pressure_tick(
     pumps.sort_by_key(|pump| (pump.pos.x, pump.pos.y, pump.pos.z, pump.facing));
 
     let topology_changed = events.iter().any(|event| {
+        if event.reason == content::STATE_CHANGED
+            && states.endpoints.get(&event.previous) == Some(&EndpointKind::Portable)
+            && crate::portable_interface::same_port(event.previous, event.state)
+        {
+            return false;
+        }
+        if event.reason == content::STATE_CHANGED
+            && matches!(
+                (states.kinds.get(&event.previous), states.kinds.get(&event.state)),
+                (Some(Kind::Normal(before)), Some(Kind::Normal(after))) if before == after
+            )
+        {
+            return false;
+        }
         [event.previous, event.state]
             .into_iter()
             .any(|state| states.kinds.contains_key(&state) || states.endpoints.contains_key(&state))
@@ -1028,13 +1196,40 @@ pub fn pressure_tick(
     for position in refreshed_filters {
         pressure.flow.reset_filter(position);
     }
+    let mut mounted = if kinetics.portable_interfaces.has_loaded() {
+        super::mounted_transfer::DockedFluids::collect(
+            world,
+            &mut kinetics.bes,
+            &mut kinetics.train_runtime,
+        )
+    } else {
+        super::mounted_transfer::DockedFluids::default()
+    };
     pressure.flow.tick(
         &topology,
         &kinetics.fluid_tanks,
         &mut kinetics.hose_pulleys,
         &mut kinetics.boilers,
         &kinetics.smart_pipes,
+        &mut mounted,
     );
+    let changed = std::mem::take(&mut mounted.changed);
+    let extensions = std::mem::take(&mut mounted.extensions);
+    drop(mounted);
+    kinetics.portable_interfaces.sync(world, extensions);
+    use crate::portable_interface::Controller;
+    let trains = changed
+        .into_iter()
+        .filter_map(|controller| match controller {
+            Controller::Actuator(pos) => {
+                if let Some(be) = kinetics.bes.get_mut(&pos) {
+                    be.dirty = true;
+                }
+                None
+            }
+            Controller::Train(id) => Some(id),
+        });
+    kinetics.train_runtime.save_dock_cargo(world, trains);
 }
 
 pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {

@@ -1,34 +1,620 @@
-//! Loaded vanilla fluid cells and scheduled ticks for drop-in mods.
+//! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
-use pumpkin_core::block::fluid::{
-    flowing_trait::FlowingFluid, lava::FlowingLava, water::FlowingWater,
-};
+use moddedmc_api::services::fluid_handlers::{PLAN_VERSION, PlanTable, Table, TankVisit};
 use pumpkin_data::{
-    BlockDirection, BlockState, HorizontalFacingExt, block_properties::blocks_movement,
+    Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
+    block_properties::{WaterCauldronLikeProperties, blocks_movement},
+    content::{fluid_at_state, fluid_family},
     fluid::Fluid,
 };
-use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
+use pumpkin_util::resource_location::ToResourceLocation;
 use pumpkin_world::tick::TickPriority;
+use pumpkin_world::world::BlockFlags;
+use std::ffi::c_void;
 
 use crate::content::{block_pos, world};
 
 /// `Shapes.EPSILON`.
 const EPSILON: f64 = 1.0e-7;
 
-pub static FLUID_WORLD: abi::FluidWorldV1Flow = abi::FluidWorldV1Flow {
-    base: abi::FluidWorldV1TickControl {
-        base: abi::FluidWorldV1 {
-            size: size_of::<abi::FluidWorldV1Flow>(),
-            inspect,
-            schedule_tick,
-            would_regenerate_source,
-            water_evaporates,
-        },
-        clear_ticks,
-    },
-    velocity,
+pub static FLUID_HANDLERS: Table = Table {
+    size: size_of::<Table>(),
+    query: query_tanks,
+    transfer: transfer_fluid,
 };
+
+pub static MIXED_FLUID_TRANSFER: abi::MixedFluidTransferV1 = abi::MixedFluidTransferV1 {
+    size: size_of::<abi::MixedFluidTransferV1>(),
+    compare: compare_mixed,
+};
+
+fn plan_provider(block: &str) -> Option<&'static PlanTable> {
+    let (namespace, _) = block.split_once(':')?;
+    if namespace == "minecraft" || namespace == "moddedmc" {
+        return None;
+    }
+    let raw = crate::services::lookup(&format!("{namespace}:fluid_transfer_plan"), PLAN_VERSION);
+    // SAFETY: published service tables have an immutable readable size header.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<PlanTable>() {
+        return None;
+    }
+    // SAFETY: the owner-scoped service name identifies this size-checked table.
+    unsafe { raw.cast::<PlanTable>().as_ref() }
+}
+
+fn exact_world_transfer(
+    state: BlockStateId,
+    id: &str,
+    amount: u32,
+    insert: bool,
+) -> Option<BlockStateId> {
+    // Filling a flowing cell requires a block-added fluid callback, which
+    // the journal cannot replay. Only cauldron fills and source drains are
+    // admitted until scheduled fluid placement is itself journaled.
+    if insert
+        && !matches!(
+            state.to_block().name,
+            "cauldron" | "water_cauldron" | "lava_cauldron"
+        )
+    {
+        return None;
+    }
+    let (_, stored) = world_tank(state)?;
+    let (next, accepted) = if let Some((fluid, _)) = fluid_at_state(state) {
+        native_transfer(fluid, stored, id, amount, insert)?
+    } else {
+        vanilla_transfer(state, id, amount, insert)?
+    };
+    (accepted == amount && amount != 0).then_some(next)
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_world_fluid_requires_exact_representable_amounts() {
+    let empty = Block::CAULDRON.default_state.id;
+    let one = water_level(1);
+    let two = water_level(2);
+    let full = water_level(3);
+    assert_eq!(exact_world_transfer(empty, WATER, 333, true), Some(one));
+    assert_eq!(exact_world_transfer(empty, WATER, 334, true), None);
+    assert_eq!(exact_world_transfer(two, WATER, 334, true), Some(full));
+    assert_eq!(exact_world_transfer(full, WATER, 334, false), Some(two));
+    assert_eq!(exact_world_transfer(full, WATER, 333, false), None);
+    assert_eq!(exact_world_transfer(full, LAVA, 1000, false), None);
+    assert_eq!(exact_world_transfer(full, WATER, 1, true), None);
+    assert_eq!(
+        exact_world_transfer(Block::WATER.default_state.id, WATER, 1000, false),
+        Some(BlockStateId::AIR)
+    );
+    assert_eq!(
+        exact_world_transfer(Block::WATER.default_state.id, WATER, 1000, true),
+        None
+    );
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+unsafe extern "C" fn compare_mixed(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    expected_state: u32,
+    incarnation: u64,
+    expected_entity: Str,
+    fluid: Str,
+    components: Str,
+    amount: u32,
+    insert: bool,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::{
+        decode_participant, settle_content_entities, settle_placement,
+    };
+    let max = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - usize::from(incarnation != 0);
+    if raw.is_null()
+        || entities.is_null()
+        || !(1..=max).contains(&count)
+        || face >= 6
+        || amount == 0
+        || fluid.len == 0
+        || fluid.len > 1024
+        || fluid.ptr.is_null()
+        || components.len > abi::MAX_STACK_BYTES
+        || (components.len != 0 && components.ptr.is_null())
+        || expected_entity.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || (expected_entity.len != 0 && expected_entity.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: all descriptors are borrowed for this synchronous call.
+    let (Some(world), id, entities) = (unsafe {
+        (
+            world(raw),
+            fluid.str(),
+            std::slice::from_raw_parts(entities, count),
+        )
+    }) else {
+        return false;
+    };
+    if id.is_empty() || !id.contains(':') {
+        return false;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    if state.as_u32() != expected_state {
+        return false;
+    }
+    let Some(mut cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !cells
+        .iter()
+        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    if world_tank(state).is_some() {
+        if incarnation != 0 || expected_entity.len != 0 || components.len != 0 {
+            return false;
+        }
+        let Some(next) = exact_world_transfer(state, id, amount, insert) else {
+            return false;
+        };
+        let Ok(changes) = settle_placement(world, &cells, block_pos(pos), state, next) else {
+            return false;
+        };
+        for change in changes {
+            change.publish(world);
+        }
+        return true;
+    }
+    if incarnation == 0 || expected_entity.len == 0 {
+        return false;
+    }
+    let Some(table) = plan_provider(state.to_block().name) else {
+        return false;
+    };
+    let mut plan = crate::containers::PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: crate::containers::collect_plan,
+    };
+    // SAFETY: this pure planner receives only borrowed images and a live sink.
+    if !unsafe {
+        (table.plan)(
+            expected_state,
+            face,
+            expected_entity,
+            fluid,
+            components,
+            amount,
+            insert,
+            sink,
+        )
+    } || plan.invalid
+    {
+        return false;
+    }
+    let Some(bytes) = plan.bytes else {
+        return false;
+    };
+    let Some(provider) = decode_participant(&abi::ContentEntityEdit {
+        position: pos,
+        state: expected_state,
+        incarnation,
+        expected: expected_entity,
+        replacement: Str::new(&bytes),
+    }) else {
+        return false;
+    };
+    if provider.expected.entity.as_ref() == Some(&provider.replacement) {
+        return false;
+    }
+    cells.push(provider);
+    settle_content_entities(world, &cells).is_ok()
+}
+
+const WATER: &str = "minecraft:water";
+const LAVA: &str = "minecraft:lava";
+const BUCKET: u32 = 1000;
+const LEVELS: [u32; 4] = [0, 333, 666, BUCKET];
+
+/// A provider belongs to the namespace of the loaded block. The existing
+/// service registry validates publication ownership and commits it only after
+/// successful mod registration.
+fn provider(block: &str) -> Option<&'static Table> {
+    let (namespace, _) = block.split_once(':')?;
+    if namespace == "minecraft" || namespace == "moddedmc" {
+        return None;
+    }
+    let raw = crate::services::lookup(&format!("{namespace}:fluid_handlers"), 1);
+    // SAFETY: registered service tables are immutable, process-lifetime C
+    // tables with a readable size header; the name identifies this layout.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<Table>() {
+        return None;
+    }
+    // SAFETY: the complete table was size-checked above.
+    unsafe { raw.cast::<Table>().as_ref() }
+}
+
+fn vanilla_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
+    let block = state.to_block();
+    match block.name {
+        "water_cauldron" => {
+            let level = usize::from(WaterCauldronLikeProperties::from_state_id(state).level);
+            Some((WATER, *LEVELS.get(level)?))
+        }
+        "lava_cauldron" => Some((LAVA, BUCKET)),
+        "water" if state == Block::WATER.default_state.id => Some((WATER, BUCKET)),
+        "lava" if state == Block::LAVA.default_state.id => Some((LAVA, BUCKET)),
+        "cauldron" | "water" | "lava" => Some(("", 0)),
+        _ => None,
+    }
+}
+
+fn world_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
+    if let Some((fluid, state)) = fluid_at_state(state) {
+        let family = fluid_family(fluid.id)?;
+        return Some(if state.is_source {
+            (family.source.name, BUCKET)
+        } else {
+            ("", 0)
+        });
+    }
+    vanilla_tank(state)
+}
+
+fn native_transfer(
+    fluid: &Fluid,
+    amount: u32,
+    requested_fluid: &str,
+    requested: u32,
+    insert: bool,
+) -> Option<(BlockStateId, u32)> {
+    let source = fluid_family(fluid.id)?.source;
+    if requested_fluid != source.name || requested < BUCKET {
+        return None;
+    }
+    match (insert, amount) {
+        (true, 0) => Some((source.default_state().block_state_id, BUCKET)),
+        (false, BUCKET) => Some((BlockStateId::AIR, BUCKET)),
+        _ => None,
+    }
+}
+
+fn water_level(level: usize) -> BlockStateId {
+    if level == 0 {
+        return Block::CAULDRON.default_state.id;
+    }
+    let mut properties = WaterCauldronLikeProperties::default(&Block::WATER_CAULDRON);
+    properties.level = u8::try_from(level).unwrap_or(3);
+    properties.to_state_id(&Block::WATER_CAULDRON)
+}
+
+/// Select only changes representable by a vanilla block state. In particular,
+/// a bucket source and lava cauldron cannot store fractional buckets.
+fn vanilla_transfer(
+    state: BlockStateId,
+    fluid: &str,
+    requested: u32,
+    insert: bool,
+) -> Option<(BlockStateId, u32)> {
+    let (current, amount) = vanilla_tank(state)?;
+    if (!current.is_empty() && current != fluid) || requested == 0 {
+        return None;
+    }
+    match state.to_block().name {
+        "cauldron" | "water_cauldron" if fluid == WATER => {
+            let (level, next) = if insert {
+                LEVELS
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, next)| *next > amount && *next - amount <= requested)?
+            } else {
+                LEVELS
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find(|(_, next)| *next < amount && amount - *next <= requested)?
+            };
+            Some((water_level(level), amount.abs_diff(next)))
+        }
+        "cauldron" if fluid == LAVA && insert && requested >= BUCKET => {
+            Some((Block::LAVA_CAULDRON.default_state.id, BUCKET))
+        }
+        "lava_cauldron" if !insert && requested >= BUCKET => {
+            Some((Block::CAULDRON.default_state.id, BUCKET))
+        }
+        "water" | "lava" if requested >= BUCKET => {
+            let block = state.to_block();
+            let expected = if block.name == "water" { WATER } else { LAVA };
+            if fluid != expected {
+                return None;
+            }
+            if insert && amount == 0 {
+                Some((block.default_state.id, BUCKET))
+            } else if !insert && amount == BUCKET {
+                Some((Block::AIR.default_state.id, BUCKET))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+unsafe extern "C" fn query_tanks(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut c_void,
+    visit: TankVisit,
+) -> bool {
+    if face >= 6 {
+        return false;
+    }
+    // SAFETY: world and visitor context are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    if let Some((id, amount)) = world_tank(state) {
+        // SAFETY: the fluid id and visitor context are live for this call.
+        unsafe { visit(ctx, Str::from(id), amount, BUCKET) };
+        return true;
+    }
+    // SAFETY: the loaded block and all borrowed callback arguments are live.
+    unsafe { query_provider(state.to_block().name, raw, pos, face, ctx, visit) }
+}
+
+unsafe fn query_provider(
+    block: &str,
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut c_void,
+    visit: TankVisit,
+) -> bool {
+    provider(block).is_some_and(|table| {
+        // SAFETY: all arguments are forwarded for the synchronous provider call.
+        unsafe { (table.query)(raw, pos, face, ctx, visit) }
+    })
+}
+
+unsafe extern "C" fn transfer_fluid(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    if face >= 6 || requested == 0 || fluid.len == 0 || fluid.len > 1024 {
+        return 0;
+    }
+    // SAFETY: world and fluid id are borrowed for this call.
+    let (Some(world), id) = (unsafe { world(raw) }, unsafe { fluid.str() }) else {
+        return 0;
+    };
+    if id.is_empty() {
+        return 0;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return 0;
+    };
+    if let Some((_, amount)) = world_tank(state) {
+        let transfer = if let Some((fluid, _)) = fluid_at_state(state) {
+            native_transfer(fluid, amount, id, requested, insert)
+        } else {
+            vanilla_transfer(state, id, requested, insert)
+        };
+        let Some((next, accepted)) = transfer else {
+            return 0;
+        };
+        if simulate {
+            return accepted;
+        }
+        return crate::content::shared(world).map_or(0, |world| {
+            commit_vanilla(&world, pos, state, next, accepted)
+        });
+    }
+    // SAFETY: the loaded block and all borrowed callback arguments are live.
+    unsafe {
+        transfer_provider(
+            state.to_block().name,
+            raw,
+            pos,
+            face,
+            fluid,
+            requested,
+            insert,
+            simulate,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn transfer_provider(
+    block: &str,
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    provider(block).map_or(0, |table| {
+        // SAFETY: all arguments are forwarded for the synchronous provider call.
+        let accepted =
+            unsafe { (table.transfer)(raw, pos, face, fluid, requested, insert, simulate) };
+        if accepted <= requested { accepted } else { 0 }
+    })
+}
+
+fn commit_vanilla(
+    world: &std::sync::Arc<pumpkin_core::world::World>,
+    pos: Pos,
+    expected: BlockStateId,
+    next: BlockStateId,
+    amount: u32,
+) -> u32 {
+    if world
+        .set_block_state_if(
+            &block_pos(pos),
+            next,
+            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
+            |current| current == expected,
+        )
+        .is_some()
+    {
+        amount
+    } else {
+        0
+    }
+}
+
+pub static FLUID_WORLD: abi::FluidWorldV1Native = abi::FluidWorldV1Native {
+    base: FLUID_WORLD_GEOMETRY,
+    register: crate::content::register_native_fluid,
+    definition: crate::content::native_fluid_definition,
+};
+
+const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
+    base: abi::FluidWorldV1Registration {
+        base: abi::FluidWorldV1Registry {
+            base: abi::FluidWorldV1Flow {
+                base: abi::FluidWorldV1TickControl {
+                    base: abi::FluidWorldV1 {
+                        size: size_of::<abi::FluidWorldV1Native>(),
+                        inspect,
+                        schedule_tick,
+                        would_regenerate_source,
+                        water_evaporates,
+                    },
+                    clear_ticks,
+                },
+                velocity,
+            },
+            registry_id,
+            registry_name,
+        },
+        register_pair: crate::content::register_fluid_pair,
+        identity: crate::content::fluid_identity,
+    },
+    heights,
+    clip,
+};
+
+fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::FluidHeights> {
+    let pos = block_pos(pos);
+    let (fluid, state) = Fluid::fluid_state_of(world.get_block_state_id_if_loaded(&pos)?);
+    if state.is_empty {
+        return Some(abi::FluidHeights::default());
+    }
+    let above = pos.up();
+    // Match get_fluid_height without fetching unloaded terrain.
+    let same_above = if world.is_in_build_limit(above) {
+        fluid.matches_type(Fluid::of_block_state(
+            world.get_block_state_id_if_loaded(&above)?,
+        ))
+    } else {
+        false
+    };
+    Some(abi::FluidHeights {
+        own: state.height,
+        height: if same_above { 1.0 } else { state.height },
+    })
+}
+
+unsafe extern "C" fn heights(raw: WorldRef, pos: Pos, out: *mut abi::FluidHeights) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), false) = (unsafe { world(raw) }, out.is_null()) else {
+        return false;
+    };
+    let Some(heights) = loaded_heights(world, pos) else {
+        return false;
+    };
+    // SAFETY: the caller supplies a live, aligned output pointer.
+    unsafe { out.write(heights) };
+    true
+}
+
+fn clip_shape(pos: Pos, height: f32, from: abi::Vec3, to: abi::Vec3) -> Option<abi::Vec3> {
+    if height <= 0.0 || !from.0.into_iter().chain(to.0).all(f64::is_finite) {
+        return None;
+    }
+    let [x, y, z] = from.0;
+    let from = Vector3::new(x, y, z);
+    let [x, y, z] = to.0;
+    let to = Vector3::new(x, y, z);
+    let delta = to - from;
+    if delta.length_squared() < EPSILON {
+        return None;
+    }
+    let origin = Vector3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    let bounds = BoundingBox::new(origin, origin + Vector3::new(1.0, f64::from(height), 1.0));
+    // Vanilla VoxelShape.clip first probes slightly along the ray for an inside hit.
+    let probe = from + delta * 0.001;
+    let hit = if bounds.contains(probe) {
+        probe
+    } else {
+        bounds.clip(from, to)?
+    };
+    Some(abi::Vec3([hit.x, hit.y, hit.z]))
+}
+
+unsafe extern "C" fn clip(
+    raw: WorldRef,
+    pos: Pos,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::Vec3,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), false) = (unsafe { world(raw) }, out.is_null()) else {
+        return false;
+    };
+    let Some(hit) =
+        loaded_heights(world, pos).and_then(|heights| clip_shape(pos, heights.height, from, to))
+    else {
+        return false;
+    };
+    // SAFETY: the caller supplies a live, aligned output pointer.
+    unsafe { out.write(hit) };
+    true
+}
+
+unsafe extern "C" fn registry_id(name: Str) -> i32 {
+    // SAFETY: the caller lends the identifier for the call.
+    let name = unsafe { name.str() };
+    if !name.contains(':') {
+        return -1;
+    }
+    Fluid::from_registry_key(name).map_or(-1, |fluid| i32::from(fluid.id))
+}
+
+unsafe extern "C" fn registry_name(id: u32, out: Sink) -> bool {
+    let Some(fluid) = u16::try_from(id).ok().and_then(Fluid::from_id) else {
+        return false;
+    };
+    let name = fluid.to_resource_location();
+    // SAFETY: the identifier is borrowed by the synchronous sink.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
+}
 
 unsafe extern "C" fn velocity(raw: WorldRef, pos: Pos, out: *mut abi::Vec3) -> bool {
     // SAFETY: the world is borrowed for the call.
@@ -113,9 +699,9 @@ unsafe extern "C" fn inspect(
         } else if fluid.matches_type(&Fluid::LAVA) {
             &Fluid::LAVA
         } else {
-            fluid
+            fluid_family(fluid.id).map_or(fluid, |family| family.source)
         };
-        let id = format!("minecraft:{}", still.name);
+        let id = still.to_resource_location();
         // SAFETY: the id is borrowed by this synchronous sink call.
         unsafe { (out.put)(out.ctx, 0, Str::from(id.as_str())) };
     }
@@ -130,8 +716,10 @@ unsafe extern "C" fn inspect(
 }
 
 fn registered_fluid(name: &str) -> Option<&'static Fluid> {
-    Fluid::from_registry_key(name.strip_prefix("minecraft:")?)
-        .filter(|fluid| fluid.id != Fluid::EMPTY.id)
+    if !name.contains(':') {
+        return None;
+    }
+    Fluid::from_registry_key(name).filter(|fluid| fluid.id != Fluid::EMPTY.id)
 }
 
 unsafe extern "C" fn schedule_tick(raw: WorldRef, pos: Pos, name: Str, delay: u32) -> bool {
@@ -148,13 +736,7 @@ unsafe extern "C" fn schedule_tick(raw: WorldRef, pos: Pos, name: Str, delay: u3
     }
     let fluid = fluid.to_flowing();
     let delay = if delay == abi::DEFAULT_FLUID_TICK_DELAY {
-        if fluid.matches_type(&Fluid::WATER) {
-            FlowingWater.get_flow_speed(world)
-        } else if fluid.matches_type(&Fluid::LAVA) {
-            FlowingLava.get_flow_speed(world)
-        } else {
-            return false;
-        }
+        fluid.flow_in(world.dimension.fast_lava).tick_delay
     } else {
         let Ok(delay) = u8::try_from(delay) else {
             return false;
@@ -233,8 +815,7 @@ unsafe extern "C" fn would_regenerate_source(raw: WorldRef, pos: Pos, name: Str)
     } else if fluid.matches_type(&Fluid::LAVA) {
         rules.lava_source_conversion
     } else {
-        // Upstream only defines source conversion for water and lava.
-        false
+        fluid_family(fluid.id).is_some_and(|family| family.source_conversion)
     };
     if !conversion {
         return 0;
@@ -278,4 +859,271 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
                 .get_block_state_id_if_loaded(&block_pos(pos))
                 .is_some()
     })
+}
+
+#[cfg(test)]
+mod handler_tests {
+    use super::*;
+    use pumpkin_config::world::LevelConfig;
+    use pumpkin_core::{block::registry::default_registry, world::World};
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+    use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+    use std::sync::{Arc, Mutex, Weak};
+
+    #[test]
+    fn fluid_registry_ids_round_trip() {
+        unsafe extern "C" fn collect(ctx: *mut c_void, _: u64, name: Str) {
+            // SAFETY: the test supplies a live String and a borrowed identifier.
+            unsafe { *ctx.cast::<String>() = name.str().to_owned() };
+        }
+        for (name, fluid) in [
+            ("minecraft:empty", &Fluid::EMPTY),
+            ("minecraft:water", &Fluid::WATER),
+            ("minecraft:flowing_water", &Fluid::FLOWING_WATER),
+            ("minecraft:lava", &Fluid::LAVA),
+            ("minecraft:flowing_lava", &Fluid::FLOWING_LAVA),
+        ] {
+            let mut out = String::new();
+            let sink = Sink {
+                ctx: (&raw mut out).cast(),
+                put: collect,
+            };
+            // SAFETY: the identifier and sink are borrowed for these calls.
+            unsafe {
+                assert_eq!(
+                    (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from(name)),
+                    i32::from(fluid.id)
+                );
+                assert!((FLUID_WORLD_GEOMETRY.base.base.registry_name)(
+                    u32::from(fluid.id),
+                    sink
+                ));
+            };
+            assert_eq!(out, name);
+        }
+        let mut out = String::new();
+        let sink = Sink {
+            ctx: (&raw mut out).cast(),
+            put: collect,
+        };
+        // SAFETY: the identifier and sink are borrowed for these calls.
+        unsafe {
+            assert_eq!(
+                (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from("minecraft:missing")),
+                -1
+            );
+            assert_eq!(
+                (FLUID_WORLD_GEOMETRY.base.base.registry_id)(Str::from("missing:water")),
+                -1
+            );
+            assert!(!(FLUID_WORLD_GEOMETRY.base.base.registry_name)(
+                u32::MAX,
+                sink
+            ));
+        };
+        assert!(out.is_empty());
+    }
+
+    #[tokio::test]
+    async fn vanilla_fluid_heights_and_surface_clip() -> std::io::Result<()> {
+        use pumpkin_data::block_properties::WaterLikeProperties;
+
+        let folder = std::env::temp_dir().join(format!("moddedmc-fluid-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let pos = Pos { x: 8, y: 64, z: 8 };
+        let chunk = ChunkData::empty_sync(0, 0);
+        for (x, level) in [(8, 0), (9, 1), (10, 8), (12, 4), (15, 7)] {
+            let id = WaterLikeProperties { level }.to_state_id(&Block::WATER);
+            chunk.set_block_absolute_y(x, 64, 8, id);
+        }
+        chunk.set_block_absolute_y(8, 65, 8, Block::AIR.default_state.id);
+        chunk.set_block_absolute_y(9, 65, 8, Block::WATER.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        for (x, own, height) in [(8, 8u8, 8u8), (9, 7, 9), (10, 8, 8), (12, 4, 4), (15, 1, 1)] {
+            let pos = Pos { x, ..pos };
+            let heights =
+                loaded_heights(&world, pos).ok_or_else(|| std::io::Error::other("loaded fluid"))?;
+            assert!((heights.own - f32::from(own) / 9.0).abs() < f32::EPSILON);
+            assert!((heights.height - f32::from(height) / 9.0).abs() < f32::EPSILON);
+            let x = f64::from(x) + 0.5;
+            let hit = clip_shape(
+                pos,
+                heights.height,
+                abi::Vec3([x, 66.0, 8.5]),
+                abi::Vec3([x, 64.0, 8.5]),
+            )
+            .ok_or_else(|| std::io::Error::other("expected surface hit"))?;
+            assert!((hit.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON);
+        }
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
+
+    #[tokio::test]
+    async fn cauldron_insert_extract_preserves_fluid_and_preimage() -> std::io::Result<()> {
+        let folder = std::env::temp_dir().join(format!("moddedmc-fluid-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let pos = Pos { x: 8, y: 64, z: 8 };
+        let empty = Block::CAULDRON.default_state.id;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 64, 8, empty);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let (filled, accepted) = vanilla_transfer(empty, WATER, 700, true)
+            .ok_or_else(|| std::io::Error::other("expected cauldron fill"))?;
+        assert_eq!(accepted, 666);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&block_pos(pos)),
+            Some(empty)
+        );
+        assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 666);
+        assert_eq!(vanilla_tank(filled), Some((WATER, 666)));
+        assert!(vanilla_transfer(filled, LAVA, 1000, true).is_none());
+        let (next, extracted) = vanilla_transfer(filled, WATER, 1000, false)
+            .ok_or_else(|| std::io::Error::other("expected cauldron drain"))?;
+        assert_eq!(extracted, 666);
+        assert_eq!(next, empty);
+        assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 0);
+        assert_eq!(commit_vanilla(&world, pos, filled, next, extracted), 666);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&block_pos(pos)),
+            Some(empty)
+        );
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
+
+    static MOD_TANK: Mutex<u32> = Mutex::new(0);
+    const OIL: &str = "fluid_test:oil";
+    unsafe extern "C" fn mod_query(
+        _: WorldRef,
+        _: Pos,
+        face: u8,
+        ctx: *mut c_void,
+        visit: TankVisit,
+    ) -> bool {
+        if face != 1 {
+            return false;
+        }
+        let amount = *crate::lock(&MOD_TANK);
+        // SAFETY: the query supplied a live visitor and context.
+        unsafe {
+            visit(
+                ctx,
+                Str::from(if amount == 0 { "" } else { OIL }),
+                amount,
+                2000,
+            );
+        };
+        true
+    }
+    unsafe extern "C" fn mod_transfer(
+        _: WorldRef,
+        _: Pos,
+        face: u8,
+        fluid: Str,
+        requested: u32,
+        insert: bool,
+        simulate: bool,
+    ) -> u32 {
+        // SAFETY: the caller lends the fluid id.
+        if face != 1 || unsafe { fluid.str() } != OIL {
+            return 0;
+        }
+        let mut stored = crate::lock(&MOD_TANK);
+        let accepted = requested.min(if insert { 2000 - *stored } else { *stored });
+        if !simulate {
+            if insert {
+                *stored += accepted;
+            } else {
+                *stored -= accepted;
+            }
+        }
+        accepted
+    }
+    static TEST_TABLE: Table = Table {
+        size: size_of::<Table>(),
+        query: mod_query,
+        transfer: mod_transfer,
+    };
+    unsafe extern "C" fn collect_test(ctx: *mut c_void, fluid: Str, amount: u32, capacity: u32) {
+        // SAFETY: the test supplies a live tuple and borrowed fluid id.
+        unsafe { *ctx.cast::<(String, u32, u32)>() = (fluid.str().to_owned(), amount, capacity) };
+    }
+
+    #[test]
+    fn published_mod_tank_routes_sided_transfers_and_simulation() {
+        crate::services::commit(vec![crate::services::Registration {
+            name: "fluid_test:fluid_handlers".into(),
+            version: 1,
+            table: (&raw const TEST_TABLE) as usize,
+        }]);
+        let pos = Pos::default();
+        let block = "fluid_test:tank";
+        let raw = std::ptr::null();
+        let mut tank = (String::new(), 0u32, 0u32);
+        let ctx = (&raw mut tank).cast();
+        // SAFETY: the test provider ignores the world and all other arguments are live.
+        unsafe {
+            assert!(!query_provider(block, raw, pos, 0, ctx, collect_test));
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (String::new(), 0, 2000));
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, true),
+                2000
+            );
+            assert_eq!(*crate::lock(&MOD_TANK), 0);
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, false),
+                2000
+            );
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (OIL.into(), 2000, 2000));
+            assert_eq!(
+                transfer_provider(block, raw, pos, 0, Str::from(OIL), 500, false, false),
+                0
+            );
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(WATER), 500, false, false),
+                0
+            );
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, true),
+                500
+            );
+            assert_eq!(*crate::lock(&MOD_TANK), 2000);
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, false),
+                500
+            );
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (OIL.into(), 1500, 2000));
+        }
+    }
 }

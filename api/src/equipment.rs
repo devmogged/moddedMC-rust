@@ -31,6 +31,51 @@ pub type WeaponHit = fn(
     amount: f32,
 ) -> f32;
 
+pub struct BlockingHit<'a> {
+    pub defender: Entity<'a>,
+    pub attacker: Option<Entity<'a>>,
+    pub direct: Option<Entity<'a>>,
+    pub item: &'a str,
+    pub damage_type: &'a str,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub wear: i32,
+    pub disable_ticks: i32,
+    pub main_hand: bool,
+}
+
+pub type BlockingHitFn = fn(&BlockingHit<'_>) -> abi::BlockingResolution;
+static BLOCKING_HIT: OnceLock<BlockingHitFn> = OnceLock::new();
+
+unsafe extern "C" fn blocking_hit(hit: *const abi::BlockingHit, out: *mut abi::BlockingResolution) {
+    guard("equipment blocking hit", (), || {
+        // SAFETY: the context and writable result are borrowed by the host.
+        let (Some(hit), Some(out), Some(handler)) = (
+            unsafe { hit.as_ref() },
+            unsafe { out.as_mut() },
+            BLOCKING_HIT.get(),
+        ) else {
+            return;
+        };
+        let Some(defender) = Entity::borrowed(hit.defender) else {
+            return;
+        };
+        *out = handler(&BlockingHit {
+            defender,
+            attacker: Entity::borrowed(hit.attacker),
+            direct: Entity::borrowed(hit.direct),
+            // SAFETY: both strings live for the synchronous callback.
+            item: unsafe { hit.item.str() },
+            damage_type: unsafe { hit.damage_type.str() },
+            incoming: hit.incoming,
+            blocked: hit.blocked,
+            wear: hit.wear,
+            disable_ticks: hit.disable_ticks,
+            main_hand: hit.main_hand,
+        });
+    });
+}
+
 static WORN: OnceLock<WornHurt> = OnceLock::new();
 static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
@@ -54,6 +99,28 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    /// Require the native melee recovery query.
+    pub fn require_player_attack_strength(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_attack_strength",
+                version: 1,
+            })
+    }
+
+    /// Native player attack strength at partial tick zero, in 0..=1.
+    /// None for a non-player, invalid handle or older host.
+    pub fn player_attack_strength(self, player: Entity<'_>) -> Option<f64> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))?;
+        // SAFETY: the checked prefix contains this field and the entity is borrowed.
+        let strength = unsafe { ((&raw const (*api).attack_strength).read())(player.raw()) };
+        (strength.is_finite() && (0.0..=1.0).contains(&strength)).then_some(strength)
+    }
+
     pub fn require_successful_weapon_hit(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -178,6 +245,453 @@ impl Equipment {
             return None;
         }
         decode_armor(&data)
+    }
+
+    pub fn require_stack_slot(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, stack_slot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.stack_slot",
+                version: 1,
+            })
+    }
+
+    /// Preferred slot of a saved stack, including effective component overrides.
+    pub fn stack_slot(self, stack: &[u8]) -> Option<Slot> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, stack_slot))?;
+        // SAFETY: the checked table contains this field; the stack is borrowed.
+        let index = unsafe { ((&raw const (*api).stack_slot).read())(abi::Str::new(stack)) };
+        Slot::from_index(index)
+    }
+
+    pub fn require_armor_change(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                stack_prevents_armor_change
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.stack_prevents_armor_change",
+                version: 1,
+            })
+    }
+
+    /// Whether the stack's effective enchantment effects prevent armor removal.
+    pub fn stack_prevents_armor_change(self, stack: &[u8]) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            stack_prevents_armor_change
+        ))?;
+        // SAFETY: the checked table contains the field, and the stack is borrowed.
+        match unsafe {
+            ((&raw const (*api).stack_prevents_armor_change).read())(abi::Str::new(stack))
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Require both appended living hand queries.
+    pub fn require_living_hands(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_hands",
+                version: 1,
+            })
+    }
+
+    /// Read the item ID in the main hand (true) or offhand (false).
+    /// None for an empty hand, nonliving entity or older host.
+    pub fn living_held_item(self, entity: Entity<'_>, main_hand: bool) -> Option<String> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_item))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size checked and the entity and sink are borrowed.
+        if !unsafe { ((&raw const (*api).living_held_item).read())(entity.raw(), main_hand, sink) }
+        {
+            return None;
+        }
+        String::from_utf8(data).ok()
+    }
+
+    /// Read the complete saved stack in the main hand (true) or offhand (false).
+    /// None for an empty hand, nonliving entity or older host.
+    pub fn living_held_stack(self, entity: Entity<'_>, main_hand: bool) -> Option<Vec<u8>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_stack))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size checked and the entity and sink are borrowed.
+        unsafe { ((&raw const (*api).living_held_stack).read())(entity.raw(), main_hand, sink) }
+            .then_some(data)
+    }
+
+    /// Require non-player equipment writes, item use and swing operations.
+    pub fn require_living_actions(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_state))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_actions",
+                version: 1,
+            })
+    }
+
+    /// Replace or clear a non-player's native equipment. Suppress its native drop
+    /// when the mod owns the inventory and handles dropping the item itself.
+    pub fn set_living_equipment(
+        self,
+        entity: Entity<'_>,
+        slot: Slot,
+        stack: Option<&[u8]>,
+        suppress_drop: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, set_living_equipment))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity and stack are borrowed.
+        unsafe {
+            ((&raw const (*api).set_living_equipment).read())(
+                entity.raw(),
+                slot as i32,
+                abi::Str::new(stack.unwrap_or_default()),
+                suppress_drop,
+            )
+        }
+    }
+
+    /// Start native use of a non-player's held item. Zero uses its native duration.
+    /// Repeated starts with the same active hand leave its elapsed use intact.
+    pub fn start_living_use(self, entity: Entity<'_>, main_hand: bool, ticks: i32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, start_living_use))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).start_living_use).read())(entity.raw(), main_hand, ticks) }
+    }
+
+    /// Stop a non-player's active item use without invoking a release action.
+    pub fn stop_living_use(self, entity: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, stop_living_use))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).stop_living_use).read())(entity.raw()) }
+    }
+
+    /// Broadcast a non-player arm swing in the selected hand.
+    pub fn swing_living_arm(self, entity: Entity<'_>, main_hand: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, swing_living_arm))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).swing_living_arm).read())(entity.raw(), main_hand) }
+    }
+
+    /// Read native active-hand and shield state, including for players.
+    pub fn living_use_state(self, entity: Entity<'_>) -> Option<LivingUseState> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_state))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        let state = unsafe { ((&raw const (*api).living_use_state).read())(entity.raw()) };
+        Some(LivingUseState {
+            main_hand: match state & !4 {
+                0 => None,
+                1 => Some(true),
+                2 => Some(false),
+                _ => return None,
+            },
+            blocking: state & 4 != 0,
+        })
+    }
+
+    /// Require use timers and dominant arm observations.
+    pub fn require_living_use_details(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_use_details",
+                version: 1,
+            })
+    }
+
+    pub fn living_use_details(self, entity: Entity<'_>) -> Option<abi::LivingUseDetails> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))?;
+        let mut details = abi::LivingUseDetails::default();
+        // SAFETY: the field is size checked, and the output and entity live for the call.
+        unsafe { ((&raw const (*api).living_use_details).read())(entity.raw(), &mut details) }
+            .then_some(details)
+    }
+
+    pub fn require_blocking_hit(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hit))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hit",
+                version: 1,
+            })
+    }
+
+    /// Observe and adjust a native block for an owned item or defending mob.
+    /// Called before wear and disable. The handler may update its own policy
+    /// state, but must leave the live equipment and damage pipeline untouched.
+    pub fn on_blocking_hit(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        defending_mob: bool,
+        handler: BlockingHitFn,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hit))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !same(&BLOCKING_HIT, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table, registration context and name live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hit).read())(
+                reg.reg,
+                s(id),
+                defending_mob,
+                blocking_hit,
+            )
+        })
+    }
+
+    pub fn require_attack_strength(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.attack_strength",
+                version: 1,
+            })
+    }
+
+    pub fn attack_strength(self, player: Entity<'_>) -> Option<f64> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))?;
+        // SAFETY: the checked function borrows the player during this call.
+        let strength = unsafe { ((&raw const (*api).attack_strength).read())(player.raw()) };
+        (0.0..=1.0).contains(&strength).then_some(strength)
+    }
+
+    pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.spawn_equipment",
+                version: 1,
+            })
+    }
+
+    pub fn require_vanilla_spawn(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_vanilla_spawn))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.vanilla_spawn",
+                version: 1,
+            })
+    }
+
+    /// Observe fresh publication of one vanilla mob type, after its equipment and goals.
+    pub fn on_vanilla_spawn(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: VanillaSpawnHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_vanilla_spawn))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*VANILLA_SPAWN.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the field is size checked and registration and kind are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_vanilla_spawn).read())(reg.reg, s(kind), vanilla_spawned)
+        })
+    }
+
+    /// Observe spawn equipment for a vanilla mob type. The roll is in [0, 1).
+    /// The SDK uses one handler per mod for all staged types.
+    pub fn on_spawn_equipment(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnEquipmentHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_spawn_equipment))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let callback = SPAWN_EQUIPMENT.get_or_init(|| handler);
+        if !std::ptr::fn_addr_eq(*callback, handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the field is size checked and registration and kind are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawn_equipment).read())(reg.reg, s(kind), spawned)
+        })
+    }
+
+    /// Roll a loot table with the actual mob and its position as loot context.
+    pub fn roll_spawn_equipment(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        table: &str,
+    ) -> Option<Vec<u8>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size checked and the handles, name and sink are borrowed.
+        unsafe {
+            ((&raw const (*api).roll_spawn_equipment).read())(
+                world.raw(),
+                mob.raw(),
+                s(table),
+                sink,
+            )
+        }
+        .then_some(data)
+    }
+}
+
+pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
+pub use abi::vanilla_spawn_reason;
+
+/// Draw values from the spawning mob's native RNG, only during its callback.
+pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);
+
+impl SpawnRandom<'_> {
+    pub fn next_u64(&mut self) -> u64 {
+        // SAFETY: the RNG context is live for this borrowed callback.
+        unsafe { (self.0.next_u64)(self.0.ctx) }
+    }
+
+    pub fn next_f32(&mut self) -> f32 {
+        (self.next_u64() >> 40) as f32 * (1.0 / 16_777_216.0)
+    }
+}
+
+pub type VanillaSpawnHandler = fn(World<'_>, Entity<'_>, u32, SpawnRandom<'_>);
+static VANILLA_SPAWN: OnceLock<VanillaSpawnHandler> = OnceLock::new();
+
+unsafe extern "C" fn vanilla_spawned(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u32,
+    mut random: abi::SpawnRandom,
+) {
+    guard("vanilla mob spawn", (), || {
+        if let (Some(handler), Some(world), Some(mob)) = (
+            VANILLA_SPAWN.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            handler(world, mob, reason, SpawnRandom(&mut random));
+        }
+    });
+}
+
+static SPAWN_EQUIPMENT: OnceLock<SpawnEquipmentHandler> = OnceLock::new();
+
+unsafe extern "C" fn spawned(world: abi::WorldRef, mob: abi::EntityRef, roll: f32) {
+    guard("mob spawn equipment", (), || {
+        if let (Some(handler), Some(world), Some(mob)) = (
+            SPAWN_EQUIPMENT.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            handler(world, mob, roll);
+        }
+    });
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LivingUseState {
+    /// True for main hand, false for offhand, None while idle.
+    pub main_hand: Option<bool>,
+    pub blocking: bool,
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Slot {
+    MainHand,
+    Feet,
+    Legs,
+    Chest,
+    Head,
+    OffHand,
+    Body,
+    Saddle,
+}
+
+impl Slot {
+    fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::MainHand,
+            1 => Self::Feet,
+            2 => Self::Legs,
+            3 => Self::Chest,
+            4 => Self::Head,
+            5 => Self::OffHand,
+            6 => Self::Body,
+            7 => Self::Saddle,
+            _ => return None,
+        })
     }
 }
 
@@ -334,5 +848,77 @@ mod tests {
         let equipment = Equipment(prefix);
         assert!(equipment.require_successful_weapon_hit().is_ok());
         assert!(equipment.require_living_armor().is_err());
+    }
+
+    #[test]
+    fn attack_strength_is_an_appended_equipment_query() {
+        let older = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, attack_strength),
+        });
+        assert!(older.require_vanilla_spawn().is_ok());
+        assert!(older.require_player_attack_strength().is_err());
+        let current = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EquipmentV1>(),
+        });
+        assert!(current.require_player_attack_strength().is_ok());
+    }
+
+    #[test]
+    fn stack_slot_extension_is_size_checked_and_indices_are_stable() {
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, stack_slot),
+        });
+        assert!(equipment.require_living_armor().is_ok());
+        assert!(equipment.require_stack_slot().is_err());
+        assert!(equipment.require_armor_change().is_err());
+        assert_eq!(equipment.stack_slot(b"invalid"), None);
+        assert_eq!(equipment.stack_prevents_armor_change(b"invalid"), None);
+        assert_eq!(Slot::from_index(0), Some(Slot::MainHand));
+        assert_eq!(Slot::from_index(4), Some(Slot::Head));
+        assert_eq!(Slot::from_index(7), Some(Slot::Saddle));
+        assert_eq!(Slot::from_index(-1), None);
+        assert_eq!(Slot::from_index(8), None);
+    }
+
+    #[test]
+    fn living_hand_extension_requires_both_queries() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, living_held_item),
+            std::mem::offset_of!(abi::EquipmentV1, living_held_stack),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(equipment.require_living_hands().is_err());
+        }
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EquipmentV1>(),
+        });
+        assert!(equipment.require_living_hands().is_ok());
+    }
+
+    #[test]
+    fn living_actions_require_the_full_extension() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, set_living_equipment),
+            std::mem::offset_of!(abi::EquipmentV1, living_use_state),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(equipment.require_living_hands().is_ok());
+            assert!(equipment.require_living_actions().is_err());
+        }
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EquipmentV1>(),
+        });
+        assert!(equipment.require_living_actions().is_ok());
     }
 }

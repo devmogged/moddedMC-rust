@@ -2,9 +2,10 @@
 //! Zeta's variants copy the brick's properties and inherit vanilla shape behavior.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
+    items,
 };
 
 use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
@@ -106,6 +107,24 @@ const fn stone(
         pillar,
     }
 }
+
+// PermafrostModule: raw and brick blocks share the released 1.5/10 strength,
+// light-blue stone material and ordinary slab/stair/wall shape behavior.
+const PERMAFROST: [BlockSpec; 2] = [
+    BlockSpec {
+        blast_resistance: 10.0,
+        ..stone("permafrost", "Permafrost", "color_light_blue", false)
+    },
+    BlockSpec {
+        blast_resistance: 10.0,
+        ..stone(
+            "permafrost_bricks",
+            "Permafrost Bricks",
+            "color_light_blue",
+            false,
+        )
+    },
+];
 
 const FAMILIES: [Family; 8] = [
     Family {
@@ -629,6 +648,14 @@ const MUD_LATTICE: BlockSpec = BlockSpec {
 
 const MIDORI: BlockSpec = stone("midori_block", "Midori Block", "color_light_green", false);
 const MIDORI_PILLAR: BlockSpec = stone("midori_pillar", "Midori Pillar", "color_light_green", true);
+const STURDY_STONE: BlockSpec = BlockSpec {
+    // Lodestone has full stone collision and an immovable piston reaction,
+    // without obsidian's diamond-tool requirement.
+    physical: "minecraft:lodestone",
+    hardness: 4.0,
+    blast_resistance: 10.0,
+    ..stone("sturdy_stone", "Sturdy Stone", "stone", false)
+};
 
 // ThatchBlock has ordinary full-cube geometry and grass sounds. Do not borrow
 // hay's fall-damage behavior: Thatch has its own configurable multiplier (#396).
@@ -687,7 +714,11 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
     }
-    for spec in RAW_METAL_BRICKS.iter().chain(&MORE_BRICKS) {
+    for spec in RAW_METAL_BRICKS
+        .iter()
+        .chain(&MORE_BRICKS)
+        .chain(&PERMAFROST)
+    {
         let name = spec.display_name.trim_end_matches('s');
         let double_model = format!("quark:block/{}", spec.path);
         let shape = ShapeBase {
@@ -792,6 +823,17 @@ pub(crate) fn register(
     };
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
+    // ThatchBlock overrides Zeta burn odds to 300; OldMaterials.grass() and
+    // GRASS sound supply neither lava ignition nor spread odds. Zeta's slab
+    // and stair overrides delegate burn odds to the parent.
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for id in ["quark:thatch", "quark:thatch_slab", "quark:thatch_stairs"] {
+        fire.set(registry, id, 0, 300, false, false)?;
+    }
+    items::require_compostability()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(registry, "quark:thatch", 0.65)?;
+    register_solid(content, physics, registry, &STURDY_STONE)?;
     Ok(())
 }
 
@@ -855,7 +897,8 @@ fn register_slab(
         let (props, model) = variants[i];
         state(props, &physical[i], model, 0, 0)
     });
-    register_shape(content, physics, registry, shape, "slab", "Slab", &states)
+    register_shape(content, physics, registry, shape, "slab", "Slab", &states)?;
+    crate::vertical_slabs::register_custom(content, physics, registry, shape.material)
 }
 
 fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {

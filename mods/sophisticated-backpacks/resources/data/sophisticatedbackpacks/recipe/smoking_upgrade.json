@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "RIR",
+                    "IBI",
+                    "RSR"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "I":  "minecraft:iron_ingot",
+                "R":  "minecraft:redstone",
+                "S":  "minecraft:smoker"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:smoking_upgrade",
+                   "count":  1
+               }
+}

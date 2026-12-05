@@ -1,0 +1,363 @@
+//! Raccoon food washing, container raids and begging.
+use super::{
+    pack2::RACCOON,
+    pack2_items::{self as items, Held},
+    random,
+};
+use moddedmc_api::{
+    Pos, containers,
+    content::{self, World},
+    entities::Entity,
+    mob_ai, mobs, stacks,
+};
+fn food_with(
+    stack: &[u8],
+    edible: impl FnOnce(&[u8]) -> bool,
+    tagged: impl FnOnce(&str) -> bool,
+) -> bool {
+    edible(stack) || items::item(stack).is_some_and(|id| tagged(&id))
+}
+fn food(stack: &[u8]) -> bool {
+    food_with(
+        stack,
+        |b| stacks::require_inspection().is_ok_and(|i| i.food(b).is_some()),
+        |id| items::tagged("alexsmobs:raccoon_foodstuffs", id),
+    )
+}
+fn wash_done(ticks: i32, dissolves: bool) -> bool {
+    ticks > if dissolves { 20 } else { 100 }
+}
+fn wash_in_range(distance: f64) -> bool {
+    distance <= 1.
+}
+fn pos(v: [f64; 3]) -> Pos {
+    Pos {
+        x: v[0].floor() as i32,
+        y: v[1].floor() as i32,
+        z: v[2].floor() as i32,
+    }
+}
+fn center(p: Pos) -> [f64; 3] {
+    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+}
+fn water(world: World<'_>, p: Pos) -> bool {
+    matches!(
+        world.fluid_id(p).as_deref(),
+        Some("minecraft:water" | "minecraft:flowing_water")
+    )
+}
+fn shore(world: World<'_>, p: Pos) -> Option<Pos> {
+    if !water(world, p) {
+        return None;
+    }
+    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        .into_iter()
+        .map(|(x, z)| Pos {
+            x: p.x + x,
+            z: p.z + z,
+            ..p
+        })
+        .find(|&q| {
+            world.fluid_id(q).as_deref() == Some("minecraft:empty")
+                && world.fluid_id(Pos { y: q.y + 1, ..q }).as_deref() == Some("minecraft:empty")
+                && world.block_solid(q) == Some(false)
+                && world.block_solid(Pos { y: q.y - 1, ..q }) == Some(true)
+        })
+}
+fn find_water(world: World<'_>, at: Pos) -> Option<Pos> {
+    for radius in 0_i32..=16 {
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                if dx.abs().max(dz.abs()) != radius {
+                    continue;
+                }
+                for dy in [0, -1, 1] {
+                    let p = Pos {
+                        x: at.x + dx,
+                        y: at.y + dy,
+                        z: at.z + dz,
+                    };
+                    if shore(world, p).is_some() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+fn raidable(world: World<'_>, p: Pos) -> bool {
+    let Ok(api) = content::require() else {
+        return false;
+    };
+    let mut state = [0];
+    world.read(&[p], &mut state)
+        && api.describe_state(state[0]).is_some_and(|s| {
+            matches!(
+                s.split('[').next().unwrap_or(&s),
+                "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel"
+            )
+        })
+}
+fn chest_food(world: World<'_>, p: Pos) -> Option<(containers::Container<'_>, u32)> {
+    if !raidable(world, p) {
+        return None;
+    }
+    let c = containers::require()
+        .ok()?
+        .at(world, p, containers::NO_FACE)?;
+    let slots = (0..c.slots()?)
+        .filter(|&i| c.stack(i).is_some_and(|s| food(&s)))
+        .collect::<Vec<_>>();
+    let i = *slots.get(if slots.len() > 1 {
+        random((slots.len() - 1) as u64) as usize
+    } else {
+        0
+    })?;
+    Some((c, i))
+}
+fn find_chest(world: World<'_>, at: Pos) -> Option<Pos> {
+    // Batch the source's horizontal search; inspect only candidate containers.
+    let points: Vec<_> = (-16..=16)
+        .flat_map(|dx| {
+            (-16..=16).flat_map(move |dz| {
+                [-1, 0, 1].into_iter().map(move |dy| Pos {
+                    x: at.x + dx,
+                    y: at.y + dy,
+                    z: at.z + dz,
+                })
+            })
+        })
+        .collect();
+    let Ok(api) = content::require() else {
+        return None;
+    };
+    let mut states = vec![0; points.len()];
+    if !world.read(&points, &mut states) {
+        return None;
+    }
+    points
+        .into_iter()
+        .zip(states)
+        .filter(|(_, state)| {
+            api.describe_state(*state).is_some_and(|s| {
+                matches!(
+                    s.split('[').next().unwrap_or(&s),
+                    "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel"
+                )
+            })
+        })
+        .map(|(p, _)| p)
+        .filter(|&p| chest_food(world, p).is_some())
+        .min_by(|a, b| {
+            items::distance(center(at), center(*a))
+                .total_cmp(&items::distance(center(at), center(*b)))
+        })
+}
+pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
+        return;
+    };
+    let mut s = Held::load(mob);
+    let at = pos(view.position);
+    s.rest = (s.rest - 1).max(0);
+    if !s.stack.is_empty() {
+        let id = s.item().unwrap_or_default();
+        if s.animation != 1
+            && s.timer > 0
+            && s.perch.is_none()
+            && (s.timer == 10 || s.timer.unsigned_abs().is_multiple_of(20))
+        {
+            s.perch = find_water(world, at);
+            if s.perch.is_some() {
+                s.timer = 1800
+            }
+        }
+        if let Some(p) = s.perch {
+            if let Some(land) = shore(world, p) {
+                if wash_in_range(items::distance(view.position, center(p))) {
+                    s.animation = 1;
+                    ai.stop(mob);
+                    ai.look_at(mob, center(p));
+                    s.timer = 0;
+                    if s.ticks.unsigned_abs().is_multiple_of(10) {
+                        super::desert::mob_sound(world, mob, "minecraft:entity.generic.swim", 0.7);
+                    }
+                    s.ticks += 1;
+                    let dissolves = items::tagged("alexsmobs:raccoon_dissolves", &id);
+                    if wash_done(s.ticks, dissolves) {
+                        if !dissolves {
+                            mobs.heal(mob, 10.);
+                            super::desert::mob_sound(
+                                world,
+                                mob,
+                                "minecraft:entity.generic.eat",
+                                1.,
+                            );
+                        }
+                        if items::tagged("alexsmobs:raccoon_tameables", &id) {
+                            items::tame(world, mob, &mut s, random(10) < 3);
+                        }
+                        items::finish_food(world, mob, &mut s);
+                        s.perch = None;
+                        s.animation = 0;
+                        s.timer = 0;
+                    }
+                } else {
+                    s.animation = 0;
+                    s.ticks = 0;
+                    if s.timer == 0 {
+                        s.timer = 1800;
+                    }
+                    ai.walk_to(mob, center(land), 1.2);
+                }
+            } else {
+                s.perch = None;
+                s.animation = 0;
+                s.ticks = 0;
+                s.timer = 100;
+            }
+        }
+        if s.animation != 1 {
+            s.timer = (s.timer - 1).max(0);
+        }
+        if s.timer == 0 && s.animation != 1 && !s.stack.is_empty() {
+            if food(&s.stack) {
+                mobs.heal(mob, 10.);
+                super::desert::mob_sound(world, mob, "minecraft:entity.generic.eat", 1.);
+            }
+            items::finish_food(world, mob, &mut s);
+            s.perch = None;
+        }
+    } else {
+        s.animation = 0;
+        if s.perch.is_some()
+            && s.owner.is_none()
+            && mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
+        {
+            let p = s.perch.unwrap();
+            if let Some((container, slot)) = chest_food(world, p) {
+                let d = items::distance(view.position, center(p));
+                if d * d <= 3.
+                    && world
+                        .raycast(view.position, center(p), Some(mob.id()))
+                        .is_some_and(|(b, _)| b.is_none() || b == Some(p))
+                {
+                    if let Some(stack) = container.extract(slot, 1, false) {
+                        s.stack = stack;
+                        s.thrower = None;
+                        s.timer = 10;
+                        s.ticks = 0;
+                        s.perch = None;
+                        if !s.save(mob) {
+                            let _ = container.insert(slot, &s.stack, false);
+                            s.clear();
+                        }
+                    }
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, center(p), 1.);
+                }
+            } else {
+                s.perch = None;
+            }
+        } else if items::pickup_stack(world, mob, &mut s, 16., 1.5, food) {
+            if !s.stack.is_empty() {
+                if s.item()
+                    .is_some_and(|id| items::tagged("alexsmobs:raccoon_teaming_foods", &id))
+                    && s.thrower
+                        .is_some_and(|uuid| super::blue_jay::bond(world, mob, uuid))
+                {
+                    s.clear();
+                }
+                s.timer = 100;
+                s.perch = None;
+            }
+        } else if s.owner.is_none()
+            && s.rest == 0
+            && super::config::raccoon_steal_from_chests()
+            && mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
+        {
+            s.rest = 200 + random(200) as i32;
+            s.perch = find_chest(world, at);
+        } else if let Some((_, p)) = items::nearest(world, mob, 32., |e| {
+            e.type_id() == "minecraft:player"
+                && !matches!(mobs.game_mode(e), Some(3))
+                && [e.player_selected_slot().unwrap_or(0), 40]
+                    .into_iter()
+                    .any(|i| e.player_inventory_stack(i).is_some_and(|b| food(&b)))
+        }) {
+            ai.look_at(mob, p);
+            if items::distance(view.position, p).powi(2) < 12. {
+                ai.stop(mob);
+                s.animation = 2;
+            } else {
+                ai.walk_to(mob, p, 0.65);
+            }
+        } else if !items::follow(world, mob, s.owner, 10.) && random(120) == 0 {
+            ai.walk_to(
+                mob,
+                [
+                    view.position[0] + random(15) as f64 - 7.,
+                    view.position[1],
+                    view.position[2] + random(15) as f64 - 7.,
+                ],
+                1.,
+            );
+        }
+    }
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            match s.animation {
+                1 => "washing",
+                2 => "begging",
+                _ => "",
+            },
+            "",
+        );
+    }
+    s.save(mob);
+}
+pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    (Held::load(mob).animation == 1).then_some([0.; 3])
+}
+pub(super) fn register(
+    reg: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    items::register_lifecycle(reg, RACCOON)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn washing_dissolves_sugar_after_twenty_ticks() {
+        assert!(!wash_done(20, true));
+        assert!(wash_done(21, true));
+        assert!(!wash_done(100, false));
+        assert!(wash_done(101, false));
+    }
+    #[test]
+    fn washing_starts_within_one_block_of_water_center() {
+        assert!(wash_in_range(1.));
+        assert!(!wash_in_range(1.01));
+        assert!(!wash_in_range(1.5));
+    }
+    #[test]
+    fn native_food_and_tagged_non_food_are_eligible() {
+        let stack = |id: &str| {
+            fastnbt::to_bytes(&super::super::MobNbt::from([
+                ("id".into(), fastnbt::Value::String(id.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]))
+            .unwrap()
+        };
+        let custom = stack("example:custom_food");
+        let edible = |b: &[u8]| b == custom.as_slice();
+        let tagged = |id: &str| id == "minecraft:sugar";
+        assert!(food_with(&custom, edible, tagged));
+        assert!(food_with(&stack("minecraft:sugar"), edible, tagged));
+        assert!(!food_with(&stack("minecraft:diamond"), edible, tagged));
+    }
+}

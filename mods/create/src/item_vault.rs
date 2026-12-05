@@ -8,6 +8,7 @@ use moddedmc_api::{
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, State, World,
     },
+    interaction::{UseOnBlock, UseResult},
     item_input::{Offer, Take},
 };
 
@@ -21,7 +22,7 @@ use crate::{
 
 pub(crate) const ID: &str = "create:item_vault";
 pub(crate) mod mounted;
-const SLOTS: usize = 20;
+pub(crate) const SLOTS: usize = 20;
 /// The current host accepts a maximum of 256 output slots per registration.
 /// Native vault capacity is not truncated; the exposed hopper interface is.
 pub(crate) const HOST_OUTPUT_SLOTS: u32 = 256;
@@ -113,6 +114,40 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
         large: false,
     }
     .id(*CONTENT.get()?)
+}
+
+/// ItemVaultBlock.onWrenched splits the multiblock only for a vertical face.
+/// Each member owns its own inventory; rotating the selected member must retain
+/// that inventory and invalidate its old controller before topology is rebuilt.
+pub(crate) fn wrench(context: &UseOnBlock<'_>, states: &StateIds) -> Option<UseResult> {
+    let world = context.world;
+    let pos = context.position;
+    let vault = *states.vaults.get(&read(world, pos))?;
+    if context.face >= 2 {
+        return Some(UseResult::Success);
+    }
+    let Some((before, mut tag, live)) = snapshot(world, pos, states) else {
+        return Some(UseResult::Fail);
+    };
+    if live != vault || Inventory::load(&tag).is_none() {
+        return Some(UseResult::Fail);
+    }
+    let next = Vault {
+        x_axis: !vault.x_axis,
+        large: false,
+    };
+    metadata(&mut tag, pos, Group::singleton(pos, next.x_axis));
+    let destination = next.id(*CONTENT.get()?)?;
+    let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+        return Some(UseResult::Fail);
+    };
+    if !world.compare_replace_entity(pos, &before, destination, Some(&bytes)) {
+        return Some(UseResult::Fail);
+    }
+    // The state-change event queues the old and new axes for connectivity.
+    // Until then, resolve() rejects the old group's inconsistent membership.
+    crate::wrench_rotate::play_rotate_sound(context);
+    Some(UseResult::Success)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -405,6 +440,29 @@ fn resolve(world: World<'_>, pos: Pos, states: &StateIds) -> Option<Group> {
         }
     }
     Some(group)
+}
+
+/// The released combined item handler exposes every member's physical slots.
+pub(crate) fn visible_items(world: World<'_>, pos: Pos, states: &StateIds) -> Option<Vec<Value>> {
+    visible_inventory(world, pos, states).map(|(_, items)| items)
+}
+
+/// Physical capacity and nonempty slots of the complete combined handler.
+pub(crate) fn visible_inventory(
+    world: World<'_>,
+    pos: Pos,
+    states: &StateIds,
+) -> Option<(usize, Vec<Value>)> {
+    let group = resolve(world, pos, states)?;
+    let mut items = Vec::new();
+    for member in group.members() {
+        let (_, tag, state) = snapshot(world, member, states)?;
+        if state.x_axis != group.x_axis || owner(&tag, member)? != group.origin {
+            return None;
+        }
+        items.extend(Inventory::load(&tag)?.slots.into_iter().flatten());
+    }
+    Some((group.volume() * SLOTS, items))
 }
 
 fn collect_component(

@@ -1,0 +1,188 @@
+# Release death loot: use the native table and fixed nonzero DeathLootTableSeed, not an override table.
+# Seed 3 gives the two positive rolls for road/gazelle and the positive snake rattle;
+# seed 6 gives a negative road feather roll and zero vanilla feathers, without a looting attacker.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd tp tester 1024.5 105 1024.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+
+# roadrunner, seed 3.
+cmd alexsmobs roadrunner 1028 105 1029
+await 15 Roadrunner spawned:
+cmd tag @e[x=1028.5,y=105,z=1029.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add loot_probe_1
+await 15 Added tag 'loot_probe_1'
+cmd data merge entity @e[tag=loot_probe_1,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data of Chicken
+await-cmd 5 following entity data: "alexsmobs:entities/roadrunner"$ && data get entity @e[tag=loot_probe_1,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=loot_probe_1,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_1,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage to Chicken
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1028.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"alexsmobs:roadrunner_feather",count:1}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1028.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:feather",count:2}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:chicken"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:cooked_chicken"}}]
+
+# roadrunner, seed 6.
+cmd alexsmobs roadrunner 1035 105 1029
+await 15 Roadrunner spawned:
+cmd tag @e[x=1035.5,y=105,z=1029.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add loot_probe_2
+await 15 Added tag 'loot_probe_2'
+cmd data merge entity @e[tag=loot_probe_2,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:6L}
+await 15 Modified entity data of Chicken
+await-cmd 5 following entity data: "alexsmobs:entities/roadrunner"$ && data get entity @e[tag=loot_probe_2,limit=1] DeathLootTable
+await-cmd 5 following entity data: 6L$ && data get entity @e[tag=loot_probe_2,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_2,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage to Chicken
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1035.5,y=105,z=1029.5,distance=..3]
+
+# rattlesnake, seed 3.
+cmd alexsmobs rattlesnake 1035 105 1036
+await 15 Rattlesnake spawned:
+cmd tag @e[x=1035.5,y=105,z=1036.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add loot_probe_3
+await 15 Added tag 'loot_probe_3'
+cmd data merge entity @e[tag=loot_probe_3,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data of Rabbit
+await-cmd 5 following entity data: "alexsmobs:entities/rattlesnake"$ && data get entity @e[tag=loot_probe_3,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=loot_probe_3,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_3,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage to Rabbit
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1035.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"alexsmobs:rattlesnake_rattle",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1035.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1035.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:cooked_rabbit"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1035.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit_hide"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1035.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit_foot"}}]
+
+# gazelle, seed 3.
+cmd alexsmobs gazelle 1028 105 1036
+await 15 Gazelle spawned:
+cmd tag @e[x=1028.5,y=105,z=1036.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] add loot_probe_4
+await 15 Added tag 'loot_probe_4'
+cmd data merge entity @e[tag=loot_probe_4,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data of Sheep
+await-cmd 5 following entity data: "alexsmobs:entities/gazelle"$ && data get entity @e[tag=loot_probe_4,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=loot_probe_4,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_4,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage to Sheep
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1028.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:mutton",count:1}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1028.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"alexsmobs:gazelle_horn",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:white_wool"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:cooked_mutton"}}]
+
+# gazelle, seed 3, burning.
+cmd alexsmobs gazelle 1038 105 1025
+await 15 Gazelle spawned:
+cmd tag @e[x=1038.5,y=105,z=1025.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] add loot_probe_5
+await 15 Added tag 'loot_probe_5'
+cmd data merge entity @e[tag=loot_probe_5,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L,Fire:200s}
+await 15 Modified entity data of Sheep
+await-cmd 5 following entity data: "alexsmobs:entities/gazelle"$ && data get entity @e[tag=loot_probe_5,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=loot_probe_5,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_5,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage to Sheep
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1038.5,y=105,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:cooked_mutton",count:1}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1038.5,y=105,z=1025.5,distance=..3,nbt={Item:{id:"alexsmobs:gazelle_horn",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1038.5,y=105,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:white_wool"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1038.5,y=105,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:mutton"}}]
+
+# Looting III attacker context, same released tables and a fresh isolated arena.
+# Seed 10: road 1+2 and 2+2, gazelle 1+2 and 1+2; snake seed 3 yields 1, seed 6 yields 0.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":3}]
+bot hotbar 0
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:looting"
+cmd forceload add 1041 1025
+wait 3
+cmd fill 1040 104 1024 1055 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1040 105 1024 1055 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+
+# roadrunner, seed 10, Looting III.
+cmd alexsmobs roadrunner 1044 105 1029
+await 15 Roadrunner spawned:
+cmd tag @e[x=1044.5,y=105,z=1029.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add loot_probe_6
+await 15 Added tag 'loot_probe_6'
+cmd data merge entity @e[tag=loot_probe_6,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:10L}
+await 15 Modified entity data of Chicken
+await-cmd 5 following entity data: "alexsmobs:entities/roadrunner"$ && data get entity @e[tag=loot_probe_6,limit=1] DeathLootTable
+await-cmd 5 following entity data: 10L$ && data get entity @e[tag=loot_probe_6,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_6,limit=1] 100 minecraft:player_attack by tester
+await 15 Applied 100 damage to Chicken
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1044.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"alexsmobs:roadrunner_feather",count:3}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1044.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:feather",count:4}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:chicken"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:cooked_chicken"}}]
+
+# gazelle, seed 10, Looting III.
+cmd alexsmobs gazelle 1051 105 1029
+await 15 Gazelle spawned:
+cmd tag @e[x=1051.5,y=105,z=1029.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] add loot_probe_7
+await 15 Added tag 'loot_probe_7'
+cmd data merge entity @e[tag=loot_probe_7,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:10L}
+await 15 Modified entity data of Sheep
+await-cmd 5 following entity data: "alexsmobs:entities/gazelle"$ && data get entity @e[tag=loot_probe_7,limit=1] DeathLootTable
+await-cmd 5 following entity data: 10L$ && data get entity @e[tag=loot_probe_7,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_7,limit=1] 100 minecraft:player_attack by tester
+await 15 Applied 100 damage to Sheep
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1051.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:mutton",count:3}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1051.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"alexsmobs:gazelle_horn",count:3}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:white_wool"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:cooked_mutton"}}]
+
+# gazelle, seed 10, Looting III, burning.
+cmd alexsmobs gazelle 1044 105 1036
+await 15 Gazelle spawned:
+cmd tag @e[x=1044.5,y=105,z=1036.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] add loot_probe_8
+await 15 Added tag 'loot_probe_8'
+cmd data merge entity @e[tag=loot_probe_8,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:10L,Fire:200s}
+await 15 Modified entity data of Sheep
+await-cmd 5 following entity data: "alexsmobs:entities/gazelle"$ && data get entity @e[tag=loot_probe_8,limit=1] DeathLootTable
+await-cmd 5 following entity data: 10L$ && data get entity @e[tag=loot_probe_8,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_8,limit=1] 100 minecraft:player_attack by tester
+await 15 Applied 100 damage to Sheep
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1044.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:cooked_mutton",count:3}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1044.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"alexsmobs:gazelle_horn",count:3}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:white_wool"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1044.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:mutton"}}]
+
+# rattlesnake, seed 3, Looting III.
+cmd alexsmobs rattlesnake 1051 105 1036
+await 15 Rattlesnake spawned:
+cmd tag @e[x=1051.5,y=105,z=1036.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add loot_probe_9
+await 15 Added tag 'loot_probe_9'
+cmd data merge entity @e[tag=loot_probe_9,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:3L}
+await 15 Modified entity data of Rabbit
+await-cmd 5 following entity data: "alexsmobs:entities/rattlesnake"$ && data get entity @e[tag=loot_probe_9,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=loot_probe_9,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_9,limit=1] 100 minecraft:player_attack by tester
+await 15 Applied 100 damage to Rabbit
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1051.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"alexsmobs:rattlesnake_rattle",count:1}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:cooked_rabbit"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit_hide"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1051.5,y=105,z=1036.5,distance=..3,nbt={Item:{id:"minecraft:rabbit_foot"}}]
+
+# rattlesnake, seed 6, Looting III.
+cmd alexsmobs rattlesnake 1054 105 1024
+await 15 Rattlesnake spawned:
+cmd tag @e[x=1054.5,y=105,z=1024.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add loot_probe_10
+await 15 Added tag 'loot_probe_10'
+cmd data merge entity @e[tag=loot_probe_10,limit=1] {NoAI:1b,Age:0,DeathLootTableSeed:6L}
+await 15 Modified entity data of Rabbit
+await-cmd 5 following entity data: "alexsmobs:entities/rattlesnake"$ && data get entity @e[tag=loot_probe_10,limit=1] DeathLootTable
+await-cmd 5 following entity data: 6L$ && data get entity @e[tag=loot_probe_10,limit=1] DeathLootTableSeed
+cmd damage @e[tag=loot_probe_10,limit=1] 100 minecraft:player_attack by tester
+await 15 Applied 100 damage to Rabbit
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1054.5,y=105,z=1024.5,distance=..3]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

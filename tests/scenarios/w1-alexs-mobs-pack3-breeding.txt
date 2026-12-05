@@ -1,0 +1,62 @@
+# Wild emus accept wheat, not their carrier's seeds. A vanilla chicken in
+# love cannot pair with an emu. Two emus produce a logical emu baby.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1026.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs emu 1028 105 1028
+await 15 Emu spawned:
+cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] add emu_a
+await 15 Added tag 'emu_a'
+cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:1b,Age:0,data:{"alexsmobs:pack3_variant":{Variant:2}}}
+await 15 Modified entity data
+cmd tp @e[tag=emu_a,limit=1] 1028.5 105 1028.5
+cmd item replace entity tester weapon.mainhand with minecraft:wheat_seeds 2
+wait 1
+bot use-entity chicken 1028.5 105 1028.5 main
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat_seeds 0
+cmd item replace entity tester weapon.mainhand with minecraft:wheat 2
+wait 1
+bot use-entity chicken 1028.5 105 1028.5 main
+await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=emu_a,limit=1] InLove
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat 0
+cmd summon minecraft:chicken 1030.5 105 1028.5 {Tags:["vanilla_mate"],Age:0,InLove:600,NoAI:1b}
+cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:0b}
+await 15 Modified entity data
+wait 5
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:chicken,tag=!emu_a,tag=!vanilla_mate,x=1028.5,y=105,z=1028.5,distance=..8]
+cmd kill @e[tag=vanilla_mate]
+cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:1b,InLove:600}
+await 15 Modified entity data
+cmd tp @e[tag=emu_a,limit=1] 1028.5 105 1028.5
+cmd alexsmobs emu 1030 105 1028
+await 15 Emu spawned:
+cmd tag @e[tag=!emu_a,x=1030.5,y=105,z=1028.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] add emu_b
+await 15 Added tag 'emu_b'
+cmd data merge entity @e[tag=emu_b,limit=1] {NoAI:1b,Age:0,data:{"alexsmobs:pack3_variant":{Variant:2}}}
+await 15 Modified entity data
+cmd tp @e[tag=emu_b,limit=1] 1030.5 105 1028.5
+cmd tp tester 1030.5 105 1026.5
+wait 1
+bot use-entity chicken 1030.5 105 1028.5 main
+await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=emu_b,limit=1] InLove
+cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:0b}
+await 15 Modified entity data
+cmd data merge entity @e[tag=emu_b,limit=1] {NoAI:0b}
+await 15 Modified entity data
+await-cmd 20 ^Test passed && execute if entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}}]
+await-cmd 5 following entity data: -[0-9]+$ && data get entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] Age
+await-cmd 5 following entity data: 2$ && data get entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] data."alexsmobs:pack3_variant".Variant
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:chicken,x=1028.5,y=105,z=1028.5,distance=..8,nbt=!{data:{moddedmc:{mob:"alexsmobs:emu"}}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,78 @@
+# Independent datapacks compose with Quark; later definitions override by ID,
+# replace only clears modifiers, and removing the higher packs restores them.
+# -Seed 1795575322887574450
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-loot-modifiers/bonus glass-bonus
+datapack tests/fixtures/quark-loot-modifiers/override glass-override
+datapack tests/fixtures/quark-loot-modifiers/replace glass-replace
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 104 1035
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1027 105 1028 minecraft:glass
+await-cmd 20 ^Test passed$ && execute if block 1027 105 1028 minecraft:glass if block 1028 104 1028 minecraft:stone
+cmd datapack disable "file/glass-replace"
+await 60 Disabling data pack.*glass-replace
+cmd datapack disable "file/glass-override"
+await 60 Disabling data pack.*glass-override
+cmd clear tester
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped
+cmd clear tester minecraft:stick 0
+await 5 Found 1 matching item
+cmd clear tester quark:clear_shard 0
+await 5 Found [234] matching item
+cmd clear tester
+cmd loot give tester mine 1027 105 1028 minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+await 5 Dropped
+cmd clear tester minecraft:glass 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:stick 0
+await 5 Found 1 matching item
+cmd clear tester quark:clear_shard 0
+await 5 No items were found
+cmd datapack enable "file/glass-override" last
+await 60 Enabling data pack.*glass-override
+cmd clear tester
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped
+cmd clear tester minecraft:gold_ingot 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:emerald 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+cmd clear tester quark:clear_shard 0
+await 5 Found [234] matching item
+cmd datapack enable "file/glass-replace" last
+await 60 Enabling data pack.*glass-replace
+cmd clear tester
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped
+cmd clear tester minecraft:gold_ingot 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:emerald 0
+await 5 No items were found
+cmd clear tester quark:clear_shard 0
+await 5 No items were found
+cmd datapack disable "file/glass-replace"
+await 60 Disabling data pack.*glass-replace
+cmd datapack disable "file/glass-override"
+await 60 Disabling data pack.*glass-override
+cmd clear tester
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped
+cmd clear tester minecraft:stick 0
+await 5 Found 1 matching item
+cmd clear tester quark:clear_shard 0
+await 5 Found [234] matching item
+cmd clear tester minecraft:gold_ingot 0
+await 5 No items were found
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

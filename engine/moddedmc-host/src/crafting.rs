@@ -1,14 +1,17 @@
 //! The engine crafting matcher exposed to mods.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, PlayerRef, Sink, Str, WorldRef};
+use pumpkin_core::data::datapack::DatapackManager;
 use pumpkin_data::{
+    item::Item,
     item_stack::ItemStack,
-    recipes::{CraftingRecipeTypes, SpecialCraftingRecipe},
+    recipes::{CRAFTING_RECIPE_IDS, CraftingRecipeTypes, RECIPES_CRAFTING, SpecialCraftingRecipe},
+    tag::{Taggable, get_item_tag_definition},
 };
 use pumpkin_inventory::crafter_screen_handler::CrafterScreenHandler;
 use pumpkin_inventory::crafting::crafting_screen_handler::CraftingTableScreenHandler;
@@ -18,14 +21,14 @@ use pumpkin_inventory::crafting::{
         RecipeResult, crafting_recipe_identity, for_each_matching_crafting_recipe,
         match_crafting_recipe_with,
     },
-    recipe_provider::GenericRecipe,
+    recipe_provider::{GenericRecipe, IngredientRef},
 };
 use pumpkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
 use pumpkin_inventory::{
     crafting::recipe_provider::RecipeProvider, player::player_screen_handler::PlayerScreenHandler,
 };
 use pumpkin_nbt::Nbt;
-use pumpkin_protocol::codec::recipe::OwnedCraftingRecipe;
+use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedCraftingRecipe, OwnedRecipeIngredient};
 
 use crate::{content::world, stacks::read_stack};
 use pumpkin_core::block::entities::{BlockEntity, crafter::CrafterBlockEntity};
@@ -56,6 +59,9 @@ fn recipe_definition(recipe: GenericRecipe<'_>) -> (Option<String>, &'static str
         },
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped { recipe_id, .. }) => {
             return (recipe_id.clone(), "minecraft:crafting_shaped");
+        }
+        GenericRecipe::Dynamic(OwnedCraftingRecipe::Dye { recipe_id, .. }) => {
+            return (recipe_id.clone(), "minecraft:crafting_dye");
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless { recipe_id, .. }) => {
             return (recipe_id.clone(), "minecraft:crafting_shapeless");
@@ -132,6 +138,733 @@ unsafe extern "C" fn match_recipe(
         },
     )
     .unwrap_or(false)
+}
+
+/// Recover the ingredient assigned by the already-selected engine definition.
+/// Normal orientation wins when both orientations match, just as in the matcher.
+fn shaped_slots<'a>(
+    grid: &[ItemStack],
+    width: usize,
+    pattern: &[&str],
+    key: impl Fn(char) -> Option<IngredientRef<'a>>,
+    mirror: bool,
+) -> Option<Vec<Option<IngredientRef<'a>>>> {
+    let x0 = grid
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(i, _)| i % width)
+        .min()?;
+    let y0 = grid.iter().enumerate().find(|(_, s)| !s.is_empty())?.0 / width;
+    for reversed in [false, true] {
+        if reversed && !mirror {
+            break;
+        }
+        let mut slots = vec![None; grid.len()];
+        let mut valid = true;
+        for (y, row) in pattern.iter().enumerate() {
+            for (x, symbol) in row.chars().enumerate() {
+                let x = if reversed { row.len() - 1 - x } else { x };
+                let index = (y0 + y) * width + x0 + x;
+                let stack = grid.get(index)?;
+                if symbol == ' ' {
+                    valid &= stack.is_empty();
+                } else if let Some(ingredient) = key(symbol) {
+                    valid &= !stack.is_empty() && ingredient.match_item(stack.item);
+                    slots[index] = Some(ingredient);
+                } else {
+                    valid = false;
+                }
+            }
+        }
+        if valid {
+            return Some(slots);
+        }
+    }
+    None
+}
+
+fn shapeless_slots<'a>(
+    grid: &[ItemStack],
+    ingredients: &[IngredientRef<'a>],
+) -> Vec<Option<IngredientRef<'a>>> {
+    let mut used = vec![false; ingredients.len()];
+    grid.iter()
+        .map(|stack| {
+            if stack.is_empty() {
+                return None;
+            }
+            let (index, ingredient) = ingredients
+                .iter()
+                .enumerate()
+                .find(|(i, ingredient)| !used[*i] && ingredient.match_item(stack.item))?;
+            used[index] = true;
+            Some(*ingredient)
+        })
+        .collect()
+}
+
+fn placement_slots<'a>(
+    recipe: GenericRecipe<'a>,
+    grid: &[ItemStack],
+    width: usize,
+) -> Vec<Option<IngredientRef<'a>>> {
+    use CraftingRecipeTypes as Recipe;
+    match recipe {
+        GenericRecipe::Vanilla(Recipe::CraftingShaped { key, pattern, .. }) => shaped_slots(
+            grid,
+            width,
+            pattern,
+            |c| {
+                key.iter()
+                    .find(|(k, _)| *k == c)
+                    .map(|(_, v)| IngredientRef::Vanilla(v))
+            },
+            true,
+        ),
+        GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped { key, pattern, .. }) => shaped_slots(
+            grid,
+            width,
+            &pattern.iter().map(String::as_str).collect::<Vec<_>>(),
+            |c| {
+                key.iter()
+                    .find(|(k, _)| *k == c)
+                    .map(|(_, v)| IngredientRef::Dynamic(v))
+            },
+            false,
+        ),
+        GenericRecipe::Vanilla(Recipe::CraftingShapeless { ingredients, .. }) => {
+            Some(shapeless_slots(
+                grid,
+                &ingredients
+                    .iter()
+                    .map(IngredientRef::Vanilla)
+                    .collect::<Vec<_>>(),
+            ))
+        }
+        GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless { ingredients, .. }) => {
+            Some(shapeless_slots(
+                grid,
+                &ingredients
+                    .iter()
+                    .map(IngredientRef::Dynamic)
+                    .collect::<Vec<_>>(),
+            ))
+        }
+        _ => None,
+    }
+    .unwrap_or_else(|| vec![None; grid.len()])
+}
+
+fn tag_members(manager: Option<&DatapackManager>, tag: &str, depth: u8, ids: &mut Vec<String>) {
+    if depth > 32 {
+        return;
+    }
+    let tag = tag.trim_start_matches('#');
+    let tag = if tag.contains(':') {
+        tag.to_owned()
+    } else {
+        format!("minecraft:{tag}")
+    };
+    let loaded = manager.and_then(|manager| manager.get_tag("item", &tag));
+    let mut add = |value: &str| {
+        if value.starts_with('#') {
+            tag_members(manager, value, depth + 1, ids);
+        } else if let Some(item) = Item::from_registry_key(value) {
+            ids.push(item.identifier().into_owned());
+        }
+    };
+    if !loaded.as_ref().is_some_and(|entry| entry.replace) {
+        for value in get_item_tag_definition(&tag) {
+            add(value);
+        }
+    }
+    for value in loaded.iter().flat_map(|entry| &entry.values) {
+        add(value);
+    }
+    // The matcher also retains generated vanilla memberships.
+    for value in Item::get_tag_values(&tag).unwrap_or_default() {
+        if let Some(item) = Item::from_registry_key(value) {
+            ids.push(item.identifier().into_owned());
+        }
+    }
+}
+
+fn alternatives(ingredient: IngredientRef<'_>, manager: Option<&DatapackManager>) -> Vec<String> {
+    use pumpkin_data::recipes::RecipeIngredientTypes as Vanilla;
+    let mut ids = Vec::new();
+    let mut add = |id: &str| {
+        if let Some(item) = Item::from_registry_key(id) {
+            ids.push(item.identifier().into_owned());
+        }
+    };
+    match ingredient {
+        IngredientRef::Vanilla(Vanilla::Simple(id)) => add(id),
+        IngredientRef::Dynamic(OwnedRecipeIngredient::Simple(id)) => add(id),
+        IngredientRef::Vanilla(Vanilla::OneOf(values)) => {
+            for id in *values {
+                add(id);
+            }
+        }
+        IngredientRef::Dynamic(OwnedRecipeIngredient::OneOf(values)) => {
+            for id in values {
+                add(id);
+            }
+        }
+        IngredientRef::Vanilla(Vanilla::Tagged(tag)) => tag_members(manager, tag, 0, &mut ids),
+        IngredientRef::Dynamic(OwnedRecipeIngredient::Tagged(tag)) => {
+            tag_members(manager, tag, 0, &mut ids);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| {
+        seen.insert(id.clone())
+            && Item::from_registry_key(id).is_some_and(|item| ingredient.match_item(item))
+    });
+    ids
+}
+
+fn emit_placement(
+    input: &CraftingInventory,
+    provider: Option<&dyn RecipeProvider>,
+    manager: Option<&DatapackManager>,
+    out: &Sink,
+) -> bool {
+    match_crafting_recipe_with(input, provider, |recipe, result| {
+        let Some(fields) = placement_fields(input, recipe, &result, manager) else {
+            return false;
+        };
+        emit_placement_fields(fields, out);
+        true
+    })
+    .unwrap_or(false)
+}
+
+fn placement_fields(
+    input: &CraftingInventory,
+    recipe: GenericRecipe<'_>,
+    result: &RecipeResult,
+    manager: Option<&DatapackManager>,
+) -> Option<Vec<(u64, Vec<u8>)>> {
+    let saved = saved_stack(&result.to_item_stack())?;
+    let grid = input
+        .items
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let slots = placement_slots(recipe, &grid, usize::from(input.width));
+    let mut fields = Vec::new();
+    for (i, stack) in grid.iter().enumerate() {
+        if stack.is_empty() {
+            continue;
+        }
+        let mut ids =
+            slots[i].map_or_else(Vec::new, |ingredient| alternatives(ingredient, manager));
+        if ids.is_empty() {
+            ids.push(stack.item.identifier().into_owned());
+        }
+        let key = 3 + 2 * i as u64;
+        fields.extend(ids.into_iter().map(|id| (key, id.into_bytes())));
+        if let Some(remainder) = result
+            .remaining_item_for_slot(i, stack)
+            .filter(|s| !s.is_empty())
+        {
+            let saved = saved_stack(&remainder)?;
+            fields.push((key + 1, saved));
+        }
+    }
+    let (id, serializer) = recipe_definition(recipe);
+    let mut output = vec![(0, saved)];
+    if let Some(id) = id {
+        output.push((1, id.into_bytes()));
+    }
+    output.push((2, serializer.as_bytes().to_vec()));
+    output.extend(fields);
+    Some(output)
+}
+
+fn emit_placement_fields(fields: Vec<(u64, Vec<u8>)>, out: &Sink) {
+    for (key, bytes) in fields {
+        // SAFETY: sink is synchronous and borrows the bytes only for this call.
+        unsafe { (out.put)(out.ctx, key, Str::new(&bytes)) };
+    }
+}
+
+struct SelectedRecipe<'a> {
+    id: &'a str,
+    serializer: &'a str,
+    result: &'a [u8],
+}
+
+fn emit_selected_placement(
+    input: &CraftingInventory,
+    provider: Option<&dyn RecipeProvider>,
+    manager: Option<&DatapackManager>,
+    selected: &SelectedRecipe<'_>,
+    out: &Sink,
+) -> bool {
+    if selected.id.is_empty()
+        || selected.serializer.is_empty()
+        || selected.result.is_empty()
+        || selected.result.len() > abi::MAX_STACK_BYTES
+    {
+        return false;
+    }
+    let mut found = None;
+    let mut count = 0;
+    for_each_matching_crafting_recipe(input, provider, |recipe, result| {
+        let (id, serializer) = recipe_definition(recipe);
+        if id.as_deref() != Some(selected.id) || serializer != selected.serializer {
+            return true;
+        }
+        if saved_stack(&result.to_item_stack()).as_deref() != Some(selected.result) {
+            return true;
+        }
+        count += 1;
+        if count != 1 {
+            return false;
+        }
+        found = placement_fields(input, recipe, &result, manager);
+        true
+    });
+    if count != 1 {
+        return false;
+    }
+    let Some(fields) = found else {
+        return false;
+    };
+    emit_placement_fields(fields, out);
+    true
+}
+
+unsafe extern "C" fn match_placement(
+    raw: WorldRef,
+    width: u8,
+    height: u8,
+    grid: *const Str,
+    out: Sink,
+) -> bool {
+    // SAFETY: world and grid slices are borrowed for the synchronous call.
+    let (Some(server), Some(input)) = (
+        unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
+        unsafe { read_grid(width, height, grid) },
+    ) else {
+        return false;
+    };
+    emit_placement(
+        &input,
+        Some(server.recipe_manager.as_ref()),
+        Some(&server.datapack_manager),
+        &out,
+    )
+}
+
+unsafe extern "C" fn match_selected_placement(
+    raw: WorldRef,
+    width: u8,
+    height: u8,
+    grid: *const Str,
+    id: Str,
+    serializer: Str,
+    result: Str,
+    out: Sink,
+) -> bool {
+    // SAFETY: world, grid and identity slices are borrowed for this call.
+    let (Some(server), Some(input)) = (
+        unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
+        unsafe { read_grid(width, height, grid) },
+    ) else {
+        return false;
+    };
+    // SAFETY: all three identity slices are borrowed for this synchronous call.
+    let (id, serializer, result) = unsafe { (id.bytes(), serializer.bytes(), result.bytes()) };
+    let (Ok(id), Ok(serializer)) = (std::str::from_utf8(id), std::str::from_utf8(serializer))
+    else {
+        return false;
+    };
+    emit_selected_placement(
+        &input,
+        Some(server.recipe_manager.as_ref()),
+        Some(&server.datapack_manager),
+        &SelectedRecipe {
+            id,
+            serializer,
+            result,
+        },
+        &out,
+    )
+}
+
+struct DiscoveryLayout<'a> {
+    output: &'a str,
+    width: u8,
+    height: u8,
+    shaped: bool,
+    ingredients: Vec<Option<IngredientRef<'a>>>,
+}
+
+fn discovery_shaped<'a>(
+    output: &'a str,
+    rows: impl IntoIterator<Item = &'a str>,
+    key: impl Fn(char) -> Option<IngredientRef<'a>>,
+) -> Option<DiscoveryLayout<'a>> {
+    let mut ingredients = Vec::new();
+    let mut width = 0;
+    let mut height = 0;
+    for row in rows {
+        let len = row.chars().count();
+        if !(1..=3).contains(&len) || (width != 0 && width != len) || height == 3 {
+            return None;
+        }
+        width = len;
+        height += 1;
+        for symbol in row.chars() {
+            ingredients.push(if symbol == ' ' {
+                None
+            } else {
+                Some(key(symbol)?)
+            });
+        }
+    }
+    (height > 0).then_some(DiscoveryLayout {
+        output,
+        width: width as u8,
+        height,
+        shaped: true,
+        ingredients,
+    })
+}
+
+fn discovery_shapeless<'a>(
+    output: &'a str,
+    ingredients: impl IntoIterator<Item = IngredientRef<'a>>,
+) -> Option<DiscoveryLayout<'a>> {
+    let mut ingredients: Vec<_> = ingredients.into_iter().map(Some).collect();
+    let count = ingredients.len();
+    if !(1..=9).contains(&count) {
+        return None;
+    }
+    let width = count.min(3);
+    let height = count.div_ceil(width);
+    ingredients.resize(width * height, None);
+    Some(DiscoveryLayout {
+        output,
+        width: width as u8,
+        height: height as u8,
+        shaped: false,
+        ingredients,
+    })
+}
+
+fn discovery_layout(recipe: GenericRecipe<'_>) -> Option<DiscoveryLayout<'_>> {
+    use CraftingRecipeTypes as Vanilla;
+    use OwnedCraftingRecipe as Dynamic;
+    match recipe {
+        GenericRecipe::Vanilla(Vanilla::CraftingShaped {
+            key,
+            pattern,
+            result,
+            ..
+        }) => discovery_shaped(result.id, pattern.iter().copied(), |symbol| {
+            key.iter()
+                .find(|(k, _)| *k == symbol)
+                .map(|(_, v)| IngredientRef::Vanilla(v))
+        }),
+        GenericRecipe::Vanilla(Vanilla::CraftingShapeless {
+            ingredients,
+            result,
+            ..
+        }) => discovery_shapeless(result.id, ingredients.iter().map(IngredientRef::Vanilla)),
+        GenericRecipe::Dynamic(Dynamic::Shaped {
+            key,
+            pattern,
+            result,
+            ..
+        }) => discovery_shaped(
+            &result.item_id,
+            pattern.iter().map(String::as_str),
+            |symbol| {
+                key.iter()
+                    .find(|(k, _)| *k == symbol)
+                    .map(|(_, v)| IngredientRef::Dynamic(v))
+            },
+        ),
+        GenericRecipe::Dynamic(Dynamic::Shapeless {
+            ingredients,
+            result,
+            ..
+        }) => discovery_shapeless(
+            &result.item_id,
+            ingredients.iter().map(IngredientRef::Dynamic),
+        ),
+        // Special recipes have no fixed ingredient layout to discover.
+        _ => None,
+    }
+}
+
+struct DiscoveryCandidate {
+    bytes: Vec<u8>,
+    stack: ItemStack,
+}
+
+/// Each ingredient picks the first accepted candidate, in caller order.
+/// Reject recipes that would leave a supplied distinct item type unused.
+fn discovery_assignment(
+    layout: &DiscoveryLayout<'_>,
+    candidates: &[DiscoveryCandidate],
+) -> Option<Vec<Option<usize>>> {
+    let mut used = HashSet::new();
+    let mut cells = Vec::with_capacity(layout.ingredients.len());
+    for ingredient in &layout.ingredients {
+        if let Some(ingredient) = ingredient {
+            let index = candidates
+                .iter()
+                .position(|candidate| ingredient.match_item(candidate.stack.item))?;
+            used.insert(candidates[index].stack.item.id);
+            cells.push(Some(index));
+        } else {
+            cells.push(None);
+        }
+    }
+    (used.len() == candidates.len()).then_some(cells)
+}
+
+/// Resolve arbitrary datapack serializer tags, respecting nested references and
+/// additions/removals. Cyclic or overly deep tags fail closed.
+fn serializer_tag_contains(
+    manager: &DatapackManager,
+    tag: &str,
+    serializer: &str,
+    active: &mut HashSet<String>,
+) -> Option<bool> {
+    let tag = tag.trim_start_matches('#');
+    let tag = if tag.contains(':') {
+        tag.to_owned()
+    } else {
+        format!("minecraft:{tag}")
+    };
+    if active.len() >= 32 || !active.insert(tag.clone()) {
+        return None;
+    }
+    let mut contains = false;
+    if let Some(entry) = manager.get_tag("recipe_serializer", &tag) {
+        for (value, remove) in entry.operations() {
+            let matches = if value.starts_with('#') {
+                serializer_tag_contains(manager, value, serializer, active)?
+            } else {
+                value == serializer || serializer.strip_prefix("minecraft:") == Some(value)
+            };
+            if matches {
+                contains = !remove;
+            }
+        }
+    }
+    active.remove(&tag);
+    Some(contains)
+}
+
+struct DiscoveryQuery<'a> {
+    output: &'a Item,
+    candidates: &'a [DiscoveryCandidate],
+    excluded_serializer_tag: &'a str,
+    excluded_id_suffix: &'a str,
+}
+
+fn discovery_result(
+    input: &CraftingInventory,
+    provider: &dyn RecipeProvider,
+    id: &str,
+    serializer: &str,
+    output: &Item,
+) -> Option<Vec<u8>> {
+    // Re-evaluate the selected layout through the live matcher, including
+    // datapack exclusions and finishers; reject ambiguous identities.
+    let mut result = None;
+    let mut matches = 0;
+    for_each_matching_crafting_recipe(input, Some(provider), |candidate, assembled| {
+        let (other_id, other_serializer) = recipe_definition(candidate);
+        if other_id.as_deref() == Some(id) && other_serializer == serializer {
+            matches += 1;
+            let stack = assembled.to_item_stack();
+            if stack.item.id == output.id && !stack.is_empty() {
+                result = saved_stack(&stack);
+            }
+            if matches > 1 {
+                return false;
+            }
+        }
+        true
+    });
+    if matches == 1 { result } else { None }
+}
+
+fn discovery_fields(
+    query: &DiscoveryQuery<'_>,
+    provider: &dyn RecipeProvider,
+    manager: &DatapackManager,
+) -> Option<Vec<(u64, Vec<u8>)>> {
+    let revision = provider.recipe_revision();
+    let datapack_generation = manager.generation();
+    let blocked = provider.blocked_vanilla_recipes();
+    let dynamic = provider.get_dynamic_recipes();
+    let recipes = RECIPES_CRAFTING
+        .iter()
+        .zip(CRAFTING_RECIPE_IDS)
+        .filter_map(|(recipe, id)| {
+            (!blocked.as_ref().is_some_and(|ids| ids.contains(id)))
+                .then_some((GenericRecipe::Vanilla(recipe), Some(*id)))
+        })
+        .chain(dynamic.iter().filter_map(|recipe| {
+            let DynamicRecipe::Crafting(crafting) = recipe else {
+                return None;
+            };
+            Some((GenericRecipe::Dynamic(crafting), recipe.recipe_id()))
+        }));
+    for (definition, source_id) in recipes {
+        let Some(layout) = discovery_layout(definition) else {
+            continue;
+        };
+        if Item::from_registry_key(layout.output).is_none_or(|item| item.id != query.output.id) {
+            continue;
+        }
+        let Some(cells) = discovery_assignment(&layout, query.candidates) else {
+            continue;
+        };
+        let (Some(id), serializer) = recipe_definition(definition) else {
+            continue;
+        };
+        if (!query.excluded_id_suffix.is_empty()
+            && source_id.is_some_and(|id| {
+                id.split_once(':')
+                    .map_or(id, |(_, path)| path)
+                    .ends_with(query.excluded_id_suffix)
+            }))
+            || (!query.excluded_serializer_tag.is_empty()
+                && serializer_tag_contains(
+                    manager,
+                    query.excluded_serializer_tag,
+                    serializer,
+                    &mut HashSet::new(),
+                )?)
+        {
+            continue;
+        }
+        let input = CraftingInventory {
+            width: layout.width,
+            height: layout.height,
+            items: RwLock::new(
+                cells
+                    .iter()
+                    .map(|cell| {
+                        cell.map_or_else(
+                            || ItemStack::EMPTY.clone(),
+                            |i| query.candidates[i].stack.clone(),
+                        )
+                    })
+                    .collect(),
+            ),
+        };
+        let Some(result) = discovery_result(&input, provider, &id, serializer, query.output) else {
+            continue;
+        };
+        if provider.recipe_revision() != revision || manager.generation() != datapack_generation {
+            return None;
+        }
+        let mut fields = vec![
+            (0, result),
+            (1, id.into_bytes()),
+            (2, serializer.as_bytes().to_vec()),
+            (
+                3,
+                vec![layout.width, layout.height, u8::from(layout.shaped)],
+            ),
+        ];
+        fields.extend(cells.into_iter().enumerate().filter_map(|(i, candidate)| {
+            Some((4 + i as u64, query.candidates[candidate?].bytes.clone()))
+        }));
+        return Some(fields);
+    }
+    None
+}
+
+unsafe extern "C" fn discover_recipe(
+    raw: WorldRef,
+    output: Str,
+    count: u8,
+    candidates: *const Str,
+    excluded_serializer_tag: Str,
+    excluded_id_suffix: Str,
+    out: Sink,
+) -> bool {
+    if candidates.is_null()
+        || !(1..=9).contains(&count)
+        || [output, excluded_serializer_tag, excluded_id_suffix]
+            .iter()
+            .any(|s| s.len > 256)
+    {
+        return false;
+    }
+    // SAFETY: world and bounded argument slices are borrowed synchronously.
+    let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
+        return false;
+    };
+    // SAFETY: the caller lends the strings and exactly count stack views for this call.
+    let (output, tag, suffix, views) = unsafe {
+        (
+            output.bytes(),
+            excluded_serializer_tag.bytes(),
+            excluded_id_suffix.bytes(),
+            std::slice::from_raw_parts(candidates, usize::from(count)),
+        )
+    };
+    let (Ok(output), Ok(tag), Ok(suffix)) = (
+        std::str::from_utf8(output),
+        std::str::from_utf8(tag),
+        std::str::from_utf8(suffix),
+    ) else {
+        return false;
+    };
+    let Some(output) = Item::from_registry_key(output).filter(|item| item.id != Item::AIR.id)
+    else {
+        return false;
+    };
+    let mut decoded: Vec<DiscoveryCandidate> = Vec::new();
+    for &view in views {
+        let Some(mut stack) = read_stack(view).filter(|stack| !stack.is_empty()) else {
+            return false;
+        };
+        // The caller supplies representative stacks, not an inventory budget.
+        stack.item_count = 1;
+        if let Some(previous) = decoded
+            .iter()
+            .find(|candidate| candidate.stack.item.id == stack.item.id)
+        {
+            // Same item with distinct components has no unambiguous gauge
+            // identity. Equivalent duplicate representatives can be collapsed.
+            if !previous.stack.are_items_and_components_equal(&stack) {
+                return false;
+            }
+            continue;
+        }
+        // SAFETY: view was decoded above and its bytes remain live for this call.
+        let bytes = unsafe { view.bytes() }.to_vec();
+        decoded.push(DiscoveryCandidate { bytes, stack });
+    }
+    let query = DiscoveryQuery {
+        output,
+        candidates: &decoded,
+        excluded_serializer_tag: tag,
+        excluded_id_suffix: suffix,
+    };
+    let Some(fields) = discovery_fields(
+        &query,
+        server.recipe_manager.as_ref(),
+        &server.datapack_manager,
+    ) else {
+        return false;
+    };
+    emit_placement_fields(fields, &out);
+    true
 }
 
 unsafe extern "C" fn enumerate_recipes(
@@ -488,6 +1221,195 @@ unsafe extern "C" fn smithing_result(
     true
 }
 
+fn matches_smithing_role(role: u8, input: Str, provider: &dyn RecipeProvider) -> bool {
+    use pumpkin_inventory::smithing_table_screen_handler::{
+        is_smithing_addition_item, is_smithing_base_item, is_smithing_template_item,
+    };
+    let Some(stack) = read_stack(input).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    match role {
+        0 => is_smithing_template_item(stack.item, Some(provider)),
+        1 => is_smithing_base_item(stack.item, Some(provider)),
+        2 => is_smithing_addition_item(stack.item, Some(provider)),
+        _ => false,
+    }
+}
+
+unsafe extern "C" fn smithing_ingredient(raw: WorldRef, role: u8, input: Str) -> bool {
+    // SAFETY: the caller borrows the world and saved stack for this call.
+    let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
+        return false;
+    };
+    matches_smithing_role(role, input, server.recipe_manager.as_ref())
+}
+
+const fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
+    use pumpkin_data::recipes::CookingRecipeKind::{Blasting, Smelting, Smoking};
+    Some(match kind {
+        0 => Smelting,
+        1 => Smoking,
+        2 => Blasting,
+        _ => return None,
+    })
+}
+
+unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Sink) -> bool {
+    // SAFETY: world and stack bytes are borrowed for this synchronous query.
+    let (Some(world), Some(kind), Some(input)) =
+        (unsafe { world(raw) }, cooking_kind(kind), read_stack(input))
+    else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let Some(recipe) = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind) else {
+        return false;
+    };
+    let Some(experience) = server.recipe_manager.cooking_experience(&recipe.id) else {
+        return false;
+    };
+    let Ok(ticks) = u32::try_from(recipe.ticks) else {
+        return false;
+    };
+    if ticks == 0 || !experience.is_finite() || experience < 0.0 || recipe.count == 0 {
+        return false;
+    }
+    let Some(result) = saved_stack(&ItemStack::new(recipe.count, recipe.result)) else {
+        return false;
+    };
+    let fields: [&[u8]; 4] = [
+        &result,
+        recipe.id.as_bytes(),
+        &ticks.to_le_bytes(),
+        &experience.to_le_bytes(),
+    ];
+    for (key, value) in (0..).zip(fields) {
+        // SAFETY: sink copies the borrowed value before returning.
+        unsafe { (out.put)(out.ctx, key, Str::new(value)) };
+    }
+    true
+}
+
+unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
+    let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
+        return 0;
+    };
+    let ticks = u32::from(stack.cooking_fuel_ticks(kind != 0).unwrap_or(0));
+    if ticks == 0 {
+        return 0;
+    }
+    if let Some(remainder) = stack.crafting_remainder() {
+        let Some(saved) = saved_stack(&remainder) else {
+            return 0;
+        };
+        // SAFETY: sink copies the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&saved)) };
+    }
+    ticks
+}
+
+unsafe extern "C" fn anvil(
+    raw: PlayerRef,
+    base: Str,
+    addition: Str,
+    rename: bool,
+    name: Str,
+    pay: bool,
+    ctx: *mut std::ffi::c_void,
+    callback: abi::AnvilCommitFn,
+) -> bool {
+    use pumpkin_inventory::{
+        SimpleInventory,
+        anvil::anvil_screen_handler::{AnvilScreenHandler, validate_name},
+        entity_equipment::EntityEquipment,
+        player::player_inventory::PlayerInventory,
+    };
+    use std::sync::{Arc, Mutex, atomic::Ordering};
+    // SAFETY: the caller's player handle is borrowed only during this call.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return false;
+    };
+    if player.is_spectator() {
+        return false;
+    }
+    let Some(base) = read_stack(base).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let addition = if addition.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        let Some(stack) = read_stack(addition).filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        stack
+    };
+    if base.item_count > base.get_max_stack_size()
+        || addition.item_count > addition.get_max_stack_size()
+    {
+        return false;
+    }
+    let name = if rename {
+        // SAFETY: name is borrowed for this synchronous call.
+        let Ok(name) = std::str::from_utf8(unsafe { name.bytes() }) else {
+            return false;
+        };
+        let Some(name) = validate_name(name) else {
+            return false;
+        };
+        Some(name)
+    } else if base.has_custom_name() {
+        Some(base.get_hover_name())
+    } else {
+        None
+    };
+    let base_count = base.item_count;
+    let available = addition.item_count;
+    let inventory = Arc::new(SimpleInventory::new(3));
+    inventory.set_stack(0, base);
+    inventory.set_stack(1, addition);
+    let trial_player = Arc::new(PlayerInventory::new(
+        Arc::new(Mutex::new(EntityEquipment::new())),
+        Arc::clone(&player.inventory().equipment_slots),
+    ));
+    let creative = player.is_creative();
+    let mut handler = AnvilScreenHandler::new(0, &trial_player, inventory.clone());
+    handler.item_name = name;
+    handler.create_result(creative);
+    let levels = handler.get_cost();
+    let result = inventory.get_stack(2);
+    if levels <= 0 || result.is_empty() {
+        return false;
+    }
+    let count = handler.repair_item_count_cost.load(Ordering::Relaxed);
+    let addition_count = if count > 0 {
+        let Ok(count) = u8::try_from(count) else {
+            return false;
+        };
+        if count > available {
+            return false;
+        }
+        count
+    } else if handler.only_renaming.load(Ordering::Relaxed) {
+        0
+    } else {
+        available
+    };
+    let Some(saved) = saved_stack(&result) else {
+        return false;
+    };
+    let commit = || {
+        // SAFETY: result bytes and context remain valid throughout the single callback.
+        unsafe { callback(ctx, Str::new(&saved), levels, base_count, addition_count) }.then_some(())
+    };
+    if pay && !creative {
+        player.try_with_experience_debit(levels, commit).is_some()
+    } else {
+        commit().is_some()
+    }
+}
+
 pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     size: size_of::<abi::CraftingV1>(),
     match_recipe,
@@ -501,6 +1423,13 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     finish_recipe,
     stonecutting_results,
     smithing_result,
+    cooking_recipe,
+    cooking_fuel,
+    anvil,
+    match_placement,
+    smithing_ingredient,
+    match_selected_placement,
+    discover_recipe,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
@@ -513,7 +1442,12 @@ unsafe extern "C" fn finish_recipe(
 ) -> i32 {
     // SAFETY: the registration and recipe id are borrowed during the mod's register call.
     let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
-    if recipe.is_empty() || staging.crafting_finishers.iter().any(|(id, _)| id == recipe) {
+    if recipe.is_empty()
+        || staging
+            .crafting_finishers
+            .iter()
+            .any(|(id, _)| id == recipe)
+    {
         return abi::code::DUPLICATE_ID;
     }
     staging
@@ -530,10 +1464,15 @@ pub fn register_finishers(module: &str, finishers: Vec<(String, abi::CraftingFin
     let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_crafting_finisher(finish);
     let mut table = FINISHERS.write().unwrap_or_else(PoisonError::into_inner);
     for (recipe, callback) in finishers {
-        if recipe.split_once(':').is_some_and(|(namespace, _)| namespace == module) {
+        if recipe
+            .split_once(':')
+            .is_some_and(|(namespace, _)| namespace == module)
+        {
             table.insert(recipe, callback);
         } else {
-            tracing::error!("moddedmc: {module} cannot finish recipe {recipe} outside its namespace");
+            tracing::error!(
+                "moddedmc: {module} cannot finish recipe {recipe} outside its namespace"
+            );
         }
     }
 }
@@ -597,4 +1536,360 @@ pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bo
 unsafe extern "C" fn enable_result_cycle() -> bool {
     pumpkin_inventory::crafting::crafting_screen_handler::enable_recipe_result_cycling();
     true
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod placement_tests {
+    use super::*;
+    use pumpkin_data::recipes::RecipeCategoryTypes;
+    use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedRecipeResult};
+
+    struct Provider(OwnedCraftingRecipe);
+
+    impl RecipeProvider for Provider {
+        fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+            vec![DynamicRecipe::Crafting(self.0.clone())]
+        }
+    }
+
+    fn grid(entries: &[(usize, &'static Item)]) -> CraftingInventory {
+        let mut items = vec![ItemStack::EMPTY.clone(); 9];
+        for &(index, item) in entries {
+            items[index] = ItemStack::new(1, item);
+        }
+        CraftingInventory {
+            width: 3,
+            height: 3,
+            items: RwLock::new(items),
+        }
+    }
+
+    fn query(
+        input: &CraftingInventory,
+        provider: Option<&dyn RecipeProvider>,
+    ) -> (bool, crate::native::Returned) {
+        let mut out = Vec::new();
+        let found = emit_placement(input, provider, None, &crate::native::sink(&mut out));
+        (found, out)
+    }
+
+    fn values(out: &crate::native::Returned, key: u64) -> Vec<&str> {
+        out.iter()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .collect()
+    }
+
+    fn output() -> OwnedRecipeResult {
+        OwnedRecipeResult {
+            item_id: "minecraft:gold_ingot".into(),
+            count: 1,
+        }
+    }
+
+    #[test]
+    fn discovery_preserves_shaped_holes_and_candidate_bytes() {
+        let provider = Provider(OwnedCraftingRecipe::Shaped {
+            recipe_id: Some("test:discovery".into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: false,
+            pattern: vec!["A ".into(), " B".into()],
+            key: vec![
+                (
+                    'A',
+                    OwnedRecipeIngredient::Simple("minecraft:diamond".into()),
+                ),
+                (
+                    'B',
+                    OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+                ),
+            ],
+            result: output(),
+        });
+        let candidate = |item| {
+            let stack = ItemStack::new(1, item);
+            DiscoveryCandidate {
+                bytes: saved_stack(&stack).unwrap(),
+                stack,
+            }
+        };
+        let candidates = [candidate(&Item::DIAMOND), candidate(&Item::MILK_BUCKET)];
+        let manager = DatapackManager::new();
+        let mut query = DiscoveryQuery {
+            output: &Item::GOLD_INGOT,
+            candidates: &candidates,
+            excluded_serializer_tag: "",
+            excluded_id_suffix: "",
+        };
+        let fields = discovery_fields(&query, &provider, &manager).unwrap();
+        assert_eq!(values(&fields, 1), ["test:discovery"]);
+        assert_eq!(fields.iter().find(|(k, _)| *k == 3).unwrap().1, [2, 2, 1]);
+        assert_eq!(
+            fields.iter().find(|(k, _)| *k == 4).unwrap().1,
+            candidates[0].bytes
+        );
+        assert_eq!(
+            fields.iter().find(|(k, _)| *k == 7).unwrap().1,
+            candidates[1].bytes
+        );
+        assert!(!fields.iter().any(|(k, _)| [5, 6].contains(k)));
+        query.excluded_id_suffix = "discovery";
+        assert!(discovery_fields(&query, &provider, &manager).is_none());
+        query.excluded_id_suffix = "";
+        query.candidates = &candidates[..1];
+        assert!(discovery_fields(&query, &provider, &manager).is_none());
+    }
+
+    #[test]
+    fn smithing_roles_follow_live_recipe_provider() {
+        use pumpkin_inventory::smithing_table_screen_handler::smithing_result;
+        use pumpkin_protocol::codec::recipe::OwnedSmithingTransformRecipe;
+
+        struct SmithingProvider(Vec<DynamicRecipe>);
+        impl RecipeProvider for SmithingProvider {
+            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+                self.0.clone()
+            }
+        }
+        let ingredient = |id: &str| OwnedRecipeIngredient::Simple(id.into());
+        let mut provider = SmithingProvider(vec![DynamicRecipe::SmithingTransform(
+            OwnedSmithingTransformRecipe {
+                recipe_id: "test:smithing".into(),
+                template: ingredient("minecraft:paper"),
+                base: ingredient("minecraft:stick"),
+                addition: ingredient("minecraft:bowl"),
+                result: output(),
+            },
+        )]);
+        let template = ItemStack::new(1, &Item::PAPER);
+        let base = ItemStack::new(1, &Item::STICK);
+        let addition = ItemStack::new(1, &Item::BOWL);
+        let matches = |role, stack: &ItemStack, provider: &SmithingProvider| {
+            matches_smithing_role(role, Str::new(&saved_stack(stack).unwrap()), provider)
+        };
+        assert!(matches(0, &template, &provider));
+        assert!(matches(1, &base, &provider));
+        assert!(matches(2, &addition, &provider));
+        assert!(!matches(0, &base, &provider));
+        assert!(!matches(1, &addition, &provider));
+        assert!(!matches(2, &template, &provider));
+        assert!(!matches(3, &template, &provider));
+        assert!(!matches_smithing_role(0, Str::new(&[]), &provider));
+        assert_eq!(
+            smithing_result(&template, &base, &addition, Some(&provider))
+                .unwrap()
+                .item
+                .id,
+            Item::GOLD_INGOT.id
+        );
+        provider.0.clear();
+        assert!(!matches(0, &template, &provider));
+        assert!(!matches(1, &base, &provider));
+        assert!(!matches(2, &addition, &provider));
+        assert!(matches(
+            0,
+            &ItemStack::new(1, &Item::NETHERITE_UPGRADE_SMITHING_TEMPLATE),
+            &provider
+        ));
+    }
+
+    #[test]
+    fn offset_shaped_alternatives_and_remainders() {
+        let provider = Provider(OwnedCraftingRecipe::Shaped {
+            recipe_id: Some("test:offset".into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: false,
+            pattern: vec!["AB".into()],
+            key: vec![
+                (
+                    'A',
+                    OwnedRecipeIngredient::OneOf(vec![
+                        "minecraft:emerald".into(),
+                        "minecraft:diamond".into(),
+                    ]),
+                ),
+                (
+                    'B',
+                    OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+                ),
+            ],
+            result: output(),
+        });
+        let (found, out) = query(
+            &grid(&[(4, &Item::DIAMOND), (5, &Item::MILK_BUCKET)]),
+            Some(&provider),
+        );
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:offset"]);
+        assert_eq!(values(&out, 11), ["minecraft:emerald", "minecraft:diamond"]);
+        assert_eq!(values(&out, 13), ["minecraft:milk_bucket"]);
+        let remainder = out.iter().find(|(key, _)| *key == 14).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&remainder.1)).unwrap().item.id,
+            Item::BUCKET.id
+        );
+        assert!(
+            !out.iter()
+                .any(|(key, _)| *key >= 3 && ![11, 13, 14].contains(key))
+        );
+    }
+
+    #[test]
+    fn mirrored_vanilla_axe_preserves_original_slots() {
+        let (found, out) = query(
+            &grid(&[
+                (1, &Item::IRON_INGOT),
+                (2, &Item::IRON_INGOT),
+                (4, &Item::STICK),
+                (5, &Item::IRON_INGOT),
+                (7, &Item::STICK),
+            ]),
+            None,
+        );
+        assert!(found);
+        let result = out.iter().find(|(key, _)| *key == 0).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&result.1)).unwrap().item.id,
+            Item::IRON_AXE.id
+        );
+        for (slot, id) in [
+            (1, "minecraft:iron_ingot"),
+            (2, "minecraft:iron_ingot"),
+            (4, "minecraft:stick"),
+            (5, "minecraft:iron_ingot"),
+            (7, "minecraft:stick"),
+        ] {
+            assert_eq!(values(&out, 3 + 2 * slot), [id]);
+        }
+        assert_eq!(out.iter().filter(|(key, _)| *key >= 3).count(), 5);
+    }
+
+    #[test]
+    fn shapeless_uses_each_ingredient_once_in_grid_order() {
+        let provider = Provider(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some("test:shapeless".into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            ingredients: vec![
+                OwnedRecipeIngredient::OneOf(vec![
+                    "minecraft:emerald".into(),
+                    "minecraft:diamond".into(),
+                ]),
+                OwnedRecipeIngredient::Simple("minecraft:diamond".into()),
+                OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+            ],
+            result: output(),
+        });
+        let (found, out) = query(
+            &grid(&[
+                (1, &Item::EMERALD),
+                (3, &Item::MILK_BUCKET),
+                (8, &Item::DIAMOND),
+            ]),
+            Some(&provider),
+        );
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:shapeless"]);
+        assert_eq!(values(&out, 5), ["minecraft:emerald", "minecraft:diamond"]);
+        assert_eq!(values(&out, 9), ["minecraft:milk_bucket"]);
+        assert_eq!(values(&out, 19), ["minecraft:diamond"]);
+        assert!(out.iter().any(|(key, _)| *key == 10));
+    }
+
+    #[test]
+    fn no_match_emits_nothing() {
+        let (found, out) = query(&grid(&[]), None);
+        assert!(!found);
+        assert!(out.is_empty());
+        let (found, out) = query(&grid(&[(4, &Item::BEDROCK), (8, &Item::BEDROCK)]), None);
+        assert!(!found);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn selected_placement_resolves_conflicts_and_rejects_stale_or_duplicate_identity() {
+        struct Conflicts(Vec<OwnedCraftingRecipe>);
+        impl RecipeProvider for Conflicts {
+            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+                self.0
+                    .iter()
+                    .cloned()
+                    .map(DynamicRecipe::Crafting)
+                    .collect()
+            }
+        }
+        let recipe = |id: &str, alternative: &str| OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some(id.into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            ingredients: vec![
+                OwnedRecipeIngredient::OneOf(vec!["minecraft:diamond".into(), alternative.into()]),
+                OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+            ],
+            result: output(),
+        };
+        let first = recipe("test:first", "minecraft:emerald");
+        let selected = recipe("test:selected", "minecraft:coal");
+        let mut provider = Conflicts(vec![first, selected.clone()]);
+        let input = grid(&[(4, &Item::DIAMOND), (8, &Item::MILK_BUCKET)]);
+        let (found, default) = query(&input, Some(&provider));
+        assert!(found);
+        assert_eq!(values(&default, 1), ["test:first"]);
+        let mut choices = Vec::new();
+        assert_eq!(
+            emit_choices(&input, &provider, 64, &crate::native::sink(&mut choices)),
+            2
+        );
+        let result = &choices.iter().find(|(key, _)| *key == 3).unwrap().1;
+        let lookup = |provider: &Conflicts, id, serializer, result| {
+            let mut out = Vec::new();
+            let found = emit_selected_placement(
+                &input,
+                Some(provider),
+                None,
+                &SelectedRecipe {
+                    id,
+                    serializer,
+                    result,
+                },
+                &crate::native::sink(&mut out),
+            );
+            (found, out)
+        };
+        let serializer = "minecraft:crafting_shapeless";
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:selected"]);
+        assert_eq!(values(&out, 11), ["minecraft:diamond", "minecraft:coal"]);
+        let remainder = out.iter().find(|(key, _)| *key == 20).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&remainder.1)).unwrap().item.id,
+            Item::BUCKET.id
+        );
+        for (id, kind, saved) in [
+            ("test:missing", serializer, result.as_slice()),
+            (
+                "test:selected",
+                "minecraft:crafting_shaped",
+                result.as_slice(),
+            ),
+            ("test:selected", serializer, &[1u8][..]),
+        ] {
+            let (found, out) = lookup(&provider, id, kind, saved);
+            assert!(!found && out.is_empty());
+        }
+        provider.0.push(selected);
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(!found && out.is_empty());
+        provider.0.truncate(1);
+        let (found, out) = lookup(&provider, "test:selected", serializer, result);
+        assert!(!found && out.is_empty());
+    }
 }

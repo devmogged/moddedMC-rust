@@ -13,6 +13,11 @@ cmd fill 3066 100 3066 3076 110 3080 minecraft:air
 cmd fill 3066 99 3066 3076 99 3080 minecraft:stone
 cmd setblock 3070 100 3070 create:package_frogport
 cmd setblock 3072 100 3070 create:red_postbox[facing=south,open=false,waterlogged=false]
+cmd setblock 3069 100 3070 minecraft:comparator[facing=east]
+cmd setblock 3068 100 3070 minecraft:redstone_wire
+cmd setblock 3073 100 3070 minecraft:comparator[facing=west]
+cmd setblock 3074 100 3070 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=0] if block 3074 100 3070 minecraft:redstone_wire[power=0]
 cmd setblock 3070 101 3070 minecraft:hopper[facing=down]
 cmd setblock 3072 101 3070 minecraft:hopper[facing=down]
 cmd item replace block 3070 101 3070 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Remote",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:3}}]}}]
@@ -24,6 +29,7 @@ expect-all create:cardboard_package_12x12 && Remote && minecraft:diamond && coun
 cmd data get block 3072 100 3070 Inventory.Items
 wait 0.5
 expect-all create:cardboard_package_12x12 && Remote && minecraft:stone && count: 7
+await-cmd 8 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=1] if block 3074 100 3070 minecraft:redstone_wire[power=1]
 cmd item replace block 3070 101 3070 container.0 with minecraft:diamond 2
 cmd item replace block 3072 101 3070 container.0 with create:cardboard_package_10x8
 wait 2
@@ -47,6 +53,7 @@ expect-all create:cardboard_package_12x12 && Remote && minecraft:diamond && coun
 cmd data get block 3072 100 3070 Inventory.Items
 wait 0.5
 expect-all create:cardboard_package_12x12 && Remote && minecraft:stone && count: 7
+await-cmd 8 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=1] if block 3074 100 3070 minecraft:redstone_wire[power=1]
 # Make the already-stored package inbound, without requiring an unfinished
 # chain-conveyor connection. A blocked adjacent inventory must preserve it.
 cmd setblock 3070 99 3070 minecraft:hopper[facing=down]
@@ -74,6 +81,7 @@ expect-all Remote && minecraft:diamond && count: 3
 cmd data get block 3070 100 3070 FailedLastExport
 wait 0.5
 expect block data: 0b
+await-cmd 8 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=0]
 # A dyed Postbox exposes only incoming packages through the same SDK
 # extraction callback as the Frogport and Item Vault.
 cmd setblock 3072 101 3070 minecraft:air
@@ -91,4 +99,38 @@ expect 3072, 100, 3070 has the following block data: \[\]
 cmd data get block 3072 98 3070 Items
 wait 0.5
 expect-all 3072, 98, 3070 has the following block data:.*Remote && 3072, 98, 3070 has the following block data:.*count: 7.*minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 3074 100 3070 minecraft:redstone_wire[power=0]
+# Fill the existing Frogport through its hopper without exporting packages
+# addressed elsewhere. Half of its 18 one-item slots gives 8; full gives 15.
+cmd item replace block 3070 101 3070 container.0 with minecraft:air
+cmd setblock 3070 102 3070 minecraft:chest
+cmd item replace block 3070 102 3070 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.3 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.4 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.5 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.6 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.7 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.8 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+await-cmd 20 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=8]
+cmd item replace block 3070 102 3070 container.9 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.10 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.11 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.12 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.13 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.14 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.15 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.16 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+cmd item replace block 3070 102 3070 container.17 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Elsewhere",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:1}}]}}]
+await-cmd 20 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=15]
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3070.5 104 3074.5
+await-cmd 8 ^Test passed$ && execute if block 3068 100 3070 minecraft:redstone_wire[power=15] if block 3074 100 3070 minecraft:redstone_wire[power=0]
+reject (?i)panicked|trapped|\[bot\] error
 stop

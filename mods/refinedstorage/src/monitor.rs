@@ -163,18 +163,24 @@ pub fn build(
     api: Runtime,
     world: World<'_>,
     site: Pos,
-    player: &str,
+    active_player: Option<&str>,
     page: &mut usize,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> (String, Vec<Listed>, Option<Listed>) {
-    let tasks = tasks(api, world, site);
+    let tasks = if active_player.is_some() {
+        tasks(api, world, site)
+    } else {
+        Vec::new()
+    };
     let listed: Vec<Listed> = tasks
         .iter()
         .map(|(provider, task)| (*provider, task.id))
         .collect();
-    let selected = current(player, &listed);
-    render(&tasks, &listed, selected, player, page, slots);
+    let selected = active_player.and_then(|player| current(player, &listed));
+    if let Some(player) = active_player {
+        render(&tasks, &listed, selected, player, page, slots);
+    }
     controls.extend((0..TASKS_PER_PAGE).map(|slot| Control {
         slot: slot as u8,
         tag: TASK + slot as u64,
@@ -351,16 +357,58 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             .collect::<Vec<_>>()
     };
     for (id, session) in views {
+        if !super::security_manager::allowed_uuid(
+            api,
+            world,
+            session.site,
+            session.owner_uuid.as_deref(),
+            super::security_manager::Permission::Open,
+        ) || !super::security_manager::allowed_uuid(
+            api,
+            world,
+            session.site,
+            session.owner_uuid.as_deref(),
+            super::security_manager::Permission::Autocrafting,
+        ) {
+            continue;
+        }
         let Some(snapshot) = world.entity_snapshot(session.site) else {
             continue;
         };
         if snapshot.incarnation != session.incarnation
-            || snapshot.state != session.state
+            || !crate::blocks::same_view_state(api.content, session.state, snapshot.state)
             || !current_block(api, world, session.site, session.block)
         {
             continue;
         }
-        let tasks = tasks(api, world, session.site);
+        // Exhausted wireless monitors remain open, but must not expose tasks or controls.
+        // Check the same exact physical opening stack that authorizes actions.
+        let active = session.opened.remote().is_none_or(|(remote, item)| {
+            api.entities.players(world).into_iter().any(|id| {
+                api.entities
+                    .with_entity(world, id, |entity| {
+                        entity
+                            .as_player()
+                            .is_some_and(|player| player.name() == session.owner)
+                            && crate::wireless_energy::charge(
+                                entity,
+                                remote,
+                                item,
+                                dimension,
+                                session.site,
+                                crate::energy::required(),
+                                None,
+                            )
+                            .is_some()
+                    })
+                    .unwrap_or(false)
+            })
+        });
+        let tasks = if active {
+            tasks(api, world, session.site)
+        } else {
+            Vec::new()
+        };
         let mut listed = session.tasks.clone();
         extend_list(
             &mut listed,
@@ -368,14 +416,16 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         );
         let mut page = session.page;
         let mut slots = vec![None; MENU_SLOTS];
-        render(
-            &tasks,
-            &listed,
-            session.monitor_selected,
-            &session.owner,
-            &mut page,
-            &mut slots,
-        );
+        if active {
+            render(
+                &tasks,
+                &listed,
+                session.monitor_selected,
+                &session.owner,
+                &mut page,
+                &mut slots,
+            );
+        }
         if api
             .managed
             .mutate(world, api.matrix_kind, id, &access(), &slots, || {

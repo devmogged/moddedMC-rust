@@ -1,0 +1,65 @@
+# Fabric 2.5.4 default special level 60, seed 7, blocked lightning, 2157 mB.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5 90 0
+wait 3
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd fill 1031 101 1026 1031 319 1026 minecraft:air
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {Seed:7L,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2156}}}]}
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+bot use 1031 100 1026 west main 0.15625 0.5 0.5
+wait 1
+bot click-label Levels 51-60
+wait 1
+bot click-label Level 60
+await-cmd 5 block data: 60$ && data get block 1031 100 1026 EnchantingLevel
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+bot hotbar 0
+wait 0.5
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 block data: "minecraft:diamond_pickaxe" && data get block 1031 100 1026 HeldItem.id
+cmd setblock 1031 104 1026 minecraft:stone
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1031 100 1026 ActiveEnchanting
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+await-cmd 5 block data: 2157$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+await-cmd 5 minecraft:vanishing_curse: 1 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2156}}}]}
+wait 1
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 2157$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 5 minecraft:vanishing_curse: 1 && data get block 1031 100 1026 ActiveEnchanting.Result.components
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+await-cmd 20 block data: 43$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 5 block data: 3000$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 minecraft:vanishing_curse: 1 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 43$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 5 block data: 3000$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

@@ -19,6 +19,13 @@ const TANK_KEYS: [&str; 2] = ["OutputTanks", "InputTanks"];
 pub struct BasinTanks([[TankInventory; 2]; 2]);
 
 impl BasinTanks {
+    /// Render input segments first, then output, as in BasinRenderer.
+    pub(crate) fn rendered_fluids(&self) -> impl Iterator<Item = &FluidStack> {
+        [INPUT, OUTPUT]
+            .into_iter()
+            .flat_map(|group| self.0[group].iter().filter_map(TankInventory::fluid))
+    }
+
     pub fn load(data: &HashMap<String, Value>) -> Option<Self> {
         let empty = TankInventory::new(CAPACITY, 1).ok()?;
         let mut tanks = std::array::from_fn(|_| std::array::from_fn(|_| empty.clone()));
@@ -74,6 +81,24 @@ impl BasinTanks {
 
     pub fn insert_result(&mut self, fluid: &FluidStack) -> bool {
         self.fill(fluid, OUTPUT) == fluid.amount
+    }
+
+    /// Unsided capability: insertion is input-only and enforces variety;
+    /// extraction visits the two output segments before the input segments.
+    pub(super) fn exchange(&mut self, fluid: &FluidStack, drain: bool) -> u32 {
+        if !drain {
+            return self.fill(fluid, INPUT);
+        }
+        let mut request = fluid.clone();
+        for tank in self.0.iter_mut().flatten() {
+            if let Some(stack) = tank.drain(&request, false) {
+                request.amount -= stack.amount;
+                if request.amount == 0 {
+                    break;
+                }
+            }
+        }
+        fluid.amount - request.amount
     }
 
     pub fn drain_matching(
@@ -224,5 +249,38 @@ impl BasinTransfer {
         tanks.0[self.group][self.slot] = tank.clone();
         tanks.store(&mut data);
         smart_tank::write(world, self.position, &data)
+    }
+}
+
+#[cfg(test)]
+mod exchange_tests {
+    use super::*;
+
+    fn fluid(id: &str, amount: u32) -> FluidStack {
+        FluidStack {
+            id: id.into(),
+            amount,
+            components: None,
+        }
+    }
+
+    #[test]
+    fn unsided_exchange_respects_variety_and_drains_output_first() {
+        let mut tanks = BasinTanks::load(&HashMap::new()).unwrap();
+        let xp = "create_enchantment_industry:experience";
+        assert!(tanks.insert_result(&fluid(xp, 40)));
+        assert_eq!(tanks.exchange(&fluid("minecraft:water", 100), false), 100);
+        assert_eq!(tanks.exchange(&fluid(xp, 990), false), 990);
+        assert_eq!(tanks.exchange(&fluid(xp, 20), false), 10);
+        assert_eq!(tanks.0[OUTPUT][0].amount(), 40);
+        assert_eq!(tanks.exchange(&fluid(xp, 50), true), 50);
+        assert_eq!(tanks.0[OUTPUT][0].amount(), 0);
+        assert_eq!(tanks.0[INPUT][0].amount(), 100);
+        assert_eq!(tanks.0[INPUT][1].amount(), 990);
+        let mut data = HashMap::new();
+        tanks.store(&mut data);
+        let mut restored = BasinTanks::load(&data).unwrap();
+        assert_eq!(restored.exchange(&fluid(xp, 2000), true), 990);
+        assert_eq!(restored.0[INPUT][0].amount(), 100);
     }
 }

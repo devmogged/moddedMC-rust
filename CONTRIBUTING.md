@@ -17,7 +17,7 @@ Open an issue with the **Idea** form and wait for a yes before you write code fo
 
 - New features or new ABI functions
 - Changes to the mod ABI (`api/src/abi.rs`) or the `.mmc` format
-- Engine changes beyond bug fixes (commits in `devmogged/Pumpkin`)
+- Engine changes beyond bug fixes (commits in `devmogged/mmc-engine`)
 - Architecture changes (new crates, new runtimes, new loaders, new platforms)
 - New dependencies
 
@@ -27,10 +27,11 @@ Unrequested PRs of this kind are closed, however good the code is.
 
 **Fix one problem.** Include every change that fix needs: API, host, mods, scripts, tests and docs. Cleanup, refactors and a second fix go in their own PRs.
 
-**Bring evidence.** Say how you found the problem, how you checked the fix, and what you saw. "Tests pass" is not evidence. Depending on the change:
+**Bring evidence.** Give the reproduction, commands run and observed results. Show before/after for behavior or performance changes. Attach screenshots or videos to the PR; never commit them. "Tests pass" is not evidence. Depending on the change:
 
 - Logic bugs: a failing test first (in the existing test module where one fits), then the fix.
 - Gameplay or server behavior: a scenario under `tests/scenarios/` that fails before and passes after, run with `scripts\scenario.ps1`. Paste the relevant log lines.
+- Client behavior: a real-client scenario under `tests/client/` using the isolated 26.3 client. Test resource-pack loading, actual model/renderer resolution, animation, menus, input, sounds and particles as applicable. Include the report and relevant screenshot observations; protocol-only checks do not prove visual parity. See [docs/HARNESS.md](docs/HARNESS.md) and [docs/CLIENT-HARNESS.md](docs/CLIENT-HARNESS.md).
 - Performance: before and after numbers from `tests/bench/` or `scripts\boot-measure.ps1`, on the same machine in the same session.
 - Fabric compatibility: the oracle (`tests/oracle/`) passing on both a real Fabric server and ours.
 
@@ -42,13 +43,14 @@ Unrequested PRs of this kind are closed, however good the code is.
 
 ## Project rules
 
-- **Engine changes are commits in `devmogged/Pumpkin`** (branch `moddedmc`, checked out at `engine/pumpkin`). Commit and push there, then update the submodule pointer here. We merge upstream Pumpkin often, so keep engine changes small, generic and in the Pumpkin style, and put big new systems in new crates.
+- **Engine changes are commits in `devmogged/mmc-engine`** (branch `moddedmc`, checked out at `engine/pumpkin`). Commit and push there and open engine PRs there (base `moddedmc`); the old `devmogged/Pumpkin` fork is retired. Then update the submodule pointer here. We merge upstream Pumpkin often, so keep engine changes small, generic and in the Pumpkin style, and put big new systems in new crates.
 - **The mod ABI is a promise.** Mods built today must load on tomorrow's server. In `api/src/abi.rs`: append new fields to the end of `HostApi` and `ModApi`, never reorder, remove or change existing ones. A breaking change bumps `ABI_VERSION` and needs a maintainer's yes first. Update [docs/MOD-ABI.md](docs/MOD-ABI.md) in the same PR.
 - **Drop-in mods stay outside the server build.** Crates in `api/`, `mods/` and `recompiler/fabric-host` must not depend on Pumpkin crates. Everything they need goes through the ABI.
 - **All ports use named ABI interfaces.** Add generic engine hooks in the fork and expose them through versioned C tables in the host. Ports stay in the root workspace and ship as `.mmc`. See [docs/PORTS.md](docs/PORTS.md).
 - **No panics across the boundary.** Host functions must not unwind into a mod, and SDK callbacks catch panics before returning to the server.
 - **Unsafe code needs a `// SAFETY:` comment** saying why it is sound. The engine workspace's lints enforce this; follow it everywhere.
 - **No copyrighted game files in git.** Minecraft jars, Mojang assets and downloaded mod jars stay in the ignored `cache/`.
+- **Client test isolation.** Use the harness's single graphical slot, offline test username and isolated game directory. Never touch the owner's launcher, account, saves or focus. Keep screenshots and reference goldens under ignored `cache/`, not in commits.
 - **Mark shortcuts.** A known limit gets a code comment `shortcut: <the limit>, <when to upgrade>`.
 - **Licenses.** `engine/` and `patches/` are GPL-3.0 (Pumpkin's license). The SDK and most other crates are MIT OR Apache-2.0. Chunky retains its GPL-3.0-only license from the engine workspace. By contributing you agree your contribution is licensed under the license of the files it changes.
 
@@ -66,9 +68,10 @@ scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fr
 
 Before you push:
 
-- `scripts\check.ps1`, the gate CI runs: rustfmt, Clippy with warnings denied and tests for the root workspace.
+- `scripts\check.ps1`, the root CI gate (rustfmt, Clippy with warnings denied and tests); locally use `-Changed`.
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/` if you touched the host or the engine.
 - The scenarios your change can affect.
+- For each port, convert client checks into scenarios and run the affected ones with `moddedmc-harness client <scenario> --subject <pack-exe> --subject-mods <directory> --port <reserved-port> --json`. Only checks that genuinely require human judgment remain in [docs/CLIENT-CHECKS.md](docs/CLIENT-CHECKS.md), explicitly marked manual with a reason. Missing automation is BLOCKED; record the limitation and follow up instead of treating it as PASS.
 
 Only stop processes you started, by the PID you captured when you started them. Never kill servers or agents by name: other servers may be running on the same machine.
 
@@ -76,11 +79,12 @@ Only stop processes you started, by the PID you captured when you started them. 
 
 Automation does the bookkeeping, so maintainers can spend their time on review:
 
-- **Labels.** New issues get `needs-triage`. PRs get `area:*` labels from the paths they touch, `abi` when they touch `api/src/abi.rs`, and a `size:*` label from the diff (Cargo.lock excluded). Labels are defined in `.github/workflows/labels.yml`.
+- **Labels.** Issues get `needs-triage`; PRs get `area:*`, `abi` for ABI changes and `size:*` from changed lines (lock/generated files excluded, tests excluded in mixed PRs). The test-delta comment reports tests added/removed; deleting tests to pass CI gets a PR rejected. Labels live in `.github/workflows/labels.yml`.
+- **Opt-in checks.** `preview` builds downloadable Windows server and mods; `perf` also compares boot time against main. Only maintainers may apply `agent-context-increase` when AGENTS.md, skills or required docs grow.
 - **Ideas.** An `idea` issue becomes `accepted` when a maintainer agrees; only then is a PR for it welcome.
 - **Needs more info.** An issue labeled `needs more info` is closed 7 days later if the reporter does not answer. Answer and it is reopened.
 - **PR limits.** Authors outside [.github/TRIAGE_EXEMPTIONS.td](.github/TRIAGE_EXEMPTIONS.td) can have 3 open PRs; a fourth is closed. A PR that conflicts with `main` gets `needs-rebase` and is closed after 7 days without activity. These run in dry-run mode until the repository variable `PR_LIMITS_ENFORCE` is `true`.
-- **CI** runs `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` for the root workspace on Windows, Linux and macOS, including the ABI layout tests. The server build needs Mojang's jar, so engine changes are checked locally.
+- **CI.** `Check` is the sole required check; jobs a PR cannot affect are skipped. Use the merge queue, or auto-merge with merge commits (`gh pr merge --auto --merge`) when no queue is configured. Reproduce Windows-only failures with the Windows Tests workflow.
 - **Triage with an agent.** [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md) tells a coding agent how to diagnose a broken server and write a good issue. Point your agent at it.
 
 ## Conduct and bans

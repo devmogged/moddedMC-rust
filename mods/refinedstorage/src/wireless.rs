@@ -18,9 +18,9 @@ pub const RANGE: &str = "refinedstorage:range_upgrade";
 pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 
 /// Both ordinary and creative wireless items use stacksTo(1) in v3.2.1.
-pub fn item_defaults() -> Option<Vec<u8>> {
+pub fn item_defaults(carrier: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&Compound::from([
-        ("id".into(), Value::String("minecraft:compass".into())),
+        ("id".into(), Value::String(carrier.into())),
         (
             "components".into(),
             Value::Compound(Compound::from([(

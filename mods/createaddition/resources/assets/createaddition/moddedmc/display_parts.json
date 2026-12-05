@@ -5,5 +5,21 @@
     "wire/festive":  "createaddition:block/wire/festive",
     "wire/electrum":  "createaddition:block/wire/electrum",
     "wire/copper":  "createaddition:block/wire/copper",
-    "wire/light_blue":  "createaddition:block/wire/light_blue"
+    "wire/light_blue":  "createaddition:block/wire/light_blue",
+    "liquid_burner/inert": "create:block/blaze_burner/blaze/inert",
+    "liquid_burner/idle": "create:block/blaze_burner/blaze/idle",
+    "liquid_burner/active": "create:block/blaze_burner/blaze/active",
+    "liquid_burner/super": "create:block/blaze_burner/blaze/super",
+    "liquid_burner/super_active": "create:block/blaze_burner/blaze/super_active",
+    "liquid_burner/goggles": "create:block/blaze_burner/goggles",
+    "liquid_burner/goggles_small": "create:block/blaze_burner/goggles_small",
+    "liquid_burner/hat": "createaddition:block/liquid_burner/hat",
+    "liquid_burner/rods_small": "createaddition:block/liquid_burner/rods_small",
+    "liquid_burner/rods_large": "createaddition:block/liquid_burner/rods_large",
+    "liquid_burner/super_rods_small": "createaddition:block/liquid_burner/super_rods_small",
+    "liquid_burner/super_rods_large": "createaddition:block/liquid_burner/super_rods_large",
+    "liquid_burner/flame_fading": "createaddition:block/liquid_burner/flame_empty",
+    "liquid_burner/flame_kindled": "createaddition:block/liquid_burner/flame_empty",
+    "liquid_burner/flame_seething": "createaddition:block/liquid_burner/flame_empty",
+    "rolling_mill/upper_shaft": "create:block/shaft"
 }

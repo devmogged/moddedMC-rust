@@ -1,0 +1,11 @@
+# Locate the progression structures in their own dimensions on a fixed seed.
+seed 12345
+area 0 150 0 1 151 1
+start
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:fortress
+expect The nearest minecraft:fortress is at \[112, ~, 672\]
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:bastion_remnant
+expect The nearest minecraft:bastion_remnant is at \[192, ~, 320\]
+cmd execute in minecraft:the_end positioned 1200 70 0 run locate structure minecraft:end_city
+expect The nearest minecraft:end_city is at \[992, ~, 384\]
+stop

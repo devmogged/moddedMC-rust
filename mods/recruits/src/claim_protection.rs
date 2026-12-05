@@ -1,0 +1,316 @@
+//! Territory checks at the host's available player action boundaries.
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{Content, World, WorldExtension},
+    entities::Entity,
+    interaction::{
+        ExplosionBlocks, Interaction, InteractionExtension, PlayerBlockAction,
+        PlayerBlockPermission, PreUseRay,
+    },
+    tags::{self, Tags},
+};
+
+use crate::{
+    CONTENT, MOBS, claim_commands,
+    claims::{Chunk, Claims},
+};
+
+static TAGS: OnceLock<Tags> = OnceLock::new();
+
+pub(crate) fn initialize(
+    interaction: Interaction,
+    content: Content,
+) -> Result<(), InterfaceUnavailable> {
+    interaction.require_extension(InteractionExtension::PreUseRay)?;
+    interaction.require_extension(InteractionExtension::GlobalBlockPermission)?;
+    interaction.require_extension(InteractionExtension::ExplosionBlocks)?;
+    content.require_extension(WorldExtension::DescribeState)?;
+    let _ = TAGS.set(tags::require()?);
+    Ok(())
+}
+
+pub(crate) fn register(
+    interaction: Interaction,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    interaction.on_pre_use_ray(reg, use_ray)?;
+    interaction.on_global_block_permission(reg, global_permission)?;
+    interaction.on_explosion_blocks(reg, explosion_blocks)
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Break,
+    Place,
+    Interact,
+    Bucket,
+}
+
+fn allowed(
+    claims: &Claims,
+    chunk: Chunk,
+    owner: [u8; 16],
+    team: &str,
+    action: Action,
+    require_claim: bool,
+) -> bool {
+    let Some(claim) = claims.at(chunk) else {
+        return matches!(action, Action::Interact | Action::Bucket) || !require_claim;
+    };
+    (claim.faction_id().is_none() && owner == claim.owner)
+        || team == claim.team
+        || match action {
+            Action::Break => claim.breaking,
+            Action::Place => claim.placement,
+            Action::Interact => claim.interaction,
+            Action::Bucket => false,
+        }
+}
+
+fn permits(world: World<'_>, entity: Entity<'_>, pos: Pos, action: Action) -> bool {
+    let cfg = crate::config::claims();
+    if !cfg.enabled || world.dimension_id() != Some("minecraft:overworld") {
+        return true;
+    }
+    let Some(claims) = claim_commands::load_claims(world) else {
+        return false;
+    };
+    let Some(mobs) = MOBS.get() else {
+        return false;
+    };
+    let Some(owner) = mobs.uuid(entity) else {
+        return false;
+    };
+    let Some(factions) = crate::factions::load(world) else {
+        return false;
+    };
+    let chunk = Chunk::from_block(pos.x, pos.z);
+    let native_team = mobs.team(entity);
+    let team = if claims
+        .at(chunk)
+        .is_some_and(|claim| claim.faction_id().is_some())
+    {
+        claim_commands::player_team_key(&factions, native_team.as_deref(), owner)
+    } else {
+        claim_commands::team_key(native_team.as_deref(), owner)
+    };
+    allowed(&claims, chunk, owner, &team, action, cfg.require_claim)
+}
+
+/// Recheck the commander's permission immediately before an autonomous debit.
+pub(crate) fn upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
+    if !crate::config::claims().enabled || world.dimension_id() != Some("minecraft:overworld") {
+        return true;
+    }
+    let Some(claims) = claim_commands::load_claims(world) else {
+        return false;
+    };
+    if claims.at(Chunk::from_block(pos.x, pos.z)).is_none() {
+        return true;
+    }
+    let (Some(mobs), Some(entities)) = (MOBS.get(), crate::ENTITIES.get()) else {
+        return false;
+    };
+    let Some(id) = mobs.by_uuid(world, &owner) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |player| {
+            permits(world, player, pos, Action::Interact)
+        })
+        .unwrap_or(false)
+}
+
+fn global_permission(ctx: &PlayerBlockPermission<'_>, creative_operator: bool) -> bool {
+    creative_operator
+        || permits(
+            ctx.world,
+            ctx.player,
+            ctx.position,
+            match ctx.action {
+                PlayerBlockAction::Place => Action::Place,
+                PlayerBlockAction::Destroy => Action::Break,
+            },
+        )
+}
+
+fn explosion_blocks(ctx: &mut ExplosionBlocks<'_>) {
+    let cfg = crate::config::claims();
+    if !cfg.enabled
+        || !cfg.protect_explosions
+        || ctx.creative_operator
+        || ctx.world.dimension_id() != Some("minecraft:overworld")
+    {
+        return;
+    }
+    let claims = claim_commands::load_claims(ctx.world);
+    ctx.retain(|pos| {
+        claims
+            .as_ref()
+            .is_some_and(|claims| claims.at(Chunk::from_block(pos.x, pos.z)).is_none())
+    });
+}
+
+fn use_ray(ctx: &PreUseRay<'_>) -> bool {
+    if !crate::config::claims().enabled || ctx.world.dimension_id() != Some("minecraft:overworld") {
+        return false;
+    }
+    let Some((pos, _)) = ctx.block else {
+        return false;
+    };
+    // The source protects bucket use independently of interaction flags.
+    // Native empty-fluid ray targets unavailable here remain a host gap.
+    if crate::model::item_id(ctx.stack_nbt).is_some_and(|id| {
+        id.starts_with("minecraft:") && (id == "minecraft:bucket" || id.ends_with("_bucket"))
+    }) {
+        return !permits(ctx.world, ctx.player, pos, Action::Bucket);
+    }
+    let (Some(content), Some(tags)) = (CONTENT.get(), TAGS.get()) else {
+        return false;
+    };
+    let mut state = [0];
+    if !ctx.world.read(&[pos], &mut state) {
+        return false;
+    }
+    let Some(description) = content.describe_state(state[0]) else {
+        return false;
+    };
+    let id = description.split('[').next().unwrap_or(&description);
+    let protected = [
+        "minecraft:buttons",
+        "minecraft:doors",
+        "minecraft:wooden_trapdoors",
+        "minecraft:wooden_buttons",
+        "minecraft:wooden_doors",
+        "minecraft:shulker_boxes",
+        "minecraft:fence_gates",
+        "minecraft:anvil",
+    ]
+    .iter()
+    .any(|tag| tags.contains("block", tag, id))
+        || protected_block(id);
+    protected && !permits(ctx.world, ctx.player, pos, Action::Interact)
+}
+
+fn protected_block(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:lever"
+            | "minecraft:repeater"
+            | "minecraft:comparator"
+            | "minecraft:daylight_detector"
+            | "minecraft:chest"
+            | "minecraft:trapped_chest"
+            | "minecraft:barrel"
+            | "minecraft:hopper"
+            | "minecraft:dispenser"
+            | "minecraft:dropper"
+            | "minecraft:furnace"
+            | "minecraft:smoker"
+            | "minecraft:blast_furnace"
+            | "minecraft:brewing_stand"
+            | "minecraft:crafter"
+            | "minecraft:chiseled_bookshelf"
+            | "minecraft:decorated_pot"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claim_action_permissions_distinguish_owner_team_flags_and_wilderness() {
+        let mut claims = Claims::default();
+        let pos = Chunk(0, 0);
+        claims
+            .create(Default::default(), [1; 16], "team:a", "Home", pos)
+            .unwrap();
+        assert!(allowed(
+            &claims,
+            pos,
+            [1; 16],
+            "other",
+            Action::Break,
+            false
+        ));
+        assert!(allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "team:a",
+            Action::Place,
+            false
+        ));
+        assert!(!allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "other",
+            Action::Interact,
+            false
+        ));
+        claims.territories[0].interaction = true;
+        assert!(allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "other",
+            Action::Interact,
+            false
+        ));
+        assert!(!allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "other",
+            Action::Break,
+            false
+        ));
+        assert!(!allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "other",
+            Action::Bucket,
+            false
+        ));
+        claims.territories[0].team = "faction:a".into();
+        assert!(!allowed(
+            &claims,
+            pos,
+            [1; 16],
+            "faction:b",
+            Action::Break,
+            false
+        ));
+        assert!(allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "faction:a",
+            Action::Bucket,
+            false
+        ));
+        assert!(!allowed(
+            &claims,
+            Chunk(9, 9),
+            [2; 16],
+            "other",
+            Action::Place,
+            true
+        ));
+        assert!(allowed(
+            &claims,
+            Chunk(9, 9),
+            [2; 16],
+            "other",
+            Action::Interact,
+            true
+        ));
+        assert!(protected_block("minecraft:chest"));
+        assert!(!protected_block("minecraft:stone"));
+    }
+}

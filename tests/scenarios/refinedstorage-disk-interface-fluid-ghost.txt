@@ -1,0 +1,84 @@
+# Item and fluid ghosts represent distinct resources, even with the same
+# water bucket icon. Configuring them must not consume the player's bucket.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 0.5
+cmd setblock 1025 100 1026 refinedstorage:disk_interface
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,disks:[{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{mark:71,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:3000L},{id:"minecraft:lava",amount:1000L}]}}}},{},{},{},{},{}]}}
+await Modified block data
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket 1
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1025 100 1026
+wait 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 82 left
+wait 1
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 9 left
+wait 1
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 1
+bot inventory-click 47 left
+wait 1
+bot inventory-click 82 left
+wait 1
+bot inventory-click 16 left
+wait 1
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 1
+bot expect cursor minecraft:air 0
+bot expect slot 9 minecraft:water_bucket 1
+bot expect slot 16 minecraft:water_bucket 1
+bot expect slot 82 minecraft:water_bucket 1
+bot inventory-close
+await-cmd 5 following block data: "minecraft:water_bucket"$ && data get block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.filters[0].id
+await-cmd 5 following block data: "minecraft:water"$ && data get block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[7].id
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+wait 2
+await-cmd 5 following block data: 71$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".mark
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following block data: "minecraft:water"$ && data get block 1025 100 1026 refinedstorage_disk_interface.fluid_filters[7].id
+bot hotbar 8
+bot use 1025 100 1026
+wait 1
+bot expect slot 9 minecraft:water_bucket 1
+bot expect slot 16 minecraft:water_bucket 1
+bot inventory-click 16 left
+wait 1
+bot inventory-close
+# Only the item ghost remains, so neither fluid is allowed. Both quantities
+# remain inside the original cartridge as it advances into the output.
+await-cmd 5 following block data: 71$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".mark
+await-cmd 5 following block data: 3000L$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0].amount
+await-cmd 5 following block data: 1000L$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[1].amount
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

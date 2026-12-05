@@ -1,0 +1,62 @@
+# Real client links an internal reciprocal pair, captures it, and observes
+# the restored wire after a bearing turns it through one quarter revolution.
+seed 67
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setblock 0 150 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 150 0 0
+tick 10
+cmd setblock 0 151 0 create:mechanical_bearing[facing=up]
+cmd setblock 0 152 0 minecraft:slime_block
+cmd setblock 1 152 0 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 0 152 -1 createaddition:large_connector[facing=south,mode=none,variant=default,rotation=none]
+client join
+client wait_resource_pack
+client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":-8}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,152.5,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,152.5,-0.5]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 1 152 0
+expect nodes=1 healthy=true
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"wire-contraption-before","hide_hud":true}
+cmd kinetics 0 150 0 5
+tick 45
+cmd execute if block 1 152 0 minecraft:air if block 0 152 -1 minecraft:air
+expect Test passed
+client screenshot {"name":"wire-contraption-mounted","hide_hud":true}
+cmd kinetics 0 150 0 0
+tick 20
+cmd execute if block 0 152 -1 createaddition:connector[facing=south,mode=none,variant=default,rotation=none] if block -1 152 0 createaddition:large_connector[facing=east,mode=none,variant=default,rotation=none]
+expect Test passed
+cmd createaddition_wire 0 152 -1
+expect nodes=1 healthy=true
+cmd createaddition_wire -1 152 0
+expect nodes=1 healthy=true
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"wire-contraption-settled","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":-8}
+client-step 40 wait_ticks {"ticks":40}
+cmd createaddition_wire 0 152 -1
+expect nodes=1 healthy=true
+cmd createaddition_wire -1 152 0
+expect nodes=1 healthy=true
+client screenshot {"name":"wire-contraption-restarted","hide_hud":true}
+client assert_no_render_errors
+stop

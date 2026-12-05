@@ -36,10 +36,14 @@ expect 3124, 100, 3124 has the following block data:.*10, 20, 30, 40
 bot use 3124 100 3124 south main 0.5 0.5 1
 wait 1
 expect Stock keeper missing
+cmd setblock 3125 100 3124 create:blaze_burner[blaze=none,facing=south]
+wait 0.5
+bot use 3124 100 3124 south main 0.5 0.5 1
+await 5 Stock keeper missing
 cmd setblock 3125 100 3124 create:blaze_burner
 cmd data merge block 3124 100 3124 {PreviousAddress:"Depot"}
 wait 0.5
-bot use 3124 100 3124 south main 0.5 0.5 1
+bot use 3125 100 3124 south main 0.5 0.5 1
 wait 1
 bot click-label minecraft:diamond x 12 [request 0]
 wait 0.5

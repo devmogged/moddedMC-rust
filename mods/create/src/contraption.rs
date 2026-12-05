@@ -29,7 +29,7 @@ use crate::{
     drill::{self, BlockBreakingMovementBehaviour},
     fluids::{
         blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE, PUMP},
-        fittings, mounted_tank, runtime, smart_pipe, tank_runtime,
+        fittings, mounted_tank, runtime, smart_pipe, tank_runtime, valve,
     },
     glue::{self, GlueBox, GlueScan},
     harvester,
@@ -181,7 +181,11 @@ impl BlockMovementChecks {
         }
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
+            || crate::addon_contraption::registered(&entry.name)
             || crate::addon_mounted_energy::interface(&entry.name)
+            || crate::portable_interface::is_interface(&entry.name)
+            || entry.name == crate::contraption_controls::ID
+            || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
             || crate::sail::is_sail(&entry.name)
@@ -201,6 +205,7 @@ impl BlockMovementChecks {
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
+                    | crate::sequenced_gearshift::ID
                     | crate::desk_bell::ID
                     | crate::elevator::CONTACT
                     | drill::ID
@@ -213,6 +218,7 @@ impl BlockMovementChecks {
                     | GLASS_PIPE
                     | ENCASED_PIPE
                     | PUMP
+                    | valve::ID
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -373,6 +379,11 @@ pub struct Blocks {
     breakers: Vec<BlockBreakingMovementBehaviour>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
+    )]
+    pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
 }
 
 fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
@@ -410,6 +421,7 @@ impl Blocks {
             before,
             after,
             elevator,
+            &self.disabled_actors,
         )
     }
 
@@ -417,7 +429,8 @@ impl Blocks {
         let mut harvests = Vec::new();
         for block in &self.block_list {
             let entry = &self.palette[block.palette_index()];
-            if let Some(face) = harvester::facing(entry)
+            if !self.disabled_actors.disables(&entry.name)
+                && let Some(face) = harvester::facing(entry)
                 && let Some(pos) = harvester::newly_visited(block.local_pos(), face, before, after)
                 && let Some(drops) = harvester::visit_new_position(world, pos)
             {
@@ -433,6 +446,10 @@ impl Blocks {
         let mut breakers = std::mem::take(&mut self.breakers);
         let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
+            if self.disabled_actors.disables(actor.block_id()) {
+                actor.disable();
+                continue;
+            }
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
                 drill::Tick::Broke(blocks) => {
@@ -447,6 +464,48 @@ impl Blocks {
         stalled
     }
 
+    fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {
+        let block = self.block_list.get(index)?;
+        if self.palette.get(block.palette_index())?.name != crate::contraption_controls::ID {
+            return None;
+        }
+        let data = crate::contraption_controls::Data::decode(block.nbt.as_ref()?)?;
+        let disabled = self.toggle_actor_filter(data.filter.clone());
+        Some((disabled, data.filter))
+    }
+
+    fn toggle_actor_filter(&mut self, filter: Option<Value>) -> bool {
+        self.disabled_actors.toggle(
+            filter,
+            self.block_list.iter().filter_map(|block| {
+                let id = self.palette.get(block.palette_index())?.name.as_str();
+                crate::contraption_controls::is_filterable(id).then_some(id)
+            }),
+        )
+    }
+
+    pub(crate) fn set_actor_filter_disabled(&mut self, filter: &Value, disabled: bool) {
+        if self.disabled_actors.contains(Some(filter)) != disabled {
+            self.toggle_actor_filter(Some(filter.clone()));
+        }
+    }
+
+    pub(crate) fn prepare_elevator_controls(&mut self) {
+        self.disabled_actors = Default::default();
+        for block in &mut self.block_list {
+            if self.palette[block.palette_index()].name != crate::contraption_controls::ID {
+                continue;
+            }
+            if let Some(nbt) = &mut block.nbt {
+                nbt.remove("Filter");
+                if crate::contraption_controls::Data::decode(nbt).is_some_and(|data| data.disabled)
+                {
+                    self.disabled_actors.disable(None);
+                }
+            }
+        }
+    }
+
     fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
         let Some(stacks) = STACKS.get() else { return };
         let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
@@ -457,7 +516,7 @@ impl Blocks {
             let Ok(item) = fastnbt::from_bytes::<Value>(&drop) else {
                 continue;
             };
-            let remaining = self.insert_into_chests(&item, info.max_count as i32);
+            let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
             if remaining == info.count as i32 {
                 stacks.spawn(world, at, [0.0; 3], &drop);
             } else if remaining > 0
@@ -468,7 +527,12 @@ impl Blocks {
         }
     }
 
-    fn insert_into_chests(&mut self, item: &Value, max_count: i32) -> i32 {
+    pub(crate) fn insert_mounted_items(
+        &mut self,
+        item: &Value,
+        max_count: i32,
+        simulate: bool,
+    ) -> i32 {
         const CHEST_SIZE: u8 = 27;
         let mut count = belt_inventory::count(item);
         let Value::Compound(offered) = item else {
@@ -476,8 +540,16 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
-                if self.palette[block.palette_index()].name == crate::item_vault::ID {
-                    if let Some(tag) = &mut block.nbt {
+                let storage = &self.palette[block.palette_index()];
+                let mut simulated;
+                let tag = if simulate {
+                    simulated = block.nbt.clone();
+                    simulated.as_mut()
+                } else {
+                    block.nbt.as_mut()
+                };
+                if storage.name == crate::item_vault::ID {
+                    if let Some(tag) = tag {
                         count =
                             crate::item_vault::mounted::insert(tag, item, max_count, count, merge);
                     }
@@ -486,9 +558,19 @@ impl Blocks {
                     }
                     continue;
                 }
-                if crate::toolbox::blocks().any(|id| id == self.palette[block.palette_index()].name)
-                {
-                    if let Some(tag) = &mut block.nbt {
+                if storage.name == crate::depot::ID {
+                    if let Some(tag) = tag {
+                        count = crate::depot::insert_mounted(
+                            tag, item, max_count, count, merge, simulate,
+                        );
+                    }
+                    if count == 0 {
+                        return 0;
+                    }
+                    continue;
+                }
+                if crate::toolbox::blocks().any(|id| id == storage.name) {
+                    if let Some(tag) = tag {
                         count = crate::toolbox::insert_mounted(tag, item, max_count, count, merge);
                     }
                     if count == 0 {
@@ -496,8 +578,8 @@ impl Blocks {
                     }
                     continue;
                 }
-                if self.palette[block.palette_index()].name == crate::creative_crate::ID {
-                    if let Some(tag) = &block.nbt
+                if storage.name == crate::creative_crate::ID {
+                    if let Some(tag) = tag
                         && (!merge
                             || crate::creative_crate::mounted_sample(tag).is_some_and(|sample| {
                                 crate::filtering::same_item(sample, item, true)
@@ -508,10 +590,15 @@ impl Blocks {
                     }
                     continue;
                 }
-                if !self.palette[block.palette_index()].is_mounted_chest() {
+                if !storage.is_simple_mounted_storage()
+                    || (storage.name.ends_with("shulker_box")
+                        && crate::processing_recipes::item_id(item).is_some_and(|id| {
+                            id.starts_with("minecraft:") && id.ends_with("shulker_box")
+                        }))
+                {
                     continue;
                 }
-                let Some(nbt) = &mut block.nbt else { continue };
+                let Some(nbt) = tag else { continue };
                 let Value::List(items) = nbt
                     .entry("Items".into())
                     .or_insert_with(|| Value::List(Vec::new()))
@@ -894,6 +981,7 @@ impl Blocks {
         kinetics: &Kinetics,
     ) -> Option<()> {
         let mut moving_doors = Vec::new();
+        self.disabled_actors = Default::default();
         for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
@@ -952,6 +1040,8 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::depot::ID {
+                block.nbt = Some(kinetics.depots.get(&position)?.capture_mounted()?);
             } else if entry.name == crate::item_vault::ID {
                 block.nbt = Some(crate::item_vault::mounted::capture(
                     world, position, anchor,
@@ -964,6 +1054,17 @@ impl Blocks {
                 )?);
             } else if entry.name == crate::creative_crate::ID {
                 block.nbt = Some(crate::creative_crate::capture_mounted(world, position)?);
+            } else if entry.name == crate::contraption_controls::ID {
+                let bytes = world.block_entity(position)?;
+                let mut nbt: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+                for coordinate in ["x", "y", "z"] {
+                    nbt.remove(coordinate);
+                }
+                let data = crate::contraption_controls::Data::decode(&nbt)?;
+                if data.disabled {
+                    self.disabled_actors.disable(data.filter);
+                }
+                block.nbt = Some(nbt);
             } else if crate::toolbox::blocks().any(|id| id == entry.name) {
                 block.nbt = Some(crate::toolbox::capture_mounted(world, position)?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
@@ -973,12 +1074,17 @@ impl Blocks {
                     anchor,
                     &entry.name,
                 )?);
+            } else if crate::addon_contraption::registered(&entry.name) {
+                block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
-                    PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID
+                    PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID | valve::ID
                 )
-                || entry.name == saw::ID
+                || matches!(
+                    entry.name.as_str(),
+                    saw::ID | crate::sequenced_gearshift::ID
+                )
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
                 || kinetics.brackets.contains(position)
@@ -987,6 +1093,29 @@ impl Blocks {
                 let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
                 for coordinate in ["x", "y", "z"] {
                     data.remove(coordinate);
+                }
+                if entry.name == valve::ID {
+                    // KineticBlockEntity.read skips the old network when placed after movement.
+                    for field in ["Speed", "Source", "Network"] {
+                        data.remove(field);
+                    }
+                    // Valve ticks run before bearing assembly and the block-entity flush.
+                    if let Some(pointer) = kinetics.get(position).and_then(|be| be.valve) {
+                        data.insert("Pointer".into(), fastnbt::to_value(pointer).ok()?);
+                    }
+                }
+                if entry.name == crate::sequenced_gearshift::ID {
+                    for field in ["Speed", "Source", "Network", "Sequence"] {
+                        data.remove(field);
+                    }
+                    if let Some(program) =
+                        kinetics.get(position).and_then(|be| be.gearshift.as_ref())
+                    {
+                        data.insert(
+                            "SequenceProgram".into(),
+                            fastnbt::to_value(program.as_ref()).ok()?,
+                        );
+                    }
                 }
                 block.nbt = Some(data);
             }
@@ -1162,6 +1291,7 @@ impl Blocks {
             return false;
         };
         let mut tilted_doors = Vec::new();
+        let mut addon_settlements = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
@@ -1209,6 +1339,23 @@ impl Blocks {
                         (entry.name.as_str(), Some(data)),
                     ));
                 }
+                if crate::addon_contraption::registered(&entry.name) {
+                    let (state, data) = crate::addon_contraption::transform(
+                        entry,
+                        block.nbt.as_ref()?,
+                        transform,
+                        position,
+                    )?;
+                    addon_settlements.push((entry.name.as_str(), position));
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
                 let mut state = transform.block_state(entry);
                 let [x, y, z] = block.local_pos();
                 if let Some(partner) = entry.connected_chest(Pos { x, y, z }) {
@@ -1219,7 +1366,10 @@ impl Blocks {
                         state.properties.insert("type".into(), "single".into());
                     }
                 }
-                if state.name == controls::ID {
+                if matches!(
+                    state.name.as_str(),
+                    controls::ID | crate::contraption_controls::ID
+                ) {
                     state.properties.insert("open".into(), "false".into());
                 }
                 if state.name == crate::redstone_link::ID {
@@ -1247,12 +1397,15 @@ impl Blocks {
                 } else if matches!(
                     entry.name.as_str(),
                     saw::ID
+                        | crate::depot::ID
                         | PIPE
                         | GLASS_PIPE
                         | ENCASED_PIPE
                         | PUMP
                         | smart_pipe::ID
+                        | valve::ID
                         | crate::redstone_link::ID
+                        | crate::contraption_controls::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -1274,7 +1427,17 @@ impl Blocks {
                         block
                             .nbt
                             .as_ref()
-                            .map(|nbt| crate::bracket::moved_nbt(&entry.name, nbt, transform))
+                            .map(|nbt| {
+                                if entry.name == crate::contraption_controls::ID {
+                                    let mut nbt = nbt.clone();
+                                    let filter = nbt.get("Filter");
+                                    let disabled = self.disabled_actors.contains(filter);
+                                    nbt.insert("Disabled".into(), Value::Byte(i8::from(disabled)));
+                                    crate::bracket::moved_nbt(&entry.name, &nbt, transform)
+                                } else {
+                                    crate::bracket::moved_nbt(&entry.name, nbt, transform)
+                                }
+                            })
                             .transpose()
                             .ok()?,
                     ),
@@ -1308,10 +1471,15 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
+                    crate::depot::ID => world.set_entity(update.position, &saved),
+                    crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
+                    crate::contraption_controls::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
-                    name if crate::addon_mounted_energy::registered(name) => {
+                    name if crate::addon_mounted_energy::registered(name)
+                        || crate::addon_contraption::registered(name) =>
+                    {
                         world.set_entity(update.position, &saved)
                     }
                     _ => world.restore_block_entity(update.position, &saved),
@@ -1335,6 +1503,9 @@ impl Blocks {
         }
         for position in tilted_doors {
             world.destroy(position, true);
+        }
+        for (name, position) in addon_settlements {
+            crate::addon_contraption::settled(world, name, position, &positions);
         }
         true
     }
@@ -1377,6 +1548,11 @@ impl Blocks {
                         }
                     }
                 }
+                if entry.name == crate::depot::ID
+                    && let Some(tag) = &block.nbt
+                {
+                    crate::depot::drop_mounted(world, pos, tag);
+                }
             }
             if let Some(Value::List(items)) = block.nbt.and_then(|mut nbt| nbt.remove("Items")) {
                 for mut item in items {
@@ -1392,14 +1568,15 @@ impl Blocks {
     }
 }
 
-pub fn detach_moved_belts(world: World<'_>, remove: &[BlockUpdate], kinetics: &mut Kinetics) {
+pub fn detach_moved_inventories(world: World<'_>, remove: &[BlockUpdate], kinetics: &mut Kinetics) {
     let Some(states) = states() else { return };
     let mut level = WorldLevel { world, states };
-    // Content events arrive next tick. Stop the captured belt before the current transport tick.
+    // Content events arrive next tick. Stop captured storage before the current transport tick.
     for update in remove {
         if matches!(kinetics.kind(update.position), Some(Kind::Belt(_))) {
             kinetics.remove_moved(&mut level, update.position);
         }
+        crate::depot::detach_moved(world, update.position, &mut kinetics.depots);
     }
 }
 
@@ -1446,8 +1623,11 @@ pub struct ContraptionDisplays {
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
     link_frequencies: Option<Vec<crate::redstone_link::MountedFrequencies>>,
     crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
-    pipe_fittings: Option<Vec<fittings::Mounted>>,
+    pipe_fittings: Option<fittings::MountedPipes>,
+    portable_interfaces: Option<Vec<crate::portable_interface::Mounted>>,
+    depots: Option<Vec<(usize, crate::depot::MountedDisplay)>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
+    fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
         Vec<(
             [i32; 3],
@@ -1455,8 +1635,16 @@ pub struct ContraptionDisplays {
             crate::encased_cogwheel::Parts,
         )>,
     >,
+    gearshifts: Option<
+        Vec<(
+            [i32; 3],
+            crate::sequenced_gearshift::Gearshift,
+            crate::sequenced_gearshift::ShaftHalves,
+        )>,
+    >,
     windmill_timing: Option<WindmillDisplayTiming>,
     door_panels: Option<Vec<MountedDoor>>,
+    control_views: Option<Vec<crate::contraption_controls::MountedView>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1656,18 +1844,19 @@ impl ContraptionDisplays {
                     2
                 }
             };
-            let open = match mode {
-                DoorControl::All => true,
-                DoorControl::None => false,
-                direction => direction.matches(outward()),
-            };
             let lower = door.halves[0];
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let open = !blocks.disabled_actors.disables(&entry.name)
+                && match mode {
+                    DoorControl::All => true,
+                    DoorControl::None => false,
+                    direction => direction.matches(outward()),
+                };
             if (first_movement && open)
                 || blocks.block_list[lower].door_requested_open == Some(open)
             {
                 continue;
             }
-            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
             let changes = sliding_door::is_open(entry) != Some(open);
             if changes {
                 let Some(updates) = blocks.set_door_open(door.halves.into_iter(), open) else {
@@ -1710,16 +1899,117 @@ impl ContraptionDisplays {
     }
 
     pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
+        self.apply_clicks_with_door_toggles(world, blocks, None)
+    }
+
+    pub(crate) fn apply_clicks_with_door_toggles(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        door_toggles: Option<&mut Vec<(Value, bool)>>,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, door_toggles, None)
+    }
+
+    pub(crate) fn apply_elevator_clicks(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        pulley: Pos,
+        motion: &crate::elevator::ElevatorMotion,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, None, Some((pulley, motion)))
+    }
+
+    pub(crate) fn has_console(&self, display: i32) -> bool {
+        self.control_views
+            .iter()
+            .flatten()
+            .any(|control| self.blocks.get(control.index) == Some(&display))
+    }
+
+    fn apply_clicks_inner(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        mut door_toggles: Option<&mut Vec<(Value, bool)>>,
+        elevator: Option<(Pos, &crate::elevator::ElevatorMotion)>,
+    ) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
             return false;
         };
         let mut changed = false;
         for &index in &self.clickable {
             let id = self.blocks[index];
-            while let Some(click) = displays.next_click(world, id) {
+            while let Some(event) = displays.next_click_with_player(world, id) {
+                let click = event.click;
                 if blocks.first_hit(frame.to_local(click.from), frame.to_local(click.to))
                     != Some(index)
                 {
+                    continue;
+                }
+                if let Some((pulley, motion)) = elevator
+                    && let Some(control) = self
+                        .control_views
+                        .iter_mut()
+                        .flatten()
+                        .find(|control| control.index == index)
+                {
+                    if event.player != 0 {
+                        crate::contraption_controls::floors::open(
+                            world,
+                            event.player,
+                            pulley,
+                            id,
+                            motion,
+                        );
+                        control.view.press(world);
+                        let local = blocks.block_list[index]
+                            .local_pos()
+                            .map(|coord| f64::from(coord) + 0.5);
+                        crate::contraption_controls::click_sound(
+                            world,
+                            frame.to_world(local),
+                            false,
+                        );
+                    }
+                    continue;
+                }
+                if let Some((disabled, filter)) = blocks.toggle_actor_controls(index) {
+                    let center = blocks.block_list[index]
+                        .local_pos()
+                        .map(|value| f64::from(value) + 0.5);
+                    crate::contraption_controls::click_sound(
+                        world,
+                        frame.to_world(center),
+                        disabled,
+                    );
+                    if let Some(control) = self
+                        .control_views
+                        .iter_mut()
+                        .flatten()
+                        .find(|control| control.index == index)
+                    {
+                        control.view.press(world);
+                    }
+                    if event.player != 0
+                        && let Some(entities) = crate::ENTITIES.get()
+                    {
+                        entities.with_entity(world, event.player, |entity| {
+                            if let Some(player) = entity.as_player() {
+                                player.action_bar(&crate::contraption_controls::status(
+                                    filter.as_ref(),
+                                    !disabled,
+                                ));
+                            }
+                        });
+                    }
+                    if let Some(filter) = filter.filter(crate::contraption_controls::is_door_filter)
+                        && let Some(toggles) = &mut door_toggles
+                    {
+                        toggles.push((filter, disabled));
+                    }
+                    changed = true;
                     continue;
                 }
                 if let Some((updates, open)) = blocks.toggle_sliding_door(index) {
@@ -1815,13 +2105,28 @@ impl ContraptionDisplays {
             }
         }
         if let Some(fittings) = self.pipe_fittings.take() {
-            for fitting in fittings {
+            for fitting in fittings.parts {
                 fitting.clear(world);
+            }
+        }
+        if let Some(interfaces) = self.portable_interfaces.take() {
+            for mut interface in interfaces {
+                interface.clear(world);
+            }
+        }
+        if let Some(depots) = self.depots.take() {
+            for (_, mut display) in depots {
+                display.clear(world);
             }
         }
         if let Some(cogs) = self.pump_cogs.take() {
             for (_, _, mut display) in cogs {
                 display.clear(world);
+            }
+        }
+        if let Some(valves) = self.fluid_valves.take() {
+            for valve in valves {
+                valve.clear(world);
             }
         }
         if let Some(brackets) = self.brackets.take() {
@@ -1832,6 +2137,16 @@ impl ContraptionDisplays {
         if let Some(cogs) = self.encased_cogwheels.take() {
             for (_, _, mut parts) in cogs {
                 parts.clear(world);
+            }
+        }
+        if let Some(gearshifts) = self.gearshifts.take() {
+            for (_, _, mut shafts) in gearshifts {
+                shafts.clear(world);
+            }
+        }
+        if let Some(controls) = self.control_views.take() {
+            for mut control in controls {
+                control.view.clear(world);
             }
         }
         if let Some(belts) = self.belts.take() {
@@ -1995,6 +2310,9 @@ impl ContraptionDisplays {
                 })
                 .collect()
         });
+        let pipe_fittings = self
+            .pipe_fittings
+            .get_or_insert_with(|| runtime::mounted_fittings(blocks));
         self.blocks.resize(blocks.block_list.len(), 0);
         self.clickable.retain(|&index| index < self.blocks.len());
         for (i, (block, id)) in blocks.block_list.iter().zip(&mut self.blocks).enumerate() {
@@ -2032,12 +2350,17 @@ impl ContraptionDisplays {
                     && let Some(state) = if sliding_door::is_door(&entry.name) {
                         sliding_door::display_state(entry)
                     } else {
-                        entry.state()
+                        pipe_fittings
+                            .visual_states
+                            .get(&i)
+                            .copied()
+                            .or_else(|| entry.state())
                     }
                 {
                     *id = displays.spawn(world, state, &shown).unwrap_or(0);
                     if (train_trapdoor::is_trapdoor(&entry.name)
-                        || sliding_door::is_door(&entry.name))
+                        || sliding_door::is_door(&entry.name)
+                        || entry.name == crate::contraption_controls::ID)
                         && displays.enable_use(world, *id)
                     {
                         self.clickable.insert(i);
@@ -2108,11 +2431,51 @@ impl ContraptionDisplays {
         for sample in samples {
             sample.show(world, transform, translation, interpolation);
         }
-        for fitting in self
+        for fitting in &mut self
             .pipe_fittings
             .get_or_insert_with(|| runtime::mounted_fittings(blocks))
+            .parts
         {
             fitting.show(world, transform, translation, interpolation);
+        }
+        let interfaces = self.portable_interfaces.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    crate::portable_interface::Mounted::capture(
+                        index,
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                    )
+                })
+                .collect()
+        });
+        for interface in interfaces {
+            interface.show(world, transform, translation, interpolation, blocks);
+        }
+        let depots = self.depots.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    (blocks.palette.get(block.palette_index())?.name == crate::depot::ID)
+                        .then_some((index, crate::depot::MountedDisplay::default()))
+                })
+                .collect()
+        });
+        for (index, display) in depots {
+            if let Some(block) = blocks.block_list.get(*index) {
+                display.show(
+                    world,
+                    block.nbt.as_ref().and_then(|tag| tag.get("HeldItem")),
+                    block.local_pos(),
+                    interpolation,
+                    |shown| transform.item_display(shown, translation),
+                );
+            }
         }
         let pump_cogs = self.pump_cogs.get_or_insert_with(|| {
             blocks
@@ -2138,6 +2501,22 @@ impl ContraptionDisplays {
                 "create:moddedmc/parts/mechanical_pump/cog",
                 &transform.item_display(cog, translation),
             );
+        }
+        let valves = self.fluid_valves.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    valve::Mounted::capture(
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                        block.nbt.as_ref()?,
+                    )
+                })
+                .collect()
+        });
+        for valve in valves {
+            valve.show(world, transform, translation, interpolation);
         }
         let cogs = self.encased_cogwheels.get_or_insert_with(|| {
             blocks
@@ -2167,6 +2546,81 @@ impl ContraptionDisplays {
                     interpolation: 1,
                 },
                 0.0,
+                |shown| transform.item_display(shown, translation),
+            );
+        }
+        let gearshifts = self.gearshifts.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let gear = crate::sequenced_gearshift::from_palette(
+                        blocks.palette.get(block.palette_index())?,
+                    )?;
+                    Some((
+                        block.local_pos(),
+                        gear,
+                        crate::sequenced_gearshift::ShaftHalves::default(),
+                    ))
+                })
+                .collect()
+        });
+        for (pos, gear, shafts) in gearshifts {
+            shafts.show_mounted(
+                world,
+                *gear,
+                ItemDisplay {
+                    position: pos.map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation,
+                },
+                |shown| transform.item_display(shown, translation),
+            );
+        }
+        let controls = self.control_views.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    let entry = blocks.palette.get(block.palette_index())?;
+                    if entry.name != crate::contraption_controls::ID {
+                        return None;
+                    }
+                    let control = *states()?.contraption_controls.get(&entry.state()?)?;
+                    let data = crate::contraption_controls::Data::decode(block.nbt.as_ref()?)?;
+                    Some(crate::contraption_controls::MountedView {
+                        index,
+                        control,
+                        filter: data.filter,
+                        view: Default::default(),
+                    })
+                })
+                .collect()
+        });
+        for crate::contraption_controls::MountedView {
+            index,
+            control,
+            filter,
+            view,
+        } in controls
+        {
+            let disabled = blocks.disabled_actors.contains(filter.as_ref());
+            view.show(
+                world,
+                *control,
+                (disabled, filter.as_ref()),
+                ItemDisplay {
+                    position: blocks.block_list[*index]
+                        .local_pos()
+                        .map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation,
+                },
                 |shown| transform.item_display(shown, translation),
             );
         }
@@ -2324,10 +2778,12 @@ impl PaletteEntry {
                 | harvester::ID
                 | plough::ID
                 | controls::ID
+                | crate::contraption_controls::ID
                 | PIPE
                 | GLASS_PIPE
                 | PUMP
                 | smart_pipe::ID
+                | valve::ID
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
@@ -2402,6 +2858,15 @@ impl PaletteEntry {
         )
     }
 
+    pub(crate) fn is_simple_mounted_storage(&self) -> bool {
+        self.is_mounted_chest()
+            || self.name == "minecraft:barrel"
+            || self
+                .name
+                .strip_prefix("minecraft:")
+                .is_some_and(|id| id.ends_with("shulker_box"))
+    }
+
     fn connected_chest(&self, position: Pos) -> Option<Pos> {
         if !self.is_mounted_chest() {
             return None;
@@ -2424,7 +2889,7 @@ impl PaletteEntry {
     }
 
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace" || self.is_mounted_chest()
+        self.name == "minecraft:furnace" || self.is_simple_mounted_storage()
     }
 }
 
@@ -2581,6 +3046,9 @@ impl StructureTransform {
 
     pub fn block_state(self, entry: &PaletteEntry) -> PaletteEntry {
         let mut rotated = entry.clone();
+        if crate::portable_interface::is_interface(&entry.name) {
+            rotated.properties.remove("connected");
+        }
         let turns = self.quarter_turns();
         if self.axis == 1
             && matches!(
@@ -2608,11 +3076,37 @@ impl StructureTransform {
         if let Some(pipe) = smart_pipe::transform(entry, self) {
             return pipe;
         }
+        if let Some(valve) = valve::transform(entry, self) {
+            return valve;
+        }
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;
         }
         if let Some(cog) = crate::encased_cogwheel::transform(entry, self) {
             return cog;
+        }
+        if entry.name == crate::sequenced_gearshift::ID && self.axis != 1 {
+            if turns % 2 == 1 {
+                let same_axis = rotated
+                    .properties
+                    .get("axis")
+                    .is_some_and(|axis| axis == AXES[usize::from(self.axis)]);
+                let vertical = rotated
+                    .properties
+                    .get("vertical")
+                    .is_some_and(|value| value == "true");
+                if !same_axis || vertical {
+                    rotated
+                        .properties
+                        .insert("vertical".into(), (!vertical).to_string());
+                    if vertical && same_axis {
+                        rotated
+                            .properties
+                            .insert("axis".into(), AXES[usize::from(self.axis ^ 2)].into());
+                    }
+                }
+            }
+            return rotated;
         }
         if matches!(entry.name.as_str(), PIPE | ENCASED_PIPE) {
             for (face, direction) in DIRECTIONS.into_iter().enumerate() {
@@ -2650,7 +3144,9 @@ impl StructureTransform {
             return rotated;
         };
         let stair = entry.name.ends_with("_stairs");
-        if matches!(entry.name.as_str(), PUMP | crate::desk_bell::ID) {
+        if matches!(entry.name.as_str(), PUMP | crate::desk_bell::ID)
+            || crate::portable_interface::is_interface(&entry.name)
+        {
             face = self.rotate_face(face);
         } else if self.axis == 1 || (turns == 2 && !stair) {
             if self.axis == 1 || face_axis(face) != self.axis {

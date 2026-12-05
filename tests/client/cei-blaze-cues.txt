@@ -1,0 +1,54 @@
+# Actual release completion sounds, with a paused operation across restart.
+seed 20261126
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 2 149 0 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+cmd data merge block -2 149 0 {Seed:0L,EnchantingLevel:30,HeldItem:{id:"minecraft:book",count:1},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:400}}},{TankContent:{}}]}
+tick 15
+cmd data get block -2 149 0 ActiveEnchanting.Cost
+expect block data: 321
+cmd data merge block -2 149 0 {ProcessingTime:0}
+client-step 12 assert_sound {"id":"minecraft:block.enchantment_table.use"}
+cmd data get block -2 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 79
+cmd data get block -2 149 0 HeldItem.id
+expect minecraft:enchanted_book
+client-step 30 wait_ticks {"ticks":30}
+client assert_sound {"id":"minecraft:block.enchantment_table.use","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data merge block 2 149 0 {Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4}}},Input1:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+tick 15
+cmd data get block 2 149 0 ActiveForging.Cost
+expect block data: 55
+cmd data merge block 2 149 0 {ProcessingTime:0,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:54}}},{TankContent:{}}]}
+tick 20
+cmd data get block 2 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 54
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 2 149 0 ActiveForging.Cost
+expect block data: 55
+cmd data merge block 2 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+client-step 12 assert_sound {"id":"minecraft:block.anvil.use"}
+cmd data get block 2 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 45
+cmd data get block 2 149 0 Output0.components
+expect minecraft:efficiency: 5
+client-step 30 wait_ticks {"ticks":30}
+client assert_sound {"id":"minecraft:block.anvil.use","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+stop

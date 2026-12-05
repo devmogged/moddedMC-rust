@@ -3,6 +3,7 @@
 //! and distinguishes accepted (including voided) from actually stored items.
 use crate::{
     Runtime, disk,
+    fluid_storage::{self, Resource},
     network::Network,
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -106,7 +107,12 @@ pub struct Policy {
     pub allowlist: bool,
     pub fuzzy: bool,
     pub void_excess: bool,
-    pub filters: Vec<Stack>,
+    pub filters: crate::transfer::Filters,
+    pub fluid_filters: [Option<Resource>; SLOTS],
+    pub fluid_edit: bool,
+    // Old saves used a bucket item ghost for both resource types. Retain
+    // that behavior only for untouched legacy slots, not newly edited ones.
+    legacy_bucket_slots: u16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -116,42 +122,63 @@ pub struct Moved {
 }
 
 impl Policy {
+    #[cfg(test)]
     pub fn add(&mut self, stack: &Stack) -> bool {
-        if self.filters.len() >= SLOTS || self.filters.iter().any(|s| s.same_item(stack)) {
-            return false;
-        }
-        let Some(one) = stack.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-            return false;
-        };
-        self.filters.push(one);
-        true
+        self.filters.add(stack)
     }
     /// A ghost slot copies one item without consuming the cursor.
     pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
-        if index >= SLOTS {
+        let Some(slot) = self.fluid_filters.get_mut(index) else {
             return false;
+        };
+        let legacy = self.legacy_bucket_slots & (1 << index) != 0;
+        self.legacy_bucket_slots &= !(1 << index);
+        if let Some(fluid) = item
+            .filter(|_| self.fluid_edit)
+            .and_then(fluid_storage::from_bucket)
+        {
+            let changed = slot.as_ref() != Some(&fluid);
+            *slot = Some(fluid);
+            return self.filters.set(index, None) || changed || legacy;
         }
-        let Some(item) = item else {
-            if index >= self.filters.len() {
-                return false;
+        let removed = slot.take().is_some();
+        self.filters.set(index, item) || removed || legacy
+    }
+    pub fn clear_filters(&mut self) -> bool {
+        let fluid = std::mem::take(&mut self.fluid_filters)
+            .iter()
+            .any(Option::is_some);
+        let legacy = std::mem::take(&mut self.legacy_bucket_slots) != 0;
+        self.filters.clear() || fluid || legacy
+    }
+    pub fn legacy_bucket(&self, index: usize) -> bool {
+        index < SLOTS && self.legacy_bucket_slots & (1 << index) != 0
+    }
+    fn allows_fluid(&self, resource: &Resource) -> bool {
+        let found = self.fluid_filters.iter().flatten().any(|filter| {
+            if self.fuzzy {
+                filter.id == resource.id
+            } else {
+                filter == resource
             }
-            self.filters.remove(index);
-            return true;
-        };
-        if self.filters.iter().any(|filter| filter.same_item(item)) {
-            return false;
-        }
-        if index >= self.filters.len() {
-            return self.add(item);
-        }
-        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-            return false;
-        };
-        self.filters[index] = one;
-        true
+        }) || fluid_storage::bucket_item(resource)
+            .and_then(Stack::of)
+            .is_some_and(|sample| {
+                self.filters.iter().enumerate().any(|(index, filter)| {
+                    self.legacy_bucket(index)
+                        && filter.as_ref().is_some_and(|filter| {
+                            if self.fuzzy {
+                                filter.id == sample.id
+                            } else {
+                                filter.same_item(&sample)
+                            }
+                        })
+                })
+            });
+        found == self.allowlist
     }
     fn allows(&self, item: &Stack) -> bool {
-        let found = self.filters.iter().any(|filter| {
+        let found = self.filters.iter().flatten().any(|filter| {
             if self.fuzzy {
                 filter.id == item.id
             } else {
@@ -175,6 +202,7 @@ impl Policy {
             if self.access == Access::Extract
                 || !self.allows(item)
                 || disk::Tier::from_item(&item.id).is_some()
+                || !cell.has_items()
             {
                 return Moved::default();
             }
@@ -221,6 +249,9 @@ impl Settings for Policy {
             1 => Some(true),
             _ => None,
         };
+        let Value::List(filters) = data.get("filters")? else {
+            return None;
+        };
         let mut policy = Self {
             insert_priority: int("insert_priority")?,
             extract_priority: int("extract_priority")?,
@@ -239,25 +270,94 @@ impl Settings for Policy {
             allowlist: flag("allowlist")?,
             fuzzy: flag("fuzzy")?,
             void_excess: flag("void_excess")?,
-            filters: Vec::new(),
+            filters: crate::transfer::Filters::decode(filters)?,
+            ..Self::default()
         };
-        let Value::List(filters) = data.get("filters")? else {
-            return None;
-        };
-        for filter in filters {
-            let Value::Compound(fields) = filter else {
-                return None;
-            };
-            let item = Stack::parse(&fastnbt::to_bytes(fields).ok()?)?;
-            if item.count != 1 || !policy.add(&item) {
+        if let Some(Value::List(entries)) = data.get("fluid_filters") {
+            if entries.len() != SLOTS {
                 return None;
             }
+            for ((slot, item), entry) in policy
+                .fluid_filters
+                .iter_mut()
+                .zip(policy.filters.iter())
+                .zip(entries)
+            {
+                let Value::Compound(fields) = entry else {
+                    return None;
+                };
+                if fields.is_empty() {
+                    continue;
+                }
+                if item.is_some() {
+                    return None;
+                }
+                let mut records = fluid_storage::decode_records(&Value::List(vec![entry.clone()]))?;
+                let record = records.pop()?;
+                if record.amount != fluid_storage::BUCKET {
+                    return None;
+                }
+                *slot = Some(record.resource);
+            }
+        } else if data.contains_key("fluid_filters") {
+            return None;
         }
+        let old_bucket_slots =
+            policy
+                .filters
+                .iter()
+                .enumerate()
+                .fold(0u16, |mask, (index, filter)| {
+                    if filter.as_ref().is_some_and(|item| {
+                        matches!(
+                            item.id.as_str(),
+                            "minecraft:water_bucket" | "minecraft:lava_bucket"
+                        )
+                    }) {
+                        mask | (1 << index)
+                    } else {
+                        mask
+                    }
+                });
+        policy.legacy_bucket_slots = match data.get("legacy_bucket_slots") {
+            Some(Value::Int(mask)) => {
+                let mask = u16::try_from(*mask).ok()?;
+                if mask & !old_bucket_slots != 0 {
+                    return None;
+                }
+                mask
+            }
+            None if !data.contains_key("fluid_filters") => old_bucket_slots,
+            None => 0,
+            _ => return None,
+        };
+        policy.fluid_edit = match data.get("fluid_edit") {
+            None | Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return None,
+        };
         Some(policy)
     }
     fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.filters.len() > SLOTS {
-            return None;
+        let mut fluids = Vec::with_capacity(SLOTS);
+        for (fluid, item) in self.fluid_filters.iter().zip(self.filters.iter()) {
+            let entry = if let Some(resource) = fluid {
+                if item.is_some() || !resource.valid() {
+                    return None;
+                }
+                let Value::List(mut records) =
+                    fluid_storage::encode_records(&[fluid_storage::Record {
+                        resource: resource.clone(),
+                        amount: fluid_storage::BUCKET,
+                    }])
+                else {
+                    return None;
+                };
+                records.pop()?
+            } else {
+                Value::Compound(Compound::new())
+            };
+            fluids.push(entry);
         }
         root.insert(
             KEY.into(),
@@ -272,14 +372,12 @@ impl Settings for Policy {
                     "void_excess".into(),
                     Value::Byte(i8::from(self.void_excess)),
                 ),
+                ("filters".into(), Value::List(self.filters.encode())),
+                ("fluid_filters".into(), Value::List(fluids)),
+                ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
                 (
-                    "filters".into(),
-                    Value::List(
-                        self.filters
-                            .iter()
-                            .map(crate::upgrade::encode_installed)
-                            .collect(),
-                    ),
+                    "legacy_bucket_slots".into(),
+                    Value::Int(i32::from(self.legacy_bucket_slots)),
                 ),
             ])),
         );
@@ -297,6 +395,7 @@ pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Policy) -> b
 
 /// A single drive (all its disks) or one built-in storage block.
 pub trait Cell {
+    fn has_items(&self) -> bool;
     fn change(
         &mut self,
         item: &Stack,
@@ -307,6 +406,9 @@ pub trait Cell {
 }
 
 impl Cell for disk::Drive {
+    fn has_items(&self) -> bool {
+        self.capacity() != 0
+    }
     fn change(
         &mut self,
         item: &Stack,
@@ -324,6 +426,9 @@ impl Cell for disk::Drive {
     }
 }
 impl Cell for disk::Disk {
+    fn has_items(&self) -> bool {
+        !self.tier.fluid()
+    }
     fn change(
         &mut self,
         item: &Stack,
@@ -474,6 +579,124 @@ impl Target {
             Some(tier) => Some(disk::decode_block(&root, tier)?.items),
         }
     }
+    /// Exact fluid ID/components remain separate from item keys.
+    pub fn fluid_records(&self, world: World<'_>) -> Option<Vec<crate::fluid_storage::Record>> {
+        if !self.active(world) {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(
+                disk::Drive::decode(&root)?
+                    .disks
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|disk| disk.fluids)
+                    .collect(),
+            ),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.fluids),
+        }
+    }
+    pub fn fluid_capacity(&self, world: World<'_>) -> Option<u64> {
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(disk::Drive::decode(&root)?.fluid_capacity()),
+            Some(tier) => Some(if tier.fluid() { tier.capacity() } else { 0 }),
+        }
+    }
+    /// Stage a partial fluid move, without committing. The quantities are
+    /// (accepted, actually stored), including the configured void-excess
+    /// behavior. The caller settles all required owners together.
+    pub fn prepare_fluid_move(
+        &self,
+        world: World<'_>,
+        resource: &crate::fluid_storage::Resource,
+        amount: u64,
+        insert: bool,
+    ) -> Option<(EntitySnapshot, Vec<u8>, (u64, u64))> {
+        self.prepare_fluid_move_as(world, resource, amount, insert, None)
+    }
+
+    pub(crate) fn prepare_fluid_move_as(
+        &self,
+        world: World<'_>,
+        resource: &crate::fluid_storage::Resource,
+        amount: u64,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<(EntitySnapshot, Vec<u8>, (u64, u64))> {
+        use crate::fluid_storage::{change_disk, change_drive, track};
+        let actor = actor.map(|name| (name, crate::autocrafting::now_millis()));
+        if amount == 0
+            || !resource.valid()
+            || !self.active(world)
+            || self.fluid_capacity(world)? == 0
+        {
+            return None;
+        }
+        if insert {
+            if self.policy.access == Access::Extract {
+                return None;
+            }
+            if !self.policy.allows_fluid(resource) {
+                return None;
+            }
+        } else if self.policy.access == Access::Insert {
+            return None;
+        }
+        let quantities = |stored| {
+            let accepted = if insert && self.policy.allowlist && self.policy.void_excess {
+                amount
+            } else {
+                stored
+            };
+            (accepted > 0).then_some((accepted, stored))
+        };
+        let edit = match self.tier {
+            None => disk::prepare_update(world, self.site, |drive| {
+                quantities(change_drive(drive, resource, amount, insert, actor))
+            }),
+            Some(tier) => disk::prepare_block(world, self.site, tier, |disk| {
+                let stored = change_disk(disk, resource, amount, insert);
+                if stored > 0
+                    && let Some((name, time)) = actor
+                {
+                    track(disk, resource, name, time);
+                }
+                quantities(stored)
+            }),
+        }?;
+        self.matches(&edit.0).then_some(edit)
+    }
+    pub fn fluid_tracked(&self, world: World<'_>) -> Option<Vec<crate::fluid_storage::Tracked>> {
+        if !self.active(world) || self.policy.access == Access::Extract {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(
+                disk::Drive::decode(&root)?
+                    .disks
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|disk| disk.fluid_tracked)
+                    .collect(),
+            ),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.fluid_tracked),
+        }
+    }
     pub fn tracked(&self, world: World<'_>) -> Option<Vec<disk::Tracked>> {
         if !self.active(world) || self.policy.access == Access::Extract {
             return Some(Vec::new());
@@ -515,6 +738,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn typed_fluid_filters_and_legacy_bucket_slots_round_trip() {
+        let bucket = Stack::of("minecraft:water_bucket").unwrap();
+        let water = Resource::vanilla("minecraft:water");
+        let lava = Resource::vanilla("minecraft:lava");
+        let mut policy = Policy {
+            allowlist: true,
+            ..Default::default()
+        };
+        assert!(policy.set_filter(0, Some(&bucket)));
+        assert!(policy.allows(&bucket));
+        assert!(!policy.allows_fluid(&water));
+        policy.fluid_edit = true;
+        assert!(policy.set_filter(7, Some(&bucket)));
+        assert!(policy.allows_fluid(&water));
+        assert!(!policy.allows_fluid(&lava));
+        let mut tagged = water.clone();
+        tagged
+            .components
+            .insert("test:marker".into(), Value::Int(1));
+        assert!(!policy.allows_fluid(&tagged));
+        policy.fuzzy = true;
+        assert!(policy.allows_fluid(&tagged));
+        let mut root = Compound::new();
+        policy.encode(&mut root).unwrap();
+        let mut copy = Policy::decode(&root).unwrap();
+        assert!(copy.allows(&bucket));
+        assert!(copy.allows_fluid(&tagged));
+        assert!(copy.set_filter(0, None));
+        assert!(!copy.allows(&bucket));
+        assert!(copy.allows_fluid(&water));
+        assert!(copy.clear_filters());
+        assert!(!copy.allows_fluid(&water));
+        // Before typed filters, plain bucket ghosts also matched fluids.
+        let Some(Value::Compound(raw)) = root.get_mut(KEY) else {
+            panic!()
+        };
+        raw.remove("fluid_filters");
+        raw.remove("fluid_edit");
+        raw.remove("legacy_bucket_slots");
+        let mut legacy = Policy::decode(&root).unwrap();
+        assert!(legacy.legacy_bucket(0));
+        assert!(legacy.allows_fluid(&water));
+        legacy.encode(&mut root).unwrap();
+        legacy = Policy::decode(&root).unwrap();
+        assert!(legacy.allows_fluid(&water));
+        assert!(legacy.set_filter(0, Some(&bucket)));
+        assert!(!legacy.allows_fluid(&water));
+        assert!(legacy.allows(&bucket));
+    }
+
+    #[test]
     fn insertion_filters_and_void_excess_do_not_block_extraction_or_inflate_stored_amount() {
         let diamond = Stack::of("minecraft:diamond").unwrap();
         let emerald = Stack::of("minecraft:emerald").unwrap();
@@ -550,6 +824,28 @@ mod tests {
     }
 
     #[test]
+    fn fluid_only_cells_never_void_items() {
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let mut policy = Policy {
+            allowlist: true,
+            void_excess: true,
+            ..Default::default()
+        };
+        assert!(policy.add(&diamond));
+        let mut fluid = disk::Disk::empty(disk::Tier::Fluid64);
+        assert_eq!(
+            policy.change(&mut fluid, &diamond, 64, true),
+            Moved::default()
+        );
+        let mut drive = disk::Drive::default();
+        assert!(drive.install(fluid));
+        assert_eq!(
+            policy.change(&mut drive, &diamond, 64, true),
+            Moved::default()
+        );
+    }
+
+    #[test]
     fn saved_priorities_modes_and_fuzzy_filter_match_only_item_id_when_requested() {
         let plain = Stack::of("minecraft:diamond_sword").unwrap();
         let mut fields = plain.key.clone();
@@ -567,12 +863,23 @@ mod tests {
             allowlist: true,
             ..Policy::default()
         };
-        assert!(policy.add(&plain));
+        assert!(policy.set_filter(7, Some(&plain)));
         assert!(!policy.allows(&damaged));
         policy.fuzzy = true;
         let mut root = Compound::new();
         policy.encode(&mut root).unwrap();
         let restored = Policy::decode(&root).unwrap();
+        assert!(restored.filters.iter().next().unwrap().is_none());
+        assert!(
+            restored
+                .filters
+                .iter()
+                .nth(7)
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .same_item(&plain)
+        );
         assert!(restored.allows(&damaged));
         assert_eq!(
             (restored.insert_priority, restored.extract_priority),

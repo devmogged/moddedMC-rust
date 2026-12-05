@@ -60,6 +60,25 @@ bot use 1028 100 1025 up
 await-cmd 15 Villager has the following entity data: -[0-9]+ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..6,sort=nearest,limit=1] Age
 cmd clear alice easy_villagers:villager 0
 await 10 No items were found on player alice
+# The breeder accepts food from the side but rejects other commodities.
+# Its next baby must be extracted below without an additional player click.
+cmd setblock 1026 101 1025 minecraft:hopper[facing=east]
+cmd setblock 1027 100 1025 minecraft:hopper[facing=down]
+cmd item replace block 1026 101 1025 container.0 with minecraft:stone
+cmd item replace block 1026 101 1025 container.1 with minecraft:bread 6
+wait 4
+cmd data get block 1026 101 1025 Items[0].id
+await 3 following block data: "minecraft:stone"$
+cmd data get block 1026 101 1025 Items[0].count
+await 3 following block data: 1$
+cmd tick sprint 2400t
+await-cmd 180 following block data: "easy_villagers:villager"$ && data get block 1027 100 1025 Items[0].id
+cmd tick sprint stop
+wait 1
+cmd data get block 1027 100 1025 Items[0].count
+await 3 following block data: 1$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
 # Fresh unemployed, untrained adult is assigned the farmer profession.
 cmd tp alice 1027.5 101 1027.5
 wait 1
@@ -81,6 +100,8 @@ wait 1
 bot expect slot 36 minecraft:air 0
 cmd data get block 1030 101 1028 EasyVillagersUtility.Seed
 await 3 minecraft:wheat_seeds
+cmd data get block 1027 100 1025 Items[0].count
+await 3 following block data: 1$
 cmd tick sprint 10000t
 await-cmd 180 1030, 101, 1028 has the following block data: \[B; 10b && data get block 1030 101 1028 EasyVillagersUtility.Output[0]
 cmd tick sprint stop
@@ -97,5 +118,7 @@ start
 cmd forceload add 1020 1020 1033 1033
 cmd data get block 1030 101 1028 EasyVillagersUtility.Seed
 await 3 minecraft:wheat_seeds
+cmd data get block 1027 100 1025 Items[0].count
+await 3 following block data: 1$
 reject (?i)panic|panicked|failed to refund
 stop

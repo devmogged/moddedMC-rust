@@ -1,7 +1,12 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::{cell::Cell, sync::Arc};
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
@@ -14,7 +19,9 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
+    Block, BlockDirection, BlockStateId,
+    block_properties::{ChestLikeProperties, ChestType, FurnaceLikeProperties},
+    item::Item,
     item_stack::ItemStack,
 };
 use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
@@ -23,8 +30,31 @@ use pumpkin_util::math::position::BlockPos;
 
 use crate::{
     content::{block_pos, in_world_tick, shared, world},
+    menu_checkpoint::{
+        self,
+        transfer::{
+            Edit, ReplayError, Storage, Target, Transfer,
+            block::{BlockStorage, LiveCellStorage},
+        },
+    },
+    saved_data::{self, TransferOutcome},
     stacks::read_stack,
 };
+
+mod archive_insert;
+mod ground_insert;
+mod mixed;
+pub use archive_insert::JOURNALED_TRANSFER;
+pub use archive_insert::extract_to;
+#[cfg(test)]
+pub use archive_insert::native_move_decision;
+#[cfg(test)]
+pub use archive_insert::transfer as native_insert_transfer;
+pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
+pub use ground_insert::GROUND_INSERT;
+#[cfg(test)]
+pub use ground_insert::debit;
+pub use mixed::MIXED_ITEM_TRANSFER;
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
@@ -41,13 +71,17 @@ fn handler(raw: WorldRef, position: Pos, face: u8) -> Option<Handler> {
     };
     // SAFETY: the world is live for the call.
     let world = shared(unsafe { world(raw) }?)?;
-    let container = HopperBlockEntity::get_block_container(&world, &block_pos(position))?;
+    let position = block_pos(position);
+    world.get_block_state_id_if_loaded(&position)?;
+    let container = HopperBlockEntity::get_block_container(&world, &position)?;
     Some(Handler { container, side })
 }
 
 // Output callbacks expose one-item peeks/CAS, not full inventories. Expose their
 // logical slots and append a single virtual ingress when an input callback exists.
 struct ContentHandler {
+    raw: WorldRef,
+    abi_position: Pos,
     world: Arc<World>,
     position: BlockPos,
     state: BlockStateId,
@@ -55,6 +89,7 @@ struct ContentHandler {
     behaviour: Arc<dyn BlockBehaviour>,
     outputs: u32,
     input: bool,
+    view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
 }
 
 thread_local! {
@@ -64,6 +99,7 @@ thread_local! {
 fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHandler> {
     // SAFETY: the ABI caller keeps the world alive until this synchronous operation returns.
     let world = shared(unsafe { world(raw) }?)?;
+    let abi_position = position;
     let position = block_pos(position);
     let state = world.get_block_state_id_if_loaded(&position)?;
     let block = Block::from_state_id(state);
@@ -78,7 +114,10 @@ fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHand
     } else {
         *BlockDirection::all().get(usize::from(face))?
     };
-    (input || outputs != 0).then_some(ContentHandler {
+    let view = crate::content::item_output_view(block);
+    let mut handler = ContentHandler {
+        raw,
+        abi_position,
         world,
         position,
         state,
@@ -86,7 +125,12 @@ fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHand
         behaviour,
         outputs,
         input,
-    })
+        view,
+    };
+    if view.is_some() {
+        handler.outputs = handler.read_view(0, 0)?.0;
+    }
+    (input || outputs != 0 || view.is_some()).then_some(handler)
 }
 
 fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
@@ -106,6 +150,93 @@ fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
 impl ContentHandler {
     fn slots(&self) -> u32 {
         self.outputs + u32::from(self.input)
+    }
+
+    fn read_view(&self, start: u32, max: u32) -> Option<(u32, Vec<(u32, ItemStack)>)> {
+        let (page, _) = self.view?;
+        let mut result = ViewPage {
+            range: start..start.saturating_add(max),
+            entries: Vec::new(),
+            invalid: false,
+        };
+        let out = Sink {
+            ctx: (&raw mut result).cast(),
+            put: collect_view,
+        };
+        // SAFETY: the live world and result are borrowed for this synchronous read.
+        let count = dispatch_content(|| unsafe {
+            page(
+                self.raw,
+                self.abi_position,
+                self.state.as_u32(),
+                self.face.to_index(),
+                start,
+                max,
+                out,
+            )
+        });
+        let count = u32::try_from(count).ok()?;
+        if count > abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS
+            || result.invalid
+            || result.entries.iter().any(|(slot, _)| *slot >= count)
+        {
+            return None;
+        }
+        result.entries.sort_unstable_by_key(|(slot, _)| *slot);
+        Some((count, result.entries))
+    }
+
+    fn stack(&self, slot: u32) -> Option<ItemStack> {
+        if self.view.is_some() {
+            if slot >= self.outputs {
+                return None;
+            }
+            return self.read_view(slot, 1)?.1.pop().map(|(_, stack)| stack);
+        }
+        self.extract(slot, true)
+    }
+
+    fn slot_limit(&self, slot: u32) -> u32 {
+        if slot >= self.slots() {
+            return 0;
+        }
+        if let Some((_, limit)) = self.view.filter(|_| slot < self.outputs) {
+            // SAFETY: the world is borrowed for this synchronous read.
+            dispatch_content(|| unsafe {
+                limit(
+                    self.raw,
+                    self.abi_position,
+                    self.state.as_u32(),
+                    self.face.to_index(),
+                    slot,
+                )
+            })
+        } else {
+            1
+        }
+    }
+
+    fn page(&self, start: u32, max: u32, out: &Sink) -> Option<u32> {
+        let range = page_range(self.slots(), start, max);
+        if self.view.is_some() {
+            let end = range.end.min(self.outputs);
+            if range.start < end {
+                let (count, entries) = self.read_view(range.start, end - range.start)?;
+                if count != self.outputs {
+                    return None;
+                }
+                for (slot, stack) in entries {
+                    put_at(&stack, slot, out);
+                }
+            }
+        } else {
+            for slot in range.clone() {
+                if let Some(stack) = self.extract(slot, true) {
+                    put_at(&stack, slot, out);
+                }
+            }
+        }
+        Some(range.end)
     }
 
     fn extract(&self, slot: u32, simulate: bool) -> Option<ItemStack> {
@@ -149,7 +280,56 @@ impl ContentHandler {
     }
 }
 
+struct ViewPage {
+    range: std::ops::Range<u32>,
+    entries: Vec<(u32, ItemStack)>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_view(ctx: *mut c_void, key: u64, stack: Str) {
+    // SAFETY: the callback borrows the live page collector synchronously.
+    let result = unsafe { &mut *ctx.cast::<ViewPage>() };
+    let Ok(slot) = u32::try_from(key) else {
+        result.invalid = true;
+        return;
+    };
+    if !result.range.contains(&slot)
+        || result.entries.iter().any(|(seen, _)| *seen == slot)
+        || stack.ptr.is_null()
+        || stack.len == 0
+    {
+        result.invalid = true;
+        return;
+    }
+    if let Some(stack) = read_stack(stack).filter(|stack| !stack.is_empty()) {
+        result.entries.push((slot, stack));
+    } else {
+        result.invalid = true;
+    }
+}
+
+fn page_range(total: u32, start: u32, max: u32) -> std::ops::Range<u32> {
+    let start = start.min(total);
+    start
+        ..start
+            .saturating_add(max.min(abi::MAX_CONTAINER_PAGE_SLOTS))
+            .min(total)
+}
+
 impl Handler {
+    fn page(&self, start: u32, max: u32, out: &Sink) -> u32 {
+        let total = u32::try_from(self.slots())
+            .unwrap_or(u32::MAX)
+            .min(i32::MAX as u32);
+        let range = page_range(total, start, max);
+        for slot in range.clone() {
+            if let Some(physical) = self.slot(slot) {
+                put_at(&self.container.get_stack(physical), slot, out);
+            }
+        }
+        range.end
+    }
+
     fn is<T: 'static>(&self) -> bool {
         self.container.as_any().is::<T>()
     }
@@ -525,10 +705,14 @@ pub static TRANSFER: abi::ContainerTransferV1 = abi::ContainerTransferV1 {
 
 /// Sends a stack to the sink as saved NBT; an empty stack sends nothing.
 fn put(stack: &ItemStack, out: &Sink) {
+    put_at(stack, 0, out);
+}
+
+fn put_at(stack: &ItemStack, slot: u32, out: &Sink) {
     if let Some(saved) = stack.to_nbt() {
         let bytes = Nbt::from(saved).write_canonical();
         // SAFETY: the bytes are live until the synchronous sink returns.
-        unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+        unsafe { (out.put)(out.ctx, u64::from(slot), Str::new(&bytes)) };
     }
 }
 
@@ -542,7 +726,7 @@ unsafe extern "C" fn slots(raw: WorldRef, position: Pos, face: u8) -> i32 {
 unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, out: Sink) -> bool {
     let Some(handler) = handler(raw, position, face) else {
         let Some(stack) =
-            content_handler(raw, position, face).and_then(|handler| handler.extract(slot, true))
+            content_handler(raw, position, face).and_then(|handler| handler.stack(slot))
         else {
             return false;
         };
@@ -564,10 +748,23 @@ unsafe extern "C" fn slot_limit(raw: WorldRef, position: Pos, face: u8, slot: u3
     handler(raw, position, face)
         .and_then(|handler| Some(u32::from(handler.slot_limit(handler.slot(slot)?))))
         .unwrap_or_else(|| {
-            u32::from(
-                content_handler(raw, position, face).is_some_and(|handler| slot < handler.slots()),
-            )
+            content_handler(raw, position, face).map_or(0, |handler| handler.slot_limit(slot))
         })
+}
+
+unsafe extern "C" fn page(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    start: u32,
+    max: u32,
+    out: Sink,
+) -> i32 {
+    let next = handler(raw, position, face).map_or_else(
+        || content_handler(raw, position, face).and_then(|handler| handler.page(start, max, &out)),
+        |handler| Some(handler.page(start, max, &out)),
+    );
+    next.and_then(|next| i32::try_from(next).ok()).unwrap_or(-1)
 }
 
 unsafe extern "C" fn insert(
@@ -748,6 +945,103 @@ unsafe extern "C" fn furnace_heat(
     true
 }
 
+// Own exactly one native viewer per inventory while any host lease is active.
+// The retained inventory is the original block entity, not a position that
+// might now refer to another chest.
+static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::new());
+
+// Resolve only loaded, reciprocal native chest halves, in vanilla RIGHT/LEFT order.
+fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
+    chest_positions_with(pos, |pos| world.get_block_state_id_if_loaded(&pos))
+}
+
+fn chest_positions_with(
+    pos: BlockPos,
+    mut read: impl FnMut(BlockPos) -> Option<BlockStateId>,
+) -> Option<Vec<BlockPos>> {
+    let state = read(pos)?;
+    let block = Block::from_state_id(state);
+    if block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
+        return None;
+    }
+    let props = ChestLikeProperties::from_state_id(state);
+    let (direction, opposite) = match props.r#type {
+        ChestType::Single => return Some(vec![pos]),
+        ChestType::Left => (props.facing.rotate_clockwise(), ChestType::Right),
+        ChestType::Right => (props.facing.rotate_counter_clockwise(), ChestType::Left),
+    };
+    let other = pos.offset(direction.to_offset());
+    let other_state = read(other)?;
+    if Block::from_state_id(other_state).id != block.id {
+        return None;
+    }
+    let other_props = ChestLikeProperties::from_state_id(other_state);
+    if other_props.facing != props.facing || other_props.r#type != opposite {
+        return None;
+    }
+    Some(if props.r#type == ChestType::Right {
+        vec![pos, other]
+    } else {
+        vec![other, pos]
+    })
+}
+
+unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) -> bool {
+    if ticks == 0 || ticks > 200 {
+        return false;
+    }
+    // SAFETY: the caller supplies a live world for this synchronous call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(positions) = chest_positions(world, block_pos(position)) else {
+        return false;
+    };
+    let Some(inventories) = positions
+        .iter()
+        .map(|pos| world.get_block_entity(pos)?.get_container())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let mut viewers = crate::lock(&CHEST_VIEWERS);
+    let new_count = inventories
+        .iter()
+        .filter(|inventory| {
+            !viewers
+                .iter()
+                .any(|(existing, _)| Arc::ptr_eq(existing, inventory))
+        })
+        .count();
+    if viewers.len() + new_count > 4096 {
+        return false;
+    }
+    for inventory in inventories {
+        if let Some((_, remaining)) = viewers
+            .iter_mut()
+            .find(|(existing, _)| Arc::ptr_eq(existing, &inventory))
+        {
+            *remaining = (*remaining).max(ticks);
+        } else {
+            inventory.on_open();
+            viewers.push((inventory, ticks));
+        }
+    }
+    true
+}
+
+pub fn tick_chest_viewers() {
+    crate::lock(&CHEST_VIEWERS).retain_mut(|(inventory, remaining)| {
+        *remaining = remaining.saturating_sub(1);
+        if *remaining == 0 {
+            inventory.on_close();
+            false
+        } else {
+            true
+        }
+    });
+}
+
 pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     size: size_of::<abi::ContainersV1>(),
     slots,
@@ -757,6 +1051,357 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     insert_stacked,
     extract,
     furnace_heat,
+    page,
+    open_chest_for,
+};
+
+pub fn commit_journal_insert(
+    path: &Path,
+    owner: String,
+    stack: &[u8],
+    edit: Edit,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    let Some(mut remainder) = read_stack(Str::new(stack)) else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    if remainder.is_empty() || remainder.item_count > remainder.get_max_stack_size() {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    remainder.decrement(1);
+    let after = remainder.to_nbt().map_or_else(Vec::new, |saved| {
+        Nbt::from(saved).write_canonical().to_vec()
+    });
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(stack.to_vec()),
+                after: Some(after),
+            },
+            edit,
+        ],
+    };
+    saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+#[derive(Default)]
+pub struct PlannedEntity {
+    pub bytes: Option<Vec<u8>>,
+    pub invalid: bool,
+}
+
+pub unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the caller supplies a live PlannedEntity for this synchronous sink.
+    let plan = unsafe { &mut *ctx.cast::<PlannedEntity>() };
+    if key != 0
+        || plan.bytes.is_some()
+        || bytes.len == 0
+        || bytes.ptr.is_null()
+        || bytes.len > abi::MAX_BLOCK_ENTITY_BYTES
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded payload is borrowed until the sink returns.
+    plan.bytes = Some(unsafe { bytes.bytes() }.to_vec());
+}
+
+fn journal_insert(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> Option<()> {
+    if stack.len == 0 || stack.ptr.is_null() || stack.len > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    // SAFETY: the bounded source preimage is borrowed for the ABI call.
+    let source = unsafe { stack.bytes() };
+    let offered = read_stack(stack)?;
+    if offered.is_empty() || offered.item_count > offered.get_max_stack_size() {
+        return None;
+    }
+    let offered = Nbt::from(offered.copy_with_count(1).to_nbt()?).write_canonical();
+    let owner = saved_data::output_archive_key(key)?;
+    let handler = content_handler(raw, position, face)?;
+    if !handler.input || (slot != u32::MAX && slot != handler.outputs) {
+        return None;
+    }
+    let callback = crate::content::item_insert_plan(Block::from_state_id(handler.state))?;
+    let world = &handler.world;
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let gate = world.try_entity_checkpoint()?;
+    let (before, _) =
+        world.with_block_checkpoint(&gate, handler.position, |checkpoint| checkpoint.snapshot())?;
+    drop(gate);
+    if before.state != handler.state || before.incarnation == 0 {
+        return None;
+    }
+    let image = Nbt::from(before.entity.clone()?).write_canonical();
+    if image.len() > abi::MAX_BLOCK_ENTITY_BYTES || offered.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let mut plan = PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: collect_plan,
+    };
+    // SAFETY: the pure callback borrows only these images and synchronous sink.
+    let accepted = dispatch_content(|| unsafe {
+        callback(
+            handler.state.as_u32(),
+            handler.face.to_index(),
+            Str::new(&image),
+            Str::new(&offered),
+            sink,
+        )
+    });
+    if !accepted || plan.invalid {
+        return None;
+    }
+    let after = crate::content::read_nbt(&plan.bytes?)?;
+    let pos = [position.x, position.y, position.z];
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, handler.position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            handler.state,
+            Some(after),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_journal_insert(
+            &saved_data::world_save_path(world),
+            owner,
+            source,
+            edit?,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod container insertion requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn insert_journaled(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> bool {
+    journal_insert(raw, position, face, slot, key, stack).is_some()
+}
+
+pub static JOURNALED_INSERT: abi::JournaledContainerInsertV1 = abi::JournaledContainerInsertV1 {
+    size: size_of::<abi::JournaledContainerInsertV1>(),
+    register: crate::content::add_item_insert_plan,
+    insert: insert_journaled,
+};
+
+pub fn commit_journal_extract(
+    path: &Path,
+    owner: String,
+    expected: &[u8],
+    item: &[u8],
+    edit: Edit,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    let Some(offered) = read_stack(Str::new(item)) else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    if offered.is_empty() || offered.item_count != 1 {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    let credited = if expected.is_empty() {
+        offered
+    } else {
+        let Some(mut current) = read_stack(Str::new(expected)) else {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        };
+        if current.is_empty()
+            || !current.are_items_and_components_equal(&offered)
+            || current.item_count >= current.get_max_stack_size()
+        {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        }
+        current.increment(1);
+        current
+    };
+    let Some(saved) = credited.to_nbt() else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    let after = Nbt::from(saved).write_canonical().to_vec();
+    if after.len() > abi::MAX_STACK_BYTES {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(expected.to_vec()),
+                after: Some(after),
+            },
+            edit,
+        ],
+    };
+    saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+#[derive(Default)]
+struct PlannedExtraction {
+    entity: PlannedEntity,
+    stack: Option<Vec<u8>>,
+}
+
+unsafe extern "C" fn collect_extract_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the caller supplies a live PlannedExtraction for this synchronous sink.
+    let plan = unsafe { &mut *ctx.cast::<PlannedExtraction>() };
+    if key == 0 {
+        // SAFETY: the entity collector borrows the live nested plan.
+        unsafe { collect_plan((&raw mut plan.entity).cast(), key, bytes) };
+    } else if key != 1
+        || plan.stack.is_some()
+        || bytes.len == 0
+        || bytes.ptr.is_null()
+        || bytes.len > abi::MAX_STACK_BYTES
+    {
+        plan.entity.invalid = true;
+    } else {
+        // SAFETY: the bounded payload is borrowed until the sink returns.
+        plan.stack = Some(unsafe { bytes.bytes() }.to_vec());
+    }
+}
+
+fn journal_extract(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> Option<()> {
+    if stack.len > abi::MAX_STACK_BYTES || (stack.len != 0 && stack.ptr.is_null()) {
+        return None;
+    }
+    // SAFETY: the bounded destination preimage is borrowed for the ABI call.
+    let expected = unsafe { stack.bytes() };
+    let owner = saved_data::output_archive_key(key)?;
+    let handler = content_handler(raw, position, face)?;
+    if slot >= handler.outputs {
+        return None;
+    }
+    let callback = crate::content::item_extract_plan(Block::from_state_id(handler.state))?;
+    let world = &handler.world;
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let gate = world.try_entity_checkpoint()?;
+    let (before, _) =
+        world.with_block_checkpoint(&gate, handler.position, |checkpoint| checkpoint.snapshot())?;
+    drop(gate);
+    if before.state != handler.state || before.incarnation == 0 {
+        return None;
+    }
+    let image = Nbt::from(before.entity.clone()?).write_canonical();
+    if image.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let mut plan = PlannedExtraction::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: collect_extract_plan,
+    };
+    // SAFETY: the pure callback borrows only these images and synchronous sink.
+    let accepted = dispatch_content(|| unsafe {
+        callback(
+            handler.state.as_u32(),
+            handler.face.to_index(),
+            slot,
+            Str::new(&image),
+            sink,
+        )
+    });
+    if !accepted || plan.entity.invalid {
+        return None;
+    }
+    let after = crate::content::read_nbt(&plan.entity.bytes?)?;
+    let item = plan.stack?;
+    let pos = [position.x, position.y, position.z];
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, handler.position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            handler.state,
+            Some(after),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_journal_extract(
+            &saved_data::world_save_path(world),
+            owner,
+            expected,
+            &item,
+            edit?,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod container extraction requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn extract_journaled(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> bool {
+    journal_extract(raw, position, face, slot, key, stack).is_some()
+}
+
+pub static JOURNALED_EXTRACT: abi::JournaledContainerExtractV1 = abi::JournaledContainerExtractV1 {
+    size: size_of::<abi::JournaledContainerExtractV1>(),
+    register: crate::content::add_item_extract_plan,
+    extract: extract_journaled,
 };
 
 #[cfg(test)]
@@ -772,6 +1417,43 @@ mod tests {
             container: Arc::new(container),
             side,
         }
+    }
+
+    #[test]
+    fn large_container_pages_reach_the_final_slot() {
+        let handler = handler(
+            pumpkin_inventory::inventory::SimpleInventory::new(1620),
+            None,
+        );
+        let first = ItemStack::new(12, &Item::IRON_INGOT);
+        let last = ItemStack::new(31, &Item::GOLD_INGOT);
+        handler.container.set_stack(255, first.clone());
+        handler.container.set_stack(1619, last.clone());
+        assert_eq!(handler.slots(), 1620);
+        assert_eq!(handler.slot_limit(1619), 99);
+        let mut seen: Vec<(u64, ItemStack)> = Vec::new();
+        #[allow(clippy::items_after_statements)]
+        unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, bytes: Str) {
+            // SAFETY: the test supplies the live vector for the call.
+            let seen = unsafe { &mut *ctx.cast::<Vec<(u64, ItemStack)>>() };
+            if let Some(stack) = read_stack(bytes) {
+                seen.push((key, stack));
+            }
+        }
+        let sink = Sink {
+            ctx: (&raw mut seen).cast(),
+            put: collect,
+        };
+        assert_eq!(handler.page(0, u32::MAX, &sink), 256);
+        assert_eq!(handler.page(256, 256, &sink), 512);
+        assert_eq!(handler.page(1536, 256, &sink), 1620);
+        assert_eq!(handler.page(1620, 256, &sink), 1620);
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].0, 255);
+        assert!(same_stack(&seen[0].1, &first));
+        assert_eq!(seen[1].0, 1619);
+        assert!(same_stack(&seen[1].1, &last));
+        assert!(same_stack(&handler.container.get_stack(1619), &last));
     }
 
     #[test]

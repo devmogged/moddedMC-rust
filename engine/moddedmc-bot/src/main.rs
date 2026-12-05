@@ -5,7 +5,7 @@
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
 //!   click <action-id>      press a dialog button whose action is a custom click
 //!   click-match <prefix> <suffix>  press the unique matching action in the latest dialog
-//!   use-display <x> <y> <z> [block state]  use a block display via the companion channel
+//!   use-display <x> <y> <z> [state | offset <dx> <dy> <dz>]  use a block display via the companion channel
 //!   action <id> <pressed|held|released>  send a companion semantic action
 //!   rig-bone <name> <x> <y> <z> [count]  report a mounted rig's world-space bone
 //!   bytes                 report cumulative TCP payload bytes with `MODDEDMC_BOT_BENCH` set
@@ -22,6 +22,7 @@ mod entities;
 mod fluids;
 mod inventory;
 mod movement;
+mod particles;
 mod terrain;
 mod vehicles;
 
@@ -73,6 +74,7 @@ struct MenuState {
     reason = "the bot reports to the scenario runner on stdout"
 )]
 #[tokio::main]
+#[expect(clippy::too_many_lines, reason = "top-level scenario command dispatch")]
 async fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     let [_, addr, name] = args.as_slice() else {
@@ -104,6 +106,7 @@ async fn main() -> Result<(), String> {
         bot.capture,
         Arc::clone(&actions),
         Arc::clone(&menus),
+        bot.name,
     ));
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -205,6 +208,16 @@ async fn main() -> Result<(), String> {
             "physics" => player.lock().await.set_mode(rest),
             "input" | "fly" => movement::control(&player, &writer, verb, rest).await,
             "physics-tick" => manual_ticks(&player, &writer, &actions, rest).await,
+            "particles-clear" if rest.is_empty() => {
+                player.lock().await.particles.clear();
+                Ok(())
+            }
+            "expect" if let Some(particle) = rest.strip_prefix("particle ") => player
+                .lock()
+                .await
+                .particles
+                .check(particle)
+                .map(|count| println!("[bot] expect particle ok {particle} ({count} packets)")),
             "expect"
                 if rest.starts_with("slot ")
                     || rest.starts_with("cursor ")
@@ -390,6 +403,8 @@ async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Re
     clippy::print_stdout,
     reason = "the bot reports to the scenario runner on stdout"
 )]
+#[expect(clippy::too_many_lines, reason = "single packet dispatch loop")]
+#[expect(clippy::too_many_arguments, reason = "owned connection state")]
 async fn pump(
     mut reader: pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder<
         BufReader<pumpkin_core::net::java::JavaReadHalf>,
@@ -400,6 +415,7 @@ async fn pump(
     mut capture: Option<capture::Capture>,
     actions: Arc<Mutex<actions::State>>,
     menus: Arc<Mutex<MenuState>>,
+    name: String,
 ) {
     let keep_alive_id = CKeepAlive::to_id(CURRENT_MC_VERSION);
     let position_id = CPlayerPosition::to_id(CURRENT_MC_VERSION);
@@ -494,7 +510,13 @@ async fn pump(
             println!("[bot] dialog: {}", printable_text(&packet.payload));
         } else if packet.id == CUSTOM_PAYLOAD.0 {
             use pumpkin_protocol::ser::NetworkReadSliceExt as _;
-            if payload.get_str_borrowed().ok() == Some(SCREEN_CHANNEL)
+            let channel = payload.get_str_borrowed().ok();
+            if channel == Some("moddedmc:entity_teleport") {
+                let player = player.lock().await;
+                if let Err(error) = log_entity_teleport(payload, &player.entities) {
+                    println!("[bot] error: bad entity teleport packet: {error}");
+                }
+            } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])
                 && let Ok(screen) = serde_json::from_slice::<serde_json::Value>(body)
             {
@@ -502,6 +524,24 @@ async fn pump(
                 let mut menus = menus.lock().await;
                 menus.dialog.clear();
                 menus.screen = Some(screen);
+            } else if channel == Some("moddedmc:custom_particles")
+                && let Ok(particle) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] custom particle: {particle}");
+            } else if channel == Some("moddedmc:entity_dimensions")
+                && let Err(error) = log_entity_dimensions(payload, &player.lock().await.entities)
+            {
+                println!("[bot] error: bad entity dimensions packet: {error}");
+            } else if channel == Some("moddedmc:entity_audio")
+                && let Ok(audio) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] entity audio: {audio}");
+            } else if channel == Some("moddedmc:private_mesh") {
+                println!("[bot] private mesh for {name} ({} bytes)", payload.len());
+            } else if channel == Some("moddedmc:block_tooltip")
+                && let Ok(tooltip) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] block tooltip for {name}: {tooltip}");
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {
@@ -519,6 +559,62 @@ async fn pump(
             );
         }
     }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_entity_dimensions(
+    mut payload: &[u8],
+    entities: &entities::Entities,
+) -> Result<(), pumpkin_protocol::ser::ReadingError> {
+    use pumpkin_protocol::ser::{NetworkReadExt as _, ReadingError};
+    if payload.len() != 33 || payload.get_u8()? != 1 {
+        return Err(ReadingError::Message(
+            "unknown entity dimensions format".into(),
+        ));
+    }
+    let id = payload.get_i32_be()?;
+    let uuid = payload.get_uuid()?;
+    let width = payload.get_f32_be()?;
+    let height = payload.get_f32_be()?;
+    let eyes = payload.get_f32_be()?;
+    if let Some(entity) = entities.get(id).filter(|entity| entity.uuid == uuid) {
+        println!(
+            "[bot] entity dimensions {} {uuid}: {width:.4} {height:.4} {eyes:.4}",
+            entity.kind.resource_name,
+        );
+    }
+    Ok(())
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_entity_teleport(
+    mut payload: &[u8],
+    tracked: &entities::Entities,
+) -> Result<(), pumpkin_protocol::ser::ReadingError> {
+    use pumpkin_protocol::ser::NetworkReadExt as _;
+
+    let id = payload.get_var_int()?.0;
+    let mut read_position = || -> Result<_, pumpkin_protocol::ser::ReadingError> {
+        Ok(Vector3::new(
+            payload.get_f64()?,
+            payload.get_f64()?,
+            payload.get_f64()?,
+        ))
+    };
+    let origin = read_position()?;
+    let destination = read_position()?;
+    for _ in 0..4 {
+        payload.get_f32()?; // yaw, pitch, width and height
+    }
+    let particles = payload.get_u8()?;
+    let synced = tracked
+        .get(id)
+        .is_some_and(|entity| (entity.position - destination).length_squared() < 1e-8);
+    println!(
+        "[bot] vehicle snap from {} {} {} to {} {} {}: {particles} portal particles, synced {synced}",
+        origin.x, origin.y, origin.z, destination.x, destination.y, destination.z
+    );
+    Ok(())
 }
 
 #[expect(clippy::print_stdout, reason = "scenario packet observation")]
@@ -890,7 +986,21 @@ fn match_dialog_label(buttons: &[DialogButton], label: &str) -> Result<String, S
     )
 }
 
+/// Chat arrives as network NBT; the readable strings are enough for test assertions.
+fn printable_text(payload: &[u8]) -> String {
+    payload
+        .split(|b| !(b.is_ascii_graphic() || *b == b' '))
+        .filter(|run| run.len() >= 3)
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "unexpected dialog decoding failures must fail the test"
+)]
 mod dialog_tests {
     use super::*;
 
@@ -974,14 +1084,4 @@ mod dialog_tests {
         );
         assert!(match_dialog_label(&buttons, "forest").is_err());
     }
-}
-
-/// Chat arrives as network NBT; the readable strings are enough for test assertions.
-fn printable_text(payload: &[u8]) -> String {
-    payload
-        .split(|b| !(b.is_ascii_graphic() || *b == b' '))
-        .filter(|run| run.len() >= 3)
-        .map(String::from_utf8_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
 }

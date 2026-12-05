@@ -1,6 +1,8 @@
 //! Native stationary connector/relay gameplay. The graph remains a cache of
 //! authoritative block-entity endpoints; unloaded chunks are never forced in.
-use crate::wire_graph::{BlockPos, ConnectError, NodeKind, Port, Vertex, WireGraph, WireType};
+use crate::wire_graph::{
+    BlockPos, ConnectError, NodeKind, NodeRotation, Port, Vertex, WireGraph, WireType,
+};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -8,7 +10,7 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
-    effects::{self, Effects, ParticleOption, SOUND_BLOCKS},
+    effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
@@ -16,8 +18,12 @@ use moddedmc_api::{
     },
     items::{self, Item},
     player_transactions::{self, SlotEdit, Transactions},
+    private_mesh::{self, Mesh, PrivateMeshes},
     saved_data::{self, Key, SavedData},
-    services::create_wrench::{self, Wrench},
+    services::{
+        create_contraption,
+        create_wrench::{self, Wrench},
+    },
     stacks::{self, ItemStacks},
 };
 use std::{
@@ -33,6 +39,7 @@ const IDS: [&str; 4] = [
     "createaddition:large_connector",
     "createaddition:redstone_relay",
 ];
+pub(crate) const CONNECTOR_IDS: [&str; 3] = [IDS[0], IDS[1], IDS[2]];
 const NAMES: [&str; 4] = [
     "Connector",
     "Small Light Connector",
@@ -54,6 +61,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
@@ -61,6 +69,23 @@ static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Runtime>>> = Mutex::new(None);
+
+// The dispatcher must access our own endpoint during a synchronous active
+// move even when the operator disables externally initiated passive I/O.
+thread_local! {
+    static ACTIVE_ENDPOINT: std::cell::Cell<Option<(usize, Pos, u8)>> = const { std::cell::Cell::new(None) };
+}
+
+fn with_active_endpoint<T>(world: World<'_>, p: Pos, face: u8, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<(usize, Pos, u8)>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ACTIVE_ENDPOINT.with(|slot| slot.set(self.0));
+        }
+    }
+    let _restore = Restore(ACTIVE_ENDPOINT.with(|slot| slot.replace(Some((world.id(), p, face)))));
+    f()
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Spec {
@@ -110,8 +135,40 @@ impl Spec {
             .get()?
             .state(&format!("{}[{}]", self.id(), self.props()))
     }
-    fn limit(self) -> i32 {
-        if self.block == 2 { 5000 } else { 1000 }
+    fn transformed(mut self, axis: u8, turns: u8, rotation: NodeRotation) -> Self {
+        // RedstoneRelayBlock.transform only rotates HORIZONTAL_FACING about Y.
+        // The released connector NodeRotation.rotate also flips the facing on
+        // a half turn about X/Z, even when it is parallel to that axis.
+        if self.block == 3 && axis != 1 {
+            return self;
+        }
+        if self.block != 3 && axis != 1 && turns == 2 {
+            self.face ^= 1;
+            return self;
+        }
+        let [x, y, z] = DIR[self.face as usize];
+        let BlockPos(x, y, z) = rotation.apply(BlockPos(x, y, z));
+        if let Some(face) = DIR.iter().position(|&v| v == [x, y, z]) {
+            self.face = face as u8;
+        }
+        self
+    }
+    fn limit(self, receive: bool) -> i32 {
+        self.limit_with(receive, crate::config::get())
+    }
+    fn limit_with(self, receive: bool, settings: &crate::config::Settings) -> i32 {
+        let (input, output) = if self.block == 2 {
+            (
+                settings.large_connector_max_input,
+                settings.large_connector_max_output,
+            )
+        } else {
+            (
+                settings.small_connector_max_input,
+                settings.small_connector_max_output,
+            )
+        };
+        if receive { input } else { output }
     }
     fn model(self) -> String {
         if self.block == 3 {
@@ -197,6 +254,10 @@ impl Spec {
             .collect()
     }
     fn available(self, vertex: &Vertex, hit: [f32; 3]) -> Option<u8> {
+        self.available_precise(vertex, hit.map(f64::from))
+    }
+
+    fn available_precise(self, vertex: &Vertex, hit: [f64; 3]) -> Option<u8> {
         let [x, _, z] = hit;
         let (first, last) = if self.block == 3 {
             let output = if self.vertical {
@@ -293,8 +354,10 @@ fn actual(world: World<'_>, p: Pos) -> Option<u32> {
 }
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
+    api.require_extension(content::WorldExtension::GameTime)?;
     api.require_extension(content::WorldExtension::Signal)?;
     api.require_extension(content::WorldExtension::FaceSturdy)?;
+    api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -303,8 +366,8 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
     let effects = effects::require()?;
-    effects.require_particle_options()?;
     let _ = EFFECTS.set(effects);
+    let _ = PRIVATE_MESHES.set(private_mesh::require()?);
     let entities = entities::require()?;
     for extension in [
         EntitiesExtension::PlayerInventory,
@@ -317,6 +380,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = ENTITIES.set(entities);
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     let _ = WRENCH.set(create_wrench::require()?);
+    create_contraption::require()?;
     let _ = DATA.set(saved_data::require()?);
     crate::wire_visuals::require()?;
     Ok(())
@@ -343,7 +407,7 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         )?;
     }
     // Rotation is transient contraption data, not a 10x Cartesian state
-    // multiplier. The full transform handoff is still pending host integration.
+    // multiplier. Apply the released transform at the settlement boundary.
     for block in 0..4 {
         let specs = specs(block);
         let props: Vec<_> = specs.iter().map(|s| s.props()).collect();
@@ -405,8 +469,12 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
     interaction.on_use_on_block(reg, use_spool)?;
     interaction.on_player_will_destroy(reg, player_destroy)?;
     let wrench = WRENCH.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for id in IDS {
         if !wrench.declare(id, wrench_pickup) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        if !hooks.declare(id, transform_wire_node, settle_wire_node) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -446,6 +514,13 @@ pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
         // The host placement direction points from the new block to its
         // support, i.e. opposite the Java BlockPlaceContext clicked face.
         spec.face = args.face;
+        if !crate::config::get().connector_ignore_face_check
+            && !args
+                .world
+                .face_sturdy(offset(args.position, spec.face), spec.face ^ 1)
+        {
+            return None;
+        }
         spec.mode = crate::machines::connector_mode(
             args.world,
             offset(args.position, spec.face),
@@ -501,6 +576,48 @@ fn commit(world: World<'_>, p: BlockPos, ep: &Endpoint, vertex: &Vertex) -> bool
     vertex.save_entity(p, &mut data);
     fastnbt::to_bytes(&data).is_ok_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
 }
+
+fn transformed_node_data(spec: Spec, rotation: NodeRotation, data: &mut Compound) -> Option<()> {
+    // The legacy format uses absolute world coordinates, which must have
+    // been migrated while the source position was still known.
+    if data.contains_key("node0") {
+        return None;
+    }
+    let origin = BlockPos(0, 0, 0);
+    let mut vertex = Vertex::from_entity(spec.kind(), spec.powered, origin, data)?;
+    vertex.rotate_relative(origin, origin, rotation);
+    vertex.save_entity(origin, data);
+    Some(())
+}
+
+fn transform_wire_node(
+    offer: create_contraption::Offer<'_>,
+) -> Option<create_contraption::Replacement> {
+    let spec = *states().get(&offer.state)?;
+    let rotation = NodeRotation::from_create_turns(offer.axis, offer.turns)?;
+    let mut data = fastnbt::from_bytes::<Compound>(offer.nbt).ok()?;
+    transformed_node_data(spec, rotation, &mut data)?;
+    let state = spec
+        .transformed(offer.axis, offer.turns, rotation)
+        .state()?;
+    Some(create_contraption::Replacement {
+        state,
+        nbt: fastnbt::to_bytes(&data).ok()?,
+    })
+}
+
+fn settle_wire_node(world: World<'_>, position: Pos, _positions: &[Pos]) {
+    // Create only notifies after restoring every body entity. Observe the
+    // full saved endpoints before the next tick prunes nonreciprocal links.
+    let p = bp(position);
+    if let Some(ep) = endpoint(world, p) {
+        with_runtime(world, |r| {
+            if r.healthy {
+                r.observe(p, &ep);
+            }
+        });
+    }
+}
 fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> bool {
     let Some(now) = endpoint(world, p) else {
         return false;
@@ -513,9 +630,9 @@ fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> 
 struct Runtime {
     graph: WireGraph,
     loaded: BTreeMap<BlockPos, Spec>,
-    pending_relay: HashMap<BlockPos, u64>,
     saved: Vec<u8>,
     healthy: bool,
+    previews: HashMap<i32, bool>,
 }
 type Dimensions = BTreeMap<String, ByteArray>;
 fn dimensions(world: World<'_>) -> Option<Dimensions> {
@@ -553,6 +670,62 @@ fn with_runtime<T>(world: World<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_insert_with(|| new_runtime(world)))
+}
+
+/// The release reports this network's actual pushed FE for the current tick,
+/// not its stored buffer or the connector's configured transfer limit.
+pub(crate) fn connector_readout(world: World<'_>, position: Pos) -> Option<(&'static str, i32)> {
+    let p = bp(position);
+    let ep = endpoint(world, p)?;
+    if ep.spec.block == 3 {
+        return None;
+    }
+    let all = WORLDS.try_lock().ok()?;
+    let r = all.as_ref()?.get(&world.id())?;
+    if !r.healthy
+        || r.loaded.get(&p) != Some(&ep.spec)
+        || r.graph.vertex(p)?.slots != ep.vertex.slots
+    {
+        return None;
+    }
+    let (_, net) = r.graph.inspect_network(Port(p, 0))?;
+    Some((MODES[ep.spec.mode as usize], net.pushed))
+}
+
+/// Match the release's first available socket selection, including -1
+/// (input) when all four sockets in the focused bank are occupied.
+pub(crate) fn relay_readout(
+    world: World<'_>,
+    position: Pos,
+    hit: [f64; 3],
+) -> Option<(&'static str, i32)> {
+    let p = bp(position);
+    let ep = endpoint(world, p)?;
+    if ep.spec.block != 3 {
+        return None;
+    }
+    let local = [
+        hit[0] - f64::from(position.x),
+        hit[1] - f64::from(position.y),
+        hit[2] - f64::from(position.z),
+    ];
+    if !local.iter().all(|coord| coord.is_finite()) {
+        return None;
+    }
+    let output = ep
+        .spec
+        .available_precise(&ep.vertex, local)
+        .is_some_and(|slot| slot >= 4);
+    let all = WORLDS.try_lock().ok()?;
+    let r = all.as_ref()?.get(&world.id())?;
+    if !r.healthy
+        || r.loaded.get(&p) != Some(&ep.spec)
+        || r.graph.vertex(p)?.slots != ep.vertex.slots
+    {
+        return None;
+    }
+    let (_, net) = r.graph.inspect_network(Port(p, u8::from(output)))?;
+    Some((if output { "pull" } else { "push" }, net.pushed))
 }
 impl Runtime {
     fn observe(&mut self, p: BlockPos, ep: &Endpoint) {
@@ -604,11 +777,16 @@ impl Runtime {
 // Pull mode accepts passive input, push mode provides passive extraction.
 pub(crate) fn passive_access(world: World<'_>, p: Pos, face: u8) -> Option<u8> {
     let spec = *states().get(&actual(world, p)?)?;
-    Some(passive_flags(spec, face))
+    let own_move = ACTIVE_ENDPOINT.with(|slot| slot.get() == Some((world.id(), p, face)));
+    Some(passive_flags_with(
+        spec,
+        face,
+        own_move || crate::config::get().connector_allow_passive_io,
+    ))
 }
-fn passive_flags(spec: Spec, face: u8) -> u8 {
+fn passive_flags_with(spec: Spec, face: u8, allow_passive_io: bool) -> u8 {
     use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
-    if spec.block == 3 || spec.face != face {
+    if !allow_passive_io || spec.block == 3 || spec.face != face {
         0
     } else {
         match spec.mode {
@@ -617,6 +795,40 @@ fn passive_flags(spec: Spec, face: u8) -> u8 {
             _ => 0,
         }
     }
+}
+pub(crate) fn passive_quote(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    receive: bool,
+) -> Option<(Pos, u32, i64)> {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    if passive_access(world, p, face)? != if receive { RECEIVE } else { EXTRACT } {
+        return None;
+    }
+    let ep = endpoint(world, bp(p))?;
+    let worlds = WORLDS.try_lock().ok()?;
+    let r = worlds.as_ref()?.get(&world.id())?;
+    if !r.healthy || r.loaded.get(&bp(p)) != Some(&ep.spec) {
+        return None;
+    }
+    let cached = r.graph.vertex(bp(p))?;
+    if cached.kind != ep.vertex.kind || cached.slots != ep.vertex.slots {
+        return None;
+    }
+    let (key, net) = r.graph.inspect_network(Port(bp(p), 0))?;
+    let (input, output) = net.stored();
+    let available = (if receive {
+        net.max_buffer().wrapping_sub(input)
+    } else {
+        output
+    })
+    .min(ep.spec.limit(receive));
+    Some((
+        pos(key.0),
+        u32::from(key.1) + 1,
+        i64::from(available.max(0)),
+    ))
 }
 pub(crate) fn passive_transfer(
     world: World<'_>,
@@ -631,11 +843,22 @@ pub(crate) fn passive_transfer(
     if amount <= 0 || passive_access(world, p, face) != Some(required) {
         return 0;
     }
+    if simulate {
+        let Some((_, _, available)) = passive_quote(world, p, face, receive) else {
+            return 0;
+        };
+        let Some(ep) = endpoint(world, bp(p)) else {
+            return 0;
+        };
+        return amount
+            .min(ep.spec.limit(receive))
+            .min(available.min(i64::from(i32::MAX)) as i32);
+    }
     let Some(ep) = endpoint(world, bp(p)) else {
         return 0;
     };
-    // An active connector may query an adjacent connector while holding the
-    // graph lock. Reject that reentrant path, never deadlock or duplicate FE.
+    // Reject concurrent graph mutation; active foreign routes release this
+    // lock before invoking the stationary service.
     let Ok(mut worlds) = WORLDS.try_lock() else {
         return 0;
     };
@@ -652,7 +875,7 @@ pub(crate) fn passive_transfer(
         return 0;
     };
     let before = net.clone();
-    let amount = amount.min(ep.spec.limit());
+    let amount = amount.min(ep.spec.limit(receive));
     let accepted = if receive {
         net.push(amount, simulate)
     } else {
@@ -663,6 +886,54 @@ pub(crate) fn passive_transfer(
             *net = before;
         }
         return 0;
+    }
+    accepted
+}
+pub(crate) fn extract_to(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    let Some((owner, slot, _)) = passive_quote(world, p, face, false) else {
+        return 0;
+    };
+    let Some(before) = world.entity_snapshot(p) else {
+        return 0;
+    };
+    let reserved = passive_transfer(world, p, face, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = (|| {
+            if world.entity_snapshot(p)?.incarnation != before.incarnation {
+                return None;
+            }
+            let (current_owner, current_slot, _) = passive_quote(world, p, face, false)?;
+            if (current_owner, current_slot) != (owner, slot) {
+                return None;
+            }
+            let mut worlds = WORLDS.try_lock().ok()?;
+            let r = worlds.as_mut()?.get_mut(&world.id())?;
+            let port = Port(bp(p), 0);
+            let net = r.graph.network(port)?;
+            let previous = net.clone();
+            if !net.refund_pull(refund) {
+                return None;
+            }
+            if !r.persist_checked(world) {
+                *r.graph.network(port)? = previous;
+                return None;
+            }
+            Some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("createaddition wire extraction refund failed");
+        }
     }
     accepted
 }
@@ -742,9 +1013,26 @@ fn preview_selection(item: &str, raw: &[u8]) -> Option<(WireType, BlockPos, u8)>
 }
 
 fn held_previews(world: World<'_>) {
-    let (Some(&entities), Some(&effects)) = (ENTITIES.get(), EFFECTS.get()) else {
+    const WIRE: &str = "createaddition:held_wire";
+    const LIGHTS: [(&str, &str); 3] = [
+        (
+            "createaddition:held_wire_red",
+            "createaddition:textures/wire/light_red.png",
+        ),
+        (
+            "createaddition:held_wire_green",
+            "createaddition:textures/wire/light_green.png",
+        ),
+        (
+            "createaddition:held_wire_blue",
+            "createaddition:textures/wire/light_blue.png",
+        ),
+    ];
+    let (Some(&entities), Some(&meshes)) = (ENTITIES.get(), PRIVATE_MESHES.get()) else {
         return;
     };
+    let mut previous = with_runtime(world, |r| std::mem::take(&mut r.previews));
+    let mut next = HashMap::new();
     for player in entities.players(world) {
         let Some(Some((wire, p, slot, location))) = entities.with_entity(world, player, |entity| {
             let selected = entity.player_selected_slot()?;
@@ -765,19 +1053,52 @@ fn held_previews(world: World<'_>) {
         }
         let tip =
             crate::wire_visuals::endpoint(p, ep.spec.block, ep.spec.face, ep.spec.vertical, slot);
-        for (position, rgb) in crate::wire_visuals::preview_points(p, tip, location, wire) {
-            effects.particles_with_options(
-                world,
-                "minecraft:dust",
-                position,
-                [0.0; 3],
-                0.0,
-                1,
-                ParticleOption::Dust { rgb, scale: 0.2 },
-                Some(player),
-            );
+        let Some(geometry) = crate::wire_visuals::preview_geometry(
+            p,
+            tip,
+            location,
+            wire,
+            crate::config::get().small_connector_wire_length,
+        ) else {
+            continue;
+        };
+        let texture = match wire {
+            WireType::Copper => "createaddition:textures/wire/copper.png",
+            WireType::Gold => "createaddition:textures/wire/gold.png",
+            WireType::Electrum => "createaddition:textures/wire/electrum.png",
+            WireType::Festive => "createaddition:textures/wire/festive.png",
+        };
+        let mesh = |texture, quads| Mesh {
+            texture,
+            origin: geometry.origin,
+            color: 0xffffffff,
+            ttl: 8,
+            first_person_only: false,
+            quads,
+        };
+        if !meshes.show(world, player, WIRE, &mesh(texture, &geometry.wire)) {
+            continue;
+        }
+        let was_festive = previous.remove(&player).unwrap_or(false);
+        let festive = wire == WireType::Festive;
+        for ((key, texture), quads) in LIGHTS.into_iter().zip(&geometry.lights) {
+            if festive && !quads.is_empty() {
+                meshes.show(world, player, key, &mesh(texture, quads));
+            } else if was_festive {
+                meshes.clear(world, player, key);
+            }
+        }
+        next.insert(player, festive);
+    }
+    for (player, festive) in previous {
+        meshes.clear(world, player, WIRE);
+        if festive {
+            for (key, _) in LIGHTS {
+                meshes.clear(world, player, key);
+            }
         }
     }
+    with_runtime(world, |r| r.previews = next);
 }
 fn clear_selection(data: &mut Compound) {
     if let Some(Value::Compound(c)) = data.get_mut("components") {
@@ -1191,17 +1512,83 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
                 })
     })
 }
+
+// The release's scheduled tick is not cancelled when a short input pulse
+// ends. An unpowered relay always turns on when that tick executes.
+fn relay_tick_power(powered: bool, input: bool) -> bool {
+    !powered || input
+}
+// A loaded air block cannot provide either the release's connector arm
+// support or relay center support. Do not mistake an unloaded neighbor
+// or a partial support shape for air; exact support geometry is #389.
+fn support_lost(world: World<'_>, p: Pos, spec: Spec) -> bool {
+    if spec.block != 3 && crate::config::get().connector_ignore_face_check {
+        return false;
+    }
+    let support = if spec.block == 3 && !spec.vertical {
+        0
+    } else {
+        spec.face
+    };
+    actual(world, offset(p, support))
+        .and_then(|id| CONTENT.get()?.describe_state(id))
+        .is_some_and(|name| {
+            matches!(
+                name.split('[').next(),
+                Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+            )
+        })
+}
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    with_runtime(world, |r| {
+    // The host dispatches content callbacks even while /tick freeze is
+    // active. Scheduled redstone transitions follow the world game clock.
+    let game_time = world.game_time();
+    // Destruction invokes replacement and disconnect callbacks, so do this
+    // before taking the wire graph lock.
+    for event in events {
+        if event.reason != content::NEIGHBOR_CHANGED {
+            continue;
+        }
+        if let Some(state) = actual(world, event.position)
+            && let Some(spec) = states().get(&state).copied()
+            && support_lost(world, event.position, spec)
+        {
+            // Like the release, unlink while the old block entity is still
+            // addressable. The replacement callback sees no remaining wires.
+            if let Some(wires) = disconnect(world, bp(event.position)) {
+                for wire in wires {
+                    let (id, count) = wire.wire_drop();
+                    drop_item(world, bp(event.position), id, i32::from(count));
+                }
+                world.destroy(event.position, true);
+            }
+        }
+    }
+    let loaded = with_runtime(world, |r| {
         if !r.healthy {
-            return;
+            return Vec::new();
         }
         for event in events {
             let p = bp(event.position);
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&p);
                 r.graph.unload(p);
-                r.pending_relay.remove(&p);
+                continue;
+            }
+            if event.reason == content::NEIGHBOR_CHANGED {
+                if let Some(now) = game_time
+                    && let Some(spec) = actual(world, event.position)
+                        .and_then(|state| states().get(&state).copied())
+                    && spec.block == 3
+                    && redstone(world, event.position, spec) != spec.powered
+                {
+                    if r.graph.vertex(p).is_none()
+                        && let Some(ep) = endpoint(world, p)
+                    {
+                        r.observe(p, &ep);
+                    }
+                    r.graph.schedule_relay(p, now.saturating_add(2));
+                }
                 continue;
             }
             if !matches!(
@@ -1213,11 +1600,33 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             if !states().contains_key(&event.previous) && !states().contains_key(&event.state) {
                 continue;
             }
+            if states()
+                .get(&event.previous)
+                .is_some_and(|old| old.block == 3)
+                && states().get(&event.state).is_none_or(|new| new.block != 3)
+            {
+                r.graph.clear_relay_tick(p);
+            }
             if let Some(ep) = endpoint(world, p) {
+                // The Java release migrates absolute legacy node NBT during
+                // load. Persist the relative form before it can be captured
+                // by a Create contraption, whose snapshot omits source XYZ.
+                if ep.data.contains_key("node0") {
+                    commit(world, p, &ep, &ep.vertex);
+                }
                 r.observe(p, &ep);
+                if event.reason == content::STATE_CHANGED
+                    && ep.spec.block == 3
+                    && states()
+                        .get(&event.previous)
+                        .is_none_or(|old| old.block != 3)
+                    && let Some(now) = game_time
+                    && redstone(world, event.position, ep.spec) != ep.spec.powered
+                {
+                    r.graph.schedule_relay(p, now.saturating_add(1));
+                }
             } else if actual(world, event.position).is_some_and(|id| !states().contains_key(&id)) {
                 r.loaded.remove(&p);
-                r.pending_relay.remove(&p);
                 r.graph.mark_missing(p);
             }
         }
@@ -1243,37 +1652,39 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
         }
         r.graph.tick();
-        for (&p, s) in &mut r.loaded {
+        r.loaded.keys().copied().collect::<Vec<_>>()
+    });
+    for p in loaded {
+        let active = with_runtime(world, |r| {
+            let s = r.loaded.get_mut(&p)?;
             if s.block == 3 {
-                let powered = redstone(world, pos(p), *s);
-                if powered != s.powered {
-                    let due = r.pending_relay.entry(p).or_insert(tick + 2);
-                    if tick >= *due {
-                        let mut next = *s;
-                        next.powered = powered;
-                        if let Some(state) = next.state()
-                            && world.write(&[BlockUpdate {
+                if game_time.is_some_and(|now| r.graph.relay_due(p).is_some_and(|due| now >= due)) {
+                    let powered = relay_tick_power(s.powered, redstone(world, pos(p), *s));
+                    let mut next = *s;
+                    next.powered = powered;
+                    if next == *s
+                        || next.state().is_some_and(|state| {
+                            world.write(&[BlockUpdate {
                                 position: pos(p),
                                 state,
                                 flags: content::UPDATE_CLIENTS,
                             }]) == 1
-                        {
-                            *s = next;
-                            r.graph.set_powered(p, powered);
-                            r.pending_relay.remove(&p);
-                        }
+                        })
+                    {
+                        *s = next;
+                        r.graph.set_powered(p, powered);
+                        r.graph.clear_relay_tick(p);
                     }
-                } else {
-                    r.pending_relay.remove(&p);
                 }
-                continue;
+                return None;
             }
-            let Some(net) = r.graph.network(Port(p, 0)) else {
-                continue;
-            };
+            let net = r.graph.network(Port(p, 0))?;
             if s.block == 1 {
                 net.demand(1);
-                let has = net.pull(1, false) > 0;
+                let has = net.pull(
+                    crate::config::get().small_light_connector_consumption,
+                    false,
+                ) > 0;
                 if let Some(ep) = endpoint(world, p) {
                     let mut data = ep.data;
                     let before = match data.get("tick_toggle_timer") {
@@ -1321,59 +1732,68 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             {
                 // Adjacent connectors share the same runtime lock. Their
                 // passive capability must be serviced directly by the graph.
-                if other.face == s.face ^ 1 {
+                if crate::config::get().connector_allow_passive_io && other.face == s.face ^ 1 {
                     let here = Port(p, 0);
                     let there = Port(bp(adjacent), 0);
-                    let limit = s.limit().min(other.limit());
+                    let limit = match (s.mode, other.mode) {
+                        (1, 2) => s.limit(true).min(other.limit(false)),
+                        (2, 1) => s.limit(false).min(other.limit(true)),
+                        _ => 0,
+                    };
                     match (s.mode, other.mode) {
-                        (1, 2) => {
+                        (1, 2) if limit > 0 => {
                             r.graph.transfer_between(there, here, limit, false);
                         }
-                        (2, 1) => {
+                        (2, 1) if limit > 0 => {
                             r.graph.transfer_between(here, there, limit, true);
                         }
                         _ => {}
                     }
                 }
-                continue;
+                return None;
             }
-            match s.mode {
-                1 => {
-                    let request = net.push(s.limit(), true);
-                    let amount = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        request,
-                        false,
-                        false,
-                    );
-                    net.push(amount, false);
+            matches!(s.mode, 1 | 2).then_some((*s, adjacent))
+        });
+        let Some((s, adjacent)) = active else {
+            continue;
+        };
+        // The service can route back into a different network in this DLL.
+        // Never hold the graph lock across simulation or settlement.
+        if s.mode == 1 {
+            with_active_endpoint(world, pos(p), s.face, || {
+                crate::machines::move_energy(
+                    world,
+                    adjacent,
+                    s.face ^ 1,
+                    pos(p),
+                    s.face,
+                    s.limit(true),
+                )
+            });
+        } else {
+            let demand = crate::machines::endpoint_transfer(
+                world,
+                adjacent,
+                s.face ^ 1,
+                s.limit(false),
+                true,
+                true,
+            );
+            let amount = with_runtime(world, |r| {
+                if r.loaded.get(&p) != Some(&s) {
+                    return 0;
                 }
-                2 => {
-                    let demand = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        s.limit(),
-                        true,
-                        true,
-                    );
+                r.graph.network(Port(p, 0)).map_or(0, |net| {
                     let requested = net.demand(demand);
-                    let amount = net.pull(requested, true);
-                    let committed = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        amount,
-                        true,
-                        false,
-                    );
-                    net.pull(committed, false);
-                }
-                _ => {}
-            }
+                    net.pull(requested, true)
+                })
+            });
+            with_active_endpoint(world, pos(p), s.face, || {
+                crate::machines::move_energy(world, pos(p), s.face, adjacent, s.face ^ 1, amount)
+            });
         }
+    }
+    with_runtime(world, |r| {
         r.persist(world);
         // The projection is not authoritative graph state. Reconcile at 2Hz
         // and never force unloaded chunks or draw unverified one-sided links.
@@ -1453,9 +1873,76 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
     1
 }
 
+pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<'_>) -> i32 {
+    with_runtime(world, |r| {
+        if !r.healthy {
+            command.reply("This dimension has no readable wire graph");
+            return 0;
+        }
+        match tag {
+            4 => {
+                let (nodes, loaded, checked, networks) = r.graph.stats();
+                command.reply(&format!(
+                    "{nodes} wire nodes ({loaded} loaded, {checked} checked against the world), {networks} networks, {} positions waiting for loaded chunks",
+                    r.graph.unresolved().len()
+                ));
+                1
+            }
+            5 => {
+                let count = r.graph.verify_all();
+                command.reply(&format!(
+                    "Checking {count} wire nodes against the world (loaded chunks only)"
+                ));
+                i32::try_from(count).unwrap_or(i32::MAX)
+            }
+            6 => {
+                let positions: std::collections::BTreeSet<_> = r
+                    .graph
+                    .positions()
+                    .chain(r.loaded.keys().copied())
+                    .collect();
+                let mut observations = Vec::new();
+                let mut loaded = BTreeMap::new();
+                for p in positions {
+                    if let Some(ep) = endpoint(world, p) {
+                        loaded.insert(p, ep.spec);
+                        observations.push((p, ep.vertex));
+                    } else if !actual(world, pos(p)).is_some_and(|id| !states().contains_key(&id)) {
+                        command.reply(
+                            "Cannot rebuild the wire graph until all saved nodes are readable",
+                        );
+                        return 0;
+                    }
+                }
+                if !r.graph.rebuild_loaded(observations) {
+                    command.reply(
+                        "Cannot rebuild the wire graph without unresolved nodes or lost buffers",
+                    );
+                    return 0;
+                }
+                r.loaded = loaded;
+                if !r.persist_checked(world) {
+                    command.reply("Rebuilt the wire graph, but could not save it");
+                    return 0;
+                }
+                command.reply("Rebuilt the wire graph");
+                1
+            }
+            _ => 0,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scheduled_relay_tick_preserves_release_short_pulse_behavior() {
+        assert!(relay_tick_power(false, false));
+        assert!(relay_tick_power(false, true));
+        assert!(!relay_tick_power(true, false));
+        assert!(relay_tick_power(true, true));
+    }
     #[test]
     fn stable_state_budget_and_relay_selection() {
         assert_eq!((0..4).map(|i| specs(i).len()).sum::<usize>(), 208);
@@ -1465,6 +1952,88 @@ mod tests {
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(0));
         s.vertical = true;
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(4));
+    }
+
+    #[test]
+    fn relay_selection_uses_exact_hit_and_release_socket_order() {
+        let mut vertex = Vertex::new(NodeKind::Relay, false);
+        for vertical in [false, true] {
+            for face in 2..=5 {
+                let s = Spec {
+                    face,
+                    vertical,
+                    ..specs(3)[0]
+                };
+                let (axis, lower_is_output) = match (vertical, face) {
+                    (false, 2) => (2, true),
+                    (false, 3) => (2, false),
+                    (false, 4) => (0, true),
+                    (false, _) => (0, false),
+                    (true, 2) => (0, true),
+                    (true, 3) => (0, false),
+                    (true, 4) => (2, false),
+                    (true, _) => (2, true),
+                };
+                let mut hit = [0.5; 3];
+                hit[axis] = 0.5 - 1e-10;
+                assert_eq!(
+                    s.available_precise(&vertex, hit),
+                    Some(if lower_is_output { 4 } else { 0 })
+                );
+                hit[axis] = 0.5 + 1e-10;
+                assert_eq!(
+                    s.available_precise(&vertex, hit),
+                    Some(if lower_is_output { 0 } else { 4 })
+                );
+                hit[axis] = 0.5;
+                assert_eq!(s.available_precise(&vertex, hit), Some(0));
+            }
+        }
+        let s = specs(3)[0];
+        for slot in 4..8 {
+            assert_eq!(s.available_precise(&vertex, [0.5, 0.5, 0.25]), Some(slot));
+            vertex.slots.insert(
+                slot,
+                crate::wire_graph::WireEnd {
+                    other: BlockPos(i32::from(slot), 0, 0),
+                    slot: 0,
+                    wire: WireType::Copper,
+                },
+            );
+        }
+        assert_eq!(s.available_precise(&vertex, [0.5, 0.5, 0.25]), None);
+    }
+    #[test]
+    fn settlement_rotates_relative_nodes_and_preserves_modes_and_payload() {
+        let spec = specs(0)
+            .into_iter()
+            .find(|s| s.face == 4 && s.mode == 2 && s.girder)
+            .unwrap();
+        let rotation = NodeRotation::from_create_turns(1, 1).unwrap();
+        let next = spec.transformed(1, 1, rotation);
+        assert_eq!(next, Spec { face: 3, ..spec });
+        let mut data = fastnbt::nbt!({
+            "nodes": [{"id": 0i32, "other": 2i32, "type": 0i32, "x": -1i32, "y": 0i32, "z": -1i32}],
+            "unrelated": 42i32
+        });
+        let Value::Compound(ref mut data) = data else {
+            panic!("compound")
+        };
+        transformed_node_data(spec, rotation, data).unwrap();
+        let origin = BlockPos(100, 80, -120);
+        let node = Vertex::from_entity(next.kind(), next.powered, origin, data).unwrap();
+        assert_eq!(node.slots[&0].other, BlockPos(99, 80, -119));
+        assert_eq!(node.slots[&0].slot, 2);
+        assert_eq!(node.slots[&0].wire, WireType::Copper);
+        assert_eq!(data["unrelated"], Value::Int(42));
+        let relay = specs(3)
+            .into_iter()
+            .find(|s| s.face == 2 && s.vertical && s.powered)
+            .unwrap();
+        assert_eq!(relay.transformed(0, 1, NodeRotation::X270), relay);
+        assert_eq!(relay.transformed(1, 1, rotation), Spec { face: 4, ..relay });
+        data.insert("node0".into(), Value::Int(1));
+        assert!(transformed_node_data(spec, rotation, data).is_none());
     }
     #[test]
     fn passive_capability_only_exposes_support_face_and_mode() {
@@ -1477,10 +2046,32 @@ mod tests {
                         (0..=2, 2, true) => EXTRACT,
                         _ => 0,
                     };
-                    assert_eq!(passive_flags(spec, face), expected);
+                    assert_eq!(passive_flags_with(spec, face, true), expected);
                 }
             }
         }
+    }
+    #[test]
+    fn connector_limits_use_configured_input_and_output_rates() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        let small = specs(0)[0];
+        let large = specs(2)[0];
+        assert_eq!(small.limit_with(true, &settings), 250);
+        assert_eq!(small.limit_with(false, &settings), 350);
+        assert_eq!(large.limit_with(true, &settings), 6000);
+        assert_eq!(large.limit_with(false, &settings), 7000);
+    }
+    #[test]
+    fn passive_io_setting_disables_both_directions() {
+        use moddedmc_api::services::stationary_energy::RECEIVE;
+        let spec = specs(0).into_iter().find(|spec| spec.mode == 1).unwrap();
+        assert_eq!(passive_flags_with(spec, spec.face, true), RECEIVE);
+        assert_eq!(passive_flags_with(spec, spec.face, false), 0);
     }
     #[test]
     fn spool_selection_keeps_other_components_until_second_click() {

@@ -79,13 +79,14 @@ wait 0.5
 bot use 3090 100 3090 south main 0.5 0.5 1
 await-cmd 12 block data:.*minecraft:emerald && data get block 3090 100 3090 TravellingPackages
 cmd item replace entity tester hotbar.0 with create:wrench
-wait 0.5
-bot use 3090 100 3090 south main 0.5 0.5 1
-wait 0.5
-cmd tp tester 3096.5 100 3092.5 180 0
-wait 0.5
-bot use 3096 100 3090 south main 0.5 0.5 1
+cmd tp tester 3093.5 100 3094.5 180 21
 wait 1
+bot input sneak
+wait 0.5
+bot look 180 21
+bot use-item main
+wait 1
+bot input none
 cmd kinetics 3090 100 3090
 cmd kinetics 3096 100 3090
 cmd data get block 3090 100 3090 Connections
@@ -97,12 +98,11 @@ await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item
 cmd data get entity @e[type=minecraft:item,x=3090.5,y=100.5,z=3090.5,distance=..8,nbt={Item:{id:"create:cardboard_package_12x12"}},limit=1] Item
 wait 0.5
 expect Item has the following entity data:.*Depot.*count: 11, id: "minecraft:emerald".*count: 1, id: "create:cardboard_package_12x12"
-bot use 3096 100 3090 south main 0.5 0.5 1
+bot input sneak
 wait 0.5
-cmd tp tester 3090.5 100 3092.5 180 0
+bot use-item main
 wait 0.5
-bot use 3090 100 3090 south main 0.5 0.5 1
-wait 0.5
+bot input none
 cmd clear tester minecraft:iron_chain 0
 wait 0.5
 expect Found 2 matching item

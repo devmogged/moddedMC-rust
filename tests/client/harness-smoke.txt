@@ -1,0 +1,17 @@
+seed 12345
+area -1 -64 -3 1 319 1
+properties save-player-data=true
+start
+cmd setblock 0 149 0 minecraft:diamond_block
+cmd setblock 0 149 -3 minecraft:stone
+client join
+client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client screenshot {"name":"diamond","hide_hud":true}
+cmd item replace entity TestClient armor.chest with minecraft:leather_chestplate
+client disconnect
+restart
+client reconnect
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "minecraft:leather_chestplate"$
+stop

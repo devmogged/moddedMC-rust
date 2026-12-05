@@ -1,0 +1,157 @@
+# Connect two ordered gauge panels to a passive Display Link; persist, disconnect, and break either end.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3164.5 104 3164.5
+wait 3
+cmd fill 3156 97 3156 3175 110 3175 minecraft:air
+cmd fill 3156 99 3156 3175 99 3175 minecraft:stone
+cmd setblock 3160 100 3160 minecraft:chest
+cmd setblock 3160 100 3161 create:packager[facing=south,powered=false]
+cmd setblock 3160 101 3161 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3160 101 3161 {Freq:[I;12,23,34,45]}
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:factory_gauge 3
+cmd tp tester 3160.5 100 3163.5 180 0
+bot hotbar 0
+wait 0.5
+bot use 3160 101 3161 south main 0.5 0.2 1
+wait 0.5
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*Freq:.*12, 23, 34, 45.*create:factory_gauge
+cmd tp tester 3162.5 100 3167.5 180 30
+wait 0.5
+bot use 3162 99 3165 up main 0.75 1 0.25
+wait 1
+cmd data get block 3162 100 3165 bottom_left.Freq
+wait 0.5
+expect 3162, 100, 3165 has the following block data:.*12, 23, 34, 45
+bot use 3162 100 3165 up main 0.25 0.125 0.75
+wait 0.5
+cmd data get block 3162 100 3165 top_right.Freq
+wait 0.5
+expect 3162, 100, 3165 has the following block data:.*12, 23, 34, 45
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3164 99 3165 up main 0.75 1 0.25
+wait 0.5
+cmd clear tester create:factory_gauge 0
+wait 0.5
+expect No items were found
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+cmd tp tester 3162.5 100 3167.5 180 30
+wait 0.5
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3164 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 3164 100 3165 up main 0.75 0.125 0.25
+wait 1
+bot click-label Connect ingredient gauge
+wait 0.5
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+cmd data get block 3164 100 3165 bottom_left.TargetedBy
+cmd data get block 3162 100 3165 bottom_left.Targeting
+wait 0.5
+expect-all Ingredient gauge connected && 3164, 100, 3165 has the following block data:.*3162, 100, 3165.*bottom_left && 3162, 100, 3165 has the following block data:.*3164, 100, 3165.*bottom_left
+cmd setblock 3166 100 3165 create:display_link[facing=up,powered=false]
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3164 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+bot click-label Connect display link
+wait 0.5
+bot use 3166 100 3165 up main 0.5 0.5 0.5
+await-cmd 5 following block data: .*3164, 100, 3165 && data get block 3166 100 3165 LinkedGauges[0].pos
+cmd tp tester 3162.5 100 3167.5 180 30
+wait 0.5
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+bot click-label Connect display link
+wait 0.5
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3166 100 3165 up main 0.5 0.5 0.5
+await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[1].pos
+await-cmd 5 following block data: .*3166, 100, 3165 && data get block 3162 100 3165 bottom_left.TargetedByLinks
+await-cmd 5 following block data: .*3166, 100, 3165 && data get block 3164 100 3165 bottom_left.TargetedByLinks
+# The Display Link's source block is a Factory Gauge; its own support behaviour
+# supplies the ordered list of the two connected panels to gauge_status.
+cmd setblock 3166 98 3165 minecraft:stone
+cmd setblock 3166 99 3165 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3169 101 3165 create:display_board[facing=north]
+cmd setblock 3168 101 3165 create:display_board[facing=north]
+cmd setblock 3169 100 3165 create:display_board[facing=north]
+cmd setblock 3168 100 3165 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3169 101 3165 YSize
+cmd setblock 3170 101 3165 create:cogwheel[axis=z]
+cmd setblock 3170 101 3166 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3170 101 3166
+cmd kinetics 3170 101 3166 64
+await-cmd 5 ^create:display_board.*Speed=-?64 && kinetics 3169 101 3165
+await-cmd 8 following block data: 1b$ && data get block 3169 101 3165 "moddedmc:Running"
+cmd data merge block 3166 100 3165 {TargetOffset:[I;3,1,0]}
+bot use 3166 100 3165 north
+wait 0.5
+bot click-label Factory Gauge Status
+await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
+await-cmd 5 following block data: 0$ && data get block 3166 100 3165 Source.Format
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[2].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[2].Text
+bot use 3166 100 3165 north
+wait 0.5
+bot click-label Factory Gauge Status - Full Number
+await-cmd 5 following block data: 1$ && data get block 3166 100 3165 Source.Format
+cmd setblock 3166 100 3166 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 3166 100 3165 create:display_link[facing=up,powered=true]
+# An untouched false flag is absent in the compact panel NBT. Seed a stale true
+# value and verify the passive support clears it even while powered.
+cmd data merge block 3162 100 3165 {bottom_left:{RedstonePowered:1b}}
+await-cmd 5 following block data: 0b && data get block 3162 100 3165 bottom_left.RedstonePowered
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 following block data: .*3164, 100, 3165 && data get block 3166 100 3165 LinkedGauges[0].pos
+await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[1].pos
+await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
+await-cmd 5 following block data: 1$ && data get block 3166 100 3165 Source.Format
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[1].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[1].Text
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3164 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+bot click-label Disconnect support link 3166, 100, 3165
+await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[0].pos
+await-cmd 5 following block data: \[\] && data get block 3164 100 3165 bottom_left.TargetedByLinks
+cmd setblock 3166 100 3165 minecraft:air
+await-cmd 5 following block data: \[\] && data get block 3162 100 3165 bottom_left.TargetedByLinks
+cmd setblock 3166 100 3165 create:display_link[facing=up,powered=false]
+cmd tp tester 3162.5 100 3167.5 180 30
+wait 0.5
+bot use 3162 100 3165 up main 0.75 0.125 0.25
+wait 0.5
+bot click-label Connect display link
+wait 0.5
+cmd tp tester 3164.5 100 3167.5 180 30
+wait 0.5
+bot use 3166 100 3165 up main 0.5 0.5 0.5
+await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[0].pos
+cmd setblock 3162 100 3165 minecraft:air
+await-cmd 5 following block data: \[\] && data get block 3166 100 3165 LinkedGauges
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

@@ -33,7 +33,7 @@ expect ^\[bot\] expect block ok 2390 100 2390
 expect ^\[bot\] expect block ok 2393 100 2390
 expect ^\[bot\] expect entity ok
 cmd setblock 2392 104 2391 minecraft:redstone_block
-wait 0.35
+await-cmd 10 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=true]
 cmd save-all flush
 stop
 start
@@ -42,6 +42,7 @@ wait 3
 expect \[bot\] joined as tester
 bot expect block 2393 100 2390 minecraft:redstone_lamp[lit=false]
 await 6 ^\[bot\] expect block ok 2393 100 2390
+await-cmd 10 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=true]
 bot expect block 2393 104 2390 minecraft:redstone_lamp[lit=true]
 await 6 ^\[bot\] expect block ok 2393 104 2390
 bot expect entity minecraft:block_display near 2390.5 108.5 2389.5 within 0.05 count 2

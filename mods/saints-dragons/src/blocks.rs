@@ -78,6 +78,16 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                     map_color: Some("color_purple"),
                 },
             )?;
+        } else if name == "ignivorus_incubator_block" {
+            content.set_block_material(
+                registry,
+                "saintsdragons:ignivorus_incubator_block",
+                &BlockMaterial {
+                    template: "minecraft:raw_iron_block",
+                    hardness: None,
+                    map_color: Some("color_red"),
+                },
+            )?;
         }
     }
     Ok(())

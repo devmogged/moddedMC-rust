@@ -20,6 +20,9 @@ bot use 1029 100 1025 west
 await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:connector if block 1028 100 1025 createaddition:connector
 cmd clear tester
 cmd gamemode survival tester
+cmd item replace entity tester hotbar.1 with create:wrench
+bot hotbar 0
+wait 0.5
 cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
 wait 0.5
 bot use 1025 100 1025
@@ -27,7 +30,7 @@ wait 0.5
 bot use 1028 100 1025
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
 await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
-cmd item replace entity tester weapon.mainhand with create:wrench
+bot hotbar 1
 wait 0.5
 bot use 1025 100 1025
 await 5 \[bot\] sound: block\.bone_block\.hit
@@ -45,7 +48,8 @@ wait 3
 cmd tp tester 1026.5 101 1023.5
 wait 3
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
-cmd item replace entity tester weapon.mainhand with create:wrench
+bot hotbar 1
+await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
 bot input sneak
 wait 0.5
 bot use 1025 100 1025 up
@@ -85,13 +89,17 @@ await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
 cmd setblock 1028 100 1025 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
 await-cmd 5 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay
 cmd clear tester
+cmd item replace entity tester hotbar.2 with create:wrench
+bot hotbar 0
+wait 0.5
 cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
 wait 0.5
 bot use 1025 100 1025
 wait 0.5
 bot use 1028 100 1025
 await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
-cmd item replace entity tester weapon.mainhand with create:wrench
+await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
+bot hotbar 2
 wait 0.5
 bot input sneak
 wait 0.5

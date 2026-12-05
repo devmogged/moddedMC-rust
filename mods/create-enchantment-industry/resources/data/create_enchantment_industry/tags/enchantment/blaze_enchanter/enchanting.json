@@ -1,0 +1,241 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "minecraft:aqua_affinity",
+      "required": false
+    },
+    {
+      "id": "minecraft:bane_of_arthropods",
+      "required": false
+    },
+    {
+      "id": "zenith:bane_of_illagers",
+      "required": false
+    },
+    {
+      "id": "zenith:berserkers_fury",
+      "required": false
+    },
+    {
+      "id": "minecraft:blast_protection",
+      "required": false
+    },
+    {
+      "id": "create:capacity",
+      "required": false
+    },
+    {
+      "id": "zenith:capturing",
+      "required": false
+    },
+    {
+      "id": "zenith:chainsaw",
+      "required": false
+    },
+    {
+      "id": "minecraft:channeling",
+      "required": false
+    },
+    {
+      "id": "zenith:chromatic",
+      "required": false
+    },
+    {
+      "id": "zenith:crescendo",
+      "required": false
+    },
+    {
+      "id": "minecraft:depth_strider",
+      "required": false
+    },
+    {
+      "id": "zenith:earths_boon",
+      "required": false
+    },
+    {
+      "id": "minecraft:efficiency",
+      "required": false
+    },
+    {
+      "id": "zenith:endless_quiver",
+      "required": false
+    },
+    {
+      "id": "zenith:exploitation",
+      "required": false
+    },
+    {
+      "id": "minecraft:feather_falling",
+      "required": false
+    },
+    {
+      "id": "minecraft:fire_aspect",
+      "required": false
+    },
+    {
+      "id": "minecraft:fire_protection",
+      "required": false
+    },
+    {
+      "id": "minecraft:flame",
+      "required": false
+    },
+    {
+      "id": "minecraft:fortune",
+      "required": false
+    },
+    {
+      "id": "zenith:growth_serum",
+      "required": false
+    },
+    {
+      "id": "zenith:icy_thorns",
+      "required": false
+    },
+    {
+      "id": "minecraft:impaling",
+      "required": false
+    },
+    {
+      "id": "minecraft:infinity",
+      "required": false
+    },
+    {
+      "id": "minecraft:knockback",
+      "required": false
+    },
+    {
+      "id": "zenith:knowledge",
+      "required": false
+    },
+    {
+      "id": "zenith:life_mending",
+      "required": false
+    },
+    {
+      "id": "minecraft:looting",
+      "required": false
+    },
+    {
+      "id": "minecraft:loyalty",
+      "required": false
+    },
+    {
+      "id": "minecraft:luck_of_the_sea",
+      "required": false
+    },
+    {
+      "id": "minecraft:lure",
+      "required": false
+    },
+    {
+      "id": "zenith:miners_fervor",
+      "required": false
+    },
+    {
+      "id": "minecraft:multishot",
+      "required": false
+    },
+    {
+      "id": "zenith:natures_blessing",
+      "required": false
+    },
+    {
+      "id": "zenith:obliteration",
+      "required": false
+    },
+    {
+      "id": "minecraft:piercing",
+      "required": false
+    },
+    {
+      "id": "create:potato_recovery",
+      "required": false
+    },
+    {
+      "id": "minecraft:power",
+      "required": false
+    },
+    {
+      "id": "minecraft:projectile_protection",
+      "required": false
+    },
+    {
+      "id": "minecraft:protection",
+      "required": false
+    },
+    {
+      "id": "minecraft:punch",
+      "required": false
+    },
+    {
+      "id": "minecraft:quick_charge",
+      "required": false
+    },
+    {
+      "id": "zenith:rebounding",
+      "required": false
+    },
+    {
+      "id": "zenith:reflective",
+      "required": false
+    },
+    {
+      "id": "minecraft:respiration",
+      "required": false
+    },
+    {
+      "id": "minecraft:riptide",
+      "required": false
+    },
+    {
+      "id": "zenith:scavenger",
+      "required": false
+    },
+    {
+      "id": "minecraft:sharpness",
+      "required": false
+    },
+    {
+      "id": "zenith:shield_bash",
+      "required": false
+    },
+    {
+      "id": "minecraft:silk_touch",
+      "required": false
+    },
+    {
+      "id": "minecraft:smite",
+      "required": false
+    },
+    {
+      "id": "zenith:spearfishing",
+      "required": false
+    },
+    {
+      "id": "zenith:splitting",
+      "required": false
+    },
+    {
+      "id": "zenith:stable_footing",
+      "required": false
+    },
+    {
+      "id": "minecraft:sweeping_edge",
+      "required": false
+    },
+    {
+      "id": "zenith:tempting",
+      "required": false
+    },
+    {
+      "id": "minecraft:thorns",
+      "required": false
+    },
+    {
+      "id": "minecraft:unbreaking",
+      "required": false
+    }
+  ]
+}

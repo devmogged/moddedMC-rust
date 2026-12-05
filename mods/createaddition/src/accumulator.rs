@@ -21,10 +21,7 @@ use std::{
 };
 
 const ID: &str = "createaddition:modular_accumulator";
-const CAPACITY: i32 = 2_000_000;
-const MAX_IO: i32 = 5_000;
-const MAX_WIDTH: u8 = 3;
-const MAX_HEIGHT: u8 = 5;
+const MAX_STORAGE_DIMENSION: u8 = 8;
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
@@ -53,11 +50,14 @@ impl Accumulator {
         usize::from(self.width).pow(2) * usize::from(self.height)
     }
     fn capacity(self) -> i32 {
-        self.volume() as i32 * CAPACITY
+        self.capacity_with(crate::config::get().accumulator_capacity)
+    }
+    fn capacity_with(self, capacity_per_block: i32) -> i32 {
+        (self.volume() as i32).saturating_mul(capacity_per_block)
     }
     fn valid(self) -> bool {
-        (1..=MAX_WIDTH).contains(&self.width)
-            && (1..=MAX_HEIGHT).contains(&self.height)
+        (1..=MAX_STORAGE_DIMENSION).contains(&self.width)
+            && (1..=MAX_STORAGE_DIMENSION).contains(&self.height)
             && self.energy >= 0
     }
     fn from_tag(tag: &Tag) -> Option<Self> {
@@ -78,11 +78,12 @@ impl Accumulator {
             },
             _ => return None,
         };
-        let result = Self {
+        let mut result = Self {
             width: u8::try_from(number("Size", 1)?).ok()?,
             height: u8::try_from(number("Height", 1)?).ok()?,
             energy,
         };
+        result.energy = result.energy.min(result.capacity());
         result.valid().then_some(result)
     }
     fn write(self, tag: &mut Tag) {
@@ -99,10 +100,19 @@ impl Accumulator {
         tag.insert("EnergyContent".into(), Value::Compound(content));
     }
     fn transfer(&mut self, amount: i32, receive: bool, simulate: bool) -> i32 {
+        self.transfer_with(amount, receive, simulate, crate::config::get())
+    }
+    fn transfer_with(
+        &mut self,
+        amount: i32,
+        receive: bool,
+        simulate: bool,
+        settings: &crate::config::Settings,
+    ) -> i32 {
         let mut store = EnergyStore {
-            capacity: self.capacity(),
-            max_receive: MAX_IO,
-            max_extract: MAX_IO,
+            capacity: self.capacity_with(settings.accumulator_capacity),
+            max_receive: settings.accumulator_max_input,
+            max_extract: settings.accumulator_max_output,
             energy: self.energy,
         };
         let n = if receive {
@@ -366,15 +376,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    let settings = crate::config::get();
     if !MOUNTED
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .declare_storage(
             ID,
             moddedmc_api::services::create_mounted_energy::StorageSpec {
-                capacity_per_block: CAPACITY,
-                max_width: MAX_WIDTH,
-                max_height: MAX_HEIGHT,
+                capacity_per_block: settings.accumulator_capacity,
+                max_width: MAX_STORAGE_DIMENSION,
+                max_height: MAX_STORAGE_DIMENSION,
             },
         )
     {
@@ -604,13 +615,14 @@ fn live_members(world: World<'_>, owner: Pos, a: Accumulator) -> Option<Vec<Pos>
 /// Source split iteration is y,x,z, excluding the controller until last.
 /// Any energy exceeding the surviving blocks' capacity is lost with removal.
 fn distribute(energy: i32, owner: Pos, survivors: &[Pos]) -> Vec<(Pos, Accumulator)> {
+    let capacity_per_block = crate::config::get().accumulator_capacity;
     let mut remaining = energy.max(0);
     let mut ordered = survivors.to_vec();
     ordered.sort_by_key(|&p| (p == owner, part_order(p)));
     ordered
         .into_iter()
         .map(|p| {
-            let stored = remaining.min(CAPACITY);
+            let stored = remaining.min(capacity_per_block);
             remaining -= stored;
             (p, Accumulator::single(stored))
         })
@@ -680,6 +692,7 @@ impl<'a> Search<'a> {
             .or_insert_with(|| load(self.world, p))
     }
     fn shape(&mut self, origin: Pos, width: u8) -> Shape {
+        let max_height = crate::config::get().accumulator_max_height as u8;
         let mut result = Shape {
             width,
             height: 0,
@@ -687,7 +700,7 @@ impl<'a> Search<'a> {
         };
         let w = i32::from(width);
         let mut seen = HashSet::new();
-        for y in 0..MAX_HEIGHT {
+        for y in 0..max_height {
             let mut layer = Vec::new();
             for p in parts(offset(origin, 0, i32::from(y), 0), width, 1) {
                 let Some(owner) = self.owner(p) else {
@@ -702,7 +715,7 @@ impl<'a> Search<'a> {
                     || owner.z < origin.z
                     || owner.x + ow > origin.x + w
                     || owner.z + ow > origin.z + w
-                    || (owner != origin && a.width == width && a.height == MAX_HEIGHT)
+                    || (owner != origin && a.width == width && a.height >= max_height)
                 {
                     return result;
                 }
@@ -720,7 +733,7 @@ impl<'a> Search<'a> {
             return None;
         }
         let a = self.acc(origin)?;
-        (1..=MAX_WIDTH)
+        (1..=crate::config::get().accumulator_max_width as u8)
             .map(|w| self.shape(origin, w))
             .max_by_key(Shape::volume)
             .filter(|s| s.volume() > a.volume() || (s.volume() == a.volume() && s.width > a.width))
@@ -730,6 +743,7 @@ impl<'a> Search<'a> {
 /// Split only as needed, reserve capacity for unselected survivors, and
 /// conserve FE for normal formation (no removal).
 fn merge(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, Accumulator)>> {
+    let capacity_per_block = crate::config::get().accumulator_capacity;
     let selected: HashSet<_> = parts(origin, shape.width, shape.height).collect();
     let mut joined = Accumulator {
         width: shape.width,
@@ -754,10 +768,10 @@ fn merge(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, Accum
                 remaining.push(p)
             }
         }
-        let capacity_left = remaining.len() as i32 * CAPACITY;
+        let capacity_left = (remaining.len() as i32).saturating_mul(capacity_per_block);
         let take = (a.energy - capacity_left)
             .max(0)
-            .min((a.volume() - remaining.len()) as i32 * CAPACITY);
+            .min(((a.volume() - remaining.len()) as i32).saturating_mul(capacity_per_block));
         let residual = a.energy - take;
         if residual > capacity_left {
             return None;
@@ -772,6 +786,7 @@ fn merge(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, Accum
     Some(groups)
 }
 fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec<Pos>) {
+    let max_width = crate::config::get().accumulator_max_width;
     let mut search = Search::new(world, splits);
     let mut candidates = Vec::new();
     let mut scored = HashSet::new();
@@ -792,8 +807,7 @@ fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec
                 offset(p, 0, -1, 0),
                 offset(p, 0, 0, -1),
             ] {
-                if seed.x - next.x < i32::from(MAX_WIDTH) && seed.z - next.z < i32::from(MAX_WIDTH)
-                {
+                if seed.x - next.x < max_width && seed.z - next.z < max_width {
                     queue.push_back(next)
                 }
             }
@@ -833,6 +847,22 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             if is_accumulator(world, event.position) {
                 r.loaded.insert(event.position);
+                if event.reason == content::LOADED || !states().contains(&event.previous) {
+                    // Initialize standalone cells and normalize saved controllers
+                    // after a capacity setting change. Members have a Controller
+                    // tag and cannot be decoded as standalone accumulators.
+                    if let Some((s, mut tag)) = snapshot(world, event.position)
+                        && let Some(a) = Accumulator::from_tag(&tag)
+                    {
+                        let original = tag.clone();
+                        a.write(&mut tag);
+                        if tag != original
+                            && let Ok(bytes) = fastnbt::to_bytes(&tag)
+                        {
+                            world.compare_entity(event.position, &s, &bytes);
+                        }
+                    }
+                }
                 if event.reason == content::LOADED || !states().contains(&event.previous) {
                     seeds.push(event.position)
                 }
@@ -878,7 +908,14 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 continue;
             }
             let face = if side < 0 { 1 } else { 0 };
-            let demand = crate::machines::endpoint_transfer(world, other, face, MAX_IO, true, true);
+            let demand = crate::machines::endpoint_transfer(
+                world,
+                other,
+                face,
+                crate::config::get().accumulator_max_output,
+                true,
+                true,
+            );
             if demand > 0 {
                 let n = transfer(world, p, demand, false, false);
                 if n > 0 {
@@ -893,6 +930,70 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
 }
+pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
+    let (_, _, _, a) = canonical(world, p)?;
+    Some((a.energy, a.capacity()))
+}
+
+pub(crate) fn energy_quote(world: World<'_>, p: Pos, receive: bool) -> Option<(Pos, i64)> {
+    let (owner, _, _, a) = canonical(world, p)?;
+    if blocked(world, owner) {
+        return None;
+    }
+    let available = if receive {
+        a.capacity().saturating_sub(a.energy)
+    } else {
+        a.energy
+    };
+    let limit = if receive {
+        crate::config::get().accumulator_max_input
+    } else {
+        crate::config::get().accumulator_max_output
+    };
+    Some((owner, i64::from(available.min(limit).max(0))))
+}
+
+pub(crate) fn extract_to(
+    world: World<'_>,
+    p: Pos,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    let Some((owner, before, _, original)) = canonical(world, p) else {
+        return 0;
+    };
+    let reserved = transfer(world, p, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = (|| {
+            let (current_owner, snapshot, mut tag, mut a) = canonical(world, p)?;
+            if current_owner != owner
+                || snapshot.incarnation != before.incarnation
+                || a.width != original.width
+                || a.height != original.height
+                || blocked(world, owner)
+            {
+                return None;
+            }
+            a.energy = a.energy.checked_add(refund)?;
+            if a.energy > original.energy {
+                return None;
+            }
+            a.write(&mut tag);
+            let bytes = fastnbt::to_bytes(&tag).ok()?;
+            world.compare_entity(owner, &snapshot, &bytes).then_some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("createaddition accumulator extraction refund failed");
+        }
+    }
+    accepted
+}
+
 pub(crate) fn transfer(
     world: World<'_>,
     p: Pos,
@@ -956,6 +1057,38 @@ mod tests {
         assert_eq!(a.energy, 0);
     }
     #[test]
+    fn accumulator_uses_configured_capacity_and_directional_transfer_limits() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        let mut a = Accumulator {
+            width: 1,
+            height: 1,
+            energy: 500,
+        };
+        assert_eq!(a.capacity_with(settings.accumulator_capacity), 100_000);
+        assert_eq!(a.transfer_with(1000, true, false, &settings), 200);
+        assert_eq!(a.energy, 700);
+        assert_eq!(a.transfer_with(1000, false, false, &settings), 300);
+        assert_eq!(a.energy, 400);
+    }
+    #[test]
+    fn saved_accumulators_keep_supported_dimensions_and_clamp_to_new_capacity() {
+        let mut tag = Tag::new();
+        tag.insert("Size".into(), Value::Int(4));
+        tag.insert("Height".into(), Value::Int(6));
+        tag.insert(
+            "EnergyContent".into(),
+            Value::Compound(Tag::from([("energy".into(), Value::Int(i32::MAX))])),
+        );
+        let a = Accumulator::from_tag(&tag).unwrap();
+        assert_eq!((a.width, a.height), (4, 6));
+        assert_eq!(a.energy, a.capacity());
+    }
+    #[test]
     fn source_controller_and_member_tags_keep_unrelated_data() {
         let mut tag = Tag::from([("sentinel".into(), Value::Long(123))]);
         let a = Accumulator {
@@ -987,11 +1120,9 @@ mod tests {
             9_500_001
         );
         assert_eq!(singles.last().unwrap().0, owner);
-        assert!(
-            singles
-                .iter()
-                .all(|(_, a)| a.energy <= CAPACITY && a.volume() == 1)
-        );
+        assert!(singles.iter().all(|(_, a)| a.energy
+            <= crate::config::DEFAULT.accumulator_capacity
+            && a.volume() == 1));
         let no_owner: Vec<_> = members.into_iter().filter(|&p| p != owner).collect();
         assert_eq!(
             distribute(16_000_000, owner, &no_owner)

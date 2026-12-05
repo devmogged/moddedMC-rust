@@ -16,7 +16,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 0.0,
         uses: 59,
         enchant: 15,
-        repair: "#minecraft:planks",
+        repair: "#minecraft:wooden_tool_materials",
         sword: "wooden_sword",
     },
     Tier {
@@ -34,7 +34,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 2.0,
         uses: 250,
         enchant: 14,
-        repair: "minecraft:iron_ingot",
+        repair: "#minecraft:iron_tool_materials",
         sword: "iron_sword",
     },
     Tier {
@@ -43,7 +43,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 3.0,
         uses: 1561,
         enchant: 10,
-        repair: "minecraft:diamond",
+        repair: "#minecraft:diamond_tool_materials",
         sword: "diamond_sword",
     },
     Tier {
@@ -52,7 +52,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 0.0,
         uses: 32,
         enchant: 22,
-        repair: "minecraft:gold_ingot",
+        repair: "#minecraft:gold_tool_materials",
         sword: "golden_sword",
     },
     Tier {
@@ -61,7 +61,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 4.0,
         uses: 2031,
         enchant: 15,
-        repair: "minecraft:netherite_ingot",
+        repair: "#minecraft:netherite_tool_materials",
         sword: "netherite_sword",
     },
     Tier {
@@ -118,6 +118,13 @@ pub struct Weapon {
     pub rate: f32,
     pub reach: f32,
     pub size: f32,
+    pub weight: f32,
+    pub armor_piercing: u8,
+    pub two_handed: u8,
+    // Zero means the release weapon cannot block.
+    pub block_limit: f32,
+    pub flamebladed: bool,
+    pub halberd: bool,
 }
 impl Weapon {
     pub fn damage(self, tier: Tier) -> f32 {
@@ -129,6 +136,13 @@ impl Weapon {
     pub fn durability(self, tier: Tier) -> i32 {
         (tier.uses as f32 * (1.0 + self.size * 5.0)) as i32
     }
+    pub fn silver_damage(self, tier: Tier) -> f32 {
+        if tier.id == "silver" {
+            (6.0 / (self.rate - tier.density * self.size) * 100.0).round() / 100.0
+        } else {
+            0.0
+        }
+    }
 }
 pub const WEAPONS: &[Weapon] = &[
     Weapon {
@@ -138,6 +152,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.6,
         reach: 0.0,
         size: 0.0,
+        weight: 0.6,
+        armor_piercing: 15,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "shortsword",
@@ -146,6 +166,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.7,
         reach: 0.0,
         size: 0.0,
+        weight: 0.9,
+        armor_piercing: 0,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "katzbalger",
@@ -154,6 +180,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.65,
         reach: 0.0,
         size: 0.0,
+        weight: 1.1,
+        armor_piercing: 0,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "pike",
@@ -162,6 +194,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.17,
         reach: 3.0,
         size: 0.0,
+        weight: 3.0,
+        armor_piercing: 0,
+        two_handed: 2,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "ranseur",
@@ -170,6 +208,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.17,
         reach: 2.0,
         size: 0.0,
+        weight: 2.5,
+        armor_piercing: 0,
+        two_handed: 1,
+        block_limit: 3.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "ahlspiess",
@@ -178,6 +222,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.28,
         reach: 1.0,
         size: 0.02,
+        weight: 4.0,
+        armor_piercing: 12,
+        two_handed: 2,
+        block_limit: 3.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "chivalrylance",
@@ -186,6 +236,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 0.84,
         reach: 2.0,
         size: 0.0,
+        weight: 4.5,
+        armor_piercing: 10,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "bastardsword",
@@ -194,6 +250,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.4,
         reach: 0.0,
         size: 0.02,
+        weight: 1.8,
+        armor_piercing: 0,
+        two_handed: 1,
+        block_limit: 5.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "estoc",
@@ -202,6 +264,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.4,
         reach: 0.5,
         size: 0.02,
+        weight: 2.0,
+        armor_piercing: 3,
+        two_handed: 1,
+        block_limit: 5.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "claymore",
@@ -210,6 +278,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.22,
         reach: 0.0,
         size: 0.1,
+        weight: 2.6,
+        armor_piercing: 0,
+        two_handed: 2,
+        block_limit: 6.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "zweihander",
@@ -218,6 +292,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.12,
         reach: 0.5,
         size: 0.05,
+        weight: 4.0,
+        armor_piercing: 4,
+        two_handed: 2,
+        block_limit: 6.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "flamebladedsword",
@@ -226,6 +306,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.12,
         reach: 0.5,
         size: 0.05,
+        weight: 4.0,
+        armor_piercing: 4,
+        two_handed: 2,
+        block_limit: 6.0,
+        flamebladed: true,
+        halberd: false,
     },
     Weapon {
         id: "lochaberaxe",
@@ -234,6 +320,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.0,
         reach: 0.9,
         size: 0.05,
+        weight: 3.5,
+        armor_piercing: 0,
+        two_handed: 1,
+        block_limit: 3.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "concavehalberd",
@@ -242,6 +334,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 0.9,
         reach: 1.0,
         size: 0.05,
+        weight: 4.1,
+        armor_piercing: 2,
+        two_handed: 2,
+        block_limit: 3.0,
+        flamebladed: false,
+        halberd: true,
     },
     Weapon {
         id: "heavymace",
@@ -250,6 +348,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.15,
         reach: 0.0,
         size: 0.05,
+        weight: 2.6,
+        armor_piercing: 0,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "heavywarhammer",
@@ -258,6 +362,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.05,
         reach: 0.0,
         size: 0.05,
+        weight: 2.5,
+        armor_piercing: 15,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "lucernhammer",
@@ -266,6 +376,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.1,
         reach: 0.7,
         size: 0.05,
+        weight: 2.5,
+        armor_piercing: 20,
+        two_handed: 1,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "morgenstern",
@@ -274,6 +390,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.25,
         reach: 0.0,
         size: 0.05,
+        weight: 2.5,
+        armor_piercing: 0,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "chainmorgenstern",
@@ -282,6 +404,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.0,
         reach: 0.0,
         size: 0.06,
+        weight: 3.0,
+        armor_piercing: 0,
+        two_handed: 0,
+        block_limit: 0.0,
+        flamebladed: false,
+        halberd: false,
     },
     Weapon {
         id: "guisarme",
@@ -290,6 +418,12 @@ pub const WEAPONS: &[Weapon] = &[
         rate: 1.12,
         reach: 1.9,
         size: 0.0,
+        weight: 2.5,
+        armor_piercing: 0,
+        two_handed: 1,
+        block_limit: 3.3,
+        flamebladed: false,
+        halberd: false,
     },
 ];
 pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
@@ -301,6 +435,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.0,
             reach: 0.0,
             size: 0.05,
+            weight: 1.4,
+            armor_piercing: 4,
+            two_handed: 0,
+            block_limit: 0.0,
+            flamebladed: false,
+            halberd: false,
         },
         8,
     ),
@@ -312,6 +452,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.0,
             reach: 0.0,
             size: 0.0,
+            weight: 1.0,
+            armor_piercing: 0,
+            two_handed: 0,
+            block_limit: 0.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -323,6 +469,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.1,
             reach: 2.0,
             size: 0.05,
+            weight: 1.2,
+            armor_piercing: 0,
+            two_handed: 0,
+            block_limit: 0.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -334,6 +486,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.51,
             reach: 0.0,
             size: 0.02,
+            weight: 2.7,
+            armor_piercing: 0,
+            two_handed: 1,
+            block_limit: 5.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -345,6 +503,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.51,
             reach: 0.0,
             size: 0.02,
+            weight: 2.7,
+            armor_piercing: 0,
+            two_handed: 1,
+            block_limit: 5.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -356,6 +520,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.51,
             reach: 0.0,
             size: 0.02,
+            weight: 2.6,
+            armor_piercing: 0,
+            two_handed: 0,
+            block_limit: 0.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -367,6 +537,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 0.8,
             reach: 0.0,
             size: 0.0,
+            weight: 5.0,
+            armor_piercing: 0,
+            two_handed: 1,
+            block_limit: 0.0,
+            flamebladed: false,
+            halberd: false,
         },
         0,
     ),
@@ -378,6 +554,12 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             rate: 1.5,
             reach: 0.0,
             size: 0.02,
+            weight: 1.2,
+            armor_piercing: 0,
+            two_handed: 0,
+            block_limit: 5.0,
+            flamebladed: false,
+            halberd: false,
         },
         2,
     ),
@@ -388,10 +570,20 @@ pub struct Shield {
     pub name: &'static str,
     pub base: i32,
     pub factor: f32,
+    pub base_weight: f32,
+    pub base_block_damage: f32,
 }
 impl Shield {
     pub fn durability(self, tier: Tier) -> i32 {
         (self.base as f32 + self.factor * tier.uses as f32) as i32
+    }
+
+    pub fn weight(self, tier: Tier) -> f32 {
+        self.base_weight + tier.bonus
+    }
+
+    pub fn max_block_damage(self, tier: Tier) -> f32 {
+        self.base_block_damage + tier.bonus
     }
 }
 pub const SHIELDS: &[Shield] = &[
@@ -400,54 +592,72 @@ pub const SHIELDS: &[Shield] = &[
         name: "Heater Shield",
         base: 350,
         factor: 0.8,
+        base_weight: 4.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "target",
         name: "Target",
         base: 350,
         factor: 0.8,
+        base_weight: 1.0,
+        base_block_damage: 6.0,
     },
     Shield {
         id: "buckler",
         name: "Buckler",
         base: 350,
         factor: 0.8,
+        base_weight: 1.0,
+        base_block_damage: 6.0,
     },
     Shield {
         id: "rondache",
         name: "Rondache",
         base: 420,
         factor: 1.2,
+        base_weight: 6.0,
+        base_block_damage: 13.0,
     },
     Shield {
         id: "tartsche",
         name: "Tartsche",
         base: 350,
         factor: 0.8,
+        base_weight: 4.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "ellipticalshield",
         name: "Elliptical Shield",
         base: 370,
         factor: 0.8,
+        base_weight: 5.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "roundshield",
         name: "Round Shield",
         base: 350,
         factor: 0.8,
+        base_weight: 3.0,
+        base_block_damage: 7.0,
     },
     Shield {
         id: "pavese",
         name: "Pavise",
         base: 450,
         factor: 0.7,
+        base_weight: 10.0,
+        base_block_damage: 17.0,
     },
     Shield {
         id: "kiteshield",
         name: "Kite Shield",
         base: 370,
         factor: 0.8,
+        base_weight: 5.0,
+        base_block_damage: 10.0,
     },
 ];
 pub const CORRUPTED: Shield = Shield {
@@ -455,7 +665,10 @@ pub const CORRUPTED: Shield = Shield {
     name: "Corrupted Round Shield",
     base: 100,
     factor: 0.8,
+    base_weight: 2.0,
+    base_block_damage: 4.0,
 };
+#[derive(Clone, Copy)]
 pub struct Armor {
     pub id: &'static str,
     pub slot: &'static str,
@@ -477,7 +690,7 @@ pub const MATERIALS: &[(&str, &str)] = &[
     ("hilt", "stick"),
     ("pole", "stick"),
     ("steel_chain", "iron_ingot"),
-    ("woolen_fabric", "string"),
+    ("woolen_fabric", "paper"),
     ("small_steel_plate", "iron_nugget"),
     ("lamellar_rows", "iron_ingot"),
     ("darkening_template", "netherite_upgrade_smithing_template"),
@@ -485,4 +698,45 @@ pub const MATERIALS: &[(&str, &str)] = &[
     ("chainmail_horse_armor", "iron_horse_armor"),
     ("barding", "diamond_horse_armor"),
 ];
+// Woolen fabric is a plain ingredient (ModItems.java:236), not a tripwire item.
+// Keep its original stock model while using an inert carrier.
+pub fn material_model(path: &str, carrier: &str) -> String {
+    let model = if path == "woolen_fabric" {
+        "string"
+    } else {
+        carrier
+    };
+    format!("minecraft:item/{model}")
+}
 include!("armor_catalog.rs");
+
+// Standalone armor decorations have a stack limit of one. Attachment and
+// rendering require the decoration recipe and client support.
+pub const DECORATIONS: &[&str] = &[
+    "torse_and_mantle_decoration",
+    "gazelle_horns_decoration",
+    "duck_decoration",
+    "spike_decoration",
+    "horse_decoration",
+    "unicorn_decoration",
+    "bullhorns_decoration",
+    "dragon_decoration",
+    "torse_decoration",
+    "two_plumes_decoration",
+    "antlers_decoration",
+    "big_plume_decoration",
+    "plume_left_decoration",
+    "plume_middle_decoration",
+    "plume_right_decoration",
+    "bear_decoration",
+    "lily_decoration",
+    "lion_decoration",
+    "demon_horns_decoration",
+    "feathers_decoration",
+    "viking_horns_decoration",
+    "griffin_decoration",
+    "hood_decoration",
+    "ecranche_decoration",
+    "rondel_decoration",
+    "cat_ears_decoration",
+];

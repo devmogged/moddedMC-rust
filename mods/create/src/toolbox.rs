@@ -26,6 +26,7 @@ use crate::{CONTENT, DIRECTIONS, StateIds};
 const MENU_SLOTS: usize = 36;
 const RESTOCK_RANGE: f64 = 10.0;
 const PREFIX: &str = "create:toolbox_equip/";
+const DISPOSE_ALL: usize = 18 + COMPARTMENTS;
 static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static BINDING_LOCK: Mutex<()> = Mutex::new(());
@@ -293,6 +294,7 @@ struct EquipSession {
     expires: u64,
 }
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::inventory_menu::require_before_slots()?;
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     Ok(())
 }
@@ -364,6 +366,11 @@ fn show_equip(player: &Player<'_>, session: &EquipSession, inventory: &Inventory
         tooltip: "Stop automatic replenishment".into(),
         action: format!("{PREFIX}{nonce}/8"),
     });
+    buttons.push(MenuButton {
+        label: "Deposit all matching items".into(),
+        tooltip: "Disconnect this toolbox and return matching inventory items".into(),
+        action: format!("{PREFIX}{nonce}/{DISPOSE_ALL}"),
+    });
     for (i, filter) in inventory.filters.iter().enumerate() {
         if filter.is_some() && inventory.compartment_empty(i) {
             buttons.push(MenuButton {
@@ -398,7 +405,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
-    if compartment >= 18 + COMPARTMENTS {
+    if compartment > DISPOSE_ALL {
         return;
     }
     player.with_entity_context(|world, entity| {
@@ -435,6 +442,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(mut inventory) = Inventory::load(&tag) else {
             return;
         };
+        if compartment == DISPOSE_ALL {
+            player.action_bar(if dispose_all(world, entity, &session, uuid) {
+                "Matching items deposited"
+            } else {
+                "Toolbox changed; retry the operation"
+            });
+            return;
+        }
         if compartment >= 18 {
             let compartment = compartment - 18;
             if !entity.may_build()
@@ -588,6 +603,13 @@ pub(crate) fn menu_changed(mut event: ManagedChange<'_>) {
     let Some(mut inv) = Inventory::load(&tag) else {
         return;
     };
+    if !event
+        .change
+        .before_slots()
+        .is_some_and(|slots| inv.matches_menu_preimage(slots))
+    {
+        return;
+    }
     let Some(slots) = event
         .change
         .slots()
@@ -777,10 +799,49 @@ pub(crate) fn insert_mounted(
     remaining
 }
 
+pub(crate) fn take_mounted(
+    tag: &mut HashMap<String, Stack>,
+    slot: usize,
+    limit: i32,
+    simulate: bool,
+    accepts: impl Fn(&Stack) -> bool,
+) -> Option<Stack> {
+    let mut inventory = Inventory::load(tag)?;
+    inventory
+        .items
+        .get(slot)?
+        .as_ref()
+        .filter(|item| accepts(item))?;
+    let taken = inventory.extract(slot, limit)?;
+    if !simulate {
+        inventory.save(tag);
+    }
+    Some(taken)
+}
+
+pub(crate) fn mounted_occupied_slots(tag: &HashMap<String, Stack>, emit: &mut dyn FnMut(usize)) {
+    if let Some(inv) = Inventory::load(tag) {
+        for (slot, item) in inv.items.iter().enumerate() {
+            if item.is_some() {
+                emit(slot);
+            }
+        }
+    }
+}
+
 pub(crate) fn is_toolbox(state: u32) -> bool {
     crate::states()
         .and_then(|states| states.by_id.get(&state))
         .is_some_and(|entry| blocks().any(|block| block == entry.block))
+}
+
+pub(crate) fn visible_items(world: World<'_>, pos: Pos) -> Option<Vec<Stack>> {
+    let before = world.entity_snapshot(pos)?;
+    if !is_toolbox(before.state) {
+        return None;
+    }
+    let tag = fastnbt::from_bytes(&before.nbt).ok()?;
+    Some(Inventory::load(&tag)?.items.into_iter().flatten().collect())
 }
 
 fn mutate(
@@ -857,6 +918,70 @@ fn stack_bytes(item: &Stack, amount: i32) -> Option<Vec<u8>> {
     }
 }
 
+/// Release ToolboxDisposeAllPacket: return all matching main-inventory and
+/// hotbar stacks without assigning new compartment filters.
+fn dispose_all(
+    world: World<'_>,
+    player: Entity<'_>,
+    session: &EquipSession,
+    uuid: [i32; 4],
+) -> bool {
+    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut all) = bindings(world) else {
+        return false;
+    };
+    let Some(before) = world.entity_snapshot(session.pos).filter(|snapshot| {
+        is_toolbox(snapshot.state) && snapshot.incarnation == session.incarnation
+    }) else {
+        return false;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes(&before.nbt) else {
+        return false;
+    };
+    let Some(mut inventory) = Inventory::load(&tag) else {
+        return false;
+    };
+    let Some(stacks) = crate::STACKS.get() else {
+        return false;
+    };
+    let mut edits = Vec::new();
+    for slot in 0..36 {
+        let Some(bytes) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        let (Ok(item), Some(info)) = (fastnbt::from_bytes::<Stack>(&bytes), stacks.info(&bytes))
+        else {
+            return false;
+        };
+        let count = crate::belt_inventory::count(&item);
+        let remaining = inventory.insert_limited(&item, info.max_count as i32);
+        if remaining != count {
+            let Some(after) = stack_bytes(&item, remaining) else {
+                return false;
+            };
+            edits.push((slot, bytes, after));
+        }
+    }
+    if !edits.is_empty() {
+        inventory.save(&mut tag);
+        if !commit_slots(
+            world,
+            player,
+            &edits,
+            Some((session.pos, &before, &inventory, &tag)),
+        ) {
+            return false;
+        }
+    }
+    let original = all.len();
+    all.retain(|binding| {
+        binding.player != uuid
+            || binding.dimension != session.dimension
+            || binding.position != [session.pos.x, session.pos.y, session.pos.z]
+    });
+    original == all.len() || save_bindings(world, &all)
+}
+
 /// Return a bound stack before disconnecting. The release leaves it alone if
 /// the player is out of range, the toolbox is gone or the compartment is full.
 fn return_bound(world: World<'_>, player: Entity<'_>, binding: &Binding) -> bool {
@@ -919,7 +1044,7 @@ fn relocate(
     hotbar: u32,
     compartment: usize,
 ) -> Option<bool> {
-    use crate::belt_inventory::{count, with_count};
+    use crate::belt_inventory::count;
     let before = world.entity_snapshot(pos).filter(|s| is_toolbox(s.state))?;
     let mut tag = fastnbt::from_bytes(&before.nbt).ok()?;
     let mut inv = Inventory::load(&tag)?;
@@ -935,25 +1060,8 @@ fn relocate(
     if max <= 0 {
         return None;
     }
-    let mut remaining = count(&item);
-    let original = remaining;
-    // ItemHandlerHelper.insertItemStacked: existing stacks before empty slots.
-    for empty in [false, true] {
-        for slot in 0..SLOTS {
-            if inv.items[slot].is_none() != empty
-                || inv.filters[slot / STACKS_PER_COMPARTMENT].is_none()
-            {
-                continue;
-            }
-            remaining -= inv.insert(slot, &with_count(&item, remaining), max);
-            if remaining == 0 {
-                break;
-            }
-        }
-        if remaining == 0 {
-            break;
-        }
-    }
+    let original = count(&item);
+    let mut remaining = inv.insert_limited(&item, max);
     let toolbox_changed = original != remaining;
     let mut edits = Vec::new();
     if remaining > 0 {
@@ -1306,6 +1414,26 @@ impl Inventory {
         slots.resize(MENU_SLOTS, None);
         Some(slots)
     }
+
+    fn matches_menu_preimage<'a>(
+        &self,
+        slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> bool {
+        slots.len() == MENU_SLOTS
+            && slots.enumerate().all(|(index, bytes)| {
+                match (self.items.get(index).and_then(Option::as_ref), bytes) {
+                    (None, None) => true,
+                    (Some(current), Some(bytes)) => {
+                        fastnbt::from_bytes::<Stack>(bytes).is_ok_and(|before| {
+                            crate::filtering::same_item(current, &before, true)
+                                && crate::belt_inventory::count(current)
+                                    == crate::belt_inventory::count(&before)
+                        })
+                    }
+                    _ => false,
+                }
+            })
+    }
     fn load(tag: &std::collections::HashMap<String, Stack>) -> Option<Self> {
         let mut result = Self::default();
         for (key, entries) in [
@@ -1408,6 +1536,27 @@ impl Inventory {
             }
         }
         moved
+    }
+
+    /// ItemHandlerHelper.insertItemStacked in limited mode: existing stacks
+    /// before empty slots, and only already-filtered compartments.
+    fn insert_limited(&mut self, item: &Stack, max: i32) -> i32 {
+        use crate::belt_inventory::{count, with_count};
+        let mut remaining = count(item);
+        for empty in [false, true] {
+            for slot in 0..SLOTS {
+                if self.items[slot].is_none() != empty
+                    || self.filters[slot / STACKS_PER_COMPARTMENT].is_none()
+                {
+                    continue;
+                }
+                remaining -= self.insert(slot, &with_count(item, remaining), max);
+                if remaining == 0 {
+                    return 0;
+                }
+            }
+        }
+        remaining
     }
 
     /// Move only the difference from half of the item's maximum stack size.
@@ -1652,6 +1801,35 @@ mod tests {
             ("id".into(), Stack::String(id.into())),
             ("count".into(), Stack::Int(amount)),
         ]))
+    }
+
+    #[test]
+    fn managed_menu_preimage_rejects_stale_counts_components_and_padding() {
+        let mut inv = Inventory::default();
+        let iron = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":5i32,"components":{"minecraft:custom_data":{"Marker":42i32}}});
+        assert_eq!(inv.insert(0, &iron, 64), 5);
+        let before = inv.menu_bytes().unwrap();
+        let matches = |inv: &Inventory, slots: &[Option<Vec<u8>>]| {
+            inv.matches_menu_preimage(slots.iter().map(Option::as_deref))
+        };
+        assert!(matches(&inv, &before));
+        assert!(!matches(&inv, &before[..MENU_SLOTS - 1]));
+        let mut padded = before.clone();
+        padded[SLOTS] = padded[0].clone();
+        assert!(!matches(&inv, &padded));
+        let mut corrupt = before.clone();
+        corrupt[0] = Some(vec![1, 2, 3]);
+        assert!(!matches(&inv, &corrupt));
+        assert_eq!(inv.extract(0, 1).map(|item| count(&item)), Some(1));
+        assert!(!matches(&inv, &before));
+        inv.items[0] = Some(
+            fastnbt::nbt!({"id":"minecraft:iron_ingot","count":5i32,"components":{"minecraft:custom_data":{"Marker":17i32}}}),
+        );
+        assert!(!matches(&inv, &before));
+        inv.items[0] = Some(iron);
+        assert!(matches(&inv, &before));
+        inv.items.swap(0, 1);
+        assert!(!matches(&inv, &before));
     }
 
     #[test]

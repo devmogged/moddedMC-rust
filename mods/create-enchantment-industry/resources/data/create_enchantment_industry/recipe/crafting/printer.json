@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","key":{"-":{"tag":"c:plates/brass"},"=":{"tag":"c:storage_blocks/iron"},"o":{"item":"create:spout"}},"pattern":["-","o","="],"result":{"id":"create_enchantment_industry:printer","count":1},"show_notification":true}

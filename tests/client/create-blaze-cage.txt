@@ -1,0 +1,36 @@
+# Native Create 6.0.10: the empty and populated cages use the released 38 faces.
+seed 20261126
+area -8 145 -8 8 160 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 1 create:blaze_burner[blaze=none,facing=north]
+cmd setblock 1 149 1 create:blaze_burner[blaze=smouldering,facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"create-blaze-cages","hide_hud":true}
+client assert_model {"pos":[-2,149,1],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_model {"pos":[1,149,1],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"create-blaze-cages-restarted","hide_hud":true}
+client assert_model {"pos":[-2,149,1],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_model {"pos":[1,149,1],"expected":"create:block/blaze_burner/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_no_render_errors
+stop

@@ -1,0 +1,19 @@
+# Seed 13579. Exercise the dimensions and the Nether chunk from issue #269.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd gamemode creative tester
+cmd execute in minecraft:the_end positioned 0 80 0 run locate biome minecraft:the_end
+await 20 The nearest .*the_end.* is at
+cmd execute in minecraft:the_nether positioned 1940640 64 -3340944 run locate biome minecraft:crimson_forest
+await 20 The nearest .*crimson_forest.* is at
+cmd execute in minecraft:the_nether run tp tester 1940640.5 140 -3340943.5
+await 30 \[bot\] teleported to .*1940640\.5.*-3340943\.5
+wait 15
+bot expect pos 1940640.5 140 -3340943.5 within 0.01
+bot expect block 1940640 127 -3340944 minecraft:bedrock
+await 15 \[bot\] expect block ok 1940640 127 -3340944
+reject \[bot\] error:|panicked
+stop

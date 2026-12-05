@@ -1,0 +1,51 @@
+# Release 1.22.9: craft the boots, consume ingredients, check feet-slot defense.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1023.5
+wait 3
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1025 105 1025 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester alexsmobs:roadrunner_boots
+await 10 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with alexsmobs:roadrunner_feather 4
+cmd item replace entity tester hotbar.1 with minecraft:chiseled_sandstone 2
+cmd item replace entity tester hotbar.2 with minecraft:leather_boots
+wait 1
+bot use 1025 105 1025 north
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 38 left
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 39 left
+bot inventory-click 8 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+wait 1
+await-cmd 10 Found 1 matching item && clear tester alexsmobs:roadrunner_boots 0
+await-cmd 10 No items were found on player tester && clear tester alexsmobs:roadrunner_feather 0
+await-cmd 10 No items were found on player tester && clear tester minecraft:chiseled_sandstone 0
+await-cmd 10 No items were found on player tester && clear tester minecraft:leather_boots 0
+bot hotbar 0
+bot use-item main
+wait 1
+await-cmd 10 Armor for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:armor get
+await-cmd 10 Test passed && execute if items entity tester armor.feet alexsmobs:roadrunner_boots
+cmd item replace entity tester armor.feet with minecraft:air
+await-cmd 10 Armor for entity tester is 0(?:\.0+)?$ && attribute tester minecraft:armor get
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

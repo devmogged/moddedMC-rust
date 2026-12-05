@@ -1,11 +1,9 @@
 //! Raevyx's committed aerial runs, orbit, beam alignment and flyby egress.
-use super::{Attack, State, learning};
+use super::{Attack, BeamShot, State, learning};
 use crate::{
-    ENTITIES,
     ai::random,
     combat::air as f,
     flight::{add, offset},
-    hunt,
 };
 use moddedmc_api::{
     content::World,
@@ -161,7 +159,8 @@ struct Dodge {
     uuid: Option<[u8; 16]>,
     start: u64,
     velocity: f::Point,
-    left: bool,
+    clip: &'static str,
+    rider_direction: Option<&'static str>,
 }
 static DODGES: Mutex<Option<HashMap<i32, Dodge>>> = Mutex::new(None);
 
@@ -179,30 +178,34 @@ pub(super) fn dodge_immune(mob: Entity<'_>) -> bool {
     dodge_active(mob, 8)
 }
 
+pub(super) fn course_landing(mob: Entity<'_>) -> Option<bool> {
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|c| c.get(&mob.id()))
+        .map(|c| c.tactic.is_landing())
+}
+
 pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let course_landing = course_landing(mob);
     if view.on_ground
+        || mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava)
         || f::water(world, view.position)
         || world
             .fluid_id(crate::flight::cell(view.position))
             .is_some_and(|s| s.ends_with("lava"))
-        || dodge_active(mob, 60)
-        || !COURSES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .and_then(|c| c.get(&mob.id()))
-            .is_some_and(|c| !c.tactic.is_landing())
-            && !crate::flight::active(mob.id())
+        || dodge_active(mob, 12)
+        || crate::flight::autonomous_takeoff(mob.id())
+        || course_landing.or_else(|| crate::flight::landing(mob.id())) != Some(false)
     {
         return false;
     }
     let Some(body) = mob.body() else { return false };
-    let side = f::side(f::forward(view.yaw));
-    let first = random(2) == 0;
-    let Some((left, velocity)) = [first, !first].into_iter().find_map(|left| {
-        let motion = f::scale(side, if left { 30.0 } else { -30.0 });
+    let Some((left, velocity)) = air_dodge_motion(view.yaw, random(2) == 0, |motion| {
         crate::flight_route::motion_clear(world, mob, body, view.position, motion)
-            .then_some((left, f::scale(motion, 1.0 / 12.0)))
     }) else {
         return false;
     };
@@ -216,11 +219,188 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
             uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
             start: now,
             velocity,
-            left,
+            clip: if left {
+                "dodge_air_left"
+            } else {
+                "dodge_air_right"
+            },
+            rider_direction: None,
         },
     );
     crate::flight_route::forget(mob.id());
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
     true
+}
+
+fn air_dodge_motion(
+    yaw: f32,
+    first_left: bool,
+    mut clear: impl FnMut(f::Point) -> bool,
+) -> Option<(bool, f::Point)> {
+    [first_left, !first_left].into_iter().find_map(|left| {
+        let (velocity, _) = rider_dodge_motion(yaw, true, if left { "left" } else { "right" })?;
+        clear(f::scale(velocity, 12.0)).then_some((left, velocity))
+    })
+}
+
+#[test]
+fn ai_air_dodge_checks_requested_direction_then_opposite() {
+    let mut checked = Vec::new();
+    let (left, velocity) = air_dodge_motion(0.0, true, |motion| {
+        checked.push(motion[0]);
+        motion[0] < 0.0
+    })
+    .unwrap();
+    assert!(!left);
+    assert!((checked[0] - 30.0).abs() < 1e-9);
+    assert!((checked[1] + 30.0).abs() < 1e-9);
+    assert!((velocity[0] + 2.5).abs() < 1e-9);
+    assert!(air_dodge_motion(0.0, true, |_| false).is_none());
+}
+
+fn ground_dodge_direction(distance_squared: Option<f64>, roll: u64, left: bool) -> &'static str {
+    if distance_squared.is_some_and(|d| d < 36.0) && roll < 35 {
+        "back"
+    } else if left {
+        "left"
+    } else {
+        "right"
+    }
+}
+
+pub(super) fn start_ground_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    distance_squared: Option<f64>,
+) -> bool {
+    if !view.on_ground
+        || mob.water_contact().is_some_and(|(water, _, _)| water)
+        || f::water(world, view.position)
+        || dodge_active(mob, 12)
+    {
+        return false;
+    }
+    let direction = ground_dodge_direction(distance_squared, random(100), random(2) == 0);
+    let Some((velocity, clip)) = rider_dodge_motion(view.yaw, false, direction) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            clip,
+            rider_direction: None,
+        },
+    );
+    true
+}
+
+#[test]
+fn ground_dodge_uses_backward_only_for_close_threats_and_low_rolls() {
+    assert_eq!(ground_dodge_direction(Some(35.9), 34, true), "back");
+    assert_eq!(ground_dodge_direction(Some(36.0), 34, true), "left");
+    assert_eq!(ground_dodge_direction(Some(1.0), 35, false), "right");
+    assert_eq!(ground_dodge_direction(None, 0, false), "right");
+}
+
+fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
+    let forward = f::forward(yaw);
+    // DragonMotionMath.horizontalRight points towards positive X at yaw zero.
+    let side = f::scale(f::side(forward), -1.0);
+    let speed = if aerial { 30.0 } else { 10.0 } / 12.0;
+    let (velocity, clip) = match direction {
+        "left" => (
+            f::scale(side, speed),
+            if aerial {
+                "dodge_air_left"
+            } else {
+                "dodge_left"
+            },
+        ),
+        "right" => (
+            f::scale(side, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dodge_right"
+            },
+        ),
+        "back" => (
+            f::scale(forward, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dash_backward"
+            },
+        ),
+        _ => return None,
+    };
+    Some((velocity, clip))
+}
+
+pub(super) fn start_rider_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    direction: &'static str,
+) -> bool {
+    if dodge_active(mob, 30) {
+        return false;
+    }
+    let Some((velocity, clip)) = rider_dodge_motion(view.yaw, !view.on_ground, direction) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            clip,
+            rider_direction: Some(direction),
+        },
+    );
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
+    true
+}
+
+pub(super) fn rider_dodging(mob: Entity<'_>) -> bool {
+    dodge_active(mob, 12)
+}
+
+fn steer_rider_dodge(velocity: f::Point, yaw: f32, direction: &str) -> f::Point {
+    let Some((steered, _)) = rider_dodge_motion(yaw, false, direction) else {
+        return velocity;
+    };
+    let [x, y, z] = velocity;
+    let speed = x.hypot(z) / steered[0].hypot(steered[2]);
+    [steered[0] * speed, y, steered[2] * speed]
+}
+
+#[test]
+fn rider_dodge_steers_sideways_at_its_original_speed() {
+    let steered = steer_rider_dodge([2.5, 0.125, 0.0], 90.0, "left");
+    assert!(steered[0].abs() < 1e-6);
+    assert!((steered[1] - 0.125).abs() < 1e-6);
+    assert!((steered[2] - 2.5).abs() < 1e-6);
+    let back = steer_rider_dodge([0.0, 0.0, -2.5], 90.0, "back");
+    assert!((back[0] - 2.5).abs() < 1e-6);
+    assert!(back[2].abs() < 1e-6);
 }
 
 pub(super) fn tick_dodge(
@@ -232,17 +412,27 @@ pub(super) fn tick_dodge(
     let d = all.as_ref()?.get(&mob.id())?;
     if tick_count().saturating_sub(d.start) >= 12
         || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
-        || view.on_ground
+        || (d.rider_direction.is_none() && view.on_ground && d.clip.starts_with("dodge_air_"))
+        || (d.rider_direction.is_some()
+            && !crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty()))
     {
         return None;
     }
     let body = mob.body()?;
-    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity)
-    {
-        d.velocity
-    } else {
-        [0.0; 3]
-    };
+    let steered = d.rider_direction.map_or(d.velocity, |direction| {
+        steer_rider_dodge(d.velocity, view.yaw, direction)
+    });
+    let mut velocity =
+        if crate::flight_route::motion_clear(world, mob, body, view.position, steered) {
+            steered
+        } else {
+            [0.0; 3]
+        };
+    if view.on_ground {
+        velocity[1] = view.motion[1].min(0.0);
+    }
     if let Some(ai) = crate::MOB_AI.get() {
         ai.stop(mob);
     }
@@ -252,17 +442,62 @@ pub(super) fn tick_dodge(
         motion: velocity,
         ..Default::default()
     });
-    Some(if d.left {
-        "dodge_air_left"
-    } else {
-        "dodge_air_right"
-    })
+    Some(d.clip)
+}
+
+#[cfg(test)]
+#[test]
+fn rider_dodge_distance_and_clips_match_release() {
+    let (ground, clip) = rider_dodge_motion(0.0, false, "back").unwrap();
+    assert_eq!(clip, "dash_backward");
+    assert!((ground[2] * 12.0 + 10.0).abs() < 1e-9);
+    let (air, clip) = rider_dodge_motion(0.0, true, "left").unwrap();
+    assert_eq!(clip, "dodge_air_left");
+    assert!((air[0] * 12.0 - 30.0).abs() < 1e-9);
+    let (right, clip) = rider_dodge_motion(0.0, true, "right").unwrap();
+    assert_eq!(clip, "dodge_air_right");
+    assert!((right[0] * 12.0 + 30.0).abs() < 1e-9);
+    let (left, _) = rider_dodge_motion(90.0, false, "left").unwrap();
+    assert!((left[2] * 12.0 - 10.0).abs() < 1e-9);
+    assert!(rider_dodge_motion(0.0, false, "forward").is_none());
 }
 #[derive(Clone, Copy)]
 pub(super) enum Control {
     Ground,
     Flying(Option<Attack>),
 }
+/// Raevyx.usesAiAirBeamPacing: airborne targets and surface passes use
+/// the shorter cooldown; merely flying above a ground target does not.
+pub(super) fn uses_air_target_pacing(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    aerial: bool,
+) -> bool {
+    if !aerial {
+        return false;
+    }
+    let confirmed_air_target = COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|courses| courses.get(&mob.id()))
+        .filter(|c| c.tactic.target_air())
+        .map(|c| c.target);
+    // The route's ten-tick surface grace is for navigation, not ability pacing.
+    let target_wet = crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
+    air_target_pacing(aerial, target, confirmed_air_target, target_wet)
+}
+
+pub(super) fn air_target_pacing(
+    aerial: bool,
+    target: i32,
+    confirmed_air_target: Option<i32>,
+    target_wet: bool,
+) -> bool {
+    aerial && (confirmed_air_target == Some(target) || target_wet)
+}
+
 pub(super) fn reset(mob: Entity<'_>) {
     let old = COURSES
         .lock()
@@ -271,6 +506,17 @@ pub(super) fn reset(mob: Entity<'_>) {
         .remove(&mob.id());
     if old.is_some() {
         f::stop(mob);
+    }
+}
+
+pub(super) fn cancel_for_stun(mob: Entity<'_>) {
+    reset(mob);
+    if let Some(dodges) = DODGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        dodges.remove(&mob.id());
     }
 }
 
@@ -328,11 +574,8 @@ pub(super) fn tick(
             .insert(mob.id(), course);
         return Control::Flying(None);
     }
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
-    let ranged = state.ready(Attack::Beam) && state.energy >= 0.6 && state.mobility >= 0.25;
+    let prey = super::bite_only_prey(world, mob, id);
+    let ranged = state.ai_beam_ready() && beam_ok;
     let was_landing = course.tactic.is_landing();
     let tactic = course.tactic.plan(
         world,
@@ -361,7 +604,7 @@ pub(super) fn tick(
         return Control::Ground;
     }
     if tactic == f::Tactic::Land {
-        f::land(world, mob, view, anchor.position, 0.65);
+        course.tactic.land(world, mob, view, anchor.position, 0.65);
         course.enter(Phase::Chase, now);
         COURSES
             .lock()
@@ -382,7 +625,20 @@ pub(super) fn tick(
         .into_iter()
         .find_map(|p| f::fit(world, mob, view, p));
         if let Some(lane) = lane {
-            f::steer(world, mob, view, lane, center, 2.0, 12.0);
+            // RaevyxAirCombatBehaviour.java:344: takeoff tracks within two blocks.
+            f::steer_flight(
+                world,
+                mob,
+                view,
+                lane,
+                Some(center),
+                2.0,
+                12.0,
+                true,
+                false,
+                2.0,
+                f::AirPurpose::Track,
+            );
         }
         None
     } else {
@@ -422,10 +678,7 @@ fn tick_course(
 ) -> Option<Attack> {
     let surface = now < c.water_until;
     let target_air = c.tactic.target_air() && !surface;
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
+    let prey = super::bite_only_prey(world, mob, id);
     let mut feet = c.last_anchor;
     if surface {
         feet[1] = c.surface_height.unwrap_or(view.position[1] - 10.0);
@@ -449,13 +702,8 @@ fn tick_course(
             f::scale(radial, -1.0)
         },
     ) >= 0.10;
-    let ready_beam = state.active.is_none()
-        && state.ready(Attack::Beam)
-        && state.energy >= 0.6
-        && state.mobility >= 0.25
-        && now >= c.next_beam
-        && !prey;
-    let beam_open = ready_beam && beam_ok && (16.0..=54.4).contains(&distance);
+    let ready_beam = state.active.is_none() && state.ai_beam_ready() && now >= c.next_beam && !prey;
+    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&distance);
     let facing = f::dot(
         f::forward(view.yaw),
         f::horizontal(delta, f::forward(view.yaw)),
@@ -665,25 +913,11 @@ fn tick_course(
                     }
                     c.route = f::fit(world, mob, view, dest);
                 }
-                c.aligned = if facing >= 0.95 && visible {
-                    c.aligned.saturating_add(1)
-                } else {
-                    0
-                };
                 speed = if target_air {
                     (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.5, 5.5)
                 } else {
                     0.35
                 };
-                if c.aligned >= 3
-                    && (target_air
-                        || reached
-                        || c.route
-                            .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0))
-                {
-                    c.enter(Phase::BeamPass, now);
-                    attack = Some(Attack::Beam);
-                }
             }
         }
         Phase::MeleeCommit => {
@@ -872,11 +1106,7 @@ fn tick_course(
         };
         let speed = speed * f::flight_speed(mob, "raevyx", 0.5) / 0.5;
         let diving = c.phase == Phase::Chase && !surface && f::dive(view, feet);
-        let brake = !diving
-            && !matches!(
-                c.phase,
-                Phase::MeleeCommit | Phase::MeleeStrike | Phase::RoarPass | Phase::Breakaway
-            );
+        let (brake, tolerance) = combat_arrival(c.phase, surface);
         if f::steer_flight(
             world,
             mob,
@@ -887,6 +1117,14 @@ fn tick_course(
             12.0,
             brake,
             diving,
+            tolerance,
+            if diving {
+                f::AirPurpose::Dive
+            } else if c.phase == Phase::Chase || (c.phase == Phase::BeamSetup && !surface) {
+                f::AirPurpose::Track
+            } else {
+                f::AirPurpose::Maneuver
+            },
         ) {
             c.blocked = 0;
         } else {
@@ -895,5 +1133,97 @@ fn tick_course(
     } else {
         f::hold(mob);
     }
+    // Steering changes the body heading. Restore the independently tracked beam
+    // head and check the actual mouth ray after that update.
+    if c.phase == Phase::BeamSetup && beam_open {
+        let origin = super::beam_fallback(view);
+        let wanted = super::unit(offset(
+            learning::predict(mob, 0.0, 2.0).unwrap_or(center),
+            origin,
+        ));
+        let direction = super::ai_beam_aim(
+            super::aim_angles(f64::from(view.head_yaw), f64::from(view.pitch)),
+            wanted,
+            f64::from(view.body_yaw),
+            true,
+        );
+        let steered = mob.view().unwrap_or(view);
+        super::apply_ai_beam_facing(mob, steered, wanted, direction, true);
+        let origin = super::beam_fallback(mob.view().unwrap_or(steered));
+        let shot = crate::ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, id, |t| t.body()))
+            .flatten()
+            .map_or(BeamShot::Blocked, |body| {
+                super::assess_beam_shot(origin, direction, body, super::RANGE * 0.85, |point| {
+                    super::clear_line(world, mob, origin, point)
+                })
+            });
+        c.aligned = beam_alignment(c.aligned, shot);
+        let in_position = !surface
+            || reached
+            || c.route
+                .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0);
+        if shot.obstructed() && in_position {
+            c.next_beam = now + if surface { 40 } else { 100 };
+            c.enter(
+                if maneuver <= 32.0 {
+                    Phase::MeleeCommit
+                } else {
+                    Phase::Chase
+                },
+                now,
+            );
+        } else if c.aligned >= 3 && in_position {
+            c.enter(Phase::BeamPass, now);
+            attack = Some(Attack::Beam);
+        }
+    }
     attack
+}
+
+fn beam_alignment(previous: u8, shot: BeamShot) -> u8 {
+    if shot == BeamShot::Aligned {
+        previous.saturating_add(1)
+    } else {
+        0
+    }
+}
+
+#[test]
+fn beam_setup_requires_three_consecutive_contact_shots() {
+    let mut aligned = beam_alignment(0, BeamShot::Aligned);
+    aligned = beam_alignment(aligned, BeamShot::Aligned);
+    assert_eq!(aligned, 2);
+    for lost in [BeamShot::Aligning, BeamShot::Blocked, BeamShot::OutOfRange] {
+        assert_eq!(beam_alignment(aligned, lost), 0);
+    }
+    assert_eq!(beam_alignment(aligned, BeamShot::Aligned), 3);
+}
+
+// RaevyxAirCombatBehaviour.java:369-391,769-826,854,973-998:
+// pursuit uses the default, beam tracking uses two blocks, and committed
+// maneuvers use sqrt(ROUTE_ARRIVAL_DISTANCE_SQR) = five blocks (line 52).
+fn combat_arrival(phase: Phase, surface: bool) -> (bool, f64) {
+    match phase {
+        Phase::Chase => (false, 0.0),
+        Phase::BeamSetup if !surface => (true, 2.0),
+        Phase::BeamPass if !surface => (false, 2.0),
+        _ => (false, 5.0),
+    }
+}
+
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+
+    #[test]
+    fn request_purpose_selects_arrival_mode_and_tolerance() {
+        assert_eq!(combat_arrival(Phase::Chase, false), (false, 0.0));
+        assert_eq!(combat_arrival(Phase::BeamSetup, false), (true, 2.0));
+        assert_eq!(combat_arrival(Phase::BeamPass, false), (false, 2.0));
+        assert_eq!(combat_arrival(Phase::BeamPass, true), (false, 5.0));
+        assert_eq!(combat_arrival(Phase::Orbit, false), (false, 5.0));
+        assert_eq!(combat_arrival(Phase::Breakaway, false), (false, 5.0));
+    }
 }

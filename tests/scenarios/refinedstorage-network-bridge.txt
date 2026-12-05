@@ -1,0 +1,83 @@
+# A paid Network Card connects two separated groups, including after restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1034 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1034 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1030 100 1025 refinedstorage:network_receiver
+await Changed the block
+cmd setblock 1031 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1030 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+await Replaced a slot on tester
+bot hotbar 0
+cmd tp tester 1030.5 101 1023.5
+await Teleported tester
+wait 1
+bot use 1030 100 1025
+wait 0.5
+expect Network Card bound to 1030, 100, 1025
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+wait 0.5
+expect Network Card installed
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond 11
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 11 items
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 11
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1030.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot use 1030 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 11
+bot inventory-close
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+bot expect slot 36 minecraft:map 1
+await-cmd 5 following entity data: 1030$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.x
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

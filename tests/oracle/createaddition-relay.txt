@@ -1,0 +1,60 @@
+# Original Additions 1.7.2: console-only relay state oracle, no player bot.
+# Run unchanged via scripts/scenario.ps1 against both:
+# - NeoForge 21.1.248 / MC 1.21.1 / Create 6.0.10 / Additions 1.7.2.
+# - Native 26.3 pack with create.mmc and createaddition.mmc pre-staged.
+# Use isolated run folders, pre-stage the appropriate mods, and omit -Fresh.
+# The four-tick checkpoints compare settled state, not transition latency.
+start
+cmd forceload add 0 -16 15 15
+await-cmd 30 Test passed && execute if loaded 0 150 -1
+await-cmd 30 Test passed && execute if loaded 5 150 0
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 0 149 0 minecraft:stone
+cmd setblock 0 150 0 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd tick step 4
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd setblock 0 150 -1 minecraft:redstone_block
+cmd tick step 4
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd setblock 0 150 -1 minecraft:air
+cmd setblock 1 150 0 minecraft:redstone_block
+cmd tick step 4
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd setblock 1 150 0 minecraft:air
+cmd tick step 4
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd setblock 5 150 -1 minecraft:stone
+cmd setblock 5 150 0 createaddition:redstone_relay[facing=north,vertical=true,powered=false,rotation=none]
+cmd tick step 4
+wait 1
+cmd setblock 6 150 0 minecraft:redstone_block
+cmd tick step 4
+wait 1
+cmd execute if block 5 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd setblock 6 150 0 minecraft:air
+cmd setblock 5 151 0 minecraft:redstone_block
+cmd tick step 4
+wait 1
+cmd execute if block 5 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd setblock 5 151 0 minecraft:air
+cmd tick step 4
+wait 1
+cmd execute if block 5 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd setblock 5 149 0 minecraft:redstone_block
+cmd tick step 4
+wait 1
+cmd execute if block 5 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+stop

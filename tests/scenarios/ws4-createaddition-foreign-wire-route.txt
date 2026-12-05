@@ -1,0 +1,55 @@
+# Foreign finite producer -> CCA network -> New Age route -> distinct CCA
+# network -> Tesla. The middle route must reenter the CCA graph without
+# holding its mutex, and may not debit more FE than its receiver accepts.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1038 108 1033
+cmd fill 1020 99 1018 1038 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1038 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 1027 100 1025 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd setblock 1028 100 1025 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd setblock 1030 100 1025 create_new_age:electrical_connector[facing=west,mode=inert]
+cmd setblock 1031 100 1025 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 1033 100 1025 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd setblock 1034 100 1025 createaddition:tesla_coil[facing=up,powered=false]
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1027 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+cmd tp tester 1031.5 100 1023.5
+bot use 1031 100 1025
+wait 0.5
+bot use 1033 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1031 100 1025
+cmd item replace entity tester weapon.mainhand with create_new_age:copper_wire
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1030 100 1025
+await-cmd 5 block data: "COPPER"$ && data get block 1028 100 1025 connections[0].wire
+cmd setblock 1024 100 1025 create_new_age:basic_energiser[facing=east]
+cmd data merge block 1024 100 1025 {Energy:5000L}
+await-cmd 30 block data: 5000$ && data get block 1034 100 1025 energy
+await-cmd 8 block data: 0L$ && data get block 1024 100 1025 Energy
+await-cmd 8 input=0 output=0 && createaddition_wire 1025 100 1025
+await-cmd 8 input=0 output=0 && createaddition_wire 1031 100 1025
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1031.5 100 1023.5
+await-cmd 8 block data: 5000$ && data get block 1034 100 1025 energy
+await-cmd 8 block data: 0L$ && data get block 1024 100 1025 Energy
+await-cmd 8 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1025 100 1025
+await-cmd 8 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1031 100 1025
+reject (?i)panicked|trapped|refund failed|settlement mismatch|failed to register|dependencies missing|\[bot\] error
+stop

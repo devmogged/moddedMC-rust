@@ -1,0 +1,131 @@
+# Released Atmospheric Boots and Blastproof Helmet crafting, slots and damage.
+mods target/mods/legendary-monsters.mmc
+start
+botstart smith
+await 10 \[bot\] joined as smith
+cmd tp smith 1025.5 105 1023.5
+wait 2
+cmd fill 1020 104 1020 1031 104 1030 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1030 minecraft:air
+cmd setblock 1025 104 1025 minecraft:crafting_table
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with minecraft:diamond 2
+cmd item replace entity smith hotbar.1 with legendary_monsters:air_rune
+cmd item replace entity smith hotbar.2 with legendary_monsters:cloud_rod 2
+wait 1
+bot use 1025 104 1025
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 39 left
+bot inventory-click 4 right
+bot inventory-click 6 right
+wait 0.75
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 0 shift-left
+wait 0.75
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear smith legendary_monsters:atmospheric_boots 0
+cmd clear smith minecraft:diamond 0
+await 5 No items were found on player smith
+cmd clear smith legendary_monsters:air_rune 0
+await 5 No items were found on player smith
+cmd clear smith legendary_monsters:cloud_rod 0
+await 5 No items were found on player smith
+cmd item replace entity smith hotbar.1 with legendary_monsters:ancient_sandstone_shard 4
+cmd item replace entity smith hotbar.2 with legendary_monsters:crystal_of_sandstorm
+cmd item replace entity smith hotbar.3 with minecraft:gold_nugget
+wait 1
+bot use 1025 104 1025
+wait 1
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+bot inventory-click 5 left
+wait 0.75
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 0 shift-left
+wait 0.75
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear smith legendary_monsters:blastproof_helmet 0
+cmd clear smith legendary_monsters:ancient_sandstone_shard 0
+await 5 No items were found on player smith
+cmd clear smith legendary_monsters:crystal_of_sandstorm 0
+await 5 No items were found on player smith
+cmd clear smith minecraft:gold_nugget 0
+await 5 No items were found on player smith
+# Holding the boots does not reduce fall damage.
+cmd damage smith 10 minecraft:fall
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 10(?:\.0)?f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+cmd item replace entity smith armor.feet with legendary_monsters:atmospheric_boots
+await-cmd 10 is 4(?:\.0)?$ && attribute smith minecraft:armor get
+await-cmd 10 is 4(?:\.0)?$ && attribute smith minecraft:armor_toughness get
+cmd damage smith 10 minecraft:fall
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 15(?:\.0)?f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+cmd item replace entity smith armor.feet with minecraft:air
+cmd item replace entity smith armor.head with legendary_monsters:blastproof_helmet
+await-cmd 10 is 3(?:\.0)?$ && attribute smith minecraft:armor get
+await-cmd 10 is 2(?:\.0)?$ && attribute smith minecraft:armor_toughness get
+await-cmd 10 is 0\.10000000[0-9]+$ && attribute smith minecraft:knockback_resistance get
+# Explosion reduction before the vanilla armor formula: 6.5 * (1-0.6/25).
+cmd damage smith 10 minecraft:explosion
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 13\.65[0-9]*f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+cmd damage smith 10 minecraft:player_explosion
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 13\.65[0-9]*f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+cmd damage smith 10 minecraft:fall
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 10(?:\.0)?f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+bot quit
+stop
+start
+botstart smith
+await 10 \[bot\] joined as smith
+wait 3
+await-cmd 10 is 3(?:\.0)?$ && attribute smith minecraft:armor get
+cmd damage smith 10 minecraft:explosion
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 13\.65[0-9]*f
+cmd effect give smith minecraft:instant_health 1 10
+wait 1.2
+cmd item replace entity smith armor.head with minecraft:air
+cmd item replace entity smith armor.feet with legendary_monsters:atmospheric_boots
+await-cmd 10 is 4(?:\.0)?$ && attribute smith minecraft:armor get
+cmd damage smith 10 minecraft:fall
+wait 0.5
+cmd data get entity smith Health
+await 5 smith has the following entity data: 15(?:\.0)?f
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

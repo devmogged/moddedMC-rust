@@ -1,11 +1,18 @@
 //! Create 6.0.10 fluid transport, pressure, pipes and machines.
 
+pub(crate) mod addon_exchange;
+mod addon_tank_path;
 pub(crate) mod addon_tanks;
 pub(crate) mod basin_tanks;
 pub mod blocks;
 pub(crate) mod boiler;
 mod boiler_gauge;
+mod cei_blaze;
+mod cei_classic_capacity;
 mod cei_drain;
+mod cei_lantern;
+mod cei_printer;
+mod cei_printer_capacity;
 pub mod connection_nbt;
 pub(crate) mod fittings;
 mod flow_runtime;
@@ -13,6 +20,7 @@ pub mod flow_source;
 pub(crate) mod hose_pulley;
 pub(crate) mod item_drain;
 pub(crate) mod mounted_tank;
+mod mounted_transfer;
 pub mod network;
 pub mod network_graph;
 pub mod open_end;

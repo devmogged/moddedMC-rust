@@ -1,0 +1,29 @@
+# Pack tests/fixtures/abi-native-entity/pack.ps1 before running.
+mods target\mods\abi-native-entity.mmc
+start
+await 30 abi_native_entity ready
+botstart tester
+await-cmd 30 is 0.1$ && attribute tester minecraft:movement_speed base get
+bot cmd abi_attribute_add
+await 30 abi_attribute stage=2 speed=0.25
+await-cmd 30 is 0.1$ && attribute tester minecraft:movement_speed base get
+await-cmd 30 is 3$ && attribute tester minecraft:attack_damage get
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_sword
+await-cmd 30 is 9$ && attribute tester minecraft:attack_damage get
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await-cmd 30 is 3$ && attribute tester minecraft:attack_damage get
+bot quit
+stop
+start
+await 30 abi_native_entity ready
+botstart tester
+await-cmd 30 is 0.1$ && attribute tester minecraft:movement_speed base get
+bot cmd abi_attribute_read
+await 30 abi_attribute stage=4 speed=0.20
+await-cmd 30 is 3$ && attribute tester minecraft:attack_damage get
+bot cmd abi_attribute_remove
+await 30 abi_attribute stage=3 speed=0.10
+await-cmd 30 is 1$ && attribute tester minecraft:attack_damage get
+await-cmd 30 is 0.1$ && attribute tester minecraft:movement_speed base get
+bot quit
+stop

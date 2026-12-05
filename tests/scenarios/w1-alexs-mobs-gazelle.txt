@@ -24,14 +24,31 @@ cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},
 await 15 Added tag 'gazelle_hit'
 cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},tag=!gazelle_hit,limit=1] add gazelle_herd
 await 15 Added tag 'gazelle_herd'
+# A gazelle ten blocks higher is outside the hurt cooldown box but inside
+# AnimalAIHerdPanic's separate 15-block threat propagation cube.
+cmd fill 1023 114 1023 1029 114 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1023 115 1023 1029 118 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs gazelle 1025 115 1027
+await 15 Gazelle spawned:
+cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},tag=!gazelle_hit,tag=!gazelle_herd,limit=1] add gazelle_upper
+await 15 Added tag 'gazelle_upper'
+cmd data merge entity @e[tag=gazelle_upper,limit=1] {NoAI:1b}
+cmd tp @e[tag=gazelle_hit,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=gazelle_herd,limit=1] 1027.5 105 1027.5
 cmd attribute @e[tag=gazelle_hit,limit=1] minecraft:max_health base get
 await 15 Max Health for entity Sheep is 8(?:\.0+)?$
 cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
 await 15 Speed for entity Sheep is 0\.25(?:0+)?$
 cmd damage @e[tag=gazelle_hit,limit=1] 1 minecraft:mob_attack by tester
 await 15 Applied 1 damage to Sheep
+expect \[bot\] sound: alexsmobs:gazelle_hurt
 # The f32 speed is printed as a widened double by /attribute.
 await-cmd 10 Speed for entity Sheep is 0\.(?:4750*|47499999\d*)$ && attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+# Inherited attacker is recorded without a running deadline (first 8 bytes).
+await-cmd 5 following entity data: \[B; (?:0b, ){8}(?!-1b, -1b, -1b, -1b,) && data get entity @e[tag=gazelle_upper,limit=1] data.moddedmc.state
+await-cmd 5 Speed for entity Sheep is 0\.25(?:0+)?$ && attribute @e[tag=gazelle_upper,limit=1] minecraft:movement_speed base get
 # A subsequent environmental hit renews panic without erasing the living attacker.
 wait 1
 cmd damage @e[tag=gazelle_hit,limit=1] 1 minecraft:magic

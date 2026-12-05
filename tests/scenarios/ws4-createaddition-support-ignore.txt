@@ -1,0 +1,27 @@
+# Default connector_ignore_face_check=true leaves unsupported connectors alone;
+# redstone relays still require their support regardless of that setting.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1025 minecraft:stone
+cmd setblock 1025 100 1025 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 1024 100 1025 minecraft:air
+cmd setblock 1027 100 1026 minecraft:stone
+cmd setblock 1027 100 1025 createaddition:redstone_relay[facing=south,vertical=true,powered=false,rotation=none]
+cmd setblock 1027 100 1026 minecraft:air
+await-cmd 8 Test passed && execute if block 1027 100 1025 minecraft:air
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:connector
+cmd save-all flush
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:connector if block 1027 100 1025 minecraft:air
+reject (?i)panicked|trapped|failed to register|dependencies missing|remote removal failed|\[bot\] error
+stop

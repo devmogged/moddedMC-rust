@@ -11,7 +11,8 @@ param(
     [string] $AssetPack,
     [switch] $IncludeStructureTemplates,
     [hashtable] $ServerAssetCopies = @{},
-    [string[]] $Features = @()
+    [string[]] $Features = @(),
+    [string[]] $ReplaceSoundDefinitions = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -54,6 +55,14 @@ $out = Join-Path (Resolve-Path $OutDir) "$Crate.mmc"
 $scratch = "$out.$([Guid]::NewGuid()).tmp"
 $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $localLanguages = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+$soundOverrides = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($name in $ReplaceSoundDefinitions) {
+    if (!$AssetPack -or $name -cnotmatch '^assets/[a-z0-9_-]+/sounds\.json$' -or !$soundOverrides.Add($name)) {
+        throw "Invalid or duplicate sound definition override: $name"
+    }
+}
+$pendingSounds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$replacedSounds = 0
 $zip = [IO.Compression.ZipFile]::Open($scratch, 'Create')
 try {
     $manifest = $zip.CreateEntry('mod.json').Open()
@@ -71,6 +80,10 @@ try {
             # Defer them until we know whether the pack provides the same locale.
             if ($AssetPack -and $name -cmatch '^assets/[a-z0-9_.-]+/lang/[a-z0-9_]+\.json$') {
                 $localLanguages.Add($name, $_.FullName)
+                return
+            }
+            if ($soundOverrides.Contains($name)) {
+                [void]$pendingSounds.Add($name)
                 return
             }
             [void]$names.Add($name)
@@ -91,6 +104,10 @@ try {
                 }
                 if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
                 if ($entry.Length -gt 8MB) { throw "Resource exceeds the host's asset limit: $name" }
+                if ($soundOverrides.Contains($name)) {
+                    if (!$pendingSounds.Remove($name)) { throw "No local sound definition to replace: $name" }
+                    $replacedSounds++
+                }
                 $reader = $entry.Open()
                 try {
                     $writer = $zip.CreateEntry($name).Open()
@@ -147,6 +164,9 @@ try {
     foreach ($name in $localLanguages.Keys) {
         if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $localLanguages[$name], $name) | Out-Null
+    }
+    if ($pendingSounds.Count -or $replacedSounds -ne $soundOverrides.Count) {
+        throw 'Missing requested sound definition override in AssetPack'
     }
     $license = Join-Path $root "mods\$Crate\LICENSE.md"
     if (Test-Path -LiteralPath $license) {

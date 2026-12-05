@@ -54,6 +54,7 @@ pub unsafe extern "C" fn register(
     }
     // SAFETY: registration and definition bytes are live for the call.
     let staging = unsafe { crate::native::staging(reg) };
+    // SAFETY: the caller supplies the identifier bytes for this registration call.
     let id = unsafe { id.str() };
     if id.len() > 256 || !crate::valid_id(id) {
         return code::INVALID_DEFINITION;
@@ -77,6 +78,7 @@ pub unsafe extern "C" fn register(
         let Some(attribute) = attribute_from_name(unsafe { modifier.attribute.str() }) else {
             return code::INVALID_DEFINITION;
         };
+        // SAFETY: the modifier identifier is borrowed for registration.
         let modifier_id = unsafe { modifier.id.str() };
         if modifier_id.len() > 256
             || !crate::valid_id(modifier_id)
@@ -158,7 +160,7 @@ pub fn commit(entries: Vec<Registration>) {
     }
 }
 
-fn view(effect: &Effect) -> abi::EffectInstance {
+const fn view(effect: &Effect) -> abi::EffectInstance {
     abi::EffectInstance {
         duration: effect.duration,
         amplifier: effect.amplifier,

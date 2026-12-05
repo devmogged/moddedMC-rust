@@ -70,7 +70,7 @@ pub(crate) fn ignivorus(
         travelled: 0.0,
         scale: 4.0 * multiplier,
         radius: 8.0 * f64::from(multiplier),
-        damage: 70.0 * multiplier,
+        damage: crate::dragon_config::damage("ignivorus", "fireball", 70.0) * multiplier,
         lifetime: 200,
     };
     let size = shot.size();
@@ -93,22 +93,47 @@ pub(crate) fn volitans(world: World<'_>, mob: Entity<'_>, origin: Vec3, velocity
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
         return;
     };
+    let (poison_ticks, poison_level) = volitans_poison(
+        crate::dragon_config::extra("volitans", "poison_ball_poison_duration_ticks", 120.0),
+        crate::dragon_config::extra("volitans", "poison_ball_poison_level", 1.0),
+    );
     let shot = Charged {
         kind: Kind::Volitans {
             owner,
-            poison_ticks: 120,
-            poison_level: 0,
+            poison_ticks,
+            poison_level,
         },
         velocity,
         age: 0,
         travelled: 0.0,
         scale: 2.2,
         radius: 5.0,
-        damage: 12.0,
+        damage: crate::dragon_config::damage("volitans", "poison_ball", 12.0),
         lifetime: 200,
     };
     let size = shot.size();
     spawn_with_uuid(world, uuid(), origin, size, size, Effect::Charged(shot));
+}
+
+fn volitans_poison(duration: f64, level: f64) -> (i32, u8) {
+    let level = level.floor().clamp(0.0, 4.0) as u8;
+    // A disabled poison level has no representable amplifier in the SDK.
+    (
+        if level == 0 {
+            0
+        } else {
+            duration.round().max(0.0) as i32
+        },
+        level.saturating_sub(1),
+    )
+}
+
+#[test]
+fn volitans_poison_configuration_matches_level_and_duration() {
+    assert_eq!(volitans_poison(120.0, 1.0), (120, 0));
+    assert_eq!(volitans_poison(42.7, 3.9), (43, 2));
+    assert_eq!(volitans_poison(120.0, 0.0), (0, 0));
+    assert_eq!(volitans_poison(-2.0, 9.0), (0, 3));
 }
 
 impl Charged {
@@ -129,20 +154,22 @@ impl Charged {
         }
     }
 
-    fn eligible(world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
-        if !target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
-            || target.flags() & ENTITY_ALIVE == 0
-        {
-            return false;
-        }
-        owner.is_none_or(|id| {
-            id != target.id()
-                && ENTITIES.get().is_some_and(|entities| {
-                    entities
-                        .with_entity(world, id, |mob| !crate::allies::is_ally(world, mob, target))
-                        .unwrap_or(true)
-                })
-        })
+    // VolitansPoisonOrbEntity.java:168-179,238-243,266-277 and
+    // DragonEntity.java:2425-2435: both dragon projectiles exclude village
+    // defenders and trusted targets when their owner resolves.
+    fn target_eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
+        target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            && target.flags() & ENTITY_ALIVE != 0
+            && projectile_target(owner, target.id(), target.type_id(), |id| {
+                ENTITIES
+                    .get()
+                    .and_then(|entities| {
+                        entities.with_entity(world, id, |mob| {
+                            crate::allies::is_ally(world, mob, target)
+                        })
+                    })
+                    .unwrap_or(false)
+            })
     }
 
     fn remove_display(world: World<'_>, display: Option<i32>) {
@@ -194,7 +221,7 @@ impl Charged {
                 self.velocity,
                 0.3,
                 false,
-                |target| Self::eligible(world, target, owner),
+                |target| self.target_eligible(world, target, owner),
             ) else {
                 Self::remove_display(world, display);
                 event.actor.entity.discard();
@@ -204,7 +231,11 @@ impl Charged {
                 ProjectileStep::Miss(at) => (at, self.age > self.lifetime),
                 ProjectileStep::Block(at) | ProjectileStep::Entity(at) => (at, true),
             };
-            self.travelled += length_squared(offset(at, position)).sqrt();
+            let travel = offset(at, position);
+            self.travelled += length_squared(travel).sqrt();
+            if matches!(self.kind, Kind::Volitans { .. }) {
+                orb_trail(world, position, travel, self.scale);
+            }
             position = at;
             if impact {
                 self.explode(
@@ -221,13 +252,10 @@ impl Charged {
             if matches!(self.kind, Kind::Volitans { .. }) {
                 self.velocity = self.velocity.map(|v| v * 0.99);
             }
-            if let Some(effects) = EFFECTS.get() {
-                let particle = if matches!(self.kind, Kind::Ignivorus) {
-                    "minecraft:flame"
-                } else {
-                    "minecraft:witch"
-                };
-                effects.particles(world, particle, at, [0.2; 3], 0.03, 4);
+            if matches!(self.kind, Kind::Ignivorus)
+                && let Some(effects) = EFFECTS.get()
+            {
+                effects.particles(world, "minecraft:flame", at, [0.2; 3], 0.03, 4);
             }
         }
         // shortcut: use the existing projectile display rig until the exact renderer is ported.
@@ -275,20 +303,45 @@ impl Charged {
                 crate::vfx::ignivorus_impact(world, point, self.scale, direct.id());
             }
         }
-        for id in entities.entities_in(
-            world,
-            point.map(|x| x - radius),
-            point.map(|x| x + radius),
-            direct.id(),
-        ) {
+        if matches!(self.kind, Kind::Ignivorus)
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                point.map(|v| v.floor() + 0.5),
+                "minecraft:entity.generic.explode",
+                SOUND_NEUTRAL,
+                1.0 + self.scale * 0.2,
+                (0.9 / self.scale).max(0.4),
+            );
+        }
+        if matches!(self.kind, Kind::Volitans { .. })
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                orb_impact_sound_position(point),
+                "minecraft:block.slime_block.break",
+                SOUND_NEUTRAL,
+                1.0 + self.scale * 0.08,
+                0.8,
+            );
+        }
+        let min = point.map(|x| x - radius);
+        let max = point.map(|x| x + radius);
+        let ids = if matches!(self.kind, Kind::Ignivorus) {
+            entities.entities_matching(world, min, max, direct.id(), 0)
+        } else {
+            entities.entities_in(world, min, max, direct.id())
+        };
+        for id in ids {
             entities.with_entity(world, id, |target| {
-                if !Self::eligible(world, target, owner) {
+                if !self.target_eligible(world, target, owner) {
                     return;
                 }
                 match self.kind {
                     Kind::Ignivorus => {
-                        let damage = crate::dragon_config::damage("ignivorus", "fireball", 70.0)
-                            * (self.scale / 4.0);
+                        let damage = self.damage;
                         let hurt = |source: Entity<'_>| {
                             let immune = abilities::fire_immune(target);
                             let damaged = !immune
@@ -317,7 +370,7 @@ impl Charged {
                         if abilities::fire_immune(target) {
                             return;
                         }
-                        mobs.set_on_fire(target, (80.0 * self.scale) as u32);
+                        mobs.set_on_fire(target, fire_ticks(self.scale));
                         if self.scale >= 6.0 {
                             let (strength, lift) = if self.scale >= 8.0 {
                                 (0.25, 0.5)
@@ -370,36 +423,37 @@ impl Charged {
                     });
                 }
                 abilities::terrain::ignivorus_ignite(world, point, self.scale);
-                if let Some(effects) = EFFECTS.get() {
-                    effects.particles(world, "minecraft:explosion", point, [2.0; 3], 0.0, 12);
-                    effects.play_sound(
-                        world,
-                        point,
-                        "minecraft:entity.generic.explode",
-                        SOUND_NEUTRAL,
-                        1.0 + self.scale * 0.2,
-                        (0.9 / self.scale).max(0.4),
-                    );
-                }
             }
             Kind::Volitans { .. } => {
+                let visual = add(point, [0.0, 0.35 * f64::from(self.scale), 0.0]);
                 crate::vfx::burst(
                     world,
-                    point,
-                    2.5,
+                    visual,
+                    self.scale,
                     "volitans/poison/poison_explosion/poison_explosion",
                     17,
                     false,
                 );
-                if let Some(effects) = EFFECTS.get() {
-                    effects.particles(world, "minecraft:witch", point, [1.8; 3], 0.0, 80);
-                    effects.play_sound(
+                crate::vfx::burst(
+                    world,
+                    visual,
+                    self.scale,
+                    "volitans/poison/poison_cloud/poison_cloud",
+                    15,
+                    false,
+                );
+                let start = add(point, [0.0, 0.5, 0.0]);
+                let delta = [0.0, -6.5, 0.0];
+                if let Some(t) = crate::combat_volitans::collider_entry(world, start, delta)
+                    && t > 0.0
+                {
+                    crate::vfx::burst(
                         world,
-                        point,
-                        "minecraft:block.slime_block.break",
-                        SOUND_NEUTRAL,
-                        1.0 + self.scale * 0.08,
-                        0.8,
+                        add(start, [0.0, -6.5 * t + 0.04, 0.0]),
+                        self.scale,
+                        "volitans/poison/second_poison_explosion/second_poison_explosion",
+                        12,
+                        true,
                     );
                 }
             }
@@ -407,20 +461,130 @@ impl Charged {
     }
 }
 
+fn orb_impact_sound_position(point: Vec3) -> Vec3 {
+    // VolitansPoisonOrbEntity.java:229 plays the sound at blockPosition().
+    point.map(|v| v.floor() + 0.5)
+}
+
+#[test]
+fn orb_impact_sound_uses_containing_block_center() {
+    let position = orb_impact_sound_position([3.9, 64.0, -0.1]);
+    for (actual, expected) in position.into_iter().zip([3.5, 64.5, -0.5]) {
+        assert!((actual - expected).abs() < 1e-9);
+    }
+}
+
+fn orb_trail_samples(travel: Vec3) -> u32 {
+    2 * (length_squared(travel).sqrt() / 0.25)
+        .ceil()
+        .clamp(3.0, 24.0) as u32
+}
+
+fn orb_trail(world: World<'_>, previous: Vec3, travel: Vec3, scale: f32) {
+    let Some(effects) = EFFECTS.get() else { return };
+    let samples = orb_trail_samples(travel);
+    let random = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
+    let spread = 0.18 * f64::from(scale);
+    // shortcut: the companion does not register the release's custom particle providers.
+    // Use the vanilla witch and spore sprites with the release's sample positions and motion.
+    for i in 0..samples {
+        let point = add(
+            previous,
+            travel.map(|v| v * (f64::from(i) + random()) / f64::from(samples)),
+        );
+        let jittered = || add(point, std::array::from_fn(|_| (random() - 0.5) * spread));
+        if i % 2 == 0 {
+            effects.particles(
+                world,
+                "minecraft:witch",
+                jittered(),
+                [
+                    (random() - 0.5) * 0.15,
+                    random() * 0.1,
+                    (random() - 0.5) * 0.15,
+                ],
+                1.0,
+                0,
+            );
+        }
+        effects.particles(
+            world,
+            "minecraft:spore_blossom_air",
+            jittered(),
+            [(random() - 0.5) * 0.04, 0.025, (random() - 0.5) * 0.04],
+            1.0,
+            0,
+        );
+    }
+}
+
+#[test]
+fn orb_trail_samples_follow_release_distance_and_caps() {
+    assert_eq!(orb_trail_samples([0.0; 3]), 6);
+    assert_eq!(orb_trail_samples([3.5, 0.0, 0.0]), 28);
+    assert_eq!(orb_trail_samples([20.0, 0.0, 0.0]), 48);
+}
+
+fn projectile_target(
+    owner: Option<i32>,
+    target: i32,
+    kind: &str,
+    is_ally: impl FnOnce(i32) -> bool,
+) -> bool {
+    owner.is_none_or(|id| id != target && !abilities::village_defender(kind) && !is_ally(id))
+}
+
+#[test]
+fn charged_projectiles_protect_village_defenders_only_with_resolved_owner() {
+    // VolitansPoisonOrbEntity.java:168-179,238-243,266-277;
+    // DragonEntity.java:2425-2435.
+    for kind in [
+        "minecraft:iron_golem",
+        "minecraft:villager",
+        "minecraft:wandering_trader",
+    ] {
+        assert!(!projectile_target(Some(1), 2, kind, |_| false));
+        assert!(projectile_target(None, 2, kind, |_| panic!("no owner")));
+    }
+    assert!(!projectile_target(Some(1), 1, "minecraft:player", |_| {
+        false
+    }));
+    assert!(!projectile_target(Some(1), 2, "minecraft:player", |id| id == 1));
+    assert!(projectile_target(Some(1), 2, "minecraft:pillager", |_| {
+        false
+    }));
+}
+
 fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: bool) {
     let Some(view) = target.view() else { return };
     let delta = offset(view.position, point);
     let norm = length_squared(delta).sqrt();
-    if norm <= 0.001 {
+    if !vertical && norm <= 0.001 {
         return;
     }
-    let mut impulse = delta.map(|v| v * strength / norm);
+    let mut impulse = if vertical && norm < 0.0001 {
+        [0.0; 3]
+    } else {
+        delta.map(|v| v * strength / norm)
+    };
     impulse[1] = if vertical { impulse[1] + lift } else { lift };
     target.change(&EntityChange {
         mask: SET_MOTION,
         motion: add(view.motion, impulse),
         ..Default::default()
     });
+}
+
+fn fire_ticks(scale: f32) -> u32 {
+    (4.0 * scale) as u32 * 20
+}
+
+#[test]
+fn fireball_burn_duration_truncates_seconds_before_converting_to_ticks() {
+    assert_eq!(fire_ticks(4.0), 320);
+    assert_eq!(fire_ticks(6.0), 480);
+    assert_eq!(fire_ticks(8.0), 640);
+    assert_eq!(fire_ticks(4.2), 320);
 }
 
 #[test]

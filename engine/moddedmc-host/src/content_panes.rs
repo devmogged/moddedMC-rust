@@ -1,10 +1,7 @@
 //! Stock carrier states for panes and bars.
 use serde_json::{Map, Value, json};
 
-use pumpkin_data::{
-    Block, BlockStateId,
-    block_properties::OakFenceLikeProperties,
-};
+use pumpkin_data::{Block, BlockStateId, block_properties::OakFenceLikeProperties};
 
 use crate::content::RegisteredState;
 

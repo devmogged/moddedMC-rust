@@ -17,7 +17,7 @@ use crate::{
     directed_detector::clockwise,
     display_model::ModelDisplay,
     kinetics::{FACES, Kind, Kinetics, face_axis, offset, positive},
-    motor_orientation, relay_orientation,
+    relay_orientation,
     steam_engine::{compose, spin},
     with_world,
 };
@@ -352,14 +352,7 @@ impl Parts {
         let face = POSITIVE_FACE[usize::from(cog.axis)];
         for (display, face) in self.0[1..].iter_mut().zip([face, face ^ 1]) {
             if cog.has_shaft(face) {
-                display.show(
-                    world,
-                    "create:moddedmc/parts/encased_cogwheel/shaft",
-                    &transform(ItemDisplay {
-                        rotation: compose(angle(shaft_offset), motor_orientation(face)),
-                        ..shown
-                    }),
-                );
+                display.show_shaft_half(world, face, angle(shaft_offset), shown, &transform);
             } else {
                 display.clear(world);
             }

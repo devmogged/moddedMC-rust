@@ -607,19 +607,26 @@ pub(crate) fn handle_crossing(
     let Some(&tunnel) = kinetics.tunnels.get(&pos) else {
         return (Crossing::Pass, false);
     };
-    if tunnel.brass {
-        return (
-            crate::brass_tunnel::crossing(world, kinetics, pos, chain, item),
-            false,
-        );
-    }
     let Some(states) = crate::states() else {
         return (Crossing::Pass, false);
     };
+    let transferred = count(&item.item);
+    if tunnel.brass {
+        let action = crate::brass_tunnel::crossing(world, kinetics, pos, chain, item);
+        if action != Crossing::Held {
+            kinetics
+                .display_links
+                .tunnel_crossing(world, states, pos, transferred);
+        }
+        return (action, false);
+    }
     if count(&item.item) <= 1
         || tunnel.axis != face_axis(chain.movement_facing())
         || !matches!(tunnel.shape, Shape::Left | Shape::Right | Shape::Cross)
     {
+        kinetics
+            .display_links
+            .tunnel_crossing(world, states, pos, transferred);
         return (Crossing::Pass, false);
     }
     let mut changed = false;
@@ -651,5 +658,8 @@ pub(crate) fn handle_crossing(
             break;
         }
     }
+    kinetics
+        .display_links
+        .tunnel_crossing(world, states, pos, transferred);
     (Crossing::Pass, changed)
 }

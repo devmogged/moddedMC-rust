@@ -9,9 +9,11 @@ use crate::{
 };
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError,
-    content::World,
-    services::stationary_energy::{self, RECEIVE},
+    Pos, RegistrationError, Registry,
+    content::{Content, NativeBlockDrop, NativeBlockLootResult, World},
+    interaction::{BlockItemPlaced, Interaction},
+    items,
+    services::stationary_energy::{self, RECEIVE, StoreQuote},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -26,8 +28,46 @@ static USAGE: OnceLock<Usage> = OnceLock::new();
 static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayState {
+    Off,
+    NearlyOff,
+    NearlyOn,
+    On,
+}
+
+impl DisplayState {
+    pub const ALL: [Self; 4] = [Self::Off, Self::NearlyOff, Self::NearlyOn, Self::On];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NearlyOff => "nearly_off",
+            Self::NearlyOn => "nearly_on",
+            Self::On => "on",
+        }
+    }
+
+    fn from_charge(active: bool, stored: i64, capacity: i64) -> Self {
+        if !active || capacity <= 0 {
+            return Self::Off;
+        }
+        let fraction = stored as f64 / capacity as f64;
+        if fraction >= 0.4 {
+            Self::On
+        } else if fraction >= 0.3 {
+            Self::NearlyOn
+        } else if fraction >= 0.01 {
+            Self::NearlyOff
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 28] = [
+const COSTS: [(&str, &str, i64); 44] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -56,6 +96,22 @@ const COSTS: [(&str, &str, i64); 28] = [
     ("upgrade", "rangeUpgradeEnergyUsage", 8),
     ("upgrade", "creativeRangeUpgradeEnergyUsage", 0),
     ("storageBlock", "creativeEnergyUsage", 16),
+    ("securityManager", "energyUsage", 16),
+    ("securityCard", "energyUsage", 2),
+    ("fallbackSecurityCard", "energyUsage", 4),
+    ("fluidStorageBlock", "sixtyFourBEnergyUsage", 2),
+    ("fluidStorageBlock", "twoHundredFiftySixBEnergyUsage", 4),
+    ("fluidStorageBlock", "thousandTwentyFourBEnergyUsage", 6),
+    ("fluidStorageBlock", "fourThousandNinetySixBEnergyUsage", 8),
+    ("fluidStorageBlock", "creativeEnergyUsage", 16),
+    ("networkReceiver", "energyUsage", 8),
+    ("networkTransmitter", "energyUsage", 32),
+    ("storageMonitor", "energyUsage", 4),
+    ("diskInterface", "energyUsage", 6),
+    ("diskInterface", "energyUsagePerDisk", 4),
+    ("constructor", "energyUsage", 3),
+    ("upgrade", "autocraftingUpgradeRange", 8),
+    ("upgrade", "regulatorUpgradeEnergyUsage", 16),
 ];
 
 struct Usage {
@@ -106,10 +162,18 @@ impl Usage {
                 "refinedstorage:silk_touch_upgrade" => 24,
                 wireless::RANGE => 25,
                 wireless::CREATIVE_RANGE => 26,
+                crate::constructor::AUTOCRAFTING_UPGRADE => 42,
+                crate::regulator::ID => 43,
                 _ => return sum,
             };
             sum.saturating_add(self.costs[index])
         })
+    }
+
+    fn disk_interface_cost(&self, disks: i64, upgrades: &[Stack]) -> i64 {
+        self.costs[39]
+            .saturating_add(self.costs[40].saturating_mul(disks))
+            .saturating_add(self.upgrade_cost(upgrades))
     }
 
     /// None means disabled by redstone or invalid persisted settings.
@@ -146,6 +210,21 @@ impl Usage {
                 let disks = disk::load(world, pos)?.disks.iter().flatten().count() as i64;
                 c[8].saturating_add(c[9].saturating_mul(disks))
             }
+            Role::DiskInterface => {
+                let interface = settings::load::<crate::disk_interface::Interface>(world, pos)?;
+                if !interface.policy.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                let disks = interface.disks.iter().flatten().count() as i64;
+                self.disk_interface_cost(disks, &interface.policy.upgrades)
+            }
+            Role::Constructor => {
+                let config = settings::load::<crate::constructor::Constructor>(world, pos)?;
+                if !config.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[41].saturating_add(self.upgrade_cost(&config.upgrades))
+            }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
                 if !config.redstone.active(world.has_neighbor_signal(pos)) {
@@ -166,6 +245,11 @@ impl Usage {
                     disk::Tier::SixteenK => 13,
                     disk::Tier::SixtyFourK => 14,
                     disk::Tier::Creative => 27,
+                    disk::Tier::Fluid64 => 31,
+                    disk::Tier::Fluid256 => 32,
+                    disk::Tier::Fluid1024 => 33,
+                    disk::Tier::Fluid4096 => 34,
+                    disk::Tier::FluidCreative => 35,
                 }]
             }
             Role::Autocrafter => {
@@ -175,9 +259,36 @@ impl Usage {
                 }
                 c[15]
                     .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
-                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades)))
+                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
+            Role::StorageMonitor => {
+                if !crate::storage_monitor::load(world, pos)?
+                    .redstone
+                    .active(world.has_neighbor_signal(pos))
+                {
+                    return None;
+                }
+                c[38]
+            }
+            Role::NetworkReceiver => c[36],
+            Role::NetworkTransmitter => {
+                let state = settings::load::<crate::bridge::Transmitter>(world, pos)?;
+                if !state.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[37]
+            }
+            Role::SecurityManager => {
+                let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
+                if !manager.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                let (cards, fallback) = manager.installed();
+                c[28]
+                    .saturating_add(c[29].saturating_mul(cards))
+                    .saturating_add(if fallback { c[30] } else { 0 })
+            }
             Role::Wireless => {
                 c[18].saturating_add(self.upgrade_cost(&wireless::load(world, pos)?.upgrades))
             }
@@ -240,7 +351,11 @@ pub fn usable(
         return Ok(net);
     }
     let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
-    let (active, _) = budget(api, world, &net, stored);
+    let (mut active, _) = budget(api, world, &net, stored);
+    if !net.bridges.is_empty() {
+        let reachable = crate::network::reachable_with_active_bridges(&net, &active);
+        active.retain(|site| reachable.contains(site));
+    }
     if !active.contains(&start) {
         return Err(crate::network::Error::Unpowered);
     }
@@ -256,6 +371,7 @@ pub fn tick(
     api: Runtime,
     world: World<'_>,
     dimension: &str,
+    now: u64,
     events: &[moddedmc_api::content::ContentEvent],
 ) {
     let sites = {
@@ -267,7 +383,8 @@ pub fn tick(
             current.remove(&event.position);
             if event.reason != moddedmc_api::content::UNLOADED
                 && event.reason != moddedmc_api::content::MOVED_STATE_CHANGED
-                && ordinary_state(api, event.state)
+                && blocks::kind(api.content, event.state)
+                    .is_some_and(|(definition, _)| definition.role == Role::Controller)
             {
                 current.insert(event.position);
             }
@@ -278,6 +395,13 @@ pub fn tick(
         return;
     };
     for site in sites {
+        if now.is_multiple_of(20) {
+            refresh_display(api, world, site);
+        }
+        let mut current = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[site], &mut current) || !ordinary_state(api, current[0]) {
+            continue;
+        }
         let Some((stored, _)) = status(api, world, site) else {
             continue;
         };
@@ -313,6 +437,26 @@ pub fn tick(
         if ordinary_state(api, before.state) {
             world.compare_entity(site, &before, &replacement);
         }
+    }
+}
+
+fn refresh_display(api: Runtime, world: World<'_>, site: Pos) {
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return;
+    };
+    let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
+        return;
+    };
+    if definition.role != Role::Controller {
+        return;
+    }
+    let display = status(api, world, site).map_or(DisplayState::Off, |(stored, capacity)| {
+        DisplayState::from_charge(crate::raw_graph(api, world, site).is_ok(), stored, capacity)
+    });
+    if let Some(next) = blocks::controller_state(api.content, definition.id, display)
+        && next != snapshot.state
+    {
+        world.compare_state(site, snapshot.state, next);
     }
 }
 
@@ -405,6 +549,113 @@ fn ordinary_state(api: Runtime, state: u32) -> bool {
     blocks::kind(api.content, state).is_some_and(|(definition, _)| definition.id == CONTROLLER)
 }
 
+// v3.2.1 ItemBlockEnergyStorage persists charge in BLOCK_ENTITY_DATA, not
+// the custom_data component used by wireless energy items.
+const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
+
+fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
+    if stack.id != CONTROLLER || limit <= 0 {
+        return None;
+    }
+    let Some(Value::Compound(components)) = stack.key.get("components") else {
+        return Some(0);
+    };
+    let Some(data) = components.get(BLOCK_ENTITY_DATA) else {
+        return Some(0);
+    };
+    let Value::Compound(data) = data else {
+        return None;
+    };
+    if data.get("id") != Some(&Value::String(CONTROLLER.into())) {
+        return None;
+    }
+    match data.get("stored") {
+        None => Some(0),
+        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(limit)),
+        _ => None,
+    }
+}
+
+fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
+    if stack.id != CONTROLLER || stack.count != 1 || stored < 0 {
+        return None;
+    }
+    let mut root = stack.key.clone();
+    root.insert("count".into(), Value::Int(1));
+    let Value::Compound(parts) = root
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    parts.insert(
+        BLOCK_ENTITY_DATA.into(),
+        fastnbt::nbt!({"id": CONTROLLER, "stored": stored}),
+    );
+    fastnbt::to_bytes(&root).ok()
+}
+
+fn controller_drop(context: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    let Some(api) = RUNTIME.get().copied() else {
+        return NativeBlockLootResult::Keep;
+    };
+    if !ordinary_state(api, context.state) {
+        return NativeBlockLootResult::Keep;
+    }
+    let replacement = (|| {
+        let root = fastnbt::from_bytes::<Compound>(context.block_entity?).ok()?;
+        let buffer = Buffer::decode(&root)?;
+        let stack = Stack::parse(context.stack)?;
+        charged_drop(&stack, buffer.stored)
+    })();
+    replacement.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+}
+
+fn controller_placed(context: &mut BlockItemPlaced<'_>) {
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    if !ordinary_state(api, context.state) {
+        return;
+    }
+    let Some(charge) =
+        Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity()))
+    else {
+        return;
+    };
+    let Some((before, replacement, ())) =
+        settings::prepare::<Buffer, _>(context.world, context.position, |buffer| {
+            buffer.stored = charge;
+            Some(())
+        })
+    else {
+        return;
+    };
+    if ordinary_state(api, before.state) {
+        context
+            .world
+            .compare_entity(context.position, &before, &replacement);
+    }
+}
+
+pub fn register_controller_items(
+    content: Content,
+    interaction: Interaction,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {"minecraft:max_stack_size": 1i32}
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, CONTROLLER, &defaults)?;
+    content.on_native_block_loot(reg, controller_drop)?;
+    interaction.on_block_item_placed(reg, controller_placed)
+}
+
 /// Source CreativeEnergyStorage is infinite and does not expose an external
 /// capability. Keep its energy independent of any ordinary-controller NBT.
 pub fn status(api: Runtime, world: World<'_>, site: Pos) -> Option<(i64, i64)> {
@@ -431,6 +682,23 @@ fn access(world: World<'_>, site: Pos, face: u8) -> u8 {
     } else {
         0
     }
+}
+
+fn quote(world: World<'_>, site: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+    if !receive || face >= 6 {
+        return None;
+    }
+    let api = RUNTIME.get().copied()?;
+    let snapshot = world.entity_snapshot(site)?;
+    if !ordinary_state(api, snapshot.state) {
+        return None;
+    }
+    let buffer = Buffer::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
+    Some(StoreQuote {
+        pos: site,
+        slot: 0,
+        available: buffer.capacity - buffer.stored,
+    })
 }
 
 fn transfer(
@@ -472,7 +740,7 @@ fn transfer(
 /// pack Create is registered eagerly as a dependency of its add-ons.
 pub fn register() -> Result<(), RegistrationError> {
     if let Ok(service) = stationary_energy::require() {
-        if !service.declare(CONTROLLER, access, transfer) {
+        if !service.declare_identified(CONTROLLER, access, transfer, quote) {
             return Err(RegistrationError::InvalidDefinition);
         }
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
@@ -483,6 +751,54 @@ pub fn register() -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charged_controller_item_round_trip_and_capacity_clamp() {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": CONTROLLER, "count": 1i32,
+            "components": {"minecraft:custom_name": "Charged"}
+        }))
+        .unwrap();
+        let plain = Stack::parse(&raw).unwrap();
+        assert_eq!(item_charge(&plain, 1000), Some(0));
+        let charged = Stack::parse(&charged_drop(&plain, 731).unwrap()).unwrap();
+        assert_eq!(item_charge(&charged, 1000), Some(731));
+        assert_eq!(item_charge(&charged, 500), Some(500));
+        let Value::Compound(parts) = &charged.key["components"] else {
+            panic!("missing components")
+        };
+        assert_eq!(
+            parts["minecraft:custom_name"],
+            Value::String("Charged".into())
+        );
+        assert_eq!(item_charge(&Stack::of(CREATIVE).unwrap(), 1000), None);
+        assert!(charged_drop(&plain, -1).is_none());
+    }
+
+    #[test]
+    fn released_charge_display_thresholds_and_inactive_override() {
+        for (stored, state) in [
+            (0, DisplayState::Off),
+            (9, DisplayState::Off),
+            (10, DisplayState::NearlyOff),
+            (299, DisplayState::NearlyOff),
+            (300, DisplayState::NearlyOn),
+            (399, DisplayState::NearlyOn),
+            (400, DisplayState::On),
+            (1000, DisplayState::On),
+        ] {
+            assert_eq!(DisplayState::from_charge(true, stored, 1000), state);
+            assert_eq!(
+                DisplayState::from_charge(false, stored, 1000),
+                DisplayState::Off
+            );
+        }
+        assert_eq!(
+            DisplayState::from_charge(true, i64::MAX, i64::MAX),
+            DisplayState::On
+        );
+        assert_eq!(DisplayState::from_charge(true, 1, 0), DisplayState::Off);
+    }
 
     #[test]
     fn released_usage_defaults_overrides_and_nonnegative_costs() {
@@ -496,6 +812,17 @@ mod tests {
         assert_eq!(usage.costs[25], 12);
         assert!(Usage::parse("[grid]\nenergyUsage = -1").is_err());
         assert!(Usage::parse("requireEnergy = 0").is_err());
+    }
+
+    #[test]
+    fn disk_interface_cost_is_independent_of_network_bridge() {
+        let upgrade = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert_eq!(
+            Usage::default().disk_interface_cost(2, std::slice::from_ref(&upgrade)),
+            18
+        );
+        let usage = Usage::parse("[networkReceiver]\nenergyUsage = 100\n[networkTransmitter]\nenergyUsage = 200\n[diskInterface]\nenergyUsage = 9\nenergyUsagePerDisk = 7").unwrap();
+        assert_eq!(usage.disk_interface_cost(2, &[upgrade]), 27);
     }
 
     #[test]

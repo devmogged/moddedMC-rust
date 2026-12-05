@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use glob::Pattern;
 use regex::Regex;
@@ -38,7 +41,19 @@ pub enum Action {
     Snapshot { name: String, packets: bool },
     Expect(Regex),
     Probe(String),
+    Client(ClientAction),
+    Live(u64),
+    Freeze,
+    Restart,
     Stop,
+}
+
+#[derive(Debug)]
+pub struct ClientAction {
+    pub command: String,
+    pub args: serde_json::Value,
+    pub timeout_ms: u64,
+    pub server_ticks: u32,
 }
 
 #[derive(Debug)]
@@ -53,24 +68,39 @@ pub struct Allow {
     pub line: usize,
 }
 
+/// A file copied into the isolated server before it first starts.
+pub struct ServerFixture {
+    /// Relative to the scenario file until the runner resolves it.
+    pub source: PathBuf,
+    pub root: &'static str,
+    /// Relative to the fixture's world or config directory.
+    pub dest: PathBuf,
+}
+
+const MAX_SERVER_FIXTURES: usize = 16;
+
 pub struct Scenario {
     pub seed: i64,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
+    pub server_fixtures: Vec<ServerFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
 
 #[derive(Default)]
 struct Parser {
+    client_mode: bool,
     seed: Option<i64>,
     area: Option<Area>,
     properties: BTreeMap<String, String>,
     ids: BTreeMap<String, String>,
+    server_fixtures: Vec<ServerFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
+    live: bool,
     bots: BTreeSet<String>,
     snapshots: BTreeSet<String>,
     steps: Vec<Step>,
@@ -78,7 +108,19 @@ struct Parser {
 }
 
 pub fn parse(text: &str) -> Result<Scenario, String> {
-    let mut parser = Parser::default();
+    parse_mode(text, false)
+}
+
+pub fn parse_client(text: &str) -> Result<Scenario, String> {
+    parse_mode(text, true)
+}
+
+fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut parser = Parser {
+        client_mode,
+        ..Parser::default()
+    };
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
         let (code, comment) = uncomment(raw);
@@ -94,6 +136,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
     if !parser.steps.iter().any(|step| match &step.action {
         Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
+        Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
@@ -103,6 +146,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
         ids: parser.ids,
+        server_fixtures: parser.server_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -127,6 +171,9 @@ impl Parser {
         }
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
+        }
+        if self.live && matches!(verb, "live" | "tick" | "client-step" | "restart" | "stop") {
+            return Err("freeze the live visual window before this step".into());
         }
         let action = match verb {
             "start" if !self.started && rest.is_empty() => {
@@ -165,6 +212,30 @@ impl Parser {
                 }
             }
             "bot" => self.bot(rest)?,
+            "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
+            "live" if self.client_mode => {
+                let timeout = rest
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (1..=120_000).contains(n))
+                    .ok_or("live requires a timeout of 1 to 120000 milliseconds")?;
+                self.live = true;
+                Action::Live(timeout)
+            }
+            "freeze" if self.client_mode && self.live && rest.is_empty() => {
+                self.live = false;
+                Action::Freeze
+            }
+            "client-step" if self.client_mode => {
+                let (count, action) = split(rest);
+                let count = count
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| (1..=10_000).contains(n))
+                    .ok_or("client-step requires 1 to 10000 server ticks")?;
+                Action::Client(client_action(action, count)?)
+            }
+            "restart" if self.client_mode && rest.is_empty() => Action::Restart,
             _ => return Err(format!("invalid step '{code}'")),
         };
         self.steps.push(Step { line, action });
@@ -192,6 +263,33 @@ impl Parser {
                     return Err("idmap entries must be one to one".into());
                 }
                 self.ids.insert(subject.into(), reference.into());
+            }
+            "world-file" | "config-file" if self.client_mode => {
+                let root = if verb == "world-file" {
+                    "world"
+                } else {
+                    "config"
+                };
+                let (source, dest) = split(rest);
+                let dest = relative_path(dest).ok_or_else(|| {
+                    format!("{verb} requires a relative destination inside {root}")
+                })?;
+                if source.is_empty()
+                    || self.server_fixtures.len() == MAX_SERVER_FIXTURES
+                    || self
+                        .server_fixtures
+                        .iter()
+                        .any(|file| file.root == root && file.dest == dest)
+                {
+                    return Err(format!(
+                        "{verb} needs a source, a unique destination and at most {MAX_SERVER_FIXTURES} fixture files"
+                    ));
+                }
+                self.server_fixtures.push(ServerFixture {
+                    source: source.into(),
+                    root,
+                    dest,
+                });
             }
             "properties" => {
                 let (key, value) = rest
@@ -240,6 +338,61 @@ impl Parser {
     }
 }
 
+fn client_action(rest: &str, server_ticks: u32) -> Result<ClientAction, String> {
+    let (command, rest) = split(rest);
+    if command.is_empty()
+        || !command.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        || matches!(command, "hello" | "shutdown")
+    {
+        return Err("invalid or reserved client command".into());
+    }
+    let mut args = if rest.is_empty() {
+        serde_json::json!({})
+    } else {
+        serde_json::from_str(rest).map_err(|error| format!("invalid client JSON: {error}"))?
+    };
+    let object = args
+        .as_object_mut()
+        .ok_or("client arguments must be a JSON object")?;
+    if object.contains_key("token") {
+        return Err("client authentication is managed by the harness".into());
+    }
+    // Terrain-ready captures on a cold client routinely take longer than 10 s.
+    let default_timeout = if matches!(
+        command,
+        "join" | "reconnect" | "wait_resource_pack" | "camera" | "wait_chunks" | "screenshot"
+    ) {
+        60_000
+    } else {
+        10_000
+    };
+    let timeout_ms = object
+        .remove("timeout_ms")
+        .map_or(Ok(default_timeout), |value| {
+            value
+                .as_u64()
+                .filter(|n| (1..=300_000).contains(n))
+                .ok_or("timeout_ms must be an integer from 1 to 300000")
+        })?;
+    if command == "join" && !object.is_empty() {
+        return Err("join uses the isolated server address supplied by the harness".into());
+    }
+    if server_ticks != 0
+        && matches!(
+            command,
+            "join" | "reconnect" | "teleport" | "camera" | "assert_result"
+        )
+    {
+        return Err("this harness command cannot use client-step".into());
+    }
+    Ok(ClientAction {
+        command: command.into(),
+        args,
+        timeout_ms,
+        server_ticks,
+    })
+}
+
 fn valid_bot_action(verb: &str, arguments: &str) -> bool {
     let args = arguments.split_whitespace().collect::<Vec<_>>();
     let block = |coords: &[&str]| coords.iter().all(|word| word.parse::<i32>().is_ok());
@@ -247,7 +400,10 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
     let hand = |value| matches!(value, "main" | "off");
     let hotbar = |value: &str| value.parse::<u8>().is_ok_and(|slot| slot <= 8);
     match (verb, args.as_slice()) {
-        ("await-teleport" | "inventory-close" | "release-item", [])
+        (
+            "await-teleport" | "inventory-close" | "release-item" | "particles-clear" | "respawn",
+            [],
+        )
         | ("physics", ["off" | "manual"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
@@ -331,6 +487,28 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
         pumpkin_data::entity::EntityType::from_name(name).is_some() && within(x, y, z, radius)
     };
     match args {
+        [
+            "particle",
+            id,
+            "near",
+            x,
+            y,
+            z,
+            "within",
+            radius,
+            "count",
+            count,
+            rest @ ..,
+        ] => {
+            let id = id.parse::<i32>().is_ok_and(|n| n >= 0)
+                || pumpkin_data::particle::Particle::from_name(
+                    id.strip_prefix("minecraft:").unwrap_or(id),
+                )
+                .is_some();
+            id && within(x, y, z, radius)
+                && count.parse::<i32>().is_ok_and(|n| n >= 0)
+                && valid_particle_suffix(rest)
+        }
         ["pos" | "vel", x, y, z, "within", tolerance] => within(x, y, z, tolerance),
         ["slot", slot, name, count] => slot_index(slot) && item(name, count),
         ["cursor", name, count] => item(name, count),
@@ -359,6 +537,26 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
     }
 }
 
+fn valid_particle_suffix(args: &[&str]) -> bool {
+    let rest = match args {
+        ["offset", x, y, z, "speed", a, b, c, "within", d, rest @ ..] => {
+            if !coords(&[x, y, z])
+                || !coords(&[a, b, c])
+                || !d.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0)
+            {
+                return false;
+            }
+            rest
+        }
+        _ => args,
+    };
+    match rest {
+        [] => true,
+        ["packets", n] => n.parse::<usize>().is_ok(),
+        _ => false,
+    }
+}
+
 fn identifier(s: &str) -> bool {
     !s.is_empty()
         && s.bytes()
@@ -369,7 +567,7 @@ fn valid_property(key: &str, value: &str) -> bool {
     match key {
         "difficulty" => matches!(value, "peaceful" | "easy" | "normal" | "hard"),
         "gamemode" => matches!(value, "survival" | "creative" | "adventure" | "spectator"),
-        "hardcore" => matches!(value, "true" | "false"),
+        "hardcore" | "save-player-data" => matches!(value, "true" | "false"),
         "view-distance" | "simulation-distance" => {
             value.parse::<u8>().is_ok_and(|v| (3..=32).contains(&v))
         }
@@ -459,6 +657,22 @@ fn probe(rest: &str) -> Result<String, String> {
     Ok(text)
 }
 
+/// A `/`-separated path of plain names that cannot leave the directory it is joined to.
+fn relative_path(text: &str) -> Option<PathBuf> {
+    let parts = text.split('/').collect::<Vec<_>>();
+    parts
+        .iter()
+        .all(|part| {
+            !part.is_empty()
+                && *part != "."
+                && *part != ".."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        })
+        .then(|| parts.iter().collect())
+}
+
 fn split(text: &str) -> (&str, &str) {
     text.split_once(char::is_whitespace)
         .map_or((text, ""), |(first, rest)| (first, rest.trim()))
@@ -491,4 +705,136 @@ fn uncomment(raw: &str) -> (&str, &str) {
         whitespace = ch.is_whitespace();
     }
     (raw.trim(), "")
+}
+
+#[cfg(test)]
+mod client_tests {
+    use super::{Action, parse, parse_client};
+
+    #[test]
+    fn player_persistence_is_a_boolean_property() {
+        let source = |properties: &str| {
+            format!("area 0 149 0 1 155 1\n{properties}\nstart\nprobe time query gametime\nstop\n")
+        };
+        for value in ["true", "false"] {
+            let text = source(&format!("properties save-player-data={value}"));
+            assert!(parse_client(&text).is_ok_and(|s| s.properties["save-player-data"] == value));
+            assert!(parse(&text).is_ok_and(|s| s.properties["save-player-data"] == value));
+        }
+        assert!(parse_client(&source("properties save-player-data=yes")).is_err());
+        assert!(
+            parse_client(&source(
+                "properties save-player-data=true\nproperties save-player-data=false"
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn live_windows_are_explicit_bounded_and_balanced() {
+        let source = |body: &str| {
+            format!("area 0 -64 0 0 319 0\nstart\n{body}\nprobe time query gametime\nstop\n")
+        };
+        let valid = source("live 120000\nclient wait_ticks {\"ticks\":20}\nfreeze\ntick 1");
+        assert!(parse_client(&valid).is_ok());
+        assert!(parse(&valid).is_err());
+        for invalid in [
+            "live 0",
+            "live 120001",
+            "live 1000",
+            "freeze",
+            "live 1000\nlive 1000\nfreeze",
+            "live 1000\ntick 1\nfreeze",
+            "live 1000\nclient-step 1 wait_ticks\nfreeze",
+            "live 1000\nrestart\nfreeze",
+        ] {
+            assert!(parse_client(&source(invalid)).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn client_steps_are_opt_in_and_keep_server_tick_metadata_separate() {
+        let source = "area -1 -64 -1 1 319 1\nstart\nclient join\nclient-step 5 wait_ticks {\"ticks\":10,\"timeout_ms\":1200}\nclient assert_result {\"pointer\":\"/connected\",\"equals\":true}\nstop\n";
+        let parsed = parse_client(source);
+        assert!(parsed.is_ok(), "client scenario should parse");
+        let Ok(scenario) = parsed else {
+            return;
+        };
+        assert!(
+            parse(source).is_err(),
+            "legacy scenarios reject client steps"
+        );
+
+        let Some(Action::Client(join)) = scenario.steps.get(1).map(|step| &step.action) else {
+            assert!(
+                scenario
+                    .steps
+                    .get(1)
+                    .is_some_and(|step| matches!(step.action, Action::Client(_))),
+                "expected join step"
+            );
+            return;
+        };
+        assert_eq!(join.command, "join");
+        assert_eq!(join.timeout_ms, 60_000);
+
+        let Some(Action::Client(wait)) = scenario.steps.get(2).map(|step| &step.action) else {
+            assert!(
+                scenario
+                    .steps
+                    .get(2)
+                    .is_some_and(|step| matches!(step.action, Action::Client(_))),
+                "expected tick-synchronized client step"
+            );
+            return;
+        };
+        assert_eq!(wait.command, "wait_ticks");
+        assert_eq!(wait.timeout_ms, 1200);
+        assert_eq!(wait.server_ticks, 5);
+        assert_eq!(wait.args, serde_json::json!({"ticks":10}));
+    }
+
+    #[test]
+    fn client_scenarios_accept_utf8_bom() {
+        let source = "\u{feff}area 0 -64 0 0 319 0\nstart\ncmd setblock 0 64 0 minecraft:stone\nclient join\nclient assert_model {\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}\nstop\n";
+        assert!(parse_client(source).is_ok());
+    }
+
+    #[test]
+    fn server_fixtures_stay_inside_their_directory() {
+        let scenario = |line: &str| {
+            format!(
+                "{line}\narea 0 -64 0 0 319 0\nstart\nclient join\nclient assert_model {{\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}}\nstop\n"
+            )
+        };
+        let parsed = parse_client(&scenario(
+            "world-file ../fixtures/seed.dat moddedmc/registry.dat",
+        ));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "world" && fixture.dest.ends_with("registry.dat")
+        }));
+        let parsed = parse_client(&scenario(
+            "config-file ../fixtures/settings.toml port/settings.toml",
+        ));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "config" && fixture.dest.ends_with("port/settings.toml")
+        }));
+        for dest in [
+            "../registry.dat",
+            "/registry.dat",
+            "moddedmc//registry.dat",
+            "a\\b",
+        ] {
+            for verb in ["world-file", "config-file"] {
+                let source = scenario(&format!("{verb} ../fixtures/seed.dat {dest}"));
+                assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+            }
+        }
+        let headless = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
+        assert!(parse(headless).is_ok());
+        let headless = format!("world-file ../fixtures/seed.dat registry.dat\n{headless}");
+        assert!(parse(&headless).is_err(), "world-file is client-only");
+    }
 }

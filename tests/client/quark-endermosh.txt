@@ -1,0 +1,22 @@
+# Run with quark.mmc and the Quark 4.1-489 release jar in MODDEDMC_ASSET_JARS.
+seed 12345
+area -2 -64 -4 2 319 2
+start
+cmd fill -2 149 -4 2 149 2 minecraft:stone
+cmd fill -2 150 -4 2 153 2 minecraft:air
+cmd setblock 0 150 0 minecraft:jukebox
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_endermosh
+client wait_ticks {"ticks":3}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/1","equals":"Kain Vinosec - Endermosh"}
+client close_screen
+client hotbar_select {"slot":0}
+client-step 40 use
+client assert_sound {"id":"quark:music.endermosh","since_tick":0}
+client screenshot {"name":"endermosh-playing"}
+stop

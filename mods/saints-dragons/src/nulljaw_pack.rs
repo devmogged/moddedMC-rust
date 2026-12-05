@@ -4,6 +4,7 @@ use crate::{
     flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
+    Pos,
     content::World,
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
@@ -54,7 +55,76 @@ struct Tempt {
 }
 static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Default)]
+struct OwnerFollow {
+    target: Option<Point>,
+    refresh: u64,
+    catch_up: bool,
+}
+
+impl OwnerFollow {
+    fn select(&mut self, target: Point, catch_up: bool, now: u64) -> (Point, bool) {
+        if self
+            .target
+            .is_none_or(|last| length_squared(offset(last, target)) > 9.0)
+            || now >= self.refresh
+        {
+            self.target = Some(target);
+            self.catch_up = catch_up;
+            self.refresh = now + if catch_up { 3 } else { 5 };
+        }
+        (self.target.unwrap_or(target), self.catch_up)
+    }
+}
+
+static OWNER_FOLLOWS: LazyLock<Mutex<HashMap<i32, OwnerFollow>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Default)]
+struct PackFollow {
+    leader: Option<i32>,
+    target: Option<Point>,
+    modifier: f64,
+    refresh: u64,
+}
+
+impl PackFollow {
+    fn select(&mut self, leader: i32, target: Point, modifier: f64, now: u64) -> (Point, f64) {
+        if self.leader != Some(leader)
+            || self
+                .target
+                .is_none_or(|last| length_squared(offset(last, target)) > 9.0)
+            || (modifier - self.modifier).abs() > 0.15
+            || now >= self.refresh
+        {
+            self.leader = Some(leader);
+            self.target = Some(target);
+            self.modifier = modifier;
+            self.refresh = now
+                + if modifier >= 1.4 {
+                    3
+                } else if modifier >= 1.0 {
+                    5
+                } else {
+                    7
+                };
+        }
+        (self.target.unwrap_or(target), self.modifier)
+    }
+}
+
+static PACK_FOLLOWS: LazyLock<Mutex<HashMap<i32, PackFollow>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub fn forget(id: i32) {
+    PACK_FOLLOWS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+    OWNER_FOLLOWS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     TEMPTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -122,13 +192,15 @@ fn better(a: Member, b: Member) -> bool {
             })
 }
 fn capacity(others: &[Member], me: Member, candidate: Member) -> bool {
-    let followers = others
-        .iter()
-        .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid));
+    let followers = || {
+        others
+            .iter()
+            .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid))
+    };
     if me.leader == Some(candidate.uuid) {
-        followers.filter(|m| m.uuid < me.uuid).count() < 3
+        followers().count() <= 3 || followers().filter(|m| m.uuid < me.uuid).count() < 3
     } else {
-        followers.count() < 3
+        followers().count() < 3
     }
 }
 fn select(
@@ -229,6 +301,48 @@ fn choose_combat(members: &[Member]) -> Option<Member> {
     })
 }
 
+fn valid_pack_target(flags: u32, game_mode: Option<i32>) -> bool {
+    flags & ENTITY_ALIVE != 0 && !matches!(game_mode, Some(1 | 3))
+}
+
+fn assigned_baby(
+    same_kind: bool,
+    juvenile: bool,
+    alive: bool,
+    parent: impl FnOnce() -> Option<Uuid>,
+    member: Uuid,
+) -> bool {
+    same_kind && juvenile && alive && parent() == Some(member)
+}
+
+fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - 16.0),
+            body.max.map(|v| v + 16.0),
+            mob.id(),
+        )
+        .into_iter()
+        .any(|id| {
+            entities.with_entity(world, id, |baby| {
+                assigned_baby(
+                    mobs.kind(baby) == Some(KIND),
+                    crate::eggs::is_juvenile(baby),
+                    baby.flags() & ENTITY_ALIVE != 0,
+                    || crate::family::assigned_parent(baby),
+                    uuid,
+                )
+            }) == Some(true)
+        })
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(v), Some(entities)) =
         (MOB_AI.get(), MOBS.get(), mob.view(), ENTITIES.get())
@@ -236,6 +350,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
+        PACK_FOLLOWS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
         return false;
@@ -249,20 +367,27 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    if ai.target(mob).is_some()
-        || !mobs.passengers(mob).is_empty()
+    if ai.target(mob).is_some_and(|id| {
+        entities.with_entity(world, id, |e| {
+            valid_pack_target(e.flags(), mobs.game_mode(e))
+        }) == Some(true)
+    }) || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || crate::breed::in_love(mob)
-        || crate::family::protecting(mob.id())
+        || has_assigned_babies(world, mob)
     {
         return false;
     }
     let Some(leader) = resolve(world, mob) else {
         return false;
     };
-    let Some((lv, height)) = entities
+    let Some((lv, height, eyes)) = entities
         .with_entity(world, leader, |e| {
-            Some((e.view()?, e.body().map_or(1.0, |b| b.max[1] - b.min[1])))
+            Some((
+                e.view()?,
+                e.body().map_or(1.0, |b| b.max[1] - b.min[1]),
+                e.eye_height().unwrap_or(1.0),
+            ))
         })
         .flatten()
     else {
@@ -272,6 +397,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START => distance > 18.0 * 18.0,
         goal_phase::CONTINUE => distance > 9.0 * 9.0,
+        goal_phase::START => {
+            PACK_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&mob.id());
+            false
+        }
         goal_phase::TICK => {
             let Some(body) = mob.body() else { return false };
             let uuid = mobs.uuid(mob).unwrap_or_default();
@@ -301,16 +433,38 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     -cos * pitch_cos * trailing - sin * lateral,
                 ],
             );
+            let gap = length_squared(offset(target, v.position));
+            if gap <= 1.0 {
+                PACK_FOLLOWS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
+                crate::flight_route::forget(mob.id());
+                ai.stop(mob);
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..Default::default()
+                });
+                return false;
+            }
+            let base = flight_speed(mob);
+            let modifier = (base * 1.05).max(1.0) * if gap > 324.0 { 1.35 } else { 1.0 };
+            let (target, modifier) = PACK_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .select(leader, target, modifier, tick_count());
             let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
             let d = offset(waypoint, v.position);
-            let speed = flight_speed(mob)
-                * if length_squared(offset(target, v.position)) > 324.0 {
-                    1.35
-                } else {
-                    1.0
-                };
+            let speed = base * modifier;
             let norm = length_squared(d).sqrt().max(speed);
-            let motion = d.map(|x| x / norm * speed);
+            let motion = if norm > 0.0 {
+                d.map(|x| x / norm * speed)
+            } else {
+                [0.0; 3]
+            };
             let motion = if crate::flight_route::motion_clear(world, mob, body, v.position, motion)
             {
                 motion
@@ -329,10 +483,25 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 head_yaw: yaw,
                 ..Default::default()
             });
+            ai.look_at(mob, add(lv.position, [0.0, eyes, 0.0]));
             false
         }
         _ => false,
     }
+}
+
+#[test]
+fn pack_follow_refreshes_when_leader_speed_or_target_changes() {
+    let mut follow = PackFollow::default();
+    let first = [0.0; 3];
+    let nearby = [2.0, 0.0, 0.0];
+    assert_eq!(follow.select(1, first, 1.0, 10), (first, 1.0));
+    assert_eq!(follow.select(1, nearby, 1.0, 11), (first, 1.0));
+    assert_eq!(follow.select(1, nearby, 1.35, 12), (nearby, 1.35));
+    assert_eq!(follow.select(2, first, 1.35, 13), (first, 1.35));
+    let far = [4.0, 0.0, 0.0];
+    assert_eq!(follow.select(2, far, 1.35, 14), (far, 1.35));
+    assert_eq!(follow.select(2, nearby, 1.35, 19), (nearby, 1.35));
 }
 
 // The Java intent multiplier is applied to the flying-speed attribute; the
@@ -519,6 +688,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         return false;
     };
     if phase == goal_phase::STOP {
+        OWNER_FOLLOWS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
         mob.change(&EntityChange {
@@ -532,7 +705,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         || crate::breed::in_love(mob)
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
+        || live_wander_target(
+            ai.target(mob)
+                .and_then(|id| entities.with_entity(world, id, |target| target.flags())),
+        )
     {
         return false;
     }
@@ -552,9 +728,13 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         };
         anchor = parent;
     }
-    let Some((av, height)) = entities
+    let Some((av, height, eye)) = entities
         .with_entity(world, anchor, |e| {
-            Some((e.view()?, e.body().map_or(1.8, |b| b.max[1] - b.min[1])))
+            Some((
+                e.view()?,
+                e.body().map_or(1.8, |b| b.max[1] - b.min[1]),
+                e.eye_height().unwrap_or(1.62),
+            ))
         })
         .flatten()
     else {
@@ -572,7 +752,16 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
     match phase {
         goal_phase::CAN_START => distance > start * start,
         goal_phase::CONTINUE => distance > 64.0,
-        goal_phase::START | goal_phase::TICK => {
+        goal_phase::START => {
+            OWNER_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), OwnerFollow::default());
+            ai.stop(mob);
+            mobs.set_no_gravity(mob, true);
+            false
+        }
+        goal_phase::TICK => {
             let Some(body) = mob.body() else { return false };
             let (sin, cos) = f64::from(av.yaw).to_radians().sin_cos();
             let pitch = f64::from(av.pitch).to_radians().cos();
@@ -582,35 +771,90 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
                     sin * pitch * 3.0,
                     height * if anchor == id { 1.0 } else { 0.5 }
                         + 2.5
-                        + (tick_count() as f64 * 0.2).sin() * 0.3,
+                        + (f64::from(mob.age().unwrap_or_default()) * 0.2).sin() * 0.3,
                     -cos * pitch * 3.0,
                 ],
             );
-            let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
-            let d = offset(waypoint, v.position);
-            let catchup: f64 = if baby { 10.0 } else { 18.0 };
-            let speed = flight_speed(mob)
-                * if length_squared(offset(target, v.position)) > catchup * catchup {
-                    1.35
-                } else {
-                    1.0
-                };
-            let motion = d.map(|x| x * speed / length_squared(d).sqrt().max(speed));
-            ai.stop(mob);
-            ai.look_at(mob, av.position);
-            if crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+            let gap = length_squared(offset(target, v.position));
+            if gap <= 1.0 {
+                ai.stop(mob);
+                crate::flight_route::forget(mob.id());
+                OWNER_FOLLOWS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
                 mob.change(&EntityChange {
                     mask: SET_MOTION,
-                    motion,
+                    motion: [0.0; 3],
                     ..Default::default()
                 });
-            } else {
-                crate::flight_route::blocked(mob.id());
+                return false;
             }
+            let catchup: f64 = if baby { 10.0 } else { 18.0 };
+            let (target, catch_up) = OWNER_FOLLOWS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .select(target, gap > catchup * catchup, tick_count());
+            let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
+            let d = offset(waypoint, v.position);
+            let speed = flight_speed(mob) * if catch_up { 1.35 } else { 1.0 };
+            let mut motion = if speed > 0.0 {
+                d.map(|x| x * speed / length_squared(d).sqrt().max(speed))
+            } else {
+                [0.0; 3]
+            };
+            ai.look_at(
+                mob,
+                owner_look_target(av.position, height, eye, anchor != id),
+            );
+            if !crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+                crate::flight_route::blocked(mob.id());
+                motion = [0.0; 3];
+            }
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
             false
         }
         _ => false,
     }
+}
+
+// DragonOwnerFollowTarget.visualTarget: eyes for an unmounted owner, the
+// root vehicle's bounding-box center when mounted.
+fn owner_look_target(mut position: Point, height: f64, eyes: f64, mounted: bool) -> Point {
+    position[1] += if mounted { height * 0.5 } else { eyes };
+    position
+}
+
+#[test]
+fn owner_follow_refreshes_on_distance_or_catchup_interval() {
+    let mut follow = OwnerFollow::default();
+    let origin = [0.0; 3];
+    let small = [1.0, 0.0, 0.0];
+    let far = [5.0, 0.0, 0.0];
+    assert_eq!(follow.select(origin, false, 100), (origin, false));
+    assert_eq!(follow.select(small, true, 104), (origin, false));
+    assert_eq!(follow.select(small, true, 105), (small, true));
+    assert_eq!(follow.select(origin, false, 107), (small, true));
+    assert_eq!(follow.select(far, true, 107), (far, true));
+    assert_eq!(follow.select(far, false, 110), (far, false));
+}
+
+#[test]
+fn owner_follow_looks_at_eyes_or_mount_center() {
+    assert_eq!(
+        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, false),
+        [2.0, 11.5, 3.0]
+    );
+    assert_eq!(
+        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, true),
+        [2.0, 12.0, 3.0]
+    );
 }
 
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
@@ -650,7 +894,10 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         || crate::taming::order_name(mob) == "stay"
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
+        || live_wander_target(
+            ai.target(mob)
+                .and_then(|id| entities.with_entity(world, id, |e| e.flags())),
+        )
         || crate::breed::in_love(mob)
         || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
     {
@@ -683,38 +930,118 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         })
 }
 
-fn wander_target(world: World<'_>, mob: Entity<'_>, at: Point, yaw: f32) -> Option<Point> {
+// Nulljaw.canFloatWander checks a live target, not an expired target reference.
+fn live_wander_target(flags: Option<u32>) -> bool {
+    flags.is_some_and(|flags| flags & ENTITY_ALIVE != 0)
+}
+
+// RandomPos.generateRandomPos: ten samples, first wins ties, bottom center.
+fn scored_position(mut sample: impl FnMut() -> Option<(Pos, bool)>) -> Option<Point> {
+    let mut best = None;
+    let mut score = -1;
+    for _ in 0..10 {
+        if let Some((pos, dry_air)) = sample() {
+            let value = if dry_air { 10 } else { 0 };
+            if value > score {
+                score = value;
+                best = Some([
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y),
+                    f64::from(pos.z) + 0.5,
+                ]);
+            }
+        }
+    }
+    best
+}
+
+fn wander_direction(
+    at: Point,
+    direction: [f64; 2],
+    hover: bool,
+    mut random: impl FnMut(u64) -> u64,
+) -> Option<Pos> {
+    let unit = |value: u64| value as f64 / (1_u64 << 24) as f64;
+    let angle = direction[1].atan2(direction[0]) - f64::from(std::f32::consts::FRAC_PI_2)
+        + (2.0 * unit(random(1 << 24)) - 1.0) * f64::from(std::f32::consts::FRAC_PI_2);
+    let radius = (random(1 << 53) as f64 / (1_u64 << 53) as f64).sqrt()
+        * 16.0
+        * f64::from(std::f32::consts::SQRT_2);
+    let (x, z) = (-radius * angle.sin(), radius * angle.cos());
+    if x.abs() > 16.0 || z.abs() > 16.0 {
+        return None;
+    }
+    let y = if hover {
+        random(17) as i32 - 8
+    } else {
+        random(13) as i32 - 10
+    };
+    Some(cell(add(at, [x.floor(), f64::from(y), z.floor()])))
+}
+
+fn wander_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    yaw: f32,
+    pitch: f32,
+) -> Option<Point> {
     let body = mob.body()?;
-    // HoverRandomPos (16 horizontal, 8 vertical, 4–6 above solid ground),
-    // followed by the AirAndWaterRandomPos fallback (vertical 6, bias -4).
-    // Native terrain sampling approximates vanilla's random-position scoring.
-    for _ in 0..8 {
-        for hovering in [true, false] {
-            let angle =
-                f64::from(yaw).to_radians() + (crate::ai::random(181) as f64 - 90.0).to_radians();
-            let radius = (crate::ai::random(17) as f64).max(1.0);
-            let vertical = if hovering {
-                crate::ai::random(17) as f64 - 8.0
+    let bounds = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?;
+    let content = crate::CONTENT.get()?;
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let dry_air = |pos| {
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        world.read(&[pos], &mut state)
+            && air.contains(&Some(state[0]))
+            && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+    };
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let pitch_cos = f64::from(pitch).to_radians().cos();
+    let view = [-sin * pitch_cos, cos * pitch_cos];
+    let search = |hover| {
+        let direction = if hover {
+            view
+        } else {
+            [at[0] + view[0], at[2] + view[1]]
+        };
+        scored_position(|| {
+            let mut pos = wander_direction(at, direction, hover, crate::ai::random)?;
+            if pos.y < bounds.0 || pos.y >= bounds.1 {
+                return None;
+            }
+            if hover {
+                // Nulljaw's flying navigation accepts only loaded, dry air.
+                // Thus HoverRandomPos's move-up-from-solid branch is unreachable.
+                if !dry_air(pos) {
+                    return None;
+                }
+                let _height = 4 + crate::ai::random(3);
             } else {
-                crate::ai::random(13) as f64 - 10.0
-            };
-            let mut target = add(at, [-angle.sin() * radius, vertical, angle.cos() * radius]);
-            if hovering {
-                let mut floor = cell(target);
-                for _ in 0..=8 {
-                    if world.face_sturdy(floor, 1) {
-                        target[1] = f64::from(floor.y) + 1.0 + (4 + crate::ai::random(3)) as f64;
-                        break;
+                while world.block_solid(pos)? {
+                    pos.y += 1;
+                    if pos.y >= bounds.1 {
+                        return None;
                     }
-                    floor.y -= 1;
                 }
             }
-            if length_squared(offset(target, at)) > 1.0
-                && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
-                && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
-            {
-                return Some(target);
+            // GoalUtils.hasMalus rejects both blocked and penalized candidates.
+            // Older hosts retain the dry-air and collision checks.
+            if mob.path_malus(pos).is_some_and(|malus| malus != 0.0) {
+                return None;
             }
+            Some((pos, dry_air(pos)))
+        })
+    };
+    for _ in 0..8 {
+        if let Some(target) = search(true).or_else(|| search(false))
+            && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
+            && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
+        {
+            return Some(target);
         }
     }
     None
@@ -736,7 +1063,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if now < state.retry || !wander_allowed(world, mob, v.position) {
                 return false;
             }
-            state.target = wander_target(world, mob, v.position, v.yaw);
+            state.target = wander_target(world, mob, v.position, v.yaw, v.pitch);
             state.target.is_some()
         }
         goal_phase::START => {
@@ -796,6 +1123,30 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn random_position_scores_all_ten_and_keeps_first_tie() {
+        let mut calls = 0;
+        let best = scored_position(|| {
+            calls += 1;
+            Some((
+                Pos {
+                    x: calls,
+                    y: 7,
+                    z: -2,
+                },
+                calls >= 8,
+            ))
+        });
+        assert_eq!(calls, 10);
+        assert_eq!(best, Some([8.5, 7.0, -1.5]));
+        assert_eq!(scored_position(|| None), None);
+    }
+    #[test]
+    fn only_live_targets_prevent_floating_wander() {
+        assert!(!live_wander_target(None));
+        assert!(!live_wander_target(Some(0)));
+        assert!(live_wander_target(Some(ENTITY_ALIVE)));
+    }
+    #[test]
     fn ground_clearance_respects_body_fluid_at_dry_feet() {
         assert!(clearance_dry(Some((false, false, false)), || false));
         assert!(!clearance_dry(Some((true, false, false)), || true));
@@ -813,6 +1164,36 @@ mod tests {
             health,
             can_lead: !female,
         }
+    }
+    #[test]
+    fn assigned_follower_keeps_leader_until_nearby_pack_is_over_capacity() {
+        let leader = m(9, Some(9), false, 1.0);
+        let returning = m(8, Some(9), true, 0.8);
+        let followers = [
+            m(1, Some(9), true, 0.8),
+            m(2, Some(9), true, 0.8),
+            m(3, Some(9), true, 0.8),
+        ];
+        assert!(capacity(&followers, returning, leader));
+        assert!(!capacity(&followers, m(8, None, true, 0.8), leader));
+        let crowded = [followers[0], followers[1], followers[2], returning];
+        assert!(!capacity(&crowded, returning, leader));
+        assert!(capacity(&crowded, followers[0], leader));
+    }
+
+    #[test]
+    fn pack_follow_yields_to_live_assigned_babies_and_valid_targets() {
+        let parent = [1; 16];
+        assert!(assigned_baby(true, true, true, || Some(parent), parent));
+        assert!(!assigned_baby(false, true, true, || Some(parent), parent));
+        assert!(!assigned_baby(true, false, true, || Some(parent), parent));
+        assert!(!assigned_baby(true, true, false, || Some(parent), parent));
+        assert!(!assigned_baby(true, true, true, || Some([2; 16]), parent));
+        assert!(!valid_pack_target(0, None));
+        assert!(!valid_pack_target(ENTITY_ALIVE, Some(1)));
+        assert!(!valid_pack_target(ENTITY_ALIVE, Some(3)));
+        assert!(valid_pack_target(ENTITY_ALIVE, Some(0)));
+        assert!(valid_pack_target(ENTITY_ALIVE, None));
     }
     #[test]
     fn combat_leader_prefers_existing_follower_references_then_eligibility_and_health() {

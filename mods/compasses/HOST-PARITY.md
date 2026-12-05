@@ -69,25 +69,15 @@ holder set with a world's possible biome set, even when there is no
 locatable placement. The actual search uses the active generator's
 placement list, not that metadata as a substitute for generation.
 
-The current SDK exposes loaded dimension names and a world handle in a
-specific callback, plus world-specific biome/structure lists. The latter
-is restricted to structures with enabled locatable placements. It cannot
-enumerate full registry entries or traverse all worlds from a player
-callback. An empty list does not establish that every registry entry is
-absent from the server.
-
-A generic synchronous catalog interface should return one coherent
-registry snapshot, with the identifier and all generating dimensions per
-entry (including a known-empty set). Provide all registered entries,
-including those not currently generated in any dimension. An unavailable
-snapshot must be distinguishable from an empty successful snapshot.
-Preserve canonical identifier strings and expose the existing
-per-dimension locator separately. Do not cache previous worlds' partial
-lists as authoritative after datapack reload or world unload.
-
-The mod will apply its config and hidden tags to that global catalog,
-display generating dimensions, and still authorize search and find-next
-against the player's actual current world and exact stack state.
+The appended worldgen registry snapshot API supplies all registered entries
+and their generating dimensions, including known-empty sets. The mod applies
+config and hidden tags, displays the metadata in each target's tooltip, and
+intersects eligibility with the live dimension's locator list before admitting
+a search. The menu uses canonical IDs in sorted order. An unavailable entry is
+informational: clicking it refuses the search before XP or stack mutation.
+Every navigation and search rechecks registry metadata, current eligibility,
+group order, dimension and exact stack state. An unavailable snapshot fails
+closed rather than displaying a partial registry.
 
 ## Search costs and repair
 

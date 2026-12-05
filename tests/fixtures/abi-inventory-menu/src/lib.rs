@@ -18,6 +18,7 @@ static OVERFLOW: OnceLock<Key> = OnceLock::new();
 static MANAGED: OnceLock<Managed> = OnceLock::new();
 static MANAGED_KIND: OnceLock<MenuKind> = OnceLock::new();
 static PREIMAGE_KEYS: OnceLock<[Key; 2]> = OnceLock::new();
+static WIDE_KEY: OnceLock<Key> = OnceLock::new();
 
 #[derive(Serialize)]
 struct Stack {
@@ -201,7 +202,58 @@ fn check_preimage(mut change: Change<'_>) {
 }
 
 fn managed_changed(change: ManagedChange<'_>) {
-    check_preimage(change.change);
+    if change.change.inventory == 11 {
+        check_wide(change.change);
+    } else {
+        check_preimage(change.change);
+    }
+}
+
+fn wide_record(world: &moddedmc_api::content::World<'_>) -> Option<Vec<u8>> {
+    let key = *WIDE_KEY.get()?;
+    Some(
+        saved_data::require()
+            .ok()?
+            .read(world, key)
+            .unwrap_or_else(|| {
+                fastnbt::to_bytes(&Stack {
+                    id: "minecraft:diamond",
+                    count: 1024,
+                })
+                .expect("fixture stack")
+            }),
+    )
+}
+
+fn check_wide(mut change: Change<'_>) {
+    let Some(record) = wide_record(&change.world) else {
+        return;
+    };
+    let Some(before) = change.before_slots().map(|s| s.collect::<Vec<_>>()) else {
+        return;
+    };
+    let after = change.slots().collect::<Vec<_>>();
+    let decode = |data: &[u8]| fastnbt::from_bytes::<fastnbt::Value>(data).ok();
+    if before.len() != 9
+        || after.len() != 9
+        || before[1..].iter().any(Option::is_some)
+        || after[1..].iter().any(Option::is_some)
+        || before[0].and_then(decode) != decode(&record)
+    {
+        moddedmc_api::info("abi_wide mismatch");
+        return;
+    }
+    let count = |data: Option<&[u8]>| {
+        data.and_then(|b| fastnbt::from_bytes::<SavedStack>(b).ok())
+            .map_or(0, |s| s.count)
+    };
+    let old = count(before[0]);
+    let new = count(after[0]);
+    if let Some(&key) = WIDE_KEY.get()
+        && change.commit(key, after[0].unwrap_or_default())
+    {
+        moddedmc_api::info(&format!("abi_wide before={old} after={new}"));
+    }
 }
 
 fn managed_action(_: Action<'_>) {}
@@ -242,6 +294,7 @@ impl Mod for Fixture {
             save.register(registry, "legacy_preimage")?,
             save.register(registry, "managed_preimage")?,
         ]);
+        let _ = WIDE_KEY.set(save.register(registry, "wide_preimage")?);
         let managed = MANAGED.get().expect("managed required in start");
         let _ = MANAGED_KIND.set(managed.register(
             registry,
@@ -252,6 +305,7 @@ impl Mod for Fixture {
             managed_route,
         )?);
         registry.add_command("abi_menu_preimage", "Open legacy preimage fixture", 6)?;
+        registry.add_command("abi_menu_wide", "Open wide count fixture", 11)?;
         registry.add_command("abi_menu_probe_fence", "Probe a pending archive write", 8)?;
         registry.add_command(
             "abi_menu_probe_stale",
@@ -289,6 +343,38 @@ impl Mod for Fixture {
         };
         if tag == 3 {
             return i32::from(restore(menus, kind, &player));
+        }
+        if tag == 11 {
+            let (Some(&managed), Some(&managed_kind)) = (MANAGED.get(), MANAGED_KIND.get()) else {
+                return 0;
+            };
+            let access = [Access {
+                take: true,
+                insert: false,
+            }; 9];
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    managed.open_wide(
+                        &player,
+                        managed_kind,
+                        tag,
+                        "Wide storage",
+                        ManagedSlots {
+                            world,
+                            access: &access,
+                            controls: &[],
+                            context: &[],
+                        },
+                        &[2048; 9],
+                        || {
+                            let mut slots = vec![None; 9];
+                            let record = wide_record(&world)?;
+                            slots[0] = (!record.is_empty()).then_some(record);
+                            Some(slots)
+                        },
+                    )
+                }) == Some(true),
+            );
         }
         if tag == 5 {
             let access = [Access {

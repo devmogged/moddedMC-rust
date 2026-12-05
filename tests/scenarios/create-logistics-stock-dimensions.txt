@@ -1,0 +1,66 @@
+# Same network and coordinates in distinct loaded dimensions are distinct sources.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3124.5 104 3124.5
+wait 3
+cmd fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd setblock 3120 100 3120 minecraft:chest
+cmd setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3123 100 3127 create:redstone_requester[axis=z,powered=false]
+cmd item replace block 3120 100 3120 container.0 with minecraft:diamond 12
+wait 1
+cmd data merge block 3120 101 3121 {Freq:[I;10,20,30,40]}
+cmd data merge block 3123 100 3127 {Freq:[I;10,20,30,40],EncodedAddress:"Depot",AllowPartial:0b,EncodedRequest:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:25}]},ordered_crafts:[]}}
+botstart remote
+wait 3
+cmd gamemode creative remote
+cmd execute in minecraft:the_nether run tp remote 3124.5 104 3124.5
+wait 5
+cmd execute in minecraft:the_nether run fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd execute in minecraft:the_nether run fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 3120 100 3120 minecraft:chest
+cmd execute in minecraft:the_nether run setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd execute in minecraft:the_nether run setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd execute in minecraft:the_nether run item replace block 3120 100 3120 container.0 with minecraft:diamond 18
+wait 1
+cmd execute in minecraft:the_nether run data merge block 3120 101 3121 {Freq:[I;10,20,30,40]}
+cmd execute in minecraft:the_nether run setblock 3120 102 3121 minecraft:redstone_block
+wait 3
+cmd setblock 3124 100 3127 minecraft:redstone_block
+await-cmd 8 block data: 0b$ && data get block 3123 100 3127 Success
+await-cmd 5 block data:.*count: 12 && data get block 3120 100 3120 Items
+await-cmd 5 block data:.*count: 18 && execute in minecraft:the_nether run data get block 3120 100 3120 Items
+cmd setblock 3124 100 3127 minecraft:air
+cmd execute in minecraft:the_nether run setblock 3120 102 3121 minecraft:air
+wait 2
+cmd setblock 3124 100 3127 minecraft:redstone_block
+await-cmd 10 block data: 1b$ && data get block 3123 100 3127 Success
+await-cmd 5 block data: \[\]$ && data get block 3120 100 3120 Items
+await-cmd 5 block data:.*count: 5 && execute in minecraft:the_nether run data get block 3120 100 3120 Items
+await-cmd 5 block data:.*Depot.*count: 12 && data get block 3120 100 3121 HeldBox
+await-cmd 5 block data:.*Depot.*count: 13 && execute in minecraft:the_nether run data get block 3120 100 3121 HeldBox
+await-cmd 5 block data:.*link_index: 0 && data get block 3120 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
+await-cmd 5 block data:.*link_index: 1 && execute in minecraft:the_nether run data get block 3120 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3124.5 101 3124.5
+botstart remote
+wait 3
+cmd execute in minecraft:the_nether run tp remote 3124.5 101 3124.5
+wait 3
+await-cmd 8 block data: 1b$ && data get block 3123 100 3127 Success
+await-cmd 5 block data:.*count: 5 && execute in minecraft:the_nether run data get block 3120 100 3120 Items
+await-cmd 5 block data:.*Depot.*count: 12 && data get block 3120 100 3121 HeldBox
+await-cmd 5 block data:.*Depot.*count: 13 && execute in minecraft:the_nether run data get block 3120 100 3121 HeldBox
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

@@ -1,0 +1,87 @@
+# Capacity uses the synced holder in item NBT, on the client and through an anvil.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 2 149 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+cmd setblock 5 150 5 minecraft:anvil
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd experience add TestClient 40 levels
+cmd item replace entity TestClient hotbar.0 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":750},minecraft:enchantments={"create:capacity":2}]
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 2$
+cmd item replace entity TestClient hotbar.1 with create:netherite_backtank
+cmd item replace entity TestClient hotbar.2 with minecraft:enchanted_book[minecraft:stored_enchantments={"create:capacity":3}]
+client-step 5 hotbar_select {"slot":1}
+cmd enchant TestClient create:capacity 2
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 2$
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":24}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"backtank-capacity-anvil"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 3$
+cmd setblock 5 150 5 minecraft:smithing_table
+cmd item replace entity TestClient hotbar.4 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity TestClient hotbar.5 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":1200,Marker:61},minecraft:enchantments={"create:capacity":2}]
+cmd item replace entity TestClient hotbar.6 with minecraft:netherite_ingot
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":22}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.SmithingScreen"}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":3}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 5 slot_click {"slot":3,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:7b}].id
+expect entity data: "create:netherite_backtank"$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 1200$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data".Marker
+expect entity data: 61$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 3$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:enchantments"."create:capacity"
+expect entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."create:banktank_air"
+expect entity data: 1200$
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":36,"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":15724527}}
+client screenshot {"name":"backtank-capacity-airbar"}
+client close_screen
+client assert_no_render_errors
+stop

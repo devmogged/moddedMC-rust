@@ -400,7 +400,7 @@ impl Active {
         let requires_drop = event.reason == content::STATE_CHANGED
             && event.state != event.previous
             && if profile == Profile::Pipe {
-                runtime::same_bracket_pipe(event.previous, event.state)
+                runtime::bracket_pipe_changed(event.previous, event.state)
             } else {
                 states
                     .kind(event.previous)

@@ -1,0 +1,97 @@
+# Build the 18-level boiler, then verify the Full Steam award in the client.
+seed 12345
+area 1 147 1 11 164 11
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 2 149 2 10 164 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient weapon.mainhand with create:fluid_tank
+client camera {"pos":[5.5,150,2.2],"yaw":0,"pitch":26.1}
+client wait_chunks
+client camera {"pos":[5.5,150,2.2],"yaw":0,"pitch":26.1}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 150 5 create:fluid_tank if data block 5 150 5 Owner
+expect ^Test passed
+cmd fill 5 150 5 7 157 7 create:fluid_tank keep
+cmd setblock 4 152 6 create:steam_engine[face=wall,facing=west,waterlogged=false]
+cmd setblock 2 152 6 create:shaft[axis=z,waterlogged=false]
+cmd fill 5 149 5 7 149 7 create:blaze_burner[blaze=seething,facing=south]
+cmd data merge block 5 149 5 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 5 149 6 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 5 149 7 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 6 149 5 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 6 149 6 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 6 149 7 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 7 149 5 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 7 149 6 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd data merge block 7 149 7 {fuelLevel:2b,burnTimeRemaining:10000}
+cmd fill 5 158 5 5 160 5 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd fill 7 158 7 7 160 7 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 5 159 5 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 7 159 7 create:mechanical_pump[facing=down,waterlogged=false]
+cmd fill 5 161 5 5 162 5 create:fluid_tank
+cmd fill 7 161 7 7 162 7 create:fluid_tank
+cmd setblock 3 157 4 create:creative_motor[facing=up]
+cmd setblock 3 158 4 create:shaft[axis=y,waterlogged=false]
+cmd setblock 3 159 4 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 4 159 5 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 9 157 8 create:creative_motor[facing=up]
+cmd setblock 9 158 8 create:shaft[axis=y,waterlogged=false]
+cmd setblock 9 159 8 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 159 7 create:cogwheel[axis=y,waterlogged=false]
+tick 60
+cmd kinetics 3 157 4 0
+cmd kinetics 9 157 8 0
+cmd data get block 5 150 5 Boiler.ActiveHeat
+expect block data: 18$
+cmd data get block 5 161 5 Height
+expect block data: 2$
+cmd data get block 7 161 7 Height
+expect block data: 2$
+cmd data merge block 5 161 5 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+cmd kinetics 3 157 4 128
+tick 40
+cmd data get block 5 150 5 Boiler.Supply
+expect block data: 128(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,advancements={create:steam_engine_maxed=false}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,150,2.2],"yaw":0,"pitch":10}
+tick 20
+cmd kinetics 3 157 4 0
+expect create:creative_motor.*Speed=0
+cmd kinetics 9 157 8 0
+expect create:creative_motor.*Speed=0
+cmd data merge block 5 161 5 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+cmd data merge block 7 161 7 {TankContent:{Fluid:{id:"minecraft:water",amount:16000}}}
+cmd kinetics 3 157 4 128
+cmd kinetics 9 157 8 128
+expect create:creative_motor.*Speed=128
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 5 150 5 Boiler.Supply
+expect block data: 256(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,advancements={create:steam_engine_maxed=true}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if entity @a[name=TestClient,advancements={create:steam_engine_maxed=true}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:steam_engine_maxed"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"full-steam-advancement-tab"}
+client assert_no_render_errors
+stop

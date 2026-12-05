@@ -1,0 +1,86 @@
+# Configured wire ranges, connector support checks and light connector FE use.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1026.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1018 99 1018 if loaded 1072 108 1040
+cmd fill 1018 99 1018 1072 99 1040 minecraft:stone
+cmd fill 1018 100 1018 1072 108 1040 minecraft:air
+wait 2
+
+# Small connectors are 20 blocks apart; the configured reach is 24.
+cmd setblock 1024 100 1025 minecraft:stone
+cmd setblock 1046 100 1025 minecraft:stone
+cmd setblock 1025 100 1025 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 1045 100 1025 createaddition:connector[facing=east,mode=none,variant=default,rotation=none]
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+cmd tp tester 1026.5 100 1023.5
+wait 1
+bot use 1025 100 1025
+await 5 \[bot\] chat: Wire endpoint selected
+cmd tp tester 1044.5 100 1023.5
+wait 1
+bot use 1045 100 1025
+await 5 \[bot\] chat: Wire linked
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+
+# Large connectors are 40 blocks apart; the configured reach is 48.
+cmd setblock 1024 100 1030 minecraft:stone
+cmd setblock 1066 100 1030 minecraft:stone
+cmd setblock 1025 100 1030 createaddition:large_connector[facing=west,mode=none,variant=default,rotation=none]
+cmd setblock 1065 100 1030 createaddition:large_connector[facing=east,mode=none,variant=default,rotation=none]
+cmd item replace entity tester weapon.mainhand with createaddition:gold_spool
+cmd tp tester 1026.5 100 1028.5
+wait 1
+bot use 1025 100 1030
+await 5 \[bot\] chat: Wire endpoint selected
+cmd tp tester 1064.5 100 1028.5
+wait 1
+bot use 1065 100 1030
+await 5 \[bot\] chat: Wire linked
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1030
+
+# With face checks enabled, a glass-pane support cannot hold a connector.
+cmd setblock 1024 100 1035 minecraft:glass_pane
+cmd item replace entity tester weapon.mainhand with createaddition:connector
+cmd tp tester 1027.5 100 1035.5
+wait 1
+bot use 1024 100 1035 east main
+await-cmd 8 Test passed && execute unless block 1025 100 1035 createaddition:connector
+
+# Active pull still works with passive I/O disabled. A finite source drains,
+# then a sustained source lights the connector after its release debounce.
+cmd setblock 1024 100 1040 createaddition:modular_accumulator
+cmd data merge block 1024 100 1040 {EnergyContent:{energy:40}}
+cmd setblock 1025 100 1040 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 1028 100 1040 minecraft:stone
+cmd setblock 1029 100 1040 minecraft:stone
+cmd setblock 1028 100 1040 createaddition:small_light_connector[facing=east,mode=none,variant=default,rotation=none,powered=false]
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+cmd tp tester 1026.5 100 1038.5
+wait 1
+bot use 1025 100 1040
+wait 0.5
+bot use 1028 100 1040
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1040
+await-cmd 8 block data: 0$ && data get block 1024 100 1040 EnergyContent.energy
+await-cmd 8 input=0 output=0 && createaddition_wire 1025 100 1040
+cmd setblock 1024 100 1040 createaddition:creative_energy
+await-cmd 10 Test passed && execute if block 1028 100 1040 createaddition:small_light_connector[powered=true]
+
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1026.5 100 1023.5
+await-cmd 10 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 10 nodes=1 healthy=true && createaddition_wire 1025 100 1030
+await-cmd 10 nodes=1 healthy=true && createaddition_wire 1025 100 1040
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

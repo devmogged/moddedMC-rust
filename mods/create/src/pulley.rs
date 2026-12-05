@@ -171,6 +171,8 @@ pub struct PulleyData {
     initial_offset: i32,
     offset: f32,
     extension_range: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sequenced_offset_limit: Option<f64>,
     blocks: Blocks,
     #[serde(skip_serializing_if = "Option::is_none")]
     elevator: Option<ElevatorMotion>,
@@ -189,6 +191,75 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    pub(crate) fn is_in_elevator_column(&self, pos: Pos, facing: u8) -> bool {
+        self.data
+            .elevator
+            .as_ref()
+            .is_some_and(|motion| motion.is_in_column(pos, facing))
+    }
+
+    pub(crate) fn sync_elevator_floors(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        changed: &[Pos],
+    ) -> bool {
+        self.floor_motion_mut()
+            .is_some_and(|motion| motion.sync_floors(world, states, changed))
+    }
+
+    pub(crate) fn floor_motion_mut(&mut self) -> Option<&mut ElevatorMotion> {
+        self.data.elevator.as_mut().filter(|_| self.data.running)
+    }
+
+    pub(crate) fn can_use_floor_control(
+        &self,
+        pulley: Pos,
+        display: i32,
+        player: &moddedmc_api::Player<'_>,
+    ) -> bool {
+        const MAX_FLOOR_REQUEST_DISTANCE: f64 = 50.0;
+        if !self.displays.has_console(display) {
+            return false;
+        }
+        let [x, y, z] = [pulley.x, pulley.y - 1, pulley.z].map(f64::from);
+        let p = player.position();
+        (p.x - x - 0.5).powi(2)
+            + (p.y - y + f64::from(self.data.offset)).powi(2)
+            + (p.z - z - 0.5).powi(2)
+            <= MAX_FLOOR_REQUEST_DISTANCE.powi(2)
+    }
+
+    pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
+        self.data.running.then_some(&mut self.data.blocks)
+    }
+
+    /// At partial tick 0.5 the released interpolation is the current rope offset.
+    pub(crate) fn threshold_reading(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+    ) -> Option<moddedmc_api::services::create_threshold_observables::Reading> {
+        let (min, _) = moddedmc_api::worldgen_lookup::require()
+            .ok()?
+            .height_bounds(world)?;
+        (min < pos.y).then(
+            || moddedmc_api::services::create_threshold_observables::Reading {
+                min,
+                current: pos
+                    .y
+                    .saturating_sub(
+                        self.data
+                            .offset
+                            .clamp(0.0, self.data.extension_range.max(0) as f32)
+                            as i32,
+                    )
+                    .max(min),
+                max: pos.y,
+            },
+        )
+    }
+
     fn assemble(
         &mut self,
         world: World<'_>,
@@ -258,6 +329,9 @@ impl RopePulley {
         if blocks.capture_entities(world, anchor, kinetics).is_none() {
             return false;
         }
+        if is_elevator {
+            blocks.prepare_elevator_controls();
+        }
         let sources: HashSet<_> = blocks
             .positions(anchor)
             .chain((1..=initial).map(|distance| below(pos, distance)))
@@ -305,6 +379,7 @@ impl RopePulley {
             offset: initial as f32,
             initial_offset: initial,
             extension_range: range,
+            sequenced_offset_limit: self.data.sequenced_offset_limit,
             blocks,
             elevator,
             mirror_parent: None,
@@ -315,11 +390,11 @@ impl RopePulley {
             return false;
         }
         data.blocks.detach_glue(world);
-        crate::contraption::detach_moved_belts(world, &remove, kinetics);
+        crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         if let Some(motion) = &mut data.elevator {
             Self::start_mirrors(&data.blocks, anchor, pos, kinetics);
             motion.gather_all(world, states, pos.y + motion.contact_y - 1, range);
-            motion.trigger_contact(world, states, true);
+            motion.trigger_contact(world, states, motion.target, true);
             motion.report_floor(world, states, motion.target, &mut kinetics.display_links);
         }
         self.data = data;
@@ -407,7 +482,18 @@ impl RopePulley {
             world.write(&rope);
         }
         self.clear_displays(world);
-        self.data = PulleyData::default();
+        // Rope pulleys retain their last grid offset. ElevatorPulleyBlockEntity
+        // instead resets offset to -1, which the observable clamps to zero.
+        let offset = if self.data.elevator.is_some() {
+            0.0
+        } else {
+            length as f32
+        };
+        self.data = PulleyData {
+            offset,
+            extension_range: self.data.extension_range,
+            ..PulleyData::default()
+        };
         true
     }
 
@@ -477,7 +563,9 @@ impl RopePulley {
         let before = self.data.offset;
         let previous_target = motion.target;
         motion.update_calls(world, states);
-        let target = (pos.y - motion.target + motion.contact_y - 1) as f32;
+        let top = pos.y + motion.contact_y - 1;
+        let target_y = motion.reachable_target();
+        let target = target_y.map_or(before.trunc(), |y| (top - y) as f32);
         let diff = target - before;
         let speed = elevator::movement_speed(rpm, diff, self.previous_elevator_speed);
         self.previous_elevator_speed = speed;
@@ -517,11 +605,11 @@ impl RopePulley {
                 );
             }
         }
+        let floor_y = (f64::from(top) + 0.5 - f64::from(self.data.offset)).floor() as i32;
+        let arrival_floor = target_y.unwrap_or(floor_y);
         if motion.arrived {
-            motion.trigger_contact(world, states, true);
+            motion.trigger_contact(world, states, arrival_floor, true);
         }
-        let floor_y = (f64::from(pos.y + motion.contact_y - 1) + 0.5 - f64::from(self.data.offset))
-            .floor() as i32;
         let floor_changed = motion.report_floor(world, states, floor_y, links);
         let bell_changed = self.data.blocks.tick_bells(
             world,
@@ -535,7 +623,7 @@ impl RopePulley {
             let mode = if motion.arrived
                 || (!stalled && (self.data.offset - before).abs() < 1.0 / 128.0)
             {
-                motion.door_control(world, states)
+                motion.door_control(world, states, arrival_floor)
             } else {
                 crate::door_control::DoorControl::None
             };
@@ -571,7 +659,24 @@ impl RopePulley {
         rpm: f32,
         kinetics: &mut Kinetics,
     ) -> bool {
-        let used = self.displays.apply_clicks(world, &mut self.data.blocks);
+        let migrated = if let Some(motion) = &mut self.data.elevator
+            && motion.needs_survey()
+        {
+            motion.gather_all(
+                world,
+                states,
+                pos.y + motion.contact_y - 1,
+                self.data.extension_range,
+            )
+        } else {
+            false
+        };
+        let used = if let Some(motion) = &self.data.elevator {
+            self.displays
+                .apply_elevator_clicks(world, &mut self.data.blocks, pos, motion)
+        } else {
+            self.displays.apply_clicks(world, &mut self.data.blocks)
+        };
         if matches!(kinetics.kind(pos), Some(Kind::Elevator(_))) {
             if let Some([x, y, z]) = self.data.mirror_parent {
                 let parent = Pos { x, y, z };
@@ -584,6 +689,7 @@ impl RopePulley {
                 self.clear_displays(world);
                 if state_at(world, parent) != UNLOADED_STATE {
                     self.data.mirror_parent = None;
+                    self.data.offset = 0.0;
                     return true;
                 }
                 return false;
@@ -599,7 +705,8 @@ impl RopePulley {
                 return true;
             }
             return self.tick_elevator(world, states, pos, rpm, &mut kinetics.display_links)
-                || used;
+                || used
+                || migrated;
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
@@ -612,6 +719,12 @@ impl RopePulley {
             if self.disassemble(world, checks, pos, false) {
                 return true;
             }
+            self.show(world, pos);
+            return used;
+        }
+        let speed = crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, speed);
+        crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
+        if speed == 0.0 {
             self.show(world, pos);
             return used;
         }

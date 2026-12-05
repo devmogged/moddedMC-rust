@@ -1,0 +1,33 @@
+# First-five persistence: a running shaft retains its effective model and
+# rendered rotation after a graceful server restart and same-client reconnect.
+# Supply a freshly built create.mmc with the original release assets.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 create:creative_motor[facing=east]
+cmd setblock 0 150 0 create:shaft[axis=x,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
+client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
+client screenshot {"name":"shaft-before-restart","hide_hud":true}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
+client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
+client screenshot {"name":"shaft-after-restart","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop

@@ -1,6 +1,6 @@
 # Content model (design for v1)
 
-This is how mods add blocks, items, entities and the rest so that Create, Saints Dragons and Cataclysm can be ported faithfully. The host supports first-class blocks, items and block entities alongside the legacy M1/M2 stand-in API. Engine work lands in `devmogged/Pumpkin`. All [ports](PORTS.md) get access through named, versioned interfaces.
+This is how mods add blocks, items, entities and the rest so that Create, Saints Dragons and Cataclysm can be ported faithfully. The host supports first-class blocks, items and block entities alongside the legacy M1/M2 stand-in API. Engine work lands in `devmogged/mmc-engine`. All [ports](PORTS.md) get access through named, versioned interfaces.
 
 ## Principles
 
@@ -16,7 +16,7 @@ This is how mods add blocks, items, entities and the rest so that Create, Saints
 
 Blocks and block states, items, block entities, entity types, menus (container GUIs), recipe types and serializers, loot functions and conditions, sounds, particles, creative tabs, commands and data components. Worldgen (biomes, features, structures) comes through datapacks; see E2 in the backlog.
 
-## Engine work this needs (devmogged/Pumpkin)
+## Engine work this needs (devmogged/mmc-engine)
 
 - A dynamic block-state registry after the generated vanilla one, with state ids above vanilla's maximum. `BlockStateId` uses a `u32` runtime ID, while generated vanilla indices and client wire carriers remain narrow. See [runtime state capacity](STATE-IDS.md) for the survey, compatibility rules and validation evidence. Registration happens at startup before any world loads. Definitions are leaked to `'static` and frozen, so `&'static Block` and `&'static BlockState` keep working everywhere: an id below the vanilla count reads the generated array, and anything above it reads the frozen modded table.
 - Per-connection id translation on every outgoing packet that carries block states, items or entity types (chunks, block updates, inventories, entity spawns and metadata), plus incoming translation for item use and clicks.
@@ -41,6 +41,36 @@ The current Java connections all use the same vanilla view. The host reserves po
 Content slabs use the six combinations of `type` and `waterlogged` from one vanilla physical slab template. They inherit vanilla placement and water tick scheduling. The stock view first reuses waxed copper slab states and models already assigned to dry full cubes. When those slab slots are full, the matching petrified oak slab state provides collision and shows an item display of the released model. Vanilla waxed copper and petrified oak slabs sent through occupied slots keep their original shape and texture through the matching unwaxed copper or oak slab. The slab display uses a one-block culling box and sends its model in the initial tracking metadata.
 
 Mods can list transient item display parts in `assets/<namespace>/moddedmc/display_parts.json`. Each key becomes `<namespace>:moddedmc/parts/<key>`. A string refers to a block or item model that the host adds to the pack. An object with a `model` field supplies a complete Java item definition. Its references can use vanilla assets or files included elsewhere in the resource pack.
+
+Registered standalone items may explicitly ship an item definition at
+`assets/<namespace>/moddedmc/item_definitions/<item-path>.json`. The host publishes it
+as `assets/<namespace>/items/<item-path>.json` under the registered item key.
+For example, a wearable with a different head and inventory model:
+
+```json
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {"when": "head", "model": {"type": "minecraft:model", "model": "example:block/hat"}}
+    ],
+    "fallback": {"type": "minecraft:model", "model": "example:item/hat"}
+  }
+}
+```
+
+The supported subset is plain model leaves and nested display-context selects,
+with a mandatory fallback, distinct case contexts (a string or array of
+strings), fully qualified model IDs, at most 16 KiB, 64 nodes and nesting depth
+8. The host resolves every branch's model and its parent and texture dependencies
+using shipped assets first, then local release jars. Unsupported or malformed
+definitions, or missing leaf models, fall back to the registration's model.
+Only explicitly shipped overrides for registered standalone items are read;
+release-jar item definitions are not automatically imported. This changes only
+presentation, never the server's registered identity, defaults or stack components.
+
+Mods can list merged models in `assets/<namespace>/moddedmc/model_merges.json`. Each key is a model path in the mod's namespace and its value lists up to 16 block models. Use a model identifier for an unchanged part or an object with `model` and `face` to orient unrotated cuboids that have only a south face. The host copies their cuboid elements into one generated model and keeps each part's texture aliases independent. Parts come from the mod's assets or its local release jar. The generated model can be used for a carrier block or an item display.
 
 The [companion handshake](COMPANION.md) is required when mods are loaded and currently negotiates hashed asset delivery. It loads the same resource definitions from its cache while these vanilla-view mappings remain in use.
 

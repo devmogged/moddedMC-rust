@@ -638,6 +638,8 @@ impl PistonContraption {
 pub struct PistonData {
     offset: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sequenced_offset_limit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     contraption: Option<PistonContraption>,
 }
 
@@ -650,6 +652,10 @@ pub struct MechanicalPiston {
 }
 
 impl MechanicalPiston {
+    pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
+        Some(&mut self.data.contraption.as_mut()?.blocks)
+    }
+
     fn assemble(
         &mut self,
         world: World<'_>,
@@ -697,6 +703,7 @@ impl MechanicalPiston {
             .collect();
         let mut data = PistonData {
             offset: initial as f32,
+            sequenced_offset_limit: self.data.sequenced_offset_limit,
             contraption: Some(contraption),
         };
         if !fastnbt::to_bytes(&data).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES)
@@ -707,7 +714,7 @@ impl MechanicalPiston {
         if let Some(contraption) = &mut data.contraption {
             contraption.blocks.detach_glue(world);
         }
-        crate::contraption::detach_moved_belts(world, &remove, kinetics);
+        crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         self.data = data;
         true
     }
@@ -777,15 +784,15 @@ impl MechanicalPiston {
             .as_mut()
             .is_some_and(|body| self.displays.apply_clicks(world, &mut body.blocks));
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
-        let speed = piston.movement_speed(rpm);
-        let extending = speed > 0.0;
+        let movement = piston.movement_speed(rpm);
+        let extending = movement > 0.0;
         let queued = std::mem::take(&mut self.assemble_next_tick) || previous != rpm;
         if self.data.contraption.is_none() {
             return queued
-                && speed != 0.0
+                && movement != 0.0
                 && self.assemble(world, checks, base, piston, extending, kinetics);
         }
-        if speed == 0.0 && self.disassemble(world, checks, base, piston, false) {
+        if movement == 0.0 && self.disassemble(world, checks, base, piston, false) {
             return true;
         }
         let Some(contraption) = &mut self.data.contraption else {
@@ -793,6 +800,9 @@ impl MechanicalPiston {
         };
         let end = contraption.extension_length as f32;
         let before = self.data.offset;
+        let speed =
+            crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, movement);
+        crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
         let next = (before + speed).clamp(0.0, end);
         let translation = |distance: f32| {
             FACES[usize::from(piston.facing)].map(|axis| f64::from(axis) * f64::from(distance))

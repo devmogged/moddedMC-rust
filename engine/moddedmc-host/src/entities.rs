@@ -16,13 +16,58 @@ use pumpkin_data::{
     attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
 };
 use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
-use pumpkin_protocol::java::server::play::SPlayerInput;
+use pumpkin_protocol::{
+    java::{client::play::CCustomPayload, server::play::SPlayerInput},
+    ser::NetworkWriteExt,
+};
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
 use crate::content::{entity, shared, world};
 
 static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
+static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
+static ITEM_EXPLOSION_IMMUNITY: Mutex<Vec<abi::ItemExplosionImmunityFn>> = Mutex::new(Vec::new());
+
+pub unsafe extern "C" fn player_permission_level(raw: abi::PlayerRef) -> i32 {
+    // SAFETY: player is borrowed for this call.
+    unsafe { crate::native::player(raw) }.map_or(-1, |player| player.permission_lvl.load() as i32)
+}
+
+pub unsafe extern "C" fn player_is_listed_operator(raw: abi::PlayerRef) -> i32 {
+    // SAFETY: player is borrowed for this call.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return -1;
+    };
+    let Some(server) = player.world().server.upgrade() else {
+        return -1;
+    };
+    server.data.operator_config.read().map_or(-1, |config| {
+        i32::from(config.get_entry(&player.gameprofile.id).is_some())
+    })
+}
+
+pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: Str) -> i32 {
+    if !(1..=256).contains(&name.len) {
+        return -1;
+    }
+    // SAFETY: player and name are borrowed for this call.
+    let (Some(player), name) = (unsafe { crate::native::player(raw) }, unsafe { name.str() })
+    else {
+        return -1;
+    };
+    let world = player.world();
+    let Some(server) = world.server.upgrade() else {
+        return -1;
+    };
+    let Some(live) = world
+        .get_player_by_uuid(player.gameprofile.id)
+        .filter(|live| std::ptr::eq(live.as_ref(), player))
+    else {
+        return -1;
+    };
+    i32::from(live.has_permission(&server, name))
+}
 
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
@@ -53,9 +98,14 @@ pub unsafe extern "C" fn air_supply(raw: abi::EntityRef, out: *mut i32) -> bool 
 
 pub unsafe extern "C" fn set_air_supply(raw: abi::EntityRef, air: i32) -> bool {
     // SAFETY: entity is borrowed for the callback.
-    let Some(base) = (unsafe { entity(raw) }) else { return false };
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
     if let Some(player) = base.get_player() {
-        player.breath_manager.air_supply.store(air.clamp(0, 300), Ordering::Relaxed);
+        player
+            .breath_manager
+            .air_supply
+            .store(air.clamp(0, 300), Ordering::Relaxed);
         player.breath_manager.send_air_supply(player);
     } else if let Some(living) = base.get_living_entity() {
         living.entity.set_air_supply(air);
@@ -65,7 +115,10 @@ pub unsafe extern "C" fn set_air_supply(raw: abi::EntityRef, air: i32) -> bool {
     true
 }
 
-pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::NavigationState) -> bool {
+pub unsafe extern "C" fn navigation_state(
+    raw: abi::EntityRef,
+    out: *mut abi::NavigationState,
+) -> bool {
     // SAFETY: entity and output are borrowed for this call.
     let (Some(mob), Some(out)) = (
         (unsafe { entity(raw) }).and_then(EntityBase::get_mob),
@@ -73,7 +126,8 @@ pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::Na
     ) else {
         return false;
     };
-    let nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(PoisonError::into_inner);
+    let steered = mob.get_mob_entity().steered();
+    let nav = steered.navigator();
     let path = nav.get_path();
     *out = abi::NavigationState {
         done: nav.is_done(),
@@ -102,6 +156,107 @@ pub fn register_item_destroyed(callback: Option<abi::ItemDestroyedFn>) {
             .unwrap_or_else(PoisonError::into_inner)
             .push(callback);
     }
+}
+
+pub unsafe extern "C" fn on_item_loss(reg: abi::Reg, callback: abi::ItemLossFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_loss.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_loss = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_loss(callback: Option<abi::ItemLossFn>) {
+    if let Some(callback) = callback {
+        ITEM_LOSS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+    }
+}
+
+pub fn item_loss(
+    world: &Arc<pumpkin_core::world::World>,
+    stack: &pumpkin_data::item_stack::ItemStack,
+    cause: pumpkin_core::entity::item::ItemLossCause,
+) -> bool {
+    use pumpkin_core::entity::item::ItemLossCause;
+    let callbacks = ITEM_LOSS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    let cause = match cause {
+        ItemLossCause::Damage(damage) => {
+            let Some(server) = world.server.upgrade() else {
+                return false;
+            };
+            crate::mob_ai::damage_type_name(&server, &damage)
+        }
+        ItemLossCause::Despawn => "despawn".to_owned(),
+        ItemLossCause::Void => "void".to_owned(),
+    };
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: world and saved stack/cause bytes live through the callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(world).cast(),
+                Str::new(&bytes),
+                Str::new(cause.as_bytes()),
+            )
+        }
+    })
+}
+
+pub unsafe extern "C" fn on_item_explosion_immunity(
+    reg: abi::Reg,
+    callback: abi::ItemExplosionImmunityFn,
+) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_explosion_immunity.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_explosion_immunity = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_explosion_immunity(callback: Option<abi::ItemExplosionImmunityFn>) {
+    if let Some(callback) = callback {
+        ITEM_EXPLOSION_IMMUNITY
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+    }
+}
+
+pub fn item_explosion_immunity(
+    world: &Arc<pumpkin_core::world::World>,
+    stack: &pumpkin_data::item_stack::ItemStack,
+) -> bool {
+    let callbacks = ITEM_EXPLOSION_IMMUNITY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: world and saved stack bytes live through the callback.
+        unsafe { callback(Arc::as_ptr(world).cast(), Str::new(&bytes)) }
+    })
 }
 
 pub fn item_destroyed(
@@ -327,8 +482,7 @@ pub unsafe extern "C" fn remove_effect(raw: abi::EntityRef, effect: Str) -> bool
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     base.get_player().map_or_else(
@@ -397,6 +551,30 @@ pub unsafe extern "C" fn set_custom_name(raw: abi::EntityRef, json: Str) -> bool
     true
 }
 
+pub unsafe extern "C" fn display_name(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for the current callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let name = if base.get_player().is_some() {
+        base.get_display_name()
+    } else {
+        // Some native display-name overrides are for trading screens; preserve
+        // the actual custom name before falling back to the native default.
+        base.get_entity()
+            .custom_name
+            .load()
+            .as_ref()
+            .clone()
+            .or_else(|| crate::mobs::death_name(base))
+            .unwrap_or_else(|| base.get_display_name())
+    }
+    .get_text();
+    // SAFETY: the sink and UTF-8 bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(name.as_bytes())) };
+    true
+}
+
 pub unsafe extern "C" fn attribute_value(raw: abi::EntityRef, attribute: Str) -> f64 {
     use pumpkin_data::data_component_impl::combat::attribute_from_name;
     // SAFETY: the entity and attribute are borrowed for this call.
@@ -445,10 +623,27 @@ pub unsafe extern "C" fn spawn_controlled_projectile(
     position: abi::Vec3,
     velocity: abi::Vec3,
 ) -> i32 {
+    if owner < 0 {
+        return -1;
+    }
     // SAFETY: same borrowed inputs as this entry point.
     unsafe { spawn_projectile_inner(raw, kind, owner, -1, position, velocity, true) }
 }
 
+pub unsafe extern "C" fn spawn_ownerless_controlled(
+    raw: WorldRef,
+    kind: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> i32 {
+    // SAFETY: same borrowed inputs as the owned entry point.
+    unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep projectile validation and spawning together."
+)]
 unsafe fn spawn_projectile_inner(
     raw: WorldRef,
     kind: Str,
@@ -459,7 +654,11 @@ unsafe fn spawn_projectile_inner(
     controlled: bool,
 ) -> i32 {
     use pumpkin_core::entity::{
-        mob::shulker::Axis, projectile::{arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo}, shulker_bullet::ShulkerBulletEntity},
+        mob::shulker::Axis,
+        projectile::{
+            arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo},
+            shulker_bullet::ShulkerBulletEntity,
+        },
     };
     // SAFETY: the world and kind are borrowed for this call.
     let (Some(world), Some(position), Some(velocity)) = (
@@ -479,43 +678,49 @@ unsafe fn spawn_projectile_inner(
     if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
         return -1;
     }
-    if ammo.is_none() && !matches!(
-        name,
-        "arrow"
-            | "spectral_arrow"
-            | "trident"
-            | "fireball"
-            | "small_fireball"
-            | "dragon_fireball"
-            | "wither_skull"
-            | "shulker_bullet"
-            | "snowball"
-            | "egg"
-            | "ender_pearl"
-            | "experience_bottle"
-            | "llama_spit"
-            | "wind_charge"
-            | "breeze_wind_charge"
-    ) {
+    if ammo.is_none()
+        && !matches!(
+            name,
+            "arrow"
+                | "spectral_arrow"
+                | "trident"
+                | "fireball"
+                | "small_fireball"
+                | "dragon_fireball"
+                | "wither_skull"
+                | "shulker_bullet"
+                | "snowball"
+                | "egg"
+                | "ender_pearl"
+                | "experience_bottle"
+                | "llama_spit"
+                | "wind_charge"
+                | "breeze_wind_charge"
+        )
+    {
         return -1;
     }
-    let Some(kind) = ammo.map(|_| &EntityType::ARROW).or_else(|| EntityType::from_name(name)) else {
+    let Some(kind) = ammo
+        .map(|_| &EntityType::ARROW)
+        .or_else(|| EntityType::from_name(name))
+    else {
         return -1;
     };
-    let Some(owner) = world.get_entity_by_id(owner) else {
+    let owner_entity = world.get_entity_by_id(owner);
+    if owner_entity.is_none() && !(controlled && owner == -1) {
         return -1;
-    };
+    }
     if world
         .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
         .is_none()
     {
         return -1;
     }
-    let owner = owner.get_entity();
+    let owner = owner_entity.as_deref().map(EntityBase::get_entity);
     let projectile: Arc<dyn EntityBase> = if let Some(item) = ammo {
         let arrow = ArrowEntity::new_with_item(
             Entity::new(world.clone(), position, &EntityType::ARROW),
-            Some(owner),
+            owner,
             &pumpkin_data::item_stack::ItemStack::new(1, item),
             ArrowPickup::Disallowed,
         );
@@ -525,6 +730,9 @@ unsafe fn spawn_projectile_inner(
         );
         Arc::new(arrow)
     } else if kind == &EntityType::SHULKER_BULLET {
+        let Some(owner) = owner else {
+            return -1;
+        };
         let Some(target) = world.get_entity_by_id(target) else {
             return -1;
         };
@@ -537,7 +745,7 @@ unsafe fn spawn_projectile_inner(
         let Some(reference) = projectile.get_projectile_owner() else {
             return -1;
         };
-        reference.set_uuid(Some(owner.entity_uuid));
+        reference.set_uuid(owner.map(|owner| owner.entity_uuid));
         projectile
     };
     projectile.get_entity().set_velocity(velocity);
@@ -563,7 +771,15 @@ pub unsafe extern "C" fn step_controlled_projectile(
 ) -> i32 {
     // SAFETY: the original ABI borrows the same inputs and does not request hit details.
     unsafe {
-        step_controlled_projectile_hit(raw, velocity, context, filter, out, std::ptr::null_mut(), std::ptr::null_mut())
+        step_controlled_projectile_hit(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
     }
 }
 
@@ -576,43 +792,26 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     target: *mut i32,
     part_multiplier: *mut f32,
 ) -> i32 {
-    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile};
-    use pumpkin_world::clip::ClipBlock;
+    use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for the call.
     let (Some(projectile), Some(velocity), false) =
         (unsafe { entity(raw) }, finite(velocity), out.is_null())
     else {
         return -1;
     };
-    let base = projectile.get_entity();
-    if base.is_removed()
-        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
-        || velocity.length_squared() > 64.0 * 64.0
-    {
+    let Some((hit, _, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
+    else {
         return -1;
-    }
-    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
-    base.set_velocity(velocity);
-    let hit = trace_projectile(
-        projectile,
-        |candidate| {
-            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-            // SAFETY: context is supplied by the mod, candidate is borrowed for this synchronous call.
-            && unsafe { filter(context, (&raw const candidate).cast()) }
-        },
-        ClipBlock::Collider,
-        0.3,
-    );
-    let position = hit
-        .as_ref()
-        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
-    base.set_pos(position);
+    };
     // SAFETY: output checked above and borrowed for the call.
     unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
     match hit {
         None => 0,
         Some(ProjectileHit::Block { .. }) => 1,
-        Some(ProjectileHit::Entity { entity, multiplier, .. }) => {
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
             // SAFETY: optional outputs are supplied by the caller for this call.
             unsafe {
                 if !target.is_null() {
@@ -622,6 +821,113 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
                     part_multiplier.write(multiplier);
                 }
             }
+            2
+        }
+    }
+}
+
+type ControlledTrace = (
+    Option<pumpkin_core::entity::projectile::ProjectileHit>,
+    Option<usize>,
+    Vector3<f64>,
+);
+
+fn controlled_projectile_trace(
+    projectile: &dyn EntityBase,
+    velocity: Vector3<f64>,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    include_actors: bool,
+    block_impact: bool,
+) -> Option<ControlledTrace> {
+    use pumpkin_core::entity::projectile::{
+        ProjectileHit, controlled_block_impact, trace_projectile_with_region,
+    };
+    use pumpkin_world::clip::ClipBlock;
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
+        || velocity.length_squared() > 64.0 * 64.0
+    {
+        return None;
+    }
+    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
+    base.set_velocity(velocity);
+    let (hit, region) = trace_projectile_with_region(
+        projectile,
+        |candidate| {
+            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                || (include_actors && crate::native_entity::damageable(candidate)))
+                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    );
+    let position = hit
+        .as_ref()
+        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
+    if block_impact && let Some(hit) = hit.as_ref() {
+        controlled_block_impact(projectile, hit);
+    }
+    if !base.is_removed() {
+        base.set_pos(position);
+    }
+    Some((hit, region, position))
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_contact(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    block_impact: bool,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    // SAFETY: projectile and output are borrowed for this call.
+    let (Some(projectile), Some(velocity), Some(out)) =
+        (unsafe { entity(raw) }, finite(velocity), unsafe {
+            out.as_mut()
+        })
+    else {
+        return -1;
+    };
+    let Some((hit, region, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
+    else {
+        return -1;
+    };
+    *out = abi::ControlledProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        region: -1,
+        damage_multiplier: 1.0,
+        block: abi::Pos::default(),
+        world_border: false,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos, world_border, ..
+        }) => {
+            out.block = abi::Pos {
+                x: pos.0.x,
+                y: pos.0.y,
+                z: pos.0.z,
+            };
+            out.world_border = world_border;
+            1
+        }
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
+            out.target = entity.get_entity().entity_id;
+            out.region = region
+                .and_then(|region| i32::try_from(region).ok())
+                .unwrap_or(-1);
+            out.damage_multiplier = multiplier;
             2
         }
     }
@@ -819,6 +1125,39 @@ pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
     unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())
 }
 
+pub unsafe extern "C" fn clean_grounded_arrows(raw: WorldRef, threshold: u32) -> usize {
+    use pumpkin_core::entity::projectile::{
+        arrow::{ArrowEntity, ArrowPickup},
+        trident::TridentEntity,
+    };
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // Snapshot the loaded entities before discarding anything from the world.
+    let entities = world.entities.load_full();
+    let mut removed = 0;
+    for entity in entities.iter() {
+        let any = entity.cast_any();
+        let state = any.downcast_ref::<ArrowEntity>().map_or_else(
+            || {
+                any.downcast_ref::<TridentEntity>()
+                    .map(|trident| (trident.pickup.load(), &trident.flight))
+            },
+            |arrow| Some((arrow.pickup.load(), &arrow.flight)),
+        );
+        if state.is_some_and(|(pickup, flight)| {
+            pickup == ArrowPickup::Disallowed
+                && flight.is_in_ground()
+                && flight.in_ground_time.load(Ordering::Relaxed) > threshold
+        }) && world.discard_entity(entity.as_ref())
+        {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
     // SAFETY: the entity is borrowed and the output is caller-owned.
     let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
@@ -838,6 +1177,11 @@ pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     unsafe { entity(raw) }.is_some_and(|base| {
         base.get_living_entity().is_some_and(LivingEntity::is_alive) && base.can_hit()
     })
+}
+
+pub unsafe extern "C" fn is_pickable(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }.is_some_and(|base| base.can_hit() && !base.is_spectator())
 }
 
 pub unsafe extern "C" fn can_freeze(raw: abi::EntityRef) -> bool {
@@ -977,20 +1321,28 @@ pub unsafe extern "C" fn collision_box_clear(
     max: abi::Vec3,
 ) -> bool {
     // SAFETY: entity is borrowed for this call.
-    let (Some(base), Some(anchor), Some(min), Some(max)) =
-        (unsafe { entity(raw) }, finite(anchor), finite(min), finite(max))
-    else {
+    let (Some(base), Some(anchor), Some(min), Some(max)) = (
+        unsafe { entity(raw) },
+        finite(anchor),
+        finite(min),
+        finite(max),
+    ) else {
         return false;
     };
     if min.x >= max.x || min.y >= max.y || min.z >= max.z {
         return false;
     }
     let world = base.get_entity().world.load();
-    if !world.level.is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position()) {
+    if !world
+        .level
+        .is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position())
+    {
         return false;
     }
     let bounds = BoundingBox::new(min, max);
-    let inside_border = world.worldborder.lock()
+    let inside_border = world
+        .worldborder
+        .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .collision_shape_contains(&bounds);
     inside_border && world.no_collision(base, bounds)
@@ -1074,6 +1426,17 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     if base.on_climbable() {
         flags |= abi::ENTITY_ON_CLIMBABLE;
     }
+    if base.get_living_entity().is_some_and(|living| {
+        living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
+    }) {
+        flags |= abi::ENTITY_BLOCKING;
+    }
+    if base
+        .get_mob()
+        .is_some_and(|mob| mob.get_mob_entity().is_attacking())
+    {
+        flags |= abi::ENTITY_AGGRESSIVE;
+    }
     flags
 }
 
@@ -1089,6 +1452,48 @@ pub unsafe extern "C" fn set_position(raw: abi::EntityRef, position: abi::Vec3) 
     if let (Some(base), Some(position)) = (unsafe { entity(raw) }, finite(position)) {
         base.get_entity().set_pos(position);
     }
+}
+
+pub unsafe extern "C" fn teleport_with_passengers(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    portal_particles: u8,
+    context: *mut c_void,
+    after_vehicle: unsafe extern "C" fn(*mut c_void, bool),
+) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let (Some(vehicle), Some(position)) = (unsafe { entity(raw) }, finite(position)) else {
+        return false;
+    };
+    let base = vehicle.get_entity();
+    let origin = base.pos.load();
+    let world = base.world.load_full();
+    pumpkin_core::entity::teleport_with_passengers(vehicle, position, || {
+        let mut payload = Vec::with_capacity(70);
+        if payload.write_var_int(&base.entity_id.into()).is_ok() {
+            for coordinate in [
+                origin.x, origin.y, origin.z, position.x, position.y, position.z,
+            ] {
+                payload.extend_from_slice(&coordinate.to_be_bytes());
+            }
+            let dimensions = base.entity_dimension.load();
+            for value in [
+                base.yaw.load(),
+                base.pitch.load(),
+                dimensions.width,
+                dimensions.height,
+            ] {
+                payload.extend_from_slice(&value.to_be_bytes());
+            }
+            payload.push(portal_particles);
+            world.send_to_tracking_players(
+                base,
+                &CCustomPayload::new("moddedmc:entity_teleport", &payload),
+            );
+        }
+        // SAFETY: the caller supplied a live context for this synchronous callback.
+        unsafe { after_vehicle(context, base.is_silent()) };
+    })
 }
 
 /// The server never simulates a player's movement, so read `xxa` and `zza` off the keys their
@@ -1131,8 +1536,28 @@ pub unsafe extern "C" fn body(raw: abi::EntityRef, out: *mut abi::EntityBody) ->
 pub unsafe extern "C" fn reset_fall_distance(raw: abi::EntityRef) {
     // SAFETY: the entity is live for the callback.
     if let Some(living) = unsafe { entity(raw) }.and_then(EntityBase::get_living_entity) {
-        living.fall_distance.store(0.0);
+        living.entity.fall_distance.store(0.0);
     }
+}
+
+pub unsafe extern "C" fn player_activity(
+    raw: abi::EntityRef,
+    out: *mut abi::PlayerActivity,
+) -> bool {
+    // SAFETY: player and output are borrowed for the call.
+    let (Some(player), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    let e = player.get_entity();
+    *out = abi::PlayerActivity {
+        burning: e.is_on_fire(),
+        sprinting: e.is_sprinting(),
+        mining: player.mining.load(Ordering::Relaxed),
+    };
+    true
 }
 
 pub unsafe extern "C" fn player_fall_state(
@@ -1149,7 +1574,7 @@ pub unsafe extern "C" fn player_fall_state(
     let e = player.get_entity();
     let movement = e.movement.load();
     *out = abi::PlayerFallState {
-        distance: player.living_entity.fall_distance.load(),
+        distance: e.fall_distance.load() as f32,
         movement: [movement.x, movement.y, movement.z],
         falling: player.living_entity.is_alive()
             && !e.on_ground.load(Ordering::Relaxed)
@@ -1323,9 +1748,7 @@ pub unsafe extern "C" fn add_effect_with_flags(
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect_type) =
-        pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect_type) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     let effect = Effect {
@@ -1352,8 +1775,7 @@ pub unsafe extern "C" fn has_effect(raw: abi::EntityRef, effect: Str) -> bool {
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     base.get_player().map_or_else(
@@ -1504,17 +1926,548 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
     if base.get_player().is_some() || entity.removed.load(Ordering::Acquire) {
         return false;
     }
-    entity.remove();
+    entity.world.load().discard_entity(base)
+}
+
+pub unsafe extern "C" fn burning_raid_banner(raw: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::{item::ItemEntity, mob::raider::create_ominous_banner};
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if !base.get_entity().is_on_fire() {
+        return false;
+    }
+    let Some(item) = base.cast_any().downcast_ref::<ItemEntity>() else {
+        return false;
+    };
+    item.get_item_stack()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .are_equal(&create_ominous_banner())
+}
+
+pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site: bool) -> bool {
+    use pumpkin_core::entity::ai::brain::{
+        behavior::poi_walk::release_poi::release_poi, memory::types,
+    };
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity remains borrowed throughout the callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.cast_any().downcast_ref::<VillagerEntity>().is_none()
+        || crate::mobs::registered_kind(base).is_some()
+    {
+        return false;
+    }
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    // SAFETY: the same borrowed entity remains live even after removal.
+    if !unsafe { discard(raw) } {
+        return false;
+    }
+    mob.get_mob_entity().with_brain(mob, |brain| {
+        for memory in [types::HOME, types::MEETING_POINT] {
+            release_poi(brain, mob, memory);
+        }
+        if release_job_site {
+            release_poi(brain, mob, types::JOB_SITE);
+        }
+    });
     true
 }
 
-/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin's `add_passenger` leaves its checks and
-/// the dismount from an earlier vehicle to the caller.
+/// Journal an opaque caller-owned inventory replacement with a root entity removal.
+pub fn commit_journal_discard(
+    path: &std::path::Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    id: Uuid,
+    before: Vec<u8>,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    use crate::menu_checkpoint::transfer::ReplayError;
+    let Some(transfer) = discard_drop_transfer(archive, id, before, &[]) else {
+        return crate::saved_data::TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+pub fn discard_drop_transfer(
+    archive: crate::menu_checkpoint::transfer::Edit,
+    id: Uuid,
+    before: Vec<u8>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Option<crate::menu_checkpoint::transfer::Transfer> {
+    let mut transfer = death_drop_transfer(id, before, plans)?;
+    transfer.edits.insert(0, archive);
+    Some(transfer)
+}
+
+#[derive(Default)]
+struct DiscardPlan {
+    replacement: Option<Vec<u8>>,
+    stacks: Vec<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_discard_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the host provides this live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DiscardPlan>() };
+    if key != 0
+        || plan.replacement.is_some()
+        || bytes.len > abi::MAX_SAVED_DATA_BYTES
+        || (bytes.len != 0 && bytes.ptr.is_null())
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded bytes are borrowed for the sink call.
+    plan.replacement = Some(unsafe { bytes.bytes() }.to_vec());
+}
+
+unsafe extern "C" fn collect_discard_drop_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    if key == 0 {
+        // SAFETY: this sink uses the same live context as the archive-only sink.
+        unsafe { collect_discard_plan(ctx, key, bytes) };
+        return;
+    }
+    // SAFETY: the host owns the live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DiscardPlan>() };
+    if plan.replacement.is_none()
+        || key != plan.stacks.len() as u64 + 1
+        || plan.stacks.len() >= abi::MAX_BLOCK_BREAK_DROPS
+        || bytes.len == 0
+        || bytes.len > abi::MAX_STACK_BYTES
+        || bytes.ptr.is_null()
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the validated stack bytes are borrowed until this call returns.
+    plan.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+#[allow(clippy::too_many_lines)]
+fn journal_discard(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    key: u64,
+    expected: Option<&[u8]>,
+    plan: impl FnOnce(&[u8]) -> Option<DiscardPlan>,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::entity::{self as image, LiveEntityStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || actor.get_vehicle().is_some()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record
+        .get_list("Passengers")
+        .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let before = image::encode(&dimension, id, &record)?;
+    let record_bytes = Nbt::from(record).write_canonical();
+    if record_bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let result = plan(&record_bytes)?;
+    let replacement = result.replacement?;
+    let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
+        key,
+        expected_present: expected.is_some(),
+        expected: Str::new(expected.unwrap_or_default()),
+        replacement: Str::new(&replacement),
+    })?;
+    let source = LiveEntityStorage {
+        server: &server,
+        world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    let path = saved_data::world_save_path(world);
+    let outcome = if result.stacks.is_empty() {
+        commit_journal_discard(&path, archive, id, before, &mut { source })
+    } else {
+        let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
+        let plans = crate::block_output::ground_drop_plans_with(
+            world,
+            actor.pos.load(),
+            &stacks,
+            crate::stacks::read_exact_stack,
+        )?;
+        let ids = plans
+            .iter()
+            .map(menu_checkpoint::DropPlan::id)
+            .collect::<Option<Vec<_>>>()?;
+        let transfer = discard_drop_transfer(archive, id, before, &plans)?;
+        let mut storage = DeathDropStorage {
+            source,
+            outputs: crate::block_output::OutputAbsence {
+                server: &server,
+                world,
+                ids: &ids,
+            },
+        };
+        saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+    };
+    match outcome {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("entity discard requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    // Mark the actor unavailable before releasing its exclusive mutation fence.
+    // Normal removal reacquires that fence and publishes the discard to clients.
+    actor.removed.store(true, Ordering::Release);
+    drop(mutation);
+    actor.remove();
+    Some(())
+}
+
+pub unsafe extern "C" fn discard_journaled(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+) -> bool {
+    // SAFETY: the caller provides borrowed handles and a synchronous planner.
+    unsafe {
+        discard_journaled_impl(
+            raw_world,
+            raw,
+            key,
+            expected_present,
+            expected,
+            ctx,
+            plan,
+            false,
+        )
+    }
+}
+
+pub unsafe extern "C" fn discard_archive_drops(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+) -> bool {
+    // SAFETY: the caller provides borrowed handles and a synchronous planner.
+    unsafe {
+        discard_journaled_impl(
+            raw_world,
+            raw,
+            key,
+            expected_present,
+            expected,
+            ctx,
+            plan,
+            true,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn discard_journaled_impl(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+    drops: bool,
+) -> bool {
+    if !crate::content::in_world_tick(raw_world)
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || (!expected_present && expected.len != 0)
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the world, entity and expected archive bytes are borrowed for this call.
+    let (Some(world), Some(base)) = (unsafe { world(raw_world) }, unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.get_player().is_some() {
+        return false;
+    }
+    // SAFETY: the expected descriptor was checked above.
+    let expected = expected_present.then(|| unsafe { expected.bytes() });
+    journal_discard(world, base.get_entity(), key, expected, |record| {
+        let mut result = DiscardPlan::default();
+        let sink = abi::Sink {
+            ctx: (&raw mut result).cast(),
+            put: if drops {
+                collect_discard_drop_plan
+            } else {
+                collect_discard_plan
+            },
+        };
+        // SAFETY: the pure planner and sink borrow only the checkpointed image.
+        let accepted = unsafe { plan(ctx, Str::new(record), sink) };
+        (accepted && !result.invalid).then_some(result)
+    })
+    .is_some()
+}
+
+/// One decision removes the source root before any output becomes publishable.
+pub fn death_drop_transfer(
+    id: Uuid,
+    before: Vec<u8>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Option<crate::menu_checkpoint::transfer::Transfer> {
+    use crate::menu_checkpoint::transfer::{Edit, Target, Transfer};
+    let mut edits = Vec::with_capacity(plans.len() + 1);
+    edits.push(Edit {
+        target: Target::Entity(id),
+        before: Some(before),
+        after: None,
+    });
+    for plan in plans {
+        edits.push(Edit {
+            target: Target::Publication(plan.id()?),
+            before: None,
+            after: Some(plan.encode()?),
+        });
+    }
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits,
+    })
+}
+
+struct DeathDropStorage<'a, 'g> {
+    source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
+    outputs: crate::block_output::OutputAbsence<'a>,
+}
+
+impl crate::menu_checkpoint::transfer::Storage for DeathDropStorage<'_, '_> {
+    fn read(
+        &mut self,
+        target: &crate::menu_checkpoint::transfer::Target,
+    ) -> Result<Option<Vec<u8>>, crate::menu_checkpoint::transfer::ReplayError> {
+        use crate::menu_checkpoint::transfer::Target;
+        if *target == Target::Entity(self.source.id) {
+            crate::menu_checkpoint::transfer::Storage::read(&mut self.source, target)
+        } else {
+            crate::menu_checkpoint::transfer::Storage::read(&mut self.outputs, target)
+        }
+    }
+
+    fn apply(
+        &mut self,
+        edit: &crate::menu_checkpoint::transfer::Edit,
+    ) -> Result<(), crate::menu_checkpoint::transfer::ReplayError> {
+        crate::menu_checkpoint::transfer::Storage::apply(&mut self.source, edit)
+    }
+}
+
+#[derive(Default)]
+struct DeathDropPlan {
+    stacks: Vec<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_death_drop(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the host owns the live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DeathDropPlan>() };
+    if key != plan.stacks.len() as u64
+        || plan.stacks.len() >= abi::MAX_BLOCK_BREAK_DROPS
+        || bytes.len == 0
+        || bytes.len > abi::MAX_STACK_BYTES
+        || bytes.ptr.is_null()
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded bytes remain borrowed for this call.
+    plan.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+/// Called on the serial server tick, outside the entity mutation guard.
+pub fn journal_death_drops(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    kind: &str,
+    plan: abi::MobDeathDropsFn,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::entity::{self as image, LiveEntityStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || actor.get_vehicle().is_some()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record
+        .get_list("Passengers")
+        .is_some_and(|list| !list.is_empty())
+        || record.get_numeric_float("Health")? > 0.0
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let before = image::encode(&dimension, id, &record)?;
+    let record = Nbt::from(record).write_canonical();
+    if record.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let mut result = DeathDropPlan::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut result).cast(),
+        put: collect_death_drop,
+    };
+    // SAFETY: the pure planner and sink borrow only the checkpointed image.
+    if !unsafe { plan(Str::new(kind.as_bytes()), Str::new(&record), sink) } || result.invalid {
+        return None;
+    }
+    let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
+    let plans = crate::block_output::ground_drop_plans(world, actor.pos.load(), &stacks)?;
+    let ids = plans
+        .iter()
+        .map(crate::menu_checkpoint::DropPlan::id)
+        .collect::<Option<Vec<_>>>()?;
+    let transfer = death_drop_transfer(id, before, &plans)?;
+    let mut storage = DeathDropStorage {
+        source: LiveEntityStorage {
+            server: &server,
+            world,
+            gate: &gate,
+            pos,
+            id,
+            dimension,
+        },
+        outputs: crate::block_output::OutputAbsence {
+            server: &server,
+            world,
+            ids: &ids,
+        },
+    };
+    match saved_data::commit_transfer(&saved_data::world_save_path(world), &transfer, &mut storage)
+    {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("mob death drops require recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    actor.removed.store(true, Ordering::Release);
+    drop(mutation);
+    actor.remove();
+    Some(())
+}
+
+/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin handles mount admission, events and
+/// detaching the previous vehicle.
 pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: bool) -> bool {
     // SAFETY: the entity is live for the callback.
     let Some(base) = (unsafe { entity(raw) }) else {
         return false;
     };
+    start_riding_in_seat(base, vehicle, force, None)
+}
+
+pub fn start_riding_in_seat(
+    base: &dyn EntityBase,
+    vehicle: i32,
+    force: bool,
+    seat: Option<usize>,
+) -> bool {
+    start_riding_resolved(base, vehicle, None, force, seat)
+}
+
+/// Mount using the exact borrowed vehicle identity, not just its numeric id.
+pub fn start_riding_in_exact_seat(
+    base: &dyn EntityBase,
+    vehicle: &Entity,
+    force: bool,
+    seat: usize,
+) -> bool {
+    start_riding_resolved(base, vehicle.entity_id, Some(vehicle), force, Some(seat))
+}
+
+fn start_riding_resolved(
+    base: &dyn EntityBase,
+    vehicle: i32,
+    expected_vehicle: Option<&Entity>,
+    force: bool,
+    seat: Option<usize>,
+) -> bool {
     let rider = base.get_entity();
     let world = rider.world.load();
     let (Some(rider_arc), Some(vehicle)) = (
@@ -1524,10 +2477,21 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
         return false;
     };
     let target = vehicle.get_entity();
+    // The world index can have replaced either id since the callback borrowed
+    // its entity. Reject that incarnation instead of mounting the replacement.
+    if !std::ptr::eq(rider, rider_arc.get_entity())
+        || expected_vehicle.is_some_and(|expected| !std::ptr::eq(expected, target))
+        || rider.is_removed()
+        || target.is_removed()
+        || !Arc::ptr_eq(&world, &rider.world.load())
+        || !Arc::ptr_eq(&world, &target.world.load())
+    {
+        return false;
+    }
     let rides_target = |entity: &Entity| {
         entity
             .get_vehicle()
-            .is_some_and(|current| current.get_entity().entity_id == target.entity_id)
+            .is_some_and(|current| std::ptr::eq(current.get_entity(), target))
     };
     if target.entity_id == rider.entity_id || rides_target(rider) {
         return false;
@@ -1541,15 +2505,14 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
         }
         below = next.get_entity().get_vehicle();
     }
-    // Entity.canRide is !isShiftKeyDown(); Entity.canAddPassenger is an empty passenger list.
-    if !force && (rider.sneaking.load(Ordering::Relaxed) || !riders(target).is_empty()) {
+    // Preserve vanilla single-rider admission unless the vehicle configures a capacity.
+    if !force
+        && (rider.sneaking.load(Ordering::Relaxed)
+            || (vehicle.forced_passenger_limit().is_none() && !riders(target).is_empty()))
+    {
         return false;
     }
-    if let Some(current) = rider.get_vehicle() {
-        current.get_entity().remove_passenger(rider.entity_id);
-    }
-    target.add_passenger(vehicle.clone(), rider_arc);
-    rides_target(rider)
+    target.add_passenger_in_seat(vehicle.clone(), rider_arc, force, seat) && rides_target(rider)
 }
 
 pub unsafe extern "C" fn stop_riding(raw: abi::EntityRef) -> bool {
@@ -1652,6 +2615,202 @@ pub unsafe extern "C" fn set_data(raw: abi::EntityRef, key: Str, nbt: Str) -> bo
     unsafe { entity(raw) }.is_some_and(|base| unsafe { store_data(base.get_entity(), key, nbt) })
 }
 
+/// Commit both opaque owners under the same durable archive decision.
+pub fn commit_journal_data(
+    path: &std::path::Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    entity: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    crate::saved_data::commit_persisted_archive_transfer(
+        path,
+        &crate::menu_checkpoint::transfer::Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![archive, entity],
+        },
+        storage,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn compare_data_archive(
+    raw: abi::EntityRef,
+    key: Str,
+    expected: Str,
+    replacement: Str,
+    archive_key: u64,
+    archive_expected: Str,
+    archive_replacement: Str,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_player().is_none()) else {
+        return false;
+    };
+    let Some(key) = data_key(key) else {
+        return false;
+    };
+    let parse = |value: Str| {
+        if value.len == 0 {
+            return Some(None);
+        }
+        if value.ptr.is_null() || value.len > abi::MAX_ENTITY_DATA_BYTES {
+            return None;
+        }
+        // SAFETY: the bounded input is borrowed for the synchronous ABI call.
+        let bytes = unsafe { value.bytes() };
+        let tag = crate::content::read_nbt(bytes)?;
+        Some(Some(tag))
+    };
+    let (Some(expected), Some(replacement)) = (parse(expected), parse(replacement)) else {
+        return false;
+    };
+    let archive_bytes = |value: Str| {
+        if value.len == 0 {
+            return Some(Vec::new());
+        }
+        if value.ptr.is_null() || value.len > abi::MAX_SAVED_DATA_BYTES {
+            return None;
+        }
+        // SAFETY: the bounded input is borrowed for the synchronous ABI call.
+        Some(unsafe { value.bytes() }.to_vec())
+    };
+    let (Some(owner), Some(before), Some(after)) = (
+        crate::saved_data::output_archive_key(archive_key),
+        archive_bytes(archive_expected),
+        archive_bytes(archive_replacement),
+    ) else {
+        return false;
+    };
+    journal_data(
+        base.get_entity(),
+        key,
+        expected.as_ref(),
+        replacement,
+        owner,
+        before,
+        after,
+    )
+    .is_some()
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn journal_data(
+    actor: &Entity,
+    key: &str,
+    expected: Option<&pumpkin_nbt::compound::NbtCompound>,
+    replacement: Option<pumpkin_nbt::compound::NbtCompound>,
+    owner: String,
+    before: Vec<u8>,
+    after: Vec<u8>,
+) -> Option<()> {
+    use crate::{
+        menu_checkpoint::{
+            self,
+            transfer::{
+                Edit, Target,
+                entity::{self, LiveEntityStorage},
+            },
+        },
+        saved_data::{self, TransferOutcome},
+    };
+    let world = actor.world.load_full();
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let _mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || !std::ptr::eq(world.as_ref(), actor.world.load().as_ref())
+        || actor.get_vehicle().is_some()
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mut saved = actor.custom_data.lock().ok()?;
+    let saved_matches = if saved.is_empty() {
+        !record.child_tags.contains_key("data")
+    } else {
+        record.get_compound("data") == Some(&*saved)
+    };
+    if saved.get_compound(key) != expected
+        || (expected.is_none() && saved.child_tags.contains_key(key))
+        || !saved_matches
+        || record
+            .get_list("Passengers")
+            .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let mut next = saved.clone();
+    match replacement {
+        Some(replacement) => next.put_compound(key, replacement),
+        None => {
+            next.child_tags.remove(key);
+        }
+    }
+    if next == *saved || before == after {
+        return None;
+    }
+    let mut record_after = record.clone();
+    if next.is_empty() {
+        record_after.child_tags.remove("data");
+    } else {
+        record_after.put_compound("data", next.clone());
+    }
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let edit = Edit {
+        target: Target::Entity(id),
+        before: Some(entity::encode(&dimension, id, &record)?),
+        after: Some(entity::encode(&dimension, id, &record_after)?),
+    };
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_journal_data(
+        &saved_data::world_save_path(&world),
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(before),
+            after: Some(after),
+        },
+        edit,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("entity custom data transfer requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    *saved = next;
+    Some(())
+}
+
 /// Stores Java named-root NBT under a mod data key, or removes the key for empty NBT.
 ///
 /// # Safety
@@ -1677,6 +2836,7 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
         Some(nbt.root_tag)
     };
+    let _mutation = entity.checkpoint_mutation();
     let mut data = entity
         .custom_data
         .lock()
@@ -1690,4 +2850,331 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_core::{
+        data::VanillaData,
+        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+        server::Server,
+    };
+    use pumpkin_util::GameMode;
+
+    #[test]
+    fn exact_seat_mount_rejects_reused_entity_ids() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-exact-seat-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let guard = runtime.enter();
+        let world = World::load(
+            Level::from_root_folder(&LevelConfig::default(), root.clone(), 0, dimension.clone()),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            std::sync::Weak::new(),
+        );
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let position = Vector3::new(2.5, 64.0, 2.5);
+        let rider = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
+        let vehicle = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
+        assert!(world.spawn_entity(rider.clone()));
+        assert!(world.spawn_entity(vehicle.clone()));
+        assert!(vehicle.configure_stable_seats(4));
+        let stale = |entity: &Entity| {
+            Entity::from_uuid_with_id(
+                entity.entity_id,
+                entity.entity_uuid,
+                world.clone(),
+                position,
+                &EntityType::PIG,
+            )
+        };
+        let stale_rider = stale(&rider);
+        let stale_vehicle = stale(&vehicle);
+        assert!(!start_riding_in_exact_seat(&stale_rider, &vehicle, true, 2));
+        assert!(!start_riding_in_exact_seat(
+            rider.as_ref(),
+            &stale_vehicle,
+            true,
+            2
+        ));
+        assert!(rider.get_vehicle().is_none());
+        assert!(vehicle.passenger_seat(rider.entity_id).is_none());
+        assert!(start_riding_in_exact_seat(
+            rider.as_ref(),
+            &vehicle,
+            true,
+            2
+        ));
+        assert_eq!(vehicle.passenger_seat(rider.entity_id), Some(2));
+        drop(guard);
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn emit_block_change_dispatches_once() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_util::world_seed::Seed;
+        use pumpkin_world::{level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-game-event-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let world = {
+            let _runtime = runtime.enter();
+            World::load(
+                Level::from_root_folder(
+                    &LevelConfig::default(),
+                    root.clone(),
+                    0,
+                    dimension.clone(),
+                ),
+                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+                dimension,
+                default_registry(),
+                std::sync::Weak::new(),
+            )
+        };
+        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
+        let raw = std::ptr::from_ref(world.as_ref()).cast();
+        let position = abi::Vec3([2.5, 64.0, 3.5]);
+        // SAFETY: the world and event identifiers are live for these synchronous calls.
+        let emitted = unsafe {
+            let emit = crate::effects::EFFECTS.emit_game_event;
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:unknown_event"),
+                position,
+                -1
+            ));
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:block_change"),
+                position,
+                123
+            ));
+            emit(raw, Str::from("minecraft:block_change"), position, -1)
+        };
+        assert!(emitted);
+        let events = EVENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|journal| journal.worlds.remove(&world.uuid));
+        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
+        let event = events.as_ref().and_then(|events| events.front());
+        assert_eq!(event.map(|event| event.name), Some("block_change"));
+        assert_eq!(
+            event.map(|event| event.position),
+            Some(Vector3::new(2.5, 64.0, 3.5))
+        );
+        assert!(event.is_some_and(|event| event.source.is_none()));
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn guarded_cauldron_transition_emits_only_after_success() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::{Block, dimension::Dimension};
+        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-guarded-transition-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let world = {
+            let _runtime = runtime.enter();
+            World::load(
+                Level::from_root_folder(
+                    &LevelConfig::default(),
+                    root.clone(),
+                    0,
+                    dimension.clone(),
+                ),
+                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+                dimension,
+                default_registry(),
+                std::sync::Weak::new(),
+            )
+        };
+        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
+        let filled = Block::WATER_CAULDRON.default_state.id;
+        let empty = Block::CAULDRON.default_state.id;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 64, 8, filled);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let pos = abi::Pos { x: 8, y: 64, z: 8 };
+        let block_pos = BlockPos::new(8, 64, 8);
+        let update = abi::BlockUpdate {
+            position: pos,
+            state: empty.as_u32(),
+            flags: abi::UPDATE_ALL,
+        };
+        let transition = |expected, event| {
+            crate::content::compare_transition_in_world(
+                &world,
+                update,
+                expected,
+                event,
+                abi::Vec3([8.5, 64.5, 8.5]),
+                -1,
+            )
+        };
+        let runtime_guard = runtime.enter();
+        assert!(!transition(
+            Block::STONE.default_state.id.as_u32(),
+            "minecraft:block_change"
+        ));
+        assert!(!transition(filled.as_u32(), "minecraft:unknown_event"));
+        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(filled));
+        assert!(transition(filled.as_u32(), "minecraft:block_change"));
+        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(empty));
+        assert!(!transition(filled.as_u32(), "minecraft:block_change"));
+        let events = EVENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|journal| journal.worlds.remove(&world.uuid));
+        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
+        let event = events.as_ref().and_then(|events| events.front());
+        assert_eq!(event.map(|event| event.name), Some("block_change"));
+        assert_eq!(
+            event.map(|event| event.position),
+            Some(Vector3::new(8.5, 64.5, 8.5))
+        );
+        assert!(event.is_some_and(|event| event.source.is_none()));
+        drop(runtime_guard);
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn player_activity_and_blocking_read_native_flags() -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::env::temp_dir().join(format!("mmc-player-activity-{}", Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            let player = Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: "ActivityTest".into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            );
+            let base: &dyn EntityBase = &player;
+            let raw = (&raw const base).cast();
+            let shield =
+                pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
+            let duration = shield.get_max_use_time();
+            // SAFETY: the player handle is live throughout the test.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player
+                .living_entity
+                .set_active_hand(pumpkin_util::Hand::Left, shield, duration);
+            // SAFETY: the shield is raised but its blocking delay has not elapsed.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player
+                .living_entity
+                .item_use_time
+                .store(duration - 5, Ordering::Relaxed);
+            // SAFETY: the same live player is now actively blocking.
+            assert_ne!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player.living_entity.clear_active_hand();
+            // SAFETY: the player handle is still live after releasing the shield.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            let mut state = abi::PlayerActivity::default();
+            let native = player.get_entity();
+            for bits in 0..8 {
+                let expected = abi::PlayerActivity {
+                    burning: bits & 1 != 0,
+                    sprinting: bits & 2 != 0,
+                    mining: bits & 4 != 0,
+                };
+                native
+                    .fire_ticks
+                    .store(if expected.burning { 20 } else { 0 }, Ordering::Relaxed);
+                native
+                    .sprinting
+                    .store(expected.sprinting, Ordering::Relaxed);
+                player.mining.store(expected.mining, Ordering::Relaxed);
+                // SAFETY: the player handle and state are live and borrowed.
+                assert!(unsafe { player_activity(raw, &raw mut state) });
+                assert_eq!(state, expected);
+            }
+            // SAFETY: null handles and outputs are explicitly supported.
+            assert!(!unsafe { player_activity(std::ptr::null(), &raw mut state) });
+            // SAFETY: the player handle is live; null outputs are explicitly supported.
+            assert!(!unsafe { player_activity(raw, std::ptr::null_mut()) });
+            let other = Entity::new(
+                world.clone(),
+                Vector3::new(0.0, 64.0, 0.0),
+                &EntityType::PIG,
+            );
+            let other: &dyn EntityBase = &other;
+            // SAFETY: the non-player handle is live and borrowed.
+            assert!(!unsafe { player_activity((&raw const other).cast(), &raw mut state) });
+            assert_eq!(
+                state,
+                abi::PlayerActivity {
+                    burning: true,
+                    sprinting: true,
+                    mining: true
+                }
+            );
+            drop(player);
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }

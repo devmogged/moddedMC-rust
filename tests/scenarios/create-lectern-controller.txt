@@ -30,7 +30,7 @@ bot use 3002 100 3006 north
 wait 0.5
 cmd execute if block 3002 100 3006 create:lectern_controller[facing=north,has_book=true,powered=false]
 wait 0.5
-expect Test passed
+expect-all Test passed && \[bot\] sound: item.book.put
 cmd data get block 3002 100 3006 Controller.id
 wait 0.5
 expect block data: "create:linked_controller"
@@ -46,14 +46,7 @@ bot input none
 await-cmd 5 following block data: 22$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
 await-cmd 5 following entity data: 11$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 # Operate a receiver through the lectern without holding a controller.
-cmd item replace entity tester hotbar.2 with create:redstone_link
-bot hotbar 2
-wait 0.5
-bot use 3000 99 3008 up
-wait 0.5
-cmd item replace entity tester hotbar.2 with create:wrench
-wait 0.5
-bot use 3000 100 3008 north
+cmd setblock 3000 100 3008 create:redstone_link[receiver=true,powered=false,facing=up]
 await-cmd 5 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
 cmd tp tester 3002.5 100 3006.0
 bot hotbar 1
@@ -61,8 +54,10 @@ wait 0.5
 bot use 3002 100 3006 north
 wait 0.5
 bot action create:controller_forward pressed
+await 2 \[bot\] sound: entity.item_frame.add_item
 await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=true,receiver=true]
 bot action create:controller_forward released
+await 2 \[bot\] sound: entity.item_frame.add_item
 await-cmd 2 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
 stop
 start
@@ -89,5 +84,16 @@ await-cmd 2 Test passed && execute if block 3000 100 3008 create:redstone_link[p
 bot action create:controller_forward pressed
 wait 0.5
 await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
+cmd tp tester 3002.5 100 3005.5
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 3002 100 3006 north
+wait 0.25
+bot input none
+expect \[bot\] sound: entity.item_frame.remove_item
+cmd tp tester 3002.5 100 3003.5
+await-cmd 5 Test passed && execute if block 3002 100 3006 minecraft:lectern[has_book=false,facing=north]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3002.5,y=101,z=3006.25,distance=..2,nbt={Item:{id:"create:linked_controller",count:1,components:{"minecraft:custom_data":{Marker:22}}}}]
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop

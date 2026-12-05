@@ -12,8 +12,11 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::entity::player::Player;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
-    native_menu::{MenuInventory, MenuTransfer, NativeMenu, SlotAccess, ValidateMenu},
-    screen_handler::{InventoryPlayer, MenuAction},
+    native_menu::{
+        GhostAction, GhostClickKind, MenuInventory, MenuTransfer, NativeMenu, SlotAccess,
+        ValidateMenu,
+    },
+    screen_handler::{InventoryPlayer, MenuAction, ScreenHandler},
 };
 use pumpkin_nbt::Nbt;
 use pumpkin_util::text::TextComponent;
@@ -21,7 +24,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
-mod managed;
+pub mod managed;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -63,34 +66,67 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Checkpoint = abi::InventoryMenuV1Checkpoint {
-    base: abi::InventoryMenuV1BeforeSlots {
-        base: abi::InventoryMenuV1Managed {
-            base: abi::InventoryMenuV1Validity {
-                base: abi::InventoryMenuV1Actions {
-                    base: abi::InventoryMenuV1 {
-                        size: size_of::<abi::InventoryMenuV1Checkpoint>(),
-                        register: stage_kind,
-                        open,
-                        restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
+    base: abi::InventoryMenuV1JournalReplacement {
+        base: abi::InventoryMenuV1Conversion {
+            base: abi::InventoryMenuV1Capacity {
+                base: abi::InventoryMenuV1Infinity {
+                    base: abi::InventoryMenuV1Wide {
+                        base: abi::InventoryMenuV1Checkpoint {
+                            base: abi::InventoryMenuV1BeforeSlots {
+                                base: abi::InventoryMenuV1Managed {
+                                    base: abi::InventoryMenuV1Validity {
+                                        base: abi::InventoryMenuV1Actions {
+                                            base: abi::InventoryMenuV1 {
+                                                size: size_of::<abi::InventoryMenuV1Ghost>(),
+                                                register: stage_kind,
+                                                open,
+                                                restore_matching,
+                                            },
+                                            on_action: stage_action,
+                                            open_with_actions,
+                                        },
+                                        open_validated,
+                                    },
+                                    register_managed: stage_managed,
+                                    open_managed: managed::open,
+                                    mutate: managed::mutate,
+                                    open_limited: managed::open_limited,
+                                    accept_cursor,
+                                    cursor,
+                                    replace_cursor,
+                                },
+                                before_slots: Transaction::before_slots,
+                            },
+                            checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
+                        },
+                        open_wide: managed::open_wide,
+                        mutate_wide: managed::mutate_wide,
                     },
-                    on_action: stage_action,
-                    open_with_actions,
+                    gamemaster,
                 },
-                open_validated,
+                open_capacity: managed::open_capacity,
             },
-            register_managed: stage_managed,
-            open_managed: managed::open,
-            mutate: managed::mutate,
-            open_limited: managed::open_limited,
-            accept_cursor,
-            cursor,
-            replace_cursor,
+            open_conversion: managed::open_conversion,
         },
-        before_slots: Transaction::before_slots,
+        replace_journaled: managed::replace_journaled,
     },
-    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
+    open_ghost,
 };
+
+fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
+    player
+        .as_any()
+        .downcast_ref::<Player>()
+        .is_some_and(|player| {
+            player.permission_lvl.load() >= pumpkin_util::permission::PermissionLvl::Two
+        })
+}
+
+unsafe extern "C" fn gamemaster(raw: abi::PlayerRef) -> bool {
+    // SAFETY: the player is borrowed for this call.
+    unsafe { native::player(raw) }.is_some_and(|player| is_gamemaster(player))
+}
 
 unsafe extern "C" fn stage_kind(
     reg: Reg,
@@ -189,7 +225,7 @@ const fn decode_access(access: u8) -> Option<SlotAccess> {
 
 unsafe extern "C" fn open(request: *const abi::InventoryMenuOpen) -> bool {
     // SAFETY: the caller borrows the request for the duration of this call.
-    unsafe { request.as_ref() }.is_some_and(|request| open_menu(request, None, &[], None))
+    unsafe { request.as_ref() }.is_some_and(|request| open_menu(request, None, &[], None, None))
 }
 
 unsafe extern "C" fn open_with_actions(
@@ -209,7 +245,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None))
 }
 
 unsafe extern "C" fn open_validated(
@@ -227,7 +263,43 @@ unsafe extern "C" fn open_validated(
     };
     // SAFETY: as above.
     let context = unsafe { context.bytes() }.to_vec();
-    open_menu(request, Some(world), &[], Some((context, callback)))
+    open_menu(request, Some(world), &[], Some((context, callback)), None)
+}
+
+struct GhostOptions {
+    samples: u64,
+    context: Vec<u8>,
+    callback: abi::InventoryMenuGhostCallback,
+}
+
+unsafe extern "C" fn open_ghost(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    validity: abi::InventoryMenuValidityCallback,
+    samples: u64,
+    callback: abi::InventoryMenuGhostCallback,
+) -> bool {
+    if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
+        return false;
+    }
+    // SAFETY: the request and context are borrowed for this synchronous call.
+    let Some(request) = (unsafe { request.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the caller keeps the context bytes alive through this call.
+    let context = unsafe { context.bytes() }.to_vec();
+    open_menu(
+        request,
+        Some(world),
+        &[],
+        Some((context.clone(), validity)),
+        Some(GhostOptions {
+            samples,
+            context,
+            callback,
+        }),
+    )
 }
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
@@ -236,6 +308,7 @@ fn open_menu(
     expected_world: Option<abi::WorldRef>,
     controls: &[abi::InventoryMenuControl],
     validation: Option<(Vec<u8>, abi::InventoryMenuValidityCallback)>,
+    ghost: Option<GhostOptions>,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -299,7 +372,17 @@ fn open_menu(
         return false;
     };
     let controls = actions.iter().fold(0, |mask, (slot, _)| mask | (1 << slot));
-    let view = {
+    if ghost.as_ref().is_some_and(|ghost| {
+        ghost.samples == 0
+            || ghost.samples >> access.len() != 0
+            || access.iter().any(|slot| slot.take || slot.insert)
+    }) {
+        return false;
+    }
+    let view = if ghost.is_some() {
+        // Ghost samples are per-view projections. Reopen always loads a fresh owner image.
+        Arc::new(Mutex::new(None))
+    } else {
         let mut open = lock(&INVENTORIES);
         open.retain(|_, inventory| inventory.strong_count() != 0);
         open.get(&id).and_then(Weak::upgrade).unwrap_or_else(|| {
@@ -347,6 +430,12 @@ fn open_menu(
             return false;
         }
     }
+    if let Some(ghost) = ghost {
+        let action = ghost_action(id, ghost.context, ghost.callback);
+        if !menu.set_ghost((id.1, id.2), ghost.samples, action) || !menu.can_use(player) {
+            return false;
+        }
+    }
     // SAFETY: the title bytes are borrowed from the caller through this call.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
     carry_cursor(player);
@@ -368,7 +457,7 @@ fn initialize_inventory(request: &abi::InventoryMenuOpen) -> Option<MenuInventor
     MenuInventory::new(initialize_stacks(request)?)
 }
 
-fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+fn initialize_descriptors(request: &abi::InventoryMenuOpen) -> Option<Vec<Str>> {
     let mut initial = vec![Str::EMPTY; request.count];
     // SAFETY: the caller keeps its initializer alive until open returns.
     if !invoke_callback(|| unsafe {
@@ -380,7 +469,11 @@ fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>>
     }) {
         return None;
     }
-    initial
+    Some(initial)
+}
+
+fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+    initialize_descriptors(request)?
         .into_iter()
         .map(|stack| {
             if stack.len == 0 {
@@ -431,6 +524,50 @@ fn menu_actions(
         .collect()
 }
 
+fn ghost_action(
+    id: InventoryId,
+    context: Vec<u8>,
+    callback: abi::InventoryMenuGhostCallback,
+) -> Arc<GhostAction> {
+    Arc::new(move |player, click| {
+        let Some(player) = player.as_any().downcast_ref::<Player>() else {
+            return;
+        };
+        let world = player.world();
+        if world.uuid != id.0 {
+            return;
+        }
+        let Some(bytes) = encode(&[click.stack.clone(), click.cursor.clone()]) else {
+            return;
+        };
+        let action = abi::InventoryMenuGhostClick {
+            player: abi::PlayerRef(ptr::from_ref(player).cast()),
+            world: ptr::from_ref(world.as_ref()).cast(),
+            inventory: id.2,
+            context: Str::new(&context),
+            kind: match click.kind {
+                GhostClickKind::Pickup => abi::MENU_GHOST_PICKUP,
+                GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
+                GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
+            },
+            slot: click
+                .slot
+                .and_then(|slot| i32::try_from(slot).ok())
+                .unwrap_or(-1),
+            player_slot: click
+                .player_slot
+                .and_then(|slot| i32::try_from(slot).ok())
+                .unwrap_or(-1),
+            button: click.button,
+            drag_slots: click.drag_slots,
+            stack: bytes[0].as_deref().map_or(Str::EMPTY, Str::new),
+            cursor: bytes[1].as_deref().map_or(Str::EMPTY, Str::new),
+        };
+        // SAFETY: the deferred action owns all borrowed bytes and runs outside the screen lock.
+        unsafe { callback(&raw const action) };
+    })
+}
+
 unsafe extern "C" fn restore_matching(
     player: abi::PlayerRef,
     kind: u64,
@@ -472,13 +609,7 @@ fn with_open_view(
     call: impl FnOnce(&mut NativeMenu) -> bool,
 ) -> bool {
     let id = (player.world().uuid, kind, inventory);
-    let Some(view) = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade) else {
-        return false;
-    };
-    let Some(inventory) = lock(&view)
-        .as_ref()
-        .map(|inventory| Arc::clone(&inventory.slots))
-    else {
+    let Some(inventory) = legacy_inventory(id) else {
         return false;
     };
     let handler = lock(&player.current_screen_handler).clone();
@@ -487,6 +618,32 @@ fn with_open_view(
         .as_any_mut()
         .downcast_mut::<NativeMenu>()
         .is_some_and(|menu| menu.is_view_of(&inventory) && call(menu))
+}
+
+fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
+    let view = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade)?;
+    lock(&view)
+        .as_ref()
+        .map(|inventory| Arc::clone(&inventory.slots))
+}
+
+/// Read only the cursor of the exact registered inventory currently on screen.
+fn cursor_for_view(
+    handler: &dyn ScreenHandler,
+    id: InventoryId,
+    legacy: Option<&Arc<MenuInventory>>,
+    player: Option<&Player>,
+) -> Option<ItemStack> {
+    let matches = handler
+        .as_any()
+        .downcast_ref::<NativeMenu>()
+        .is_some_and(|menu| {
+            legacy.is_some_and(|inventory| menu.is_view_of(inventory))
+                || (menu.is_ghost_view((id.1, id.2))
+                    && player.is_some_and(|player| menu.can_use(player)))
+        })
+        || managed::is_open_view(handler, id);
+    matches.then(|| lock(&handler.get_behaviour().cursor_stack).clone())
 }
 
 fn open_player<'a>(player: abi::PlayerRef) -> Option<&'a Player> {
@@ -519,16 +676,15 @@ unsafe extern "C" fn cursor(
     let Some(player) = open_player(player) else {
         return false;
     };
-    let mut stack = None;
-    if !with_open_view(player, kind, inventory, |menu| {
-        stack = Some(menu.cursor_stack());
-        true
-    }) {
+    let id = (player.world().uuid, kind, inventory);
+    let legacy = legacy_inventory(id);
+    let handler = lock(&player.current_screen_handler).clone();
+    let Some(stack) = cursor_for_view(&*lock(&handler), id, legacy.as_ref(), Some(player)) else {
         return false;
-    }
-    let Some(stack) = stack.filter(|stack| !stack.is_empty()) else {
-        return true;
     };
+    if stack.is_empty() {
+        return true;
+    }
     let Some(nbt) = stack.to_nbt() else {
         return false;
     };
@@ -599,6 +755,9 @@ fn persist(
         return false;
     }
     let raw_world = ptr::from_ref(world.as_ref()).cast();
+    if !transfer.drops.is_empty() && transfer.player_save.is_none() {
+        return false;
+    }
     let checkpoint = match transfer.player_save {
         Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
             Some(checkpoint) => Some(checkpoint),
@@ -682,25 +841,50 @@ mod registration_tests {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
+            on_config_reload: None,
+            on_first_strike: None,
+            villager_work: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
             mobs: Vec::new(),
             mob_ai: std::collections::BTreeMap::default(),
+            criterion_triggers: Vec::new(),
+            custom_statistics: Vec::new(),
+            advancement_completed: None,
+            target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
+            pre_actions: crate::interaction::PreActions::default(),
             projectile_impact: None,
+            hurt_cooldown: None,
             inventory_menu: Registration::default(),
             native_actor: None,
+            private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            item_loss: None,
+            item_void: None,
+            item_explosion_immunity: None,
+            item_pickup: None,
+            block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
+            worldgen_features: Vec::new(),
+            structure_replacements: Vec::new(),
             loot_pools: None,
+            loot_tables: None,
+            loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            trade_compost: crate::trade_compost::Registration::default(),
+            enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;

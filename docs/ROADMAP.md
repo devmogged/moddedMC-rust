@@ -1,4 +1,4 @@
-# Roadmap
+ Roadmap
 
 This file is the plan for the whole project and the decisions behind it. Every agent and person working in the devmogged repos reads it before starting. Tasks live in [BACKLOG.md](BACKLOG.md). If a decision here is wrong, change it here first, then change the code.
 
@@ -12,7 +12,7 @@ Modded Minecraft that plays exactly like the original mods on Java 26.3, runs mu
 | --- | --- |
 | Java mods | Not run. kiln (baking Forge) is dead. Every mod is a Rust port. |
 | Version | Minecraft Java 26.3, following Pumpkin forward. Port each mod's **latest** version, whatever loader or MC version that is. |
-| Engine | `devmogged/Pumpkin`, our fork. We change anything we need. Commit often, merge `upstream` often, keep big new systems in new crates so merges stay small. Generic fixes go upstream as PRs **opened by a human** (Pumpkin-MC bans agent-opened PRs). |
+| Engine | `devmogged/mmc-engine`, our fork. We change anything we need. Commit often, merge `upstream` often, keep big new systems in new crates so merges stay small. Generic fixes go upstream as PRs **opened by a human** (Pumpkin-MC bans agent-opened PRs). |
 | Vanilla parity | Full parity, built by us from the decompiled 26.3 server (Vineflower). Pumpkin's missing systems are ours to finish. |
 | Mods | All Rust mods, including [ports](PORTS.md), ship as drop-in `.mmc` files. The [stable ABI](MOD-ABI.md) lets them request named, versioned interfaces and run across server builds. Packs use the stock server for each target with a set of mod files. |
 | Removing a mod | Its blocks, items and entities are deleted (Forge behavior). The app takes an automatic snapshot before every rebuild. |
@@ -23,7 +23,7 @@ Modded Minecraft that plays exactly like the original mods on Java 26.3, runs mu
 | Pregen | A Chunky port that uses every core, writes straight into the compact format, and runs on the Pi or the laptop (the app offers both). |
 | App | Rust desktop app on Tauri 2 + React (same stack as Plaid's launcher). Inspired by T3 Code and Plaid, not a copy. Devices: local, LAN over SSH, or Tailscale. It finds installed and running servers, shows stats and console, builds packs, deploys, backs up and pregens. |
 | Device control | Only the owner. The device agent listens on loopback and tailnet addresses, trusts the owner's Tailscale identity (`tailscale whois`), and LAN control goes over SSH. No pairing tokens. |
-| Repos | `devmogged/Pumpkin` (engine), `devmogged/moddedMC-rust` (platform, ports in progress on per-mod branches), `devmogged/mods` (public, finished ports whose license allows it), `devmogged/mods-private` (the full master list, including restricted assets). |
+| Repos | `devmogged/mmc-engine` (engine), `devmogged/moddedMC-rust` (platform, ports in progress on per-mod branches), `devmogged/mods` (public, finished ports whose license allows it), `devmogged/mods-private` (the full master list, including restricted assets). |
 | Licenses | A port keeps the original's code license. Assets under All Rights Reserved (Create, Saints Dragons, Cataclysm) live only in `mods-private`. Code goes public where its license allows. |
 | Done | A system or port is done when the differential harness matches vanilla 26.3 (or the original mod on its loader) and the performance gates pass. Compiling and unit tests are not done. |
 
@@ -39,7 +39,7 @@ v1 gate, raised as we measure:
 ## Architecture
 
 ```
-devmogged/Pumpkin          engine: vanilla parity, world, protocol, hooks for moddedmc
+devmogged/mmc-engine          engine: vanilla parity, world, protocol, hooks for moddedmc
 moddedMC-rust
   api/                     stable C ABI and SDK for drop-in mods (.mmc)
   engine/                  engine workspace: Pumpkin path deps, profiles
@@ -64,9 +64,26 @@ First ports, in order: Create core (kinetics, contraptions, fluids, trains), Sai
 ## How we work
 
 - Read this file, [BACKLOG.md](BACKLOG.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first.
-- Take a task in BACKLOG.md by putting your name and branch on it. One task per branch.
+- Take the first unclaimed job in the BACKLOG.md Next list; claim it on its GitHub issue with your worker label and branch. One task per branch.
 - Vanilla behavior comes from the decompiled 26.3 server, never memory or the wiki. Mod behavior comes from the mod's own source (or decompiled jar if there is none).
 - Every gameplay change gets a harness scenario. Every performance claim gets before and after numbers on the same machine.
 - Run fmt, clippy and tests locally before pushing. Commit messages: conventional commits with a scope, subject line only.
 - Never commit restricted assets to a public repo.
 - The work does not stop at milestones. When a task is done, take the next one.
+
+
+## After the ports — planned, not started
+
+The optimisation phase starts only after the whole BUJA pack is playable and
+correct, including the combined scenario and owner client checks. Measure
+first: F5 Pi bench, then E11 worldgen speed, C3/C4/C7 network, then W1-W6
+storage and RAM. Record same-machine before/after MSPT, RSS, disk and traffic,
+and verify unchanged behavior with the differential harness.
+
+Use one engine binary with performance profiles. Optimisations that preserve
+vanilla behavior are always on. Gameplay-changing options (TNT handling,
+entity caps, alternate redstone algorithms, tick budgets that throttle a
+lagging area, contraption limits) are configurable, grouped into **vanilla**
+(default; lag machines and update-order tricks keep working) and
+**performance** presets. Mod-specific limits belong in each mod's own
+configuration, not hard-coded engine policy.

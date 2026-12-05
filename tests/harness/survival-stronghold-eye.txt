@@ -1,0 +1,16 @@
+# Throw a Survival Eye of Ender and check that the stronghold lookup produces a projectile.
+seed 12345
+area 0 150 0 7 156 7
+start
+cmd fill 0 150 0 7 150 7 minecraft:stone
+bot join survivor
+cmd tp survivor 3.5 151 3.5 0 -30
+bot survivor await-teleport
+tick 65
+cmd item replace entity survivor hotbar.0 with minecraft:ender_eye 2
+bot survivor use-item main
+tick 5
+bot survivor expect slot 36 minecraft:ender_eye 1
+probe execute positioned 3.5 151 3.5 if entity @e[type=minecraft:eye_of_ender,distance=..8]
+expect Test passed
+stop

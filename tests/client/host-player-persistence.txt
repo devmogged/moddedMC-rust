@@ -1,0 +1,43 @@
+# Actual-client durable player/block transaction and restart persistence (#1517).
+seed 12345
+area 3000 295 3000 3010 310 3010
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+client join
+client wait_resource_pack
+cmd difficulty peaceful
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd tp TestClient 3002.5 300 3004.5
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:11}] 3
+client hotbar_select {"slot":0}
+client camera {"pos":[3002.5,300,3004.5],"yaw":-90,"pitch":25}
+client look_at {"pos":[3004.5,300.5,3004.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3004,300,3004]}
+client-step 16 use {"ticks":1}
+expect abi staged tx main_hand=true passed=true
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 11$
+cmd data get block 3004 300 3004 Hand11
+expect following block data: 2$
+client screenshot {"name":"durable-player-transaction"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3002.5,300,3004.5],"yaw":-90,"pitch":25}
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 11$
+cmd data get block 3004 300 3004 Hand11
+expect following block data: 2$
+client screenshot {"name":"durable-player-transaction-restart"}
+client assert_no_render_errors
+stop

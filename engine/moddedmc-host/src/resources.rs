@@ -8,7 +8,10 @@ use std::{
     sync::OnceLock,
 };
 
-use moddedmc_api::abi::{self, MAX_RESOURCE_BYTES, Sink, Str};
+use moddedmc_api::abi::{
+    self, MAX_RESOURCE_BYTES, MAX_RESOURCE_PACK_ID_BYTES, MAX_RESOURCE_STACK_BYTES,
+    MAX_RESOURCE_STACK_ENTRIES, Sink, Str,
+};
 use pumpkin_core::data::datapack::LoadedDatapack;
 use pumpkin_data::recipes::{
     CookingRecipe, CookingRecipeType, RECIPES_COOKING, RECIPES_STONECUTTING, RecipeCategoryTypes,
@@ -180,24 +183,28 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
         ids.extend(vanilla_recipes().keys().cloned());
     }
     for pack in &packs {
-        let Ok(namespaces) = fs::read_dir(pack.root_path.join("data")) else {
-            continue;
-        };
-        for namespace in namespaces.flatten() {
-            let Ok(name) = namespace.file_name().into_string() else {
-                continue;
-            };
-            if valid_namespace(&name) {
-                let root = namespace.path().join(directory);
-                walk(&root, &format!("{name}:{directory}"), 0, &mut ids);
-            }
-        }
+        list_in_root(&pack.root_path, directory, &mut ids);
     }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
     }
     true
+}
+
+pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
+    let Ok(namespaces) = fs::read_dir(root.join("data")) else {
+        return;
+    };
+    for namespace in namespaces.flatten() {
+        let Ok(name) = namespace.file_name().into_string() else {
+            continue;
+        };
+        if valid_namespace(&name) {
+            let root = namespace.path().join(directory);
+            walk(&root, &format!("{name}:{directory}"), 0, ids);
+        }
+    }
 }
 
 fn resolve(packs: &[LoadedDatapack], id: &str) -> Option<PathBuf> {
@@ -239,6 +246,79 @@ unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     true
 }
 
+/// Collect before publishing any entries so a failed or oversized lower
+/// layer cannot silently turn a complete resource stack into a partial one.
+fn collect_stack(packs: &[LoadedDatapack], id: &str) -> Option<Vec<(String, Vec<u8>)>> {
+    let (namespace, path) = id.split_once(':')?;
+    if !valid_namespace(namespace) || !valid_path(path) {
+        return None;
+    }
+    let mut entries = Vec::new();
+    let mut total = 0;
+    let mut append = |pack_id: &str, bytes: Vec<u8>| {
+        if pack_id.is_empty()
+            || pack_id.len() > MAX_RESOURCE_PACK_ID_BYTES
+            || bytes.len() > MAX_RESOURCE_BYTES
+            || entries.len() >= MAX_RESOURCE_STACK_ENTRIES
+        {
+            return None;
+        }
+        total += pack_id.len() + bytes.len();
+        if total > MAX_RESOURCE_STACK_BYTES {
+            return None;
+        }
+        entries.push((pack_id.to_owned(), bytes));
+        Some(())
+    };
+    if let Some(recipe) = vanilla_recipes().get(id) {
+        append("vanilla", recipe.source().into_bytes())?;
+    }
+    for pack in packs {
+        let file = pack.root_path.join("data").join(namespace).join(path);
+        match fs::metadata(&file) {
+            Ok(meta) if !meta.is_file() => continue,
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(file)
+            .ok()?
+            .take((MAX_RESOURCE_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        append(&pack.id, bytes)?;
+    }
+    (!entries.is_empty()).then_some(entries)
+}
+
+unsafe extern "C" fn read_stack(id: Str, generation: u64, out: Sink) -> bool {
+    // SAFETY: the id is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let manager = &server.datapack_manager;
+    let Some(packs) = manager.get_loaded_packs_at(generation) else {
+        return false;
+    };
+    let Some(entries) = collect_stack(&packs, id) else {
+        return false;
+    };
+    if manager.generation() != generation {
+        return false;
+    }
+    for (i, (pack_id, bytes)) in entries.iter().enumerate() {
+        let key = 2 * i as u64;
+        // SAFETY: both slices are live for the synchronous sink calls.
+        unsafe {
+            (out.put)(out.ctx, key, Str::new(pack_id.as_bytes()));
+            (out.put)(out.ctx, key + 1, Str::new(bytes));
+        }
+    }
+    true
+}
+
 unsafe extern "C" fn generation() -> u64 {
     SERVER
         .get()
@@ -251,6 +331,8 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     read,
     generation,
     disable_structure_set,
+    read_stack,
+    disable_pack_item,
 };
 
 unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
@@ -267,6 +349,46 @@ unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
         .disabled_structure_sets
         .push(id.to_owned());
     abi::code::OK
+}
+
+unsafe extern "C" fn disable_pack_item(reg: abi::Reg, id: Str) -> i32 {
+    // SAFETY: registration and the string are live for the call.
+    let id = unsafe { id.str() };
+    if !id
+        .split_once(':')
+        .is_some_and(|(ns, path)| valid_namespace(ns) && valid_path(path))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: reg is the live registration supplied to this host callback.
+    unsafe { crate::native::staging(reg) }
+        .disabled_pack_items
+        .push(id.to_owned());
+    abi::code::OK
+}
+
+static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, BTreeSet<String>>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+pub fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
+    if !ids.is_empty() {
+        PACK_FILTERS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(mod_id, ids.into_iter().collect());
+    }
+}
+
+pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
+    let ids = PACK_FILTERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(mod_id)
+        .cloned();
+    let Some(ids) = ids else {
+        return Ok(source.to_owned());
+    };
+    crate::pack_item_filter::materialize(source, &ids).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -318,5 +440,65 @@ mod tests {
         for namespace in ["", ".", ".."] {
             assert!(!super::valid_namespace(namespace), "{namespace:?}");
         }
+    }
+
+    #[test]
+    fn ordered_stack_preserves_layers_and_rejects_oversize() -> std::io::Result<()> {
+        use super::*;
+        let root =
+            std::env::temp_dir().join(format!("moddedmc-resource-stack-{}", std::process::id()));
+        let mut packs = Vec::new();
+        for name in ["low", "high"] {
+            let pack = root.join(name);
+            let directory = pack.join("data/test/maps");
+            fs::create_dir_all(&directory)?;
+            fs::write(directory.join("sample.json"), name.as_bytes())?;
+            packs.push(LoadedDatapack {
+                id: format!("file/{name}"),
+                name: name.to_owned(),
+                description: String::new(),
+                pack_format: 97,
+                root_path: pack,
+                recipe_count: 0,
+                function_count: 0,
+                known_packs: Vec::new(),
+            });
+        }
+        let id = "test:maps/sample.json";
+        let expected = vec![
+            ("file/low".to_owned(), b"low".to_vec()),
+            ("file/high".to_owned(), b"high".to_vec()),
+        ];
+        let stack = collect_stack(&packs, id);
+        packs.reverse();
+        let reversed = collect_stack(&packs, id);
+        let missing = collect_stack(&packs, "test:maps/missing.json");
+        let invalid = collect_stack(&packs, "test:../sample.json");
+        let vanilla = collect_stack(&packs, "minecraft:recipe/charcoal.json");
+        let too_many = collect_stack(&vec![packs[0].clone(); MAX_RESOURCE_STACK_ENTRIES + 1], id);
+        let mut long_identity = packs[0].clone();
+        long_identity.id = "x".repeat(MAX_RESOURCE_PACK_ID_BYTES + 1);
+        let invalid_identity = collect_stack(&[long_identity], id);
+        fs::write(
+            root.join("high/data/test/maps/sample.json"),
+            vec![0; MAX_RESOURCE_BYTES],
+        )?;
+        let too_large = collect_stack(&vec![packs[0].clone(); 4], id);
+        fs::write(
+            root.join("low/data/test/maps/sample.json"),
+            vec![0; MAX_RESOURCE_BYTES + 1],
+        )?;
+        let oversized = collect_stack(&packs, id);
+        fs::remove_dir_all(&root)?;
+        assert_eq!(stack, Some(expected.clone()));
+        assert_eq!(reversed, Some(expected.into_iter().rev().collect()));
+        assert_eq!(missing, None);
+        assert_eq!(invalid, None);
+        assert!(vanilla.is_some_and(|entries| entries.len() == 1 && entries[0].0 == "vanilla"));
+        assert_eq!(oversized, None);
+        assert_eq!(too_many, None);
+        assert_eq!(invalid_identity, None);
+        assert_eq!(too_large, None);
+        Ok(())
     }
 }

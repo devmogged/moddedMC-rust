@@ -1,149 +1,199 @@
 # Backlog
 
-Pick a task, write your name and branch next to it, and move it to In progress. When it's done, move it to Done with a one-line result (numbers if there are any). Decisions behind these tasks are in [ROADMAP.md](ROADMAP.md).
+Single queue and progress tracker. Evidence snapshot: 2026-12-03, `origin/main` at `2eb6e0018b57` (4,497 reachable commits). Reviewed current main history, merged PRs, open issue assignments and open PRs on 2026-12-03.
+The snapshot is not a claim that all merged features pass release parity.
+See [BUJA.md](BUJA.md) for source/version/license pins, [ROADMAP.md](ROADMAP.md)
+for direction, [CLIENT-CHECKS.md](CLIENT-CHECKS.md) for owner checks and
+[work-loop](../.agents/skills/work-loop/SKILL.md) for claims. GitHub issue comments,
+assignment and active branches supersede this dated table. Status means:
+`done` = scoped acceptance recorded, `doing (who, #issue)` = active or held scope,
+`todo` = not started or incomplete without a confirmed worker. A merged slice,
+source code, unit tests, bot runtime, crash testing and real-client verification
+are different evidence levels. No percentage extrapolation from commit count.
 
-Status: `todo`, `doing (<who>, <branch>)`, `done`.
 
-## P0: foundations
+## Foundations
 
-Everything else depends on these.
-
-| # | Task | Status |
+| ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| F1 | Engine patch moved into commits on `devmogged/Pumpkin` (branch `moddedmc`). The engine has its own workspace and the fast `pack` profile. | done. See [STATUS.md](STATUS.md) for build times. |
-| F2 | Differential harness (spec: [HARNESS.md](HARNESS.md)): run one scenario file against a real vanilla 26.3 server and against ours with the same seed and bot inputs, then diff block state, block entities, entities, inventories and selected packets. Report mismatches by position and field. | done. Verified on Windows and Linux (WSL2). See [baseline](harness-baseline.md). |
-| F3 | Pack builder (spec [PACKS.md](PACKS.md)). Build the stock server binary for each target and ship the pack's mods as `.mmc` files. Cross-compile for Pi and cache builds. | doing. `moddedmc-pack build` handles local Rust mods and prebuilt files, writes `pack.lock` and caches build outputs. Next are index and git sources and a real Pi test. |
-| F4 | Content model v1 per [CONTENT.md](CONTENT.md). | Step 1: frozen custom blocks, items and persistent block entities, append-only world IDs, Java carrier and item-model translation, locally generated packs, and versioned ABI tables. The Create bot rig exercises the stock protocol. A `.mmc` also ships the mod’s `data/` (recipes, loot tables, tags, loaded as built-in datapack `mod/<id>`) and its own `assets/`. Datapack tags reach gameplay tag checks for blocks and items, so tools mine mod blocks and recipes match mod items. `scripts/new-mod.ps1` scaffolds a mod that builds and passes its scenario as is. Companion view and the remaining registries follow. |
-| F5 | Perf and RAM bench harness on the Pi: same seed, bot count, view distance and duration; record MSPT p50/p95/p99, RSS, disk, bytes sent per player. | todo |
-| F6 | Drop-in `.mmc` ports through named, versioned ABI 1 interfaces. | done. Chunky loads before worlds, preserves progress logs and resumes from its shutdown checkpoint. Windows, seed 12345, `pack` profile, three-run medians (compiled in to drop-in). Radius 1000 (16,129 chunks) went from 28.55 s / 602 MiB to 26.30 s / 587 MiB. Radius 500 (4,225 chunks) went from 7.67 s / 476 MiB to 7.65 s / 450 MiB. Reproduce the drop-in runs with `scripts/pregen-bench.ps1 -Radius 1000 -Runs 3 -SkipJava` and repeat at radius 500. Next is the [Create interface slice](INTERFACES-PLAN.md). |
+| F1 Engine fork / profiles | done | Pumpkin fork and separate engine workspace; pack profile and drop-in integration, see STATUS.md. |
+| F2 Differential harness | done | Windows/Linux pack comparison (fc14f9eb), biome quart diffs (310a81c9), acknowledgement fix 2f07baa9 and harness docs #217; new parity cases still needed per system. |
+| F3 Pack builder | doing (W7, #209/#212) | Local and prebuilt .mmc, cache and manifests; #209/#212 fix target libraries/resolution. Index/git sourcing and actual Pi deployment acceptance not established. |
+| F4 Content model and ABI | doing (W2/W7, host requests below) | Registered native content, persistent IDs, assets/datapacks, versioned interfaces; #72/#113 widened runtime IDs; Generic food, block-item defaults and stuck movement #266 validated; remaining generic interfaces and client carriers tracked below. |
+| F5 Pi benchmark | todo | No current 10-player Pi 5 p50/p95/p99 MSPT, RSS, disk and bandwidth run; after correctness. |
+| F6 Drop-in mods | done | Chunky 1.5.66 checkpoint/dimension scenario #163; 4,225/4,225 chunks and restart/cancel. Historical drop-in radius 1000: 26.30s/587 MiB vs compiled-in 28.55s/602 MiB (STATUS.md). |
 
-## Engine parity (buja order)
+## Engine parity (E1-E11)
 
-| # | Task | Status |
+| ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| E1 | Audit Pumpkin against vanilla 26.3: list every missing or partial system, with the vanilla classes involved. Output `docs/parity.md`. | done (first pass, breadth): [parity.md](parity.md). Nearly every vanilla command, entity type, structure, feature and screen exists; `sequence` and `template` features now place (desert wells, deep dark and ancient city sculk, sulfur pools and springs). Fidelity is F2's job. |
-| E2 | Datapack worldgen: load custom biomes, noise settings, density functions, features, structures from datapacks (Terralith, Tectonic, Incendium, Nullscape are datapacks). Harness against vanilla with the same datapacks. | planned: [E2-PLAN.md](E2-PLAN.md), stages E2a to E2e. |
-| E3 | Worldgen determinism across x86_64 and aarch64 (no platform-dependent float paths). Byte-identical chunks on both. | todo |
-| E4 | Lighting parity. | todo |
-| E5 | Mobs: AI goals and brains per Pumpkin's planned design, spawning, loot. | todo |
-| E6 | Villagers, trading, raids. | todo |
-| E7 | Redstone with vanilla update order. | todo |
-| E8 | Nether, End, portals, dragon fight. | todo |
-| E9 | Enchanting, brewing, anvils, smithing. | todo |
-| E10 | Advancements, statistics, remaining commands. | todo |
-| E11 | Faster chunk generation (the Chunky port and every player wait on it). Generation is CPU bound and scales: 2,601 chunks take 44.3 s on one generation thread and 4.9 s on 16 (9x); all 32 hardware threads add only 12% (SMT). Per chunk, one thread: noise 5.9 ms, surface 2.7 ms, features 2.1 ms, lighting 0.9 ms, carvers 0.5 ms, structure references 0.29 ms, biomes 0.27 ms. With 16 threads structure references takes 2.1 ms (7x), so it contends on a lock; the others slow 1.3 to 1.4x (SMT and memory). Surface is slow because it also evaluates the ore-vein density volume for the whole chunk (vanilla does veins inside the noise pass), so density functions are about 8.6 of the 12.9 ms. Targets, biggest first: density-function evaluation for noise and veins (batch or SIMD evaluation, shared interpolation between neighbours), then the structure-references wait (threads block on a shared `OnceLock` while one computes a jigsaw start; about 8% at 16 threads). Report chunks/s on the laptop and the Pi before and after, checked against the vanilla chunk dumps in `pumpkin-world`. | todo |
+| E1 Audit | done | parity.md breadth audit; remaining differential fidelity belongs to individual systems. |
+| E2 Datapack worldgen | doing (W6, #270) | Native deterministic biome-scoped feature registration merged in #924; Nether structure ordering fixed in #1100. Nullscape locate 12/12 and ruined portal starts 3/3; full BUJA decoration ordering and height parity remain. |
+| E3 Architecture determinism | todo | No proven x86_64/aarch64 byte-identical chunks. |
+| E4 Lighting | todo | Native per-state emission #279/#644 verified with light removal and restart; complete vanilla propagation parity remains. |
+| E5 Mob AI, spawning, loot | todo | Native mob goals and pack spawns/loot landed (b6ae104c, e89aa363, #522). The vanilla Zombie scenario checks pursuit, player damage and retaliation. Passive AI, light and biome spawn distributions, and loot still need differential coverage. |
+| E6 Villagers/trading/raids | todo | Native merchant interface 8b22b026 and additive native trades #303. The Survival scenario verifies an unemployed villager becomes a farmer at a player-placed composter. Trading, breeding and raids still need playthrough coverage. |
+| E7 Redstone | todo | Create redstone mode, moving links and vanilla interaction tests exist; vanilla update-order differential parity remains. |
+| E8 Nether/End/portals/dragon | todo | See [Survival progression checks](SURVIVAL-PLAYTHROUGH.md) for Nether travel, structure locations, Eye of Ender, arena loading and fight recovery. Dragon combat, victory, gateways and Elytra progression still need a playthrough. |
+| E9 Enchanting/brewing/anvils/smithing | todo | Native portable anvil (4507d002), real recipe choice and machine integration. An Awkward Potion recipe matches Java 26.3 through the vanilla stand menu. Exact costs, remainders and other vanilla menus still need coverage. |
+| E10 Advancements/stats/commands | doing (W6, #543) | Native recipe acquisition (#544/#552); #543 dynamic item-tag predicate, #399 command tags, #43 permission/command words remain. |
+| E11 Generation speed | todo | Historical 2,601 chunks: 44.3s single thread, 4.9s on 16; optimize only after correctness, remeasure on Pi. |
 
 ## World and storage
 
-| # | Task | Status |
+| ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| W1 | Measure `pump`, Anvil and Linear on a real pregenerated world (size, write speed, load speed). | todo. First number: 16,129 chunks pregenerated with seed 12345 take 376 MB as `pump` against 197 MB of vanilla Anvil. |
-| W2 | Compact format: palette packing, zstd with a trained dictionary, per-chunk content hash. | todo |
-| W3 | Content-addressed chunk store with incremental, deduplicated snapshots; restore any point. | doing (claude): the agent's backups are a content-addressed store of FastCDC chunks of whole files, format-agnostic. Next: measure dedup on a real pregenerated world (W1), and cut by chunk instead of by bytes if region rewrites defeat it. |
-| W4 | Lossless Anvil export and import (modded content round-trips through stand-ins plus data). | todo |
-| W5 | Chunky port: parallel pregen on all cores, radius or shape, pause and resume, progress to the app. | doing (claude): `mods/chunky` (`packs/pregen`): `/chunky center\|radius\|shape square\|circle\|start\|pause\|continue\|cancel\|progress`, Chunky's selection and progress lines. Historical compiled-in results against Fabric 26.3 + Chunky 1.5.66 (-Xmx4G), seed 12345, laptop (16 cores, 32 threads), `pack` profile: radius 500 (4,225 chunks) 7.4 s / 495 MB peak vs 32.8 s / 2,674 MB; radius 1000 (16,129 chunks) 29.7 s / 589 MB vs 105.6 s / 2,263 MB, so 3.6 to 4.4 times faster at a quarter of the RAM (Java runs vary: 26.6 to 32.8 s at radius 500). See F6 for the drop-in comparison. Vanilla feature-generation parity is tracked in E2. The agent drives it (`/v1/servers/<name>/pregen`) and the app has a Pregen tab with live progress. A stopping server saves the task, and `/chunky continue` resumes it after a restart. Next: Pi numbers (E11 is parked: the owner wants everything working first). |
-| W6 | Untouched-chunk elision (only after E3 proves determinism). | todo |
+| W1 Format comparison | todo | Historical 16,129 chunks: pump 376 MB vs vanilla Anvil 197 MB; need size/write/load measurements. |
+| W2 Compact format | todo | Palette packing, trained zstd dictionary and per-chunk hash not accepted. |
+| W3 Deduplicated snapshots | todo | Agent FastCDC file chunks, backup/restore/GC and transactional fixes #213, 490bab96; real-world dedup and chunk-level format still unverified. |
+| W4 Anvil round trip | todo | Lossless modded export/import and cross-format fixture not established. |
+| W5 Chunky | done | W9 #160 closed, #163: 9 tests, 50/4,225 checkpoint, 4,225/4,225 finish, dimension and cancellation. Alternate patterns/rate controls and region cache limitations documented; Pi bench after ports. |
+| W6 Untouched chunk elision | todo | Wait for E3 deterministic chunk proof. |
 
-## Client companion and network
+## Companion and network
 
-| # | Task | Status |
+| ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| C1 | Companion skeleton (Fabric 26.3): handshake channel, capability flags, version check. | implemented: [protocol 1](COMPANION.md), tested with a headless bot and codec tests. Real-client check pending. |
-| C2 | Content-hashed asset delivery: pack manifest, one-time download, delta updates, offline install from Join. | implemented: manifest and verified hash cache tested with Create and offline cache tests. Real-client pack reload pending. |
-| C3 | Client chunk cache by hash. | todo |
-| C4 | zstd with trained dictionary as a negotiated packet compression. | todo |
-| C5 | Data-driven renderers: block models, rotating kinetic parts, belts, moving contraptions, animated entity rigs (GeckoLib-format models and animations). | todo |
-| C6 | Data-driven GUIs, HUD elements, keybinds, particles. | todo |
-| C7 | Server send scheduling: nearest chunks first, uplink rate shaping, view-based entity updates. | todo |
+| C1 Handshake / distribution | todo | Protocol 1 + mandatory companion e1beea72, Fabric build #60/#62 (13 tests), packaged release 8c0a078b; full official-client compatibility still needs owner checks. |
+| C2 Content-hash assets | todo | Verified manifest/cache and download; #551 exact New Age/Create asset pack; cache bound a893ed01; real-client reload/pack integration acceptance remains. |
+| C3 Chunk cache | todo | No complete negotiated hash cache for chunk data; after correctness. |
+| C4 Compression | todo | No verified negotiated packet zstd/dictionary; app runtime zstd patches are separate. |
+| C5 Data-driven renderers | doing (sting-raider, #199) | Native mob model/keyframe delivery e89aa363/f891f3d3, worn rigs and dragon visuals; Create/other port geometry, moving structures, animation and stock-client acceptance remain. |
+| C6 GUIs, HUD, controls | doing (Noel-Alex, #1038) | Pack screens, actions and keybindings (#48, 1b48b007), item command tooltip #265, wide count sync 9c86bd50, native menus; general value boxes, goggles #563 and port UI/particles remain. |
+| C7 Send scheduling | todo | Nearest chunks, rate shaping and view updates need measured uplink parity; optimize after ports. |
 
 ## App, agent, join
 
-| # | Task | Status |
+| ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| A1 | Device agent ([DEVICES.md](DEVICES.md)): runs on a device, lists installed and running servers, installs pack builds, start and stop, console stream, stats (MSPT, RSS, players, disk), backups. Listens on loopback and tailnet, trusts the owner's Tailscale identity; LAN through SSH. | doing (claude): `agent/` has device info, server folders, start/stop/restart, stats (RSS, CPU, MSPT, TPS, players from the pack server's `stats.json`), console WebSocket (plain text), owner check, `pumpkin.toml` port and offline-mode seeding, build upload and deploy, external (not agent-started) servers, running or stopped (remembered folders and `find_in`), SSH install from the app, per-server drop-in mods, backups (FastCDC chunks in a shared store, restore, delete with GC; a running server saves first), scheduled backups with retention (automatic backups only; manual ones stay). Next: a real-Pi install test. |
-| A2 | Desktop app (Tauri 2 + React); being rebuilt per [APP-REVAMP.md](APP-REVAMP.md): devices, servers, mod browser, pack editor, deploy, console, stats, backups, pregen. Design with the impeccable skill. | doing: `app/` has the device list (local, Tailscale, SSH tunnels), server rows with live state, tick-health bars and player counts, start/stop/restart, console, performance (RSS, CPU), Join list with server-list pings, mod index, deploy a build folder, a Packs section (add a `pack.toml`, build each target with `moddedmc-pack` and its streamed output, deploy the build to a stopped server on any device), uploaded builds per device, a Mods tab per server (add or remove `.mmc` files while stopped), a Backups tab (back up, restore, remove, automatic backups: off, hourly, every 6 hours or daily, and how many to keep), a Pregen tab (radius, center, shape, live progress, pause, cancel). UI1 adds icon-derived server colours, live telemetry, performance charts, a pregeneration view, Ctrl+K and completion notifications. Device RAM usage is measured. CPU load and disk usage require more agent telemetry. Packs can be edited: add a `.mmc` or a mod crate folder, remove a mod (the `pack.toml` keeps its comments). Next: companion install for Join. |
-| A3 | Join in the app: detect launchers, install the companion profile and assets, add the server to the server list, export a ZIP if needed. | implemented: official launcher, Prism and MultiMC layouts, scratch backup and retry tests, and headless Edge mock. Real launcher play test pending. |
-| A4 | Brand: name, favicon, app icon, server-list icon (owner decides the name). | doing (sting-raider): the app icon is Pumpkin's logo (pumpkinmc.org/assets/icon.svg) with a green MODDED banner (`app/app-icon.png`, sizes from `npx tauri icon`). The app revamp ([APP-REVAMP.md](APP-REVAMP.md)) uses it for the splash and tray. |
+| A1 Device agent | todo | Install/deploy/start/stop, stats, console, FastCDC backups, pregen and safe updates (#200/#210/#213); real Pi installation and full telemetry acceptance remain. |
+| A2 Desktop app | todo | Tauri device/server/pack/mod/backup/pregen UI, setup and known uploads #220; real multi-device and update test remains. |
+| A3 Join | todo | Official launcher/Prism/MultiMC profile installation, headless mocks, packaged companion release 8c0a078b; official launcher real play/reload remaining. |
+| A4 Brand | todo | Pumpkin-based Modded icon in app; final name/branding owner decision, no confirmed final acceptance. |
+
 
 ## Ports
 
-| # | Mod (latest version) | Status |
-| --- | --- | --- |
-| P1 | Create: kinetics, contraptions, fluids and trains. MIT code, reserved assets. | P1a: [Create .mmc](../mods/create) has shaft, small and large cogs and a creative motor. The bot verified placement, signed 2:1 and 1:1 gear transmission, a 24 RPM setting surviving restart, and stopping after a break. Andesite alloy, the shaft, cogwheel and alloy recipes, kinetic block loot tables and mineable tags load from the Create 6.0.10 (1.21.1) jar’s data (`tests/scenarios/create-data.txt`). In a no-player rig with 256 shafts and 24 checked transitions, median active process CPU across three runs was 0.234 s on moddedMC 26.3 and 0.844 s on Java Create 6.0.8 (Minecraft 1.20.1); re-measure against 6.0.10 on 1.21.1, the latest release. Stock-client visual capture is open. P1b: `mods/create/src/kinetics.rs` ports `RotationPropagator`, `KineticNetwork` and the kinetic block entity lifecycle from 6.0.10 (sources, networks, stress capacity and impact, overstress, conflict and overspeed breaks, flicker), and adds the gearbox, clutch, gearshift, andesite encased shaft, andesite casing and turntable (impact 4) with their 6.0.10 recipes and loot. Seven unit tests and `tests/scenarios/p1b-create.txt` (gearbox signs, redstone gearshift and clutch, 17 turntables overstressing a 1 RPM motor and recovering at 16, the placed shaft breaking between opposite lines, all after restart) pass, as do P1a and create-data. In-process, 24 reversals of a 256-shaft line plus 240 ticks take 58 ms and steady ticking 24 µs per tick; the process-level bench (`tests/bench/p1-create-shafts.txt`) is within noise of P1a. P1c stage 1: `moddedmc:interaction` v1 (content items used on blocks) and the mechanical belt: the connector joins two shafts, `initBelt` chains the segments, they turn with their pulleys, and breaking one turns the chain back into shafts (`tests/scenarios/p1c-belt.txt`, two unit tests). P1c stage 2: the entities movement extension and `BeltMovementHandler`: belts carry mobs, with slowness, centring, slopes and the slow-belt blocking check (the scenario carries an armor stand two blocks). P1c stage 3: `moddedmc:item_stacks` and `moddedmc:displays` v1 and `BeltInventory`: belts pick up item entities, carry them drawn as item displays, hand them to the next belt, wait at a solid block and eject them into the air (the scenario picks up, draws and ejects an ingot stack). Block use (`moddedmc:interaction` block use extension) and `moddedmc:effects` v1: an empty hand takes items off a belt, with Create's pickup sound (the scenario checks it). Next: depots, funnels, chutes and processing. |
-| P2 | Saints Dragons 0.9.88 (1.20.1): rideable flying dragons, GeckoLib models. Code MIT, assets ARR. | doing (sting-raider, main): plan in [P2-DRAGONS.md](P2-DRAGONS.md). P2a is Cindervane end to end. Step 1: `moddedmc:mobs` v1 registers mob types carried by a vanilla mob, with base attributes and up to 64 KiB of mod state saved in the entity's custom data; `mods/saints-dragons` registers Cindervane (80 health, 4 armor, ravager carrier for now) and `tests/scenarios/p2a-dragons.txt` finds it with its state before and after a restart. Step 2: `moddedmc:mob_ai` v1 gives mod mob types goals that attach whenever a mob joins a world (an entity-added hook in the fork), with walking, looking and targets; Cindervane drops the ravager's goals and runs its brain's idle look and ground wander, checked before and after a restart. Next: damage and death. |
-| P3 | L_Ender's Cataclysm (latest). | todo |
-| P4 | Legendary Monsters (latest). | todo |
-| P5 | Create addons from buja: New Age, Create Addition, Enchantment Industry, Central Kitchen, Steam 'n' Rails, Ultimate Factory, More Recipes, Copper and Zinc, Recycle. | todo |
-| P6 | Rest of buja: triage into port, already vanilla, client-only (not needed), library (not needed). | todo |
+One row per `port` in [BUJA.md](BUJA.md) (33). Owners below are the requested
+W1-W9 / sting-raider / Sol roster, based on explicit issue claims and worktree
+evidence; where a separate named account or non-roster worker holds a job, the
+roster owner is `unclaimed` **only within this roster**, not permission to take
+the already-assigned issue. Confirm on GitHub before taking anything. Sol owns
+Create core in the main checkout; other workers stay in their own worktrees.
+The BUJA version table is historical; where a newer exact release is pinned in
+the issue, that pin governs.
 
-### P1 Create scale benchmarks
+| Mod | Roster owner | Status / issue | Result / what remains |
+| --- | --- | --- | --- |
+| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking and construction are available. Natural cave generation and discovery remain in progress. |
+| Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
+| Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
+| Corpse | Noel-Alex | doing (#31) | Durable forced-expiry drops and moderator history. Remaining release checks include the face-down pose and graphical despawn effects. |
+| Create More Recipes | W3 | doing (W3, #69) | Snowman cooler, block spout and smithing press landed, #208 retry; remaining fan/processing integration and all 9 recipes against release. |
+| Create | Sol; W4 #70; W5 #71 | doing (Sol/W4/W5, #30/#70/#71) | Kinetics, contraptions, belts, boilers, trains and mail (#472), packages/chain spans #555, displays/controls #520; trains, palette/doors #13-#42/#58/#64/#66 and client checks remain. |
+| Create: New Age | W2 released to host work | doing (owner client check, #68) | 36 blocks, 18 items, 652 states, 55 recipes; #558/#569/#571/#573 passed; #543/#394/#563/#568/#576-#578 and real client remain. W2 free for host. |
+| Create: Central Kitchen | unclaimed | todo | Unpacking planner and exact stack identity #225 merged; full Farmer's Delight/arm/deployer/transport hooks not accepted; no dedicated issue found. |
+| Create: Copper and Zinc | W6 | done (#1209) | Pinned 2.0.0; all six mixing/crushing/milling recipes, three survival/restart scenarios and real 26.3 client material models verified (#1248). |
+| Create: Enchantment Industry | W3 | doing (W3, #69) | 2.5.4 grindstone, XP fluids/hatch/basin and lantern #561; printer/Blaze Enchanter/hyper-enchanting, recipes and client remain. |
+| Create Recycle Everything | W6 | done (#1211) | Pinned 1.0.2: 162 crushing recipes, three reassembly recipes, 45 source tags and three custom items; crushing/reassembly restart scenarios and 64-step real-client inventory/crafting scenario pass. Base Create diagnostics tracked by #1173. |
+| Create: Ultimate Factory | W6 | done (#1210) | Pinned 2.2.4; all 37 recipes and two tags, five processing/restart scenarios, Recycle overlap regression and 153-step real-client processing/collection pass with #1173 candidate. Core Create presentation defects separately tracked by #1394 and #1405. |
+| Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. |
+| Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant and editable inventory viewer, machine config and harvest data d124e07b; full workstation/trading/reputation/client acceptance. |
+| Epic Knights | sting-raider | doing (sting-raider, #193) | Equipment and component-preserving dye recipes 2a28e3f1; remaining combat, shields, armor visuals and exact release checks. |
+| Explorer's Compass | Noel-Alex | doing (#34) | Paid structure search and persistent tracking. The current slice adds authorized sea-level landing and a restart check for the rendered wear bar. |
+| Farmer's Delight | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #18) | Crops/storage, rope, food, 74 source profiles, pie crust #475; cooking/remaining recipes and client parity. |
+| L_Ender's Cataclysm | unclaimed | todo | Private Cataclysm branches exist (not accepted main port); confirm owner before claim, 3.33 bosses/structures/equipment. |
+| Legendary Monsters | W9 | doing (W9, #35) | Native encounter snapshot #441, 6 slabs/36 states #525, 6 stairs+6 walls/2,424 states #545; custom blocks/combat and client checks. |
+| Lootr | W9 | doing (W9, #36) | Exact preimages #482, #512 four forced-crash boundaries and two-player fence, world-drop #522; #580 conversion restrictions and durable slot/cursor throws pass (7 diamonds + 3 gold ingots recovered); #583 conversion disable, #587 administrative selector clear, and configurable comparator strength across all seven registered variants tested across restart; remaining release/client checks. |
+| Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
+| Nature's Compass | Noel-Alex | doing (#34) | Paid biome search and persistent tracking. The current slice adds authorized sea-level landing and a restart check for the rendered wear bar. |
+| Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
+| Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides pass survival and restart scenarios. Remaining default modules tracked in #2092. |
+| Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
+| Refined Storage | W8 | doing (W8, #46) | 3.2.1 grids/autocrafting, controller #556, security #559, mixed fluid disks #562 (87 tests); network bridge, automation, Constructor #542 and #540/#541. |
+| Siege Weapons | sting-raider | doing (sting-raider, #202) | Native projectiles/ignition 39ca697b and release sound/inventory; complete equipment/impact/restart/client verification. |
+| Simple Storage Network | unclaimed (held by Noel-Alex, worker-23) | doing (Noel-Alex, #47) | Separate origin/ws/simple-storage-network; ghost-grid Crafter feeder draft, not main accepted; topology, transaction, terminal and runtime checks. |
+| Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom af9195da, pack assets; complete sailing, collision/passenger/cargo and client verification. |
+| Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
+| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels and single chests in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
+| Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
+| Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
 
-Windows 11 on an i9-13900HX with 32 logical CPUs. Release server and Create archive from
-`682eb404`, with the benchmark bot counter and Pumpkin `70453d595`. One stationary
-26.3 bot, seed `20261126`, view distance 4, no Java packet compression. The MSPT readings
-come from a complete 1,200-tick window after setup. RSS is the working set at the end of
-the 60-second sample. CPU is server process time divided by wall time and 32 logical CPUs.
-The bot counts TCP payload bytes including Minecraft packet framing.
 
-| Workload | p50 MSPT | p95 MSPT | p99 MSPT | RSS (MiB) | CPU | Bytes per bot in 60 s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 windmill blocks at 1 RPM | 4.124 | 8.381 | 16.245 | 421.6 | 0.15% | 44,821,615 |
-| 1,000 windmill blocks at 1 RPM with interpolation | 3.571 | 7.248 | 13.980 | 421.6 | 0.15% | 11,499,835 |
-| 304 factory blocks at 32 RPM, eight belts carrying items | 3.023 | 5.882 | 11.376 | 422.1 | 0.12% | 3,583,256 |
-| Ten scheduled carriages on a four-curve loop | 3.834 | 5.630 | 10.340 | 405.2 | 0.31% | 726,931 |
+Saints Dragons (outside the 33 BUJA rows): sting-raider, doing (#188-#201, #145, #246/#247); native species/riders/combat/rigs/screens merged, movement, perception, breath, projectiles, abilities, family/config and visual parity remain.
 
-From the repository root, use the release binaries and rebuilt Create archive.
+## Next
 
-```powershell
-$env:CARGO_TARGET_DIR = 'N:\mmc-target\shared'
-scripts\engine.ps1 build -Profile release
-scripts\pack-mod.ps1 -Crate create
-$env:MODDEDMC_TICK_STATS = '1200'
-$env:MODDEDMC_BOT_BENCH = '1'
-$bin = Join-Path $env:CARGO_TARGET_DIR 'release'
-foreach ($rig in 'windmill-1000', 'factory-304', 'train-10') {
-    $name = "p1-create-$rig"
-    scripts\scenario.ps1 -Scenario "tests\bench\$name.txt" -RunDir "run\$name" -Seed 20261126 -Fresh -Keep -Exe "$bin\pack-dev.exe" -BotExe "$bin\moddedmc-bot.exe"
-}
-```
+Free workers take the first unclaimed, dependency-ready host request, then continue in the listed order. Check live issues and branches before claiming. W7 and W2 own separate host claims. Host and API behavior must remain generic.
 
-SHA-256 for the measured artifacts
+1. **Host API requests blocking ports — W7 and W2.** #543 remains with the engine worker; #563/#309 remain with Create. Skip issues with an active owner or PR.
+   - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels — doing (KaustuvMohapatra); idea still needs triage.
+   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — done (W2, #1249); generic seeded position tint and contextual item fallback, 38/38 real-client steps including restart.
+   - [#332](https://github.com/devmogged/moddedMC-rust/issues/332) Expose cancellable player block-attack start for native items — unclaimed; awaiting maintainer acceptance.
+   - [#347](https://github.com/devmogged/moddedMC-rust/issues/347) Opt native blocks into sneak-use with occupied hands — doing (sting-raider; PR #1181).
+   - [#349](https://github.com/devmogged/moddedMC-rust/issues/349) Expose dynamic native comparator output from world state — doing (sting-raider; PR #1182).
+   - [#385](https://github.com/devmogged/moddedMC-rust/issues/385) Include language assets for custom sound subtitles — doing (sting-raider; PR #1180).
+   - [#388](https://github.com/devmogged/moddedMC-rust/issues/388) Expose independent native block-state physics predicates — #1117 merged; issue remains open for acceptance/closure.
+   - [#389](https://github.com/devmogged/moddedMC-rust/issues/389) Expose native placement survival and synchronous neighbor-shape callbacks — doing (sting-raider; PR #1184).
+   - [#394](https://github.com/devmogged/moddedMC-rust/issues/394) Host: private transient wire preview with exact player outline hit — unclaimed; New Age blocker.
+   - [#397](https://github.com/devmogged/moddedMC-rust/issues/397) Expose conditional native block transitions and game-event emission — doing (sting-raider; PR #1183).
+   - [#406](https://github.com/devmogged/moddedMC-rust/issues/406) Expose native registered source/flowing fluids and bucket identities — doing (sting-raider; PR #1176).
+   - [#409](https://github.com/devmogged/moddedMC-rust/issues/409) Expose native beacon beam color for custom blocks and panes — unclaimed.
+   - [#418](https://github.com/devmogged/moddedMC-rust/issues/418) Expose native actor hand, damage and item-spawn conversion hooks — doing (sting-raider; PR #1179).
+   - [#425](https://github.com/devmogged/moddedMC-rust/issues/425) Expose successful content item placement with the live held stack — doing (sting-raider; PR #1175).
+   - [#430](https://github.com/devmogged/moddedMC-rust/issues/430) Expose live recipe ingredient alternatives for native crafting — unclaimed.
+   - [#432](https://github.com/devmogged/moddedMC-rust/issues/432) Expose complete worldgen registry metadata and safe locator landing queries — doing (sting-raider; PR #1163).
+   - [#470](https://github.com/devmogged/moddedMC-rust/issues/470) API: support composite stationary FE routing across owners — unclaimed.
+   - [#480](https://github.com/devmogged/moddedMC-rust/issues/480) Allow pre-use content items to skip block interaction and continue placement — doing (sting-raider; PR #1165).
+   - [#497](https://github.com/devmogged/moddedMC-rust/issues/497) Expose safe live lectern book snapshot and update for native mods — doing (sting-raider; PR #1185 batch).
+   - [#542](https://github.com/devmogged/moddedMC-rust/issues/542) Expose playerless native block placement with survival and item context — unclaimed.
+   - [#548](https://github.com/devmogged/moddedMC-rust/issues/548) Host: guarded experience-orb debit for fluid XP collection — unclaimed.
+   - [#563](https://github.com/devmogged/moddedMC-rust/issues/563) Create shared goggles tooltip provider — reserved for Create (Noel-Alex).
+   - [#568](https://github.com/devmogged/moddedMC-rust/issues/568) Support fractional and entity-context native block shapes — doing (sting-raider; PR #1185 batch).
+   - [#582](https://github.com/devmogged/moddedMC-rust/issues/582) Expose read-only entity display names to native mods — unclaimed.
+   - [#593](https://github.com/devmogged/moddedMC-rust/issues/593) Expose persistent native block entity metadata and guarded sign text updates — unclaimed.
+   - [#594](https://github.com/devmogged/moddedMC-rust/issues/594) Expose bounded server-side text component localization for native mods — unclaimed.
+   - [#606](https://github.com/devmogged/moddedMC-rust/issues/606) Expose generic native add-on contraption state and NBT transform hooks — unclaimed.
+   - [#616](https://github.com/devmogged/moddedMC-rust/issues/616) Expose native spawn-placement position predicate to mods — unclaimed.
+   - [#622](https://github.com/devmogged/moddedMC-rust/issues/622) Expose opt-in pre-use ray interaction for empty and foreign item hands — unclaimed.
+   - [#626](https://github.com/devmogged/moddedMC-rust/issues/626) Expose bounded saved-chunk block and block-entity snapshots without loading chunks — unclaimed.
+   - [#629](https://github.com/devmogged/moddedMC-rust/issues/629) Expose generic mechanical arm interaction points for native add-ons — unclaimed.
+   - [#630](https://github.com/devmogged/moddedMC-rust/issues/630) Expose generic train schedule condition registration for native add-ons — unclaimed.
+   - [#632](https://github.com/devmogged/moddedMC-rust/issues/632) Expose held-item ghost inventory click policies and owner-slot locking — unclaimed.
+   - [#642](https://github.com/devmogged/moddedMC-rust/issues/642) Expose effective enchantment registry metadata and compatibility to native mods — unclaimed.
+   - [#647](https://github.com/devmogged/moddedMC-rust/issues/647) Expose opt-in pre-entity-use hook for foreign living targets — unclaimed.
+   - [#835](https://github.com/devmogged/moddedMC-rust/issues/835) Expose scoped structure-generation block replacement for native mods — unclaimed.
+   - [#842](https://github.com/devmogged/moddedMC-rust/issues/842) Expose native scoreboard objective rows and player death statistics for display sources — unclaimed.
+   - [#883](https://github.com/devmogged/moddedMC-rust/issues/883) Host: expose real lightning strikes and generic rod lookup — unclaimed.
+   - [#897](https://github.com/devmogged/moddedMC-rust/issues/897) Expose opt-in vanilla item compost, fuel and crafting remainder overrides — unclaimed.
+   - [#899](https://github.com/devmogged/moddedMC-rust/issues/899) Expose real train names and arrival predictions for Create Display Links — unclaimed.
+   - [#943](https://github.com/devmogged/moddedMC-rust/issues/943) Support independent directional pane and wall connection overrides — doing (sting-raider; PR #1185 batch).
+   - [#969](https://github.com/devmogged/moddedMC-rust/issues/969) Expose full native item-handler capacity with bounded enumeration — doing (sting-raider; PR #1185 batch).
+   - [#974](https://github.com/devmogged/moddedMC-rust/issues/974) Expose loaded structure start and piece bounds by structure ID — doing (sting-raider; PR #1185 batch).
+   - [#977](https://github.com/devmogged/moddedMC-rust/issues/977) Resolve block entity type datapack tags through native tags — doing (sting-raider; PR #1168).
+   - [#991](https://github.com/devmogged/moddedMC-rust/issues/991) Expose additive weighted entries in existing native loot pools — doing (sting-raider; PR #1185 batch).
+   - [#994](https://github.com/devmogged/moddedMC-rust/issues/994) Host: item-owner interaction with vanilla living entities — doing (sting-raider; #1159 merged, issue remains open).
+   - [#995](https://github.com/devmogged/moddedMC-rust/issues/995) Expose transient native text displays with fullbright transforms — doing (sting-raider; PR #1185 batch).
+   - [#999](https://github.com/devmogged/moddedMC-rust/issues/999) Expose canonical fluid registry numeric IDs to native mods — doing (sting-raider; PR #1169).
+   - [#1012](https://github.com/devmogged/moddedMC-rust/issues/1012) Support NeoForge tag subtraction for release datapacks — doing (sting-raider; PR #1156 / #1185 batch).
+   - [#1017](https://github.com/devmogged/moddedMC-rust/issues/1017) Host: discover live crafting recipe by output and candidate ingredient stacks — unclaimed.
+   - [#1026](https://github.com/devmogged/moddedMC-rust/issues/1026) Expose stock-client live Abacus measurement presentation — unclaimed.
+   - [#1042](https://github.com/devmogged/moddedMC-rust/issues/1042) Allow native blocks without generated block items — doing (sting-raider; PR #1149).
+   - [#1078](https://github.com/devmogged/moddedMC-rust/issues/1078) Host: spawn a mob from an exact runtime spawn-egg stack — doing (sting-raider; PR #1185 batch).
 
-- Server `3c23ba497325c1d68815ce2e7184031fbd034ac1c3d90579eaafcf4a44adb78a`
-- Bot `3a7850f231bf5117003ea5971c5e92bf33d9bba6d744fbf9ffe0938a30e7d566`
-- Create archive `689ebd892f6bfc0a2406edcd20d8e6bb723e5c026534a525fe1458c03000ff3d`
+2. **Playable survival engine parity**, BUJA order: E2 datapack worldgen, E5 mob
+   AI/spawning/loot (follow Pumpkin's planned mob AI design), E6 villagers/trading/
+   raids, E7 redstone with vanilla update order, E8 Nether/End/portals/dragon,
+   E9 enchanting/brewing/anvils/smithing, E10 advancements/stats/commands, E4
+   lighting.
 
-A separate four-second pack-profile capture contained 82,016 Set Entity Data packets,
-99.3% of the captured payload. Skipping unchanged display poses saves traffic while a
-contraption is parked. At steady 1 RPM every display changes each tick. Longer display
-interpolation can send fewer updates for a fixed-axis windmill, with a small chord error
-between endpoints and a brief lead for players who start tracking it mid-rotation. A
-companion renderer could send the block palette once and then send one pose per
-contraption, with client work for rendering and the join and unload lifecycle.
+3. **Unported BUJA mods, smallest first**: Create Copper and Zinc, Create Recycle
+   Everything, Create Ultimate Factory, Simple Storage Network, Waystones,
+   Sophisticated Storage, Steam 'n' Rails after Create trains, L_Ender's Cataclysm,
+   Alex's Caves. Skip sting-raider issues/branches and honor all live claims.
 
-At 1 RPM the windmill sends up to four ticks of rotation in each display update. The
-server still advances collision every tick and sends a correction on speed changes or
-stalls. The interval shrinks for faster or wider windmills to keep the predicted
-endpoint within half a block of the current position. Windmills with interactive parts
-and separate item displays keep their per-tick updates.
+4. **Companion client**: C5 data-driven renderers and C6 GUIs for correct official
+   client appearance and interaction.
 
-The interpolated run used the same release server and bot binaries with the updated
-Create archive from `94a3f6a9` plus the interpolation change. That base adds stationary
-Create content since the first sample. The rig uses none of those blocks. Both runs
-tracked 1,000 displays. The bot received 74% fewer bytes per minute, with the same
-measured RSS and CPU. The sample does not establish a CPU or tick-time improvement.
-See the [client checklist](CLIENT-CHECKS.md#create-windmill-display-interpolation-benchmark-6b6df2ab)
-for visual checks. The updated archive SHA-256 was
-`9ceecd9c581d0708cdd845c8f43a931681f7a220f1ba712e21b1dd27b017866a`.
-
-A cross-version Java baseline remains open. The 26.3 bot cannot join the NeoForge
-1.21.1 Create 6.0.10 reference server with the same workload and viewer.
-
-## Done
-
-| # | Result |
-| --- | --- |
-| M1 | One custom block end to end (see STATUS.md). |
-| M2 | Wayshrine hand port. |
-| M3 | Unchanged Fabric JAR on Pumpkin via TeaVM (kept as research; 83% of mods use Mixin, so ports are the path). |
-| M4 | `moddedmc` host app with playit and Tailscale tunnels. |
+5. **Whole-pack integration**: load every BUJA port together, run one full-pack
+   scenario, and consolidate the client checklist.

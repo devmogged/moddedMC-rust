@@ -1,0 +1,60 @@
+# -Seed 20261126
+# Keep an open, waterlogged valve and its pointer while tipping it about the handle axis.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2880.5 281 2861.5
+await-cmd 20 ^Test passed$ && execute if loaded 2874 279 2858 if loaded 2882 284 2864
+cmd fill 2874 281 2858 2882 284 2864 minecraft:air
+cmd fill 2874 280 2858 2882 280 2864 minecraft:stone
+cmd setblock 2875 281 2860 create:creative_motor[facing=east]
+await-cmd 6 Speed=16 && kinetics 2875 281 2860
+cmd kinetics 2875 281 2860 0
+await-cmd 6 Speed=0 && kinetics 2875 281 2860
+cmd setblock 2876 281 2860 create:mechanical_bearing[facing=east]
+cmd setblock 2877 280 2860 create:creative_motor[facing=up]
+cmd setblock 2877 281 2860 create:fluid_valve[axis_along_first=true,enabled=false,facing=east,waterlogged=true]
+cmd setblock 2877 281 2859 create:fluid_tank
+await-cmd 8 ^Test passed$ && execute if block 2877 281 2860 create:fluid_valve[axis_along_first=true,enabled=true,facing=east,waterlogged=true]
+await-cmd 6 block data: 1f$ && data get block 2877 281 2860 Pointer.Value
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2877 281 2860 east
+wait 0.4
+bot use 2877 281 2859 east
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2877.5,y=281,z=2860,distance=..0.25]
+cmd kinetics 2875 281 2860 1
+await-cmd 6 ^Test passed$ && execute if block 2877 281 2860 minecraft:water[level=0] unless block 2877 281 2859 create:fluid_tank
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/pointer"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/shaft"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/north"}}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/pointer"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/shaft"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/north"}}}]
+cmd kinetics 2875 281 2860 5
+await-cmd 12 entity data: 0\.[23][0-9]+f$ && data get entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/pointer"}}}] transformation.left_rotation[0]
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2876 281 2860 Bearing.Angle
+cmd kinetics 2875 281 2860 0
+await-cmd 8 ^Test passed$ && execute if block 2877 281 2860 create:fluid_valve[axis_along_first=false,enabled=true,facing=east,waterlogged=true]
+await-cmd 6 ^Test passed$ && execute if block 2877 282 2860 create:fluid_tank
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/up"}}}]
+await-cmd 6 block data: 1f$ && data get block 2877 281 2860 Pointer.Value
+await-cmd 6 ^create:fluid_valve.* at 2877 281 2860 Speed=0\b && kinetics 2877 281 2860
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/pointer"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2877.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_valve/shaft"}}}]
+cmd setblock 2877 281 2859 create:creative_motor[facing=south]
+await-cmd 6 Speed=16 && kinetics 2877 281 2859
+cmd kinetics 2877 281 2859 -64
+await-cmd 8 ^Test passed$ && execute if block 2877 281 2860 create:fluid_valve[axis_along_first=false,enabled=false,facing=east,waterlogged=true]
+await-cmd 6 block data: 0f$ && data get block 2877 281 2860 Pointer.Value
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

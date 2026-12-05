@@ -136,6 +136,16 @@ pub(crate) fn extract_brush(
     else {
         return 0;
     };
+    extract_brush_incarnation(world, pos, snapshot.incarnation, amount, simulate)
+}
+
+fn extract_brush_incarnation(
+    world: World<'_>,
+    pos: Pos,
+    incarnation: u64,
+    amount: i64,
+    simulate: bool,
+) -> i64 {
     let Ok(mut worlds) = WORLDS.try_lock() else {
         return 0;
     };
@@ -143,9 +153,7 @@ pub(crate) fn extract_brush(
         .get_mut(&world.id())
         .and_then(|machines| machines.get_mut(&pos))
         .filter(|m| {
-            matches!(m.kind, Kind::Brush(_))
-                && m.incarnation == snapshot.incarnation
-                && m.registered
+            matches!(m.kind, Kind::Brush(_)) && m.incarnation == incarnation && m.registered
         })
     else {
         return 0;
@@ -673,23 +681,33 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 
 /// Reserve from the temporary producer store before committing to a target.
 /// Refund the unaccepted part to the same brush incarnation.
-fn deliver_brush(
+pub(crate) fn deliver_brush(
     content: Content,
     world: World<'_>,
     source: Pos,
     amount: i64,
     accept: impl FnOnce(i64) -> i64,
-) {
-    let Some(snapshot) = world.entity_snapshot(source) else {
-        return;
+) -> i64 {
+    let Some(snapshot) = world
+        .entity_snapshot(source)
+        .filter(|s| is_brush(content, s.state))
+    else {
+        return 0;
     };
-    let reserved = extract_brush(content, world, source, amount, false);
+    let reserved = extract_brush_incarnation(world, source, snapshot.incarnation, amount, false);
     if reserved <= 0 {
-        return;
+        return 0;
     }
     let moved = accept(reserved).clamp(0, reserved);
     if moved == reserved {
-        return;
+        return moved;
+    }
+    if !world
+        .entity_snapshot(source)
+        .is_some_and(|s| s.incarnation == snapshot.incarnation && is_brush(content, s.state))
+    {
+        moddedmc_api::error("New Age brush energy reservation refund failed");
+        return moved;
     }
     let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(brush) = worlds
@@ -701,6 +719,7 @@ fn deliver_brush(
     } else {
         moddedmc_api::error("New Age brush energy reservation refund failed");
     }
+    moved
 }
 
 fn push_brush(content: Content, world: World<'_>, source: Pos) {

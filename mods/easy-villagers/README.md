@@ -16,28 +16,54 @@ Hold the item and right-click the top of a solid block to release at a
 collision-safe adjacent location. The mod checks loaded UUID collisions and
 the host restore path checks again before consuming the item. Stored identity,
 profession, XP, offers and gossip stay in the NBT payload.
+A powered dispenser also releases a valid capsule into the adjacent facing
+cell, with matching yaw and zero pitch. A blocked or unloaded destination,
+malformed capsule or duplicate live UUID leaves the capsule in the dispenser.
+Captured custom names appear on the capsule. Renaming or clearing the name
+in an anvil changes the villager's name on release or station insertion
+(`VillagerData.java:86-90,105-112`). Older unnamed capsules retain their
+original captured custom name until they are re-encoded.
 
 Right-click a station while holding an accepted item to insert it. Right-click
 empty-handed to collect **one output stack**. Sneak-right-click empty-handed
 to retrieve its contained villager(s), unused inputs, seed and workstation.
+Breeders return the second installed parent before the first
+(`BreederBlock.java:80-103`).
+For both trader variants, the resident is retrieved first and then the
+workstation, even when trade items remain stored (`TraderBlockBase.java:68-93`).
 Breaking a station releases its stored contents. Four input and four output
 slots are persisted together with timers and captured villagers in the
 block entity. Hopper inputs and outputs follow the source's separate resource
 handlers: Auto Trader, Breeder, Incubator and Converter accept their input
 items, Farmer and Iron Farm expose outputs only, and Inventory Viewer exposes
 only its eight inventory slots. Hoppers take one item at a time.
-Exact block-entity snapshot comparisons reject concurrent stale updates.
+Exact player-slot and block-entity comparisons commit manual transfers together.
+If the entire withdrawal cannot fit in the player's inventory, it stays in the
+station. Creative commodity deposits retain the held item; unique villager
+capsules are always consumed.
 
 | Station | Native behavior |
 | --- | --- |
 | Auto Trader | Install a villager and any valid jobsite in either order; a novice adopts its profession while an experienced villager keeps its career. Insert trade costs, select offer with a held clock; trades every 20 loaded ticks while output has space; tracks uses, villager XP, vanilla career-level thresholds and universal positive-gossip discounts. A matching jobsite triggers an immediate initial restock and later 1,200–3,599-tick restocks; demand updates before uses reset. |
 | Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A stock-client click workflow replaces the source's custom screen. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot, and receive a new baby capsule at roughly 1,200 loaded ticks. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
+| Incubator | Insert a villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. Adult age continues advancing while output is full. |
+| Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot (or items with a villager-food component), and receive a new baby capsule at roughly 1,200 loaded ticks. Items with an explicitly removed villager-food component cannot fund breeding. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a baby villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. |
-| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. |
-| Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; an unemployed villager can adopt the profession. |
-| Iron Farm | Install a villager; every 4,800 loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. |
-| Inventory Viewer | Install a villager to inspect its eight native inventory and four equipment slots through an 18-slot, read-only stock chest menu. Held items deposit into its own persistent villager inventory (armor equips in a matching empty slot), a clock cycles the 12 indexed slots, and holding a hopper item while right-clicking retrieves the selected item except armor with Curse of Binding. Sneak-empty-hand retrieves the original villager capsule, preserving any remaining items. |
+| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. Babies age from the first active conversion tick and continue aging while finalization is blocked. |
+| Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; any non-nitwit with nonpositive villager XP adopts the farmer profession on insertion (`FarmerTileentity.java:53-59`). Sneak-click with an empty hand removes the seed before the resident, preserving harvested output (`FarmerBlock.java:81-106`). |
+| Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. The resident's stored age advances through adulthood on occupied ticks (`IronFarmTileentity.java:58-65`, `VillagerTileentity.java:89-101`). Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
+| Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. Sneak-right-click with any held item retrieves the resident before other interactions (`IronFarmBlock.java:65-81`), provided the capsule fits in the player's inventory. Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
+| Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
+
+Sneak-extraction returns the resident, crop or workstation to the selected
+hotbar slot when the main hand is empty, or to available inventory space when
+it is occupied (`TraderBlockBase.java:68-93`, `FarmerBlock.java:81-106`,
+`InventoryViewerBlock.java:71-79`). A full inventory still leaves the item
+in the station for safe transactional withdrawal.
+
+Farmer residents continue aging through adulthood even without a planted seed
+(`FarmerTileentity.java:104-115`, `VillagerTileentity.java:89-101`).
 
 Seven craftable station items have matching source recipes in
 `resources/data/easy_villagers/recipe/`; the pinned Inventory Viewer has no
@@ -45,23 +71,94 @@ crafting recipe. The module supplies its required `c:` item-tag fallbacks
 under `resources/data/c/tags/item/`. Native timers advance only while
 the corresponding chunks are ticking. Every harvest, trade, birth and
 conversion updates consumed inputs, outputs and villager state in **one**
-validated block-entity commit; a full output bank pauses extraction or
-production without destroying ingredients.
+validated block-entity commit. A full output bank stalls villager production
+and trades without consuming inputs. Farmer and iron-farm cycles instead
+retain the loot that fits, discard overflow and restart, as in the pinned
+Java release.
+
+Trade costs without component requirements accept matching items with extra
+components (such as renamed emeralds), following
+`AutoTraderTileentity.java:93-108`. Output stacking still requires identical
+components. Component-constrained costs compare only the required effective
+native components, preserving any extra components on unconsumed payment.
+
+The Converter selects the last matching golden-apple and weakness resources
+in input slot order and consumes one of each atomically
+(`ConverterTileentity.java:122-143`).
+
+## Server configuration
+
+Optional `config/easy-villagers/easy-villagers.json` is loaded at registration.
+Use `/moddedmc reload` to apply a changed file without restarting. Missing keys
+use source defaults; invalid or unknown keys reject registration or leave the
+previous settings active on reload. Existing trader restock deadlines are
+preserved; new restock intervals use the new settings.
+
+```json
+{
+  "breeding_time": 1200,
+  "converting_time": 6000,
+  "farm_speed": 10,
+  "crop_blacklist": ["#easy_villagers:invalid_farmer_crop"],
+  "iron_farm_spawn_time": 4800,
+  "trader_restock_min_time": 1200,
+  "trader_restock_max_time": 3600,
+  "auto_trader_restock_min_time": 1200,
+  "auto_trader_restock_max_time": 3600,
+  "auto_trader_cooldown": 20,
+  "incubator_speed": 2,
+  "universal_reputation": true,
+  "trade_cycling": true,
+  "villager_sound_amount": 20,
+  "villager_inventory_sounds": true
+}
+```
+
+Times are ticks; conversion includes another 180 ticks for its source phases.
+Farm speed is the denominator of the growth chance. Blacklist entries accept
+item IDs and item tags. Disabling universal reputation uses the acting player's
+weighted gossip for manual trading and zero gossip discount for auto trading.
+Utility stations still batch work in 20-tick steps, so completion can be rounded
+up to the next callback. Both trader variants restock on the first eligible
+callback strictly after the persisted deadline (source `TraderTileentityBase.java:152`).
+The source's `villager_sound_amount` controls the
+ambient sound opportunity interval (one chance in 40 per eligible tick,
+minimum 1); station sounds use the vanilla Blocks sound category. Production
+and conversion cues follow committed station transitions. Installing or removing
+residents and planting seeds emits the corresponding source cue only after
+the player inventory and station state have committed together. Audio is batched
+with station work, so cues may be delayed by up to one station interval.
+With the companion, set `easy_villagers\:villager_volume=0.25` in the local
+`config/moddedmc-sound-volumes.properties` file, then reload resources (F3+T).
+The default is 1; 0 mutes these station cues. The override applies only to the
+source's selected Blocks-category sounds, preserving ordinary living villagers'
+and unrelated block sounds. Carried villager capsules have independent ambient
+sound opportunities at the same interval, delivered only to the owner;
+`villager_inventory_sounds: false` disables these inventory sounds.
+Client rendering, pickup key bindings and the original trade-cycle UI remain
+separate client/host work. On stock clients, a recovery compass rerolls a
+manual Trader's offers when both item banks are empty and its adult resident
+has zero trade XP. Set `trade_cycling: false` to disable this control.
 
 ## Remaining parity and safety boundaries
 
-The host currently cannot expose the original interactive merchant GUI,
-or an editable Inventory Viewer inventory menu tied to the block entity,
-generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects or the source's universal-reputation config toggle, resolve datapack loot
-tables for crop harvests or iron golems. Farmer and iron-farm results use
-deterministic vanilla defaults.
+The original interactive merchant GUI remains unavailable. Both traders use
+the native saved-merchant interface to initialize offers and append career
+offers at level-up without spawning the resident. Manual Trader prices
+include the acting player's active Hero of the Village discount when the host
+exposes the effect instance; automatic trades do not use player effects.
+Farmer seed admission uses the active `minecraft:villager_plantable_seeds`
+item tag, block-item mapping and configured blacklist. Growth reads the crop's
+integer age property and harvests the mature block's active loot table with
+an empty tool. The iron farm rolls the active iron-golem table with a native
+unspawned golem and lava damage. Both retain full stack components, respect
+item stack limits, and discard overflow before resetting their cycle.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
-station (eight total), and waiting on full output slots are deliberate safety
+station (eight total) are deliberate safety
 and stock-client compatibility deviations from the Java mod. Held-item
-pickup, dispenser release and exact GUI/rendering are not yet reproduced.
+pickup and exact GUI/rendering are not yet reproduced.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
 transfers and entity removal span separate

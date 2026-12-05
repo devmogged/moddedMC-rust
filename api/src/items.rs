@@ -23,6 +23,96 @@ pub fn require_defaults() -> Result<ItemDefaults, InterfaceUnavailable> {
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaults)
 }
 
+#[derive(Clone, Copy)]
+pub struct BlockItemDefaults(&'static abi::ItemDefaultsV1Block);
+
+pub fn require_block_defaults() -> Result<BlockItemDefaults, InterfaceUnavailable> {
+    // SAFETY: require the full appended table, leaving the original prefix intact.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(BlockItemDefaults)
+}
+
+impl BlockItemDefaults {
+    /// Override components of an already-staged owned block item using a one-count
+    /// paper stack's explicit named-root NBT components. Duplicate calls fail.
+    pub fn set(
+        self,
+        reg: &mut Registry<'_>,
+        block: &str,
+        defaults: &[u8],
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and borrowed bytes are live for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_block)(reg.reg, s(block), abi::Str::new(defaults))
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Compostability(&'static abi::CompostabilityV1);
+
+pub fn require_compostability() -> Result<Compostability, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:compostability v1.
+    unsafe { require_interface(abi::COMPOSTABILITY, 1) }.map(Compostability)
+}
+
+impl Compostability {
+    /// Register an exact server-side composting probability for a custom item or block item.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        chance: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registrar and item ID are borrowed during this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, s(item), chance) })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct VanillaItemOverrides(&'static abi::VanillaItemOverridesV1);
+
+pub fn require_vanilla_overrides() -> Result<VanillaItemOverrides, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for vanilla_item_overrides v1.
+    unsafe { require_interface(abi::VANILLA_ITEM_OVERRIDES, 1) }.map(VanillaItemOverrides)
+}
+
+impl VanillaItemOverrides {
+    /// Set an exact server-side compost probability for a vanilla item.
+    pub fn compost(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        chance: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item ID are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.compost)(reg.reg, s(item), chance) })
+    }
+
+    /// Set normal furnace burn ticks; zero disables fuel use.
+    pub fn fuel(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: u16,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item ID are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.fuel)(reg.reg, s(item), ticks) })
+    }
+
+    /// Set a vanilla item's remainder, or explicitly suppress it with None.
+    pub fn remainder(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        remainder: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item IDs are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.remainder)(reg.reg, s(item), s(remainder.unwrap_or_default()))
+        })
+    }
+}
+
 impl ItemDefaults {
     pub fn add_item(
         self,
@@ -46,6 +136,23 @@ pub struct Item<'a> {
     pub model: &'a str,
 }
 
+/// Display a synchronized integer field without adding components to the item.
+pub struct ItemGauge<'a> {
+    pub data_key: &'a str,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: &'a str,
+}
+
+/// Display an unsigned little-endian wear value from synchronized custom data.
+pub struct ItemWearGauge<'a> {
+    pub data_key: &'a str,
+    pub prefix: &'a str,
+    pub capacity: i32,
+    pub offset: u16,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -58,6 +165,129 @@ impl Item<'_> {
 }
 
 impl Items {
+    pub fn require_ranged_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, ranged_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    pub fn require_item_gauge(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_gauge))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Use the native bow or crossbow behavior with this item's own draw time and speed.
+    pub fn ranged_profile(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        pull_ticks: i32,
+        projectile_speed: f32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, ranged_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table prefix was checked; registration and item are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).ranged_profile).read())(
+                reg.reg,
+                s(item),
+                pull_ticks,
+                projectile_speed,
+            )
+        })
+    }
+
+    /// Register a read-only bar and compact value/capacity tooltip for an owned item.
+    pub fn item_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemGaugeDefinition {
+            data_key: s(gauge.data_key),
+            capacity: gauge.capacity,
+            bar_color: gauge.bar_color,
+            text_color: gauge.text_color,
+            unit: s(gauge.unit),
+        };
+        // SAFETY: the table prefix was checked and all arguments are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Register a native-style visual wear bar backed by a versioned byte array.
+    pub fn item_wear_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemWearGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemWearGaugeDefinition {
+            data_key: s(gauge.data_key),
+            prefix: s(gauge.prefix),
+            capacity: gauge.capacity,
+            offset: gauge.offset,
+        };
+        // SAFETY: the field is size-checked and the definition is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    pub fn supports_item_wear_gauge(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .is_some()
+    }
+
+    pub fn require_crafting_remainder(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, crafting_remainder))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Set the exact item returned after a crafting ingredient is consumed.
+    pub fn crafting_remainder(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        remainder: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, crafting_remainder))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table size was checked and the identifiers are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).crafting_remainder).read())(reg.reg, s(item), s(remainder))
+        })
+    }
+
     /// Give a registered item a durability bar and a single-item stack limit.
     pub fn item_durability(
         self,
@@ -122,6 +352,7 @@ mod tests {
             model: "test:item",
         };
         assert_eq!(items.add_item(&mut reg, &item), Ok(()));
+        assert!(items.require_item_gauge().is_err());
         assert_eq!(
             items.item_durability(&mut reg, item.id, 10),
             Err(RegistrationError::InvalidDefinition)
@@ -131,14 +362,43 @@ mod tests {
 
 /// Additional behaviour for content items used in bows and crossbows.
 #[derive(Clone, Copy)]
-pub struct ArrowAmmo(&'static abi::ArrowAmmoV1);
+pub struct ArrowAmmo(InterfacePrefix<abi::ArrowAmmoV1>);
 
 pub type ArrowHurt = fn(&str, Entity<'_>);
 static AFTER_ARROW_HURT: OnceLock<ArrowHurt> = OnceLock::new();
+pub type ArrowPostHit = fn(&str, Entity<'_>, f64, bool) -> abi::ArrowPostHit;
+static ARROW_POST_HIT: OnceLock<ArrowPostHit> = OnceLock::new();
 
 pub fn require_arrow_ammo() -> Result<ArrowAmmo, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:arrow_ammo v1.
-    unsafe { require_interface(abi::ARROW_AMMO, 1) }.map(ArrowAmmo)
+    unsafe {
+        InterfacePrefix::require(
+            abi::ARROW_AMMO,
+            1,
+            std::mem::offset_of!(abi::ArrowAmmoV1, bind_post_hit),
+        )
+    }
+    .map(ArrowAmmo)
+}
+
+unsafe extern "C" fn arrow_post_hit(
+    item: abi::Str,
+    raw: abi::EntityRef,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> abi::ArrowPostHit {
+    guard("arrow post hit", abi::ArrowPostHit::default(), || {
+        if let (Some(callback), Some(target)) = (ARROW_POST_HIT.get(), Entity::borrowed(raw)) {
+            // SAFETY: the host borrows the item identifier for this call.
+            return callback(
+                unsafe { item.str() },
+                target,
+                base_damage,
+                breathes_underwater,
+            );
+        }
+        abi::ArrowPostHit::default()
+    })
 }
 
 unsafe extern "C" fn after_arrow_hurt(item: abi::Str, raw: abi::EntityRef) {
@@ -151,6 +411,35 @@ unsafe extern "C" fn after_arrow_hurt(item: abi::Str, raw: abi::EntityRef) {
 }
 
 impl ArrowAmmo {
+    pub fn require_post_hit(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ArrowAmmoV1, bind_post_hit))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:arrow_ammo.bind_post_hit",
+                version: 1,
+            })
+    }
+
+    /// Configure contextual damage and active blocking item wear for an already bound arrow.
+    pub fn bind_post_hit(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        callback: ArrowPostHit,
+    ) -> Result<(), RegistrationError> {
+        self.require_post_hit()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let first = ARROW_POST_HIT.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table contains the appended field; the arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind_post_hit).read())(reg.reg, s(item), arrow_post_hit)
+        })
+    }
+
     /// Bind an already-staged item with the `minecraft:arrow` carrier. The velocity
     /// multiplier must be finite and positive, and water inertia must be within 0 to 1.
     /// Mods that use the callback must require `moddedmc:entities` in `Mod::start`.
@@ -168,7 +457,7 @@ impl ArrowAmmo {
         }
         // SAFETY: the registration and item id are borrowed and the trampoline is static.
         RegistrationError::from_code(unsafe {
-            (self.0.bind)(
+            ((&raw const (*self.0.ptr).bind).read())(
                 reg.reg,
                 s(item),
                 velocity_multiplier,

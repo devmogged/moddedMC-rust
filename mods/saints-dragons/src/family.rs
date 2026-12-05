@@ -61,7 +61,10 @@ pub(crate) fn spawned(
         }
         return true;
     }
-    crate::appearance::ensure(mob, name, world.dimension_id() == Some("minecraft:the_end"));
+    crate::appearance::ensure(world, mob, name);
+    if name == "raevyx" {
+        mob.set_air_supply(crate::roster::RAEVYX_MAX_AIR);
+    }
     let count = family_count(
         name,
         reason,
@@ -116,7 +119,7 @@ pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
             continue;
         };
         entities.with_entity(world, id, |baby| {
-            if !eggs::init_family_baby(baby, name, crate::ai::random(2) == 1) {
+            if !eggs::init_family_baby(world, baby, name, crate::ai::random(2) == 1) {
                 baby.discard();
                 return;
             }
