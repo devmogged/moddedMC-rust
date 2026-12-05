@@ -254,6 +254,10 @@ impl Spec {
             .collect()
     }
     fn available(self, vertex: &Vertex, hit: [f32; 3]) -> Option<u8> {
+        self.available_precise(vertex, hit.map(f64::from))
+    }
+
+    fn available_precise(self, vertex: &Vertex, hit: [f64; 3]) -> Option<u8> {
         let [x, _, z] = hit;
         let (first, last) = if self.block == 3 {
             let output = if self.vertical {
@@ -686,6 +690,42 @@ pub(crate) fn connector_readout(world: World<'_>, position: Pos) -> Option<(&'st
     }
     let (_, net) = r.graph.inspect_network(Port(p, 0))?;
     Some((MODES[ep.spec.mode as usize], net.pushed))
+}
+
+/// Match the release's first available socket selection, including -1
+/// (input) when all four sockets in the focused bank are occupied.
+pub(crate) fn relay_readout(
+    world: World<'_>,
+    position: Pos,
+    hit: [f64; 3],
+) -> Option<(&'static str, i32)> {
+    let p = bp(position);
+    let ep = endpoint(world, p)?;
+    if ep.spec.block != 3 {
+        return None;
+    }
+    let local = [
+        hit[0] - f64::from(position.x),
+        hit[1] - f64::from(position.y),
+        hit[2] - f64::from(position.z),
+    ];
+    if !local.iter().all(|coord| coord.is_finite()) {
+        return None;
+    }
+    let output = ep
+        .spec
+        .available_precise(&ep.vertex, local)
+        .is_some_and(|slot| slot >= 4);
+    let all = WORLDS.try_lock().ok()?;
+    let r = all.as_ref()?.get(&world.id())?;
+    if !r.healthy
+        || r.loaded.get(&p) != Some(&ep.spec)
+        || r.graph.vertex(p)?.slots != ep.vertex.slots
+    {
+        return None;
+    }
+    let (_, net) = r.graph.inspect_network(Port(p, u8::from(output)))?;
+    Some((if output { "pull" } else { "push" }, net.pushed))
 }
 impl Runtime {
     fn observe(&mut self, p: BlockPos, ep: &Endpoint) {
@@ -1912,6 +1952,56 @@ mod tests {
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(0));
         s.vertical = true;
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(4));
+    }
+
+    #[test]
+    fn relay_selection_uses_exact_hit_and_release_socket_order() {
+        let mut vertex = Vertex::new(NodeKind::Relay, false);
+        for vertical in [false, true] {
+            for face in 2..=5 {
+                let s = Spec {
+                    face,
+                    vertical,
+                    ..specs(3)[0]
+                };
+                let (axis, lower_is_output) = match (vertical, face) {
+                    (false, 2) => (2, true),
+                    (false, 3) => (2, false),
+                    (false, 4) => (0, true),
+                    (false, _) => (0, false),
+                    (true, 2) => (0, true),
+                    (true, 3) => (0, false),
+                    (true, 4) => (2, false),
+                    (true, _) => (2, true),
+                };
+                let mut hit = [0.5; 3];
+                hit[axis] = 0.5 - 1e-10;
+                assert_eq!(
+                    s.available_precise(&vertex, hit),
+                    Some(if lower_is_output { 4 } else { 0 })
+                );
+                hit[axis] = 0.5 + 1e-10;
+                assert_eq!(
+                    s.available_precise(&vertex, hit),
+                    Some(if lower_is_output { 0 } else { 4 })
+                );
+                hit[axis] = 0.5;
+                assert_eq!(s.available_precise(&vertex, hit), Some(0));
+            }
+        }
+        let s = specs(3)[0];
+        for slot in 4..8 {
+            assert_eq!(s.available_precise(&vertex, [0.5, 0.5, 0.25]), Some(slot));
+            vertex.slots.insert(
+                slot,
+                crate::wire_graph::WireEnd {
+                    other: BlockPos(i32::from(slot), 0, 0),
+                    slot: 0,
+                    wire: WireType::Copper,
+                },
+            );
+        }
+        assert_eq!(s.available_precise(&vertex, [0.5, 0.5, 0.25]), None);
     }
     #[test]
     fn settlement_rotates_relative_nodes_and_preserves_modes_and_payload() {
