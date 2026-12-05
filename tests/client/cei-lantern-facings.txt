@@ -1,0 +1,35 @@
+# Released six-facing lantern geometry, including bounded display overflow.
+seed 606
+area -9 145 -9 9 158 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 156 8 minecraft:air
+cmd setblock -5 151 0 create_enchantment_industry:experience_lantern[facing=down,light=0]
+cmd setblock -3 151 0 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd setblock -1 151 0 create_enchantment_industry:experience_lantern[facing=north,light=0]
+cmd setblock 1 151 0 create_enchantment_industry:experience_lantern[facing=south,light=0]
+cmd setblock 3 151 0 create_enchantment_industry:experience_lantern[facing=west,light=0]
+cmd setblock 5 151 0 create_enchantment_industry:experience_lantern[facing=east,light=0]
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode creative TestClient
+client camera {"pos":[0.5,150,8.5],"yaw":180,"pitch":0}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-5,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/0"}
+client assert_model {"pos":[-3,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/16"}
+client assert_model {"pos":[-1,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/32"}
+client assert_model {"pos":[1,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/48"}
+client assert_model {"pos":[3,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/64"}
+client assert_model {"pos":[5,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/80"}
+client screenshot {"name":"six-facings-front","hide_hud":true}
+client camera {"pos":[8.5,152,8.5],"yaw":135,"pitch":14}
+client wait_chunks
+client screenshot {"name":"six-facings-oblique","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -119,6 +119,20 @@ fn shape(face: usize) -> [ShapeBox; 2] {
     })
 }
 
+/// Same clockwise X/Y blockstate rotations as the released model, expressed
+/// as right-handed quaternions for the host's bounded item-display fallback.
+fn display_orientation(face: usize) -> [f32; 4] {
+    const S: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    [
+        [-1., 0., 0., 0.],
+        [0., 0., 0., 1.],
+        [-S, 0., 0., S],
+        [0., -S, -S, 0.],
+        [-0.5, 0.5, 0.5, 0.5],
+        [-0.5, -0.5, -0.5, 0.5],
+    ][face]
+}
+
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     block_tooltips::require()?;
     create_contraption::require()?;
@@ -159,7 +173,7 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
             rotating_model: "",
             x: [180, 0, 90, 90, 90, 90][*face],
             y: [0, 0, 0, 180, 270, 90][*face],
-            orientation: [0., 0., 0., 1.],
+            orientation: display_orientation(*face),
             shape,
         })
         .collect();
@@ -679,6 +693,29 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn display_orientation_matches_each_released_shape_axis() {
+        let directions = [
+            [0., -1., 0.],
+            [0., 1., 0.],
+            [0., 0., -1.],
+            [0., 0., 1.],
+            [-1., 0., 0.],
+            [1., 0., 0.],
+        ];
+        for (face, expected) in directions.into_iter().enumerate() {
+            let [x, y, z, w] = display_orientation(face);
+            let actual = [
+                2. * (x * y - z * w),
+                1. - 2. * (x * x + z * z),
+                2. * (y * z + x * w),
+            ];
+            assert!((x * x + y * y + z * z + w * w - 1.).abs() < 1e-6);
+            for (actual, expected) in actual.into_iter().zip(expected) {
+                assert!((actual - expected).abs() < 1e-6);
+            }
+        }
+    }
     #[test]
     fn mounted_orientation_matches_right_handed_body_rotation() {
         assert_eq!(rotated_face(5, 1, 1), Some(2)); // east -> north
