@@ -708,18 +708,20 @@ and relative command-source position are not supported by the command ABI.
 
 - Native deferred conversion accepts untouched single ordinary, trapped
   and copper chests, barrels and supported shulker states under the same
-  saved-record/inventory-access fence. Decorated pot and brushable sources
-  remain unsupported. The public conversion interface
+  saved-record/inventory-access fence. Unopened decorated pots now convert
+  with their loot table, seed and decorations preserved. The engine can also
+  propose untouched brushable sources, but Lootr does not yet register those
+  destinations. The public conversion interface
   registers a proposal callback; it cannot schedule forced chunk, radius
   or global conversion. Custom-area conversion additionally requires a
   guarded snapshot and replacement of populated native inventories.
-- Decorated pots use a private single-slot claim, player-attributed
-  attack/use/projectile triggers, loot and decoration drops, and
-  viewer-dependent collision and break effects. The current ground archive
-  spawn interface publishes one stack per archive transaction; the
-  multi-drop block-output transaction does not accept an archive edit.
-  Native projectile-hit and viewer-dependent collision/rendering hooks are
-  also missing. No shared vanilla pot fallback is registered.
+- Decorated pots now register a private single-slot claim on player attack
+  and use, with one guarded archive decision for the loot and four
+  decoration drops (including an empty loot roll). Repeat opens do not
+  publish again; pot claims cannot refresh or decay. The static stock-client
+  model does not reproduce decoration patterns, per-viewer collision,
+  wobble or break effects. Projectile-hit attribution is not yet supported.
+  The new path has unit coverage; server and client verification is pending.
 - Suspicious sand and gravel require private brush progress and loot,
   support/falling behavior and per-viewer dust/brush effects. The native
   brush path downcasts the block entity to its own brushable type, and

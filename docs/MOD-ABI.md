@@ -2048,6 +2048,13 @@ requires startup recovery. Callers account for the exact item IDs,
 components and counts in the opaque claim and must not independently
 write the replacement or spawn any of the outputs.
 
+Native deferred container conversion on the engine revision supporting
+single-slot sources additionally admits unopened decorated pots and untouched
+suspicious sand/gravel with a nonempty loot table, empty item slot and no
+prior brush progress. The existing proposal callback and source/seed CAS
+are unchanged. A mod must register its own destination and interaction
+handler; an unsupported destination remains vanilla.
+
 ### `moddedmc:staged_actor_spawn`
 
 `moddedmc:staged_actor_spawn` v1 (SDK `native_entity::require_staged_actor_spawn`)
