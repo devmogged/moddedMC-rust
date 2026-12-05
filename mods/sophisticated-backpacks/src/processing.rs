@@ -1305,6 +1305,7 @@ impl Smelting {
         recipe: impl Fn(&[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(&[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
+        matches: impl Fn(&[u8], &[u8]) -> bool,
     ) {
         for _ in 0..ticks {
             let matching = self.slots[0].as_deref().and_then(&recipe);
@@ -1319,7 +1320,13 @@ impl Smelting {
                 self.progress = 0;
             }
             let mut output = self.slots[2].clone();
-            let fits = insert(std::slice::from_mut(&mut output), &recipe.result, &max).is_some();
+            let fits = insert_matching(
+                std::slice::from_mut(&mut output),
+                &recipe.result,
+                &matches,
+                &max,
+            )
+            .is_some();
             if self.burn == 0
                 && fits
                 && let Some(raw) = self.slots[1].as_deref()
@@ -1361,6 +1368,7 @@ impl Smelting {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn advance_kind(
         &mut self,
         kind: crafting::CookingKind,
@@ -1369,6 +1377,7 @@ impl Smelting {
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
+        matches: impl Fn(&[u8], &[u8]) -> bool,
     ) {
         self.advance(
             ticks,
@@ -1393,6 +1402,7 @@ impl Smelting {
                 Some((burn, remainder))
             },
             max,
+            matches,
         );
     }
 }
@@ -1564,7 +1574,9 @@ impl Smelting {
                     *cooldown = 60;
                 }
             }
-            self.advance_kind(kind, 1, config, &recipe, &fuel, &max);
+            self.advance_kind(kind, 1, config, &recipe, &fuel, &max, |a, b| {
+                native.components(a, b, true, true) == Some(true)
+            });
         }
         self.automatic = Some(auto);
         pushed
@@ -1633,6 +1645,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
             |kind, raw| craft.cooking_recipe(world, kind, raw),
             |kind, raw| craft.cooking_fuel(kind, raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
+            |a, b| stacks.matches_components(a, b, true, true) == Some(true),
         );
     }
     if state == before && trial.items == bag.items {
@@ -3650,18 +3663,18 @@ mod tests {
             })
         };
         let fuel = |_: &[u8]| Some((1600, Vec::new()));
-        state.advance(199, recipe, fuel, |_| Some(64));
+        state.advance(199, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.progress, 199);
         assert_eq!(state.burn, 1401);
         assert_eq!(state.slots[0], inputs[0]);
         assert!(state.slots[1].is_none() && state.slots[2].is_none());
         let raw = state.encode(&upgrade).unwrap();
         let mut state = Smelting::decode(&raw).unwrap();
-        state.advance(201, recipe, fuel, |_| Some(64));
+        state.advance(201, recipe, fuel, |_| Some(64), same_item);
         assert!(state.slots[0].is_none());
         assert_eq!(state.slots[2].as_deref().and_then(amount), Some(2));
         assert_eq!(state.experience, 2.0);
-        state.advance(20, recipe, fuel, |_| Some(64));
+        state.advance(20, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.burn, 1180);
         let before = state.slots.clone();
         let mut wrong = before.clone();
@@ -3712,11 +3725,11 @@ mod tests {
             })
         };
         let fuel = |_, _: &[u8]| Some((800, Vec::new()));
-        state.advance_kind(Smoking, 24, config, recipe, fuel, |_| Some(64));
+        state.advance_kind(Smoking, 24, config, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.progress, 24);
         assert_eq!(state.burn, 576);
         assert!(state.slots[2].is_none());
-        state.advance_kind(Smoking, 1, config, recipe, fuel, |_| Some(64));
+        state.advance_kind(Smoking, 1, config, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.burn, 575);
         assert_eq!(state.slots[2].as_deref().and_then(amount), Some(1));
     }
@@ -4006,6 +4019,52 @@ mod tests {
     }
 
     #[test]
+    fn smelting_output_uses_effective_components_and_retains_destination_patch() {
+        let plain = stack("minecraft:iron_ingot", 1);
+        let mut fields = stack_fields(&plain).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&plain, &equivalent));
+        let named = icon("minecraft:iron_ingot", "Different components");
+        let mut state = Smelting {
+            slots: [
+                Some(stack("minecraft:raw_iron", 2)),
+                Some(stack("minecraft:coal", 1)),
+                named.clone(),
+            ],
+            ..Default::default()
+        };
+        let recipe = |_: &[u8]| {
+            Some(crafting::CookingRecipe {
+                id: "minecraft:iron_ingot".into(),
+                result: plain.clone(),
+                ticks: 1,
+                experience: 1.0,
+            })
+        };
+        let fuel = |_: &[u8]| Some((20, Vec::new()));
+        let matches = |a: &[u8], b: &[u8]| {
+            same_item(a, b)
+                || stack_fields(a).unwrap().get("components")
+                    == Some(&Value::Compound(Default::default()))
+        };
+        state.advance(1, recipe, fuel, |_| Some(64), matches);
+        assert_eq!(state.slots[2], named);
+        assert_eq!(state.burn, 0);
+        assert_eq!(state.slots[0].as_deref().and_then(amount), Some(2));
+        state.slots[2] = Some(equivalent.clone());
+        state.advance(1, recipe, fuel, |_| Some(64), matches);
+        assert_eq!(
+            state.slots[2].as_deref().and_then(stack_fields),
+            with_amount(&equivalent, 2)
+                .as_deref()
+                .and_then(stack_fields)
+        );
+        assert_eq!(state.slots[0].as_deref().and_then(amount), Some(1));
+        assert_eq!(state.experience, 1.0);
+    }
+
+    #[test]
     fn smelting_short_fuel_cools_down_and_full_output_does_not_consume_fuel() {
         let mut state = Smelting {
             slots: [
@@ -4024,16 +4083,16 @@ mod tests {
             })
         };
         let fuel = |_: &[u8]| Some((100, Vec::new()));
-        state.advance(20, recipe, fuel, |_| Some(64));
+        state.advance(20, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.slots[1].as_deref().and_then(amount), Some(2));
         assert_eq!(state.burn, 0);
         state.slots[2] = None;
-        state.advance(200, recipe, fuel, |_| Some(64));
+        state.advance(200, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.slots[2].as_deref().and_then(amount), Some(1));
         assert!(state.slots[0].is_none() && state.slots[1].is_none());
         state.slots[0] = Some(stack("minecraft:raw_iron", 1));
         state.slots[1] = Some(stack("minecraft:stick", 1));
-        state.advance(110, recipe, fuel, |_| Some(64));
+        state.advance(110, recipe, fuel, |_| Some(64), same_item);
         assert_eq!(state.progress, 80);
         assert_eq!(state.slots[0].as_deref().and_then(amount), Some(1));
     }
@@ -4092,17 +4151,29 @@ mod tests {
                 assert_eq!(requested, kind);
                 Some((800, Vec::new()))
             };
-            state.advance_kind(kind, 49, CookingConfig::default(), recipe, fuel, |_| {
-                Some(64)
-            });
+            state.advance_kind(
+                kind,
+                49,
+                CookingConfig::default(),
+                recipe,
+                fuel,
+                |_| Some(64),
+                same_item,
+            );
             assert_eq!(state.progress, 49);
             assert_eq!(state.burn, 751);
             assert!(state.slots[2].is_none());
             bag.upgrades[0] = state.encode(&upgrade);
             let (_, mut state) = Smelting::on_page(&bag, page).unwrap();
-            state.advance_kind(kind, 51, CookingConfig::default(), recipe, fuel, |_| {
-                Some(64)
-            });
+            state.advance_kind(
+                kind,
+                51,
+                CookingConfig::default(),
+                recipe,
+                fuel,
+                |_| Some(64),
+                same_item,
+            );
             assert_eq!(state.burn, 700);
             assert!(same_stack(&state.slots[2], &Some(stack(output, 2))));
             assert!(state.slots[0].is_none());

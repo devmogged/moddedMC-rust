@@ -275,3 +275,8 @@ cooking through its existing managed projection; competing linked views
 still defer processing, with exclusivity checked again at commit.
 Linked placement, non-native linked open processing and full external
 capability parity remain unsupported. These changes require live verification.
+
+Cooking output slots now compare the effective item and components (including
+damage), preserving the existing destination patch when growing an equivalent
+stack. Distinct resources still block cooking without consuming fuel or input
+(Core CookingLogic.java:205–210, 319–335).
