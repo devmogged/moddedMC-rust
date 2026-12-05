@@ -155,7 +155,8 @@ unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades use exact logical storage counts on the wide-menu host extension;
 native player/cursor counts remain unchanged. Default stack multipliers,
 cross-page downgrade guards and all ten right-click tier conversions are
-implemented, pending coordinator runtime validation. Dyeing is missing. Settings, full linked storage,
+implemented, pending coordinator runtime validation. Dye crafting preserves carrier identity
+and independent body/trim colors; native model tinting remains. Settings, full linked storage,
 deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
@@ -209,7 +210,8 @@ Release parity checklist (unit-checked; live scenarios remain pending):
   between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
 - [ ] Runtime verification of the new key-initialization and nested-view scenarios.
 - [x] Non-dye recipes and component-preserving upgrade transitions.
-- [ ] Dye recipe and independent body/trim model colors.
+- [x] Native dye crafting and independent saved body/trim colors.
+- [ ] Independent body/trim model colors on the client.
 - [ ] Conversion application and stack limit changes; see the upgrade contract.
 - [ ] Runtime verification of upgrade crafting and netherite fire resistance.
 

@@ -22,7 +22,10 @@ pub(super) fn finish(name: &str, finish: &super::Finish<'_>) -> Option<super::Fi
     {
         return None;
     }
-    Some(super::Finished { result, remainders: Vec::new() })
+    Some(super::Finished {
+        result,
+        remainders: Vec::new(),
+    })
 }
 
 fn dye_rgb(id: &str) -> Option<u32> {
