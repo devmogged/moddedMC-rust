@@ -439,6 +439,22 @@ mod extension_tests {
         ));
         assert!(
             WorldExtension::JournaledBlockItemPlacementPlan.available(InterfacePrefix {
+                size: std::mem::offset_of!(abi::BlockWorldV1, min_y),
+                ..api
+            })
+        );
+        let main_prefix = InterfacePrefix {
+            size: std::mem::offset_of!(abi::BlockWorldV1, min_y),
+            ..api
+        };
+        assert!(!WorldExtension::DimensionMinimumY.available(main_prefix));
+        let main_world = World {
+            api: main_prefix,
+            ..world
+        };
+        assert!(main_world.min_y().is_none());
+        assert!(
+            WorldExtension::DimensionMinimumY.available(InterfacePrefix {
                 size: size_of::<abi::BlockWorldV1>(),
                 ..api
             })
