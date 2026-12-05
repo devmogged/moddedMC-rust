@@ -97,7 +97,7 @@ fn named_factories_emit_the_saved_projectile_payloads() {
         let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
         assert!(payload.get(marker).is_some(), "{id}");
         if marker.ends_with("_owner") {
-            assert_eq!(payload[marker], serde_json::json!([0; 16]));
+            assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
         }
         if marker == "hemolymph_owner" {
             assert_eq!(payload["blood"], id == "alexsmobs:mosquito_spit");

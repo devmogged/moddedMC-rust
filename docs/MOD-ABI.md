@@ -1080,6 +1080,23 @@ controlled sweep contact. The projectile must still have a live lease and
 be at the reported contact point. Use only once for an accepted contact
 when the sweep itself did not apply block effects.
 
+The pre-world interface `moddedmc:named_projectiles` v1 registers server-side
+projectile factories backed by the calling mod's existing native actor
+callback. Require it with `projectile_world::require_named()`; register
+each namespaced ID after registering the actor kind. IDs must be unique
+and may not use the vanilla namespace. Width and height are finite values
+in 0.001–16 blocks. Failed mod registrations do not publish staged types.
+
+`NamedProjectiles::spawn` takes the registered ID, world, non-nil UUID,
+position and bounded mod-owned payload. An empty payload invokes the
+registered `ProjectileFactory::default_payload` callback; an explicit
+payload preserves launch-specific state. Both paths require a loaded
+chunk and use the registered geometry. The actor's owner, payload and
+named ID are persisted through the ordinary native actor save path.
+`/summon <id> [pos]` and `/execute summon <id>` use the ownerless factory
+default. Raw summon NBT, named-type selector predicates and custom
+client-side entity registry/rendering are not provided by this table.
+
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
 size 24). Register once on a block staged by the calling mod; all its states
