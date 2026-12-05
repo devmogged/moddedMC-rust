@@ -13,7 +13,7 @@ use moddedmc_api::{
     effects::{self, Effects},
     fluid_world::{self, FluidWorld},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
-    item_input::{self, ItemInput, Offer, Take},
+    item_input::{self, Offer, Take},
     player_transactions::{self, BlockEntityEdit, DurableBlockOverflowGive},
     resources::{self, Resources},
     stacks::{self, Displays, ItemStacks, StacksExtension},
@@ -41,7 +41,6 @@ struct Host {
     resources: Resources,
     fluids: FluidWorld,
     displays: Displays,
-    automation: ItemInput,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -165,7 +164,6 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         resources: resources::require()?,
         fluids: fluid_world::require()?,
         displays: stacks::require_displays()?,
-        automation,
     });
     Ok(())
 }
@@ -215,15 +213,7 @@ pub(super) fn register(
         Some(crate::place_block),
     )?;
     content.on_can_survive(registry, can_survive)?;
-    content.allow_sneak_use(registry, ID)?;
-    content.on_comparator_output(registry, &[ID], comparator)?;
-    content.on_replaced(registry, replaced)?;
-    let automation = HOST
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .automation;
-    automation.register(registry, &[ID], receive)?;
-    automation.register_output(registry, ID, 1, extract)
+    content.allow_sneak_use(registry, ID)
 }
 
 fn states() -> Option<&'static [[u32; 2]; 4]> {
@@ -275,7 +265,7 @@ fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
         })
 }
 
-fn comparator(world: World<'_>, pos: Pos, _: u32) -> u8 {
+pub(super) fn comparator(world: World<'_>, pos: Pos, _: u32) -> u8 {
     let info = world
         .block_entity(pos)
         .and_then(|nbt| Board::load(&nbt))
@@ -291,7 +281,7 @@ fn center(pos: Pos) -> [f64; 3] {
     [pos.x, pos.y, pos.z].map(|i| f64::from(i) + 0.5)
 }
 
-fn replaced(world: World<'_>, event: &ContentEvent) {
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     if matches!(event.reason, UNLOADED | MOVED_STATE_CHANGED)
         || facing(event.previous).is_none()
         || facing(event.state).is_some()
@@ -467,7 +457,7 @@ fn result_bytes(host: &Host, result: ResultItem) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+pub(super) fn receive(offer: Offer<'_>) -> u32 {
     u32::from(accept(offer).is_some())
 }
 
@@ -509,7 +499,7 @@ fn accept(offer: Offer<'_>) -> Option<()> {
     Some(())
 }
 
-fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     if take.slot != 0 {
         return None;
     }
