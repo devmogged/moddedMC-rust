@@ -25,13 +25,13 @@ client screenshot {"name":"package-filter-wildcard-input"}
 client screen_key {"key":"enter"}
 tick 10
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-expect following entity data:.*68B, 101B, 112B, 111B, 116B, 47B, 91B, 49B, 45B, 52B, 93B, 42B
+expect following entity data:.*68b, 101b, 112b, 111b, 116b, 47b, 91b, 49b, 45b, 52b, 93b, 42b
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-expect following entity data:.*68B, 101B, 112B, 111B, 116B, 47B, 91B, 49B, 45B, 52B, 93B, 42B
+expect following entity data:.*68b, 101b, 112b, 111b, 116b, 47b, 91b, 49b, 45b, 52b, 93b, 42b
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-45}
 client wait_chunks
 client-step 10 use {"ticks":1}

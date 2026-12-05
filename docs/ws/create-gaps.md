@@ -233,8 +233,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   addresses and ignores blank addresses. The fresh/restart scenario
   `create-logistics-port-clipboard.txt` passed on SHA-256
   `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
-  The standalone text protocol rejects wildcard input,
-  and the managed inventory protocol lacks integrated text fields. Target
+  The guarded standalone address editor now accepts wildcard punctuation and
+  slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
+  entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,
+  and reopened the editor with the restored address (37/37 steps).
+  The managed inventory protocol still lacks integrated text fields. Target
   connections, adjacent outbound pulling and animations were initially pending.
   Loaded train mail now supports a stock-client two-click station selection,
   five-block range, persisted relative station target and addressed exchange
