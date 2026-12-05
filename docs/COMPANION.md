@@ -181,6 +181,20 @@ together. Layouts may crop their background with `backgroundU`, `backgroundV`,
 `textureWidth` and `textureHeight`. Forms can draw up to four item model icons
 from the loaded pack, each with a `model` ID, `x`, `y` and square `size`.
 
+An optional `rangeBoard: true` selects a hold-and-release numeric board. Its
+named atlases supply `outer`, `bar_bg`, `bar`, `label`, `milestone`, all eight
+`frame_*` pieces, and `cursor_left`, `cursor`, `cursor_right`. The optional
+`rangeSound` resource ID supplies local selection feedback. State specifies
+`title`, `action`, `target` (block XYZ), `face` (vanilla direction ID),
+`row_labels`, `min`, `max`, `step`, `row`, `value`, `milestone` (in steps),
+`suffix`, `signed` and `nonzero`. The companion opens after five ticks of
+holding use on the matching target; release submits the selected zero-based
+row and integer value as space-separated text. Pointer and wheel movement
+only preview values locally, with Shift selecting milestone increments.
+Dismissal cancels the token. The server must validate the target, session,
+row and value before committing. A conventional list layout in the same
+entry provides the compatibility fallback for older companions.
+
 ## Pack wave overlays (version 3)
 
 A version 3 entry in the screen catalog declares `titlePrefix`, optional

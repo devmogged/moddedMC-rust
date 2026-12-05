@@ -44,7 +44,7 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
-        "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
+        "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip", "assert_measurement",
@@ -54,6 +54,7 @@ public final class Testkit implements FabricClientGameTest {
     private long previousCommandTick;
     private long sincePreviousCommand;
     private int lastPort;
+    private final Set<KeyMapping> heldKeys = new HashSet<>();
 
     @Override public void runTest(ClientGameTestContext context) {
         String token = System.getenv("MODDEDMC_TESTKIT_TOKEN");
@@ -144,6 +145,8 @@ public final class Testkit implements FabricClientGameTest {
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
         });
+        for (var key : heldKeys) ctx.getInput().releaseKey(key);
+        heldKeys.clear();
         tick();
     }
     private JsonObject join(Wire.Request r, int port) {
@@ -997,10 +1000,33 @@ public final class Testkit implements FabricClientGameTest {
                         .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown mapping"));
                 });
                 int duration = integer(a, "ticks", 1, 100000, 1);
-                hold(r, key, duration);
+                String phase = a.has("phase") ? Wire.string(a, "phase") : "tap";
+                switch (phase) {
+                    case "tap" -> {
+                        if (heldKeys.contains(key)) throw new IllegalArgumentException("Mapping already held");
+                        hold(r, key, duration);
+                    }
+                    case "hold" -> {
+                        if (!heldKeys.add(key)) throw new IllegalArgumentException("Mapping already held");
+                        ctx.getInput().holdKey(key);
+                        try { waitTicks(r, duration); }
+                        catch (RuntimeException e) {
+                            heldKeys.remove(key);
+                            ctx.getInput().releaseKey(key);
+                            throw e;
+                        }
+                    }
+                    case "release" -> {
+                        if (!heldKeys.remove(key)) throw new IllegalArgumentException("Mapping not held");
+                        ctx.getInput().releaseKey(key);
+                        waitTicks(r, duration);
+                    }
+                    default -> throw new IllegalArgumentException("Invalid input phase");
+                }
                 JsonObject result = playerPosition();
                 result.addProperty("ticks", duration);
                 result.addProperty("mapping", key.getName());
+                result.addProperty("phase", phase);
                 yield result;
             }
             case "hotbar_select" -> {
@@ -1039,6 +1065,19 @@ public final class Testkit implements FabricClientGameTest {
                 yield result;
             }
             case "read_screen" -> readScreen(a);
+            case "screen_move" -> {
+                ctx.runOnClient(mc -> {
+                    Screen screen = mc.gui.screen();
+                    if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
+                    int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
+                    // The native mouse handler discards movement in an unfocused window.
+                    // Deliver the same GUI event without focusing or moving the OS pointer.
+                    screen.mouseMoved(x, y);
+                });
+                waitTicks(r, 1);
+                yield readScreen(a);
+            }
             case "screen_key" -> {
                 String key = Wire.string(a, "key");
                 var event = switch (key) {
