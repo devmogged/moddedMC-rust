@@ -590,7 +590,9 @@ impl InteractionBehavior for Kind {
                         // SAFETY: the extended event and all borrowed fields live through the call.
                         unsafe { callback(&raw const event) }
                     }
-                    DamageCallback::Legacy(_) => unreachable!(),
+                    DamageCallback::Legacy(callback) => unsafe {
+                        callback(&raw const details.base)
+                    },
                 }
             }
         }
