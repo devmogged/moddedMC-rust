@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 use fastnbt::Value;
 
@@ -26,6 +26,7 @@ impl Inventory {
                 return None;
             };
             let slot = slots.get_mut(usize::from(slot.cast_unsigned()))?;
+            normalize(&mut stack);
             if slot.replace(stack).is_some() {
                 return None;
             }
@@ -34,7 +35,12 @@ impl Inventory {
     }
 
     pub(crate) fn stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
+        self.page_stacks(0..self.slots.len())
+    }
+
+    pub(crate) fn page_stacks(&self, range: Range<usize>) -> Option<Vec<Option<Vec<u8>>>> {
         self.slots
+            .get(range)?
             .iter()
             .map(|slot| match slot {
                 Some(stack) => fastnbt::to_bytes(stack).ok().map(Some),
@@ -43,34 +49,41 @@ impl Inventory {
             .collect()
     }
 
-    pub(crate) fn matches<'a>(
+    pub(crate) fn matches_page<'a>(
         &self,
+        range: Range<usize>,
         before: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> bool {
-        before.len() == self.slots.len()
-            && self
-                .slots
-                .iter()
-                .zip(before)
-                .all(|(saved, before)| match (saved, before) {
-                    (None, None) => true,
-                    (Some(saved), Some(before)) => fastnbt::from_bytes::<Compound>(before)
-                        .as_ref()
-                        .is_ok_and(|before| before == saved),
-                    _ => false,
-                })
+        self.slots.get(range).is_some_and(|slots| {
+            before.len() == slots.len()
+                && slots
+                    .iter()
+                    .zip(before)
+                    .all(|(saved, before)| match (saved, before) {
+                        (None, None) => true,
+                        (Some(saved), Some(before)) => decode_stack(before)
+                            .as_ref()
+                            .is_some_and(|before| before == saved),
+                        _ => false,
+                    })
+        })
     }
 
-    pub(crate) fn replace<'a>(
+    pub(crate) fn replace_page<'a>(
         &mut self,
-        slots: impl Iterator<Item = Option<&'a [u8]>>,
+        range: Range<usize>,
+        slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> Option<Vec<u8>> {
-        self.slots = slots
-            .map(|stack| match stack {
-                Some(stack) => fastnbt::from_bytes(stack).ok().map(Some),
-                None => Some(None),
-            })
-            .collect::<Option<_>>()?;
+        let page = self.slots.get_mut(range)?;
+        if slots.len() != page.len() {
+            return None;
+        }
+        for (slot, stack) in page.iter_mut().zip(slots) {
+            *slot = match stack {
+                Some(stack) => Some(decode_stack(stack)?),
+                None => None,
+            };
+        }
         self.encode()
     }
 
@@ -90,30 +103,35 @@ impl Inventory {
         fastnbt::to_bytes(&self.entity).ok()
     }
 
-    pub(crate) fn insert_one(&mut self, bytes: &[u8], limit: u32) -> Option<()> {
+    pub(crate) fn insert_one(&mut self, bytes: &[u8], limit: u32) -> Option<usize> {
         if limit == 0 {
             return None;
         }
-        let mut offered: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let mut offered = decode_stack(bytes)?;
         if offered.get("count") != Some(&Value::Int(1)) {
             return None;
         }
-        if let Some((stack, count)) = self.slots.iter_mut().flatten().find_map(|stack| {
-            let Value::Int(count) = *stack.get("count")? else {
-                return None;
-            };
-            if count < 1 || count as u32 >= limit {
-                return None;
-            }
-            offered.insert("count".into(), Value::Int(count));
-            (*stack == offered).then_some((stack, count))
-        }) {
+        if let Some((index, stack, count)) =
+            self.slots.iter_mut().enumerate().find_map(|(index, slot)| {
+                let stack = slot.as_mut()?;
+                let Value::Int(count) = *stack.get("count")? else {
+                    return None;
+                };
+                if count < 1 || count as u32 >= limit {
+                    return None;
+                }
+                offered.insert("count".into(), Value::Int(count));
+                (*stack == offered).then_some((index, stack, count))
+            })
+        {
             stack.insert("count".into(), Value::Int(count + 1));
+            Some(index)
         } else {
             offered.insert("count".into(), Value::Int(1));
-            *self.slots.iter_mut().find(|slot| slot.is_none())? = Some(offered);
+            let index = self.slots.iter().position(Option::is_none)?;
+            self.slots[index] = Some(offered);
+            Some(index)
         }
-        Some(())
     }
 
     pub(crate) fn take_one(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
@@ -127,7 +145,7 @@ impl Inventory {
         }
         let item = fastnbt::to_bytes(&stack).ok()?;
         if let Some(expected) = expected {
-            if fastnbt::from_bytes::<Compound>(expected).ok()? != stack {
+            if decode_stack(expected)? != stack {
                 return None;
             }
             *slot = if count == 1 {
@@ -148,6 +166,23 @@ impl Inventory {
     }
 }
 
+fn decode_stack(bytes: &[u8]) -> Option<Compound> {
+    let mut stack = fastnbt::from_bytes(bytes).ok()?;
+    normalize(&mut stack);
+    Some(stack)
+}
+
+fn normalize(stack: &mut Compound) {
+    // The host may save a default stack with an explicit empty component patch.
+    if matches!(stack.get("components"), Some(Value::Compound(components)) if components.is_empty())
+    {
+        stack.remove("components");
+    }
+    if !stack.contains_key("count") {
+        stack.insert("count".into(), Value::Int(1));
+    }
+}
+
 pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
     // The source normalizes by the internal slot limit and each item's native stack size.
     if fill > 0.0 {
@@ -160,6 +195,20 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_default_component_patch_matches_an_omitted_patch() {
+        let id = Value::String("minecraft:diamond".into());
+        let mut stack = Compound::from([("id".into(), id.clone())]);
+        let canonical = Compound::from([
+            ("id".into(), id),
+            ("count".into(), Value::Int(1)),
+            ("components".into(), Value::Compound(Compound::new())),
+        ]);
+        let bytes = fastnbt::to_bytes(&canonical).expect("serialize canonical stack");
+        normalize(&mut stack);
+        assert_eq!(decode_stack(&bytes), Some(stack));
+    }
 
     #[test]
     fn occupied_slot_keeps_item_components_and_rejects_a_stale_preimage() {
@@ -180,14 +229,18 @@ mod tests {
         let bytes = fastnbt::to_bytes(&original).expect("serialize empty barrel");
         let mut empty = Inventory::read(&bytes, 27).expect("read empty barrel");
         let updated = empty
-            .replace((0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())))
+            .replace_page(
+                0..27,
+                (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())),
+            )
             .expect("write barrel");
         let restored = Inventory::read(&updated, 27).expect("read updated barrel");
 
-        assert!(
-            restored.matches((0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())))
-        );
-        assert!(!restored.matches((0..27).map(|_| None)));
+        assert!(restored.matches_page(
+            0..27,
+            (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice()))
+        ));
+        assert!(!restored.matches_page(0..27, (0..27).map(|_| None)));
         assert!(Inventory::read(&updated, 26).is_none());
     }
 }

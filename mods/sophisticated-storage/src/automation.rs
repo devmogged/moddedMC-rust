@@ -4,7 +4,7 @@ use moddedmc_api::{
     item_input::{self, Offer, OutputQuery, Take},
 };
 
-use crate::{API, MENU, STORAGE_ACCESS, barrel, inventory::Inventory};
+use crate::{API, MENU, View, barrel, inventory::Inventory, pages::Page};
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
@@ -43,16 +43,17 @@ fn receive(offer: Offer<'_>) -> u32 {
         let api = API.get()?;
         let capacity = api.stacks.info(offer.stack)?.max_count;
         let (snapshot, mut inventory) = snapshot(offer.world, offer.position, offer.state)?;
-        inventory.insert_one(offer.stack, capacity)?;
-        Some(offer.simulate || persist(offer.world, offer.position, &snapshot, inventory)?)
+        let slot = inventory.insert_one(offer.stack, capacity)?;
+        Some(offer.simulate || persist(offer.world, offer.position, &snapshot, inventory, slot)?)
     };
     u32::from(accept().unwrap_or(false))
 }
 
 fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let (snapshot, mut inventory) = snapshot(take.world, take.position, take.state)?;
-    let item = inventory.take_one(usize::try_from(take.slot).ok()?, take.expected)?;
-    if take.expected.is_some() && !persist(take.world, take.position, &snapshot, inventory)? {
+    let slot = usize::try_from(take.slot).ok()?;
+    let item = inventory.take_one(slot, take.expected)?;
+    if take.expected.is_some() && !persist(take.world, take.position, &snapshot, inventory, slot)? {
         return None;
     }
     Some(item)
@@ -69,19 +70,23 @@ fn persist(
     pos: Pos,
     snapshot: &EntitySnapshot,
     mut inventory: Inventory,
+    slot: usize,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let stacks = inventory.stacks()?;
+    let page = Page::containing(barrel(snapshot.state)?.slots, slot)?;
+    let view = View {
+        position: pos,
+        incarnation: snapshot.incarnation,
+        page: page.index,
+    };
+    let stacks = page.stacks(&inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let ok = api.menus.mutate(
-        world,
-        menu,
-        snapshot.incarnation,
-        &vec![STORAGE_ACCESS; stacks.len()],
-        &stacks,
-        || world.compare_entity(pos, snapshot, &saved),
-    );
+    let ok = api
+        .menus
+        .mutate(world, menu, view.menu_id(), &page.access(), &stacks, || {
+            world.compare_entity(pos, snapshot, &saved)
+        });
     if ok {
         world.update_comparator_output(pos);
     }
