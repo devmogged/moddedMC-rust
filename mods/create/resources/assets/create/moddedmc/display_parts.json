@@ -104,6 +104,8 @@
   "logistics/frogport/body": "create:block/package_frogport/body",
   "logistics/frogport/head": "create:block/package_frogport/head",
   "logistics/frogport/head_goggles": "create:block/package_frogport/head_goggles",
+  "goggles/head": "create:block/goggles",
+  "goggles/icon": "create:item/goggles",
   "logistics/package/cardboard_package_12x12": "create:item/cardboard_package_12x12",
   "logistics/package/cardboard_package_10x12": "create:item/cardboard_package_10x12",
   "logistics/package/cardboard_package_10x8": "create:item/cardboard_package_10x8",
