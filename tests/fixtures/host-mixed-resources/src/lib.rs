@@ -130,6 +130,8 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         7 => ("Fluid", 500),
         8 => ("ItemsCount", -1),
         9 => ("Fluid", 1000),
+        10 => ("ItemsCount", -2),
+        11 => ("ItemsCount", 2),
         _ => return None,
     };
     let old = value(&nbt, key)?;
@@ -245,9 +247,17 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                 && world.entity_snapshot(AUDIT)?.nbt == audit.nbt,
         );
     }
-    if operation <= 3 {
-        let at = if operation == 3 { pos(4, 3) } else { pos(2, 3) };
-        let slot = if operation == 3 { 27 } else { 0 };
+    if matches!(operation, 1..=3 | 10 | 11) {
+        let at = match operation {
+            3 => pos(4, 3),
+            10 | 11 => pos(7, 3),
+            _ => pos(2, 3),
+        };
+        let slot = match operation {
+            3 => 27,
+            10 | 11 => 1,
+            _ => 0,
+        };
         let state = read(world, at)?;
         let c = containers::require().ok()?.at(world, at, NO_FACE)?;
         let transfer = containers::require_mixed_item_transfer().ok()?;
@@ -292,6 +302,21 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                     return Some(false);
                 }
             }
+        }
+        if operation == 10
+            && (count(c.stack(slot))? != 62
+                || transfer.compare(
+                    &c,
+                    slot,
+                    state,
+                    &expected,
+                    &stack(4, "Durable Diamond"),
+                    true,
+                    &edits,
+                )
+                || c.stack(slot) != Some(expected.clone()))
+        {
+            return Some(false);
         }
         let expected_count = count(c.stack(slot))? - delta;
         if !transfer.compare(&c, slot, state, &expected, &moved, insert, &edits)
@@ -503,6 +528,8 @@ impl Mod for Fixture {
             ("mixed_tank_drain", 7),
             ("mixed_reject", 8),
             ("mixed_source_drain", 9),
+            ("mixed_partial_fill", 10),
+            ("mixed_partial_drain", 11),
         ] {
             reg.add_command(name, "Mixed resource transaction probe", tag)?;
         }

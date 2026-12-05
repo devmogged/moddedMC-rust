@@ -18,6 +18,8 @@ cmd data merge block 6 150 3 {Amount:0}
 cmd setblock 7 150 3 minecraft:barrel
 cmd item replace block 7 150 3 container.0 with minecraft:diamond[minecraft:custom_name="Durable Diamond"] 64
 await-cmd 10 block data: 64$ && data get block 7 150 3 Items[0].count
+cmd item replace block 7 150 3 container.1 with minecraft:diamond[minecraft:custom_name="Durable Diamond"] 62
+await-cmd 10 block data: 62$ && data get block 7 150 3 Items[1].count
 cmd setblock 8 150 3 minecraft:shulker_box
 cmd mixed_reject
 await 30 mixed resource probe tag=8 passed=true
@@ -61,6 +63,15 @@ await 30 mixed resource probe tag=9 passed=true
 await-cmd 10 block data: 3000$ && data get block 1 150 1 Fluid
 await-cmd 10 block data: 8$ && data get block 1 150 2 Transfers
 await-cmd 10 Test passed && execute if block 9 150 3 minecraft:air
+cmd mixed_partial_fill
+await 30 mixed resource probe tag=10 passed=true
+await-cmd 10 block data: 4$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 64$ && data get block 7 150 3 Items[1].count
+cmd mixed_partial_drain
+await 30 mixed resource probe tag=11 passed=true
+await-cmd 10 block data: 6$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 62$ && data get block 7 150 3 Items[1].count
+await-cmd 10 block data: 10$ && data get block 1 150 2 Transfers
 stop
 start
 cmd forceload add 0 0
@@ -69,7 +80,9 @@ await-cmd 10 block data: 2$ && data get block 2 150 3 Items[0].count
 await-cmd 10 Durable Diamond && data get block 2 150 3 Items[0].components
 await-cmd 10 block data: 2$ && data get block 3 150 3 Items[0].count
 await-cmd 10 block data: 3000$ && data get block 1 150 1 Fluid
-await-cmd 10 block data: 8$ && data get block 1 150 2 Transfers
+await-cmd 10 block data: 10$ && data get block 1 150 2 Transfers
+await-cmd 10 block data: 64$ && data get block 7 150 3 Items[0].count
+await-cmd 10 block data: 62$ && data get block 7 150 3 Items[1].count
 await-cmd 10 block data: 0$ && data get block 6 150 3 Amount
 await-cmd 10 Test passed && execute if block 5 150 3 minecraft:cauldron
 reject (?i)panicked
