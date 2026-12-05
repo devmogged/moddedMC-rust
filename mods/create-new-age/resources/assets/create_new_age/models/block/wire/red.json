@@ -1,0 +1,6 @@
+{
+    "parent": "create_new_age:block/wire/copper",
+    "textures": {
+        "wire": "create_new_age:wire/red"
+    }
+}
