@@ -124,16 +124,34 @@ pub(crate) fn register_strata(
     items: Items,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for (path, name) in [
-        ("raw_scarlet_neodymium", "Raw Scarlet Neodymium"),
-        ("raw_azure_neodymium", "Raw Azure Neodymium"),
+    for (path, name, carrier) in [
+        (
+            "raw_scarlet_neodymium",
+            "Raw Scarlet Neodymium",
+            "minecraft:raw_iron",
+        ),
+        (
+            "raw_azure_neodymium",
+            "Raw Azure Neodymium",
+            "minecraft:raw_iron",
+        ),
+        (
+            "scarlet_neodymium_ingot",
+            "Scarlet Neodymium Ingot",
+            "minecraft:iron_ingot",
+        ),
+        (
+            "azure_neodymium_ingot",
+            "Azure Neodymium Ingot",
+            "minecraft:iron_ingot",
+        ),
     ] {
         items.add_item(
             registry,
             &Item {
                 id: &format!("alexscaves:{path}"),
                 display_name: name,
-                carrier: "minecraft:raw_iron",
+                carrier,
                 model: &format!("alexscaves:item/{path}"),
             },
         )?;

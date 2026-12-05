@@ -1,0 +1,81 @@
+# Raw neodymium comes from a fixture until Magnetic Caves generates naturally.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content item alexscaves:azure_neodymium_ingot
+cmd difficulty peaceful
+botstart smith
+await 30 \[bot\] joined as smith
+bot physics manual
+cmd tp smith 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd forceload add 1023 1020 1027 1027
+await-cmd 30 Test passed && execute if loaded 1025 104 1023
+cmd fill 1023 104 1020 1027 104 1027 minecraft:stone
+cmd fill 1023 105 1020 1027 108 1027 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+await-cmd 10 Test passed && execute if block 1024 105 1023 minecraft:crafting_table
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with alexscaves:raw_scarlet_neodymium 3
+cmd item replace entity smith hotbar.1 with alexscaves:raw_azure_neodymium 3
+cmd item replace entity smith hotbar.2 with minecraft:iron_ingot 6
+await-cmd 10 Found 6 matching item && clear smith minecraft:iron_ingot 0
+bot use 1024 105 1023 east
+wait 1
+bot expect slot 37 minecraft:raw_iron 3
+bot expect slot 38 minecraft:raw_iron 3
+bot expect slot 39 minecraft:iron_ingot 6
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 37 left
+bot inventory-click 38 left
+bot inventory-click 3 right
+bot inventory-click 38 left
+bot inventory-click 39 left
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+bot inventory-click 39 left
+wait 1
+bot expect slot 0 minecraft:air 0
+
+# Replacing the blue ore in the mixed recipe makes the red ingot available.
+bot inventory-click 3 left
+bot inventory-click 38 left
+bot inventory-click 37 left
+bot inventory-click 3 left
+wait 1
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear smith alexscaves:scarlet_neodymium_ingot 0
+
+bot use 1024 105 1023 east
+wait 1
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 39 left
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+wait 1
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_neodymium_ingot 0
+cmd clear smith minecraft:iron_ingot 0
+await 5 No items were found on player smith
+bot quit
+stop
+start
+botstart smith
+await 30 \[bot\] joined as smith
+await-cmd 10 Found 1 matching item && clear smith alexscaves:scarlet_neodymium_ingot 0
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_neodymium_ingot 0
+reject \[bot\] error:|panicked
+bot quit
+stop
