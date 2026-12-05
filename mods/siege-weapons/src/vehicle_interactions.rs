@@ -94,8 +94,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
             });
         return;
     }
-    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement) {
-        cache_insert(
+    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement)
+        && !cache_machine(
+            runtime,
+            world,
             uuid_key(&actor.uuid),
             MachineRecord {
                 dimension: world
@@ -105,10 +107,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
     }
     if let Some(kind) = action.loaded {
         let (sound, volume) = audio::loaded(kind);
@@ -369,44 +371,6 @@ fn repair_amount(max_health: f32, bonus: u32) -> u32 {
     (max_health * 0.05 + bonus as f32) as u32
 }
 
-pub(super) fn destroy_cart(
-    runtime: Runtime,
-    world: World<'_>,
-    actor: native_entity::Actor<'_>,
-    cart: &Cart,
-    expected: &[u8],
-) {
-    if cart.kind == CartKind::SmallHorse {
-        cart_inventory::unloaded(world, actor.uuid);
-        // The host journal admits root entities only. Dismount living
-        // passengers before checkpointing; the dead cart remains closed if
-        // any dismount or the subsequent durable decision is rejected.
-        for id in runtime.apis.mobs.passengers(actor.entity) {
-            if !runtime
-                .apis
-                .entities
-                .with_entity(world, id, |rider| rider.stop_riding())
-                .unwrap_or(false)
-            {
-                return;
-            }
-        }
-        if !runtime.apis.mobs.passengers(actor.entity).is_empty() {
-            return;
-        }
-        let _ = cart_inventory::destroy(
-            runtime,
-            world,
-            actor.entity,
-            actor.uuid,
-            expected,
-            !cart.discard_without_drops,
-        );
-    } else {
-        actor.entity.discard();
-    }
-}
-
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let (Some(key), Some(actor_tick)) = (event.registry_key, event.actor_tick) else {
         return false;
@@ -500,8 +464,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         ActorData::Cart(cart) => Some(cart.kind),
         _ => None,
     };
-    if let ActorData::Machine(machine) = data {
-        cache_insert(
+    if let ActorData::Machine(machine) = data
+        && !cache_machine(
+            runtime,
+            event.world,
             key,
             MachineRecord {
                 dimension: event
@@ -512,10 +478,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, event.world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
     }
     let _ = runtime.apis.effects.emit_game_event(
         event.world,
@@ -538,8 +504,8 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
             if kind == CartKind::SmallHorse {
                 cart_inventory::unloaded(event.world, uuid);
             }
-            // The discard interface requires a serial world tick, outside
-            // this damage callback. The zero-health marker drives that retry.
+            // The actor tick queues the saved zero-health state for disposal
+            // during the serial content tick.
         } else {
             event.actor.discard();
         }

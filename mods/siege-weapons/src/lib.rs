@@ -11,7 +11,7 @@ mod vehicle_interactions;
 
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
 
 use moddedmc_api::{
@@ -61,7 +61,9 @@ const MAX_PROJECTILE_AGE: u16 = 3200;
 
 static APIS: OnceLock<Apis> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-static MACHINE_CACHE: OnceLock<Mutex<BTreeMap<String, MachineRecord>>> = OnceLock::new();
+// The machine index is shared across dimensions. Hold this lock through
+// every archive write and through a launch's read, preflush and publication.
+static MACHINE_CACHE: Mutex<BTreeMap<String, MachineRecord>> = Mutex::new(BTreeMap::new());
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
@@ -324,7 +326,7 @@ impl Mod for SiegeWeapons {
         }
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
-        apis.content.on_tick(registry, siege_table::tick)?;
+        apis.content.on_tick(registry, tick_content)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
@@ -336,6 +338,11 @@ impl Mod for SiegeWeapons {
         });
         Ok(())
     }
+}
+
+fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    cart_inventory::discard_pending(world);
+    siege_table::tick(world, tick, events);
 }
 
 fn on_actor(event: Event<'_>) -> bool {
@@ -419,26 +426,31 @@ fn on_actor(event: Event<'_>) -> bool {
                         .unwrap_or("minecraft:overworld")
                         .to_owned();
                     if event.phase == Phase::Loaded {
-                        let mut records = read_machines(runtime, event.world);
-                        if let Some(record) = records.get(&key)
-                            && record.machine.revision > machine.revision
                         {
-                            machine = record.machine.clone();
+                            let mut cache = machine_cache();
+                            let mut records = read_machines(runtime, event.world);
+                            if let Some(record) = records.get(&key)
+                                && record.machine.revision > machine.revision
+                            {
+                                machine = record.machine.clone();
+                            }
+                            machine.apply_health_config(config::get());
+                            machine.restore_level_catapult();
+                            records.insert(
+                                key.clone(),
+                                MachineRecord {
+                                    dimension,
+                                    position,
+                                    machine: machine.clone(),
+                                },
+                            );
+                            let _ = write_machines(runtime, event.world, &records);
+                            *cache = records;
                         }
-                        machine.apply_health_config(config::get());
-                        machine.restore_level_catapult();
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         if let Some(name) = &machine.custom_name {
                             let _ = event.actor.entity.set_custom_name(name);
                         }
-                        let record = MachineRecord {
-                            dimension,
-                            position,
-                            machine: machine.clone(),
-                        };
-                        records.insert(key.clone(), record.clone());
-                        cache_replace(records.clone());
-                        let _ = write_machines(runtime, event.world, &records);
                         if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
                             let _ = event.actor.set_data(&data);
                         }
@@ -618,12 +630,10 @@ fn on_actor(event: Event<'_>) -> bool {
                                 &key,
                                 &record,
                                 &shots,
-                            ) {
-                                cache_insert(key.clone(), record.clone());
-                                if record.machine.kind() == WeaponKind::Ballista {
-                                    let (sound, volume) = audio::shot(WeaponKind::Ballista);
-                                    play_sound(runtime, event.world, position, sound, volume);
-                                }
+                            ) && record.machine.kind() == WeaponKind::Ballista
+                            {
+                                let (sound, volume) = audio::shot(WeaponKind::Ballista);
+                                play_sound(runtime, event.world, position, sound, volume);
                             }
                             // Rejection leaves both source preimages intact.
                             // Never fall back to individual spawns or write a
@@ -639,15 +649,15 @@ fn on_actor(event: Event<'_>) -> bool {
                             }
                             return true;
                         }
-                        cache_insert(key.clone(), record.clone());
-                        let index_saved = if record.machine.revision != previous_revision
-                            || position_changed
-                            || !shots.is_empty()
-                        {
-                            persist_cache(runtime, event.world)
-                        } else {
-                            true
-                        };
+                        let index_saved = cache_machine(
+                            runtime,
+                            event.world,
+                            key.clone(),
+                            record.clone(),
+                            record.machine.revision != previous_revision
+                                || position_changed
+                                || !shots.is_empty(),
+                        );
                         let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
                             .is_some_and(|data| event.actor.set_data(&data));
                         if let Some(sound) = draw_sound {
@@ -675,8 +685,13 @@ fn on_actor(event: Event<'_>) -> bool {
                                 },
                             );
                             if accepted == 0 {
-                                cache_insert(key.clone(), record.clone());
-                                let restored_index = persist_cache(runtime, event.world);
+                                let restored_index = cache_machine(
+                                    runtime,
+                                    event.world,
+                                    key.clone(),
+                                    record.clone(),
+                                    true,
+                                );
                                 let restored_actor =
                                     encode_actor(&ActorData::Machine(record.machine.clone()))
                                         .is_some_and(|data| event.actor.set_data(&data));
@@ -760,15 +775,11 @@ fn on_actor(event: Event<'_>) -> bool {
                         event.actor.entity.discard();
                         return true;
                     }
-                    if cart.health <= 0.0 {
-                        if event.phase == Phase::Tick {
-                            vehicle_interactions::destroy_cart(
-                                runtime,
-                                event.world,
-                                event.actor,
-                                &cart,
-                                &bytes,
-                            );
+                    if cart.health == 0.0 {
+                        if cart.kind == CartKind::SmallHorse {
+                            cart_inventory::queue_discard(event.world, event.actor.uuid, bytes);
+                        } else if event.phase == Phase::Tick {
+                            event.actor.entity.discard();
                         }
                         return true;
                     }
@@ -887,14 +898,9 @@ fn on_actor(event: Event<'_>) -> bool {
             // must not silently erase an authoritative archive.
             cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
-            let mut records = cache_snapshot();
-            if records.remove(&key).is_some() {
-                cache_replace(records.clone());
-                if !write_machines(runtime, event.world, &records) {
-                    moddedmc_api::warn(
-                        "siegeweapons: failed to persist removed weapon index cleanup",
-                    );
-                }
+            let mut records = machine_cache();
+            if records.remove(&key).is_some() && !write_machines(runtime, event.world, &records) {
+                moddedmc_api::warn("siegeweapons: failed to persist removed weapon index cleanup");
             }
             true
         }
@@ -1042,8 +1048,9 @@ fn place_vehicle(
     };
     let uuid = new_actor_uuid();
     let key = uuid_key(&uuid);
-    let mut records = cache_snapshot();
     if let ActorData::Machine(machine) = &actor_data {
+        let mut cache = machine_cache();
+        let mut records = cache.clone();
         records.extend(read_machines(runtime, world));
         if records.len() >= MAX_MACHINES {
             return false;
@@ -1063,7 +1070,7 @@ fn place_vehicle(
         if !write_machines(runtime, world, &records) {
             return false;
         }
-        cache_replace(records.clone());
+        *cache = records;
     }
     let spawn = Spawn {
         uuid,
@@ -1079,9 +1086,9 @@ fn place_vehicle(
         .spawn(&world, runtime.actor_kind, &spawn)
     {
         if matches!(actor_data, ActorData::Machine(_)) {
+            let mut records = machine_cache();
             records.remove(&key);
             let _ = write_machines(runtime, world, &records);
-            cache_replace(records);
         }
         return false;
     }
@@ -2560,7 +2567,53 @@ fn publish_launch(
     let Some(replacement) = encode_actor(&ActorData::Machine(record.machine.clone())) else {
         return false;
     };
-    let archive_before = runtime.apis.saved.read(&world, runtime.machine_index);
+    let outputs: Vec<_> = prepared
+        .iter()
+        .map(|projectile| (runtime.actor_kind, projectile.spawn()))
+        .collect();
+    publish_machine_index(
+        key,
+        record,
+        || runtime.apis.saved.read(&world, runtime.machine_index),
+        |before, after| {
+            // The journal needs the current index on disk before it can
+            // publish the spent round and every projectile together.
+            if before.is_some_and(|bytes| {
+                runtime
+                    .apis
+                    .saved
+                    .commit(&world, runtime.machine_index, bytes)
+                    != Some(true)
+            }) {
+                return false;
+            }
+            runtime.apis.actor_publication.compare_publish(
+                world,
+                actor.entity,
+                actor.uuid,
+                native_entity::PayloadEdit {
+                    expected,
+                    replacement: &replacement,
+                },
+                moddedmc_api::block_output::ArchiveEdit {
+                    key: runtime.machine_index,
+                    expected: before,
+                    replacement: after,
+                },
+                &outputs,
+            )
+        },
+    )
+}
+
+fn publish_machine_index(
+    key: &str,
+    record: &MachineRecord,
+    read: impl FnOnce() -> Option<Vec<u8>>,
+    publish: impl FnOnce(Option<&[u8]>, &[u8]) -> bool,
+) -> bool {
+    let mut cache = machine_cache();
+    let archive_before = read();
     let mut records: BTreeMap<String, MachineRecord> = match archive_before.as_deref() {
         Some(bytes) if bytes.len() <= 4 * 1024 * 1024 => {
             let Ok(records) = serde_json::from_slice(bytes) else {
@@ -2581,37 +2634,11 @@ fn publish_launch(
     let Some(archive_after) = encode_machine_index(&records) else {
         return false;
     };
-    let outputs: Vec<_> = prepared
-        .iter()
-        .map(|projectile| (runtime.actor_kind, projectile.spawn()))
-        .collect();
-    // The index is updated in memory during ordinary ticks. The host journal
-    // requires its exact preimage on disk; flush only that unchanged image,
-    // never the spent round, before submitting the publication decision.
-    if let Some(before) = archive_before.as_deref()
-        && runtime
-            .apis
-            .saved
-            .commit(&world, runtime.machine_index, before)
-            != Some(true)
-    {
+    if !publish(archive_before.as_deref(), &archive_after) {
         return false;
     }
-    runtime.apis.actor_publication.compare_publish(
-        world,
-        actor.entity,
-        actor.uuid,
-        native_entity::PayloadEdit {
-            expected,
-            replacement: &replacement,
-        },
-        moddedmc_api::block_output::ArchiveEdit {
-            key: runtime.machine_index,
-            expected: archive_before.as_deref(),
-            replacement: &archive_after,
-        },
-        &outputs,
-    )
+    cache.insert(key.to_owned(), record.clone());
+    true
 }
 
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
@@ -2651,41 +2678,26 @@ fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, Machine
     records
 }
 
-fn cache_snapshot() -> BTreeMap<String, MachineRecord> {
+fn machine_cache() -> MutexGuard<'static, BTreeMap<String, MachineRecord>> {
     MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
 }
 
 fn cache_get(key: &str) -> Option<MachineRecord> {
-    MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(key)
-        .cloned()
+    machine_cache().get(key).cloned()
 }
 
-fn cache_insert(key: String, record: MachineRecord) {
-    MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(key, record);
-}
-
-fn cache_replace(records: BTreeMap<String, MachineRecord>) {
-    *MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = records;
-}
-
-fn persist_cache(runtime: Runtime, world: World<'_>) -> bool {
-    let records = cache_snapshot();
-    records.len() <= MAX_MACHINES && write_machines(runtime, world, &records)
+fn cache_machine(
+    runtime: Runtime,
+    world: World<'_>,
+    key: String,
+    record: MachineRecord,
+    persist: bool,
+) -> bool {
+    let mut records = machine_cache();
+    records.insert(key, record);
+    !persist || write_machines(runtime, world, &records)
 }
 
 fn write_machines(
@@ -2827,6 +2839,95 @@ mod tests {
             assert!(prepare_launch(&loaded, &invalid, parent, config).is_none());
             let spent = encode_actor(&ActorData::Machine(machine)).unwrap();
             assert!(prepare_launch(&spent, &shots, parent, config).is_none());
+        }
+    }
+
+    #[test]
+    fn launches_in_two_dimensions_preserve_both_spent_rounds() {
+        use std::{sync::mpsc, thread};
+
+        let loaded: Vec<_> = ["minecraft:overworld", "minecraft:the_nether"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, dimension)| {
+                let owner = [1 + i as u8; 16];
+                let mut machine = Machine::new(WeaponKind::Ballista, owner, 0.0).unwrap();
+                assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+                (
+                    uuid_key(&owner),
+                    MachineRecord {
+                        dimension: dimension.into(),
+                        position: [0.0, 64.0, 0.0],
+                        machine,
+                    },
+                )
+            })
+            .collect();
+        let archive = encode_machine_index(&loaded.iter().cloned().collect()).unwrap();
+        let durable = Mutex::new((archive, Vec::new()));
+        let mut launched = loaded.clone();
+        for (_, record) in &mut launched {
+            let shots = record
+                .machine
+                .tick(true, record.position, record.machine.owner);
+            assert_eq!(shots.len(), 1);
+            assert_eq!(shots[0].ammunition, Ammunition::BallistaBolt);
+        }
+
+        let read = || Some(durable.lock().unwrap().0.clone());
+        let publish = |key: &str, before: Option<&[u8]>, after: &[u8]| {
+            let mut durable = durable.lock().unwrap();
+            let (archive, outputs) = &mut *durable;
+            assert_eq!(before, Some(archive.as_slice()));
+            *archive = after.to_vec();
+            outputs.push(key.to_owned());
+            true
+        };
+        let (captured, wait_for_capture) = mpsc::channel();
+        let (contender, wait_for_contender) = mpsc::channel::<bool>();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                assert!(publish_machine_index(
+                    &launched[0].0,
+                    &launched[0].1,
+                    move || {
+                        let snapshot = read();
+                        captured.send(()).unwrap();
+                        // Hold the first writer just after its read, where a
+                        // second writer used to be able to capture the same bytes.
+                        assert!(wait_for_contender.recv().unwrap());
+                        snapshot
+                    },
+                    |before, after| publish(&launched[0].0, before, after),
+                ));
+            });
+            wait_for_capture.recv().unwrap();
+            let blocked = matches!(
+                MACHINE_CACHE.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
+            contender.send(blocked).unwrap();
+            assert!(publish_machine_index(
+                &launched[1].0,
+                &launched[1].1,
+                read,
+                |before, after| publish(&launched[1].0, before, after),
+            ));
+        });
+
+        let (archive, outputs) = durable.into_inner().unwrap();
+        assert_eq!(outputs, vec![launched[0].0.clone(), launched[1].0.clone()]);
+        let saved: BTreeMap<String, MachineRecord> = serde_json::from_slice(&archive).unwrap();
+        let mut cache = machine_cache();
+        for (key, record) in launched {
+            let spent = &saved[&key];
+            assert_eq!(spent.dimension, record.dimension);
+            assert_eq!(spent.machine.revision, record.machine.revision);
+            assert_eq!(spent.machine.weapon, record.machine.weapon);
+            assert_eq!(
+                cache.remove(&key).unwrap().machine.weapon,
+                spent.machine.weapon
+            );
         }
     }
 
