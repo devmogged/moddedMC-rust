@@ -61,23 +61,29 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             &defaults_nbt,
         )?;
     }
-    let recipes: Vec<_> = STORAGE
+    let chest_conversions = STORAGE
         .iter()
-        .filter(|storage| {
+        .filter(|storage| storage.family == Family::Shulker)
+        .map(|storage| format!("{}_from_chest", storage.id))
+        .collect::<Vec<_>>();
+    let recipes = STORAGE
+        .iter()
+        .map(|storage| storage.id)
+        .filter(|id| {
             !matches!(
-                storage.id,
-                "sophisticatedstorage:chest" | "sophisticatedstorage:barrel"
+                *id,
+                "sophisticatedstorage:chest"
+                    | "sophisticatedstorage:barrel"
+                    | "sophisticatedstorage:shulker_box"
             )
         })
-        .map(|storage| {
-            if storage.family == Family::Shulker {
-                format!("{}_from_chest", storage.id)
-            } else {
-                storage.id.to_owned()
-            }
-        })
-        .collect();
-    let recipes: Vec<_> = recipes.iter().map(String::as_str).collect();
+        .chain(chest_conversions.iter().map(String::as_str))
+        .chain([
+            "sophisticatedstorage:iron_barrel_from_copper_barrel",
+            "sophisticatedstorage:iron_chest_from_copper_chest",
+            "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
+        ])
+        .collect::<Vec<_>>();
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
