@@ -1,0 +1,80 @@
+# Real-client Redstone Requester success comparator; mirrors the headless two-source regression.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd setblock -3 150 -5 minecraft:chest
+cmd setblock -3 150 -4 create:packager[facing=south,powered=false]
+cmd setblock -3 151 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3 150 -5 minecraft:chest
+cmd setblock 3 150 -4 create:packager[facing=south,powered=false]
+cmd setblock 3 151 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 0 150 2 create:redstone_requester[axis=z,powered=false]
+cmd setblock -1 150 2 minecraft:comparator[facing=east]
+cmd setblock -2 150 2 minecraft:redstone_wire
+cmd setblock -3 150 2 minecraft:redstone_lamp
+cmd item replace block -3 150 -5 container.0 with minecraft:diamond 12
+cmd item replace block 3 150 -5 container.0 with minecraft:diamond 18
+tick 20
+cmd data merge block -3 151 -4 {Freq:[I;10,20,30,40]}
+cmd data merge block 3 151 -4 {Freq:[I;10,20,30,40]}
+cmd data merge block 0 150 2 {Freq:[I;10,20,30,40],EncodedAddress:"Depot",AllowPartial:0b,EncodedRequest:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:25}]},ordered_crafts:[]}}
+cmd setblock 3 152 -4 minecraft:redstone_block
+tick 25
+client join
+client wait_resource_pack
+client camera {"pos":[-0.5,150,6.5],"yaw":180,"pitch":18}
+client wait_chunks
+cmd setblock 1 150 2 minecraft:redstone_block
+tick 60
+cmd data get block 0 150 2 Success
+expect following block data: 0b$
+cmd data get block -3 150 -5 Items[0].count
+expect following block data: 12$
+cmd data get block 3 150 -5 Items[0].count
+expect following block data: 18$
+cmd execute if block -2 150 2 minecraft:redstone_wire[power=0] if block -3 150 2 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+client screenshot {"name":"requester-comparator-shortage","hide_hud":true}
+cmd setblock 1 150 2 minecraft:air
+cmd setblock 3 152 -4 minecraft:air
+tick 25
+cmd setblock 1 150 2 minecraft:redstone_block
+tick 60
+cmd data get block 0 150 2 Success
+expect following block data: 1b$
+cmd execute if block -2 150 2 minecraft:redstone_wire[power=15] if block -3 150 2 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+cmd data get block -3 150 -4 HeldBox
+expect following block data:.*Depot
+cmd data get block 3 150 -4 HeldBox
+expect following block data:.*Depot
+client screenshot {"name":"requester-comparator-success","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-0.5,150,6.5],"yaw":180,"pitch":18}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":25}
+cmd data get block 0 150 2 Success
+expect following block data: 1b$
+cmd execute if block -2 150 2 minecraft:redstone_wire[power=15] if block -3 150 2 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client screenshot {"name":"requester-comparator-restart","hide_hud":true}
+cmd setblock 1 150 2 minecraft:air
+tick 25
+cmd data get block 0 150 2 Success
+expect following block data: 0b$
+cmd execute if block -2 150 2 minecraft:redstone_wire[power=0] if block -3 150 2 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+client screenshot {"name":"requester-comparator-unpowered","hide_hud":true}
+client assert_no_render_errors
+stop

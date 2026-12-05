@@ -244,7 +244,8 @@ pub fn register(
             "dragonheart_alloy" => "dragonlord",
             _ => "",
         };
-        let set = configured_set(*set, crate::config::armor_settings(section));
+        let set =
+            crate::config::with_armor_settings(section, |settings| configured_set(*set, settings));
         for (index, (kind, slot, wear)) in SLOTS.into_iter().enumerate() {
             let path = set.ids[index];
             // Neither epic armor family is fireproof as a dropped item in Java.
@@ -347,15 +348,17 @@ pub fn worn_hurt(
     if !full_set(armor, &DRAGONLORD) {
         return amount;
     }
-    let settings = crate::config::armor_settings("dragonlord");
-    let fire =
-        configured_number(settings, "dragonlordFireResistancePerPiece", 25.0, 100000.0) * 4.0;
-    let blast = configured_number(
-        settings,
-        "dragonlordBlastResistancePerPiece",
-        25.0,
-        100000.0,
-    ) * 4.0;
+    let (fire, blast) = crate::config::with_armor_settings("dragonlord", |settings| {
+        (
+            configured_number(settings, "dragonlordFireResistancePerPiece", 25.0, 100000.0) * 4.0,
+            configured_number(
+                settings,
+                "dragonlordBlastResistancePerPiece",
+                25.0,
+                100000.0,
+            ) * 4.0,
+        )
+    });
     let blocked = blocked_damage(fall_distance, fire, blast, |tag| {
         crate::TAGS
             .get()

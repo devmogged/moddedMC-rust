@@ -267,16 +267,33 @@ fn paid_recipe(
         ("Recipe".into(), Value::String(recipe.id.to_owned())),
         ("Input".into(), identity),
     ]);
-    let paid = match tag.get(PROGRESS) {
+    let old = match tag.get(PROGRESS) {
         Some(Value::Compound(old)) if progress.iter().all(|(k, v)| old.get(k) == Some(v)) => {
-            match old.get("Paid") {
-                Some(Value::Int(n)) => (*n).clamp(0, recipe.energy),
-                _ => 0,
-            }
+            Some(old)
         }
+        _ => None,
+    };
+    let paid = match old.and_then(|old| old.get("Paid")) {
+        Some(Value::Int(n)) => (*n).clamp(0, recipe.energy),
         _ => 0,
     };
     let debit = recipe.debit(paid, stored);
+    // The release averages the last twenty actual recipe debits, including
+    // zero-rate samples. Store the sample alongside the proposed debit so
+    // rejected transport transactions cannot advance the readout.
+    let mut rates = match old.and_then(|old| old.get("RateHistory")) {
+        Some(Value::IntArray(values)) if values.len() <= 20 => values.to_vec(),
+        _ => Vec::new(),
+    };
+    if rates.len() == 20 {
+        rates.remove(0);
+    }
+    rates.push(debit);
+    progress.insert(
+        "RateHistory".into(),
+        Value::IntArray(fastnbt::IntArray::new(rates)),
+    );
+    progress.insert("Required".into(), Value::Int(recipe.energy));
     if debit > 0 {
         tag.insert("energy".into(), Value::Int(stored - debit));
         tag.insert("ChargePulse".into(), Value::Byte(1));
@@ -310,6 +327,47 @@ fn paid_recipe(
             entity: fastnbt::to_bytes(&tag).ok(),
         }
     }
+}
+
+/// Release observation clock, derived only from committed progress for this
+/// process, live block incarnation and current recipe generation.
+pub(crate) fn display_remaining(tag: &Tag, incarnation: u64) -> Option<i32> {
+    let Value::Compound(progress) = tag.get(PROGRESS)? else {
+        return None;
+    };
+    if progress.get("Epoch") != Some(&Value::Long(*EPOCH.get()?))
+        || progress.get("Incarnation") != Some(&Value::Long(incarnation as i64))
+        || progress.get("Generation")
+            != Some(&Value::Long(resources::require().ok()?.generation() as i64))
+    {
+        return None;
+    }
+    remaining_ticks(progress)
+}
+
+fn remaining_ticks(progress: &Tag) -> Option<i32> {
+    let (Some(Value::Int(required)), Some(Value::Int(paid)), Some(Value::IntArray(rates))) = (
+        progress.get("Required"),
+        progress.get("Paid"),
+        progress.get("RateHistory"),
+    ) else {
+        return None;
+    };
+    if *required < 0
+        || *paid < 0
+        || *paid > *required
+        || rates.is_empty()
+        || rates.len() > 20
+        || rates.iter().any(|rate| *rate < 0)
+    {
+        return None;
+    }
+    let average = rates.iter().map(|&rate| i64::from(rate)).sum::<i64>() / rates.len() as i64;
+    if average == 0 {
+        return Some(-1);
+    }
+    let ticks = (i64::from(*required - *paid) / average) as i32;
+    (ticks > 20).then_some(ticks)
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -373,6 +431,37 @@ pub fn current() -> Option<(u64, Arc<Book>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_remaining_uses_actual_twenty_sample_integer_average() {
+        let progress = |required: i32, paid: i32, rates: Vec<i32>| {
+            Tag::from([
+                ("Required".into(), Value::Int(required)),
+                ("Paid".into(), Value::Int(paid)),
+                (
+                    "RateHistory".into(),
+                    Value::IntArray(fastnbt::IntArray::new(rates)),
+                ),
+            ])
+        };
+        assert_eq!(remaining_ticks(&progress(1_000_000, 0, vec![])), None);
+        assert_eq!(
+            remaining_ticks(&progress(1_000_000, 0, vec![0; 20])),
+            Some(-1)
+        );
+        assert_eq!(
+            remaining_ticks(&progress(1_000_000, 7200, vec![360; 20])),
+            Some(2757)
+        );
+        let mut mixed = vec![0; 10];
+        mixed.extend([360; 10]);
+        assert_eq!(
+            remaining_ticks(&progress(1_000_000, 3600, mixed)),
+            Some(5535)
+        );
+        assert_eq!(remaining_ticks(&progress(100, 80, vec![1])), None);
+        assert_eq!(remaining_ticks(&progress(100, 79, vec![1])), Some(21));
+        assert_eq!(remaining_ticks(&progress(100, 101, vec![1])), None);
+    }
     #[test]
     fn released_channeling_and_deoxidation_preserve_components_and_rate() {
         let mut book = Book::default();

@@ -1,5 +1,16 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Sleep entry now checks both incoming and outgoing combat timestamps for the
+released 600-tick exclusion and follows the owner's bed only at natural night
+(`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
+
+The operator `moddedmc reload` hook now atomically replaces the three server
+TOML settings snapshots after successful parsing. Malformed files reject the
+whole candidate; existing runtime settings survive. Gameplay, custom spawning,
+Ivy restock timing and runtime armor bonuses read the new values. Registered
+item components, native spawn tables and structure sets remain startup-only.
+Unit regression coverage added; CI and live reload verification are pending.
+
 The reference is the official Minecraft 1.20.1 Fabric JAR from [Modrinth](https://modrinth.com/mod/saints-dragons/versions), SHA-256 `1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532`. REA archive evidence `ev_dbd7214a5094dcb802068d8f9430b4c66b34d51a471a6633edef19c6136ff959` identifies the package and enumerates its members. The matching MIT source revision is `13aeb2eb2c820fbd89b519946d4c3a7f563b7ad4`. The user confirmed Leon Saint's permission for this port to use the upstream assets.
 
 The JAR contains 3,781 files, including 1,712 compiled classes. The full member inventory and 254 sound event IDs are in the worktree's `target/saints-dragons-parity/`. Static inventory establishes the files and release definitions. Behavior needs source or bytecode tracing and a scenario on both releases.

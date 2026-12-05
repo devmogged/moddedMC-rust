@@ -53,13 +53,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let wandering =
         wandering_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for path in crate::heraldry::PATTERN_ITEMS {
-        shepherd.register(reg, &shepherd_offer(&format!("magistuarmory:{path}")))?;
+        let id = format!("magistuarmory:{path}");
+        if crate::config::item_enabled(&id) {
+            shepherd.register(reg, &shepherd_offer(&id))?;
+        }
     }
     for &(path, cost, uses) in DECORATION_OFFERS {
-        wandering.register(
-            reg,
-            &decoration_offer(&format!("magistuarmory:{path}"), cost, uses),
-        )?;
+        let id = format!("magistuarmory:{path}");
+        if crate::config::item_enabled(&id) {
+            wandering.register(reg, &decoration_offer(&id, cost, uses))?;
+        }
     }
     Ok(())
 }

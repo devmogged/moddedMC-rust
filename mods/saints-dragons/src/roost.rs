@@ -116,6 +116,13 @@ fn preferred_time(name: &str, night: bool) -> bool {
     }
 }
 
+// DragonSleepComponent considers both the last attack and last incoming hit.
+fn recently_fought(now: i64, timestamps: impl IntoIterator<Item = i64>) -> bool {
+    timestamps
+        .into_iter()
+        .any(|stamp| stamp > 0 && (0..600).contains(&now.saturating_sub(stamp)))
+}
+
 pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
     if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
         return;
@@ -489,7 +496,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let owner_bed = tamed && owner_asleep && (is_night || name == "ignivorus");
+    let owner_bed = tamed && owner_asleep && is_night;
     let reentry_blocked = SUPPRESSED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -516,8 +523,13 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         }
     }
     let recent_combat = world.game_time().is_some_and(|now| {
-        mobs.last_hurt_by_mob(mob)
-            .is_some_and(|(_, stamp)| (0..600).contains(&now.saturating_sub(stamp)))
+        recently_fought(
+            now,
+            [mobs.last_hurt_by_mob(mob), mobs.last_hurt_mob(mob)]
+                .into_iter()
+                .flatten()
+                .map(|(_, stamp)| stamp),
+        )
     });
     let can_sleep = ai.target(mob).is_none()
         && !recent_combat
@@ -1531,5 +1543,13 @@ mod tests {
         assert!(!sleep_suppressed(&mut all, 1, 51, false));
         assert!(sleep_suppressed(&mut all, 2, 51, false));
         assert!(!sleep_suppressed(&mut all, 2, 100, false));
+    }
+
+    #[test]
+    fn sleep_waits_after_outgoing_and_incoming_combat() {
+        assert!(recently_fought(1000, [0, 401]));
+        assert!(recently_fought(1000, [999, 0]));
+        assert!(!recently_fought(1000, [400, 0]));
+        assert!(!recently_fought(1000, [1001]));
     }
 }

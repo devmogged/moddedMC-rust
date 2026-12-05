@@ -1057,10 +1057,11 @@ log `03AA6EDBF9D702EC0353F10B5E47AC9015B45300285876A2FFAA3813E4DD2EC1`.
 The released six-plank, two-stick and iron-ingot recipe creates a nonstacking
 Abacus. Right-click a block to store its exact coordinates on that item; click
 another block to display the inclusive Manhattan distance and clear the anchor.
-The distance is capped at `48+`, as in the original HUD. The two-click action
-bar is a stock-client fallback, not the original continuous crosshair counter,
-animated model or highlighted measurement path (#1026). The original coordinate
+The distance is capped at `48+`, as in the original HUD. The original coordinate
 component is projected into vanilla custom data to preserve stack identity.
+The generic companion measurement descriptor supplies the continuous crosshair
+counter, released bead models and X/Y/Z outline from the actual client pick
+(#1026). The action-bar confirmation remains available with a vanilla client.
 
 All 18 Quark unit tests passed. Fresh `quark-abacus-02` on engine tree
 `c08190672687e9776cee14916177a7b7cb44bb38` passed survival crafting and exact
@@ -1068,7 +1069,11 @@ ingredient debit, coordinate binding, both action-bar messages, restart,
 independent stack markers, anchor clearing and item conservation. The first
 run's gameplay assertions passed but its generic error check caught unrelated
 Bedrock OIDC network failures; the rerun used the standard Quark gameplay
-error check and passed. Graphical presentation remains pending.
+error check and passed. The #1026 regression passed the server scenario again,
+all 19 Quark unit tests and all 132 real-client steps, including the resolved
+bead model, live HUD and outline, reach changes, invalid picks, hand switching,
+dimension changes and persistent reconnect. See the client acceptance checklist
+for the pinned artifact evidence.
 
 SHA-256: DLL `383528F9DA201845014EA19D260D236B69EFB0C71D37602B26868BFACB43C40D`,
 MMC `43346BE361DF65E8E94B5B5C2B624470CC85F762650949A4457D8EBD8EA2153F`,

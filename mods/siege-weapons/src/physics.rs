@@ -977,6 +977,8 @@ pub struct Projectile {
     pub hit_entities: Vec<[u8; 16]>,
     #[serde(default)]
     pub embedded: Option<EmbeddedBolt>,
+    #[serde(default)]
+    pub recovered: bool,
 }
 
 impl Projectile {
@@ -1007,6 +1009,7 @@ impl Projectile {
             hit_count: 0,
             hit_entities: Vec::new(),
             embedded: None,
+            recovered: false,
         };
         projectile.validate().then_some(projectile)
     }
@@ -1073,6 +1076,7 @@ impl Projectile {
             && self.age <= 3200
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
+            && (!self.recovered || self.embedded.is_some())
             && (self.ammunition != Ammunition::BallistaBolt
                 || (self.damage == base_damage && self.hit_count <= 2))
             && self.embedded.as_ref().is_none_or(|bolt| {
@@ -1185,6 +1189,9 @@ impl Projectile {
     /// An embedded arrow expires after 1,200 ticks; the release also has a
     /// 3,200-tick total lifetime. Removing its supporting shape frees it.
     pub fn tick_embedded(&mut self, supported: bool) -> bool {
+        if self.recovered {
+            return false;
+        }
         let Some(embedded) = self.embedded.as_mut() else {
             return false;
         };
@@ -1404,6 +1411,11 @@ mod tests {
         let mut restored = Projectile::decode(&bolt.encode().unwrap()).unwrap();
         assert!(restored.tick_embedded(true));
         assert_eq!(restored.position, bolt.position);
+        let mut recovered = restored.clone();
+        recovered.recovered = true;
+        let mut recovered = Projectile::decode(&recovered.encode().unwrap()).unwrap();
+        assert!(recovered.recovered);
+        assert!(!recovered.tick_embedded(true));
         assert!(restored.tick_embedded(false));
         assert!(restored.embedded.is_none());
         assert!((0.0..0.7).contains(&restored.velocity[0]));

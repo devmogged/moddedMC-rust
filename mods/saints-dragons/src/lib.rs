@@ -3,6 +3,7 @@
 //! Cindervane uses a vanilla carrier with its own saved state, AI, combat and rider controls.
 
 mod abilities;
+mod admin;
 mod advancements;
 mod ai;
 mod allies;
@@ -137,6 +138,7 @@ mod rider_flight;
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        moddedmc_api::lifecycle::require()?.require_config_reload()?;
         let containers = moddedmc_api::containers::require()?;
         containers.require_furnace_heat()?;
         let _ = CONTAINERS.set(containers);
@@ -299,6 +301,9 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        moddedmc_api::lifecycle::require()
+            .map_err(|_| missing)?
+            .on_config_reload(registry, config::reload)?;
         moddedmc_api::container_loot::require()
             .map_err(|_| missing)?
             .register_pools(registry, dragon_loot::pools)?;
@@ -343,6 +348,7 @@ impl Mod for SaintsDragons {
         })?;
         codex::register(defaults, registry)?;
         allies::register(registry)?;
+        admin::register(registry)?;
         wiki_reminder::register(registry)?;
         ivy::register(defaults, registry)?;
         interaction.on_player_placed(registry, |world, player, pos, state| {
@@ -511,6 +517,9 @@ impl Mod for SaintsDragons {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if let Some(result) = admin::command(tag, &command) {
+            return result;
+        }
         if let Some(result) = debug::command(tag, &command) {
             return result;
         }

@@ -7,7 +7,10 @@ use crate::{
     supplies,
 };
 use moddedmc_api::{
-    abi::{MultipartRegion, SOUND_BLOCKS, SOUND_NEUTRAL},
+    abi::{
+        ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange, MultipartRegion, SET_MOTION,
+        SOUND_BLOCKS, SOUND_NEUTRAL,
+    },
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
     interaction::{UseMob, UseResult},
@@ -17,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 // Sailable.java:104-110: applying the current dye is a no-op.
-fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
+pub(crate) fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
     let color = item.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
     let index = SAIL_COLORS
         .iter()
@@ -111,7 +114,7 @@ impl Repair {
     fn apply(self, ship: &mut Ship, amount: f32) -> Option<()> {
         match self {
             Self::Hull => {
-                let max = profile(ship.kind)?.health;
+                let max = ship.saved_hull_max();
                 let floor = max * (1. - 0.66_f32);
                 let damage = ship.hull_damage.unwrap_or(max - ship.health);
                 if damage <= floor {
@@ -487,7 +490,7 @@ fn hull_hit(ship: &mut Ship, amount: f32, sunken_ticks: u32, animation: u8) -> O
     if !amount.is_finite() || amount < 0. {
         return None;
     }
-    let max = profile(ship.kind)?.health;
+    let max = ship.saved_hull_max();
     let damage = ship.hull_damage.unwrap_or(max - ship.health) + amount;
     if !damage.is_finite() {
         return None;
@@ -514,7 +517,7 @@ fn hull_hit(ship: &mut Ship, amount: f32, sunken_ticks: u32, animation: u8) -> O
 
 // Fore, vertical, lateral, width, height. Each original mast (not each
 // split hitbox entity) contributes 100 canvas HP.
-fn mast_parts(kind: usize) -> &'static [[f64; 5]] {
+pub(crate) fn mast_parts(kind: usize) -> &'static [[f64; 5]] {
     match kind {
         0 => &[[0., 0., 0., 0.3, 9.]],
         1 => &[[2.1, 0., 0., 0.3, 10.5], [-1.4, 0., 0., 0.3, 11.7]],
@@ -628,6 +631,79 @@ fn is_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, owner: Entity<
             .flatten();
     }
     false
+}
+
+fn collision_motion(speed: f64, yaw: f32, offset: [f64; 2]) -> [f64; 3] {
+    let [x, z] = offset;
+    let distance_squared = (x * x + z * z).max(0.1);
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let push = (1. + speed * 1.1) / distance_squared;
+    [-sin * speed + x * push, 0., cos * speed + z * push]
+}
+
+fn collision_damage(speed: f64, modifier: f64) -> f32 {
+    if speed > f64::from(0.1_f32) {
+        (speed * modifier) as f32
+    } else {
+        0.
+    }
+}
+
+/// Ship.java:2381-2434. The knockback setting gates both the push and
+/// collision damage; only forward motion above the damage threshold hurts.
+pub(crate) fn cruising_collision(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &Ship,
+    driver: Option<i32>,
+) {
+    let config = config::get();
+    if !config.ship_general_collision_knock_back || ship.speed.abs() <= f64::from(0.085_f32) {
+        return;
+    }
+    let (Some(body), Some(view)) = (actor.body(), actor.view()) else {
+        return;
+    };
+    let min = [body.min[0] - 2.25, body.min[1] - 3.25, body.min[2] - 2.25];
+    let max = [body.max[0] + 2.25, body.max[1] - 0.75, body.max[2] + 2.25];
+    for target in api
+        .entities
+        .entities_matching(world, min, max, actor.id(), ENTITY_PUSH_IGNORED)
+    {
+        api.entities.with_entity(world, target, |entity| {
+            let Some(target_view) = entity.view() else {
+                return;
+            };
+            if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
+                return;
+            }
+            let motion = collision_motion(
+                ship.speed,
+                view.yaw,
+                [
+                    target_view.position[0] - view.position[0],
+                    target_view.position[2] - view.position[2],
+                ],
+            );
+            entity.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
+            let amount = collision_damage(ship.speed, config.ship_general_collision_damage);
+            if let Some(driver) = driver
+                && amount > 0.
+                && crate::living_hit_allowed(
+                    api.effects.teams_allow_damage(world, driver, target),
+                    entity.as_player().is_some(),
+                    || api.effects.can_harm_player(world, driver, target),
+                )
+            {
+                entity.hurt_by(driver, "minecraft:mob_attack", amount);
+            }
+        });
+    }
 }
 
 fn play_hit(
@@ -765,6 +841,204 @@ fn apply_hull_hit(
 
 fn impact_kmh(speed: f64) -> f32 {
     (speed.abs() as f32 * 20. * 60. * 60.) / 1000.
+}
+
+pub(crate) fn take_ram_impulse(id: i32) -> [f64; 2] {
+    let mut live = LIVE.lock().unwrap();
+    let Some(live) = live.get_mut(&id) else {
+        return [0.; 2];
+    };
+    let impulse = live.ram_impulse;
+    live.ram_impulse = impulse.map(|v| if v.abs() < 0.001 { 0. } else { v * 0.9 });
+    impulse
+}
+
+fn mass(kind: usize) -> f64 {
+    dockyard::hull_parts(kind)
+        .iter()
+        .map(|part| part[3].powi(2) * part[4])
+        .sum::<f64>()
+        .max(1.)
+}
+
+fn drive(ship: &Ship) -> [f64; 2] {
+    let (sin, cos) = f64::from(ship.yaw).to_radians().sin_cos();
+    [-sin * ship.speed, cos * ship.speed]
+}
+
+fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+#[derive(Debug)]
+struct Ram {
+    shares: [f64; 2],
+    drive_into: [f64; 2],
+    normal: [f64; 2],
+    closing: f64,
+    hit: f32,
+}
+
+fn ram_plan(a: &Ship, b: &Ship, offset: [f64; 2], impulses: [[f64; 2]; 2]) -> Option<Ram> {
+    let length = dot(offset, offset).sqrt();
+    if length < 0.01 {
+        return None;
+    }
+    let normal = offset.map(|v| v / length);
+    let drives = [drive(a), drive(b)];
+    let closing = dot(
+        std::array::from_fn(|i| drives[0][i] + impulses[0][i] - drives[1][i] - impulses[1][i]),
+        normal,
+    );
+    let kmh = closing * 72.;
+    if kmh < 20. || !kmh.is_finite() {
+        return None;
+    }
+    let masses = [mass(a.kind), mass(b.kind)];
+    let total = masses.iter().sum::<f64>();
+    let shares = [2. * masses[1] / total, 2. * masses[0] / total];
+    let into = |ship: &Ship, velocity: [f64; 2], direction: [f64; 2]| {
+        if ship.speed == 0. {
+            0.
+        } else {
+            (dot(velocity, direction) / ship.speed.abs()).clamp(0., 1.)
+        }
+    };
+    Some(Ram {
+        shares,
+        drive_into: [
+            into(a, drives[0], normal),
+            into(b, drives[1], normal.map(|v| -v)),
+        ],
+        normal,
+        closing,
+        hit: (7. + (kmh - 20.) * 2.) as f32,
+    })
+}
+
+fn ram_damage(plan: &Ram, index: usize, kind: usize, other_kind: usize) -> (f32, f32) {
+    let share = plan.hit * plan.shares[index] as f32;
+    let ramming = plan.drive_into[index] > 0.;
+    let other_ramming = plan.drive_into[1 - index] > 0.;
+    let immune = kind == 2 && ramming;
+    let factor = if other_kind == 2 && other_ramming {
+        1.75
+    } else {
+        1.
+    };
+    if immune {
+        (0., 0.)
+    } else {
+        (share * factor, share * 0.15)
+    }
+}
+
+fn damp_ram(ship: &mut Ship, amount: f64) {
+    if amount > 0. {
+        ship.speed *= 1. - amount;
+        ship.rudder = 0.;
+    }
+}
+
+fn ram_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, damage: f32) {
+    if damage >= 1. {
+        for id in api.mobs.passengers(actor) {
+            api.entities.with_entity(world, id, |passenger| {
+                passenger.hurt("minecraft:fly_into_wall", damage);
+            });
+        }
+    }
+}
+
+pub(crate) fn ram_ship(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &mut Ship,
+    position: [f64; 3],
+    impulse: [f64; 2],
+    target: &crate::placement::Vessel,
+) {
+    if ship.speed.abs() * 72. < 10. || !ship.wreck.afloat() {
+        return;
+    }
+    let ready = LIVE.lock().unwrap().get(&actor.id()).is_some_and(|live| {
+        live.ram_rearm_pos.is_none_or(|p| {
+            p.into_iter()
+                .zip(position)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                >= 100.
+        })
+    });
+    if !ready {
+        return;
+    }
+    api.entities.with_entity(world, target.id, |other| {
+        if api.mobs.uuid(other) != target.uuid || dockyard::working(world, other) {
+            return;
+        }
+        let Some(other_pos) = other.view().map(|view| view.position) else {
+            return;
+        };
+        let Some(mut other_ship) = saved_ship(api, other).filter(|ship| ship.wreck.afloat()) else {
+            return;
+        };
+        let Some(other_impulse) = LIVE
+            .lock()
+            .unwrap()
+            .get(&target.id)
+            .map(|live| live.ram_impulse)
+        else {
+            return;
+        };
+        let Some(plan) = ram_plan(
+            ship,
+            &other_ship,
+            [other_pos[0] - position[0], other_pos[2] - position[2]],
+            [impulse, other_impulse],
+        ) else {
+            return;
+        };
+        let (own_hull, own_crew) = ram_damage(&plan, 0, ship.kind, other_ship.kind);
+        let (other_hull, other_crew) = ram_damage(&plan, 1, other_ship.kind, ship.kind);
+        damp_ram(&mut other_ship, plan.drive_into[1]);
+        if !save(api, other, &other_ship) {
+            return;
+        }
+        damp_ram(ship, plan.drive_into[0]);
+        {
+            let mut live = LIVE.lock().unwrap();
+            for (index, id, at) in [(0, actor.id(), position), (1, target.id, other_pos)] {
+                if let Some(live) = live.get_mut(&id) {
+                    live.ram_rearm_pos = Some(at);
+                    if plan.drive_into[index] == 0. {
+                        let shove = (plan.closing * plan.shares[index]).min(2.5)
+                            * if index == 0 { -1. } else { 1. };
+                        for (value, direction) in live.ram_impulse.iter_mut().zip(plan.normal) {
+                            *value += direction * shove;
+                        }
+                    }
+                }
+            }
+        }
+        if own_hull >= 1. {
+            apply_hull_hit(api, world, actor, ship, None, own_hull, false);
+        }
+        if other_hull >= 1. {
+            apply_hull_hit(api, world, other, &mut other_ship, None, other_hull, false);
+        }
+        ram_crew(api, world, actor, own_crew);
+        ram_crew(api, world, other, other_crew);
+        play_hit(
+            api,
+            world,
+            [position[0], position[1] + 1., position[2]],
+            false,
+            2.,
+            0.6,
+        );
+    });
 }
 
 // Ship.java:223-225,2419-2424: quiet below 4 km/h, full volume at 15.
@@ -1088,6 +1362,35 @@ mod tests {
             assert!(dockyard_particle_spread(&ship, 21, true).is_none());
             assert!(dockyard_particle_spread(&ship, 20, false).is_none());
         }
+    }
+
+    #[test]
+    fn ram_uses_closing_speed_mass_and_galley_bow_only_when_driving() {
+        let mut galley = Ship::new(0, 2, 0.).unwrap();
+        let mut cog = Ship::new(0, 0, 180.).unwrap();
+        galley.speed = 0.3;
+        cog.speed = 0.3;
+        let plan = ram_plan(&galley, &cog, [0., 4.], [[0.; 2]; 2]).unwrap();
+        assert!((plan.closing - 0.6).abs() < 1e-6);
+        assert!((plan.shares.iter().sum::<f64>() - 2.).abs() < 1e-9);
+        assert_eq!(ram_damage(&plan, 0, 2, 0), (0., 0.));
+        let (hull, crew) = ram_damage(&plan, 1, 0, 2);
+        assert!(hull > crew);
+        assert!(ram_plan(&galley, &cog, [4., 0.], [[0.; 2]; 2]).is_none());
+        galley.speed = 0.;
+        let plan = ram_plan(&galley, &cog, [0., 4.], [[0.; 2]; 2]).unwrap();
+        assert!(ram_damage(&plan, 0, 2, 0).0 > 0.);
+    }
+
+    #[test]
+    fn cruising_collision_damage_is_forward_only_and_configurable() {
+        assert_eq!(collision_damage(-0.3, 7.5), 0.);
+        assert_eq!(collision_damage(0.08, 7.5), 0.);
+        assert_eq!(collision_damage(0.3, 0.), 0.);
+        assert!((collision_damage(0.3, 7.5) - 2.25).abs() < 1e-6);
+        let motion = collision_motion(0.2, 0., [2., 0.]);
+        assert!((motion[0] - 0.61).abs() < 1e-9);
+        assert!((motion[2] - 0.2).abs() < 1e-9);
     }
 
     #[test]

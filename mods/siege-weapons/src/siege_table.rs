@@ -10,7 +10,7 @@ use moddedmc_api::{
     content::{self, ContentEvent, World},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{Access, Action, Control, ManagedSlots, Validity},
-    native_entity::Spawn,
+    native_entity::{Spawn, SpawnSource},
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
@@ -598,19 +598,24 @@ fn output_position(pos: Pos) -> [f64; 3] {
     ]
 }
 
-fn deliver(world: World<'_>, pos: Pos, job: Job) -> bool {
+fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> bool {
     let Some(runtime) = crate::RUNTIME.get() else {
         return false;
     };
     let position = output_position(pos);
     match job.product().recipe().output {
-        Output::Item(id, count) => display_stack(id, count, "").is_some_and(|stack| {
+        Output::Item(id, count) => {
+            // The existing durable item-output API publishes inside the cell,
+            // not above it. Preserve the release's output position for items.
+            let Some(stack) = display_stack(id, count, "") else {
+                return false;
+            };
             runtime
                 .apis
                 .stacks
                 .spawn(world, position, [0.0; 3], &stack)
                 .is_some()
-        }),
+        }
         Output::Entity(_) => {
             let kind = match job.product() {
                 Product::Catapult => crate::physics::WeaponKind::Catapult,
@@ -621,7 +626,7 @@ fn deliver(world: World<'_>, pos: Pos, job: Job) -> bool {
                 kind,
                 job.owner.unwrap_or_else(crate::new_actor_uuid),
                 0.0,
-                runtime.config,
+                crate::config::get(),
             ) else {
                 return false;
             };
@@ -629,7 +634,7 @@ fn deliver(world: World<'_>, pos: Pos, job: Job) -> bool {
                 return false;
             };
             let (width, height) = kind.dimensions();
-            runtime.apis.actors.spawn(
+            runtime.apis.actors.spawn_journaled(
                 &world,
                 runtime.actor_kind,
                 &Spawn {
@@ -640,6 +645,7 @@ fn deliver(world: World<'_>, pos: Pos, job: Job) -> bool {
                     physics: true,
                     data: &data,
                 },
+                SpawnSource::Block(block),
             )
         }
     }
@@ -693,26 +699,35 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             }
             continue;
         }
-        // Claim completion before emitting an output. A failed spawn restores the
-        // finished job against the same block incarnation. Breaking the table
-        // discards its paid job, just like the original's empty container.
-        // shortcut: the host has no crash-atomic block-to-spawn transaction.
+        // Machine delivery journals the exact block transition with publication.
+        // Item delivery still restores a claimed job on rejected live spawn.
         tag.remove(JOB_KEY);
         tag.remove(SELECTION_KEY);
         let Ok(cleared) = fastnbt::to_bytes(&tag) else {
             continue;
         };
-        if !world.compare_entity(pos, &snapshot, &cleared) {
+        let item_output = matches!(job.product().recipe().output, Output::Item(..));
+        if item_output && !world.compare_entity(pos, &snapshot, &cleared) {
             continue;
         }
-        if deliver(world, pos, job) {
+        if deliver(
+            world,
+            pos,
+            job,
+            BlockEntityEdit {
+                position: pos,
+                expected: &snapshot,
+                replacement: &cleared,
+            },
+        ) {
             refresh(world, &snapshot, &tag, None);
             if let Ok(mut index) = active().lock()
                 && let Some(sites) = index.get_mut(dimension)
             {
                 sites.remove(&pos);
             }
-        } else if let Some(current) = table_snapshot(world, pos, menu_id(snapshot.incarnation))
+        } else if item_output
+            && let Some(current) = table_snapshot(world, pos, menu_id(snapshot.incarnation))
             && current.nbt == cleared
             && let Some(bytes) = write_job(tag.clone(), job)
             && world.compare_entity(pos, &current, &bytes)

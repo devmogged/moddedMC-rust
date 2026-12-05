@@ -1,0 +1,37 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/yellow_terracotta",
+    "shell": "minecraft:block/yellow_terracotta",
+    "rim": "minecraft:block/gold_block"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 8, 16],
+      "faces": {
+        "north": {"texture": "#shell"}, "south": {"texture": "#shell"},
+        "east": {"texture": "#shell"}, "west": {"texture": "#shell"},
+        "up": {"texture": "#shell"}, "down": {"texture": "#shell"}
+      }
+    },
+    {
+      "from": [0, 8, 0],
+      "to": [16, 10, 16],
+      "faces": {
+        "north": {"texture": "#rim"}, "south": {"texture": "#rim"},
+        "east": {"texture": "#rim"}, "west": {"texture": "#rim"},
+        "up": {"texture": "#rim"}, "down": {"texture": "#rim"}
+      }
+    },
+    {
+      "from": [0, 10, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"texture": "#shell"}, "south": {"texture": "#shell"},
+        "east": {"texture": "#shell"}, "west": {"texture": "#shell"},
+        "up": {"texture": "#shell"}, "down": {"texture": "#shell"}
+      }
+    }
+  ]
+}

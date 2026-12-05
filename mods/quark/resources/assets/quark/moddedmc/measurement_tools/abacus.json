@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "anchor_key": "quark:bounds_pos",
+  "unset_y": -999,
+  "max_distance": 48,
+  "model_prefix": "quark:item/abacus_"
+}

@@ -16,7 +16,11 @@ cmd setblock 3050 100 3050 minecraft:chest
 cmd item replace block 3050 100 3050 container.0 with minecraft:stone 37
 cmd item replace block 3050 100 3050 container.1 with minecraft:diamond 12
 cmd setblock 3050 100 3051 create:packager[facing=south,powered=false]
+cmd setblock 3049 100 3051 minecraft:comparator[facing=east]
+cmd setblock 3048 100 3051 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 3048 100 3051 minecraft:redstone_wire[power=0]
 cmd setblock 3051 100 3051 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 3048 100 3051 minecraft:redstone_wire[power=15]
 wait 4
 cmd data get block 3050 100 3051 HeldBox.id
 cmd data get block 3050 100 3050 Items
@@ -34,6 +38,7 @@ cmd tp tester 3050.5 100 3054.5
 cmd data get block 3050 100 3051 HeldBox.id
 wait 0.5
 expect block data: "create:(cardboard_package_|rare_)
+await-cmd 8 ^Test passed$ && execute if block 3048 100 3051 minecraft:redstone_wire[power=15]
 cmd gamemode survival tester
 cmd clear tester
 cmd item replace entity tester hotbar.0 with minecraft:air
@@ -41,6 +46,7 @@ bot hotbar 0
 cmd tp tester 3050.5 100 3052.5 180 0
 wait 0.5
 bot use 3050 100 3051 south main 0.5 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 3048 100 3051 minecraft:redstone_wire[power=0]
 wait 1
 cmd data get block 3050 100 3051 HeldBox
 cmd data get entity tester Inventory
@@ -48,9 +54,13 @@ wait 0.5
 expect-all Found no elements matching HeldBox && create:(cardboard_package_|rare_)
 cmd setblock 3052 100 3050 minecraft:chest
 cmd setblock 3052 100 3051 create:packager[facing=south,powered=false]
+cmd setblock 3053 100 3051 minecraft:comparator[facing=west]
+cmd setblock 3054 100 3051 minecraft:redstone_wire
 cmd tp tester 3052.5 100 3052.5 180 0
 wait 0.5
 bot use 3052 100 3051 south main 0.5 0.5 1
+await-cmd 1 ^Test passed$ && execute if block 3054 100 3051 minecraft:redstone_wire[power=15]
+await-cmd 8 ^Test passed$ && execute if block 3054 100 3051 minecraft:redstone_wire[power=0]
 wait 3
 cmd data get block 3052 100 3050 Items
 wait 0.5

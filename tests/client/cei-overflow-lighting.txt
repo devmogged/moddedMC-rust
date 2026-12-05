@@ -1,0 +1,55 @@
+# Static overflow models must use the actual exterior light and leave the floor visible.
+# Run with the full Create and CEI packages (the three processing machines overflow).
+seed 20261126
+area -10 145 -10 10 160 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -3 149 2 create_enchantment_industry:mechanical_grindstone[axis=x]
+cmd setblock 0 149 2 create_enchantment_industry:grindstone_drain[facing=north]
+cmd setblock 3 149 2 create_enchantment_industry:printer[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"cei-overflow-daylight","hide_hud":true}
+client assert_item_displays {"pos":[-3,149,2],"model":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"create_enchantment_industry:moddedmc/display/grindstone_drain/0","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3,149,2],"model":"create_enchantment_industry:moddedmc/display/printer/0","count":1,"min_sky_light":14}
+# Completely enclose the unchanged machines and floor: no fullbright workaround.
+cmd fill -8 154 -8 8 154 8 minecraft:stone
+cmd fill -8 149 -8 -8 153 8 minecraft:stone
+cmd fill 8 149 -8 8 153 8 minecraft:stone
+cmd fill -7 149 -8 7 153 -8 minecraft:stone
+cmd fill -7 149 8 7 153 8 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+# A deliberately unlit room triggers the screenshot harness's blank-frame guard.
+# Test the actual rendered light values here instead, then capture after reopening.
+client assert_item_displays {"pos":[-3,149,2],"model":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,149,2],"model":"create_enchantment_industry:moddedmc/display/grindstone_drain/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[3,149,2],"model":"create_enchantment_industry:moddedmc/display/printer/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -8 154 -8 8 154 8 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,149,2],"model":"create_enchantment_industry:moddedmc/display/grindstone_drain/0","count":1,"min_sky_light":14}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"cei-overflow-restarted","hide_hud":true}
+client assert_item_displays {"pos":[-3,149,2],"model":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"create_enchantment_industry:moddedmc/display/grindstone_drain/0","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3,149,2],"model":"create_enchantment_industry:moddedmc/display/printer/0","count":1,"min_sky_light":14}
+client assert_no_render_errors
+stop

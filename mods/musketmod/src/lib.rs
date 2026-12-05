@@ -12,6 +12,7 @@ mod loot;
 pub mod mob_guns;
 mod projectiles;
 pub mod reload;
+mod reload_inventory;
 
 use std::sync::OnceLock;
 
@@ -123,6 +124,7 @@ impl Mod for MusketMod {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
+        reload_inventory::start()?;
         mob_guns::runtime::start()?;
         let loot = container_loot::require()?;
         loot.require_tables()?;
@@ -192,6 +194,7 @@ impl Mod for MusketMod {
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_item_use_stages(registry, use_item)?;
         projectiles::register(registry)?;
+        reload_inventory::register(registry)?;
         mob_guns::runtime::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -291,7 +294,10 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         reload::enchantment_level(nbt, "minecraft:quick_charge")
     });
     let free = ctx.creative || infinity;
-    let ammo = free || (other_id.as_deref() == Some(CARTRIDGE) && ctx.other_hand.count() > 0);
+    let cartridge = (!free)
+        .then(|| reload_inventory::find(ctx, player))
+        .flatten();
+    let ammo = free || cartridge.is_some();
     let timing = reload::Timing::for_quick_charge(quick_charge);
     match ctx.phase {
         ItemUseStagePhase::Start => {
@@ -317,7 +323,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 return ItemUseResult::Handled;
             };
             let Some(progress) = progress.begin(timing, ammo) else {
-                ctx.action_bar("Place a paper cartridge in your offhand to reload.");
+                ctx.action_bar("A paper cartridge is required to reload.");
                 return ItemUseResult::Handled;
             };
             ItemUseResult::Start(progress.remaining_ticks(timing))
@@ -328,7 +334,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 return ItemUseResult::Handled;
             };
             let Some(progress) = progress.begin(timing, ammo) else {
-                ctx.action_bar("Reload cancelled: the cartridge is no longer in your offhand.");
+                ctx.action_bar("Reload cancelled: no paper cartridge remains.");
                 return ItemUseResult::Handled;
             };
             let reload::Change::Update(next, debit) = progress.release(timing, elapsed) else {
@@ -342,12 +348,16 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             }
             let capsule = next.encode();
             let bytes = if next.ready { &[LOADED][..] } else { &capsule };
-            if !ctx.stack.set_data(bytes) {
+            let saved = if debit && !free {
+                cartridge.as_ref().is_some_and(|cartridge| {
+                    reload_inventory::commit(ctx, player, cartridge, bytes)
+                })
+            } else {
+                ctx.stack.set_data(bytes)
+            };
+            if !saved {
                 ctx.action_bar("Reload failed; the firearm state could not be saved.");
             } else {
-                if debit && !free {
-                    ctx.other_hand.shrink(1);
-                }
                 if next.ready {
                     projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
                     ctx.action_bar("Loaded");
