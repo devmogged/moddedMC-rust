@@ -1309,6 +1309,36 @@ fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u3
     Some(points - remaining)
 }
 
+fn plan_orb_credit(
+    mut store: Store,
+    before: &[u8],
+    targets: &[u64],
+    orb: moddedmc_api::abi::ExperienceOrbSnapshot,
+) -> Option<(Store, u32)> {
+    if orb.value == 0
+        || orb.value > i16::MAX as u32
+        || orb.count == 0
+        || orb.count > i32::MAX as u32
+        || orb.total != u64::from(orb.value) * u64::from(orb.count)
+    {
+        return None;
+    }
+    let requested = orb.total.min(u64::from(u32::MAX)) as u32;
+    let mut moved = fill_orb_points(&mut store, targets, requested)?;
+    let left = orb.total.checked_sub(u64::from(moved))?;
+    // A multi-unit orb with a large fractional remainder needs a second
+    // entity record. Until that is supported, take only complete units.
+    if i16::try_from(left).is_err() && !left.is_multiple_of(u64::from(orb.value)) {
+        let whole = moved / orb.value * orb.value;
+        store = Store::decode(before)?;
+        moved = fill_orb_points(&mut store, targets, whole)?;
+        if moved != whole {
+            return None;
+        }
+    }
+    (moved != 0).then_some((store, moved))
+}
+
 fn magnet_xp_take(
     world: World<'_>,
     host: &Host,
@@ -1321,7 +1351,7 @@ fn magnet_xp_take(
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
-    let mut store = Store::decode(&before)?;
+    let store = Store::decode(&before)?;
     let (members, position, snapshot) = if let Some(player) = player {
         if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
             return Some(false);
@@ -1354,23 +1384,10 @@ fn magnet_xp_take(
         return Some(false);
     }
     let orb = host.effects.experience_orb_snapshot(entity)?;
-    if orb.value == 0 || orb.count == 0 {
-        return Some(false);
-    }
     let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
-    let requested = orb.total.min(u64::from(u32::MAX)) as u32;
-    let mut moved = fill_orb_points(&mut store, &targets, requested)?;
-    let left = orb.total.checked_sub(u64::from(moved))?;
-    // A multi-unit orb with a large fractional remainder needs a second
-    // entity record. Until that is supported, take only complete units.
-    if i16::try_from(left).is_err() && !left.is_multiple_of(u64::from(orb.value)) {
-        let whole = moved / orb.value * orb.value;
-        store = Store::decode(&before)?;
-        moved = fill_orb_points(&mut store, &targets, whole)?;
-    }
-    if moved == 0 {
+    let Some((store, moved)) = plan_orb_credit(store, &before, &targets, orb) else {
         return Some(false);
-    }
+    };
     let replacement = store.encode()?;
     Some(match (player, snapshot) {
         (Some(player), Some(custody)) => host.ground_custody.compare_experience(
@@ -1618,6 +1635,64 @@ mod tests {
         store.bags.get_mut(&1).unwrap().items[1] = None;
         store.bags.get_mut(&1).unwrap().upgrades[0] = None;
         assert_eq!(candidates(&store, &snapshot), vec![1]);
+    }
+
+    #[test]
+    fn orb_credit_conserves_points_across_tanks_and_replans_large_remainder() {
+        use moddedmc_api::abi::ExperienceOrbSnapshot;
+
+        let mut store = Store::default();
+        for (id, free_points) in [(1, 3), (2, 5)] {
+            let mut bag = Bag::new(0);
+            let raw = marker(tank::ID).unwrap();
+            bag.upgrades[0] = Some(raw.clone());
+            let cap = tank::capacity(&bag, &bag.upgrades);
+            bag.upgrades[0] = tank::Tank {
+                fluid: Some(xp::FLUID.into()),
+                amount: cap - free_points * 20,
+                ..Default::default()
+            }
+            .encode(&raw);
+            store.bags.insert(id, bag);
+        }
+        let balance = |store: &Store, id: u64| {
+            tank::Tank::decode(store.bags[&id].upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        let before = store.encode().unwrap();
+        let small = ExperienceOrbSnapshot {
+            value: 7,
+            count: 3,
+            total: 21,
+        };
+        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], small).unwrap();
+        assert_eq!(moved, 8);
+        assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
+        assert_eq!(balance(&after, 2) - balance(&store, 2), 100);
+        assert_eq!(small.total - u64::from(moved), 13);
+        let large = ExperienceOrbSnapshot {
+            value: 7,
+            count: 10_000,
+            total: 70_000,
+        };
+        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], large).unwrap();
+        assert_eq!(moved, 7);
+        assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
+        assert_eq!(balance(&after, 2) - balance(&store, 2), 80);
+        assert_eq!(large.total - u64::from(moved), 69_993);
+        assert!(plan_orb_credit(store.clone(), &before, &[2], large).is_none());
+        assert!(plan_orb_credit(store.clone(), &before, &[1, 99], small).is_none());
+        let malformed = ExperienceOrbSnapshot { total: 22, ..small };
+        assert!(plan_orb_credit(store.clone(), &before, &[1, 2], malformed).is_none());
+        assert_eq!(
+            balance(&Store::decode(&before).unwrap(), 1),
+            balance(&store, 1)
+        );
+        assert_eq!(
+            balance(&Store::decode(&before).unwrap(), 2),
+            balance(&store, 2)
+        );
     }
 
     #[test]
