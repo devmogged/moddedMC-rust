@@ -1793,7 +1793,7 @@ fn tick_held_block_use(player: &Player, hand: Hand, expected: &ItemStack, target
         || hit.block_pos != pos
         || world
             .get_block_state_id_if_loaded(&pos)
-            .map(|id| id.as_u32())
+            .map(pumpkin_data::BlockStateId::as_u32)
             != Some(state)
     {
         living.clear_active_hand();
