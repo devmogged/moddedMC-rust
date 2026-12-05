@@ -1106,6 +1106,11 @@ pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     })
 }
 
+pub unsafe extern "C" fn is_pickable(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }.is_some_and(|base| base.can_hit() && !base.is_spectator())
+}
+
 pub unsafe extern "C" fn can_freeze(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| base.get_entity().can_freeze(base))

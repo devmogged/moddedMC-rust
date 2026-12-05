@@ -28,7 +28,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   leash recovery.
   Kit placement now clips the five-block eye ray against actual loaded
   fluid shapes and solid colliders, including dry sites, and rejects
-  overlapping native entity bodies. Hull translation uses a rotated solid
+  overlapping native entity bodies. The eye-ray veto now follows the
+  upstream eye-containment test using native pickable, non-spectator entities,
+  including nonliving entities. Special pick-radius inflation is still absent
+  from the native engine. Hull translation uses a rotated solid
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
   Terrain sweeps and partial turn clipping now use the released square hull
@@ -110,9 +113,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   iron nugget), with their separate caps and 5–9 point rolls.
 - [ ] Complete struck-part damage and dockyard repair. Verify exact wreck
   interactions and shield returns.
-  Paid repairs and shield returns are implemented above. Ordinary native
-  attacks still lack a struck-region identifier: the damage-source position
-  is not a hit location. Controlled cannon sweeps retain their exact region.
+  Paid repairs and shield returns are implemented above. Native multipart
+  regions are published and ordinary attacks with a struck region route
+  mast damage to canvas. Controlled cannon sweeps retain their exact region.
+  Native attack and wreck interaction scenarios remain to be verified.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.

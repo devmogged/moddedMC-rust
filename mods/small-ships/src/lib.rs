@@ -174,6 +174,7 @@ impl Mod for SmallShips {
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::EntityEvents,
+            EntitiesExtension::Pickable,
         ] {
             entities.require_extension(extension)?;
         }

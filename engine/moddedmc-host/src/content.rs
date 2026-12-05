@@ -8030,6 +8030,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_arthropod: entity_is_arthropod,
     display_name: crate::entities::display_name,
     on_ground_spawn_position: crate::mobs::on_ground_spawn_position,
+    is_pickable: crate::entities::is_pickable,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
