@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -178,6 +179,7 @@ struct State {
     last_hit: i32,
     unseen: u8,
     food: Option<i32>,
+    food_uuid: Option<[u8; 16]>,
     food_walk: u8,
 }
 impl Default for State {
@@ -195,6 +197,7 @@ impl Default for State {
             last_hit: -1,
             unseen: 0,
             food: None,
+            food_uuid: None,
             food_walk: 0,
         }
     }
@@ -646,6 +649,17 @@ pub(super) fn meat(id: &str) -> bool {
             | "alexsmobs:flying_fish"
     )
 }
+fn food_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|p| p - 8.5), at.map(|p| p + 9.5))
+}
+
+fn empty_main_hand(mob: Entity<'_>) -> bool {
+    equipment::require().is_ok_and(|eq| {
+        eq.living_held_item(mob, true)
+            .is_none_or(|id| id == "minecraft:air")
+    })
+}
+
 fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let (Ok(st), Ok(e), Ok(ai), Ok(m), Some(v)) = (
         stacks::require(),
@@ -665,7 +679,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
     };
     if phase == goal_phase::STOP {
         s.food = None;
-        s.food_walk = 0;
+        s.food_uuid = None;
         ai.stop(mob);
         return false;
     }
@@ -673,17 +687,40 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         return false;
     }
     if phase == goal_phase::CAN_START {
+        if mob.vehicle().is_some() || !m.passengers(mob).is_empty() || !empty_main_hand(mob) {
+            return false;
+        }
         if super::random(10) != 0 && world.game_time().is_none_or(|t| t % 10 != 0) {
             return false;
         }
-        s.food = super::pack2_items::nearest(world, mob, 9., eligible).map(|(id, _)| id);
+        let (min, max) = food_bounds(v.position);
+        let nearest = e
+            .entities_matching(world, min, max, mob.id(), 0)
+            .into_iter()
+            .filter_map(|id| {
+                e.with_entity(world, id, |item| {
+                    if !eligible(item) {
+                        return None;
+                    }
+                    Some((id, m.uuid(item)?, dist2(v.position, item.view()?.position)))
+                })
+                .flatten()
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        s.food = nearest.map(|(id, _, _)| id);
+        s.food_uuid = nearest.map(|(_, uuid, _)| uuid);
     }
-    let Some(id) = s.food else { return false };
+    let (Some(id), Some(uuid)) = (s.food, s.food_uuid) else {
+        return false;
+    };
     e.with_entity(world, id, |item| {
-        if !eligible(item) {
+        if m.uuid(item) != Some(uuid) || !eligible(item) {
             return false;
         }
         let Some(iv) = item.view() else { return false };
+        if phase == goal_phase::CONTINUE && !ai.navigating(mob) {
+            return false;
+        }
         if matches!(phase, goal_phase::START | goal_phase::TICK) {
             if s.food_walk == 0 {
                 ai.walk_to(mob, iv.position, 1.);
@@ -691,12 +728,15 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
             } else {
                 s.food_walk -= 1;
             }
-            if dist2(v.position, iv.position) < 2.
+            if phase == goal_phase::TICK
+                && dist2(v.position, iv.position) < 2.
+                && empty_main_hand(mob)
                 && let Some(b) = st.entity_stack(item)
                 && st.take_one(item, &b).is_some()
             {
                 m.heal(mob, 5.);
                 s.food = None;
+                s.food_uuid = None;
                 ai.stop(mob);
             }
         }
@@ -980,6 +1020,20 @@ mod tests {
         assert!(!swipe_reaches(3.0, 1.2, 1.2, true));
         assert!(!swipe_reaches(1.0, 2.4, 0.6, false));
     }
+    #[test]
+    fn food_search_uses_offset_box_and_preserves_target_identity() {
+        let (min, max) = food_bounds([10., 20., -30.]);
+        assert_eq!(min, [1.5, 11.5, -38.5]);
+        assert_eq!(max, [19.5, 29.5, -20.5]);
+        let state = State {
+            food: Some(42),
+            food_uuid: Some([7; 16]),
+            ..State::default()
+        };
+        let saved = serde_json::to_vec(&state).unwrap();
+        assert_eq!(serde_json::from_slice::<State>(&saved).unwrap(), state);
+    }
+
     #[test]
     fn swipe_frames_and_state_roundtrip() {
         let mut s = State::default();
