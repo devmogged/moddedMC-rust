@@ -740,7 +740,10 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         let previous = actor.data(CLAIM_KEY)?;
         let mut claim: Reservation = fastnbt::from_bytes(&previous).ok()?;
-        if claim.job != pending.claim || !claim.belongs_to(world.dimension_id()?, yard) {
+        if !claim.valid()
+            || claim.job != pending.claim
+            || !claim.belongs_to(world.dimension_id()?, yard)
+        {
             return None;
         }
         claim.refreshed = world.game_time()?;
@@ -1089,8 +1092,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
 }
 
 /// A single actor-side record, scoped to a dockyard and a job, never a player.
-/// Expiration permits another reservation; it does not authorize a refund or
-/// prove that a previously paid job completed.
+/// Expiration permits checking the durable yard record, not stealing paid work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Reservation {
     dimension: String,
@@ -1123,7 +1125,38 @@ fn active_reservation(world: World<'_>, ship: Entity<'_>) -> Result<Option<Reser
         return Err(());
     }
     let now = world.game_time().ok_or(())?;
-    Ok(claim.active(now).then_some(claim))
+    if claim.active(now) {
+        return Ok(Some(claim));
+    }
+    // Unloading the yard stops its refresh ticks. Keep the ship reserved
+    // until the original yard is loaded and proves that this job is gone.
+    if world.dimension_id().ok_or(())? != claim.dimension {
+        return Ok(Some(claim));
+    }
+    let [x, y, z] = claim.yard;
+    let yard = Pos { x, y, z };
+    let mut states = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[yard], &mut states) || states[0] == moddedmc_api::content::UNLOADED_STATE {
+        return Ok(Some(claim));
+    }
+    if !is_yard(states[0]) {
+        return Ok(None);
+    }
+    let snapshot = world.entity_snapshot(yard).ok_or(())?;
+    if snapshot.state != states[0] {
+        return Err(());
+    }
+    let (fields, _) = job(&snapshot).ok_or(())?;
+    let target = API.get().ok_or(())?.mobs.uuid(ship).ok_or(())?;
+    Ok(yard_holds_claim(&fields, &claim, target)?.then_some(claim))
+}
+
+fn yard_holds_claim(fields: &Compound, claim: &Reservation, target: [u8; 16]) -> Result<bool, ()> {
+    if !fields.contains_key(SERVICE_KEY) {
+        return Ok(false);
+    }
+    let pending = service_job(fields).ok_or(())?;
+    Ok(!pending.finished && pending.claim == claim.job && pending.target == target)
 }
 
 /// Fail closed if a reservation exists but cannot be decoded or timed.
@@ -2233,6 +2266,39 @@ mod tests {
         assert!(restored.belongs_to("minecraft:overworld", Pos { x: 3, y: 4, z: 5 }));
         assert!(!restored.belongs_to("minecraft:the_nether", Pos { x: 3, y: 4, z: 5 }));
         assert!(!restored.belongs_to("minecraft:overworld", Pos { x: 4, y: 4, z: 5 }));
+    }
+
+    #[test]
+    fn expired_reservation_still_owns_a_saved_unfinished_job() {
+        let claim = Reservation {
+            dimension: "minecraft:overworld".into(),
+            yard: [3, 4, 5],
+            job: [1, 2, 3, 4],
+            refreshed: 100,
+        };
+        let mut pending: ServiceJob = serde_json::from_str(
+            r#"{"target":[7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7],"claim":[1,2,3,4],"remaining":1,"operation":"Hull","refund":null,"finished":false}"#,
+        )
+        .unwrap();
+        let image = |pending: &ServiceJob| {
+            fastnbt::from_bytes::<Compound>(&service_image(Compound::new(), Some(pending)).unwrap())
+                .unwrap()
+        };
+        assert!(!claim.active(140));
+        let fields = image(&pending);
+        assert_eq!(yard_holds_claim(&fields, &claim, [7; 16]), Ok(true));
+        assert_eq!(yard_holds_claim(&fields, &claim, [8; 16]), Ok(false));
+        pending.finished = true;
+        assert_eq!(
+            yard_holds_claim(&image(&pending), &claim, [7; 16]),
+            Ok(false)
+        );
+        assert_eq!(
+            yard_holds_claim(&Compound::new(), &claim, [7; 16]),
+            Ok(false)
+        );
+        let malformed = Compound::from([(SERVICE_KEY.into(), fastnbt::Value::Int(1))]);
+        assert_eq!(yard_holds_claim(&malformed, &claim, [7; 16]), Err(()));
     }
 
     #[test]
