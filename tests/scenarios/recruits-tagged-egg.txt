@@ -33,7 +33,7 @@ bot cmd recruits admin debugManager spawnFromEgg 1
 await 15 Spawned 1 recruits from egg
 bot cmd recruits status
 await 15 Your 2 loaded recruits
-cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},sort=nearest,limit=1] attributes
-await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && execute positioned 1023.5 101 1023.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..1.5,limit=1] attributes
 bot quit
+reject (?i)panic|panicked|duplicate.*uuid
 stop
