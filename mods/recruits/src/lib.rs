@@ -509,6 +509,14 @@ impl Mod for Recruits {
         upkeep::register(&mut nodes, group + 1);
         let admin_start = nodes.len();
         patrols::register_commands(&mut nodes);
+        let admin = nodes.len() as u32;
+        nodes.push(Node {
+            parent: None,
+            name: "admin",
+            argument: Argument::Literal,
+            tag: None,
+        });
+        noble::register_admin(&mut nodes, admin);
         let branches: Vec<_> = nodes
             .into_iter()
             .enumerate()
@@ -528,6 +536,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if noble::handles_admin(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| noble::admin_command(tag, command, *commands));
+        }
         if upkeep::handles(tag) {
             return COMMANDS
                 .get()
