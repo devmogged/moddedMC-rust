@@ -53,7 +53,24 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_spawn_equipment,
     roll_spawn_equipment,
     on_vanilla_spawn,
+    player_attack_strength,
 };
+
+unsafe extern "C" fn player_attack_strength(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity handle is borrowed for the synchronous callback.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return f64::NAN;
+    };
+    // SAFETY: the same handle and static attribute name are valid for this query.
+    let speed =
+        unsafe { crate::entities::attribute_value(raw, Str::new(b"minecraft:attack_speed")) };
+    if !speed.is_finite() || speed <= 0.0 {
+        return 0.0;
+    }
+    // Vanilla attack strength is measured in simulation ticks, not wall time.
+    player.get_attack_cooldown_progress(20.0, 0.0, speed)
+}
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
     crate::stacks::read_stack(raw)

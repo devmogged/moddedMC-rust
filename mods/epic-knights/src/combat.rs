@@ -15,11 +15,7 @@ use moddedmc_api::{
     player_transactions::SlotEdit,
     stacks, tags,
 };
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
+use std::{cell::Cell, collections::HashMap};
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
@@ -31,6 +27,7 @@ const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_successful_weapon_hit()?;
+    equipment::require()?.require_player_attack_strength()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -41,7 +38,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
-    interaction.require_extension(InteractionExtension::PreActions)?;
     Ok(())
 }
 
@@ -65,7 +61,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             |_, _, _| true,
         )?;
     let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interaction.on_pre_attack(reg, record_attack)?;
     interaction.on_use_item(reg, use_item)
 }
 
@@ -164,46 +159,6 @@ fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
         .is_some_and(|item| medieval_blocking_item(&item))
 }
 
-// MedievalWeaponItem.java:203-205 (10.18) requires a fully recovered attack
-// at the instant a blocking stance starts, using the current attack speed.
-// The host exposes direct attack attempts, but not the native attack timer.
-const ATTACK_HISTORY_TICKS: u64 = 1200;
-
-#[derive(Default)]
-struct AttackHistory {
-    last: HashMap<i32, u64>,
-    last_prune: u64,
-}
-
-impl AttackHistory {
-    fn record(&mut self, player: i32, now: u64) {
-        if now.saturating_sub(self.last_prune) >= ATTACK_HISTORY_TICKS {
-            self.last
-                .retain(|_, tick| now.saturating_sub(*tick) < ATTACK_HISTORY_TICKS);
-            self.last_prune = now;
-        }
-        self.last.insert(player, now);
-    }
-
-    fn ready(&self, player: i32, now: u64, speed: f64) -> bool {
-        speed > 0.0
-            && self.last.get(&player).is_none_or(|last| {
-                let elapsed = now.saturating_sub(*last).min(ATTACK_HISTORY_TICKS);
-                elapsed == ATTACK_HISTORY_TICKS || elapsed as f64 >= 20.0 / speed
-            })
-    }
-}
-
-static ATTACK_HISTORY: LazyLock<Mutex<AttackHistory>> =
-    LazyLock::new(|| Mutex::new(AttackHistory::default()));
-
-fn record_attack(_: World<'_>, player: Entity<'_>, _: Entity<'_>) {
-    ATTACK_HISTORY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .record(player.id(), moddedmc_api::tick_count());
-}
-
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if ctx.item == crate::heraldry::BAG {
         return crate::heraldry::open_bag(ctx);
@@ -219,11 +174,11 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
             // Pass would allow the host's native blocks_attacks fallback to start.
             return UseResult::Fail;
         }
-        if let Some(speed) = player.attribute_value("minecraft:attack_speed")
-            && !ATTACK_HISTORY
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .ready(player.id(), moddedmc_api::tick_count(), speed)
+        // MedievalWeaponItem.java:205 requires getAttackStrengthScale(0) == 1.
+        if equipment::require()
+            .ok()
+            .and_then(|api| api.player_attack_strength(player))
+            != Some(1.0)
         {
             return UseResult::Fail;
         }
@@ -775,36 +730,6 @@ mod tests {
             assert!((effect_attack_damage(weapon, tier, Some(&stack)) - expected).abs() < 0.0001);
         }
         assert!((effect_attack_damage(weapon, tier, None) - full).abs() < 0.0001);
-    }
-
-    #[test]
-    fn attack_readiness_uses_current_speed_and_latest_direct_attack() {
-        // MedievalWeaponItem.java:203-205 (10.18): scale(0) must equal 1.
-        let mut history = AttackHistory::default();
-        assert!(history.ready(1, 100, 1.5));
-        history.record(1, 100);
-        assert!(!history.ready(1, 100, 4.0));
-        assert!(!history.ready(1, 113, 1.5));
-        assert!(history.ready(1, 114, 1.5));
-        assert!(!history.ready(1, 114, 1.0));
-        assert!(history.ready(1, 105, 4.0));
-        assert!(history.ready(2, 100, 1.5));
-
-        history.record(1, 113);
-        assert!(!history.ready(1, 114, 1.5));
-        assert!(history.ready(1, 127, 1.5));
-        assert!(!history.ready(1, 127, 0.0));
-    }
-
-    #[test]
-    fn attack_history_expires_and_prunes_old_players() {
-        let mut history = AttackHistory::default();
-        history.record(1, 10);
-        assert!(!history.ready(1, 1209, 0.01));
-        assert!(history.ready(1, 1210, 0.01));
-        history.record(2, 1210);
-        assert!(!history.last.contains_key(&1));
-        assert!(!history.ready(2, 1210, 4.0));
     }
 
     #[test]

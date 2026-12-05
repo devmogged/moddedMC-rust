@@ -6698,6 +6698,8 @@ pub struct EquipmentV1 {
     pub roll_spawn_equipment: unsafe extern "C" fn(WorldRef, EntityRef, Str, Sink) -> bool,
     /// Register a callback for fresh spawns of one vanilla mob type.
     pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
+    /// Current player melee recovery at partial tick zero; NaN for invalid handles.
+    pub player_attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
@@ -6758,7 +6760,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
         assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
-        assert_eq!(size_of::<EquipmentV1>(), 144);
+        assert_eq!(offset_of!(EquipmentV1, player_attack_strength), 144);
+        assert_eq!(size_of::<EquipmentV1>(), 152);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);
     }

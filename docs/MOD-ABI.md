@@ -1270,6 +1270,11 @@ and the handler receives the item id. Require the table with
   Individual goals are transient, so persistent behavior must be restored by
   type goals or other persisted state. The existing equipment and type-goal
   registration hooks retain their semantics.
+- `player_attack_strength(entity)` (offset 144, table size 152): read a
+  player's native melee recovery at partial tick zero using the effective
+  attack speed and a 20-tick simulation second. Invalid/non-player handles
+  return NaN; the SDK returns `None`. Require
+  `Equipment::require_player_attack_strength()` before using the query.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

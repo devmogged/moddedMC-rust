@@ -123,12 +123,11 @@ recipes or additional equipment.
   The server rejects weapon blocking when a vanilla or Epic Knights shield
   is held in either hand. Client selection of the shield over the weapon
   and shields supplied by unrelated mods are not reproduced.
-  Blocking weapons also reject use after an observed direct player attack
-  until a full attack period has elapsed at the player's current attack speed
-  (MedievalWeaponItem.java:203-205). The host does not expose the native attack
-  timer, so this uses server ticks and a 1,200-tick history; unobserved resets,
-  rejected attack attempts, initial join state and very slow custom attack
-  speeds are not exact. Shields are unaffected. Random parry checks,
+  Blocking weapons require the native player's fully recovered attack strength
+  at partial tick zero and current attack speed (MedievalWeaponItem.java:203-205).
+  No separate attack-attempt history is maintained. This follows Pumpkin's
+  native timer; its reset behavior still requires live comparison with the
+  release. Shields are unaffected. Random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
   Dyeable armor retains its release default color component. Standalone
