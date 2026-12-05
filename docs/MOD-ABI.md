@@ -1283,6 +1283,15 @@ and the handler receives the item id. Require the table with
   remaining damage and write the remaining absorption to the output pointer.
   Invulnerable targets return zero damage; invalid inputs return NaN.
   The attacker may be null. Require `Equipment::require_damage_after_absorb()`.
+- `on_blocking_hurt(reg, item, callback)` (offset 160 on 64-bit): dispatch
+  incoming damage while a living entity is blocking with the registered
+  content item, before native direction, damage reduction and durability
+  checks. The callback receives the world, item, blocker, optional causing
+  entity, whether the cause and direct source IDs coincide, damage type
+  and amount. It returns extra durability damage for that active hand
+  (zero or negative does nothing). The host checks that the hand and item
+  still match after the callback. Native blocking continues normally.
+  Require `Equipment::require_blocking_hurt()`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

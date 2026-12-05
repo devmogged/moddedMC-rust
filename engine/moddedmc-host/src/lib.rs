@@ -395,6 +395,11 @@ pub fn attach(server: &Arc<Server>) {
         EventPriority::Normal,
         None,
     );
+    pm.register_blocking::<EntityDamageEvent, _>(
+        Arc::new(equipment::BlockingHurtHandler),
+        EventPriority::Normal,
+        None,
+    );
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
         Arc::new(block_displays::UseDisplay),
         EventPriority::Normal,

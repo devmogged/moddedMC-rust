@@ -6659,6 +6659,19 @@ pub type SuccessfulWeaponHitFn = unsafe extern "C" fn(
     damage_dealt: f32,
 );
 
+/// A living entity is blocking with the registered item when damage arrives.
+/// Attacker is nullable; direct reports whether cause and direct source coincide.
+/// Return additional durability damage for the active item, before native blocking.
+pub type BlockingHurtFn = unsafe extern "C" fn(
+    world: WorldRef,
+    item: Str,
+    blocker: EntityRef,
+    attacker: EntityRef,
+    direct: bool,
+    damage_type: Str,
+    amount: f32,
+) -> i32;
+
 #[repr(C)]
 pub struct EquipmentV1 {
     pub size: usize,
@@ -6712,6 +6725,7 @@ pub struct EquipmentV1 {
     /// consuming absorption. Return NaN for an invalid request; otherwise write
     /// the remaining absorption to `absorption_after` and return remaining damage.
     pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
+    pub on_blocking_hurt: unsafe extern "C" fn(Reg, Str, BlockingHurtFn) -> i32,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
@@ -6774,7 +6788,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
         assert_eq!(offset_of!(EquipmentV1, player_attack_strength), 144);
         assert_eq!(offset_of!(EquipmentV1, damage_after_absorb), 152);
-        assert_eq!(size_of::<EquipmentV1>(), 160);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hurt), 160);
+        assert_eq!(size_of::<EquipmentV1>(), 168);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);
     }

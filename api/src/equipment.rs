@@ -36,6 +36,9 @@ static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
 static SUCCESSFUL_WEAPON: OnceLock<SuccessfulWeaponHit> = OnceLock::new();
 
+pub type BlockingHurt = fn(World<'_>, &str, Entity<'_>, Option<Entity<'_>>, bool, &str, f32) -> i32;
+static BLOCKING: OnceLock<BlockingHurt> = OnceLock::new();
+
 pub fn require() -> Result<Equipment, InterfaceUnavailable> {
     // SAFETY: EquipmentV1 is the published table type; only the original prefix is required.
     unsafe {
@@ -54,6 +57,39 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_blocking_hurt(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hurt",
+                version: 1,
+            })
+    }
+
+    /// Observe incoming damage while a living entity is using this item to block.
+    /// Return additional active-item durability damage.
+    pub fn on_blocking_hurt(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: BlockingHurt,
+    ) -> Result<(), RegistrationError> {
+        if !same(&BLOCKING, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: checked table, borrowed registration and static callback.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hurt).read())(reg.reg, s(item), blocking_hurt)
+        })
+    }
+
     /// Require native source-aware combat mitigation and absorption consumption.
     pub fn require_damage_after_absorb(self) -> Result<(), InterfaceUnavailable> {
         self.0
@@ -707,6 +743,37 @@ unsafe extern "C" fn successful_weapon(
         // SAFETY: the host borrows the item id for the call.
         handler(world, unsafe { item.str() }, attacker, target, amount);
     });
+}
+
+unsafe extern "C" fn blocking_hurt(
+    world: abi::WorldRef,
+    item: abi::Str,
+    blocker: abi::EntityRef,
+    attacker: abi::EntityRef,
+    direct: bool,
+    damage_type: abi::Str,
+    amount: f32,
+) -> i32 {
+    guard("blocking hurt", 0, || {
+        let (Some(handler), Some(world), Some(blocker)) = (
+            BLOCKING.get(),
+            World::borrowed(world),
+            Entity::borrowed(blocker),
+        ) else {
+            return 0;
+        };
+        // SAFETY: the host borrows the item and source ids until the callback returns.
+        let (item, damage_type) = unsafe { (item.str(), damage_type.str()) };
+        handler(
+            world,
+            item,
+            blocker,
+            Entity::borrowed(attacker),
+            direct,
+            damage_type,
+            amount,
+        )
+    })
 }
 
 #[cfg(test)]

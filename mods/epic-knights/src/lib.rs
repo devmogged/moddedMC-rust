@@ -412,35 +412,19 @@ fn shield_components_with_repair(
 // MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
 // (10.18): blocking weapons share the shield's native blocking properties.
 fn blocking_component(limit: f32, weapon: bool) -> Value {
-    // The release blocks normally, then deals a separate hit for damage above
-    // its limit. The native component instead leaves that excess in the original hit.
-    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
-    let mut reduction = HashMap::from([
+    // Weapon parries use the damage callback for the release's secondary hit.
+    // Shields still use a native cap until their secondary hit is registered.
+    let reduction = HashMap::from([
         ("horizontal_blocking_angle".into(), Value::Float(90.0)),
-        ("base".into(), Value::Float(limit)),
-        ("factor".into(), Value::Float(0.0)),
+        (
+            "base".into(),
+            Value::Float(if weapon { 0.0 } else { limit }),
+        ),
+        (
+            "factor".into(),
+            Value::Float(if weapon { 1.0 } else { 0.0 }),
+        ),
     ]);
-    if weapon {
-        // MedievalWeaponItem.java:213-216,252-259 (10.18): only direct
-        // non-explosion hits can be parried. Native reductions see damage
-        // types rather than the source entities; allow ordinary melee types.
-        reduction.insert(
-            "type".into(),
-            Value::List(
-                [
-                    "player_attack",
-                    "mob_attack",
-                    "mob_attack_no_aggro",
-                    "sting",
-                    "mace_smash",
-                    "spear",
-                ]
-                .into_iter()
-                .map(|kind| text(format!("minecraft:{kind}")))
-                .collect(),
-            ),
-        );
-    }
     map([
         ("block_delay_seconds", Value::Float(0.25)),
         ("disable_cooldown_scale", Value::Float(1.0)),

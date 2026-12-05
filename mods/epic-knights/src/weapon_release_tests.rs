@@ -410,10 +410,8 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
             );
             let components = weapon_components(&id, weapon, tier);
             // MedievalWeaponItem.java:46-48,188-191,260-267 and
-            // MedievalShieldItem.java:63-69 (10.18): only block-capable
-            // weapons receive blocking properties; the cap is material-independent.
-            // MedievalWeaponItem.java:213-216,252-259: indirect hits and
-            // explosions cannot be parried. The native type filter approximates this.
+            // MedievalShieldItem.java:63-69 (10.18): native blocking is full;
+            // the damage event separately decides whether a parry succeeds.
             assert_eq!(
                 components.get("minecraft:blocks_attacks"),
                 (block > 0.0)
@@ -424,19 +422,8 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
                             "damage_reductions",
                             Value::List(vec![map([
                                 ("horizontal_blocking_angle", Value::Float(90.0)),
-                                ("base", Value::Float(block)),
-                                ("factor", Value::Float(0.0)),
-                                (
-                                    "type",
-                                    Value::List(vec![
-                                        text("minecraft:player_attack"),
-                                        text("minecraft:mob_attack"),
-                                        text("minecraft:mob_attack_no_aggro"),
-                                        text("minecraft:sting"),
-                                        text("minecraft:mace_smash"),
-                                        text("minecraft:spear"),
-                                    ])
-                                ),
+                                ("base", Value::Float(0.0)),
+                                ("factor", Value::Float(1.0)),
                             ])])
                         ),
                         (

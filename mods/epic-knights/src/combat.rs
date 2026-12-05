@@ -29,9 +29,11 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_successful_weapon_hit()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
+    equipment::require()?.require_blocking_hurt()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
     effects::require()?.require_custom_effects()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     tags::require()?;
@@ -272,7 +274,82 @@ pub fn register_weapon(
         equipment.on_weapon_hit(reg, id, before_hit)?;
         equipment.on_successful_weapon_hit(reg, id, after_hit)?;
     }
+    if weapon.block_limit > 0.0 {
+        equipment::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_blocking_hurt(reg, id, blocking_hurt)?;
+    }
     Ok(())
+}
+
+// ModDamageSources.java:55-61 (10.18): avoid recursion for secondary hits.
+fn additional_source(source: &str) -> bool {
+    matches!(
+        source,
+        "minecraft:generic"
+            | "minecraft:magic"
+            | "magistuarmory:additional"
+            | "magistuarmory:entity_additional"
+            | "magistuarmory:silver"
+            | "magistuarmory:armor_piercing"
+    )
+}
+
+// CombatHelper.java:67-82: even a medieval weapon with no piercing
+// contributes zero additional durability damage.
+fn piercing_wear_factor(attacker: Option<Entity<'_>>) -> f32 {
+    attacker
+        .and_then(|entity| equipment::require().ok()?.living_held_item(entity, true))
+        .and_then(|id| weapon_profile(&id))
+        .map_or(1.0, |(weapon, _)| {
+            let p = f32::from(weapon.armor_piercing) / 100.0;
+            p / (1.0 - p)
+        })
+}
+
+// MedievalWeaponItem.java:213-216,252-267 (10.18).
+fn parry_succeeds(weight: f32, direct: bool, roll: u8) -> bool {
+    direct && f32::from(roll) > weight
+}
+
+fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f32, i32) {
+    let (extra, wear_factor) = if !parried {
+        (damage, factor)
+    } else if damage > limit {
+        (damage - limit, factor * 1.5)
+    } else {
+        (0.0, factor)
+    };
+    (extra, (wear_factor * damage) as i32)
+}
+
+fn blocking_hurt(
+    _world: World<'_>,
+    item: &str,
+    target: Entity<'_>,
+    attacker: Option<Entity<'_>>,
+    direct: bool,
+    source: &str,
+    damage: f32,
+) -> i32 {
+    if additional_source(source) || damage <= 0.0 {
+        return 0;
+    }
+    let Some((weapon, _)) = weapon_profile(item) else {
+        return 0;
+    };
+    let explosion = matches!(source, "minecraft:explosion" | "minecraft:player_explosion");
+    let parried = !explosion && parry_succeeds(weapon.weight, direct, rand::random_range(0..18));
+    let (extra, wear) = blocking_reaction(
+        damage,
+        weapon.block_limit,
+        parried,
+        piercing_wear_factor(attacker),
+    );
+    if extra > 0.0 {
+        target.hurt("magistuarmory:additional", extra);
+    }
+    wear
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
@@ -654,6 +731,22 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    #[test]
+    fn release_parry_roll_uses_strict_weight_threshold() {
+        // Java nextInt(18) draws 0 through 17, with a strict > comparison.
+        for (weight, successes) in [(0.0, 17), (4.0, 13), (4.5, 13), (17.0, 0)] {
+            assert_eq!(
+                (0..18)
+                    .filter(|&roll| parry_succeeds(weight, true, roll))
+                    .count(),
+                successes
+            );
+            assert!((0..18).all(|roll| !parry_succeeds(weight, false, roll)));
+        }
+        assert_eq!(blocking_reaction(12.0, 8.0, false, 1.0), (12.0, 12));
+        assert_eq!(blocking_reaction(12.0, 8.0, true, 1.0), (4.0, 18));
+        assert_eq!(blocking_reaction(8.0, 8.0, true, 1.0), (0.0, 8));
+    }
     #[test]
     fn special_effects_use_builtin_damage_selected_by_penalty_marker() {
         use fastnbt::Value;

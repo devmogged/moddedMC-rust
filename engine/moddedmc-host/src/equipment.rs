@@ -55,6 +55,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_vanilla_spawn,
     player_attack_strength,
     damage_after_absorb,
+    on_blocking_hurt,
 };
 
 unsafe extern "C" fn damage_after_absorb(
@@ -166,6 +167,7 @@ pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
+    Blocking(abi::BlockingHurtFn),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
 }
@@ -175,6 +177,7 @@ struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
+    blocking: HashMap<String, abi::BlockingHurtFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
 }
@@ -195,6 +198,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                 (Hook::Worn(_), Hook::Worn(_))
                     | (Hook::Weapon(_), Hook::Weapon(_))
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
+                    | (Hook::Blocking(_), Hook::Blocking(_))
             )
     });
     if duplicate {
@@ -212,6 +216,11 @@ unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
+}
+
+unsafe extern "C" fn on_blocking_hurt(reg: Reg, item: Str, callback: abi::BlockingHurtFn) -> i32 {
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::Blocking(callback)) }
 }
 
 unsafe extern "C" fn on_successful_weapon_hit(
@@ -417,6 +426,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
             Hook::SuccessfulWeapon(callback) => {
                 hooks.successful_weapon.insert(item, callback);
+            }
+            Hook::Blocking(callback) => {
+                hooks.blocking.insert(item, callback);
             }
             Hook::Spawn(callback) => {
                 if hooks.spawn.is_empty() && !install_spawn_equipment_hook(spawn_equipment) {
@@ -720,6 +732,91 @@ unsafe extern "C" fn living_use_state(raw: abi::EntityRef) -> i32 {
     active_hand(living).map_or(0, |hand| {
         (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
     })
+}
+
+/// Dispatch a content item's reaction to incoming damage during active blocking,
+/// before vanilla directional checks, wear and damage reduction.
+pub struct BlockingHurtHandler;
+
+impl EventRwHandler<EntityDamageEvent> for BlockingHurtHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled()
+                || lock(&HOOKS)
+                    .as_ref()
+                    .is_none_or(|hooks| hooks.blocking.is_empty())
+            {
+                return;
+            }
+            let Some((world, entity)) = server.worlds.load().iter().find_map(|world| {
+                world
+                    .get_entity_by_id(event.entity_id)
+                    .map(|entity| (world.clone(), entity))
+            }) else {
+                return;
+            };
+            let Some(living) = entity
+                .get_living_entity()
+                .filter(|living| living.is_blocking())
+            else {
+                return;
+            };
+            let Some(hand) = active_hand(living) else {
+                return;
+            };
+            let Some(stack) = held_stack(entity.as_ref(), hand == Hand::Right) else {
+                return;
+            };
+            let item = stack.item.registry_key;
+            let Some(callback) = lock(&HOOKS)
+                .as_ref()
+                .and_then(|hooks| hooks.blocking.get(item).copied())
+            else {
+                return;
+            };
+            let attacker = event
+                .causing_entity_id
+                .and_then(|id| world.get_entity_by_id(id));
+            let cause = attacker.as_deref();
+            let base: &dyn EntityBase = entity.as_ref();
+            let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
+            let wear = crate::mob_ai::with_damage_source(event, || {
+                // SAFETY: world, entity handles and strings are borrowed for the synchronous callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        Str::new(item.as_bytes()),
+                        ptr::from_ref(&base).cast(),
+                        cause
+                            .as_ref()
+                            .map_or(ptr::null(), |cause| ptr::from_ref(cause).cast()),
+                        event.causing_entity_id == event.direct_entity_id,
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                }
+            });
+            if wear > 0
+                && active_hand(living) == Some(hand)
+                && held_stack(base, hand == Hand::Right)
+                    .is_some_and(|held| held.item.id == stack.item.id)
+            {
+                let slot = if hand == Hand::Right {
+                    EquipmentSlot::MAIN_HAND
+                } else {
+                    EquipmentSlot::OFF_HAND
+                };
+                living.damage_equipped_item(&world, &slot, wear);
+                if held_stack(base, hand == Hand::Right).is_none() {
+                    living.clear_active_hand();
+                }
+            }
+        })
+    }
 }
 
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.
