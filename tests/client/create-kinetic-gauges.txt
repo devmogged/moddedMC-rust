@@ -1,0 +1,47 @@
+# The released gauge heads and needles remain visible after rejoining the saved shaft network.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 8 151 8 create:speedometer[axis_along_first=true,facing=north]
+cmd setblock 9 151 8 create:stressometer[axis_along_first=true,facing=north]
+cmd setblock 10 151 8 create:mechanical_press[facing=east]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,151,5.5],"yaw":0,"pitch":19}
+tick 15
+cmd kinetics 7 151 8 0
+tick 15
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/kinetic_gauge/speed","count":1}
+client assert_item_displays {"pos":[9,151,8],"model":"create:moddedmc/parts/kinetic_gauge/stress","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/kinetic_gauge/dial","count":1}
+client screenshot {"name":"kinetic-gauges-stopped","hide_hud":true}
+cmd kinetics 7 151 8 64
+tick 25
+cmd data get block 8 151 8 Value
+expect block data: 0\.595714[0-9]*f$
+client screenshot {"name":"kinetic-gauges-powered","hide_hud":true}
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":22}
+client-step 20 assert_block_tooltip {"rows":["Rotation Speed"," \u2588\u2588\u2592 Moderate (64 RPM) "]}
+client camera {"pos":[9.5,151,5.5],"yaw":0,"pitch":22}
+client-step 20 assert_block_tooltip {"rows":["Network Stress"," \u2588\u2592\u2592 Low (0%) ","Remaining Capacity","1048064su / 1048576su"]}
+client screenshot {"name":"kinetic-gauges-goggles","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,151,5.5],"yaw":0,"pitch":19}
+tick 25
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/kinetic_gauge/speed","count":1}
+client assert_item_displays {"pos":[9,151,8],"model":"create:moddedmc/parts/kinetic_gauge/stress","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/kinetic_gauge/dial","count":1}
+client assert_no_render_errors
+stop
