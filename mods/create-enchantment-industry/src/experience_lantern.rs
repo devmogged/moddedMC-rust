@@ -16,6 +16,7 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, PlayerExperience},
     mobs::{self, Mobs},
+    services::create_contraption,
 };
 
 const ID: &str = "create_enchantment_industry:experience_lantern";
@@ -120,6 +121,7 @@ fn shape(face: usize) -> [ShapeBox; 2] {
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     block_tooltips::require()?;
+    create_contraption::require()?;
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::GameTime)?;
     let e = entities::require()?;
@@ -182,7 +184,42 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
     )?;
     block_tooltips::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register(reg, ID, read_tooltip)
+        .register(reg, ID, read_tooltip)?;
+    let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if !hooks.declare(ID, transform_mounted, settled_mounted) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    Ok(())
+}
+
+// Create's contraption transform uses right-handed quarter turns rather than
+// the wrench's clockwise convention. Retain the tank's complete compound.
+fn rotated_face(mut face: usize, axis: u8, turns: u8) -> Option<usize> {
+    const QUARTER: [[usize; 6]; 3] = [[2, 3, 1, 0, 4, 5], [0, 1, 4, 5, 3, 2], [5, 4, 2, 3, 0, 1]];
+    let rotation = QUARTER.get(usize::from(axis))?;
+    if turns > 3 || face >= FACES.len() {
+        return None;
+    }
+    for _ in 0..turns {
+        face = rotation[face];
+    }
+    Some(face)
+}
+
+fn transform_mounted(
+    offer: create_contraption::Offer<'_>,
+) -> Option<create_contraption::Replacement> {
+    let (face, _) = kind(offer.state)?;
+    let data = fastnbt::from_bytes::<Tag>(offer.nbt).ok()?;
+    let stored = amount(&data)?;
+    Some(create_contraption::Replacement {
+        state: state(rotated_face(face, offer.axis, offer.turns)?, light(stored))?,
+        nbt: offer.nbt.to_vec(),
+    })
+}
+
+fn settled_mounted(_world: World<'_>, _position: Pos, _positions: &[Pos]) {
+    // The native moved-state event re-enrolls the restored stationary lantern.
 }
 
 pub fn is_state(id: u32) -> bool {
@@ -519,6 +556,20 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mounted_orientation_matches_right_handed_body_rotation() {
+        assert_eq!(rotated_face(5, 1, 1), Some(2)); // east -> north
+        assert_eq!(rotated_face(1, 0, 1), Some(3)); // up -> south
+        assert_eq!(rotated_face(1, 2, 1), Some(4)); // up -> west
+        for axis in 0..3 {
+            for face in 0..6 {
+                let next = rotated_face(face, axis, 1).unwrap();
+                assert_eq!(rotated_face(next, axis, 3), Some(face));
+            }
+        }
+        assert_eq!(rotated_face(0, 3, 0), None);
+        assert_eq!(rotated_face(0, 0, 4), None);
+    }
     #[test]
     fn light_and_tank_boundaries() {
         assert_eq!([0, 66, 67, 999, 1000].map(light), [0, 0, 1, 14, 15]);

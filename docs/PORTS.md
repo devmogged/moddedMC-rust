@@ -36,8 +36,6 @@ Read the original's source next to this table. Keep its ids, block state propert
 
 A new mechanic may need a server release that adds a generic engine hook and a named interface. Existing mods use the versions they were built against. This model gives up direct engine access and cross-mod compiler optimization.
 
-Create add-ons whose released blocks inherit WrenchableDirectionalBlock can opt into the shared wrench's ordinary facing rotation through the block tag `create:wrench_directional`. This rotates around the clicked face's axis, leaving other state properties untouched. For ordinary sneak pickup, use the separate `create:wrench_pickup` block tag; blocks requiring special pickup cleanup also declare a callback through the corresponding v1 service.
-
 The server's `pack` profile is optimized and incremental for local work. Use `release` with fat LTO for deployment. Each mod builds independently of the server.
 
 ## Measure against the original

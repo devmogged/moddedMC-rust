@@ -1,0 +1,41 @@
+# Experience Lantern mounted fluid storage: capture, body rotation, unmount and reload.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2264.5 280 2264.5 135 30
+await-cmd 30 Test passed && execute if loaded 2256 278 2256 if loaded 2267 285 2267
+cmd fill 2256 278 2256 2267 278 2267 minecraft:stone
+cmd fill 2256 279 2256 2267 285 2267 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd setblock 2261 281 2260 create_enchantment_industry:experience_lantern[facing=east,light=0]
+cmd data merge block 2261 281 2260 {Marker:69,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:750}}}]}
+await-cmd 5 Test passed && execute if block 2261 281 2260 create_enchantment_industry:experience_lantern[facing=east,light=11]
+cmd kinetics 2260 279 2260 5
+await-cmd 8 Test passed && execute if block 2261 281 2260 minecraft:air
+await-cmd 8 block data: 750$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+await-cmd 12 block data: [6-8][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+await-cmd 8 Test passed && execute if block 2260 281 2259 create_enchantment_industry:experience_lantern[facing=north,light=11] if block 2261 281 2260 minecraft:air
+await-cmd 8 block data: 750$ && data get block 2260 281 2259 Tanks[0].TankContent.Fluid.amount
+await-cmd 8 block data: 69$ && data get block 2260 281 2259 Marker
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2262.5 281 2258.5
+await-cmd 15 Test passed && execute if block 2260 281 2259 create_enchantment_industry:experience_lantern[facing=north,light=11] if block 2261 281 2260 minecraft:air
+await-cmd 8 block data: 750$ && data get block 2260 281 2259 Tanks[0].TankContent.Fluid.amount
+await-cmd 8 block data: 69$ && data get block 2260 281 2259 Marker
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop
