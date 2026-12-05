@@ -10,24 +10,22 @@ cmd execute in minecraft:the_nether run scoreboard players set CrossDim abi_deat
 cmd scoreboard objectives setdisplay sidebar abi_deaths
 botstart tester
 await 30 \[bot\] joined as tester
+wait 5
 cmd gamemode survival tester
 cmd abi_sb_sync
-await abi scoreboard stat tester=0$
-await abi scoreboard tag=1 passed=true
+await abi scoreboard sync online=1 tester=0 passed=true$
 cmd kill tester
 wait 2
 bot respawn
 wait 3
 cmd abi_sb_sync
-await abi scoreboard stat tester=1$
-await abi scoreboard tag=1 passed=true
+await abi scoreboard sync online=1 tester=1 passed=true$
 cmd abi_sb_verify
 await abi scoreboard tag=2 passed=true
 bot quit
 wait 2
 cmd abi_sb_sync
-await abi scoreboard online=0$
-await abi scoreboard tag=1 passed=true
+await abi scoreboard sync online=0 passed=true$
 cmd abi_sb_verify
 await abi scoreboard tag=2 passed=true
 stop
@@ -37,8 +35,7 @@ await abi scoreboard tag=2 passed=true
 botstart tester
 await 30 \[bot\] joined as tester
 cmd abi_sb_sync
-await abi scoreboard stat tester=1$
-await abi scoreboard tag=1 passed=true
+await abi scoreboard sync online=1 tester=1 passed=true$
 cmd abi_sb_verify
 await abi scoreboard tag=2 passed=true
 bot quit

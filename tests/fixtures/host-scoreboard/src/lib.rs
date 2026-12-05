@@ -35,13 +35,15 @@ fn sync(board: Scoreboard) -> bool {
     let Some(rows) = board.online_statistics("minecraft:custom", "minecraft:deaths") else {
         return false;
     };
-    moddedmc_api::info(&format!("abi scoreboard online={}", rows.len()));
-    for row in rows {
-        moddedmc_api::info(&format!("abi scoreboard stat {}={}", row.holder, row.value));
+    let mut report = format!("abi scoreboard sync online={}", rows.len());
+    for row in &rows {
         if !board.set_dummy_score(OBJECTIVE, &row.holder, row.value) {
             return false;
         }
+        use std::fmt::Write as _;
+        let _ = write!(report, " {}={}", row.holder, row.value);
     }
+    moddedmc_api::info(&format!("{report} passed=true"));
     true
 }
 
