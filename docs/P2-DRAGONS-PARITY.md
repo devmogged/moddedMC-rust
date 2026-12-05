@@ -1061,6 +1061,11 @@ Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow mo
 
 Water escape roaming now searches the released four-block perimeter rings out to 24 blocks when the 28 random columns yield no usable target. Both searches choose the highest usable water within build bounds, with the released integer-origin offsets and continuous 12–36 block random distance (`DragonWaterEscapeBehaviour.java:333-420`). The Rust controller retains its whole-body clearance checks and local ascent as a last resort; exact async routing and live escape validation remain outstanding.
 
+The no-original-assets Crucible and Nucleus item models reference the vanilla
+26.3 block model files, which exist in the client JAR; the former item model
+paths do not. The strict [fallback model scenario](../tests/client/pack/saints-dragons-fallback-models.txt)
+for #1936 awaits a real-client run.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. Failed searches wait 100 ticks before retrying (`DragonAIMovementController.java:35,296-305,430-446`), including during Raevyx recovery flight; a changed destination clears the cooldown. Combat landing stall detection still approximates native route termination. The Rust search spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds and complete native route state transitions remain outstanding.
