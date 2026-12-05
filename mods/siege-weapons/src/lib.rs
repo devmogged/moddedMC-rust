@@ -2585,6 +2585,18 @@ fn publish_launch(
         .iter()
         .map(|projectile| (runtime.actor_kind, projectile.spawn()))
         .collect();
+    // The index is updated in memory during ordinary ticks. The host journal
+    // requires its exact preimage on disk; flush only that unchanged image,
+    // never the spent round, before submitting the publication decision.
+    if let Some(before) = archive_before.as_deref()
+        && runtime
+            .apis
+            .saved
+            .commit(&world, runtime.machine_index, before)
+            != Some(true)
+    {
+        return false;
+    }
     runtime.apis.actor_publication.compare_publish(
         world,
         actor.entity,
