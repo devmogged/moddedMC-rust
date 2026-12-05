@@ -1,0 +1,149 @@
+# Real survival client: bind, install, use and retrieve a Network Card.
+# The two groups have no physical cable connection; the bridge is their sole link.
+seed 12345
+area -8 145 -8 14 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 12 155 6 minecraft:air
+cmd fill -6 149 -6 12 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:network_transmitter[facing=west]
+cmd setblock 0 150 -1 refinedstorage:grid[facing=north]
+cmd setblock 5 150 0 refinedstorage:network_receiver
+cmd setblock 6 150 0 refinedstorage:1k_storage_block
+cmd setblock 5 150 -1 refinedstorage:grid[facing=north]
+tick 40
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[5.5,150,3.5],"yaw":180,"pitch":20}
+client wait_chunks
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card[minecraft:custom_data={Marker:91}] 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.x
+expect following entity data: 5$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:overworld"$
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":20}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 40 wait_ticks {"ticks":40}
+cmd clear TestClient refinedstorage:network_card 0
+expect No items were found
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/emerald_block"}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Network Transmitter - Transmitting - 4.0 blocks"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"bridge-active"}
+client close_screen
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":29}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 11
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:diamond 0
+expect No items were found
+cmd data get block 6 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 11L$
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[5.5,150,-3.5],"yaw":0,"pitch":29}
+client wait_chunks
+client look_at {"pos":[5.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,-1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client screenshot {"name":"bridge-remote-grid-restart"}
+client close_screen
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+# Disconnect the receiver while the real menu is open; its controls must still work.
+cmd setblock 5 150 0 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 1 150 0 refinedstorage_network_transmitter.redstone
+expect following block data: 1b$
+client close_screen
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/lapis_block"}
+client screenshot {"name":"bridge-inactive","hide_hud":true}
+cmd setblock 1 150 1 minecraft:redstone_block
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+client screenshot {"name":"bridge-unreachable","hide_hud":true}
+cmd setblock 5 150 0 refinedstorage:network_receiver
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/emerald_block"}
+cmd setblock 1 150 1 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/lapis_block"}
+cmd setblock 1 150 1 minecraft:redstone_block
+client-step 40 wait_ticks {"ticks":40}
+# Approach from north: the redstone source must not occlude the transmitter.
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":29}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+cmd clear TestClient refinedstorage:network_card 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.x
+expect following entity data: 5$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 91$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client screenshot {"name":"bridge-returned-card"}
+client close_screen
+# Transmitter status is published on its scheduled tick, not on menu ejection.
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 1 150 0 refinedstorage:network_transmitter[state=error]
+expect Test passed
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/redstone_block"}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":29}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd data get block 6 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 11L$
+client assert_no_render_errors
+client disconnect
+stop
