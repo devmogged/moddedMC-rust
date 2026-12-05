@@ -353,6 +353,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
+  The new [survival client fixture](../tests/client/create-logistics-chain-riding.txt)
+  reproduces a host blocker (#2074): mounting and catch-up succeed, then the
+  ordinary floating check disconnects the stationary rider. Full live-client
+  riding acceptance remains pending the scoped host grace capability.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
   Frogport selection and delivery also pass before/after restart. Verify branch
   selection, skyhook rendering and sound, and third-party rideable items in the

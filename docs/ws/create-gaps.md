@@ -486,6 +486,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Report: `cache/70-chain-slope-client-v2/07355e33c2302765ddba56b8df673554/run-000001a245f16e95-89eb2637ea5842cbb570f0c530ce22e3/report.json`.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
+  Actual survival client regression `tests/client/create-logistics-chain-riding.txt`
+  remains failing on #2074. Live ticks confirm the wrench mounts, shows the
+  riding action bar, and both client and server settle at
+  `[3.501071,152.077276,1.228451]`; the host then kicks the stationary rider
+  for floating too long. Do not enable global flight or relax the assertion.
+  Report: `cache/70-chain-riding-client-v3/4c2ea4cbfa0baef8364c153d66c55d54/run-000001a245fa785a-3d2cd6e5814e4cd6a8078354d505e933/report.json`.
+  The run used the sloped-test archive and shared server hashes above.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
   `7B8F06DCD26E221DC2C413C53A3E9E87729572BE7E94471933FB11A687F159B7`:
   stationary catch-up, forward motion, reversal, sneak dismount, and remount
