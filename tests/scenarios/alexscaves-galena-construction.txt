@@ -1,0 +1,89 @@
+# Galena construction blocks in survival, plus native shape updates and persistence.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:galena_pillar
+await 20 Loaded built-in datapack 'mod/alexscaves': 11 recipe\(s\)
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1035
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1035
+cmd fill 1020 104 1020 1031 104 1035 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1035 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival mason
+cmd item replace entity mason hotbar.0 with alexscaves:galena 8
+wait 1
+
+# Craft four bricks and four pillars from those eight Galena.
+bot use 1024 105 1023 east
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 4 right
+bot inventory-click 1 right
+bot inventory-click 4 right
+bot inventory-click 0 left
+bot inventory-click 39 left
+bot inventory-click 0 left
+bot inventory-click 39 left
+bot inventory-close
+await-cmd 10 Found 4 matching item && clear mason alexscaves:galena_bricks 0
+await-cmd 10 Found 4 matching item && clear mason alexscaves:galena_pillar 0
+cmd clear mason alexscaves:galena 0
+await 5 No items were found on player mason
+
+bot hotbar 1
+bot use 1026 104 1025 up
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:galena_bricks
+bot hotbar 2
+bot use 1025 104 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_pillar[axis=y,shape=0]
+bot use 1025 105 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_pillar[axis=y,shape=1] if block 1025 106 1025 alexscaves:galena_pillar[axis=y,shape=2]
+bot use 1025 106 1025 up
+await-cmd 10 Test passed && execute if block 1025 106 1025 alexscaves:galena_pillar[axis=y,shape=3]
+cmd tp mason 1022.5 105 1025.5
+await 15 \[bot\] teleported to .*1022\.5.*1025\.5
+bot use 1025 105 1025 west
+await-cmd 10 Test passed && execute if block 1024 105 1025 alexscaves:galena_pillar[axis=x,shape=0] if block 1025 105 1025 alexscaves:galena_pillar[axis=y,shape=1]
+
+# Both Galena bases reuse the native slab geometry and merge rules.
+cmd item replace entity mason hotbar.1 with alexscaves:galena_slab 2
+bot hotbar 1
+bot use 1022 104 1026 up
+await-cmd 10 Test passed && execute if block 1022 105 1026 alexscaves:galena_slab[type=bottom,waterlogged=false]
+bot use 1022 105 1026 up
+await-cmd 10 Test passed && execute if block 1022 105 1026 alexscaves:galena_slab[type=double,waterlogged=false]
+cmd item replace entity mason hotbar.1 with alexscaves:galena_brick_slab 2
+bot use 1023 104 1027 up
+await-cmd 10 Test passed && execute if block 1023 105 1027 alexscaves:galena_brick_slab[type=bottom,waterlogged=false]
+bot use 1023 105 1027 up
+await-cmd 10 Test passed && execute if block 1023 105 1027 alexscaves:galena_brick_slab[type=double,waterlogged=false]
+
+# Mine the column middle and verify updates on both ends.
+cmd item replace entity mason hotbar.3 with minecraft:wooden_pickaxe
+bot hotbar 3
+wait 1
+bot physics-tick 3
+bot dig start 1025 106 1025 west
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 106 1025 minecraft:air if block 1025 105 1025 alexscaves:galena_pillar[axis=y,shape=0] if block 1025 107 1025 alexscaves:galena_pillar[axis=y,shape=0]
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 1025 105 1025 alexscaves:galena_pillar[axis=y,shape=0] if block 1024 105 1025 alexscaves:galena_pillar[axis=x,shape=0] if block 1026 105 1025 alexscaves:galena_bricks if block 1022 105 1026 alexscaves:galena_slab[type=double,waterlogged=false]
+reject \[bot\] error:|panicked
+stop

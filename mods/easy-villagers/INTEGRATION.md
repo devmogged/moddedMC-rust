@@ -28,6 +28,40 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 
 ## Source changes and evidence
 
+- Stock-client trader selection and failed manual trades now show the actual
+  selected offer's ingredients, result and remaining uses. The source preview
+  (`AutoTraderTileentity.java:159–187`) and trade execution use the same
+  pricing rules; the Rust action bar shares that calculation with its
+  transaction, including native stack limits. A focused regression covers a
+  two-ingredient trade and the exhausted offer without changing the menu.
+- Component-constrained payments follow the source ItemCost predicate
+  (`AutoTraderTileentity.java:93–108`): unrelated components do not disqualify
+  payment. Native effective-component lookup includes registry defaults;
+  the regression rejects a wrong required value without spending it, then
+  accepts matching payment with additional data and preserves the remainder.
+- Auto Trader inventory merges now treat absent and empty component patches
+  alike, matching native stack identity in the source's
+  `ListAccessItemStacksResourceHandler`. The full-bank regression admits
+  only the single available unit, rejects further input, and accepts the
+  remainder after a slot is freed.
+- The crop admission predicate is now exercised as one unit with custom
+  plantable tags, block mapping, explicit ID and tag blacklist entries
+  (`FarmerTileentity.java:84–95`). Rejected seeds leave the entire saved
+  station unchanged. The datapack scenario additionally marks beetroot both
+  plantable and blacklisted while allowing nether wart, then checks the
+  mature crop and simulated golem loot as before.
+- Sneak-removal now prefers the selected empty main-hand slot across station
+  families, following the source's resident/seed/workstation removal branches.
+  The trader survival scenario retrieves the preserved resident directly
+  into hotbar slot five and releases it from there, checking UUID, XP,
+  level, gossip and the custom offer data.
+- Breeder and converter ingredients now resolve the native effective
+  `villager_food` and `potion_contents` components, following
+  `BreederTileentity.java:189–229` and `ConverterTileentity.java:147–152`.
+  Default components and explicit removal are respected; the food regression
+  verifies both accepted native serialization forms and exactly one
+  24-nutrition debit after reload.
+
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
   Seven shaped recipes follow the pinned source's ingredients; Inventory Viewer
