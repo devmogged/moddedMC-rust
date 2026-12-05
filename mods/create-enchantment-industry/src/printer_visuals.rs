@@ -36,6 +36,7 @@ fn offsets(ticks: i32) -> [f64; 3] {
 #[derive(Default)]
 struct Visual {
     parts: [Option<i32>; 3],
+    tank: crate::printer_tank_visual::TankVisual,
 }
 
 impl Visual {
@@ -43,6 +44,7 @@ impl Visual {
         for id in self.parts.iter_mut().filter_map(Option::take) {
             displays.remove(world, id);
         }
+        self.tank.clear(world, displays);
     }
 
     fn show(&mut self, world: World<'_>, displays: Displays, pos: Pos, ticks: i32) {
@@ -106,14 +108,16 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             visual.clear(world, displays);
             return false;
         };
-        let ticks = fastnbt::from_bytes::<Tag>(&snapshot.nbt)
-            .ok()
+        let data = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok();
+        let ticks = data
+            .as_ref()
             .and_then(|data| match data.get("ProcessingTicks") {
                 Some(Value::Int(ticks)) if data.contains_key("ActivePrinting") => Some(*ticks),
                 _ => None,
             })
             .unwrap_or(-1);
         visual.show(world, displays, pos, ticks);
+        visual.tank.tick(world, displays, pos, data.as_ref());
         true
     });
 }

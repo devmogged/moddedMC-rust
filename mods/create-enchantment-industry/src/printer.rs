@@ -649,14 +649,14 @@ fn one(mut stack: Tag) -> Tag {
     stack
 }
 
-fn fluid(data: &Tag) -> Option<&Tag> {
+pub(super) fn fluid(data: &Tag) -> Option<&Tag> {
     let Value::List(segments) = data.get("Tanks")? else {
         return None;
     };
     compound(compound(segments.first())?.get("TankContent")).and_then(|c| compound(c.get("Fluid")))
 }
 
-fn amount(fluid: &Tag) -> Option<i32> {
+pub(super) fn amount(fluid: &Tag) -> Option<i32> {
     let Value::Int(n) = fluid.get("amount")? else {
         return None;
     };

@@ -27,6 +27,7 @@ mod modern_registry;
 mod printer;
 mod printer_config;
 mod printer_recipes;
+mod printer_tank_visual;
 mod printer_visuals;
 mod processing_config;
 
