@@ -749,7 +749,8 @@ mod layout {
         assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
         assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
         assert_eq!(offset_of!(ItemsV1, item_gauge), 40);
-        assert_eq!(size_of::<ItemsV1>(), 48);
+        assert_eq!(offset_of!(ItemsV1, item_wear_gauge), 48);
+        assert_eq!(size_of::<ItemsV1>(), 56);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
@@ -951,9 +952,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
         assert_eq!(offset_of!(EntitiesV1, player_permission_level), 736);
         assert_eq!(offset_of!(EntitiesV1, player_is_listed_operator), 744);
-        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 752);
-        assert_eq!(offset_of!(EntitiesV1, trace_motion), 760);
-        assert_eq!(size_of::<EntitiesV1>(), 768);
+        assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
+        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
+        assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
+        assert_eq!(size_of::<EntitiesV1>(), 776);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1598,6 +1600,15 @@ pub struct ItemGaugeDefinition {
     pub unit: Str,
 }
 
+/// Presentation-only unsigned little-endian wear in a versioned custom-data byte array.
+#[repr(C)]
+pub struct ItemWearGaugeDefinition {
+    pub data_key: Str,
+    pub prefix: Str,
+    pub capacity: i32,
+    pub offset: u16,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -1612,6 +1623,12 @@ pub struct ItemsV1 {
     /// Publish a presentation-only gauge for an already staged standalone item.
     pub item_gauge:
         unsafe extern "C" fn(reg: Reg, item: Str, definition: *const ItemGaugeDefinition) -> i32,
+    /// Draw vanilla durability width and color without making the item damageable.
+    pub item_wear_gauge: unsafe extern "C" fn(
+        reg: Reg,
+        item: Str,
+        definition: *const ItemWearGaugeDefinition,
+    ) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -1920,6 +1937,9 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Nearest safe standing Y to the hint in a loaded column, preferring higher ties.
+    /// MIN means unavailable; MAX means no safe position.
+    pub safe_landing_near_loaded: unsafe extern "C" fn(WorldRef, i32, i32, i32) -> i32,
     /// Java-compatible world gameplay RNG; invalid bound or world returns -1.
     pub random_int: unsafe extern "C" fn(WorldRef, i32) -> i32,
     /// World gameplay RNG in [0, 1); NaN for an invalid world.
@@ -2101,9 +2121,10 @@ mod block_world_layout {
             664
         );
         assert_eq!(offset_of!(BlockWorldV1, min_y), 672);
-        assert_eq!(offset_of!(BlockWorldV1, random_int), 680);
-        assert_eq!(offset_of!(BlockWorldV1, random_double), 688);
-        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 696);
+        assert_eq!(offset_of!(BlockWorldV1, safe_landing_near_loaded), 680);
+        assert_eq!(offset_of!(BlockWorldV1, random_int), 688);
+        assert_eq!(offset_of!(BlockWorldV1, random_double), 696);
+        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 704);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -2616,6 +2637,9 @@ pub struct EntitiesV1 {
     pub player_permission_level: unsafe extern "C" fn(player: PlayerRef) -> i32,
     /// Operator-list membership (1 or 0), or -1 if unavailable.
     pub player_is_listed_operator: unsafe extern "C" fn(player: PlayerRef) -> i32,
+    /// Resolve a named permission against live grants, defaults and permission hooks.
+    /// Returns 1 when allowed, 0 when denied, or -1 if the query is unavailable.
+    pub player_has_named_permission: unsafe extern "C" fn(player: PlayerRef, name: Str) -> i32,
     /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
     pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
     /// Read-only sweep along current motion with a borrowed entity filter.

@@ -143,6 +143,14 @@ pub struct ItemGauge {
     pub bar_color: u32,
     pub text_color: u32,
     pub unit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wear: Option<ItemWear>,
+}
+
+#[derive(serde::Serialize)]
+pub struct ItemWear {
+    pub prefix: String,
+    pub offset: u16,
 }
 
 impl ItemGauge {
@@ -158,6 +166,12 @@ impl ItemGauge {
             && self.text_color <= 0xffffff
             && self.unit.len() <= 16
             && !self.unit.chars().any(char::is_control)
+            && self.wear.as_ref().is_none_or(|wear| {
+                (1..=32).contains(&wear.prefix.len())
+                    && wear.prefix.bytes().all(|b| b.is_ascii_alphanumeric())
+                    && usize::from(wear.offset) >= wear.prefix.len()
+                    && usize::from(wear.offset) + 2 <= moddedmc_api::abi::MAX_STACK_DATA
+            })
     }
 }
 
@@ -2797,7 +2811,35 @@ fn compass_item_definition() -> Value {
             "model": {"type":"minecraft:model","model":format!("minecraft:item/compass_{frame:02}")}
         })
     }).collect();
-    json!({"model":{"type":"minecraft:range_dispatch","property":"minecraft:compass","target":"lodestone","scale":32.0,"entries":entries}})
+    let dispatch = |target| {
+        json!({
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:compass",
+            "target": target,
+            "scale": 32.0,
+            "entries": entries,
+        })
+    };
+    json!({"model": {
+        "type": "minecraft:condition",
+        "property": "minecraft:has_component",
+        "component": "minecraft:lodestone_tracker",
+        "on_true": dispatch("lodestone"),
+        "on_false": dispatch("spawn"),
+    }})
+}
+
+#[cfg(test)]
+#[test]
+fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
+    let definition = compass_item_definition();
+    let model = &definition["model"];
+    assert_eq!(model["type"], "minecraft:condition");
+    assert_eq!(model["property"], "minecraft:has_component");
+    assert_eq!(model["component"], "minecraft:lodestone_tracker");
+    assert_eq!(model["on_false"]["target"], "spawn");
+    assert_eq!(model["on_true"]["target"], "lodestone");
+    assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
 }
 
 fn shipped_asset(path: &str) -> Option<PathBuf> {
@@ -3082,6 +3124,7 @@ mod item_gauge_tests {
             bar_color: 0x00bfff,
             text_color: 0x55ffff,
             unit: "⚡".into(),
+            wear: None,
         };
         assert!(gauge.valid());
         gauge.capacity = 0;

@@ -47,6 +47,28 @@ pub unsafe extern "C" fn player_is_listed_operator(raw: abi::PlayerRef) -> i32 {
     })
 }
 
+pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: Str) -> i32 {
+    if !(1..=256).contains(&name.len) {
+        return -1;
+    }
+    // SAFETY: player and name are borrowed for this call.
+    let (Some(player), name) = (unsafe { crate::native::player(raw) }, unsafe { name.str() })
+    else {
+        return -1;
+    };
+    let world = player.world();
+    let Some(server) = world.server.upgrade() else {
+        return -1;
+    };
+    let Some(live) = world
+        .get_player_by_uuid(player.gameprofile.id)
+        .filter(|live| std::ptr::eq(live.as_ref(), player))
+    else {
+        return -1;
+    };
+    i32::from(live.has_permission(&server, name))
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {

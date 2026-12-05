@@ -4,7 +4,12 @@ use moddedmc_api::{
     item_input::{self, Offer, OutputQuery, Take},
 };
 
-use crate::{API, MENU, View, barrel, inventory::Inventory, pages::Page};
+use crate::{
+    API, MENU, View,
+    blocks::{STORAGE, storage},
+    inventory::Inventory,
+    pages::Page,
+};
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
@@ -20,21 +25,21 @@ pub(crate) fn register(
     input.register(registry, blocks, receive)?;
     input.register_outputs(
         registry,
-        crate::BARRELS
+        STORAGE
             .iter()
-            .map(|barrel| (barrel.id, barrel.slots as u32)),
+            .map(|storage| (storage.id, storage.slots as u32)),
         extract,
     )?;
     input.register_output_candidates(registry, blocks, candidates)
 }
 
 fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, Inventory)> {
-    let barrel = barrel(state)?;
+    let storage = storage(state)?;
     let snapshot = world.entity_snapshot(pos)?;
     if snapshot.state != state {
         return None;
     }
-    let inventory = Inventory::read(&snapshot.nbt, barrel.slots)?;
+    let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
     Some((snapshot, inventory))
 }
 
@@ -73,7 +78,7 @@ fn persist(
     slot: usize,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(barrel(snapshot.state)?.slots, slot)?;
+    let page = Page::containing(storage(snapshot.state)?.slots, slot)?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
