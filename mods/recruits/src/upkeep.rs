@@ -350,6 +350,10 @@ fn wages_due(state: &Recruit) -> bool {
     rules.enabled && state.payment_ticks >= rules.interval_ticks
 }
 
+fn wage_shortfall(state: &Recruit, required: u16) -> u32 {
+    u32::from(required.saturating_sub(state.payment_credit))
+}
+
 pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let Some(mobs) = MOBS.get() else {
         return;
@@ -535,7 +539,9 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         return;
     };
     if wages_due(state) {
-        let required = u32::from(config::payment().amount);
+        // Each extraction journals its credit with the source debit. After
+        // a crash or an interrupted visit, only collect the unpaid balance.
+        let required = wage_shortfall(state, config::payment().amount);
         let mut remaining = required;
         let available = (0..slots)
             .filter_map(|slot| source.stack(slot))
@@ -544,7 +550,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             })
             .filter_map(|stack| stacks::require().ok()?.info(&stack).map(|info| info.count))
             .fold(0u32, u32::saturating_add);
-        if available >= required {
+        if required != 0 && available >= required {
             for slot in 0..slots {
                 if remaining == 0 {
                     break;
@@ -701,5 +707,18 @@ mod tests {
         assert_eq!(destination.cooldown, COOLDOWN);
         assert!(!destination.forced);
         assert_eq!(destination.entity, Some([9; 16]));
+    }
+
+    #[test]
+    fn wages_only_collect_the_unpaid_balance_after_reload() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(recruit.hire([1; 16], [0., 64., 0.]));
+        assert_eq!(wage_shortfall(&recruit, 5), 5);
+        assert_eq!(recruit.prepay(2), 2);
+        let mut loaded = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(wage_shortfall(&loaded, 5), 3);
+        assert_eq!(loaded.prepay(3), 3);
+        assert_eq!(wage_shortfall(&loaded, 5), 0);
+        assert_eq!(wage_shortfall(&loaded, 1), 0);
     }
 }

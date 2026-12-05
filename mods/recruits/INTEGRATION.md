@@ -453,6 +453,10 @@ Do not report any tests run until their actual output is inspected.
   manual visit and restore its cooldown without deleting the assigned source
   (CommandEvents.java:183–190,302–306). Melee, ranged and strategic fire yield
   to a valid upkeep visit; recruits face their supply on arrival.
+  The port uses prepaid credit before collecting the remaining wage
+  balance, rather than preferring the chest like the Java code. This
+  prevents charging a second time after a journaled debit and interrupted
+  visit; the completed debit is already recorded in the recruit's credit.
   Chest animation remains a gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
