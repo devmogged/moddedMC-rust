@@ -128,6 +128,7 @@ fn restored(
     state.cost = int("Cost", u32::from(u16::MAX)).map_or(state.cost, |n| n as u16);
     state.color = int("Color", 15).map_or(state.color, |n| n as u8);
     state.force_shield = flag("ShouldBlock");
+    state.remembered_mount = id("MountUUID");
     if flag("ShouldMovePos")
         && let Some(target) = pos("MovePos")
     {
@@ -284,6 +285,7 @@ fn written_egg(state: &Recruit, name: String, team: Option<String>) -> Option<Ve
     };
     put_uuid("OwnerUUID", state.owner);
     put_uuid("Group", state.group);
+    put_uuid("MountUUID", state.remembered_mount);
     use crate::orders::TargetOrder;
     match state.target_order {
         Some(TargetOrder::Protect(target)) => {
@@ -683,6 +685,7 @@ mod tests {
         let mut source = Recruit::new(Class::Shieldman, [0.; 3]);
         source.owner = Some([0x81; 16]);
         source.group = Some([0x42; 16]);
+        source.remembered_mount = Some([0x43; 16]);
         source.order = Order::Follow;
         source.aggression = Aggression::Raid;
         source.level = 5;
@@ -696,6 +699,7 @@ mod tests {
         assert_eq!(restored.class, source.class);
         assert_eq!(restored.owner, source.owner);
         assert_eq!(restored.group, source.group);
+        assert_eq!(restored.remembered_mount, source.remembered_mount);
         assert_eq!(restored.order, source.order);
         assert_eq!(restored.aggression, source.aggression);
         assert_eq!(restored.level, source.level);

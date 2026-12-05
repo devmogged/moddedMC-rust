@@ -85,6 +85,8 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
         (Some(group_parent), "strategic-fire", &[][..]),
         (None, "strategic-fire-off", &[][..]),
         (Some(group_parent), "strategic-fire-off", &[][..]),
+        (None, "remount", &[][..]),
+        (Some(group_parent), "remount", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -112,7 +114,7 @@ pub(crate) fn register(nodes: &mut Vec<Node<'static>>, group_parent: u32) {
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 9).contains(&tag)
+    (FIRST..FIRST + 11).contains(&tag)
 }
 
 pub(crate) fn can_fire(state: &Recruit) -> bool {
@@ -148,6 +150,9 @@ pub(crate) fn mount_position(
 }
 
 fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
+    if let TargetOrder::Mount(mount, _) = target {
+        state.remembered_mount = Some(mount);
+    }
     state.order = target.order();
     state.anchor = at;
     state.route = None;
@@ -186,7 +191,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     {
         return 0;
     }
-    let group_name = if matches!(index, 1 | 4 | 6 | 8) {
+    let group_name = if matches!(index, 1 | 4 | 6 | 8 | 10) {
         let Some(name) = commands.string(&command, "color") else {
             return 0;
         };
@@ -255,19 +260,24 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 return false;
                             }
                             if matches!(index, 3 | 4) {
+                                let riding = mob.vehicle().is_some();
+                                let mut changed = false;
+                                if !riding {
+                                    changed = state.remembered_mount.take().is_some();
+                                }
                                 if matches!(state.target_order, Some(TargetOrder::Mount(..))) {
                                     state.target_order = None;
+                                    changed = true;
+                                }
+                                if changed {
                                     if !mobs.set_state(mob, &state.encode()) {
                                         return false;
                                     }
-                                    ai_api.stop(mob);
-                                    let _ = mob.stop_riding();
-                                    return true;
                                 }
                                 ai_api.stop(mob);
-                                return mob.stop_riding();
+                                return mob.stop_riding() || changed;
                             }
-                            if index >= 5 {
+                            if (5..=8).contains(&index) {
                                 if let Some(pos) = fire_pos {
                                     if !can_fire(&state) {
                                         return false;
@@ -287,13 +297,21 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 ai_api.stop(mob);
                                 return true;
                             }
+                            let target = if index >= 9 {
+                                state.remembered_mount.or(match state.target_order {
+                                    Some(TargetOrder::Mount(target, _)) => Some(target),
+                                    _ => None,
+                                })
+                            } else {
+                                target
+                            };
                             let (Some(target), Some(view)) = (target, mob.view()) else {
                                 return false;
                             };
                             if mobs.uuid(mob) == Some(target) {
                                 return false;
                             }
-                            let directive = if index == 2 {
+                            let directive = if index == 2 || index >= 9 {
                                 if mob.vehicle().is_some() {
                                     return false;
                                 }
@@ -356,7 +374,32 @@ mod tests {
         }
         recruit.move_to([1, 2, 3]);
         assert!(recruit.target_order.is_none());
+        assert_eq!(recruit.remembered_mount, Some([3; 16]));
         assert!(eligible_mount("minecraft:horse"));
         assert!(!eligible_mount("minecraft:player"));
+    }
+
+    #[test]
+    fn remembered_mount_survives_reload_and_movement_but_not_transfer() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        apply(&mut recruit, TargetOrder::Mount([3; 16], 10), [0.; 3]);
+        recruit.target_order = None;
+        recruit.formation_index = Some(4);
+        let encoded = recruit.encode();
+        assert_eq!(encoded[2], 25);
+        let mut restored = Recruit::decode(&encoded).unwrap();
+        assert_eq!(restored.remembered_mount, Some([3; 16]));
+        assert_eq!(restored.formation_index, Some(4));
+        assert_eq!(restored.target_order, None);
+        restored.move_to([1, 2, 3]);
+        assert_eq!(
+            Recruit::decode(&restored.encode())
+                .unwrap()
+                .remembered_mount,
+            Some([3; 16])
+        );
+        assert!(restored.transfer([1; 16], [2; 16]));
+        assert_eq!(restored.remembered_mount, None);
     }
 }

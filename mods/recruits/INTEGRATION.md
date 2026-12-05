@@ -179,9 +179,15 @@ cost is 64 and its initial equipment follows the shieldman table.
   mount/dismount use native non-forced riding and a persisted ten-second
   mount attempt within 32 blocks (RecruitProtectEntityGoal,
   RecruitMountEntityGoal, MessageMountEntity, MessageDismount).
-  The stock commands support owned recruits and vanilla mount types;
-  mounted navigation, remembered mount selection, custom vehicle controllers,
-  automatic boat transfers, and dismount cooldown are not emulated.
+  The stock commands support owned recruits and vanilla mount types. A saved
+  mount UUID (record v25) survives mounting, movement orders and reload.
+  `/recruits remount` and its group variant reuse the remembered UUID with the
+  same ownership, range and mount whitelist checks as explicit mounting.
+  Dismounting an actual rider keeps its UUID; cancelling a pending mount while
+  unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
+  2106–2115). Ownership changes clear the old mount selection.
+  Custom vehicle controllers, automatic boat transfers and dismount cooldown
+  are not emulated.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first

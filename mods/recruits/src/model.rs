@@ -413,6 +413,7 @@ pub struct Recruit {
     /// Remembered index shared by the upstream non-V formation layouts.
     pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
+    pub(crate) remembered_mount: Option<[u8; 16]>,
     pub(crate) had_horse: bool,
     pub(crate) force_shield: bool,
     /// Naturally spawned, unowned village defender.
@@ -505,6 +506,7 @@ impl Recruit {
             formation: None,
             formation_index: None,
             target_order: None,
+            remembered_mount: None,
             had_horse: false,
             force_shield: false,
             village_guard: false,
@@ -659,6 +661,7 @@ impl Recruit {
         self.formation = None;
         self.target_order = None;
         self.color = 0;
+        self.remembered_mount = None;
         self.order = Order::Follow;
         self.aggression = Aggression::Neutral;
         self.move_target = None;
@@ -697,6 +700,7 @@ impl Recruit {
         self.formation = None;
         self.target_order = None;
         self.move_target = None;
+        self.remembered_mount = None;
         true
     }
 
@@ -1239,14 +1243,29 @@ impl Recruit {
             bytes.extend_from_slice(&index.to_le_bytes());
             bytes[2] = 24;
         }
+        if let Some(mount) = self.remembered_mount {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&mount);
+            bytes[2] = 25;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=24) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=25) {
             return None;
         }
-        let (raw, version, formation_index) = if raw[2] == 24 {
+        let (raw, version, remembered_mount) = if raw[2] == 25 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(17)?);
+            let version = trailer[0];
+            if base.len() < 85 || !matches!(version, 2..=24) {
+                return None;
+            }
+            (base, version, Some(trailer[1..].try_into().ok()?))
+        } else {
+            (raw, raw[2], None)
+        };
+        let (raw, version, formation_index) = if version == 24 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(3)?);
             let version = trailer[0];
             if base.len() < 85 || !matches!(version, 2..=23) {
@@ -1258,7 +1277,7 @@ impl Recruit {
                 Some(u16::from_le_bytes(trailer[1..].try_into().ok()?)),
             )
         } else {
-            (raw, raw[2], None)
+            (raw, version, None)
         };
         let (raw, version, army_leader) = if version == 23 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(25)?);
@@ -1675,6 +1694,7 @@ impl Recruit {
             formation,
             formation_index,
             target_order,
+            remembered_mount,
             had_horse,
             force_shield,
             village_guard,

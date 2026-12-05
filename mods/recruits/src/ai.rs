@@ -349,8 +349,11 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             };
             let mut next = state.clone();
             next.had_horse = true;
-            if mob.vehicle().is_some() {
+            if let Some(vehicle) = mob.vehicle() {
                 if mounted_position(world, mob).is_some() {
+                    next.remembered_mount = entities
+                        .with_entity(world, vehicle, |mount| mobs.uuid(mount))
+                        .flatten();
                     let _ = mobs.set_state(mob, &next.encode());
                 }
                 return false;
@@ -366,17 +369,20 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             };
             let prepared = entities
                 .with_entity(world, id, |horse| {
-                    ai.prepare_horse(horse, state.owner) && mobs.make_persistent(horse)
+                    (ai.prepare_horse(horse, state.owner) && mobs.make_persistent(horse))
+                        .then(|| mobs.uuid(horse))
+                        .flatten()
                 })
-                .unwrap_or(false);
-            if prepared {
+                .flatten();
+            if let Some(uuid) = prepared {
                 ai.stop(mob);
-            }
-            if prepared && mob.start_riding(id, false) {
-                if mobs.set_state(mob, &next.encode()) {
-                    return false;
+                next.remembered_mount = Some(uuid);
+                if mob.start_riding(id, false) {
+                    if mobs.set_state(mob, &next.encode()) {
+                        return false;
+                    }
+                    let _ = mob.stop_riding();
                 }
-                let _ = mob.stop_riding();
             }
             let _ = entities.with_entity(world, id, |horse| horse.discard());
             false
@@ -1324,6 +1330,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             if mounted || (phase == goal_phase::TICK && now.is_multiple_of(20)) {
                 let mut next = state.clone();
+                next.remembered_mount = Some(target);
                 next.target_order = if mounted || seconds <= 1 {
                     None
                 } else {
