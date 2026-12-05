@@ -33,6 +33,22 @@ class PrepareResourcesTest(unittest.TestCase):
             models = parts["pavise"]["model"]["models"]
             self.assertEqual(len(models), 19)
             self.assertEqual(models[0]["cases"][0]["when"], "iron")
+            geometry = json.loads((assets / "models/item/moddedmc/pavise/material_geometry.json").read_text())
+            # The 31x32 main plate uses texOffs(0, 0), 1-pixel depth.
+            # ModelPart.Cube and the placed renderer's Y/Z reversal select
+            # these exact texture islands; preserve the reversed down V.
+            plate = geometry["elements"][8]
+            self.assertEqual(plate["faces"]["east"]["uv"], [8, .25, 8.25, 8.25])
+            self.assertEqual(plate["faces"]["west"]["uv"], [0, .25, .25, 8.25])
+            self.assertEqual(plate["faces"]["up"]["uv"], [.25, 0, 8, .25])
+            self.assertEqual(plate["faces"]["down"]["uv"], [8, .25, 15.75, 0])
+            # The release mirrors only the first support cuboid.
+            mirrored, regular = geometry["elements"][9:11]
+            for face in ("north", "south", "up", "down"):
+                u0, v0, u1, v1 = regular["faces"][face]["uv"]
+                self.assertEqual(mirrored["faces"][face]["uv"], [u1, v0, u0, v1])
+            u0, v0, u1, v1 = regular["faces"]["west"]["uv"]
+            self.assertEqual(mirrored["faces"]["east"]["uv"], [u1, v0, u0, v1])
             for index in range(1, 18):
                 selection = models[index + 1]
                 self.assertEqual(selection["index"], index)

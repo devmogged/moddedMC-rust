@@ -227,17 +227,24 @@ def pavise_assets(archive, output):
 
     # Convert the release's pixel dimensions into centered item geometry.
     # UVs describe the standard 64x64 unfolded cuboid texture.
-    def box(x, y, z, w, h, d, u, v, angle, inflation=0, tinted=False):
+    def box(x, y, z, w, h, d, u, v, angle, inflation=0, tinted=False, mirror=False):
         lo = [15 + x, 6 - y - h, 8 - z - d]
         hi = [15 + x + w, 6 - y, 8 - z]
+        # ModelPart.Cube uses a 64x64 unfolded texture. The release renderer
+        # flips Y and Z (a half-turn around X), so the north/south and
+        # up/down source faces exchange places, but east/west do not.
         uv = {
             "north": (u + 2*d + w, v+d, u + 2*d + 2*w, v+d+h),
             "south": (u+d, v+d, u+d+w, v+d+h),
-            "east": (u, v+d, u+d, v+d+h),
-            "west": (u+d+w, v+d, u+2*d+w, v+d+h),
-            "up": (u+d+w, v, u+d+2*w, v+d),
-            "down": (u+d, v, u+d+w, v+d),
+            "east": (u+d+w, v+d, u+2*d+w, v+d+h),
+            "west": (u, v+d, u+d, v+d+h),
+            "up": (u+d, v, u+d+w, v+d),
+            "down": (u+d+w, v+d, u+d+2*w, v),
         }
+        if mirror:
+            uv["east"], uv["west"] = uv["west"], uv["east"]
+            uv = {face: (u1, v0, u0, v1)
+                  for face, (u0, v0, u1, v1) in uv.items()}
         return {
             "from": [round(a-inflation, 4) for a in lo],
             "to": [round(a+inflation, 4) for a in hi],
@@ -261,7 +268,7 @@ def pavise_assets(archive, output):
         (-22.5, -21, -4, 31, 32, 1, 0, 0),
     ]
     supports = [
-        box(-15, -8, 3, 2, 16, 1, 41, 6, 22.5),
+        box(-15, -8, 3, 2, 16, 1, 41, 6, 22.5, mirror=True),
         box(-1, -8, 3, 2, 16, 1, 41, 6, 22.5),
         box(-8, -9, -3, 2, 6, 6, 48, 52, -22.5),
     ]
