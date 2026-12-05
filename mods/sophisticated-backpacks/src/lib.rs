@@ -543,10 +543,21 @@ impl Store {
     #[allow(dead_code, reason = "awaiting the durable live cell adapter")]
     fn plan_placement(
         &mut self,
+        placement: PlacedCarrier,
+        slots: &[Vec<u8>],
+        slot: usize,
+        cursor: &[u8],
+    ) -> Option<(u64, Vec<Vec<u8>>)> {
+        self.plan_placement_mode(placement, slots, slot, cursor, false)
+    }
+
+    fn plan_placement_mode(
+        &mut self,
         mut placement: PlacedCarrier,
         slots: &[Vec<u8>],
         slot: usize,
         cursor: &[u8],
+        creative: bool,
     ) -> Option<(u64, Vec<Vec<u8>>)> {
         if slots.len() != 41
             || !(slot < 9 || slot == 40)
@@ -575,16 +586,87 @@ impl Store {
                 {
                     return None;
                 }
-                if !self.bags.get_mut(&id)?.grow(tier) {
-                    return None;
+                if creative {
+                    let clone = self.clone_placement_storage(id, tier)?;
+                    placement.stack = with_replaced_identity(&placement.stack, clone)?;
+                    clone
+                } else {
+                    if !self.bags.get_mut(&id)?.grow(tier) {
+                        return None;
+                    }
+                    id
                 }
-                id
             }
         };
         self.placed.insert(id, placement);
         let mut replacement = slots.to_vec();
-        replacement[slot].clear();
+        if !creative {
+            replacement[slot].clear();
+        }
         Some((id, replacement))
+    }
+
+    /// Copy ordinary storage and its admitted Inception children, or create
+    /// an additional physical endpoint of a linked group.
+    fn clone_placement_storage(&mut self, id: u64, tier: u8) -> Option<u64> {
+        if self.group_view(id, tier).is_some() {
+            return self.clone_linked_endpoint(id, tier);
+        }
+        let mut bag = self.bags.get(&id)?.clone();
+        // Captured entities have globally meaningful UUIDs; copying their
+        // custody without a native entity-cloning operation is not safe.
+        if !bag.captured_mobs.is_empty() || !bag.grow(tier) {
+            return None;
+        }
+        let mut children = Vec::new();
+        for (slot, stack) in bag.items.iter().enumerate() {
+            let Some(raw) = stack.as_deref() else {
+                continue;
+            };
+            if item_id(raw).and_then(|name| crate::tier(&name)).is_none() {
+                continue;
+            }
+            let (child_tier, identity) = carrier(raw)?;
+            if let Identity::Existing(child) = identity {
+                let source_tier = self.bags.get(&id)?.tier;
+                let parent = Parent {
+                    bag: id,
+                    tier: source_tier,
+                    slot,
+                };
+                if self.child_lockout(child, child_tier, parent).is_some() {
+                    return None;
+                }
+                let mut contents = self.bags.get(&child)?.clone();
+                if contents.has_children()
+                    || !contents.captured_mobs.is_empty()
+                    || !contents.grow(child_tier)
+                {
+                    return None;
+                }
+                children.push((slot, raw.to_vec(), contents));
+            }
+        }
+        if bag
+            .upgrades
+            .iter()
+            .flatten()
+            .any(|raw| stack_bag(raw).is_some())
+        {
+            return None;
+        }
+        let root = self.next_id()?;
+        let mut next = root;
+        let mut copies = Vec::new();
+        for (slot, raw, contents) in children {
+            next = next.checked_add(1)?;
+            bag.items[slot] = Some(with_replaced_identity(&raw, next)?);
+            copies.push((next, contents));
+        }
+        self.next = next;
+        self.bags.insert(root, bag);
+        self.bags.extend(copies);
+        Some(root)
     }
 
     /// Pick up only the exact observed placed wrapper into an empty main hand.
@@ -1238,6 +1320,8 @@ enum OpenRequest {
         raw: Vec<u8>,
         facing: HorizontalFacing,
         waterlogged: bool,
+        expected_state: u32,
+        creative: bool,
     },
     Pickup {
         position: moddedmc_api::Pos,
@@ -5786,8 +5870,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     return false;
                 }
                 let request = match request {
-                    OpenRequest::Place { position, raw, facing, waterlogged } => {
-                        return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged);
+                    OpenRequest::Place { position, raw, facing, waterlogged, expected_state, creative } => {
+                        return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged, expected_state, creative);
                     }
                     OpenRequest::Pickup { position, state, incarnation, selected } => {
                         return placed_transfer::pickup_observed(world, e, position, state, incarnation, selected);
@@ -5872,10 +5956,18 @@ fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
     [38, 40].into_iter().chain(0..36).find_map(at)
 }
 fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
-    let mut fields = stack_fields(raw)?;
     if id == 0 || carrier(raw)?.1 != Identity::Fresh {
         return None;
     }
+    with_replaced_identity(raw, id)
+}
+
+fn with_replaced_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
+    if id == 0 {
+        return None;
+    }
+    carrier(raw)?;
+    let mut fields = stack_fields(raw)?;
     let Value::Compound(components) = fields
         .entry("components".into())
         .or_insert_with(|| Value::Compound(HashMap::new()))
@@ -6157,6 +6249,7 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::BlockEntities)?;
         interaction::require()?.require_extension(InteractionExtension::PreActions)?;
         content::require()?.require_extension(content::WorldExtension::Survival)?;
+        content::require()?.require_extension(content::WorldExtension::MovementProperties)?;
         content::require()?.require_extension(content::WorldExtension::DimensionMinimumY)?;
         moddedmc_api::stacks::require_inspection()?;
         interaction::require_consumable_finish()?;
@@ -7212,6 +7305,42 @@ mod tests {
         assert!(restored.accessible(7, 0, None));
         assert!(!restored.valid_context(placed_ctx));
         assert!(!restored.valid_context(child_ctx));
+    }
+
+    #[test]
+    fn creative_placement_retains_original_and_clones_nested_storage() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker("sophisticatedbackpacks:inception_upgrade");
+        root.items[0] = Some(identified("sophisticatedbackpacks:backpack", 8));
+        let mut child = Bag::new(0);
+        child.items[0] = marker("minecraft:diamond");
+        store.bags.insert(7, root);
+        store.bags.insert(8, child);
+        let stack = identified("sophisticatedbackpacks:backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [3, 64, -8],
+            facing: HorizontalFacing::East,
+            waterlogged: false,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[2] = stack;
+        let (id, hand) = store
+            .plan_placement_mode(placement, &slots, 2, &[], true)
+            .unwrap();
+        assert_eq!(hand, slots);
+        assert_ne!(id, 7);
+        assert_eq!(single_bag(&store.placed[&id].stack), Some((id, 0)));
+        let (copy, _) = single_bag(store.bags[&id].items[0].as_ref().unwrap()).unwrap();
+        assert_ne!(copy, 8);
+        assert_eq!(store.bags[&copy].items[0], store.bags[&8].items[0]);
+        assert_eq!(
+            single_bag(store.bags[&7].items[0].as_ref().unwrap()),
+            Some((8, 0))
+        );
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_some());
     }
 
     #[test]

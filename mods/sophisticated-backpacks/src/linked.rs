@@ -123,6 +123,16 @@ impl Store {
             .map_or(endpoint, |view| view.canonical)
     }
 
+    pub(super) fn clone_linked_endpoint(&mut self, endpoint: u64, tier: u8) -> Option<u64> {
+        let view = self.group_view(endpoint, tier)?;
+        let generation = view.generation.checked_add(1)?;
+        let id = self.reserve(tier)?;
+        let group = self.groups.get_mut(&view.group)?;
+        group.endpoints.insert(id);
+        group.generation = generation;
+        Some(id)
+    }
+
     pub fn valid_groups(&self) -> bool {
         let mut seen = BTreeSet::new();
         self.groups.iter().all(|(&id, group)| {

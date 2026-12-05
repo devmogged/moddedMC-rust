@@ -217,11 +217,6 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     if tier(event.item).is_none() || !event.sneaking {
         return UseResult::Pass;
     }
-    // Creative placement needs an independently cloned storage identity (and
-    // nested/linked identities), rather than consuming the original carrier.
-    if event.creative {
-        return UseResult::Fail;
-    }
     let Some(player) = event.player else {
         return UseResult::Fail;
     };
@@ -256,16 +251,14 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
         return UseResult::Fail;
     };
     let mut state = [0];
-    let replaceable = |state| {
-        empty_state(content, false) == Some(state) || empty_state(content, true) == Some(state)
-    };
+    let replaceable = |position| replaceable_cell(event.world, position);
     if !event.world.read(&[event.position], &mut state) {
         return UseResult::Fail;
     }
-    let position = if replaceable(state[0]) {
+    let position = if replaceable(event.position) {
         event.position
     } else {
-        if !event.world.read(&[adjacent], &mut state) || !replaceable(state[0]) {
+        if !event.world.read(&[adjacent], &mut state) || !replaceable(adjacent) {
             return UseResult::Fail;
         }
         adjacent
@@ -284,11 +277,14 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
             raw,
             facing,
             waterlogged,
+            expected_state: state[0],
+            creative: event.creative,
         },
     );
     UseResult::Success
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn place_held(
     world: World<'_>,
     player: Entity<'_>,
@@ -296,6 +292,8 @@ pub(super) fn place_held(
     raw: &[u8],
     facing: HorizontalFacing,
     waterlogged: bool,
+    expected_state: u32,
+    creative: bool,
 ) -> bool {
     if !within_reach(player, position) || !player.may_build() || !clear_placement(player, position)
     {
@@ -316,7 +314,17 @@ pub(super) fn place_held(
         (false, true) => 40,
         _ => return false,
     };
-    place(world, player, position, slot, raw, facing, waterlogged) == Some(true)
+    place(
+        world,
+        player,
+        position,
+        slot,
+        raw,
+        facing,
+        waterlogged,
+        expected_state,
+        creative,
+    ) == Some(true)
 }
 
 fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
@@ -611,8 +619,15 @@ fn empty_state(content: content::Content, waterlogged: bool) -> Option<u32> {
     })
 }
 
-/// Reserve or move exactly one held carrier into the observed air/source-water
+fn replaceable_cell(world: World<'_>, position: Pos) -> bool {
+    world
+        .block_movement_properties(position)
+        .is_some_and(|properties| properties.replaceable && !properties.has_block_entity)
+}
+
+/// Reserve, move, or clone exactly one held carrier into the observed replaceable
 /// cell. The ledger and physical entity receive the same immutable stack.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn place(
     world: World<'_>,
     player: Entity<'_>,
@@ -621,10 +636,15 @@ pub(super) fn place(
     expected_stack: &[u8],
     facing: HorizontalFacing,
     waterlogged: bool,
+    expected: u32,
+    creative: bool,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let views = ACTIVE.try_lock().ok()?;
     let host = HOST.get()?;
+    if (host.mobs.game_mode(player)? == 1) != creative || !replaceable_cell(world, position) {
+        return None;
+    }
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)?;
     let mut store = match before.as_deref() {
@@ -646,8 +666,10 @@ pub(super) fn place(
         return None;
     }
     let content = content::require().ok()?;
-    let expected = empty_state(content, waterlogged)?;
     let replacement_state = content.state(&state_selector(tier, facing, waterlogged)?)?;
+    if world.can_survive(position, replacement_state) != Some(true) {
+        return None;
+    }
     let placement = PlacedCarrier {
         dimension: world.dimension_id()?.into(),
         position: [position.x, position.y, position.z],
@@ -655,7 +677,8 @@ pub(super) fn place(
         waterlogged,
         stack,
     };
-    let (id, after) = store.plan_placement(placement, &snapshot.slots, slot, &snapshot.cursor)?;
+    let (id, after) =
+        store.plan_placement_mode(placement, &snapshot.slots, slot, &snapshot.cursor, creative)?;
     let nbt = fastnbt::to_bytes(&entity_fields(store.placed.get(&id)?)).ok()?;
     let committed = commit(
         world,
