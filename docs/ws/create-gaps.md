@@ -390,8 +390,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   after restart. The chain regression verifies strand removal, exact refund,
   package drop, repeated removal, and reconnection. Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
-  pending. Direct package removal (#622),
-  general custom inventory interoperability and remaining physical package
+  pending. Direct package removal now uses the clipped native use ray (#622)
+  and exact player/block-entity transfers. Fresh/restart scenario
+  `create-logistics-chain-pickup.txt` passed in `run/chain-pickup-70-v2`
+  on SHA-256 `57D309CF73374C62DE3E1A2FD4E1B1696AAD3C0D21C65CD63DBD1EAB2044A358`:
+  obstruction rejection, looping and travelling package retrieval, exact
+  contents, replay rejection, occupied hand and full inventory overflow,
+  including ground-item recovery after restart. The updated server scenario
+  and real-client pickup fixture passed on engine `a7689bc090d8`, archive
+  SHA-256 `8869A8E7E9C0D896B4724F5B1CF84322E18AA3D680B5A94943FCEB6F925495D2`.
+  The 60/60 client run enabled player persistence, verified exact payload,
+  item tooltip and restart, and showed the textured suspended package and
+  its removal in four inspected screenshots. Report:
+  `cache/70-chain-pickup-a768-client/be258a139adffe72ef05028608a68cfa/run-000001a243dc452f-ebf5aa3566bf4f1cba688c3f8ff19b69/report.json`.
+  General custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of

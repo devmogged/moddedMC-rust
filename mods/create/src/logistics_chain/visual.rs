@@ -10,7 +10,7 @@ use crate::{
     steam_engine::{compose, rotate_vector, spin},
 };
 use moddedmc_api::{Pos, content::World, stacks::ItemDisplay};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const PREFIX: &str = "create:moddedmc/parts/logistics/";
 
@@ -141,11 +141,16 @@ impl PackageVisual {
 #[derive(Default)]
 pub(crate) struct PackageVisuals {
     packages: HashMap<u64, PackageVisual>,
+    owners: HashSet<Pos>,
     next_id: u64,
     spans: spans::Spans,
 }
 
 impl PackageVisuals {
+    pub(super) fn owners(&self) -> impl Iterator<Item = Pos> + '_ {
+        self.owners.iter().copied()
+    }
+
     fn project(
         &mut self,
         world: World<'_>,
@@ -157,6 +162,7 @@ impl PackageVisuals {
         if !package.position.is_finite() {
             return;
         }
+        self.owners.insert(pos);
         if package.visual_id == 0 {
             self.next_id += 1;
             package.visual_id = self.next_id;
@@ -170,6 +176,7 @@ impl PackageVisuals {
 
     pub(super) fn tick(&mut self, world: World<'_>, kinetics: &mut Kinetics, positions: &[Pos]) {
         self.spans.tick(world, kinetics, positions);
+        self.owners.clear();
         for &pos in positions {
             let Some(conveyor) = kinetics.get_mut(pos).and_then(|be| be.conveyor.as_mut()) else {
                 continue;
