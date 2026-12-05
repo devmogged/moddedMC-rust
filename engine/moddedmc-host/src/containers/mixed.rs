@@ -89,15 +89,15 @@ impl NativeCell {
                 .get(&chunk_pos)
                 .and_then(|entities| entities.get(&self.position).cloned())
                 .is_some_and(|live| Arc::ptr_eq(&live, &self.entity))
-            && !world
+            && world
                 .custom_block_entity_data
                 .get(&self.position)
-                .is_some_and(|data| !data.is_empty())
+                .is_none_or(|data| data.is_empty())
             && !self.entity.has_loot_table()
     }
 }
 
-/// Resolve the same right-before-left order as vanilla CompoundContainer,
+/// Resolve the same right-before-left order as vanilla `CompoundContainer`,
 /// without invoking the ordinary loot-generating chest handler.
 fn resolve(
     world: &World,
@@ -148,7 +148,7 @@ fn resolve(
     None
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 unsafe extern "C" fn compare(
     raw: WorldRef,
     position: Pos,
@@ -309,8 +309,10 @@ mod tests {
                 assert!(same_stack(&trial[0], &marked));
             }
             let moved = marked.copy_with_count(4);
-            let after =
-                extract_trial(&handler, 0, &marked, &moved, &before, current, trial).unwrap();
+            let Some(after) = extract_trial(&handler, 0, &marked, &moved, &before, current, trial)
+            else {
+                return false;
+            };
             assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
             assert!(same_stack(&trial[0], &marked.copy_with_count(7)));
             assert_eq!(trial[1].item_count, 8);

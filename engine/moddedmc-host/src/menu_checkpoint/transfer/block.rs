@@ -560,7 +560,7 @@ fn settle_content_entities_with(
 /// must hold any additional native inventory lock until its journal decision
 /// is retired. The supplied storage handles only the content participants;
 /// the caller layers its native storage adapter over it.
-pub(crate) fn with_mixed_content(
+pub fn with_mixed_content(
     world: &World,
     native_positions: &[BlockPos],
     cells: &[ContentEntitySettlement],

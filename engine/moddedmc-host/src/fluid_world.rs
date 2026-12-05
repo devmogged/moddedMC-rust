@@ -94,7 +94,7 @@ fn mixed_world_fluid_requires_exact_representable_amounts() {
     );
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 unsafe extern "C" fn compare_mixed(
     raw: WorldRef,
     pos: Pos,

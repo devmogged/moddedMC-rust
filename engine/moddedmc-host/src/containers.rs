@@ -1087,12 +1087,12 @@ pub fn commit_journal_insert(
 }
 
 #[derive(Default)]
-pub(crate) struct PlannedEntity {
-    pub(crate) bytes: Option<Vec<u8>>,
-    pub(crate) invalid: bool,
+pub struct PlannedEntity {
+    pub bytes: Option<Vec<u8>>,
+    pub invalid: bool,
 }
 
-pub(crate) unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+pub unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
     // SAFETY: the caller supplies a live PlannedEntity for this synchronous sink.
     let plan = unsafe { &mut *ctx.cast::<PlannedEntity>() };
     if key != 0
