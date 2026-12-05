@@ -26,7 +26,7 @@ fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
 }
 
 fn ordinary(raw: &[u8]) -> bool {
-    item_id(raw).is_some_and(|id| tier(&id).is_none() && !id.ends_with("shulker_box"))
+    item_id(raw).is_some_and(|id| tier(&id).is_none() && storage_config::allows(&id))
 }
 
 fn insert(
@@ -1296,7 +1296,7 @@ fn magnet_xp_take(
     if orb.value == 0 || orb.count == 0 {
         return Some(false);
     }
-    let targets = inception::ordered(&store, id, &members, inception::inventories_enabled());
+    let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
     let requested = orb.total.min(u64::from(u32::MAX)) as u32;
     let mut moved = fill_orb_points(&mut store, &targets, requested)?;
     let left = orb.total.checked_sub(u64::from(moved))?;

@@ -78,10 +78,14 @@ the reason above the hotbar, no editable menu, and unchanged carrier and saved
 contents. A valid higher-tier carrier must still open and grow its storage.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
-Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
-upgrades and enforce the release's default stack, cooking and jukebox group limits
-and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
-stored shulker boxes and excess upgrades can be removed without being trapped.
+Storage allows vanilla shulker boxes by default, matching the current release.
+Startup `config/sophisticated-backpacks/storage.json` accepts
+`{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["stack_upgrades|3","furnace_upgrades|1","jukebox_upgrades|1","magnet_upgrade|2"]}`.
+The container restriction recognizes vanilla shulker boxes; a generic native
+container-fit predicate is not yet available. Explicit item IDs also apply to
+automatic insertion. Upgrade slots enforce the configured item/group counts
+and fixed upgrade-family conflicts. Previously stored items and excess upgrades
+can be removed without being trapped.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.

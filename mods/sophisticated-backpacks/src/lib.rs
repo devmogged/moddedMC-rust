@@ -20,6 +20,7 @@ mod pump;
 mod restock;
 mod settings;
 mod stack_effects;
+mod storage_config;
 mod tank;
 mod tier_config;
 pub mod tool_swapper;
@@ -1281,10 +1282,12 @@ fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
     let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
-    new.into_iter()
-        .zip(old)
-        .zip([3, 1, 1, 1, 1, 1, 1, 2, 1])
-        .all(|((count, previous), max)| count <= max.max(previous))
+    storage_config::permits_counts(previous, slots)
+        && new
+            .into_iter()
+            .zip(old)
+            .zip(storage_config::group_limits())
+            .all(|((count, previous), max)| count <= max.max(previous))
 }
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     fastnbt::from_bytes(bytes).ok()
@@ -1780,11 +1783,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         let Some(id) = item_id(stack) else {
             return false;
         };
-        // The release disallows container items that cannot fit inside containers
-        // by default. Vanilla shulker boxes are such items; backpacks are the
-        // explicit exception governed by Inception.
-        !id.strip_prefix("minecraft:")
-            .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
+        storage_config::allows(&id)
             && (tier(&id).is_none() || (ctx.inception && carrier(stack).is_some()))
     }
 }
@@ -3344,7 +3343,6 @@ fn open(
         if page == UPGRADES {
             for (slot, raw) in bag.upgrades.iter().enumerate() {
                 if link.is_none()
-                    && placed.is_none()
                     && parent.is_none()
                     && inception::inventories_enabled()
                     && raw.as_deref().is_some_and(is_inception)
@@ -4116,7 +4114,6 @@ fn action(event: Action<'_>) {
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
         && ctx.link.is_none()
-        && ctx.placed.is_none()
         && event.tag == inception::ORDER
     {
         inception::toggle(&event, ctx);
@@ -5836,6 +5833,7 @@ impl Mod for Backpacks {
         });
         inception::configure();
         tier_config::configure();
+        storage_config::configure();
         tank::configure();
         pump::configure();
         xp::configure();
@@ -7592,7 +7590,7 @@ mod tests {
         }
     }
     #[test]
-    fn storage_rejects_shulker_boxes_but_legacy_contents_can_be_removed() {
+    fn storage_accepts_shulker_boxes_by_release_default() {
         let mut store = Store::default();
         let mut bag = Bag::new(0);
         let shulker = marker("minecraft:shulker_box");
@@ -7615,10 +7613,10 @@ mod tests {
             link: None,
             placed: None,
         };
-        assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
-        assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
+        assert!(accepts_item(ctx, 2, shulker.as_deref().unwrap()));
+        assert!(accepts_item(ctx, 2, colored.as_deref().unwrap()));
         proposed[2] = colored;
-        assert!(!store.valid_change(ctx, &proposed));
+        assert!(store.valid_change(ctx, &proposed));
         proposed[2] = marker("minecraft:diamond");
         assert!(store.valid_change(ctx, &proposed));
         proposed[0] = None;
