@@ -15,7 +15,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<Control> controls, Input input, Pages pages, String refreshAction, int refreshInterval,
                         List<RigPreview> previews, int backgroundY, int backgroundV,
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
-                        int backgroundU, int backgroundWidth, Form form) {
+                        int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound) {
     record Dialogue(String field, int delayMs, int intervalMs, int slideMs, String voice,
                     int voiceIntervalMs, String speakerField, int cameraMs, Arrow arrow) {}
     record Arrow(int x, int y, int u, int v, int width, int height, int delayMs, int fadeMs,
@@ -96,6 +96,12 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || atlas.sourceWidth() < atlas.width || atlas.sourceWidth() > 4096
                 || atlas.sourceHeight() < atlas.height || atlas.sourceHeight() > 4096 || atlas.u < 0 || atlas.v < 0
                 || atlas.u > atlas.sourceWidth() - atlas.width || atlas.v > atlas.sourceHeight() - atlas.height) return false;
+        if (rangeSound != null && (!rangeBoard || Identifier.tryParse(rangeSound) == null)) return false;
+        if (rangeBoard && (form != null || input != null || dialogue != null || pages != null
+                || !tabs.isEmpty() || !labels.isEmpty() || !layers.isEmpty() || !controls.isEmpty()
+                || !atlases.keySet().containsAll(List.of("outer", "bar_bg", "bar", "milestone", "label",
+                    "frame_tl", "frame_tr", "frame_bl", "frame_br", "frame_left", "frame_right",
+                    "frame_top", "frame_bottom", "cursor_left", "cursor", "cursor_right")))) return false;
         var keys = new java.util.HashSet<String>();
         for (var tab : tabs) if (!key(tab.key) || !keys.add(tab.key) || !atlases.containsKey(tab.active) || !atlases.containsKey(tab.inactive)
                 || !fits(tab.x, tab.y, tab.width, tab.height) || !atlasFits(tab.active, tab.x, tab.y) || !atlasFits(tab.inactive, tab.x, tab.y)) return false;

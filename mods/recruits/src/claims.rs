@@ -1,6 +1,8 @@
 //! Territory geometry and authorization from Recruits 1.15.2.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::factions::Factions;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClaimConfig {
@@ -96,6 +98,8 @@ pub(crate) struct Claim {
     pub breaking: bool,
     pub admin: bool,
     pub health: u32,
+    #[serde(default)]
+    pub main_attacker: Option<String>,
 }
 
 #[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +157,7 @@ impl Claims {
             breaking: false,
             admin: false,
             health: 60 * cfg.conquer_minutes,
+            main_attacker: None,
         });
         Ok(cost)
     }
@@ -245,6 +250,76 @@ pub(crate) fn safe_name(name: &str, fallback: &str) -> String {
 }
 
 impl Claim {
+    pub(crate) fn faction_id(&self) -> Option<&str> {
+        self.team.strip_prefix("faction:")
+    }
+
+    pub(crate) fn can_manage(&self, actor: [u8; 16], factions: &Factions) -> bool {
+        if self.admin {
+            return false;
+        }
+        match self.faction_id() {
+            Some(id) => factions.teams.get(id).is_some_and(|faction| {
+                faction.leader == actor
+                    || (self.owner == actor && factions.team_of(actor) == Some(id))
+            }),
+            None => self.owner == actor,
+        }
+    }
+
+    /// ClaimEvents: keep a qualifying main attacker even if a larger force
+    /// arrives, and reset health if the total hostile force drops below the
+    /// threshold. Detection and damage run on separate source tick intervals.
+    pub(crate) fn siege_step(
+        &mut self,
+        cfg: ClaimConfig,
+        factions: &Factions,
+        counts: &BTreeMap<String, u32>,
+        owner_online: bool,
+        detection: bool,
+    ) -> bool {
+        let before = (self.health, self.main_attacker.clone(), self.team.clone());
+        if self.admin {
+            if self.main_attacker.take().is_some() {
+                self.health = 60 * cfg.conquer_minutes;
+            }
+            return before != (self.health, self.main_attacker.clone(), self.team.clone());
+        }
+        if self.faction_id().is_none() {
+            return false;
+        }
+        let threshold = cfg.siege_threshold.max(1);
+        let enough = counts.values().copied().fold(0u32, u32::saturating_add) >= threshold;
+        if self.main_attacker.is_none() {
+            if !detection || !enough || (cfg.siege_owner_online && !owner_online) {
+                return false;
+            }
+            self.main_attacker = strongest(counts, 1);
+        } else if !enough {
+            self.main_attacker = None;
+            self.health = 60 * cfg.conquer_minutes;
+        } else {
+            let previous = self.main_attacker.as_deref();
+            let present = previous.and_then(|id| counts.get(id)).copied().unwrap_or(0);
+            if present < threshold {
+                self.main_attacker = strongest(counts, threshold)
+                    .or_else(|| (present > 0).then(|| previous.unwrap_or_default().to_owned()))
+                    .or_else(|| strongest(counts, 1));
+            }
+            self.health = self.health.saturating_sub(3);
+            if self.health == 0
+                && let Some(id) = self.main_attacker.as_deref()
+                && let Some(winner) = factions.teams.get(id)
+            {
+                self.owner = winner.leader;
+                self.team = format!("faction:{id}");
+                self.main_attacker = None;
+                self.health = 60 * cfg.conquer_minutes;
+            }
+        }
+        before != (self.health, self.main_attacker.clone(), self.team.clone())
+    }
+
     fn update_center(&mut self) {
         let min_x = self.chunks.iter().map(|p| p.0).min().unwrap_or(0);
         let max_x = self.chunks.iter().map(|p| p.0).max().unwrap_or(0);
@@ -257,9 +332,75 @@ impl Claim {
     }
 }
 
+fn strongest(counts: &BTreeMap<String, u32>, minimum: u32) -> Option<String> {
+    counts
+        .iter()
+        .filter(|(_, count)| **count >= minimum)
+        .max_by_key(|(_, count)| **count)
+        .map(|(id, _)| id.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn faction_claim_management_and_siege_follow_current_membership() {
+        use crate::factions::{Faction, Member};
+        let mut factions = Factions::default();
+        for (id, leader) in [("red", [1; 16]), ("blue", [2; 16]), ("green", [3; 16])] {
+            factions.teams.insert(
+                id.to_owned(),
+                Faction {
+                    id: id.to_owned(),
+                    display_name: id.to_owned(),
+                    leader,
+                    members: vec![Member {
+                        uuid: leader,
+                        name: id.to_owned(),
+                    }],
+                    invitations: vec![],
+                    requests: vec![],
+                    unit_color: 0,
+                    team_color: 0,
+                    banner: vec![],
+                    max_npcs_per_player: None,
+                    friendly_fire: false,
+                },
+            );
+        }
+        let cfg = ClaimConfig {
+            siege_threshold: 10,
+            siege_owner_online: true,
+            conquer_minutes: 1,
+            ..Default::default()
+        };
+        let mut claims = Claims::default();
+        claims
+            .create(cfg, [1; 16], "faction:red", "Home", Chunk(0, 0))
+            .unwrap();
+        let claim = &mut claims.territories[0];
+        assert!(claim.can_manage([1; 16], &factions));
+        assert!(!claim.can_manage([2; 16], &factions));
+        let mut counts = BTreeMap::from([("blue".to_owned(), 10)]);
+        assert!(!claim.siege_step(cfg, &factions, &counts, false, true));
+        assert!(claim.siege_step(cfg, &factions, &counts, true, true));
+        assert_eq!(claim.main_attacker.as_deref(), Some("blue"));
+        counts.insert("green".into(), 20);
+        assert!(claim.siege_step(cfg, &factions, &counts, false, false));
+        assert_eq!(claim.main_attacker.as_deref(), Some("blue"));
+        counts.insert("blue".into(), 9);
+        assert!(claim.siege_step(cfg, &factions, &counts, false, false));
+        assert_eq!(claim.main_attacker.as_deref(), Some("green"));
+        claim.health = 3;
+        assert!(claim.siege_step(cfg, &factions, &counts, false, false));
+        assert_eq!(claim.team, "faction:green");
+        assert_eq!(claim.owner, [3; 16]);
+        assert!(claim.main_attacker.is_none());
+        assert_eq!(claim.health, 60);
+        assert!(!claim.can_manage([1; 16], &factions));
+        assert!(claim.can_manage([3; 16], &factions));
+    }
 
     #[test]
     fn geometry_costs_and_owner_checks() {

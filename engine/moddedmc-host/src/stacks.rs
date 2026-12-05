@@ -553,6 +553,48 @@ pub fn ground_take_transfer(
     ))
 }
 
+pub fn ground_archive_transfer(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    count: u32,
+    archive: (&[u8], &[u8]),
+) -> Option<(Transfer, ItemStack)> {
+    let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    let count = u8::try_from(count).ok()?;
+    if count == 0 || count > before.item_count || stack_image(&before)?.as_slice() != expected {
+        return None;
+    }
+    let mut remaining = before.clone();
+    remaining.decrement(count);
+    let after_record =
+        crate::player_transactions::debit_record(record, id, &before, &remaining, true).ok()?;
+    let entity_after = match after_record.as_ref() {
+        Some(record) => Some(records::encode(dimension, id, record)?),
+        None => None,
+    };
+    Some((
+        Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: Target::Entity(id),
+                    before: Some(records::encode(dimension, id, record)?),
+                    after: entity_after,
+                },
+                Edit {
+                    target: Target::Archive(owner),
+                    before: Some(archive.0.to_vec()),
+                    after: Some(archive.1.to_vec()),
+                },
+            ],
+        },
+        remaining,
+    ))
+}
+
 pub fn commit_ground_take(
     path: &std::path::Path,
     transfer: &Transfer,
@@ -561,7 +603,12 @@ pub fn commit_ground_take(
     saved_data::commit_persisted_archive_transfer(path, transfer, storage)
 }
 
-fn journal_take(raw: EntityRef, key: u64, expected: &[u8], destination: &[u8]) -> Option<()> {
+fn journal_take(
+    raw: EntityRef,
+    key: u64,
+    expected: &[u8],
+    plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
+) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
     let item = item_entity(raw)?;
     let base = item.get_entity();
@@ -598,8 +645,7 @@ fn journal_take(raw: EntityRef, key: u64, expected: &[u8], destination: &[u8]) -
     wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let dimension = menu_checkpoint::dimension_key(&world)?;
-    let (transfer, remaining) =
-        ground_take_transfer(&dimension, id, &record, owner, expected, destination)?;
+    let (transfer, remaining) = plan(&dimension, id, &record, owner)?;
     let mut live = item.get_item_stack().try_lock().ok()?;
     if stack_image(&live)?.as_slice() != expected {
         return None;
@@ -658,12 +704,305 @@ unsafe extern "C" fn take_one_journaled(
         // SAFETY: nonempty input was checked for a null pointer above.
         unsafe { destination.bytes() }
     };
-    journal_take(raw, key, expected, destination).is_some()
+    journal_take(raw, key, expected, |dimension, id, record, owner| {
+        ground_take_transfer(dimension, id, record, owner, expected, destination)
+    })
+    .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1 = abi::JournaledGroundTakeV1 {
-    size: size_of::<abi::JournaledGroundTakeV1>(),
-    take_one: take_one_journaled,
+unsafe extern "C" fn compare_ground_archive(
+    raw: EntityRef,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if count == 0
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+        || expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || replacement.len == 0
+        || replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || replacement.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: nonempty bounded inputs were checked for null and are borrowed for this call.
+    let (stack, expected, replacement) =
+        unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
+    journal_take(raw, key, stack, |dimension, id, record, owner| {
+        ground_archive_transfer(
+            dimension,
+            id,
+            record,
+            owner,
+            stack,
+            count,
+            (expected, replacement),
+        )
+    })
+    .is_some()
+}
+
+/// Preserve the original unit denomination where possible. For a fractional
+/// remainder, use a single orb if its value fits vanilla's signed short.
+fn experience_remainder(snapshot: abi::ExperienceOrbSnapshot, amount: u64) -> Option<(u32, u32)> {
+    let value = u64::from(snapshot.value);
+    if value == 0
+        || snapshot.count == 0
+        || value > i16::MAX as u64
+        || snapshot.count > i32::MAX as u32
+        || snapshot.total != value * u64::from(snapshot.count)
+        || amount == 0
+        || amount > snapshot.total
+    {
+        return None;
+    }
+    let left = snapshot.total - amount;
+    if left.is_multiple_of(value) {
+        Some((snapshot.value, (left / value) as u32))
+    } else if i16::try_from(left).is_ok() {
+        Some((left as u32, 1))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn experience_remainder_preserves_total_and_rejects_unrepresentable_records() {
+    let orb = abi::ExperienceOrbSnapshot {
+        value: 7,
+        count: 3,
+        total: 21,
+    };
+    assert_eq!(experience_remainder(orb, 7), Some((7, 2)));
+    assert_eq!(experience_remainder(orb, 5), Some((16, 1)));
+    assert_eq!(experience_remainder(orb, 21), Some((7, 0)));
+    assert_eq!(experience_remainder(orb, 22), None);
+    assert_eq!(experience_remainder(orb, 0), None);
+    let large = abi::ExperienceOrbSnapshot {
+        value: 2477,
+        count: 100,
+        total: 247700,
+    };
+    assert_eq!(experience_remainder(large, 1), None);
+    assert_eq!(experience_remainder(large, 2477), Some((2477, 99)));
+}
+
+fn journal_experience(
+    raw: EntityRef,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    archive: (&[u8], &[u8]),
+    custody: Option<(&World, Edit)>,
+) -> Option<()> {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    let remainder = experience_remainder(snapshot, amount)?;
+    let owner = saved_data::output_archive_key(key)?;
+    // SAFETY: the entity is borrowed for this call.
+    let orb = unsafe { entity(raw) }?
+        .cast_any()
+        .downcast_ref::<ExperienceOrbEntity>()?;
+    let base = orb.get_entity();
+    let world = base.world.load_full();
+    if custody
+        .as_ref()
+        .is_some_and(|(expected, _)| !std::ptr::eq(*expected, world.as_ref()))
+    {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = base.try_checkpoint_mutation()?;
+    let id = base.entity_uuid;
+    let pos = base.chunk_pos.load();
+    if base.is_removed()
+        || base.get_vehicle().is_some()
+        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
+        || orb.experience_snapshot()? != (snapshot.value, snapshot.count)
+    {
+        return None;
+    }
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record.get_string("id")? != "minecraft:experience_orb"
+        || u32::try_from(record.get_short("Value")?).ok()? != snapshot.value
+        || u32::try_from(record.get_int("Count")?).ok()? != snapshot.count
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let (transfer, after) = experience_transfer(
+        &dimension,
+        &record,
+        owner,
+        remainder,
+        archive,
+        custody.map(|(_, edit)| edit),
+    )?;
+    let mut storage = records::LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_ground_take(
+        &saved_data::world_save_path(&world),
+        &transfer,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("experience orb collection requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    if remainder.1 == 0 {
+        drop(mutation);
+        base.remove();
+    } else {
+        // The checkpoint gate excludes other orb debits. Apply the exact saved
+        // remainder to the live orb before releasing either fence.
+        orb.read_custom_nbt(&after);
+        drop(mutation);
+    }
+    drop(gate);
+    Some(())
+}
+
+pub fn experience_transfer(
+    dimension: &str,
+    record: &NbtCompound,
+    owner: String,
+    remainder: (u32, u32),
+    archive: (&[u8], &[u8]),
+    custody: Option<Edit>,
+) -> Option<(Transfer, NbtCompound)> {
+    let id = record.get_uuid("UUID")?;
+    let mut after = record.clone();
+    after.put_short("Value", i16::try_from(remainder.0).ok()?);
+    after.put_int("Count", i32::try_from(remainder.1).ok()?);
+    let entity_after = if remainder.1 == 0 {
+        None
+    } else {
+        Some(records::encode(dimension, id, &after)?)
+    };
+    let mut edits = vec![
+        Edit {
+            target: Target::Entity(id),
+            before: Some(records::encode(dimension, id, record)?),
+            after: entity_after,
+        },
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(archive.0.to_vec()),
+            after: Some(archive.1.to_vec()),
+        },
+    ];
+    edits.extend(custody);
+    Some((
+        Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits,
+        },
+        after,
+    ))
+}
+
+const fn valid_experience_archive(expected: Str, replacement: Str) -> bool {
+    expected.len != 0
+        && expected.len <= abi::MAX_SAVED_DATA_BYTES
+        && !expected.ptr.is_null()
+        && replacement.len != 0
+        && replacement.len <= abi::MAX_SAVED_DATA_BYTES
+        && !replacement.ptr.is_null()
+}
+
+unsafe extern "C" fn compare_ground_experience(
+    raw: EntityRef,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if !valid_experience_archive(expected, replacement) {
+        return false;
+    }
+    // SAFETY: both nonempty bounded inputs were checked above.
+    let archive = unsafe { (expected.bytes(), replacement.bytes()) };
+    journal_experience(raw, key, snapshot, amount, archive, None).is_some()
+}
+
+unsafe extern "C" fn compare_guarded_experience(
+    raw: EntityRef,
+    player: EntityRef,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    expected: Str,
+    replacement: Str,
+    token: *const [u8; 16],
+) -> bool {
+    if !valid_experience_archive(expected, replacement) {
+        return false;
+    }
+    // SAFETY: the entity handles, bounded archive bytes and token are borrowed for this call.
+    let (Some(orb), Some(player), Some(token)) = (
+        unsafe { entity(raw) },
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+        unsafe { token.as_ref() },
+    ) else {
+        return false;
+    };
+    // SAFETY: both nonempty archive inputs were checked above.
+    let archive = unsafe { (expected.bytes(), replacement.bytes()) };
+    let world = orb.get_entity().world.load_full();
+    crate::player_transactions::custody::with_guarded_player(&world, player, *token, |edit| {
+        journal_experience(raw, key, snapshot, amount, archive, Some((&world, edit)))
+    })
+    .is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Custody = abi::JournaledGroundTakeV1Custody {
+    base: abi::JournaledGroundTakeV1Experience {
+        base: abi::JournaledGroundTakeV1Archive {
+            base: abi::JournaledGroundTakeV1 {
+                size: size_of::<abi::JournaledGroundTakeV1Custody>(),
+                take_one: take_one_journaled,
+            },
+            compare_archive: compare_ground_archive,
+        },
+        compare_experience: compare_ground_experience,
+    },
+    snapshot_custody: crate::player_transactions::custody::snapshot,
+    compare_guarded_experience,
 };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {

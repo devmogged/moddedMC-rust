@@ -23,6 +23,14 @@ struct Stream {
 }
 static STREAMS: LazyLock<Mutex<HashMap<Key, Stream>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+// DragonUtilities.lastDirectCookingTick is shared by every dragon, not by stream.
+type CookingTicks = HashMap<(usize, Pos), i64>;
+static COOKING_TICKS: LazyLock<Mutex<CookingTicks>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn claim_cooking_hit(hits: &mut CookingTicks, world: usize, pos: Pos, now: i64) -> bool {
+    hits.retain(|_, tick| *tick == now);
+    hits.insert((world, pos), now).is_none()
+}
 
 struct Section {
     origin: Vec3,
@@ -390,6 +398,7 @@ fn apply_terrain(
         });
     }
     if let Some(containers) = crate::CONTAINERS.get() {
+        let mut completed = false;
         for pos in cooking {
             if let Some(state) = containers.furnace_heat(world, pos, 0, 0) {
                 let boost = match state.kind {
@@ -397,9 +406,46 @@ fn apply_terrain(
                     2 | 3 => 20,
                     _ => continue,
                 };
-                if state.total > 0 {
-                    containers.furnace_heat(world, pos, boost, 40);
+                if state.total > 0
+                    && claim_cooking_hit(
+                        &mut COOKING_TICKS.lock().unwrap_or_else(|e| e.into_inner()),
+                        world.id(),
+                        pos,
+                        super::now(),
+                    )
+                {
+                    completed |= containers
+                        .furnace_heat(world, pos, boost, 40)
+                        .is_some_and(|result| result.reached_end);
                 }
+            }
+        }
+        if completed {
+            let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+            let awarded = rider.is_some_and(|id| {
+                ENTITIES.get().is_some_and(|entities| {
+                    entities
+                        .with_entity(world, id, |player| {
+                            if player.as_player().is_none() {
+                                return false;
+                            }
+                            crate::advancements::award(
+                                player,
+                                "cook_with_fire_dragon",
+                                "cook_with_fire_dragon",
+                            );
+                            true
+                        })
+                        .unwrap_or(false)
+                })
+            });
+            if !awarded && let Some(owner) = crate::taming::owner(mob) {
+                crate::advancements::award_uuid(
+                    world,
+                    owner,
+                    "cook_with_fire_dragon",
+                    "cook_with_fire_dragon",
+                );
             }
         }
     }
@@ -483,6 +529,16 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn direct_cooking_is_shared_between_streams_but_not_worlds_or_ticks() {
+        let mut hits = HashMap::new();
+        let pos = Pos { x: 1, y: 2, z: 3 };
+        assert!(claim_cooking_hit(&mut hits, 1, pos, 10));
+        assert!(!claim_cooking_hit(&mut hits, 1, pos, 10));
+        assert!(claim_cooking_hit(&mut hits, 2, pos, 10));
+        assert!(claim_cooking_hit(&mut hits, 1, pos, 11));
+        assert_eq!(hits.len(), 1);
+    }
     #[test]
     fn breath_queries_protruding_terrain_from_adjacent_cells() {
         // ExpandingBreathSection.java:116-131, 242-245: the terrain query

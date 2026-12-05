@@ -48,6 +48,7 @@ mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod pack_item_filter;
 mod pack_screen;
 mod player_actions;
 mod player_damage;
@@ -59,12 +60,14 @@ mod projectile_world;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
+mod scoreboard;
 mod services;
 mod stacks;
 mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod world_points;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
@@ -214,6 +217,7 @@ pub struct Staging<'a> {
     block_pick: Option<abi::BlockPickFn>,
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
+    disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
@@ -317,8 +321,12 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::world::loot::install_looting_bonus_hook(mobs::killer_looting_bonus);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_travel_override(
+        mobs::lifecycle_travel_override,
+    );
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     let _ =
         pumpkin_core::block::registry::install_block_item_placed_hook(content::block_item_placed);
@@ -607,6 +615,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             // gate as Server::tick: skip frozen waits but dispatch the last step
             // even when no further steps remain queued.
             if server.tick_rate_manager.runs_game_elements() {
+                containers::tick_chest_viewers();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);
@@ -682,6 +691,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         block_pick,
         journaled_block_pick,
         disabled_structure_sets,
+        disabled_pack_items,
         worldgen_features,
         structure_replacements,
         loot_pools,
@@ -734,6 +744,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             block_pick: None,
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
@@ -785,6 +796,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.block_pick,
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.disabled_pack_items,
             staging.worldgen_features,
             staging.structure_replacements,
             staging.loot_pools,
@@ -864,6 +876,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    resources::commit_pack_item_filter(module.id, disabled_pack_items);
     worldgen_features::commit(worldgen_features);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);

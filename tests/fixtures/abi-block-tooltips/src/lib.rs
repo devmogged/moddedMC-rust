@@ -11,6 +11,7 @@ use std::{
 };
 
 const ID: &str = "abi_tooltip:machine";
+const HIT_ID: &str = "abi_tooltip:hit_machine";
 
 struct Fixture;
 
@@ -23,26 +24,28 @@ impl Mod for Fixture {
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        content.add_block(
-            reg,
-            &content::Block {
-                id: ID,
-                display_name: "Tooltip Fixture",
-                entity: ID,
-                item_model: "minecraft:block/iron_block",
-                states: &[content::State {
-                    properties: "",
-                    physical: "minecraft:iron_block",
-                    model: "minecraft:block/iron_block",
-                    rotating_model: "",
-                    x: 0,
-                    y: 0,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
-                }],
-            },
-            None,
-        )?;
+        for id in [ID, HIT_ID] {
+            content.add_block(
+                reg,
+                &content::Block {
+                    id,
+                    display_name: "Tooltip Fixture",
+                    entity: id,
+                    item_model: "minecraft:block/iron_block",
+                    states: &[content::State {
+                        properties: "",
+                        physical: "minecraft:iron_block",
+                        model: "minecraft:block/iron_block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        }
         let tooltips =
             block_tooltips::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         // A different owner's block cannot be captured, even if registered earlier.
@@ -53,6 +56,7 @@ impl Mod for Fixture {
             return Err(RegistrationError::InvalidDefinition);
         }
         tooltips.register(reg, ID, read)?;
+        tooltips.register(reg, HIT_ID, read_hit)?;
         if tooltips.register(reg, ID, read).is_ok() {
             return Err(RegistrationError::InvalidDefinition);
         }
@@ -87,6 +91,31 @@ unsafe extern "C" fn read(context: *const Context, sink: abi::Sink) -> bool {
         // SAFETY: the sink copies this document during the callback.
         unsafe { block_tooltips::emit(sink, bytes.as_bytes()) }
     })).unwrap_or(false)
+}
+
+unsafe extern "C" fn read_hit(context: *const Context, sink: abi::Sink) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the host supplies the original live, size-prefixed callback pointer.
+        let Some(hit) = (unsafe { block_tooltips::hit_location(context) }) else {
+            return false;
+        };
+        // SAFETY: a successful hit read established a live prefix.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let x = hit.0[0] - f64::from(context.position.x);
+        if !(0.0..=1.0).contains(&x) {
+            return false;
+        }
+        let bytes = json!({"lines":[
+            {"parts":[{"text": if x < 0.5 {"West half"} else {"East half"}}]},
+            {"parts":[{"text":"Hit X: "},{"number":(x * 100.0).round()},{"text":"%"}]}
+        ]})
+        .to_string();
+        // SAFETY: the sink is live and copies synchronously.
+        unsafe { block_tooltips::emit(sink, bytes.as_bytes()) }
+    }))
+    .unwrap_or(false)
 }
 
 moddedmc_api::export_mod!(Fixture, id = "abi_tooltip");

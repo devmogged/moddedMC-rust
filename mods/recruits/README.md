@@ -35,6 +35,10 @@ groups of pillagers, witches and vindicators in the overworld, warns the
 selected player with a raid horn, and sends the group toward their position.
 Native raid leadership and continued patrol navigation need host support.
 
+Operators (level 2) can explicitly spawn patrols at their location with
+`/recruits spawn recruitPatrol <tiny|small|medium|large|huge|caravan>`
+or `/recruits spawn pillagerPatrol <tiny|small|medium|large>`.
+
 Unhired recruit patrols can engage hostile monsters; faction diplomacy
 applies to owned recruits after hiring.
 
@@ -104,12 +108,31 @@ stock, level and restock countdown persist on restart.
 Horsemen and Nomads retain their infantry/ranged fallback behavior; their
 native saddled mounts and mounted attack goals are not yet ported. Nomads
 are mounted archers in the pinned source, with no separate camp-building goal.
+
+Village conversion runs near loaded players. By default, an adult unemployed
+villager can become a noble after about 60–90 seconds when at least seven
+villagers and no existing noble are within 100 blocks. Its custom name and
+original inventory snapshot are preserved. Naturally spawned iron golems
+can instead become village defenders (or be removed when the nearby recruit
+count reaches `MaxSpawnRecruitsInVillage`, default 1); player-built golems are excluded. Defenders
+stay near their spawn, attack monsters and players with sufficiently negative
+nearby villager gossip reputation, and become ordinary recruits if hired.
+Disable these mechanisms separately with `NobleVillagerSpawns` and
+`OverrideIronGolemSpawn` in server.json. Custom profession/POI assignment
+remains unavailable.
 Siege Engineers retain generic recruit behavior until the siege-weapon mod
 and controller integration are available.
 
 Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.
 Unknown items fall back to emeralds.
+
+The six source `*StartEquipments` configuration keys accept lists of
+equipment sets (main hand, offhand, feet, legs, chest, head). Empty slots
+are represented by empty strings; unknown item IDs are skipped. Nobles
+share the Shieldman configuration. `MountWhitelist` replaces the source
+default mount list; the legacy boat ID also matches current wood-specific
+boats and rafts.
 
 The six tables have stock-client fallback shaped crafting recipes in
 `resources/data/recruits/recipe/`. The pinned source sells these tables
@@ -130,7 +153,9 @@ Passive**. Other stock-client shortcuts:
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
 | Bread or cooked beef | Feed the soldier and heal up to four health points |
-| Emerald | Pay upkeep and restore morale |
+| Sneak + food | Fill the soldier's eight-slot food reserve for automatic eating (except messenger parcels) |
+| Emerald | Restore morale when periodic payment is disabled |
+| Sneak + configured recruitment currency | Prepay wages when periodic payment is enabled |
 
 Only the saved owning player can change an already hired recruit. Soldiers
 follow owner positions through loaded UUID lookup using the source's squared
@@ -169,10 +194,34 @@ starvation damage each loaded hunger interval at exactly zero hunger.
 Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
+Periodic wages are disabled by default. Set `RecruitsPayment` to true,
+`RecruitsPaymentInterval` (minutes, default 15), `RecruitsPaymentAmount`
+(default 1) and `RecruitsNoPaymentAction` (default `MORALE_LOSS`) in
+`server.json`. Both numeric settings allow 1–1453. Sneak-right-click an
+owned recruit with plain `RecruitCurrency` to deposit prepaid wages.
+Unpaid soldiers lose 30% of morale, are dismissed, or despawn according to
+the setting. `DISBAND_KEEP_TEAM` releases ownership and group membership while
+preserving the former faction ID and recruit inventory across reloads. Owned
+recruits resolve their current owner's faction; rehiring clears the retained ID.
+Retained factions participate in recruit diplomacy and friendly-fire protection,
+but ownerless attacks on players remain unavailable through the host PvP policy.
+Reserved food survives reload and is consumed
+at the source hunger/injury thresholds. Effective item-use container remainders
+are retained in the recruit's reserve (including stack components); eating is
+deferred if no room remains. The eating animation and native consume effects
+remain unavailable. Chest/entity resupply remains unavailable.
+Sneak-right-click an owned recruit with compatible equipment while its
+matching slot is occupied to store one spare. Normal right-click replaces
+the equipment as before. Spares and food share nine reserve slots (at most
+eight food stacks, merged by item and components up to the native stack limit). A broken weapon, armor piece or shield selects a
+compatible spare using vanilla weapon/armor values and wear; spare stacks
+survive reload and drop with the inventory.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
 maximum recruit XP level (default 20, allowed range 10–1453).
 Actual level advances play the vanilla level-up and villager celebration sounds;
 repeated XP thresholds at the cap do not play them.
+Permitted player kills grant 50 XP and ten morale, including the base kill
+reward. Breaking mod-owned weapons and armor plays the vanilla item-break sound.
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
 their existing hunger and morale. Loaded unhired recruits also lose hunger
 and recover morale when healthy or saturated, without ownership-based morale
@@ -196,12 +245,19 @@ Create and edit personal routes with `/recruits route create <name>`,
 Use `list` or `show <name>` under the same command to inspect saved routes.
 Waypoint indices start at one. Routes are saved server-side per world and owner;
 each route supports up to 512 ordered points.
+Copy a route to an online player with `/recruits route transfer <name> <player>`;
+the recipient's existing route of that name is never replaced. To move a route
+between worlds, create an empty destination route, then use `export <name> <index>`
+to obtain an import command for up to three waypoints. Run those import commands
+in order (indices 1, 4, 7, ...); they append only at the current end of the route.
 Use `/recruits route assign <name> <recruit>` to start an owned patrol leader
 within 64 blocks on a snapshot of that route. It starts at the nearest
 waypoint, waits at each point for the configured time and loops. The
 current point and wait survive reload. `/recruits route clear <recruit>`
 stops the patrol and holds its current position. Other movement orders
 cancel the assignment; edits to a saved route require assigning it again.
+Below 25% health the leader retreats along its route to the first waypoint,
+avoids combat, and waits there until healed or given another order.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
 Named groups are also supported: `/recruits groups create <name>`,
@@ -215,6 +271,8 @@ members. Banner names remain reserved for their original shortcuts.
 Use `/recruits group red disband` to dismiss the nearby owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
+Use `disband-keep-team` instead to retain the current Recruits faction
+on released units. Both group commands affect nearby loaded units only.
 Use `/recruits transfer <recruit> <recipient>` to transfer one owned recruit
 within 64 blocks to another online player in the same dimension. The recruit
 leaves its old group and follows the recipient, retaining its experience,
@@ -294,28 +352,73 @@ Creative players do not pay. Use `list`, `inspect` (current chunk), `remove <id>
 `flags <id> <interaction> <placement> <breaking>` (each flag is 0 or 1).
 Operators can use `/recruitsclaimadmin mark <id> <0|1>` or
 `health <id> <amount>`, and creative operators can use
-`/recruitsclaimadmin delete <id>`. Health is stored but siege simulation
-is not implemented.
+`/recruitsclaimadmin delete <id>`. New faction claims require the faction
+leader to create them. The faction leader and current claim owner may
+manage them; `transfer <id> <player>` transfers ownership to an online
+faction member outside a siege.
 
 Claims and inventory purchases share the host's durable archive transaction.
-Claim ownership uses the player UUID; scoreboard teams substitute for factions
-and players without teams have individual territories. Claim protection covers
+New faction claims follow current Recruits membership and diplomacy.
+Legacy and unaffiliated claims retain their scoreboard/personal fallback.
+Disbanding a faction removes its faction claims on the next maintenance pass.
+Claim protection covers
 final player placement and destruction of vanilla and native blocks, including
 the creative operator bypass, and supported right-click targets. When
 `ExplosionBreaksBlocksInClaims` is enabled, affected positions inside claims
 are removed from native explosion block effects and fire, including blasts
 originating outside the claim. Entity damage and knockback still occur.
+Bucket use on a resolved block hit also requires claim membership.
 Non-player placement, secondary block mutations, arbitrary container interactions,
 creative operator bypass for right-click interactions and full explosion cancellation
 remain unavailable.
-Do not rely on claims as a complete anti-grief system. Siege, conquest,
-claim-specific faction diplomacy and villager takeover are not active.
+Every 15 seconds, loaded hostile faction units can initiate a siege; every
+five seconds an ongoing siege loses three health while the configured
+threshold is met. A qualifying main attacker keeps precedence over a larger
+late arrival. At zero health the claim passes to that faction's leader.
+Dropping below the threshold resets health. Admin claims are immune, and
+the optional online-owner gate checks players in the Overworld. Unloaded
+claims pause and partially loaded claims count only available entities.
+Do not rely on claims as a complete anti-grief system. Native villager
+takeover, siege overlays, and external siege weapons remain unavailable.
 
 Recruits with an offhand shield can raise it against a threatening mob
 targeting them. Pumpkin handles facing, block delay, damage reduction and
 shield disable. Recruits applies the source's extra pre-hit wear and keeps
-the worn shield in its persistent inventory. Forced shield orders and
-switching shields from an inventory screen remain unavailable.
+the worn shield in its persistent inventory. Use `/recruits shields-up` or
+`shields-down` (also under `/recruits group <name>`) to force blocking or
+restore automatic blocking. The order survives reload. Switching shields
+from an inventory screen remains unavailable.
+
+Assign a native supply container with `/recruits upkeep <x> <y> <z>`,
+a mobile inventory with `/recruits upkeep-entity <source>`, or clear the assignment
+with `/recruits upkeep-clear` (also under the group
+command). Recruits visit the assigned container for food, missing equipment,
+arrows and due wages; each debit is journaled with the recruit state.
+Assignment forces an immediate visit, and ordinary movement orders cancel
+the pending visit without forgetting the destination. Prepaid wages are
+credited before collecting the shortfall, and owners receive supply failure
+messages. The assignment persists across reloads and is cleared on ownership
+changes.
+An authored patrol route also uses its first waypoint as a resupply stop when
+the leader's assigned source is within about 71 blocks. The leader shares the
+source with living loaded recruits in its saved army roster, clears combat
+targets and waits at least 50 seconds for forced visits to finish. A ten-minute
+retry delay is bypassed for squads averaging under 25 health or 40 morale.
+Assign the leader and its squad to the same named or banner group, then use
+`/recruits route army-assign <recruit>` to save the nearby members' stable UUIDs.
+Unloaded members remain in the roster and are resolved when they return;
+new group members are not silently recruited. Use `army-show <recruit>` or
+`army-clear <recruit>` under the same command to inspect or clear the roster.
+Assigned companions protect their leader and rejoin after forced supply visits.
+During waypoint travel they use the source four-wide, 1.75-block line formation,
+with slots derived from the saved roster rather than the loaded subset. Clearing
+the roster releases them to hold position on their next guard update.
+Route assignments retain a stable route ID alongside their saved waypoint snapshot.
+Single and double chests, barrels, shulker boxes, droppers, dispensers, chest boats,
+container minecarts, and chested donkeys and mules are supported.
+Chest visits open the native lid and play its sound for 30 ticks on
+hosts with the viewer extension. Double chests require access to both halves; unresolved loot-table
+containers and vehicles carrying passengers are not yet supported.
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army

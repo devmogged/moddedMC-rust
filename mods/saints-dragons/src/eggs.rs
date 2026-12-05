@@ -401,6 +401,32 @@ fn juvenile_scale(hitbox_scale: f64) -> f64 {
     0.5 * hitbox_scale
 }
 
+// DragonEntity.applyConfiguredFlyingHealthAndArmor: only Nulljaw retains its
+// configured flying speed as a baby. The other flyers restore it at age zero.
+fn flight_speed(species: &str, juvenile: bool) -> Option<f64> {
+    let fallback = match species {
+        "cindervane" => 0.60,
+        "raevyx" => 0.50,
+        "ignivorus" => 0.35,
+        "volitans" => 0.38,
+        "nulljaw" => 0.42,
+        _ => return None,
+    };
+    Some(if juvenile && species != "nulljaw" {
+        0.0
+    } else {
+        crate::dragon_config::attribute(species, "minecraft:flying_speed", fallback)
+    })
+}
+
+fn flight_attribute(mob: Entity<'_>, species: &str, juvenile: bool) -> bool {
+    flight_speed(species, juvenile).is_none_or(|speed| {
+        MOB_HEALTH
+            .get()
+            .is_some_and(|health| health.set_attribute(mob, "minecraft:flying_speed", speed))
+    })
+}
+
 fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
     let (max, armor, scale) = if juvenile {
         (
@@ -416,6 +442,7 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
         )
     };
     growth_attributes(mob, max, armor, scale)
+        && flight_attribute(mob, species.name, juvenile)
         && species.attack.is_none_or(|attack| {
             MOB_HEALTH.get().is_some_and(|health| {
                 health.set_attribute(
@@ -455,6 +482,7 @@ pub fn birth_nulljaw(
     };
     entities.with_entity(world, id, |mob| {
         if !growth_attributes(mob, 70.0, 4.0, juvenile_scale(0.55))
+            || !flight_attribute(mob, "nulljaw", true)
             || !health.set(mob, 70.0)
             || !save_growth(
                 mob,
@@ -469,7 +497,10 @@ pub fn birth_nulljaw(
             mob.discard();
             return false;
         }
-        Appearance::set_female(random(2) == 1, mob);
+        if !Appearance::initialize_baby(world, mob, "nulljaw", random(2) == 1, None) {
+            mob.discard();
+            return false;
+        }
         if let Some(uuid) = owner {
             taming::inherit_owner(mob, uuid);
             crate::codex::remember(world, mob, None);
@@ -520,6 +551,14 @@ fn hatch(
         }]) == 1
     {
         sound(world, pos, "minecraft:entity.turtle.egg_hatch");
+        for id in spawned {
+            entities.with_entity(world, id, |mob| {
+                if taming::owner(mob).is_some() {
+                    crate::codex::remember(world, mob, None);
+                }
+                world.emit_game_event("minecraft:entity_place", center(pos, 0.5), Some(id));
+            });
+        }
         let advancement = format!("hatch_{}", species.name);
         award_hatch(world, pos, egg, &advancement, "hatch_dragon");
         return true;
@@ -530,7 +569,12 @@ fn hatch(
     false
 }
 
-pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> bool {
+pub(crate) fn init_family_baby(
+    world: World<'_>,
+    mob: Entity<'_>,
+    name: &str,
+    female: bool,
+) -> bool {
     let (Some(species), Some(health)) = (
         SPECIES.iter().find(|species| species.name == name),
         MOB_HEALTH.get(),
@@ -551,8 +595,7 @@ pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> boo
     {
         return false;
     }
-    Appearance::set_female(female, mob);
-    true
+    Appearance::initialize_baby(world, mob, name, female, None)
 }
 
 fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Egg) -> bool {
@@ -563,13 +606,19 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
         || mobs.uuid(mob).is_some_and(|id| id[15] & 1 != 0),
         |gender| gender == 1,
     );
-    let piebald_on_maturity =
-        species.name == "cindervane" && cindervane_piebald(female, crate::ai::random(100));
+    let variant_override = if species.name == "cindervane"
+        && cindervane_piebald(female, crate::ai::random(100))
+    {
+        Some("saintsdragons:piebald")
+    } else if species.name == "varasuchus" && world.dimension_id() == Some("minecraft:the_end") {
+        Some("saintsdragons:void_kissed")
+    } else {
+        None
+    };
     let Ok(age) = fastnbt::to_bytes(&Growth {
         remaining: GROW_TICKS,
-        piebald_on_maturity,
-        void_kissed_on_maturity: species.name == "varasuchus"
-            && world.dimension_id() == Some("minecraft:the_end"),
+        piebald_on_maturity: false,
+        void_kissed_on_maturity: false,
         stunted: false,
     }) else {
         return false;
@@ -577,13 +626,12 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
     if !attributes(mob, species, true)
         || !health.set(mob, species.juvenile.0)
         || !mob.set_data(AGE, &age)
+        || !Appearance::initialize_baby(world, mob, species.name, female, variant_override)
     {
         return false;
     }
-    Appearance::set_female(female, mob);
     if let Some(uuid) = owner_uuid(egg) {
         taming::inherit_owner(mob, uuid);
-        crate::codex::remember(world, mob, None);
     }
     true
 }
@@ -825,7 +873,7 @@ fn mature(world: World<'_>, mob: Entity<'_>, name: &str, growth: &Growth) -> boo
             crate::dragon_config::attribute(name, "minecraft:max_health", 70.0),
             crate::dragon_config::attribute(name, "minecraft:armor", 4.0),
             1.0,
-        )
+        ) && flight_attribute(mob, name, false)
     } else {
         SPECIES
             .iter()
@@ -869,6 +917,14 @@ pub fn grow(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
     {
         health.set_attribute(mob, "minecraft:scale", juvenile_scale(old_scale));
     }
+    // Old saves kept the adult flying-speed base on juvenile flyers.
+    if matches!(name, "cindervane" | "raevyx" | "ignivorus" | "volitans")
+        && mob
+            .attribute_value("minecraft:flying_speed")
+            .is_some_and(|speed| speed != 0.0)
+    {
+        flight_attribute(mob, name, true);
+    }
     if growth.stunted {
         return true;
     }
@@ -905,13 +961,37 @@ enum HatchCause {
     Timed,
 }
 
-fn hatch_cause(next_progress: f64, nearby_lightning: bool) -> Option<HatchCause> {
+#[derive(Debug, PartialEq, Eq)]
+enum HatchStep {
+    Wait,
+    Crack(usize),
+    Hatch(HatchCause),
+}
+
+fn hatch_stage(progress: f64) -> usize {
+    ((progress * 3.0) as usize).min(2)
+}
+
+// Both AbstractTimedDragonEggBlock and RaevyxEggBlock increment the actual
+// block stage once when incubation crosses a threshold, before testing completion.
+fn hatch_step(
+    previous_progress: f64,
+    next_progress: f64,
+    block_stage: usize,
+    nearby_lightning: bool,
+) -> HatchStep {
     if nearby_lightning {
-        Some(HatchCause::Lightning)
+        HatchStep::Hatch(HatchCause::Lightning)
+    } else if hatch_stage(previous_progress) != hatch_stage(next_progress) {
+        if block_stage < 2 {
+            HatchStep::Crack(block_stage + 1)
+        } else {
+            HatchStep::Hatch(HatchCause::Timed)
+        }
     } else if next_progress >= 1.0 {
-        Some(HatchCause::Timed)
+        HatchStep::Hatch(HatchCause::Timed)
     } else {
-        None
+        HatchStep::Wait
     }
 }
 
@@ -998,7 +1078,12 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         }),
     );
     let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
-    let cause = hatch_cause(next_progress, lightning);
+    let current_stage = stages
+        .iter()
+        .position(|&state| state == states[0])
+        .unwrap_or_default()
+        % 3;
+    let step = hatch_step(egg.hatch_progress, next_progress, current_stage, lightning);
     // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
     if !lightning {
         if egg.hatch_progress <= 0.0 {
@@ -1006,7 +1091,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         }
         egg.hatch_progress = next_progress;
     }
-    if let Some(cause) = cause {
+    if let HatchStep::Hatch(cause) = step {
         let hatched = hatch(
             world,
             pos,
@@ -1024,17 +1109,24 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
                 "raevyx_lightning_hatch",
             );
         }
+        if !hatched && !lightning {
+            save(world, pos, &egg);
+        }
         return !hatched;
     }
-    let stage = ((egg.hatch_progress * 3.0) as usize).min(2) + group * 3;
-    if stages[stage] != states[0]
-        && world.write(&[BlockUpdate {
+    if let HatchStep::Crack(stage) = step {
+        if world.write(&[BlockUpdate {
             position: pos,
-            state: stages[stage],
+            state: stages[stage + group * 3],
             flags: UPDATE_ALL,
         }]) == 1
-    {
-        sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        {
+            sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        } else {
+            // Keep the previous progress so a failed state write can retry
+            // the same threshold on the next loaded tick.
+            return true;
+        }
     }
     save(world, pos, &egg);
     true
@@ -1261,10 +1353,35 @@ mod tests {
 
     #[test]
     fn lightning_takes_priority_over_completed_incubation() {
-        assert_eq!(hatch_cause(1.0, true), Some(HatchCause::Lightning));
-        assert_eq!(hatch_cause(0.0, true), Some(HatchCause::Lightning));
-        assert_eq!(hatch_cause(1.0, false), Some(HatchCause::Timed));
-        assert_eq!(hatch_cause(0.99, false), None);
+        assert_eq!(
+            hatch_step(0.0, 1.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.0, 0.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.99, 1.0, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        assert_eq!(hatch_step(0.98, 0.99, 2, false), HatchStep::Wait);
+    }
+
+    #[test]
+    fn incubation_crosses_one_crack_stage_before_hatching() {
+        assert_eq!(hatch_step(0.33, 0.34, 0, false), HatchStep::Crack(1));
+        assert_eq!(hatch_step(0.66, 0.67, 1, false), HatchStep::Crack(2));
+        assert_eq!(hatch_step(0.0, 1.0, 0, false), HatchStep::Crack(1));
+        assert_eq!(
+            hatch_step(1.0, 1.0, 1, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        // A state already at maximum hatches on the next progress threshold.
+        assert_eq!(
+            hatch_step(0.66, 0.67, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
     }
 
     #[test]
@@ -1335,6 +1452,19 @@ mod tests {
         assert_eq!(juvenile_scale(0.55), 0.275);
         assert_eq!(juvenile_scale(0.4), 0.2);
         assert_eq!(juvenile_scale(0.30), 0.15);
+    }
+
+    #[test]
+    fn juvenile_flight_speed_follows_released_species_policy() {
+        for name in ["cindervane", "raevyx", "ignivorus", "volitans"] {
+            assert_eq!(flight_speed(name, true), Some(0.0));
+            assert!(flight_speed(name, false).unwrap() > 0.0);
+        }
+        assert_eq!(
+            flight_speed("nulljaw", true),
+            flight_speed("nulljaw", false)
+        );
+        assert_eq!(flight_speed("stegonaut", true), None);
     }
 
     #[test]

@@ -402,6 +402,17 @@ impl Learner {
         self.finish_trial(now, t, outcome);
     }
 
+    fn terrain_contact(&mut self, token: u64) {
+        if let Some(trial) = self
+            .trial
+            .iter_mut()
+            .chain(self.pending.iter_mut().map(|(t, _, _, _)| t))
+            .find(|t| t.token == token)
+        {
+            trial.contact = true;
+        }
+    }
+
     fn defer(&mut self, now: u64, outcome: Outcome, lifetime: u64, projectile: Option<i32>) {
         if let Some(t) = self.trial.take() {
             if self.pending.len() >= 8 {
@@ -518,6 +529,11 @@ pub(crate) fn contact_token(mob: Entity<'_>, token: u64, target: Uuid, hit: bool
         }
     });
 }
+pub(crate) fn terrain_contact_token(mob: Entity<'_>, token: u64) {
+    if token != 0 {
+        with(mob, |l, _| l.terrain_contact(token));
+    }
+}
 pub(crate) fn settle(mob: Entity<'_>, token: u64, outcome: Outcome) {
     if token == 0 {
         return;
@@ -572,6 +588,33 @@ pub(crate) fn clear(mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocked_deferred_breath_does_not_learn_a_miss() {
+        let mut l = Learner::default();
+        let obs = Observation {
+            uuid: [5; 16],
+            anchor: None,
+            center: [20.0, 0.0, 0.0],
+            health: 100.0,
+            hurt: None,
+        };
+        for tick in [0, 2, 4] {
+            l.observe(tick, Some(obs));
+        }
+        let blocked = l.begin(4, [0.0; 3], false, false);
+        l.trial.as_mut().unwrap().released = true;
+        l.defer(4, Outcome::Completed, 30, None);
+        let next = l.begin(4, [0.0; 3], false, false);
+        assert_ne!(blocked, next);
+        l.terrain_contact(blocked);
+        assert!(!l.trial.as_ref().unwrap().contact);
+        l.expire(34);
+        assert_eq!(l.memory[0].habits[0].outcomes, 0);
+        l.trial.as_mut().unwrap().released = true;
+        l.finish(34, Outcome::Completed);
+        assert_eq!(l.memory[0].habits[0].outcomes, 1);
+    }
 
     #[test]
     fn prediction_is_bounded_and_disappears_when_sight_is_lost() {

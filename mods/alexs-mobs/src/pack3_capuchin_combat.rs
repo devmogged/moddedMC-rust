@@ -16,12 +16,98 @@ const ATTACK: &str = "alexsmobs:capuchin_attack";
 const DECISION: &str = "alexsmobs:capuchin_ranged";
 const STRAFE: &str = "alexsmobs:capuchin_strafe";
 
-#[derive(Serialize, Deserialize, Default)]
+fn alexs_monster_class(kind: &str) -> bool {
+    // The released Java entities extending Monster, not merely hostile animals.
+    matches!(
+        kind,
+        "alexsmobs:bone_serpent"
+            | "alexsmobs:centipede_head"
+            | "alexsmobs:crimson_mosquito"
+            | "alexsmobs:dropbear"
+            | "alexsmobs:farseer"
+            | "alexsmobs:guster"
+            | "alexsmobs:mimicube"
+            | "alexsmobs:murmur"
+            | "alexsmobs:murmur_head"
+            | "alexsmobs:rocky_roller"
+            | "alexsmobs:skelewag"
+            | "alexsmobs:skreecher"
+            | "alexsmobs:soul_vulture"
+            | "alexsmobs:straddler"
+            | "alexsmobs:void_worm"
+            | "alexsmobs:warped_mosco"
+    )
+}
+
+fn monster_class(m: mobs::Mobs, enemy: Entity<'_>) -> bool {
+    if let Some(kind) = m.kind(enemy).filter(|k| k.starts_with("alexsmobs:")) {
+        return alexs_monster_class(kind);
+    }
+    mobs::require_lifecycle()
+        .ok()
+        .and_then(|lifecycle| lifecycle.monster_class(enemy))
+        .unwrap_or(false)
+}
+
+fn next_ranged_decision(previous: bool, dart: bool, monster: bool) -> bool {
+    dart || monster || !previous
+}
+
+fn ranged_decision(mob: Entity<'_>) -> bool {
+    mob.data(DECISION).is_some_and(|bytes| bytes == [1])
+}
+
+pub(super) fn set_ranged_decision(mob: Entity<'_>, ranged: bool) {
+    if ranged_decision(mob) != ranged {
+        mob.set_data(DECISION, &[u8::from(ranged)]);
+    }
+}
+
+pub(super) fn reset_transient(mob: Entity<'_>) {
+    for key in [ATTACK, DECISION, STRAFE] {
+        if mob.data(key).is_some_and(|bytes| !bytes.is_empty()) {
+            mob.set_data(key, &[]);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 struct Strafe {
     seen: i32,
-    ticks: u8,
+    ticks: i32,
     clockwise: bool,
     backwards: bool,
+}
+
+impl Default for Strafe {
+    fn default() -> Self {
+        Self {
+            seen: 0,
+            ticks: -1,
+            clockwise: false,
+            backwards: false,
+        }
+    }
+}
+
+impl Strafe {
+    fn advance(&mut self, distance: f64, max: f64, visible: bool) -> bool {
+        if visible != (self.seen > 0) {
+            self.seen = 0;
+        }
+        self.seen = if visible {
+            self.seen.saturating_add(1)
+        } else {
+            self.seen.saturating_sub(1)
+        };
+        if distance <= max && self.seen >= 20 {
+            self.ticks = self.ticks.saturating_add(1);
+            true
+        } else {
+            self.ticks = -1;
+            false
+        }
+    }
 }
 
 fn strafe_direction(backwards: bool, distance: f64, max: f64) -> bool {
@@ -40,17 +126,8 @@ fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, vis
         .data(STRAFE)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    if visible != (state.seen > 0) {
-        state.seen = 0;
-    }
-    state.seen = if visible {
-        state.seen.saturating_add(1)
-    } else {
-        state.seen.saturating_sub(1)
-    };
-    if distance <= max && state.seen >= 20 {
+    if state.advance(distance, max, visible) {
         ai.stop(mob);
-        state.ticks = state.ticks.saturating_add(1);
         if state.ticks >= 20 {
             state.clockwise ^= super::random(10) < 3;
             state.backwards ^= super::random(10) < 3;
@@ -64,7 +141,6 @@ fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, vis
         );
     } else {
         ai.walk_to(mob, position, 1.);
-        state.ticks = 0;
     }
     if let Ok(data) = serde_json::to_vec(&state) {
         mob.set_data(STRAFE, &data);
@@ -169,7 +245,7 @@ fn spread(velocity: [f64; 3], speed: f64) -> [f64; 3] {
     })
 }
 
-fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
+fn fire(world: World<'_>, mob: Entity<'_>, target: i32, uuid: [u8; 16], dart: bool) {
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
     else {
         return;
@@ -181,6 +257,9 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
     from[1] += mob.eye_height().unwrap_or(0.6) - 0.1;
     let Some(delta) = entities
         .with_entity(world, target, |enemy| {
+            if mobs.uuid(enemy) != Some(uuid) || !allowed(world, mob, enemy) {
+                return None;
+            }
             let view2 = enemy.view()?;
             let mut d = std::array::from_fn(|i| view2.position[i] - view.position[i]);
             d[0] += view2.motion[0];
@@ -246,7 +325,7 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
     };
     if let (Some(id), Some(owner)) = (target, owner) {
         es.with_entity(world, owner, |shooter| {
-            if m.kind(shooter) == Some(KIND) {
+            if m.kind(shooter) == Some(KIND) && m.uuid(shooter) == Some(shot.tossed_item_owner) {
                 es.with_entity(world, id, |target| {
                     if allowed(world, shooter, target) {
                         m.hurt_from(
@@ -348,12 +427,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(target) = ai.target(mob) else {
         return false;
     };
-    let Some((uuid, position)) = entities
+    let Some((uuid, position, monster)) = entities
         .with_entity(world, target, |enemy| {
             if !allowed(world, mob, enemy) {
                 return None;
             }
-            Some((mobs.uuid(enemy)?, enemy.view()?.position))
+            Some((
+                mobs.uuid(enemy)?,
+                enemy.view()?.position,
+                monster_class(mobs, enemy),
+            ))
         })
         .flatten()
     else {
@@ -364,7 +447,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let dart = super::pack3_capuchin::has_dart(mob);
     let mounted = mob.vehicle().is_some();
-    let ranged = dart || mounted || mob.data(DECISION).is_some_and(|bytes| bytes == [1]);
+    // Java starts in melee even with a saved dart. A hit or owner riding
+    // changes the decision; equipping a dart alone does not.
+    let ranged = ranged_decision(mob);
     let predicates = goals.target_predicates(mob, target);
     let visible = predicates & predicate::LINE_OF_SIGHT != 0;
     let distance: f64 = view
@@ -383,7 +468,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             attack.spent = true;
             if attack.save(mob) {
                 if attack.ranged {
-                    fire(world, mob, target, dart);
+                    fire(world, mob, target, attack.target, dart);
                 } else {
                     // EntityCapuchinMonkey.tick strikes its retained living target
                     // at frame ten without another range or sight check.
@@ -392,8 +477,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         motion: super::pack3::capuchin_lunge(view.motion, view.yaw),
                         ..Default::default()
                     });
+                    let damage = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|lifecycle| {
+                            lifecycle.attribute_base(mob, "minecraft:attack_damage")
+                        })
+                        .unwrap_or(2.) as f32;
                     entities.with_entity(world, target, |enemy| {
-                        if mobs.uuid(enemy) != Some(uuid) {
+                        if mobs.uuid(enemy) != Some(uuid) || !allowed(world, mob, enemy) {
                             return;
                         }
                         if let Some(v) = enemy.view() {
@@ -411,20 +502,23 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                                 ..Default::default()
                             });
                         }
+                        mobs.hurt_from(enemy, mob, mob, "minecraft:mob_attack", damage);
                     });
-                    let damage = mobs::require_lifecycle()
-                        .ok()
-                        .and_then(|lifecycle| {
-                            lifecycle.attribute_base(mob, "minecraft:attack_damage")
-                        })
-                        .unwrap_or(2.) as f32;
-                    ai.attack(world, mob, target, damage);
                 }
-                // shortcut: hostile classification is not yet exposed; alternate on unarmed attacks.
-                mob.set_data(DECISION, &[u8::from(!attack.ranged)]);
+                set_ranged_decision(
+                    mob,
+                    next_ranged_decision(ranged_decision(mob), dart, monster),
+                );
             }
         }
-    } else if visible && (ranged || predicates & predicate::IN_MELEE_RANGE != 0) {
+    } else if visible
+        && (ranged
+            || (!super::pack3_capuchin::head_tilt(world, mob)
+                && predicates & predicate::IN_MELEE_RANGE != 0))
+    {
+        if ranged {
+            super::pack3_capuchin::clear_tilt(mob);
+        }
         Attack {
             start: now,
             target: uuid,
@@ -436,10 +530,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !mounted {
         if ranged {
             ranged_move(mob, position, distance, ranged_stats(dart).2, visible);
-        } else if predicates & predicate::IN_MELEE_RANGE != 0 {
-            ai.stop(mob);
         } else {
-            ai.walk_to(mob, position, 1.);
+            if mob.data(STRAFE).is_some_and(|b| !b.is_empty()) {
+                mob.set_data(STRAFE, &[]);
+            }
+            if predicates & predicate::IN_MELEE_RANGE != 0 {
+                ai.stop(mob);
+            } else {
+                ai.walk_to(mob, position, 1.);
+            }
         }
     }
     true
@@ -449,11 +548,41 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn monsters_and_darts_keep_the_ranged_decision() {
+        assert!(next_ranged_decision(true, false, true));
+        assert!(next_ranged_decision(true, true, false));
+        assert!(!next_ranged_decision(true, false, false));
+        assert!(next_ranged_decision(false, false, false));
+        assert!(alexs_monster_class("alexsmobs:warped_mosco"));
+        assert!(!alexs_monster_class("alexsmobs:enderiophage"));
+    }
+    #[test]
     fn strafing_uses_source_squared_distance_thresholds() {
         assert!(strafe_direction(false, 56., 225.));
         assert!(!strafe_direction(true, 169., 225.));
         assert!(strafe_direction(true, 100., 225.));
         assert!(!strafe_direction(false, 100., 225.));
+    }
+    #[test]
+    fn strafe_clock_starts_at_zero_after_twenty_visible_ticks() {
+        let mut state = Strafe::default();
+        for _ in 0..19 {
+            assert!(!state.advance(100., 225., true));
+            assert_eq!(state.ticks, -1);
+        }
+        assert!(state.advance(100., 225., true));
+        assert_eq!(state.ticks, 0);
+        for frame in 1..=20 {
+            assert!(state.advance(100., 225., true));
+            assert_eq!(state.ticks, frame);
+        }
+        assert!(!state.advance(100., 225., false));
+        assert_eq!((state.seen, state.ticks), (-1, -1));
+        assert!(!state.advance(100., 225., true));
+        assert_eq!(state.seen, 1);
+        state.seen = 20;
+        assert!(!state.advance(226., 225., true));
+        assert_eq!(state.ticks, -1);
     }
     #[test]
     fn tossed_item_saves_dart_and_uses_water_drag() {

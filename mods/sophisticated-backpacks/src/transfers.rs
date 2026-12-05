@@ -26,10 +26,14 @@ fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
 }
 
 fn ordinary(raw: &[u8]) -> bool {
-    item_id(raw).is_some_and(|id| tier(&id).is_none() && !id.ends_with("shulker_box"))
+    item_id(raw).is_some_and(|id| tier(&id).is_none())
 }
 
-fn insert(
+fn admissible(raw: &[u8]) -> bool {
+    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id))
+}
+
+pub(super) fn insert(
     bag: &mut Bag,
     raw: &[u8],
     remaining: u32,
@@ -48,7 +52,7 @@ fn insert_with_void(
     allow_void: bool,
 ) -> Option<u32> {
     use filters::VoidMode;
-    if limit == 0 || !ordinary(raw) || bag.infinity() != 0 {
+    if limit == 0 || !admissible(raw) || bag.infinity() != 0 {
         return Some(remaining);
     }
     if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
@@ -298,7 +302,12 @@ fn insert_pickup(
     insert(bag, raw, remaining, limit, native)
 }
 
-fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
+pub(super) fn extract(
+    bag: &mut Bag,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
     if !ordinary(raw) {
         return Some(0);
     }
@@ -346,24 +355,44 @@ fn candidates(
     player: Entity<'_>,
     store: &Store,
     snapshot: &InventorySnapshot,
+    active_only: bool,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
+    let roots: Vec<_> = active.keys().copied().collect();
+    candidate_ids(store, snapshot, active_only, &roots, |id| {
+        no_foreign_carrier(world, Some(player.id()), id)
+    })
+}
+
+fn candidate_ids(
+    store: &Store,
+    snapshot: &InventorySnapshot,
+    active_only: bool,
+    active_roots: &[u64],
+    foreign_clear: impl Fn(u64) -> bool,
+) -> Option<Vec<u64>> {
+    if snapshot.slots.len() != 41 || snapshot.selected > 8 {
+        return None;
+    }
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
+        if active_only && !nerfs::active_slot(index) {
+            continue;
+        }
         let Some((id, tier)) = single_bag(snapshot.slots.get(index)?) else {
             continue;
         };
         if store.root_lockout(id, tier).is_some()
             || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-            || !no_foreign_carrier(world, Some(player.id()), id)
+            || !foreign_clear(id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-            || active.contains_key(&id)
+            || active_roots.contains(&id)
         {
             continue;
         }
         let canonical = store.canonical(id);
-        if active
-            .keys()
+        if active_roots
+            .iter()
             .any(|root| store.canonical(*root) == canonical)
         {
             continue;
@@ -378,7 +407,10 @@ fn candidates(
             .into_iter()
             .skip(1)
         {
-            if !active.contains_key(&child_id) && !result.contains(&child_id) {
+            if !active_roots.contains(&child_id)
+                && !result.contains(&child_id)
+                && foreign_clear(child_id)
+            {
                 result.push(child_id);
             }
         }
@@ -619,6 +651,14 @@ fn magnet_range(bag: &Bag, slot: usize) -> Option<u8> {
         .then(|| magnet::range(advanced))
 }
 
+fn magnet_xp_range(bag: &Bag, slot: usize) -> Option<u8> {
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, advanced, _) = filters::kind(raw)?;
+    let filter = filters::Filter::read(raw)?;
+    (kind == filters::Kind::Magnet && filter.enabled && filter.magnet.xp)
+        .then(|| magnet::range(advanced))
+}
+
 fn magnet_bounds(position: [f64; 3], range: u8) -> ([f64; 3], [f64; 3]) {
     let r = f64::from(range);
     (
@@ -634,6 +674,14 @@ fn remote_allowed(entity: Entity<'_>) -> bool {
             .is_none()
 }
 
+fn machine_remote_allowed(entity: Entity<'_>) -> bool {
+    remote_allowed(entity)
+        || entity.has_scoreboard_tag("AllowMachineRemoteMovement")
+        || entity
+            .data("sophisticatedcore:allow_machine_remote_movement")
+            .is_some()
+}
+
 fn pickup_inner(
     world: World<'_>,
     player: Entity<'_>,
@@ -641,7 +689,7 @@ fn pickup_inner(
     raw: &[u8],
     remote: Option<(u64, usize)>,
 ) -> Option<bool> {
-    if !ordinary(raw) {
+    if !admissible(raw) {
         return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
@@ -655,7 +703,7 @@ fn pickup_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, true)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -850,7 +898,7 @@ fn pick_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, false)?;
     let limit = host.stacks.info(raw)?.max_count;
     let selected = pick_slot(&snapshot, |stack| {
         host.stacks.component(stack, "minecraft:enchantments")
@@ -1074,7 +1122,7 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let mut ids = candidates(world, player, &store, &snapshot)?;
+    let mut ids = candidates(world, player, &store, &snapshot, true)?;
     if let Some(placed) = placed_refill_candidates(world, player, &store, &snapshot) {
         ids.extend(placed);
     }
@@ -1151,11 +1199,36 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
     }
 }
 
-fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<(u64, usize, u8)>> {
+#[derive(Clone, Copy)]
+struct MagnetJob {
+    bag: u64,
+    slot: usize,
+    range: u8,
+    items: bool,
+    xp: bool,
+}
+
+fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, advanced, _) = filters::kind(raw)?;
+    let filter = filters::Filter::read(raw)?;
+    if kind != filters::Kind::Magnet || !filter.enabled {
+        return None;
+    }
+    Some(MagnetJob {
+        bag: id,
+        slot,
+        range: magnet::range(advanced),
+        items: filter.magnet.items,
+        xp: filter.magnet.xp,
+    })
+}
+
+fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<MagnetJob>> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let store = read(world)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, true)?;
     let mut jobs = Vec::new();
     for id in ids {
         if !inception::upgrades_enabled() && store.nested(id) {
@@ -1163,8 +1236,8 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
         }
         let bag = store.bags.get(&id)?;
         for slot in 0..bag.upgrades.len() {
-            if let Some(range) = magnet_range(bag, slot) {
-                jobs.push((id, slot, range));
+            if let Some(job) = magnet_job(bag, id, slot) {
+                jobs.push(job);
             }
         }
     }
@@ -1181,14 +1254,24 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
             }
             let jobs = magnet_jobs(world, host, player)?;
             let position = player.view()?.position;
-            for (bag, slot, range) in jobs {
-                let (min, max) = magnet_bounds(position, range);
-                for id in host.ground.query(world, min, max, false) {
-                    host.entities.with_entity(world, id, |entity| {
-                        if let Some(raw) = host.stacks.entity_stack(entity) {
-                            pickup_inner(world, player, entity, &raw, Some((bag, slot)));
-                        }
-                    });
+            for job in jobs {
+                let (min, max) = magnet_bounds(position, job.range);
+                let target = (job.bag, job.slot);
+                if job.items {
+                    for id in host.ground.query(world, min, max, false) {
+                        host.entities.with_entity(world, id, |entity| {
+                            if let Some(raw) = host.stacks.entity_stack(entity) {
+                                pickup_inner(world, player, entity, &raw, Some(target));
+                            }
+                        });
+                    }
+                }
+                if job.xp {
+                    for id in host.ground.query(world, min, max, true) {
+                        host.entities.with_entity(world, id, |entity| {
+                            magnet_xp_take(world, host, entity, Some(player), None, target);
+                        });
+                    }
                 }
             }
             Some(())
@@ -1196,9 +1279,422 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
     }
 }
 
+fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<Vec<u64>> {
+    let placement = store.placed.get(&root)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    if world.dimension_id() != Some(placement.dimension.as_str())
+        || store.group_view(root, tier).is_some()
+        || !pump::live_placement(world, store, root, placement)
+    {
+        return None;
+    }
+    let mut members = inception::members(store, root);
+    let views = ACTIVE.lock().ok()?;
+    if members.iter().any(|id| views.contains_key(id)) {
+        return None;
+    }
+    drop(views);
+    members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
+    Some(members)
+}
+
+fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u32> {
+    let mut remaining = points;
+    for target in targets {
+        remaining -= xp::fill_from_orb(store.bags.get_mut(target)?, remaining);
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some(points - remaining)
+}
+
+fn plan_orb_credit(
+    mut store: Store,
+    before: &[u8],
+    targets: &[u64],
+    orb: moddedmc_api::abi::ExperienceOrbSnapshot,
+) -> Option<(Store, u32)> {
+    if orb.value == 0
+        || orb.value > i16::MAX as u32
+        || orb.count == 0
+        || orb.count > i32::MAX as u32
+        || orb.total != u64::from(orb.value) * u64::from(orb.count)
+    {
+        return None;
+    }
+    let requested = orb.total.min(u64::from(u32::MAX)) as u32;
+    let mut moved = fill_orb_points(&mut store, targets, requested)?;
+    let left = orb.total.checked_sub(u64::from(moved))?;
+    // A multi-unit orb with a large fractional remainder needs a second
+    // entity record. Until that is supported, take only complete units.
+    if i16::try_from(left).is_err() && !left.is_multiple_of(u64::from(orb.value)) {
+        let whole = moved / orb.value * orb.value;
+        store = Store::decode(before)?;
+        moved = fill_orb_points(&mut store, targets, whole)?;
+        if moved != whole {
+            return None;
+        }
+    }
+    (moved != 0).then_some((store, moved))
+}
+
+fn magnet_xp_take(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    player: Option<Entity<'_>>,
+    root: Option<u64>,
+    target: (u64, usize),
+) -> Option<bool> {
+    let (id, slot) = target;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let store = Store::decode(&before)?;
+    let (members, position, snapshot) = if let Some(player) = player {
+        if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
+            return Some(false);
+        }
+        let custody = host.ground_custody.snapshot(player)?;
+        let members = candidates(world, player, &store, &custody.inventory, true)?;
+        (members, player.view()?.position, Some(custody))
+    } else {
+        let root = root?;
+        if !machine_remote_allowed(entity) {
+            return Some(false);
+        }
+        let members = placed_magnet_members(world, &store, root)?;
+        if !inception::upgrade_bags(&members).any(|member| member == id) {
+            return Some(false);
+        }
+        (
+            members,
+            store.placed.get(&root)?.position.map(f64::from),
+            None,
+        )
+    };
+    if !members.contains(&id) {
+        return Some(false);
+    }
+    let range = magnet_xp_range(store.bags.get(&id)?, slot)?;
+    let (min, max) = magnet_bounds(position, range);
+    let body = entity.body()?;
+    if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
+        return Some(false);
+    }
+    let orb = host.effects.experience_orb_snapshot(entity)?;
+    let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
+    let Some((store, moved)) = plan_orb_credit(store, &before, &targets, orb) else {
+        return Some(false);
+    };
+    let replacement = store.encode()?;
+    Some(match (player, snapshot) {
+        (Some(player), Some(custody)) => host.ground_custody.compare_experience(
+            entity,
+            player,
+            custody,
+            key,
+            orb,
+            u64::from(moved),
+            &before,
+            &replacement,
+        ),
+        (None, None) => host.ground_experience.compare_experience(
+            entity,
+            key,
+            orb,
+            u64::from(moved),
+            &before,
+            &replacement,
+        ),
+        _ => return None,
+    })
+}
+
+fn placed_magnet_take(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    root: u64,
+    target: (u64, usize),
+) -> Option<bool> {
+    let (id, slot) = target;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let members = placed_magnet_members(world, &store, root)?;
+    if !inception::upgrade_bags(&members).any(|member| member == id)
+        || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+        || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
+        || !machine_remote_allowed(entity)
+    {
+        return Some(false);
+    }
+    let bag = store.bags.get(&id)?;
+    let range = magnet_range(bag, slot)?;
+    let (min, max) = magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range);
+    let body = entity.body()?;
+    if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
+        return Some(false);
+    }
+    let raw = host.stacks.entity_stack(entity)?;
+    if !admissible(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
+        return Some(false);
+    }
+    let count = amount(&raw)?;
+    let limit = host.stacks.info(&raw)?.max_count;
+    let mut remaining = count;
+    for target in inception::ordered(&store, id, &members, inception::inventories_enabled()) {
+        let bag = store.bags.get_mut(&target)?;
+        if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
+            continue;
+        }
+        let previous = remaining;
+        let before_items = bag.items.clone();
+        remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
+        if remaining < previous {
+            processing::schedule_insert_compaction(bag, &before_items);
+            processing::automatic_compaction(world, bag);
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    if count == remaining {
+        return Some(false);
+    }
+    let after = store.encode()?;
+    Some(
+        host.ground_archive
+            .compare(entity, key, &raw, count - remaining, &before, &after),
+    )
+}
+
+type MagnetCooldownKey = (usize, u64, u64, usize);
+static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
+    let Some(store) = read(world) else { return };
+    if let Ok(mut cooldowns) = PLACED_MAGNET_COOLDOWNS.lock() {
+        cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
+    }
+    for (&root, placement) in &store.placed {
+        if world.dimension_id() != Some(placement.dimension.as_str())
+            || !pump::loaded_placement(world, placement)
+        {
+            continue;
+        }
+        let Some(members) = placed_magnet_members(world, &store, root) else {
+            continue;
+        };
+        for id in inception::upgrade_bags(&members) {
+            let Some(bag) = store.bags.get(&id) else {
+                continue;
+            };
+            for slot in 0..bag.upgrades.len() {
+                let Some(job) = magnet_job(bag, id, slot) else {
+                    continue;
+                };
+                let key = (world.id(), root, id, slot);
+                if PLACED_MAGNET_COOLDOWNS
+                    .lock()
+                    .map_or(true, |c| c.contains_key(&key))
+                {
+                    continue;
+                }
+                let (min, max) = magnet_bounds(placement.position.map(f64::from), job.range);
+                let mut cooldown = 40;
+                if job.items {
+                    let entities = host.ground.query(world, min, max, false);
+                    let empty = entities.is_empty();
+                    let mut collected = false;
+                    for entity in entities {
+                        collected |= host
+                            .entities
+                            .with_entity(world, entity, |entity| {
+                                placed_magnet_take(world, host, entity, root, (id, slot))
+                                    == Some(true)
+                            })
+                            .unwrap_or(false);
+                    }
+                    cooldown = magnet::item_cooldown(true, empty, collected);
+                }
+                let can_fill = job.xp
+                    && inception::ordered(&store, id, &members, inception::upgrades_enabled())
+                        .iter()
+                        .any(|target| store.bags.get(target).is_some_and(xp::can_fill_orb));
+                if can_fill {
+                    let mut blocked = false;
+                    for entity in host.ground.query(world, min, max, true) {
+                        blocked = host
+                            .entities
+                            .with_entity(world, entity, |entity| {
+                                machine_remote_allowed(entity)
+                                    && magnet_xp_take(
+                                        world,
+                                        host,
+                                        entity,
+                                        None,
+                                        Some(root),
+                                        (id, slot),
+                                    ) != Some(true)
+                            })
+                            .unwrap_or(false);
+                        if blocked {
+                            break;
+                        }
+                    }
+                    cooldown = cooldown.min(magnet::xp_cooldown(true, blocked));
+                }
+                if let Ok(mut c) = PLACED_MAGNET_COOLDOWNS.lock() {
+                    c.insert(key, now.saturating_add(cooldown));
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn carried_candidates_reject_stale_carriers_cursor_and_active_menu() {
+        let raw =
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 1).unwrap();
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(0));
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 0,
+            cursor: Vec::new(),
+        };
+        snapshot.slots[38] = raw.clone();
+        let candidates = |snapshot: &InventorySnapshot, active: &[u64]| {
+            candidate_ids(&store, snapshot, true, active, |_| true).unwrap()
+        };
+        assert_eq!(candidates(&snapshot, &[]), vec![1]);
+        assert!(candidates(&snapshot, &[1]).is_empty());
+        assert!(
+            candidate_ids(&store, &snapshot, true, &[], |_| false)
+                .unwrap()
+                .is_empty()
+        );
+        snapshot.cursor = raw.clone();
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.cursor.clear();
+        snapshot.slots[40] = raw;
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.slots[38].clear();
+        snapshot.slots[40].clear();
+        assert!(candidates(&snapshot, &[]).is_empty());
+        snapshot.selected = 9;
+        assert!(candidate_ids(&store, &snapshot, true, &[], |_| true).is_none());
+    }
+
+    #[test]
+    fn carried_candidates_require_unique_current_inception_membership() {
+        let root =
+            with_new_identity(&marker("sophisticatedbackpacks:gold_backpack").unwrap(), 1).unwrap();
+        let child =
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2).unwrap();
+        let mut store = Store::default();
+        let mut bag = Bag::new(3);
+        bag.upgrades[0] = marker(INCEPTION);
+        bag.items[0] = Some(child.clone());
+        store.bags.insert(1, bag);
+        store.bags.insert(2, Bag::new(0));
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 0,
+            cursor: Vec::new(),
+        };
+        snapshot.slots[38] = root;
+        let candidates = |store: &Store, snapshot: &InventorySnapshot| {
+            candidate_ids(store, snapshot, true, &[], |_| true).unwrap()
+        };
+        assert_eq!(candidates(&store, &snapshot), vec![1, 2]);
+        assert_eq!(
+            candidate_ids(&store, &snapshot, true, &[], |id| id != 2).unwrap(),
+            vec![1]
+        );
+        assert_eq!(
+            candidate_ids(&store, &snapshot, true, &[2], |_| true).unwrap(),
+            vec![1]
+        );
+        snapshot.cursor = child.clone();
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        snapshot.cursor.clear();
+        snapshot.slots[40] = child.clone();
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        snapshot.slots[40].clear();
+        store.bags.get_mut(&1).unwrap().items[1] = Some(child);
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+        store.bags.get_mut(&1).unwrap().items[1] = None;
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        assert_eq!(candidates(&store, &snapshot), vec![1]);
+    }
+
+    #[test]
+    fn orb_credit_conserves_points_across_tanks_and_replans_large_remainder() {
+        use moddedmc_api::abi::ExperienceOrbSnapshot;
+
+        let mut store = Store::default();
+        for (id, free_points) in [(1, 3), (2, 5)] {
+            let mut bag = Bag::new(0);
+            let raw = marker(tank::ID).unwrap();
+            bag.upgrades[0] = Some(raw.clone());
+            let cap = tank::capacity(&bag, &bag.upgrades);
+            bag.upgrades[0] = tank::Tank {
+                fluid: Some(xp::FLUID.into()),
+                amount: cap - free_points * 20,
+                ..Default::default()
+            }
+            .encode(&raw);
+            store.bags.insert(id, bag);
+        }
+        let balance = |store: &Store, id: u64| {
+            tank::Tank::decode(store.bags[&id].upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        let before = store.encode().unwrap();
+        let small = ExperienceOrbSnapshot {
+            value: 7,
+            count: 3,
+            total: 21,
+        };
+        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], small).unwrap();
+        assert_eq!(moved, 8);
+        assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
+        assert_eq!(balance(&after, 2) - balance(&store, 2), 100);
+        assert_eq!(small.total - u64::from(moved), 13);
+        let large = ExperienceOrbSnapshot {
+            value: 7,
+            count: 10_000,
+            total: 70_000,
+        };
+        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], large).unwrap();
+        assert_eq!(moved, 7);
+        assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
+        assert_eq!(balance(&after, 2) - balance(&store, 2), 80);
+        assert_eq!(large.total - u64::from(moved), 69_993);
+        assert!(plan_orb_credit(store.clone(), &before, &[2], large).is_none());
+        assert!(plan_orb_credit(store.clone(), &before, &[1, 99], small).is_none());
+        let malformed = ExperienceOrbSnapshot { total: 22, ..small };
+        assert!(plan_orb_credit(store.clone(), &before, &[1, 2], malformed).is_none());
+        assert_eq!(
+            balance(&Store::decode(&before).unwrap(), 1),
+            balance(&store, 1)
+        );
+        assert_eq!(
+            balance(&Store::decode(&before).unwrap(), 2),
+            balance(&store, 2)
+        );
+    }
+
     #[test]
     fn initialization_reserves_only_for_the_exact_fresh_carrier() {
         let raw = marker("sophisticatedbackpacks:backpack").unwrap();
@@ -1248,6 +1744,18 @@ mod tests {
                 _ => false,
             })
         }
+    }
+    #[test]
+    fn ordinary_extraction_can_remove_legacy_container_contents() {
+        let raw = marker("minecraft:red_shulker_box").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = Some(raw.clone());
+        assert!(ordinary(&raw));
+        assert_eq!(extract(&mut bag, &raw, 1, &Exact), Some(1));
+        assert!(bag.items[0].is_none());
+        assert!(!ordinary(
+            &marker("sophisticatedbackpacks:backpack").unwrap()
+        ));
     }
     #[test]
     fn tool_swap_preserves_components_and_rejects_partial_return() {
@@ -1350,6 +1858,23 @@ mod tests {
         assert!(!pickup_allowed(&bag, &diamond, &Exact));
         bag.upgrades[1] = marker("sophisticatedbackpacks:pickup_upgrade");
         assert!(pickup_allowed(&bag, &diamond, &Exact));
+    }
+
+    #[test]
+    fn placed_magnet_retains_a_job_when_both_pickup_toggles_are_off() {
+        let raw = marker("sophisticatedbackpacks:magnet_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        filter.magnet.items = false;
+        filter.magnet.xp = false;
+        bag.upgrades[0] = filter.write(&raw);
+        let job = magnet_job(&bag, 1, 0).unwrap();
+        assert!(!job.items && !job.xp);
+        assert_eq!(job.range, magnet::range(false));
+        assert_eq!(magnet::item_cooldown(job.items, true, false), 40);
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&raw);
+        assert!(magnet_job(&bag, 1, 0).is_none());
     }
 
     #[test]

@@ -548,7 +548,8 @@ fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: 
                 || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true))
                     == Some(true) =>
         {
-            "saintsdragons:gameplay/dragon_drops/volitans_hit"
+            crate::combat_volitans::drop_spine_on_hit(mob, damage_type);
+            return;
         }
         _ => return,
     };
@@ -709,7 +710,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         entities
             .with_entity(world, id, |target| {
                 abilities::enemy(world, mob, target)
-                    || (holding(mob, id) && !crate::allies::is_ally(world, mob, target))
+                    || (holding(mob, id) && !crate::abilities::impact_ally(world, mob, target))
             })
             .unwrap_or(false)
     };

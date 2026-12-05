@@ -5,7 +5,10 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, EntitiesExtension, Entity},
-    interaction::{self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase},
+    equipment,
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUseControl, ItemUseResult, ItemUseStagePhase,
+    },
     items::{self, Item},
     mobs,
     player_transactions::{self, SlotEdit},
@@ -39,7 +42,9 @@ static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
+    interaction::require()?.require_extension(InteractionExtension::ItemUseControl)?;
+    equipment::require()?.require_living_use_details()?;
+    player_transactions::require()?.require_item_use()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_extension(EntitiesExtension::PlayerInventory)?;
@@ -133,7 +138,72 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     interaction::require()
         .map_err(missing)?
-        .on_item_use_stages(reg, use_item)
+        .on_item_use_control(reg, use_control)
+}
+
+fn use_control(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    if !matches!(ctx.item, BLASTER | BLOOD_SPRAYER) {
+        return use_item(ctx, elapsed.min(u32::from(u16::MAX)) as u16).into();
+    }
+    let (Some(player), Some(before)) = (ctx.player, ctx.stack.read()) else {
+        return ItemUseControl::Handled;
+    };
+    let usable = damage(&before).is_some_and(|d| gun_usable(ctx.item, d));
+    match ctx.phase {
+        ItemUseStagePhase::Start if usable => {
+            ItemUseControl::Start(std::num::NonZeroU32::new(i32::MAX as u32).unwrap())
+        }
+        ItemUseStagePhase::Start => {
+            reload_gun(ctx, player, &before);
+            ItemUseControl::Handled
+        }
+        ItemUseStagePhase::Tick if !usable => {
+            if reload_gun(ctx, player, &before) {
+                player.player_item_ready(ctx.item, 20);
+            }
+            ItemUseControl::Stop
+        }
+        ItemUseStagePhase::Tick => {
+            if burst_tick(elapsed) {
+                fire_held(ctx, player, &before);
+            }
+            ItemUseControl::Handled
+        }
+        _ => ItemUseControl::Handled,
+    }
+}
+
+fn reload_gun(ctx: &ItemUse<'_, ItemUseStagePhase>, player: Entity<'_>, before: &[u8]) -> bool {
+    let (Some(slot), Some(after), Ok(tx)) = (
+        hand_slot(player, ctx.main_hand),
+        reload(before),
+        player_transactions::require(),
+    ) else {
+        return false;
+    };
+    let gun = SlotEdit {
+        slot,
+        expected: before,
+        replacement: &after,
+    };
+    if ctx.creative {
+        return tx.compare_item_use(ctx.world, player, &[gun]);
+    }
+    let Some((slot, expected, replacement)) = find_ammo(player, ctx.item) else {
+        return false;
+    };
+    tx.compare_item_use(
+        ctx.world,
+        player,
+        &[
+            gun,
+            SlotEdit {
+                slot,
+                expected: &expected,
+                replacement: &replacement,
+            },
+        ],
+    )
 }
 
 fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
@@ -165,29 +235,8 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     if ctx.item == super::straddleboard::ITEM {
         return super::straddleboard::item_use(ctx);
     }
-    if matches!(ctx.item, BLASTER | BLOOD_SPRAYER) {
-        match ctx.phase {
-            ItemUseStagePhase::Start => {
-                if ctx
-                    .stack
-                    .read()
-                    .and_then(|b| damage(&b))
-                    .is_some_and(|d| gun_usable(ctx.item, d))
-                {
-                    return ItemUseResult::Start(u16::MAX);
-                }
-            }
-            ItemUseStagePhase::Tick => {
-                fire_held(ctx, elapsed);
-                return ItemUseResult::Handled;
-            }
-            _ => return ItemUseResult::Handled,
-        }
-    }
     let item = match ctx.item {
         SAND => SAND,
-        BLASTER => BLASTER,
-        BLOOD_SPRAYER => BLOOD_SPRAYER,
         RAY => RAY,
         _ => return ItemUseResult::Pass,
     };
@@ -401,8 +450,12 @@ fn launch(
     let view = player.view()?;
     let body = player.body()?;
     let width = body.max[0] - body.min[0];
-    // shortcut: the SDK has no dominant-arm query; assume the vanilla default right arm.
-    let rot = f64::from(view.head_yaw + if main_hand { 60. } else { -60. }).to_radians();
+    let dominant = equipment::require()
+        .ok()?
+        .living_use_details(player)?
+        .left_dominant;
+    let rot =
+        f64::from(view.head_yaw + if main_hand != dominant { 60. } else { -60. }).to_radians();
     let from = [
         view.position[0] - width * 0.5 * rot.sin(),
         view.position[1] + player.eye_height()? - f64::from(0.2_f32),
@@ -465,25 +518,14 @@ fn gun_usable(item: &str, damage: i32) -> bool {
 }
 
 // Java starts from Integer.MAX_VALUE and fires on even remaining ticks.
-fn burst_tick(elapsed: u16) -> bool {
-    elapsed != 0 && !elapsed.is_multiple_of(2)
+fn burst_tick(elapsed: u32) -> bool {
+    elapsed != 0 && elapsed.is_multiple_of(2)
 }
 
-fn fire_held(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
-    if !burst_tick(elapsed) {
-        return;
-    }
-    let (Some(player), Some(before), Ok(m), Ok(stacks)) = (
-        ctx.player,
-        ctx.stack.read(),
-        mobs::require(),
-        stacks::require(),
-    ) else {
+fn fire_held(ctx: &mut ItemUse<'_, ItemUseStagePhase>, player: Entity<'_>, before: &[u8]) {
+    let (Ok(m), Ok(stacks)) = (mobs::require(), stacks::require()) else {
         return;
     };
-    if !damage(&before).is_some_and(|d| gun_usable(ctx.item, d)) {
-        return;
-    }
     let blood = ctx.item == BLOOD_SPRAYER;
     let (Some(owner), Some((from, velocity))) = (
         m.uuid(player),
@@ -492,7 +534,7 @@ fn fire_held(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
         return;
     };
     if !ctx.creative {
-        let Some(after) = stacks.damage(&before, 1) else {
+        let Some(after) = stacks.damage(before, 1) else {
             return;
         };
         if !ctx.stack.write(&after) {
@@ -506,7 +548,7 @@ fn fire_held(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
     };
     if !spawned {
         if !ctx.creative {
-            ctx.stack.write(&before);
+            ctx.stack.write(before);
         }
         return;
     }
@@ -550,64 +592,26 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         reload_ray(world, player, req);
         return;
     }
-    let sand = req.item == SAND;
-    let blood = req.item == BLOOD_SPRAYER;
     let (Ok(m), Ok(tx), Ok(stacks), Some((from, velocity))) = (
         mobs::require(),
         player_transactions::require(),
         stacks::require(),
-        launch(
-            player,
-            req.main_hand,
-            if sand { 1.2_f32 as f64 } else { 1. },
-            if sand {
-                11.
-            } else if blood {
-                10.
-            } else {
-                3.
-            },
-        ),
+        launch(player, req.main_hand, f64::from(1.2_f32), 11.),
     ) else {
         return;
     };
+    let _ = m.award_stat(player, "minecraft:used", SAND, 1);
     let creative = m.game_mode(player) == Some(1);
-    // ItemPocketSand.use awards the statistic even when no ammunition is found.
-    if sand {
-        let _ = m.award_stat(player, "minecraft:used", SAND, 1);
-    }
-    let reload_needed = if sand {
-        false
-    } else {
-        let Some(damage) = damage(&req.stack) else {
-            return;
-        };
-        if blood {
-            !blood_usable(damage)
-        } else {
-            !blaster_usable(damage)
-        }
-    };
-    // Firearms are dispatched by the native held-use stage. Deferred requests
-    // for them exist only to reload an empty stack.
-    if !sand && !reload_needed {
-        return;
-    }
     let mut edits = Vec::new();
-    let ammo = if creative || (!sand && !reload_needed) {
+    let ammo = if creative {
         None
     } else {
-        let Some(ammo) = find_ammo(player, req.item) else {
+        let Some(ammo) = find_ammo(player, SAND) else {
             return;
         };
         Some(ammo)
     };
-    let worn = if reload_needed {
-        let Some(restored) = reload(&req.stack) else {
-            return;
-        };
-        restored
-    } else if creative {
+    let worn = if creative {
         req.stack.clone()
     } else {
         let Some(worn) = stacks.damage(&req.stack, 1) else {
@@ -630,18 +634,7 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
     if !tx.compare_equipped(world, player, &edits, None) {
         return;
     }
-    if reload_needed {
-        // A fresh use reloads without a cooldown. The 20-tick cooldown in
-        // Java applies only when a held-use burst exhausts its ammunition.
-        return;
-    }
-    let spawned = if sand {
-        super::guster::spawn_shot(world, player, req.owner, from, velocity, 0)
-    } else if blood {
-        super::hemolymph::spawn_blood(world, req.owner, from, velocity)
-    } else {
-        super::hemolymph::spawn(world, req.owner, from, velocity)
-    };
+    let spawned = super::guster::spawn_shot(world, player, req.owner, from, velocity, 0);
     if !spawned {
         let undo: Vec<_> = edits
             .iter()
@@ -665,19 +658,10 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         fx.play_sound(
             world,
             v.position,
-            if sand {
-                "minecraft:block.sand.break"
-            } else {
-                "minecraft:block.lava.pop"
-            },
+            "minecraft:block.sand.break",
             effects::SOUND_PLAYERS,
-            if sand { 0.5 } else { 1. },
-            if sand {
-                1.2 + super::random(10000) as f32 * 0.00004
-            } else {
-                (if blood { 1.2 } else { 0.5 })
-                    + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
-            },
+            0.5,
+            1.2 + super::random(10000) as f32 * 0.00004,
         );
     }
 }
@@ -748,9 +732,10 @@ mod tests {
     #[test]
     fn both_firearms_shoot_every_other_held_tick_until_empty() {
         assert!(!burst_tick(0));
-        assert!(burst_tick(1));
-        assert!(!burst_tick(2));
-        assert!(burst_tick(3));
+        assert!(!burst_tick(1));
+        assert!(burst_tick(2));
+        assert!(!burst_tick(3));
+        assert!(burst_tick(65_536));
         assert!(gun_usable(BLOOD_SPRAYER, 98));
         assert!(!gun_usable(BLOOD_SPRAYER, 99));
         assert!(gun_usable(BLASTER, 148));

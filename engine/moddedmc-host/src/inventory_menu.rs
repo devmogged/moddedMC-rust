@@ -874,6 +874,7 @@ mod registration_tests {
             block_pick: None,
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,

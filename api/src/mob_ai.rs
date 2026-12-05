@@ -212,6 +212,7 @@ pub enum MobAiExtension {
     /// Add goals to native mobs and use their movement, aggression and sensing.
     VanillaGoals,
     MountedMobControl,
+    NavigationQueries,
 }
 
 #[derive(Clone, Copy)]
@@ -225,6 +226,17 @@ pub struct Goal<'a> {
     pub priority: u32,
     /// `goal_control` bits.
     pub controls: u32,
+}
+
+/// Native flee goal installed on a vanilla mob type for a logical mod species.
+pub struct VanillaAvoid<'a> {
+    pub kind: &'a str,
+    pub avoid_kind: &'a str,
+    pub priority: u8,
+    pub target_selector: bool,
+    pub distance: f64,
+    pub slow_speed: f64,
+    pub fast_speed: f64,
 }
 
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
@@ -366,6 +378,10 @@ impl MobAi {
             MobAiExtension::MountedMobControl => (
                 std::mem::offset_of!(abi::MobAiV1, prepare_horse),
                 "moddedmc:mob_ai.mounted_mob_control",
+            ),
+            MobAiExtension::NavigationQueries => (
+                std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
+                "moddedmc:mob_ai.navigation_queries",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -637,6 +653,42 @@ impl MobAi {
             })
     }
 
+    pub fn require_vanilla_avoid(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_vanilla_avoid",
+                version: 1,
+            })
+    }
+
+    pub fn add_vanilla_avoid(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &VanillaAvoid<'_>,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_avoid))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let def = abi::VanillaAvoidDefinition {
+            kind: s(goal.kind),
+            avoid_kind: s(goal.avoid_kind),
+            priority: goal.priority,
+            target_selector: goal.target_selector,
+            distance: goal.distance,
+            slow_speed: goal.slow_speed,
+            fast_speed: goal.fast_speed,
+        };
+        // SAFETY: the table field is size checked and the registration and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_avoid).read())(reg.reg, &def)
+        })
+    }
+
     /// Attach a callback goal to this mob only during its fresh vanilla spawn callback.
     pub fn add_spawn_goal(self, mob: Entity<'_>, goal: &Goal<'_>) -> bool {
         let Some(api) = self
@@ -696,6 +748,42 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).replace_goals).read())(reg.reg, s(kind))
         })
+    }
+
+    /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
+    pub fn navigation_score(
+        self,
+        mob: Entity<'_>,
+        pos: crate::Pos,
+    ) -> Option<abi::NavigationScore> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_score))?;
+        let mut score = abi::NavigationScore::default();
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).navigation_score).read())(mob.raw(), pos, &raw mut score) }
+            .then_some(score)
+    }
+
+    /// Test a fresh native path without changing the current destination or path.
+    /// Distance is the accepted error for an incomplete path. None means unavailable.
+    pub fn navigation_reaches(
+        self,
+        mob: Entity<'_>,
+        target: [f64; 3],
+        distance: f32,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_reaches))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe {
+            ((&raw const (*api).navigation_reaches).read())(mob.raw(), abi::Vec3(target), distance)
+        } {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        }
     }
 
     /// Path to `target` at `speed` times the movement speed.

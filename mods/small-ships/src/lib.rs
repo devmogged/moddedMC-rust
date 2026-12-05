@@ -188,7 +188,7 @@ impl Mod for SmallShips {
             mobs.require_extension(extension)?;
         }
         let actors = native_entity::require()?;
-        actors.require_damage_details()?;
+        actors.require_damage_region()?;
         let effects = effects::require()?;
         effects.require_game_events()?;
         effects.require_mob_explosion()?;
@@ -196,6 +196,7 @@ impl Mod for SmallShips {
         let actors = native_entity::require()?;
         actors.require_seats()?;
         actors.require_journaled_spawn()?;
+        actors.require_seat_policies()?;
         let _ = API.set(Interfaces {
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
@@ -689,19 +690,23 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             let mut offsets = Vec::with_capacity(pr.seats);
             let mut dismounts = Vec::with_capacity(pr.seats);
+            let mut policies = Vec::with_capacity(pr.seats);
             for seat_id in 0..pr.seats {
                 let Some(seat) = seats::by_id(ship.kind, seat_id) else {
                     return false;
                 };
                 offsets.push(seat.attachment());
                 dismounts.push(seat.dismount());
+                policies.push(seats::policy(seat_id));
             }
             actor.entity.change(&EntityChange {
                 mask: SET_YAW,
                 yaw: ship.yaw,
                 ..Default::default()
             });
-            if !actor.configure_seats(&offsets, &dismounts) || !actor.set_seat_dismounts(&dismounts)
+            if !actor.configure_seats(&offsets, &dismounts)
+                || !actor.set_seat_dismounts(&dismounts)
+                || !actor.set_seat_policies(&policies)
             {
                 return false;
             }
@@ -875,9 +880,11 @@ fn actor_event(event: Event<'_>) -> bool {
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
-                    api.entities
-                        .with_entity(event.world, rider, |p| api.controls.input(actor.entity, p))
-                        .flatten()
+                    api.entities.with_entity(event.world, rider, |p| {
+                        // An NPC's submitted frame expires after one tick.
+                        // A seated helmsman with no keys still has the helm.
+                        api.controls.input(actor.entity, p).unwrap_or_default()
+                    })
                 });
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get(&id) {
@@ -1018,7 +1025,6 @@ fn actor_event(event: Event<'_>) -> bool {
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
             }
-            seats::update_riders(api, event.world, actor, ship.kind, driver, old_yaw);
             if ship.wreck.afloat() {
                 damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
                 if let Some(view) = actor.entity.view() {
@@ -1200,14 +1206,16 @@ fn auto_board(
                 return;
             }
             let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
-            if !config.may_board(kind) || water_mobs::water_animal(kind) {
-                return;
-            }
             let (Some(rider_view), Some(body)) = (rider.view(), rider.body()) else {
                 return;
             };
             if rider_view.kind & ENTITY_LIVING == 0
-                || body.max[0] - body.min[0] >= f64::from(pr.width)
+                || !admit_mob(
+                    kind,
+                    body.max[0] - body.min[0],
+                    f64::from(pr.width),
+                    &config,
+                )
                 || !placement::intersects_boarding(
                     &boxes,
                     moddedmc_api::abi::CollisionBox {
@@ -1301,6 +1309,10 @@ fn current_seats(
         return None;
     }
     Some((seats, driver))
+}
+
+fn admit_mob(kind: &str, width: f64, hull_width: f64, config: &config::Config) -> bool {
+    width < hull_width && config.may_board(kind) && !water_mobs::water_animal(kind)
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.
@@ -2493,3 +2505,17 @@ mod content_tests {
 }
 
 moddedmc_api::export_mod!(SmallShips);
+
+#[test]
+fn automatic_boarding_respects_release_width_and_rider_exclusions() {
+    let cfg = config::Config::default();
+    assert!(admit_mob("minecraft:villager", 0.6, 2., &cfg));
+    assert!(!admit_mob("minecraft:villager", 2., 2., &cfg));
+    assert!(!admit_mob("minecraft:ravager", 1., 2., &cfg));
+    assert!(!admit_mob("minecraft:salmon", 0.7, 2., &cfg));
+    assert!(
+        cfg.driver_entities
+            .iter()
+            .any(|kind| kind == "recruits:captain")
+    );
+}

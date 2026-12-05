@@ -89,7 +89,7 @@ fn yard_busy(world: World<'_>, yard: Pos) -> bool {
     )
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Service {
     Hull,
     Sail,
@@ -101,6 +101,122 @@ enum Service {
     Dye,
 }
 
+impl Service {
+    fn fitting_index(self) -> Option<usize> {
+        match self {
+            Self::Shield {
+                slot,
+                install: true,
+            } if usize::from(slot) < crate::shields::CAPACITY => Some(usize::from(slot)),
+            Self::Banner {
+                sail,
+                install: true,
+            } => Some(10 + usize::from(sail)),
+            Self::Dye => Some(12),
+            _ => None,
+        }
+    }
+}
+
+// Six bits per fitting row: zero means no source, 1..=36 names a physical
+// main-inventory slot. The entire plan travels in the dialog action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct FittingSlots(u128);
+
+impl FittingSlots {
+    fn get(self, operation: Service) -> Option<u32> {
+        let value = ((self.0 >> (operation.fitting_index()? * 6)) & 63) as u32;
+        value.checked_sub(1).filter(|slot| *slot < 36)
+    }
+
+    fn set(&mut self, operation: Service, slot: Option<u32>) -> Option<()> {
+        let shift = operation.fitting_index()? * 6;
+        let value = match slot {
+            Some(slot) if slot < 36 => u128::from(slot + 1),
+            None => 0,
+            _ => return None,
+        };
+        self.0 = (self.0 & !(63 << shift)) | (value << shift);
+        Some(())
+    }
+
+    fn valid_for(self, operations: &[Service]) -> bool {
+        let mut expected = Self::default();
+        for &operation in operations {
+            if operation.fitting_index().is_some() {
+                let Some(slot) = self.get(operation) else {
+                    return false;
+                };
+                if expected.set(operation, Some(slot)).is_none() {
+                    return false;
+                }
+            }
+        }
+        self == expected
+    }
+}
+
+fn fitted_stack(operation: Service, sail_color: u8, stack: &Compound) -> Option<Vec<u8>> {
+    match operation {
+        Service::Shield { install: true, .. } => {
+            fastnbt::to_bytes(&crate::shields::single_shield(stack.clone())?).ok()
+        }
+        Service::Banner { install: true, .. } => {
+            fastnbt::to_bytes(&crate::banner::single_banner(stack.clone())?).ok()
+        }
+        Service::Dye => Some(vec![crate::damage::changed_sail_color(
+            sail_color,
+            crate::supplies::id(stack)?,
+        )?]),
+        _ => None,
+    }
+}
+
+#[derive(Default)]
+struct FittingInputs(Vec<(crate::supplies::Slot, i32)>);
+
+impl FittingInputs {
+    fn fit(
+        &mut self,
+        index: u32,
+        operation: Service,
+        sail_color: u8,
+        read: impl FnOnce(u32) -> Option<crate::supplies::Slot>,
+    ) -> Option<Vec<u8>> {
+        if index >= 36 {
+            return None;
+        }
+        let (slot, used) = if let Some(i) = self.0.iter().position(|(slot, _)| slot.index == index)
+        {
+            &mut self.0[i]
+        } else {
+            let slot = read(index)?;
+            if slot.index != index {
+                return None;
+            }
+            self.0.push((slot, 0));
+            self.0.last_mut()?
+        };
+        let fitted = fitted_stack(operation, sail_color, &slot.stack)?;
+        let count = used.checked_add(1)?;
+        // A shared source can fund several rows only up to its exact count.
+        let mut remainder = slot.stack.clone();
+        crate::supplies::take(&mut remainder, count)?;
+        *used = count;
+        Some(fitted)
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ServiceStep {
+    operation: Service,
+    refund: Option<(String, u32)>,
+    #[serde(default)]
+    refund_stack: Option<Vec<u8>>,
+    #[serde(default)]
+    fitted: Option<Vec<u8>>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct ServiceJob {
     target: [u8; 16],
@@ -108,14 +224,19 @@ struct ServiceJob {
     remaining: u32,
     #[serde(default)]
     elapsed: u32,
-    operation: Service,
-    refund: Option<(String, u32)>,
-    #[serde(default)]
-    refund_stack: Option<Vec<u8>>,
-    #[serde(default)]
-    fitted: Option<Vec<u8>>,
+    // Keep the first operation at its original JSON keys for saved jobs.
+    #[serde(flatten)]
+    step: ServiceStep,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    additional: Vec<ServiceStep>,
     #[serde(default)]
     finished: bool,
+}
+
+impl ServiceJob {
+    fn steps(&self) -> impl Iterator<Item = &ServiceStep> {
+        std::iter::once(&self.step).chain(&self.additional)
+    }
 }
 
 fn service_job(fields: &Compound) -> Option<ServiceJob> {
@@ -139,6 +260,84 @@ fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<V
 
 type Costs = Vec<(String, u32)>;
 type ServiceQuote = (Costs, u32, Option<(String, u32)>);
+
+fn merge_costs(total: &mut Costs, costs: Costs) -> Option<()> {
+    for (item, count) in costs {
+        if let Some((_, amount)) = total.iter_mut().find(|(name, _)| *name == item) {
+            *amount = amount.checked_add(count)?;
+        } else {
+            total.push((item, count));
+        }
+    }
+    Some(())
+}
+
+fn valid_operations(operations: &[Service]) -> bool {
+    if operations.is_empty() || operations.len() > 26 {
+        return false;
+    }
+    let mut targets = HashSet::new();
+    operations.iter().all(|operation| {
+        let key = match *operation {
+            Service::Hull | Service::Sail | Service::RepairBoth => {
+                return operations.len() == 1;
+            }
+            Service::Upgrade { index, .. } if index < UPGRADE_ITEMS.len() => (0, index),
+            Service::Cannon { slot, .. } if slot < 10 => (1, usize::from(slot)),
+            Service::Shield { slot, .. } if usize::from(slot) < crate::shields::CAPACITY => {
+                (2, usize::from(slot))
+            }
+            Service::Banner { sail, .. } => (3, usize::from(sail)),
+            Service::Dye => (4, 0),
+            _ => return false,
+        };
+        targets.insert(key)
+    })
+}
+
+fn service_from_code(code: i32) -> Option<Service> {
+    Some(match code.checked_sub(SERVICE_ACTION)? {
+        0 => Service::Hull,
+        1 => Service::Sail,
+        n @ 2..=7 => Service::Upgrade {
+            index: ((n - 2) / 2) as usize,
+            install: n % 2 == 1,
+        },
+        n @ 8..=27 => Service::Cannon {
+            slot: ((n - 8) / 2) as u8,
+            install: n % 2 == 1,
+        },
+        n @ 30..=49 => Service::Shield {
+            slot: ((n - 30) / 2) as u8,
+            install: n % 2 == 1,
+        },
+        n @ 50..=53 => Service::Banner {
+            sail: n >= 52,
+            install: n % 2 == 1,
+        },
+        54 => Service::Dye,
+        55 => Service::RepairBoth,
+        _ => return None,
+    })
+}
+
+fn batch_operations(mask: u64) -> Option<Vec<Service>> {
+    let mut operations = Vec::new();
+    for bit in 0..64 {
+        if mask & (1 << bit) == 0 {
+            continue;
+        }
+        let operation = service_from_code(SERVICE_ACTION + bit)?;
+        if matches!(
+            operation,
+            Service::Hull | Service::Sail | Service::RepairBoth
+        ) {
+            return None;
+        }
+        operations.push(operation);
+    }
+    (operations.is_empty() || valid_operations(&operations)).then_some(operations)
+}
 
 fn service_quote(
     ship: &crate::Ship,
@@ -227,15 +426,93 @@ fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
     Some(())
 }
 
-fn change_carriage(actor: Entity<'_>, kind: usize, slot: u8, install: bool) -> Option<Vec<u8>> {
-    let capacity = profile(kind)?.cannons;
-    let mut guns = cannons(actor)?;
-    let changed = if install {
-        guns.install_at(capacity, slot)
-    } else {
-        guns.remove_at(capacity, slot)
-    };
-    changed.then(|| fastnbt::to_bytes(&guns).ok()).flatten()
+// A batch accumulates one replacement per named actor datum. Each operation
+// sees the prior operation's planned state, never a second live write.
+#[derive(Default)]
+struct ServiceState<'a> {
+    guns_before: Option<&'a [u8]>,
+    shields_before: Option<&'a [u8]>,
+    guns: Option<crate::ammo::CannonData>,
+    shields: Option<Vec<u8>>,
+}
+
+impl ServiceState<'_> {
+    fn apply(
+        &mut self,
+        ship: &mut crate::Ship,
+        operation: Service,
+        fitted: Option<&[u8]>,
+    ) -> Option<Option<Vec<u8>>> {
+        let returned = match operation {
+            Service::Cannon { slot, install } => {
+                if self.guns.is_none() {
+                    self.guns = Some(match self.guns_before {
+                        Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
+                        None => crate::ammo::CannonData::default(),
+                    });
+                }
+                let guns = self.guns.as_mut()?;
+                let capacity = profile(ship.kind)?.cannons;
+                if !(if install {
+                    guns.install_at(capacity, slot)
+                } else {
+                    guns.remove_at(capacity, slot)
+                }) {
+                    return None;
+                }
+                None
+            }
+            Service::Shield { slot, install } => {
+                if ship.kind != crate::shields::DRAKKAR {
+                    return None;
+                }
+                let before = self.shields.as_deref().or(self.shields_before);
+                let stack = if install {
+                    Some(fastnbt::from_bytes(fitted?).ok()?)
+                } else {
+                    None
+                };
+                let (after, returned) = crate::shields::change_from(before, slot, stack)?;
+                self.shields = Some(after);
+                returned
+            }
+            Service::Banner { sail, install } => {
+                let current = if sail {
+                    &mut ship.sail_banner
+                } else {
+                    &mut ship.staff_banner
+                };
+                if current.is_some() == install {
+                    return None;
+                }
+                let replacement = if install {
+                    Some(fitted?.to_vec())
+                } else {
+                    None
+                };
+                std::mem::replace(current, replacement)
+            }
+            Service::Dye => {
+                let &[color] = fitted? else {
+                    return None;
+                };
+                if usize::from(color) >= crate::ship::SAIL_COLORS.len() {
+                    return None;
+                }
+                ship.sail_color = color;
+                None
+            }
+            Service::Upgrade { index, install } => {
+                if *ship.upgrades.get(index)? == install {
+                    return None;
+                }
+                None
+            }
+            _ => None,
+        };
+        apply_service(ship, operation)?;
+        Some(returned)
+    }
 }
 
 fn rename_at_yard(
@@ -317,8 +594,12 @@ fn start_service(
     yard: Pos,
     incarnation: u64,
     target: [u8; 16],
-    operation: Service,
+    operations: &[Service],
+    sources: Option<FittingSlots>,
 ) -> Option<()> {
+    if !valid_operations(operations) || sources.is_some_and(|s| !s.valid_for(operations)) {
+        return None;
+    }
     let api = API.get()?;
     let _guard = crate::SHIP_ACTION_LOCK.lock().unwrap();
     let snapshot = world.entity_snapshot(yard)?;
@@ -350,81 +631,79 @@ fn start_service(
         let view = actor.view()?;
         hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
         ship.refresh_hull(&crate::config::get());
-        if let Service::Cannon { slot, install } = operation {
-            change_carriage(actor, ship.kind, slot, install)?;
-        }
-        let (costs, ticks, refund) =
-            service_quote(&ship, operation, &construction::snapshot(rider)?, creative)?;
-        let mut fitted = None;
-        let mut refund_stack = None;
-        let held = match operation {
-            Service::Shield { slot, install } => {
-                if ship.kind != crate::shields::DRAKKAR {
-                    return None;
+        let stock = construction::snapshot(rider)?;
+        let mut costs = Costs::new();
+        let mut ticks = 0u32;
+        let mut steps = Vec::with_capacity(operations.len());
+        let guns_before = actor.data(crate::CANNON_DATA);
+        let shields_before = actor.data(crate::shields::KEY);
+        let mut state = ServiceState {
+            guns_before: guns_before.as_deref(),
+            shields_before: shields_before.as_deref(),
+            ..ServiceState::default()
+        };
+        let mut shield_mounts = None;
+        let mut inputs = FittingInputs::default();
+        for &operation in operations {
+            let (quoted, time, refund) = service_quote(&ship, operation, &stock, creative)?;
+            merge_costs(&mut costs, quoted)?;
+            ticks = ticks.checked_add(time)?;
+            if let Service::Shield {
+                slot,
+                install: true,
+            } = operation
+            {
+                // Assign only originally vacant anchors, in order; a
+                // removal in this batch does not create a new install row.
+                if shield_mounts.is_none() {
+                    shield_mounts = Some(crate::shields::mask(actor)?);
                 }
-                if install
-                    && (0..crate::shields::CAPACITY as u8).find(|anchor| {
-                        crate::shields::mask(actor).is_some_and(|mask| mask & (1 << anchor) == 0)
-                    }) != Some(slot)
+                let mask = shield_mounts.as_mut()?;
+                if (0..crate::shields::CAPACITY as u8).find(|anchor| *mask & (1 << anchor) == 0)
+                    != Some(slot)
                 {
                     return None;
                 }
-                let held = if install {
-                    Some(crate::supplies::Slot::read(
-                        rider,
-                        rider.player_selected_slot()?,
-                    )?)
-                } else {
-                    None
-                };
-                let stack = if let Some(held) = &held {
-                    let stack = crate::shields::single_shield(held.stack.clone())?;
-                    fitted = Some(fastnbt::to_bytes(&stack).ok()?);
-                    Some(stack)
-                } else {
-                    None
-                };
-                refund_stack = crate::shields::change(actor, slot, stack)?.1;
-                held
+                *mask |= 1 << slot;
             }
-            Service::Banner { sail, install } => {
-                let current = if sail {
-                    &ship.sail_banner
-                } else {
-                    &ship.staff_banner
+            let fitted = if operation.fitting_index().is_some() {
+                let index = match sources {
+                    Some(sources) => sources.get(operation)?,
+                    None => rider.player_selected_slot()?,
                 };
-                if current.is_some() == install {
-                    return None;
-                }
-                if install {
-                    let held = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
-                    fitted = Some(
-                        fastnbt::to_bytes(&crate::banner::single_banner(held.stack.clone())?)
-                            .ok()?,
-                    );
-                    Some(held)
-                } else {
-                    refund_stack = current.clone();
-                    None
-                }
-            }
-            Service::Dye => {
-                let held = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
-                let color = crate::damage::changed_sail_color(
-                    ship.sail_color,
-                    crate::supplies::id(&held.stack)?,
-                )?;
-                fitted = Some(vec![color]);
-                Some(held)
-            }
-            _ => None,
-        };
+                Some(inputs.fit(index, operation, ship.sail_color, |index| {
+                    crate::supplies::Slot::read(rider, index)
+                })?)
+            } else {
+                None
+            };
+            let refund_stack = state.apply(&mut ship, operation, fitted.as_deref())?;
+            steps.push(ServiceStep {
+                operation,
+                refund,
+                refund_stack,
+                fitted,
+            });
+        }
+        if !ship.valid() {
+            return None;
+        }
         let debits = if creative {
             Vec::new()
-        } else if let Some(held) = held {
-            vec![held.debit(1)?]
         } else {
-            crate::supplies::plan(rider, &costs)?
+            let mut debits = crate::supplies::plan(rider, &costs)?;
+            for (slot, count) in inputs.0 {
+                // Fittings are shields, banners or dye; generic costs
+                // are upgrades/cannons (repairs cannot be mixed with them).
+                // Reject any overlap rather than emitting two edits per slot.
+                if costs.iter().any(|(item, count)| {
+                    *count > 0 && crate::supplies::id(&slot.stack) == Some(item.as_str())
+                }) {
+                    return None;
+                }
+                debits.push(slot.debit(count)?);
+            }
+            debits
         };
         let edits: Vec<_> = debits.iter().map(crate::supplies::Debit::edit).collect();
         let claim = Reservation {
@@ -438,30 +717,49 @@ fn start_service(
         }
         let previous = actor.data(CLAIM_KEY);
         let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
+        let mut steps = steps.into_iter();
         let pending = ServiceJob {
             target,
             claim: claim.job,
-            remaining: if creative { 0 } else { ticks },
+            remaining: if creative { 0 } else { ticks.max(20) },
             elapsed: 0,
-            operation,
-            refund,
-            refund_stack,
-            fitted,
+            step: steps.next()?,
+            additional: steps.collect(),
             finished: false,
         };
         let replacement = service_image(fields, Some(&pending))?;
+        let mut data = vec![DataEdit {
+            key: CLAIM_KEY,
+            expected: previous.as_deref(),
+            replacement: Some(&claim_bytes),
+        }];
+        // A paid plan is tied to the exact named data it examined. Guard
+        // those preimages without publishing the planned fittings yet.
+        if state.guns.is_some() {
+            data.push(DataEdit {
+                key: crate::CANNON_DATA,
+                expected: guns_before.as_deref(),
+                replacement: guns_before.as_deref(),
+            });
+        }
+        if state.shields.is_some() {
+            data.push(DataEdit {
+                key: crate::shields::KEY,
+                expected: shields_before.as_deref(),
+                replacement: shields_before.as_deref(),
+            });
+        }
         if !api.transactions.compare_with_block(
             world,
             actor,
             target,
             (!edits.is_empty()).then_some(rider),
             &edits,
-            None,
-            &[DataEdit {
-                key: CLAIM_KEY,
-                expected: previous.as_deref(),
-                replacement: Some(&claim_bytes),
-            }],
+            Some(PayloadEdit {
+                expected: &before,
+                replacement: &before,
+            }),
+            &data,
             Some(BlockEntityEdit {
                 position: yard,
                 expected: &snapshot,
@@ -489,13 +787,20 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
     }
     let (fields, _) = job(&snapshot)?;
     let mut pending = service_job(&fields)?;
+    if !valid_operations(
+        &pending
+            .steps()
+            .map(|step| step.operation)
+            .collect::<Vec<_>>(),
+    ) {
+        return None;
+    }
     if pending.finished {
         // The host durably replaces the exact yard record and queues the
         // matching item together. Rejection leaves the refund for a later tick.
-        let bytes = take_refund(&mut pending, |stack| {
+        let (replacement, bytes) = plan_refund(fields, pending, |stack| {
             api.stacks.info(stack).map(|info| info.max_count)
         })?;
-        let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
         return api
             .block_outputs
             .item(
@@ -520,7 +825,10 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         let previous = actor.data(CLAIM_KEY)?;
         let mut claim: Reservation = fastnbt::from_bytes(&previous).ok()?;
-        if claim.job != pending.claim || !claim.belongs_to(world.dimension_id()?, yard) {
+        if !claim.valid()
+            || claim.job != pending.claim
+            || !claim.belongs_to(world.dimension_id()?, yard)
+        {
             return None;
         }
         claim.refreshed = world.game_time()?;
@@ -539,37 +847,22 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
             replacement: (!finishing).then_some(claim_bytes.as_slice()),
         }];
         let guns_before = actor.data(crate::CANNON_DATA);
-        let guns_after = if finishing {
-            if let Service::Cannon { slot, install } = pending.operation {
-                Some(change_carriage(actor, ship.kind, slot, install)?)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        if let Some(bytes) = &guns_after {
-            data.push(DataEdit {
-                key: crate::CANNON_DATA,
-                expected: guns_before.as_deref(),
-                replacement: Some(bytes),
-            });
-        }
         let shields_before = actor.data(crate::shields::KEY);
-        let shields_after = if finishing {
-            if let Service::Shield { slot, install } = pending.operation {
-                let fitted = if install {
-                    Some(fastnbt::from_bytes(pending.fitted.as_deref()?).ok()?)
-                } else {
-                    None
-                };
-                let (after, returned) = crate::shields::change(actor, slot, fitted)?;
+        let mut state = ServiceState {
+            guns_before: guns_before.as_deref(),
+            shields_before: shields_before.as_deref(),
+            ..ServiceState::default()
+        };
+        if finishing {
+            for step in pending.steps() {
+                let returned = state.apply(&mut ship, step.operation, step.fitted.as_deref())?;
+                // NBT maps need semantic equality, not byte-order equality.
                 if returned
                     .as_deref()
                     .map(fastnbt::from_bytes::<Compound>)
                     .transpose()
                     .ok()?
-                    != pending
+                    != step
                         .refund_stack
                         .as_deref()
                         .map(fastnbt::from_bytes::<Compound>)
@@ -578,14 +871,22 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
                 {
                     return None;
                 }
-                Some(after)
-            } else {
-                None
             }
-        } else {
-            None
-        };
-        if let Some(bytes) = &shields_after {
+        }
+        let guns_after = state
+            .guns
+            .as_ref()
+            .map(fastnbt::to_bytes)
+            .transpose()
+            .ok()?;
+        if let Some(bytes) = &guns_after {
+            data.push(DataEdit {
+                key: crate::CANNON_DATA,
+                expected: guns_before.as_deref(),
+                replacement: Some(bytes),
+            });
+        }
+        if let Some(bytes) = &state.shields {
             data.push(DataEdit {
                 key: crate::shields::KEY,
                 expected: shields_before.as_deref(),
@@ -593,30 +894,6 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
             });
         }
         let after = if finishing {
-            apply_service(&mut ship, pending.operation)?;
-            match pending.operation {
-                Service::Banner { sail, install } => {
-                    let current = if sail {
-                        &mut ship.sail_banner
-                    } else {
-                        &mut ship.staff_banner
-                    };
-                    if current.is_some() == install
-                        || (!install && *current != pending.refund_stack)
-                    {
-                        return None;
-                    }
-                    *current = if install {
-                        Some(pending.fitted.clone()?)
-                    } else {
-                        None
-                    };
-                }
-                Service::Dye => {
-                    ship.sail_color = *pending.fitted.as_ref()?.first()?;
-                }
-                _ => {}
-            }
             if !ship.valid() {
                 return None;
             }
@@ -627,8 +904,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         };
         let replacement = service_image(
             fields,
-            (!finishing || pending.refund.is_some() || pending.refund_stack.is_some())
-                .then_some(&pending),
+            (!finishing || has_refund(&pending)).then_some(&pending),
         )?;
         if !api.transactions.compare_with_block(
             world,
@@ -669,17 +945,39 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
 }
 
 fn has_refund(job: &ServiceJob) -> bool {
-    job.refund_stack.is_some() || job.refund.as_ref().is_some_and(|(_, amount)| *amount > 0)
+    job.steps().any(step_has_refund)
+}
+
+fn step_has_refund(step: &ServiceStep) -> bool {
+    step.refund_stack.is_some() || step.refund.as_ref().is_some_and(|(_, amount)| *amount > 0)
+}
+
+// Plan a single publication from the persisted image. The caller commits
+// this replacement and item together through the host's block-output journal.
+fn plan_refund(
+    fields: Compound,
+    mut pending: ServiceJob,
+    max_count: impl FnOnce(&[u8]) -> Option<u32>,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    if !pending.finished {
+        return None;
+    }
+    let bytes = take_refund(&mut pending, max_count)?;
+    let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
+    Some((replacement, bytes))
 }
 
 fn take_refund(
     job: &mut ServiceJob,
     max_count: impl FnOnce(&[u8]) -> Option<u32>,
 ) -> Option<Vec<u8>> {
-    if let Some(stack) = job.refund_stack.take() {
+    let step = std::iter::once(&mut job.step)
+        .chain(&mut job.additional)
+        .find(|step| step_has_refund(step))?;
+    if let Some(stack) = step.refund_stack.take() {
         return Some(stack);
     }
-    let (item, amount) = job.refund.as_mut()?;
+    let (item, amount) = step.refund.as_mut()?;
     if *amount == 0 {
         return None;
     }
@@ -894,8 +1192,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
 }
 
 /// A single actor-side record, scoped to a dockyard and a job, never a player.
-/// Expiration permits another reservation; it does not authorize a refund or
-/// prove that a previously paid job completed.
+/// Expiration permits checking the durable yard record, not stealing paid work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Reservation {
     dimension: String,
@@ -928,7 +1225,38 @@ fn active_reservation(world: World<'_>, ship: Entity<'_>) -> Result<Option<Reser
         return Err(());
     }
     let now = world.game_time().ok_or(())?;
-    Ok(claim.active(now).then_some(claim))
+    if claim.active(now) {
+        return Ok(Some(claim));
+    }
+    // Unloading the yard stops its refresh ticks. Keep the ship reserved
+    // until the original yard is loaded and proves that this job is gone.
+    if world.dimension_id().ok_or(())? != claim.dimension {
+        return Ok(Some(claim));
+    }
+    let [x, y, z] = claim.yard;
+    let yard = Pos { x, y, z };
+    let mut states = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[yard], &mut states) || states[0] == moddedmc_api::content::UNLOADED_STATE {
+        return Ok(Some(claim));
+    }
+    if !is_yard(states[0]) {
+        return Ok(None);
+    }
+    let snapshot = world.entity_snapshot(yard).ok_or(())?;
+    if snapshot.state != states[0] {
+        return Err(());
+    }
+    let (fields, _) = job(&snapshot).ok_or(())?;
+    let target = API.get().ok_or(())?.mobs.uuid(ship).ok_or(())?;
+    Ok(yard_holds_claim(&fields, &claim, target)?.then_some(claim))
+}
+
+fn yard_holds_claim(fields: &Compound, claim: &Reservation, target: [u8; 16]) -> Result<bool, ()> {
+    if !fields.contains_key(SERVICE_KEY) {
+        return Ok(false);
+    }
+    let pending = service_job(fields).ok_or(())?;
+    Ok(!pending.finished && pending.claim == claim.job && pending.target == target)
 }
 
 /// Fail closed if a reservation exists but cannot be decoded or timed.
@@ -1097,6 +1425,7 @@ struct Candidate {
     shields: u16,
     staff_banner: bool,
     sail_banner: bool,
+    sail_color: u8,
     working: bool,
 }
 
@@ -1185,6 +1514,7 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                         shields: crate::shields::mask(ship)?,
                         staff_banner: saved.staff_banner.is_some(),
                         sail_banner: saved.sail_banner.is_some(),
+                        sail_color: saved.sail_color,
                         working: claim.is_some(),
                     })
                 })
@@ -1456,6 +1786,18 @@ fn show(
                 });
             }
             if !yard_busy(world, yard) {
+                buttons.push(MenuButton {
+                    label: "Plan several modifications".into(),
+                    tooltip: "Choose modifications and pay for one combined job.".into(),
+                    action: format!(
+                        "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/b0",
+                        yard.x,
+                        yard.y,
+                        yard.z,
+                        hex(dimension.as_bytes()),
+                        hex(&ship.uuid)
+                    ),
+                });
                 let mut actions = vec![
                     ("Repair hull".to_string(), SERVICE_ACTION),
                     ("Repair sails".to_string(), SERVICE_ACTION + 1),
@@ -1575,6 +1917,197 @@ fn show(
     });
 }
 
+fn modification_rows(ship: &Candidate) -> Vec<(String, i32)> {
+    let mut rows = Vec::new();
+    if crate::config::get().ship_upgrade_enable {
+        for (index, item) in UPGRADE_ITEMS.iter().enumerate() {
+            let install = !ship.upgrades[index];
+            rows.push((
+                format!(
+                    "{} {}",
+                    if install { "Install" } else { "Remove" },
+                    item.trim_start_matches("smallships:")
+                ),
+                202 + index as i32 * 2 + i32::from(install),
+            ));
+        }
+    }
+    for slot in 0..ship.capacity {
+        let install = ship.mounts & (1 << slot) == 0;
+        rows.push((
+            format!(
+                "{} cannon {}",
+                if install { "Mount" } else { "Remove" },
+                slot + 1
+            ),
+            208 + i32::from(slot) * 2 + i32::from(install),
+        ));
+    }
+    if ship.kind == crate::shields::DRAKKAR {
+        for slot in 0..crate::shields::CAPACITY {
+            let install = ship.shields & (1 << slot) == 0;
+            rows.push((
+                format!(
+                    "{} shield {}",
+                    if install { "Mount" } else { "Remove" },
+                    slot + 1
+                ),
+                230 + slot as i32 * 2 + i32::from(install),
+            ));
+        }
+    }
+    for (label, sail, occupied) in [
+        ("staff banner", false, ship.staff_banner),
+        ("sail banner", true, ship.sail_banner),
+    ] {
+        rows.push((
+            format!("{} {label}", if occupied { "Remove" } else { "Mount" }),
+            250 + i32::from(sail) * 2 + i32::from(!occupied),
+        ));
+    }
+    rows.push(("Apply sail dye".into(), 254));
+    rows
+}
+
+fn show_batch(
+    player: &Player<'_>,
+    prefix: &str,
+    rows: &[(String, i32)],
+    mask: u64,
+    sources: FittingSlots,
+) {
+    let mut buttons = vec![MenuButton {
+        label: "Close".into(),
+        tooltip: String::new(),
+        action: "smallships:dockyard/close".into(),
+    }];
+    for (label, code) in rows {
+        let bit = 1u64 << (code - SERVICE_ACTION);
+        let Some(operation) = service_from_code(*code) else {
+            continue;
+        };
+        let selected = mask & bit != 0;
+        let mut next = sources;
+        let action = if operation.fitting_index().is_some() && !selected {
+            format!("{prefix}/p{mask:x}.{:x}.{code}", sources.0)
+        } else {
+            if operation.fitting_index().is_some() {
+                let _ = next.set(operation, None);
+            }
+            format!("{prefix}/b{:x}.{:x}", mask ^ bit, next.0)
+        };
+        let source = sources
+            .get(operation)
+            .map_or_else(String::new, |slot| format!(" (slot {slot})"));
+        buttons.push(MenuButton {
+            label: format!("{} {label}{source}", if selected { "[x]" } else { "[ ]" }),
+            tooltip: "Toggle this modification without paying yet.".into(),
+            action,
+        });
+    }
+    if mask != 0 {
+        buttons.push(MenuButton {
+            label: "Start selected modifications".into(),
+            tooltip: "Validate all rows and pay once; no partial jobs.".into(),
+            action: format!("{prefix}/s{mask:x}.{:x}", sources.0),
+        });
+    }
+    player.show_menu(&Menu {
+        title: "Dockyard modification batch".into(),
+        body: format!("{} selected. Shield mounts must fill vacant anchors in order. Choose an inventory slot for each fitting; all costs are checked together.", mask.count_ones()),
+        buttons,
+    });
+}
+
+fn show_fitting_picker(
+    player: &Player<'_>,
+    rider: Entity<'_>,
+    prefix: &str,
+    ship: &Candidate,
+    mask: u64,
+    sources: FittingSlots,
+    code: i32,
+) {
+    let Some(operation) = service_from_code(code) else {
+        return;
+    };
+    let Some(operations) = batch_operations(mask) else {
+        return;
+    };
+    let bit = 1u64 << (code - SERVICE_ACTION);
+    let mut buttons = vec![MenuButton {
+        label: "Back to modifications".into(),
+        tooltip: String::new(),
+        action: format!("{prefix}/b{mask:x}.{:x}", sources.0),
+    }];
+    for index in 0..36 {
+        let Some(slot) = crate::supplies::Slot::read(rider, index) else {
+            continue;
+        };
+        let reserved = operations
+            .iter()
+            .filter(|&&operation| sources.get(operation) == Some(index))
+            .count() as i32;
+        if !matches!(slot.stack.get("count"), Some(fastnbt::Value::Int(count)) if *count > reserved)
+            || fitted_stack(operation, ship.sail_color, &slot.stack).is_none()
+        {
+            continue;
+        }
+        let Some(item) = crate::supplies::id(&slot.stack) else {
+            continue;
+        };
+        let mut next = sources;
+        if next.set(operation, Some(index)).is_none() {
+            continue;
+        }
+        buttons.push(MenuButton {
+            label: format!("Slot {index}: {item}"),
+            tooltip: "Use one item from this inventory slot.".into(),
+            action: format!("{prefix}/b{:x}.{:x}", mask | bit, next.0),
+        });
+    }
+    player.show_menu(&Menu {
+        title: "Choose fitting material".into(),
+        body: "Choose the source stack for this modification.".into(),
+        buttons,
+    });
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BatchAction {
+    Show,
+    Start,
+    Pick(i32),
+}
+
+fn parse_batch_action(direction: &str) -> Option<(BatchAction, u64, FittingSlots)> {
+    let (kind, raw) = direction.split_at_checked(1)?;
+    let mut parts = raw.split('.');
+    let mask = u64::from_str_radix(parts.next()?, 16).ok()?;
+    let sources = FittingSlots(match parts.next() {
+        Some(raw) => u128::from_str_radix(raw, 16).ok()?,
+        None => 0,
+    });
+    let operations = batch_operations(mask)?;
+    if !sources.valid_for(&operations) {
+        return None;
+    }
+    let action = match kind {
+        "b" => BatchAction::Show,
+        "s" if mask != 0 => BatchAction::Start,
+        "p" => {
+            let code = parts.next()?.parse::<i32>().ok()?;
+            let operation = service_from_code(code)?;
+            if operation.fitting_index().is_none() || mask & (1 << (code - SERVICE_ACTION)) != 0 {
+                return None;
+            }
+            BatchAction::Pick(code)
+        }
+        _ => return None,
+    };
+    parts.next().is_none().then_some((action, mask, sources))
+}
+
 pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !ctx.main_hand || !is_yard(ctx.state) {
         return BlockUseResult::Pass;
@@ -1661,15 +2194,30 @@ pub fn click(player: Player<'_>, action: &str) {
     else {
         return;
     };
-    let (Ok(x), Ok(y), Ok(z), Ok(incarnation), Ok(uuid), Ok(direction)) = (
+    let (Ok(x), Ok(y), Ok(z), Ok(incarnation), Ok(uuid)) = (
         x.parse(),
         y.parse(),
         z.parse(),
         incarnation.parse::<u64>(),
         u128::from_str_radix(uuid, 16),
-        direction.parse::<i32>(),
     ) else {
         return;
+    };
+    let batch = if direction.starts_with(['b', 's', 'p']) {
+        let Some(batch) = parse_batch_action(direction) else {
+            return;
+        };
+        Some(batch)
+    } else {
+        None
+    };
+    let direction = if batch.is_some() {
+        SERVICE_ACTION
+    } else {
+        let Ok(direction) = direction.parse::<i32>() else {
+            return;
+        };
+        direction
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
         && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
@@ -1709,6 +2257,55 @@ pub fn click(player: Player<'_>, action: &str) {
             player.action_bar("Dockyard already has work in progress.");
             return;
         }
+        if let Some((action, mask, sources)) = batch {
+            let Some(ship) = discovery
+                .ships
+                .iter()
+                .find(|ship| ship.uuid == uuid.to_be_bytes())
+            else {
+                player.action_bar("Ship changed or out of range.");
+                return;
+            };
+            let rows = modification_rows(ship);
+            let available = rows.iter().fold(0u64, |bits, (_, code)| {
+                bits | (1 << (code - SERVICE_ACTION))
+            });
+            if mask & !available != 0 {
+                player.action_bar("Ship modifications changed; reopen the dockyard.");
+                return;
+            }
+            if action == BatchAction::Start {
+                let Some(operations) = batch_operations(mask) else {
+                    return;
+                };
+                let result = start_service(
+                    world,
+                    rider,
+                    yard,
+                    incarnation,
+                    uuid.to_be_bytes(),
+                    &operations,
+                    Some(sources),
+                );
+                player.action_bar(if result.is_some() {
+                    "Ship modification batch started."
+                } else {
+                    "Cannot start batch: check every modification and all materials."
+                });
+            } else {
+                let prefix = format!(
+                    "smallships:dockyard/{x}/{y}/{z}/{incarnation}/{dimension}/{uuid:032x}"
+                );
+                match action {
+                    BatchAction::Show => show_batch(&player, &prefix, &rows, mask, sources),
+                    BatchAction::Pick(code) if available & (1 << (code - SERVICE_ACTION)) != 0 => {
+                        show_fitting_picker(&player, rider, &prefix, ship, mask, sources, code);
+                    }
+                    _ => {}
+                }
+            }
+            return;
+        }
         if direction >= SERVICE_ACTION {
             if matches!(direction, 228 | 229) {
                 let result = rename_at_yard(
@@ -1726,28 +2323,8 @@ pub fn click(player: Player<'_>, action: &str) {
                 });
                 return;
             }
-            let operation = match direction - SERVICE_ACTION {
-                0 => Service::Hull,
-                1 => Service::Sail,
-                n if n < 8 => Service::Upgrade {
-                    index: ((n - 2) / 2) as usize,
-                    install: n % 2 == 1,
-                },
-                n if n < 28 => Service::Cannon {
-                    slot: ((n - 8) / 2) as u8,
-                    install: n % 2 == 1,
-                },
-                n if (30..50).contains(&n) => Service::Shield {
-                    slot: ((n - 30) / 2) as u8,
-                    install: n % 2 == 1,
-                },
-                n if (50..54).contains(&n) => Service::Banner {
-                    sail: n >= 52,
-                    install: n % 2 == 1,
-                },
-                54 => Service::Dye,
-                55 => Service::RepairBoth,
-                _ => return,
+            let Some(operation) = service_from_code(direction) else {
+                return;
             };
             let result = start_service(
                 world,
@@ -1755,7 +2332,8 @@ pub fn click(player: Player<'_>, action: &str) {
                 yard,
                 incarnation,
                 uuid.to_be_bytes(),
-                operation,
+                &[operation],
+                None,
             );
             player.action_bar(if result.is_some() {
                 "Ship service started."
@@ -1905,6 +2483,39 @@ mod tests {
     }
 
     #[test]
+    fn expired_reservation_still_owns_a_saved_unfinished_job() {
+        let claim = Reservation {
+            dimension: "minecraft:overworld".into(),
+            yard: [3, 4, 5],
+            job: [1, 2, 3, 4],
+            refreshed: 100,
+        };
+        let mut pending: ServiceJob = serde_json::from_str(
+            r#"{"target":[7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7],"claim":[1,2,3,4],"remaining":1,"operation":"Hull","refund":null,"finished":false}"#,
+        )
+        .unwrap();
+        let image = |pending: &ServiceJob| {
+            fastnbt::from_bytes::<Compound>(&service_image(Compound::new(), Some(pending)).unwrap())
+                .unwrap()
+        };
+        assert!(!claim.active(140));
+        let fields = image(&pending);
+        assert_eq!(yard_holds_claim(&fields, &claim, [7; 16]), Ok(true));
+        assert_eq!(yard_holds_claim(&fields, &claim, [8; 16]), Ok(false));
+        pending.finished = true;
+        assert_eq!(
+            yard_holds_claim(&image(&pending), &claim, [7; 16]),
+            Ok(false)
+        );
+        assert_eq!(
+            yard_holds_claim(&Compound::new(), &claim, [7; 16]),
+            Ok(false)
+        );
+        let malformed = Compound::from([(SERVICE_KEY.into(), fastnbt::Value::Int(1))]);
+        assert_eq!(yard_holds_claim(&malformed, &claim, [7; 16]), Err(()));
+    }
+
+    #[test]
     fn selection_uses_the_hull_instead_of_its_center() {
         let yard = [0., 0., 0.];
         // A galleon's bow enters the search volume while its center does not.
@@ -1931,6 +2542,7 @@ mod tests {
             shields: 0,
             staff_banner: false,
             sail_banner: false,
+            sail_color: 0,
             working,
         };
         let mut ships = [ship(1, false), ship(2, false), ship(3, false)];
@@ -2024,10 +2636,13 @@ mod tests {
             claim: [1, 2, 3, 4],
             remaining: 168,
             elapsed: 42,
-            operation: Service::Hull,
-            refund: None,
-            refund_stack: None,
-            fitted: None,
+            step: ServiceStep {
+                operation: Service::Hull,
+                refund: None,
+                refund_stack: None,
+                fitted: None,
+            },
+            additional: Vec::new(),
             finished: false,
         };
         let image = service_image(Compound::new(), Some(&pending)).unwrap();
@@ -2035,7 +2650,7 @@ mod tests {
         let restored = service_job(&fields).unwrap();
         assert_eq!(restored.remaining, pending.remaining);
         assert_eq!(restored.elapsed, pending.elapsed);
-        apply_service(&mut ship, restored.operation).unwrap();
+        apply_service(&mut ship, restored.step.operation).unwrap();
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
@@ -2069,19 +2684,104 @@ mod tests {
     }
 
     #[test]
+    fn refund_publication_replans_from_preimage_and_retires_only_committed_items() {
+        let stack = |name: &str, marker| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), fastnbt::Value::String(name.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+                (
+                    "components".into(),
+                    fastnbt::Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        fastnbt::Value::Int(marker),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let shield = stack("minecraft:shield", 1);
+        let banner = stack("minecraft:blue_banner", 2);
+        let mut pending = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 0,
+            elapsed: 260,
+            step: ServiceStep {
+                operation: Service::Shield {
+                    slot: 0,
+                    install: false,
+                },
+                refund: None,
+                refund_stack: Some(shield.clone()),
+                fitted: None,
+            },
+            additional: vec![ServiceStep {
+                operation: Service::Banner {
+                    sail: true,
+                    install: false,
+                },
+                refund: None,
+                refund_stack: Some(banner.clone()),
+                fitted: None,
+            }],
+            finished: false,
+        };
+        let unfinished = service_image(Compound::new(), Some(&pending)).unwrap();
+        let fields: Compound = fastnbt::from_bytes(&unfinished).unwrap();
+        let restored = service_job(&fields).unwrap();
+        assert!(plan_refund(fields, restored, |_| Some(64)).is_none());
+        pending.finished = true;
+        let original = service_image(
+            Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]),
+            Some(&pending),
+        )
+        .unwrap();
+        let plan = |image: &[u8]| {
+            let fields: Compound = fastnbt::from_bytes(image).unwrap();
+            let pending = service_job(&fields)?;
+            plan_refund(fields, pending, |_| Some(64))
+        };
+        // Before the host commits, retrying the exact persisted preimage
+        // proposes the same first output; it cannot consume the second one.
+        let (next, output) = plan(&original).unwrap();
+        let (_, retried) = plan(&original).unwrap();
+        assert_eq!(output, shield);
+        assert_eq!(retried, shield);
+        // After the committed replacement is recovered, the shield is gone
+        // from intent, regardless of whether the ship is loaded.
+        let (empty, output) = plan(&next).unwrap();
+        assert_eq!(output, banner);
+        assert!(plan(&empty).is_none());
+        assert!(plan(&empty).is_none());
+        let fields: Compound = fastnbt::from_bytes(&empty).unwrap();
+        assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
+    }
+
+    #[test]
     fn refunds_preserve_components_and_split_to_native_stack_limit() {
         let mut job = ServiceJob {
             target: [7; 16],
             claim: [1, 2, 3, 4],
             remaining: 0,
             elapsed: 200,
-            operation: Service::Upgrade {
-                index: 0,
-                install: false,
+            step: ServiceStep {
+                operation: Service::Upgrade {
+                    index: 0,
+                    install: false,
+                },
+                refund: Some(("smallships:iron_scantlings".into(), 3)),
+                refund_stack: Some(vec![1, 2, 3]),
+                fitted: None,
             },
-            refund: Some(("smallships:iron_scantlings".into(), 3)),
-            refund_stack: Some(vec![1, 2, 3]),
-            fitted: None,
+            additional: vec![ServiceStep {
+                operation: Service::Cannon {
+                    slot: 0,
+                    install: false,
+                },
+                refund: Some(("smallships:cannon".into(), 1)),
+                refund_stack: None,
+                fitted: None,
+            }],
             finished: true,
         };
         assert_eq!(
@@ -2092,10 +2792,280 @@ mod tests {
             let bytes = take_refund(&mut job, |_| Some(1)).unwrap();
             let stack: Compound = fastnbt::from_bytes(&bytes).unwrap();
             assert_eq!(stack["count"], fastnbt::Value::Int(1));
-            assert_eq!(job.refund.as_ref().unwrap().1, remaining);
+            assert_eq!(job.step.refund.as_ref().unwrap().1, remaining);
         }
+        assert!(has_refund(&job));
+        let image = service_image(Compound::new(), Some(&job)).unwrap();
+        let mut job = service_job(&fastnbt::from_bytes(&image).unwrap()).unwrap();
+        let bytes = take_refund(&mut job, |_| Some(64)).unwrap();
+        let stack: Compound = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            stack["id"],
+            fastnbt::Value::String("smallships:cannon".into())
+        );
         assert!(!has_refund(&job));
         assert!(take_refund(&mut job, |_| Some(1)).is_none());
+    }
+
+    #[test]
+    fn fitting_actions_require_a_source_for_every_selected_row() {
+        let shield = Service::Shield {
+            slot: 0,
+            install: true,
+        };
+        let banner = Service::Banner {
+            sail: true,
+            install: true,
+        };
+        let mut sources = FittingSlots::default();
+        let mask = (1 << 31) | (1 << 53);
+        assert!(parse_batch_action(&format!("s{mask:x}")).is_none());
+        assert_eq!(sources.set(shield, Some(35)), Some(()));
+        assert_eq!(sources.set(banner, Some(4)), Some(()));
+        assert_eq!(sources.set(Service::Dye, Some(36)), None);
+        assert_eq!(
+            parse_batch_action(&format!("s{mask:x}.{:x}", sources.0)),
+            Some((BatchAction::Start, mask, sources))
+        );
+        assert!(parse_batch_action(&format!("p{mask:x}.{:x}.253", sources.0)).is_none());
+        assert!(parse_batch_action(&format!("s{mask:x}.{:x}", sources.0 | (1 << 100))).is_none());
+        assert_eq!(
+            parse_batch_action("p0.0.231"),
+            Some((BatchAction::Pick(231), 0, FittingSlots::default()))
+        );
+        assert!(parse_batch_action("p0.0.-2147483648").is_none());
+    }
+
+    #[test]
+    fn fitting_sources_preserve_components_and_debit_shared_slots_once() {
+        let make = |index, item: &str, count, marker| {
+            let stack = Compound::from([
+                ("id".into(), fastnbt::Value::String(item.into())),
+                ("count".into(), fastnbt::Value::Int(count)),
+                (
+                    "components".into(),
+                    fastnbt::Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        fastnbt::Value::Int(marker),
+                    )])),
+                ),
+            ]);
+            crate::supplies::Slot {
+                index,
+                before: fastnbt::to_bytes(&stack).unwrap(),
+                stack,
+            }
+        };
+        let mut inputs = FittingInputs::default();
+        let staff = Service::Banner {
+            sail: false,
+            install: true,
+        };
+        let sail = Service::Banner {
+            sail: true,
+            install: true,
+        };
+        let shield = Service::Shield {
+            slot: 0,
+            install: true,
+        };
+        let first = make(12, "minecraft:red_banner", 2, 100);
+        let second = make(35, "minecraft:shield", 1, 200);
+        let first_fit = inputs.fit(12, staff, 0, |_| Some(first.clone())).unwrap();
+        let second_fit = inputs
+            .fit(12, sail, 0, |_| panic!("must reuse exact preimage"))
+            .unwrap();
+        let shield_fit = inputs.fit(35, shield, 0, |_| Some(second.clone())).unwrap();
+        assert!(inputs.fit(12, staff, 0, |_| None).is_none());
+        let fitted: Compound = fastnbt::from_bytes(&first_fit).unwrap();
+        assert_eq!(
+            fitted,
+            fastnbt::from_bytes::<Compound>(&second_fit).unwrap()
+        );
+        assert_eq!(fitted["components"], first.stack["components"]);
+        assert_eq!(fitted["count"], fastnbt::Value::Int(1));
+        let fitted: Compound = fastnbt::from_bytes(&shield_fit).unwrap();
+        assert_eq!(fitted["components"], second.stack["components"]);
+        assert_eq!(inputs.0.len(), 2);
+        for (slot, count) in inputs.0 {
+            let expected = slot.before.clone();
+            let debit = slot.debit(count).unwrap();
+            let edit = debit.edit();
+            assert_eq!(edit.expected, expected);
+            assert!(edit.replacement.is_empty());
+        }
+    }
+
+    #[test]
+    fn batch_masks_reject_conflicts_and_repairs_and_aggregate_costs() {
+        let mask = (1 << 3) | (1 << 9) | (1 << 11);
+        let operations = batch_operations(mask).unwrap();
+        assert_eq!(
+            operations,
+            vec![
+                Service::Upgrade {
+                    index: 0,
+                    install: true
+                },
+                Service::Cannon {
+                    slot: 0,
+                    install: true
+                },
+                Service::Cannon {
+                    slot: 1,
+                    install: true
+                },
+            ]
+        );
+        assert!(batch_operations(mask | 1).is_none());
+        assert!(batch_operations(mask | (1 << 8)).is_none());
+        assert!(batch_operations(1 << 63).is_none());
+        assert!(batch_operations(1 << 28).is_none());
+        let mut costs = Costs::new();
+        let mut ticks = 0;
+        let ship = crate::Ship::new(0, 0, 0.).unwrap();
+        for operation in operations {
+            let (quoted, time, _) =
+                service_quote(&ship, operation, &HashMap::new(), false).unwrap();
+            merge_costs(&mut costs, quoted).unwrap();
+            ticks += time;
+        }
+        assert!(costs.contains(&("smallships:cannon".into(), 2)));
+        assert!(ticks > 400);
+    }
+
+    #[test]
+    fn legacy_service_job_without_batch_field_still_loads() {
+        let old = r#"{"target":[7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7],"claim":[1,2,3,4],"remaining":168,"operation":"Hull","refund":null,"finished":false}"#;
+        let pending: ServiceJob = serde_json::from_str(old).unwrap();
+        assert_eq!(pending.step.operation, Service::Hull);
+        assert_eq!(pending.elapsed, 0);
+        assert!(pending.additional.is_empty());
+        let saved = serde_json::to_value(&pending).unwrap();
+        assert_eq!(saved["operation"], "Hull");
+        assert!(saved.get("additional").is_none());
+    }
+
+    #[test]
+    fn batch_applies_distinct_carriages_to_one_named_replacement() {
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        let mut state = ServiceState::default();
+        for slot in [0, 2] {
+            assert_eq!(
+                state.apply(
+                    &mut ship,
+                    Service::Cannon {
+                        slot,
+                        install: true
+                    },
+                    None
+                ),
+                Some(None)
+            );
+        }
+        assert!(
+            state
+                .apply(
+                    &mut ship,
+                    Service::Cannon {
+                        slot: 2,
+                        install: true
+                    },
+                    None
+                )
+                .is_none()
+        );
+        let encoded = fastnbt::to_bytes(state.guns.as_ref().unwrap()).unwrap();
+        let mut resumed = ServiceState {
+            guns_before: Some(&encoded),
+            ..ServiceState::default()
+        };
+        assert_eq!(
+            resumed.apply(
+                &mut ship,
+                Service::Cannon {
+                    slot: 0,
+                    install: false
+                },
+                None
+            ),
+            Some(None)
+        );
+        let guns = resumed.guns.unwrap();
+        assert_eq!(guns.installed, 1);
+        assert_eq!(guns.guns[0].slot, Some(2));
+    }
+
+    #[test]
+    fn batch_shield_replacement_retains_distinct_component_stacks() {
+        let mut ship = crate::Ship::new(0, crate::shields::DRAKKAR, 0.).unwrap();
+        let fitted = |damage| {
+            let stack = Compound::from([
+                (
+                    "id".into(),
+                    fastnbt::Value::String("minecraft:shield".into()),
+                ),
+                ("count".into(), fastnbt::Value::Int(1)),
+                (
+                    "components".into(),
+                    fastnbt::Value::Compound(Compound::from([(
+                        "minecraft:damage".into(),
+                        fastnbt::Value::Int(damage),
+                    )])),
+                ),
+            ]);
+            fastnbt::to_bytes(&stack).unwrap()
+        };
+        let first = fitted(3);
+        let second = fitted(17);
+        let mut state = ServiceState::default();
+        for (slot, stack) in [(0, &first), (1, &second)] {
+            assert_eq!(
+                state.apply(
+                    &mut ship,
+                    Service::Shield {
+                        slot,
+                        install: true
+                    },
+                    Some(stack)
+                ),
+                Some(None)
+            );
+        }
+        let saved = state.shields.unwrap();
+        let mut resumed = ServiceState {
+            shields_before: Some(&saved),
+            ..ServiceState::default()
+        };
+        for (slot, expected) in [(0, &first), (1, &second)] {
+            let returned = resumed
+                .apply(
+                    &mut ship,
+                    Service::Shield {
+                        slot,
+                        install: false,
+                    },
+                    None,
+                )
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                fastnbt::from_bytes::<Compound>(&returned).unwrap(),
+                fastnbt::from_bytes::<Compound>(expected).unwrap()
+            );
+        }
+        assert!(
+            resumed
+                .apply(
+                    &mut ship,
+                    Service::Shield {
+                        slot: 0,
+                        install: false
+                    },
+                    None
+                )
+                .is_none()
+        );
     }
 
     #[test]

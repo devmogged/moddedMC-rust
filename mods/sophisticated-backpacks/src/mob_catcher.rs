@@ -82,6 +82,155 @@ pub(super) struct Captured {
 fn columns(size: usize) -> usize {
     if size <= 81 { 9 } else { 12 }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LayoutKind {
+    Fixed(usize),
+    Stack(usize),
+    Mob(usize),
+}
+
+#[derive(Clone, Copy)]
+struct LayoutPart {
+    kind: LayoutKind,
+    first: usize,
+    width: usize,
+    height: usize,
+}
+
+fn fit_layout(
+    parts: &[LayoutPart],
+    slots: usize,
+    cols: usize,
+    compact: bool,
+    fill_stack_gaps: bool,
+) -> Option<Vec<(LayoutKind, usize)>> {
+    let mut occupied = vec![false; slots];
+    let mut result = Vec::with_capacity(parts.len());
+    let mut next = 0;
+    for part in parts {
+        let fits = |slot: usize| {
+            slot < slots
+                && slot % cols + part.width <= cols
+                && (0..part.height).all(|y| {
+                    (0..part.width).all(|x| occupied.get(slot + y * cols + x) == Some(&false))
+                })
+        };
+        let fitted = if matches!(part.kind, LayoutKind::Fixed(_)) {
+            fits(part.first).then_some(part.first)?
+        } else if !compact && fits(part.first) {
+            part.first
+        } else {
+            let start = if fill_stack_gaps && matches!(part.kind, LayoutKind::Stack(_)) {
+                0
+            } else if compact || part.first >= slots {
+                next
+            } else {
+                next.max(part.first)
+            };
+            (start..slots).find(|&slot| fits(slot))?
+        };
+        for y in 0..part.height {
+            for x in 0..part.width {
+                occupied[fitted + y * cols + x] = true;
+            }
+        }
+        result.push((part.kind, fitted));
+        next = if !compact && fitted == part.first {
+            next.max(fitted + (part.height - 1) * cols + part.width)
+        } else {
+            fitted + part.width
+        };
+    }
+    Some(result)
+}
+
+/// Release tier upgrades fit mob rectangles and item stacks together when
+/// the inventory changes from nine to twelve columns. Apply only a full fit.
+pub(super) fn relayout(bag: &mut Bag, target_slots: usize) -> bool {
+    let source_cols = columns(bag.items.len());
+    let target_cols = columns(target_slots);
+    if source_cols == target_cols || bag.captured_mobs.is_empty() {
+        return true;
+    }
+    let rows = bag.items.len().div_ceil(source_cols);
+    let mut parts = Vec::new();
+    for (slot, item) in bag.items.iter().enumerate() {
+        if let Some((index, mob)) = bag
+            .captured_mobs
+            .iter()
+            .enumerate()
+            .find(|(_, mob)| mob.y * source_cols + mob.x == slot)
+        {
+            parts.push(LayoutPart {
+                kind: LayoutKind::Mob(index),
+                first: mob.y.min(rows.saturating_sub(mob.height)) * target_cols
+                    + mob.x.min(target_cols.saturating_sub(mob.width)),
+                width: mob.width,
+                height: mob.height,
+            });
+        } else if item.is_some() {
+            parts.push(LayoutPart {
+                kind: if bag.settings.no_sort.contains(&slot)
+                    || bag.settings.memory.contains_key(&slot)
+                {
+                    LayoutKind::Fixed(slot)
+                } else {
+                    LayoutKind::Stack(slot)
+                },
+                first: slot,
+                width: 1,
+                height: 1,
+            });
+        }
+    }
+    let fit = fit_layout(&parts, target_slots, target_cols, false, false)
+        .or_else(|| fit_layout(&parts, target_slots, target_cols, true, false))
+        .or_else(|| {
+            // Last release fallback: fixed parts, largest mobs, then stacks
+            // filling remaining gaps.
+            parts.sort_by_key(|part| {
+                (
+                    match part.kind {
+                        LayoutKind::Fixed(_) => 0,
+                        LayoutKind::Mob(_) => 1,
+                        LayoutKind::Stack(_) => 2,
+                    },
+                    std::cmp::Reverse(part.width * part.height),
+                    part.first,
+                )
+            });
+            fit_layout(&parts, target_slots, target_cols, true, true)
+        });
+    let Some(fit) = fit else { return false };
+    let mut items = vec![None; target_slots];
+    let mut mobs = bag.captured_mobs.clone();
+    let mut pending_void = std::collections::BTreeMap::new();
+    let mut pending_compact = std::collections::BTreeMap::new();
+    for (kind, target) in fit {
+        match kind {
+            LayoutKind::Fixed(source) | LayoutKind::Stack(source) => {
+                items[target] = bag.items[source].clone();
+                if let Some(raw) = bag.pending_void.get(&source) {
+                    pending_void.insert(target, raw.clone());
+                }
+                if let Some(&gui) = bag.pending_compact.get(&source) {
+                    pending_compact.insert(target, gui);
+                }
+            }
+            LayoutKind::Mob(index) => {
+                mobs[index].x = target % target_cols;
+                mobs[index].y = target / target_cols;
+            }
+        }
+    }
+    bag.items = items;
+    bag.captured_mobs = mobs;
+    bag.pending_void = pending_void;
+    bag.pending_compact = pending_compact;
+    true
+}
+
 impl Captured {
     fn occupies(&self, slot: usize, columns: usize) -> bool {
         let (x, y) = (slot % columns, slot / columns);
@@ -723,6 +872,46 @@ mod tests {
         assert!(!without_ground(&[]));
         let pos = ahead([10.5, 64.0, -3.5], 90.0, 2.0);
         assert_eq!((pos.x, pos.y, pos.z), (8, 64, -4));
+    }
+
+    #[test]
+    fn tier_layout_fits_mobs_and_keeps_fixed_items_without_loss() {
+        let mut bag = Bag::new(3);
+        bag.upgrades[0] = marker(BASIC);
+        bag.captured_mobs.push(Captured {
+            kind: VILLAGER.into(),
+            uuid: [1; 16],
+            nbt: vec![10, 0, 0, 0],
+            x: 1,
+            y: 1,
+            width: 2,
+            height: 2,
+            cost: 4,
+            hostile: false,
+        });
+        bag.items[13] = marker("minecraft:stone");
+        bag.settings.no_sort.insert(13);
+        bag.items[21] = marker("minecraft:diamond");
+        assert!(valid(&bag));
+        assert!(bag.grow(4));
+        assert!(valid(&bag));
+        assert_eq!(
+            bag.items[13]
+                .as_deref()
+                .and_then(super::super::item_id)
+                .as_deref(),
+            Some("minecraft:stone")
+        );
+        assert_eq!(
+            bag.items
+                .iter()
+                .flatten()
+                .filter(|raw| super::super::item_id(raw).as_deref() == Some("minecraft:diamond"))
+                .count(),
+            1
+        );
+        assert_eq!(bag.captured_mobs[0].uuid, [1; 16]);
+        assert_eq!(bag.captured_mobs[0].nbt, vec![10, 0, 0, 0]);
     }
 
     #[test]
