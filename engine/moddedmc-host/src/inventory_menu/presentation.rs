@@ -14,11 +14,15 @@ use moddedmc_api::{
 use pumpkin_core::{
     plugin::{
         BoxFuture, EventPriority, EventRwHandler,
-        player::{player_custom_payload::PlayerCustomPayloadEvent, player_leave::PlayerLeaveEvent},
+        api::events::inventory::inventory_interact::InventoryInteractEvent,
+        player::{
+            inventory_interact::InventoryClickEvent,
+            player_custom_payload::PlayerCustomPayloadEvent, player_leave::PlayerLeaveEvent,
+        },
     },
     server::Server,
 };
-use pumpkin_inventory::screen_handler::ScreenHandler;
+use pumpkin_inventory::screen_handler::{ClickType, ScreenHandler};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use serde::Serialize;
 
@@ -307,7 +311,7 @@ struct Payload;
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
         &'a self,
-        _: &'a Arc<Server>,
+        server: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -327,12 +331,58 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let handler = lock(&player.current_screen_handler).clone();
+            let is_current = || Arc::ptr_eq(&handler, &lock(&player.current_screen_handler));
+            let click = {
+                let mut screen = lock(&handler);
+                let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
+                    return;
+                };
+                if !menu.claim_presentation_input(player.as_ref(), token, sequence, slot) {
+                    return;
+                }
+                let behaviour = menu.get_behaviour();
+                InventoryClickEvent::new(
+                    player,
+                    menu.window_type(),
+                    ClickType::Left,
+                    i16::from(slot),
+                    i16::from(slot),
+                    behaviour
+                        .slots
+                        .get(usize::from(slot))
+                        .map(|slot| slot.get_cloned_stack()),
+                    Some(lock(&behaviour.cursor_stack).clone()),
+                    -1,
+                )
+            };
+            if !is_current() {
+                return;
+            }
+            player.update_last_action_time();
+            // The payload handler already runs inside Pumpkin's event dispatch.
+            let plugins = &server.plugin_manager;
+            if plugins.fire(server, click).await.cancelled
+                || plugins
+                    .fire(server, InventoryInteractEvent::new(player.clone()))
+                    .await
+                    .cancelled
+            {
+                if is_current() {
+                    lock(&handler).cancel();
+                }
+                return;
+            }
+
+            // Plugins may have changed the view or cursor during dispatch.
+            if !player.living_entity.is_alive() || !is_current() {
+                return;
+            }
             let action = lock(&handler)
-                .as_any_mut()
-                .downcast_mut::<ManagedScreen>()
-                .and_then(|menu| menu.presentation_action(player.as_ref(), token, sequence, slot));
+                .as_any()
+                .downcast_ref::<ManagedScreen>()
+                .and_then(|menu| menu.presentation_action(player.as_ref(), slot));
             if let Some(action) = action
-                && Arc::ptr_eq(&handler, &lock(&player.current_screen_handler))
+                && is_current()
             {
                 action(player.as_ref());
             }

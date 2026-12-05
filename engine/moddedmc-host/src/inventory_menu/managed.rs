@@ -691,6 +691,14 @@ unsafe extern "C" fn commit_external(
 #[cfg(test)]
 mod tests {
     use super::{Arc, ItemStack, Mutex, State, View, apply_mutation, lock};
+    use pumpkin_core::{
+        plugin::{
+            BoxFuture, EventRwHandler,
+            api::events::inventory::inventory_interact::InventoryInteractEvent,
+            player::inventory_interact::InventoryClickEvent,
+        },
+        server::Server,
+    };
     use pumpkin_data::{
         data_component_impl::EquipmentSlot, item::Item, screen::WindowType, sound::Sound,
         statistic::StatisticCategory,
@@ -699,12 +707,13 @@ mod tests {
         entity_equipment::EntityEquipment,
         native_menu::{MenuInventory, NativeMenu, SlotAccess},
         player::player_inventory::PlayerInventory,
-        screen_handler::{InventoryPlayer, ScreenHandler},
+        screen_handler::{ClickType, InventoryPlayer, ScreenHandler},
     };
     use pumpkin_protocol::java::client::play::{
         CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
         CSetPlayerInventory, CSetSelectedSlot,
     };
+    use std::sync::atomic::{AtomicU8, Ordering};
 
     struct CursorPlayer(Arc<PlayerInventory>);
 
@@ -904,6 +913,252 @@ mod tests {
                 .get_stack()
                 .are_equal(&after)
         );
+    }
+
+    #[derive(Default)]
+    struct ControlEvents {
+        cancel_at: AtomicU8,
+        calls: Mutex<Vec<&'static str>>,
+    }
+
+    impl EventRwHandler<InventoryClickEvent> for ControlEvents {
+        #[expect(
+            clippy::unwrap_used,
+            reason = "the event runs without the screen locks"
+        )]
+        fn handle<'a>(
+            &'a self,
+            _: &'a Arc<Server>,
+            event: &'a mut InventoryClickEvent,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                assert_eq!(event.window_type, Some(WindowType::Generic9x1));
+                assert_eq!(event.click_type, ClickType::Left);
+                assert_eq!(
+                    (event.slot, event.raw_slot, event.hotbar_button),
+                    (1, 1, -1)
+                );
+                assert!(
+                    event
+                        .clicked_item
+                        .as_ref()
+                        .is_some_and(|stack| { stack.are_equal(&ItemStack::new(1, &Item::STONE)) })
+                );
+                assert!(
+                    event.cursor.as_ref().is_some_and(|stack| {
+                        stack.are_equal(&ItemStack::new(3, &Item::DIAMOND))
+                    })
+                );
+                let handler = event
+                    .player
+                    .current_screen_handler
+                    .try_lock()
+                    .unwrap()
+                    .clone();
+                assert!(handler.try_lock().is_ok());
+                lock(&self.calls).push("click");
+                event.cancelled = self.cancel_at.load(Ordering::Relaxed) == 1;
+            })
+        }
+    }
+
+    impl EventRwHandler<InventoryInteractEvent> for ControlEvents {
+        fn handle<'a>(
+            &'a self,
+            _: &'a Arc<Server>,
+            event: &'a mut InventoryInteractEvent,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                lock(&self.calls).push("interact");
+                event.cancelled = self.cancel_at.load(Ordering::Relaxed) == 2;
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    async fn companion_controls_honor_inventory_events_once()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{Player, presentation};
+        use super::{ManagedScreen, Rule, VIEWS, view};
+        use moddedmc_api::{abi, native_screen::Role};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            plugin::{EventPriority, player::player_custom_payload::PlayerCustomPayloadEvent},
+        };
+        use pumpkin_protocol::{
+            VarInt,
+            codec::item_stack_seralizer::OptionalItemStackHash,
+            java::server::play::{SClickSlot, SlotActionType},
+        };
+        use pumpkin_util::{GameMode, math::vector3::Vector3};
+
+        let root = std::env::temp_dir().join(format!("mmc-screen-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let simulated = server
+            .spawn_simulated_player_with_persistence(
+                &world,
+                "ScreenTest",
+                Vector3::new(0.0, 64.0, 0.0),
+                GameMode::Survival,
+                true,
+            )
+            .await?;
+        let player = simulated.player();
+        let events = Arc::new(ControlEvents::default());
+        let pm = &server.plugin_manager;
+        presentation::attach(&server);
+        pm.register_blocking::<InventoryClickEvent, _>(events.clone(), EventPriority::Normal, None);
+        pm.register_blocking::<InventoryInteractEvent, _>(
+            events.clone(),
+            EventPriority::Normal,
+            None,
+        );
+
+        let id = (world.uuid, 1, 1);
+        let view = view(id);
+        let mut stacks = vec![ItemStack::EMPTY.clone(); 9];
+        stacks[1] = ItemStack::new(1, &Item::STONE);
+        *lock(&view) = Some(State {
+            stacks,
+            access: vec![
+                SlotAccess {
+                    take: false,
+                    insert: false
+                };
+                9
+            ],
+            policies: vec![0; 9],
+            controls: 1 << 1,
+            wide: None,
+        });
+        let actions = events.clone();
+        let accepts: Arc<Rule> = Arc::new(|_, _| true);
+        let screen = ManagedScreen::new(
+            1,
+            player.as_ref(),
+            view,
+            Arc::new(|_| true),
+            vec![(
+                1,
+                Arc::new(move |player| {
+                    let player = player.as_any().downcast_ref::<Player>().unwrap();
+                    let handler = player.current_screen_handler.try_lock().unwrap().clone();
+                    assert!(handler.try_lock().is_ok());
+                    lock(&actions.calls).push("action");
+                }),
+            )],
+            &accepts,
+            Arc::new(|_| 0),
+            &[0; 9],
+            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _| true),
+            None,
+        )
+        .unwrap();
+        let held = ItemStack::new(3, &Item::DIAMOND);
+        let cursor = screen.get_behaviour().cursor_stack.clone();
+        *lock(&cursor) = held.clone();
+        let handler = Arc::new(Mutex::new(screen));
+        *lock(&player.current_screen_handler) = handler.clone();
+
+        let send = |data: Vec<u8>| {
+            pm.fire_blocking(
+                &server,
+                PlayerCustomPayloadEvent::new(
+                    player.clone(),
+                    abi::NATIVE_SCREEN.to_owned(),
+                    data.into(),
+                ),
+            );
+        };
+        send(vec![1, 0]);
+        let slot = abi::NativeScreenSlot {
+            index: 1,
+            role: Role::CursorControl as u8,
+            x: 8,
+            y: 20,
+        };
+        let layout = abi::NativeScreenLayout {
+            width: 176,
+            height: 182,
+            inventory: [8, 100, 160],
+            slots: &raw const slot,
+            count: 1,
+        };
+        let status = abi::NativeScreenState {
+            text: abi::Str::EMPTY,
+            progress: -1,
+            disabled_controls: 0,
+        };
+        let raw_player = abi::PlayerRef(std::ptr::from_ref(player.as_ref()).cast());
+        // SAFETY: the live player, layout, slot and status are borrowed for this call.
+        assert!(unsafe {
+            (presentation::TABLE.show)(raw_player, id.1, id.2, &raw const layout, &raw const status)
+        });
+        let token = lock(&handler).presentation.as_ref().unwrap().token;
+        let click = |token: u64, sequence: u32| {
+            let mut data = vec![1, 2];
+            data.extend_from_slice(&token.to_be_bytes());
+            data.extend_from_slice(&sequence.to_be_bytes());
+            data.push(1);
+            send(data);
+        };
+        click(token ^ 1, 1);
+        assert!(lock(&events.calls).is_empty());
+        for (sequence, cancel_at, expected) in [
+            (1, 1, &["click"][..]),
+            (2, 2, &["click", "interact"][..]),
+            (3, 0, &["click", "interact", "action"][..]),
+        ] {
+            events.cancel_at.store(cancel_at, Ordering::Relaxed);
+            player.on_slot_click(
+                SClickSlot {
+                    sync_id: VarInt(1),
+                    revision: VarInt(0),
+                    slot: 1,
+                    button: SClickSlot::BUTTON_LEFT,
+                    mode: SlotActionType::Pickup,
+                    length_of_array: VarInt(0),
+                    array_of_changed_slots: Vec::new(),
+                    carried_item: OptionalItemStackHash(None),
+                },
+                &server,
+            );
+            assert_eq!(lock(&events.calls).as_slice(), expected);
+            lock(&events.calls).clear();
+            click(token, sequence);
+            assert_eq!(lock(&events.calls).as_slice(), expected);
+            lock(&events.calls).clear();
+            events.cancel_at.store(0, Ordering::Relaxed);
+            click(token, sequence);
+            assert!(lock(&events.calls).is_empty());
+            assert!(lock(&cursor).are_equal(&held));
+        }
+
+        simulated.disconnect().await?;
+        lock(&VIEWS).remove(&id);
+        drop(simulated);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[test]

@@ -352,26 +352,34 @@ impl ManagedScreen {
         true
     }
 
-    pub(in crate::inventory_menu) fn presentation_action(
+    pub(in crate::inventory_menu) fn claim_presentation_input(
         &mut self,
         player: &dyn InventoryPlayer,
         token: u64,
         sequence: u32,
         slot: u8,
-    ) -> Option<MenuAction> {
-        if player.is_spectator()
-            || !self.can_use(player)
-            || !self
+    ) -> bool {
+        !player.is_spectator()
+            && self.can_use(player)
+            && self
                 .presentation
-                .as_mut()?
-                .claim_input(token, sequence, slot)
-        {
-            return None;
-        }
-        self.control_action(usize::from(slot))
+                .as_mut()
+                .is_some_and(|presentation| presentation.claim_input(token, sequence, slot))
+            && self.control_action(usize::from(slot)).is_some()
     }
 
-    fn control_action(&self, index: usize) -> Option<MenuAction> {
+    pub(in crate::inventory_menu) fn presentation_action(
+        &self,
+        player: &dyn InventoryPlayer,
+        slot: u8,
+    ) -> Option<MenuAction> {
+        if player.is_spectator() || !self.can_use(player) {
+            return None;
+        }
+        self.control_action(usize::from(slot)).cloned()
+    }
+
+    fn control_action(&self, index: usize) -> Option<&MenuAction> {
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
         self.presentation
@@ -379,7 +387,7 @@ impl ManagedScreen {
             .map_or(empty, |presentation| {
                 presentation.permits_control(index, empty)
             })
-            .then(|| Arc::clone(callback))
+            .then_some(callback)
     }
 
     pub(super) fn is_view_of(&self, view: &View) -> bool {
@@ -627,7 +635,7 @@ impl ScreenHandler for ManagedScreen {
         if let Ok(index) = usize::try_from(slot) {
             if self.actions.iter().any(|(slot, _)| *slot == index) {
                 if action == SlotActionType::Pickup && button == 0 {
-                    self.pending_action = self.control_action(index);
+                    self.pending_action = self.control_action(index).cloned();
                 }
                 return;
             }
