@@ -8,7 +8,7 @@ use std::{
 
 use moddedmc_api::{
     abi::{self, Str, WorldRef},
-    block_tooltips::{self as api, Context},
+    block_tooltips::{self as api, Context, HitContext},
 };
 use pumpkin_core::{
     entity::{EntityBase, player::Player},
@@ -202,14 +202,17 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return None;
     }
-    let context = Context {
-        size: size_of::<Context>(),
-        world: raw,
-        position: hit.block,
-        state: current.as_u32(),
-        incarnation,
-        sneaking: player.get_entity().is_sneaking(),
-        nbt: Str::new(&bytes),
+    let context = HitContext {
+        base: Context {
+            size: size_of::<HitContext>(),
+            world: raw,
+            position: hit.block,
+            state: current.as_u32(),
+            incarnation,
+            sneaking: player.get_entity().is_sneaking(),
+            nbt: Str::new(&bytes),
+        },
+        location: hit.location,
     };
     let mut output = Output::default();
     let sink = abi::Sink {
@@ -218,7 +221,7 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
     };
     // SAFETY: provider is the committed callback of the block owner. Context, NBT and sink are
     // borrowed only for this call. No world, cache, or equipment lock is held across dispatch.
-    if !unsafe { read(&raw const context, sink) } || output.invalid {
+    if !unsafe { read((&raw const context).cast(), sink) } || output.invalid {
         return None;
     }
     let tooltip = Tooltip::decode(&output.bytes?)?;
@@ -237,7 +240,7 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
         target: [hit.block.x, hit.block.y, hit.block.z],
         state: current.as_u32(),
         incarnation,
-        sneaking: context.sneaking,
+        sneaking: context.base.sneaking,
         tooltip,
     })
     .ok()

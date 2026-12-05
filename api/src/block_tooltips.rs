@@ -21,6 +21,32 @@ pub struct Context {
     pub nbt: abi::Str,
 }
 
+/// Extended host context. Keep `Context` as the original, independently
+/// borrowable v1 prefix so providers built for older hosts remain sound.
+#[repr(C)]
+pub struct HitContext {
+    pub base: Context,
+    /// Exact world-space intersection of the viewer's validated outline ray.
+    pub location: abi::Vec3,
+}
+
+/// Read the optional hit location without assuming an older host allocated
+/// the extension. A missing extension must not be treated as a center hit.
+///
+/// # Safety
+/// `context` must be the original pointer borrowed from the live provider
+/// callback (or null); its advertised size must describe the live allocation.
+pub unsafe fn hit_location(context: *const Context) -> Option<abi::Vec3> {
+    // SAFETY: the caller guarantees a live v1 prefix or null.
+    let base = unsafe { context.as_ref() }?;
+    if base.size < size_of::<HitContext>() {
+        return None;
+    }
+    // SAFETY: the size check establishes the full extension is present;
+    // the original raw pointer retains the entire host allocation.
+    Some(unsafe { (*context.cast::<HitContext>()).location })
+}
+
 /// Return false for no information. Emit exactly one UTF-8 JSON document
 /// at sink key zero: {"lines":[{"parts":[{"text":"...","color":16777215}]}]}.
 /// See MOD-ABI.md for translation, number, indentation and icon fields.
@@ -92,6 +118,32 @@ mod tests {
         assert_eq!(offset_of!(Context, sneaking), 40);
         assert_eq!(offset_of!(Context, nbt), 48);
         assert_eq!(size_of::<Context>(), 64);
+        assert_eq!(offset_of!(HitContext, base), 0);
+        assert_eq!(offset_of!(HitContext, location), 64);
+        assert_eq!(size_of::<HitContext>(), 88);
         assert_eq!(size_of::<Table>(), 24);
+    }
+
+    #[test]
+    fn hit_extension_is_optional_for_an_original_prefix() {
+        let mut base = Context {
+            size: size_of::<Context>(),
+            world: std::ptr::null(),
+            position: Pos { x: 2, y: 3, z: 4 },
+            state: 1,
+            incarnation: 1,
+            sneaking: false,
+            nbt: abi::Str::new(&[]),
+        };
+        // SAFETY: this is a live original-size prefix.
+        assert_eq!(unsafe { hit_location(&raw const base) }, None);
+        base.size = size_of::<HitContext>();
+        let location = abi::Vec3([2.25, 3.5, 4.0]);
+        let context = HitContext { base, location };
+        // SAFETY: the original pointer covers the complete extended context.
+        assert_eq!(
+            unsafe { hit_location((&raw const context).cast()) },
+            Some(location)
+        );
     }
 }

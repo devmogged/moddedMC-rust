@@ -1,0 +1,37 @@
+# Two equipped observers looking at opposite sides of the same block.
+mods target/mods/create.mmc target/mods/abi_tooltip.mmc
+start
+cmd difficulty peaceful
+botstart viewer
+await 20 \[bot\] joined as viewer
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamemode creative viewer
+cmd gamemode creative observer
+cmd tp viewer 0.2 149 0.5
+cmd tp observer 0.8 149 0.5
+await-cmd 30 Test passed && execute if loaded 0 149 2
+cmd fill -2 148 -2 4 148 4 minecraft:stone
+cmd fill -2 149 -2 4 153 4 minecraft:air
+cmd setblock 0 149 2 abi_tooltip:hit_machine
+botselect viewer
+bot look 0 35
+botselect observer
+bot look 0 35
+wait 1
+reject \[bot\] block tooltip for
+cmd item replace entity viewer armor.head with create:goggles
+wait 2
+reject \[bot\] block tooltip for observer
+expect \[bot\] block tooltip for viewer: .*"target":\[0,149,2\].*West half.*"number":20
+cmd item replace entity observer armor.head with create:goggles
+wait 2
+reject \[bot\] block tooltip for viewer: .*East half
+reject \[bot\] block tooltip for observer: .*West half
+expect \[bot\] block tooltip for observer: .*"target":\[0,149,2\].*East half.*"number":80
+cmd item replace entity viewer armor.head with minecraft:air
+wait 2
+expect \[bot\] block tooltip for viewer: .*"ttl":0
+reject \[bot\] block tooltip for observer: .*"ttl":0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -2843,7 +2843,7 @@ staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
 the mod's content. Duplicate or foreign registrations are rejected.
 
-The callback receives a borrowed `Context` (size 64 on 64-bit hosts):
+The callback receives a borrowed `Context` prefix (size 64 on 64-bit hosts):
 world, block position, live state ID, block entity incarnation, viewer
 sneaking state and canonical block entity NBT. Return false for no tooltip,
 or emit one JSON object at sink key zero using `block_tooltips::emit`.
@@ -2851,6 +2851,16 @@ Do not mutate gameplay state, retain pointers or unwind across the callback.
 Use `services::with_borrowed_world` for synchronous read-only queries;
 copy data needed beyond the callback. The host rechecks the target's live
 state and incarnation before sending.
+
+Hosts supporting the hit extension append `abi::Vec3` at offset 64
+(`HitContext`, size 88 on 64-bit hosts) and advertise the extended size.
+`unsafe { block_tooltips::hit_location(context_ptr) }` reads the exact
+world-space intersection of the already validated, loaded-only viewer ray,
+or returns `None` on an original-size host. Pass the original raw callback
+pointer; do not construct a pointer from a borrowed prefix or assume a
+missing location is the block center. Existing callbacks and table offsets
+are unchanged. The intersection is borrowed inspection data only; it does
+not expose a player handle or grant permission to mutate the world.
 
 The JSON schema is:
 
