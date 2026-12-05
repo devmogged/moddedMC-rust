@@ -1,0 +1,193 @@
+# Real client: accumulator member supplies all five Display Link modes.
+seed 12345
+area -8 96 -8 10 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 10 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 10 110 8 minecraft:air
+cmd setblock 0 100 1 createaddition:modular_accumulator
+cmd setblock 0 100 2 createaddition:modular_accumulator
+cmd setblock 1 100 1 createaddition:modular_accumulator
+cmd setblock 1 100 2 createaddition:modular_accumulator
+tick 20
+cmd data get block 0 100 1 EnergyCapacity
+expect following block data: 8000000$
+cmd data merge block 0 100 1 {EnergyContent:{energy:2000000}}
+cmd setblock 4 100 1 minecraft:oak_sign[rotation=8]
+cmd data modify block 4 100 1 front_text.messages[1] set value '"keep"'
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,100.75,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[1.5,100.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 101 1 create:display_link[facing=up]
+expect Test passed
+cmd clear TestClient create:display_link 0
+expect No items were found
+client hotbar_select {"slot":1}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screenshot {"name":"accumulator-display-mode-dialog","hide_hud":false}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 1 101 1 Source.Id
+expect following block data: "createaddition:modular_accumulator"$
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 1$
+cmd data get block 1 101 1 TargetLine
+expect following block data: 0$
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "25%"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"accumulator-display-percentage","hide_hud":true}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 1 101 1 Source.Id
+expect following block data: "createaddition:modular_accumulator"$
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 2$
+cmd data get block 1 101 1 TargetLine
+expect following block data: 0$
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "2\.0Mfe"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"accumulator-display-stored","hide_hud":true}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 1 101 1 Source.Id
+expect following block data: "createaddition:modular_accumulator"$
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 3$
+cmd data get block 1 101 1 TargetLine
+expect following block data: 0$
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "8\.0Mfe"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"accumulator-display-capacity","hide_hud":true}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 1 101 1 Source.Id
+expect following block data: "createaddition:modular_accumulator"$
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 4$
+cmd data get block 1 101 1 TargetLine
+expect following block data: 0$
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "6\.0Mfe"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"accumulator-display-remaining","hide_hud":true}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[1.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 1 101 1 Source.Id
+expect following block data: "createaddition:modular_accumulator"$
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 0$
+cmd data get block 1 101 1 TargetLine
+expect following block data: 0$
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "██▒▒▒▒▒▒▒▒"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+client screenshot {"name":"accumulator-display-bar","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[4.5,100,-0.5],"yaw":0,"pitch":30}
+cmd data get block 1 101 1 Source.Mode
+expect following block data: 0$
+cmd data merge block 0 100 1 {EnergyContent:{energy:4000000}}
+tick 240
+cmd data get block 4 100 1 front_text.messages[0]
+expect following block data: \{text: "█████▒▒▒▒▒"\}$
+cmd data get block 4 100 1 front_text.messages[1]
+expect following block data: .*keep.*
+client screenshot {"name":"accumulator-display-restarted","hide_hud":true}
+client assert_no_render_errors
+stop
