@@ -43,6 +43,11 @@ crafting, consumption, exact hunger/saturation and bowl conservation. Its
 113/113 passing run and remaining observations are recorded in
 [CLIENT-CHECKS.md](../../docs/CLIENT-CHECKS.md).
 
+The [wide-state kinetics scenario](create/wide-state-kinetics.txt) covers a
+Create shaft display and independent kinetic fixture above runtime state ID
+425,981, including stress, rotation, axis changes and restart persistence. Its
+64/64 real-client result and artifact hashes are recorded in
+[CLIENT-CHECKS.md](../../docs/CLIENT-CHECKS.md).
 The subject-only command confirmed by part B is:
 
 ```powershell
