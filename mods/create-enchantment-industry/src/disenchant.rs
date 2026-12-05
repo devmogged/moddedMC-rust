@@ -166,6 +166,7 @@ pub fn hand(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ctx.stack.write(&before);
         return BlockUseResult::Fail;
     }
+    crate::advancements::fire(player, crate::advancements::GRIND);
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             ctx.world,

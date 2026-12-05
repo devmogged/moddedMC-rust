@@ -1,3 +1,4 @@
+mod advancements;
 pub mod blaze_automation;
 mod blaze_cues;
 mod blaze_display;

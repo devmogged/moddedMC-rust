@@ -234,6 +234,7 @@ pub fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
+    crate::advancements::placed(ctx.world, player, ctx.position, state);
     UseResult::Success
 }
 

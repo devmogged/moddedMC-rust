@@ -358,12 +358,15 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
     };
     let Some(yield_mb) = material(input) else {
         if let Some(output) = polishing(input) {
-            if advance(&mut data, step, 50.) < 5. {
+            let finished = advance(&mut data, step, 50.) < 5.;
+            if finished {
                 data.remove(INPUT);
                 data.insert(OUTPUT.into(), Value::Compound(output));
                 data.insert(TIMER.into(), Value::Float(20.));
             }
-            save(world, pos, snapshot, &data);
+            if save(world, pos, snapshot, &data) && finished {
+                crate::advancements::fire_owner(world, &data, crate::advancements::POLISH);
+            }
             return;
         }
         let Some(result) = crate::disenchant::single(input) else {
@@ -399,7 +402,9 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
         data.remove(INPUT);
         data.insert(OUTPUT.into(), Value::Compound(result.item));
         data.insert(TIMER.into(), Value::Float(20.));
-        save(world, pos, snapshot, &data);
+        if save(world, pos, snapshot, &data) {
+            crate::advancements::fire_owner(world, &data, crate::advancements::GRIND);
+        }
         return;
     };
     let Some(amount) = xp_amount(&data).and_then(|v| v.checked_add(yield_mb)) else {

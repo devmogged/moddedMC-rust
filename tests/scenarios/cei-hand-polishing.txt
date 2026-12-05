@@ -31,12 +31,14 @@ wait 1
 bot use 1025 101 1025 north
 wait 1
 await-cmd 5 Found 3 matching item && clear tester create:rose_quartz 0
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:grind_to_polish=false}]
 bot input none
 wait 1
 bot use 1025 101 1025 north
 wait 1
 await-cmd 5 Found 2 matching item && clear tester create:rose_quartz 0
 await-cmd 5 Found 1 matching item && clear tester create:polished_rose_quartz 0
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:grind_to_polish=true}]
 bot quit
 stop
 start
@@ -46,6 +48,7 @@ cmd tp tester 1025.5 101 1023.5
 wait 3
 await-cmd 5 Found 2 matching item && clear tester create:rose_quartz 0
 await-cmd 5 Found 1 matching item && clear tester create:polished_rose_quartz 0
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create_enchantment_industry:grind_to_polish=true}]
 await-cmd 5 create:creative_motor.*Speed=30 Stress=120 && kinetics 1025 101 1026
 bot hotbar 0
 wait 1
