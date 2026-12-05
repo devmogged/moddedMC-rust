@@ -553,10 +553,14 @@ fn aggregate_network(
     Some(records)
 }
 
-fn sort_records(records: &mut [Record], sort: Sort, direction: Direction, history: &[Tracked]) {
+fn sort_records(
+    records: &mut [Record],
+    sort: Sort,
+    direction: Direction,
+    history: &[Tracked],
+    registry_id: impl Fn(&str) -> Option<u32>,
+) {
     let key = |record: &Record| {
-        // Without a host fluid registry ID query, ID mode uses name order.
-        // Do not mistake an associated bucket's item ID for a fluid ID.
         let primary = match sort {
             Sort::Quantity => record.amount,
             Sort::LastModified => history
@@ -565,7 +569,8 @@ fn sort_records(records: &mut [Record], sort: Sort, direction: Direction, histor
                 .map(|entry| entry.time)
                 .max()
                 .unwrap_or(0),
-            Sort::Name | Sort::Id => 0,
+            Sort::Id => registry_id(&record.resource.id).map_or(0, |id| u64::from(id) + 1),
+            Sort::Name => 0,
         };
         let name = record
             .resource
@@ -747,6 +752,7 @@ pub fn show(
         preferences.sort,
         preferences.direction,
         &history,
+        |fluid| api.fluid_registry.registry_id(fluid),
     );
     let pages = records.len().max(1).div_ceil(PAGE);
     let page = page.min(pages - 1);
@@ -784,11 +790,7 @@ pub fn show(
             51,
             SORT_TYPE,
             preferences.sort.icon(),
-            if preferences.sort == Sort::Id {
-                "Fluid registry ID unavailable; sorted by name"
-            } else {
-                preferences.sort.name()
-            },
+            preferences.sort.name(),
         ),
         (
             52,
@@ -986,6 +988,36 @@ mod tests {
         Stack,
         disk::{self, Tier},
     };
+
+    #[test]
+    fn registry_sort_resolves_live_fluid_ids_instead_of_bucket_or_name_order() {
+        let mut records = ["minecraft:lava", "minecraft:water", "test:unknown"].map(|id| Record {
+            resource: Resource::vanilla(id),
+            amount: BUCKET,
+        });
+        let lookup = |id: &str| match id {
+            "minecraft:water" => Some(0),
+            "minecraft:lava" => Some(4),
+            _ => None,
+        };
+        sort_records(&mut records, Sort::Id, Direction::Ascending, &[], lookup);
+        assert_eq!(
+            records.each_ref().map(|r| r.resource.id.as_str()),
+            ["test:unknown", "minecraft:water", "minecraft:lava"]
+        );
+        sort_records(&mut records, Sort::Id, Direction::Descending, &[], lookup);
+        assert_eq!(
+            records.each_ref().map(|r| r.resource.id.as_str()),
+            ["minecraft:lava", "minecraft:water", "test:unknown"]
+        );
+        sort_records(&mut records, Sort::Name, Direction::Ascending, &[], |_| {
+            panic!("name sort does not query IDs")
+        });
+        assert_eq!(
+            records.each_ref().map(|r| r.resource.id.as_str()),
+            ["minecraft:lava", "test:unknown", "minecraft:water"]
+        );
+    }
 
     #[test]
     fn mixed_drive_separates_item_and_fluid_capacity_and_roundtrips() {
