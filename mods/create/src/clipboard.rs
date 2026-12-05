@@ -7,8 +7,8 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
     entities::Entity,
     interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PlayerWillDestroy, UseBlock,
-        UseOnBlock, UseResult,
+        BlockAttackStart, BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PlayerWillDestroy,
+        UseBlock, UseOnBlock, UseResult,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -432,6 +432,43 @@ pub(crate) fn pre_use(context: &mut UseOnBlock<'_>) -> Option<UseResult> {
             UseResult::Fail
         },
     )
+}
+
+/// Paste registered scroll settings before native mining starts. The live
+/// provider owns its value conversion and guarded write, including add-ons.
+pub(crate) fn attack_start(context: &BlockAttackStart<'_>) -> bool {
+    if context.sneaking || !context.player.may_build() || context.face >= 6 {
+        return false;
+    }
+    let Ok(item) = fastnbt::from_bytes::<Value>(context.stack_nbt) else {
+        return false;
+    };
+    if item_id(&item) != Some(ID) {
+        return false;
+    }
+    let Some(copied) = settings(&item, KEY)
+        .and_then(|data| data.get("copied_values"))
+        .and_then(compound)
+    else {
+        return false;
+    };
+    match crate::value_settings::paste(
+        context.world,
+        context.position,
+        context.state,
+        context.face,
+        copied,
+    ) {
+        Some(applied) => {
+            if applied && let Some(player) = context.player.as_player() {
+                player.action_bar("Pasted settings from clipboard");
+            }
+            // The release cancels attacks on a clipboard-capable target even
+            // if its key is missing or the provider declines the write.
+            true
+        }
+        None => false,
+    }
 }
 
 fn removed_state(state: Clipboard) -> Option<u32> {

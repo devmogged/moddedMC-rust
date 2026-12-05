@@ -160,6 +160,43 @@ pub(crate) fn copy(world: World<'_>, pos: Pos, face: u8, hit: [f32; 3]) -> Optio
     )]))
 }
 
+fn copied_setting(copied: &Compound, key: &str) -> Option<(i32, i32)> {
+    let Value::Compound(setting) = copied.get(key)? else {
+        return None;
+    };
+    match (setting.get("Row")?, setting.get("Value")?) {
+        (Value::Int(row), Value::Int(value)) => Some((*row, *value)),
+        _ => None,
+    }
+}
+
+/// None means the target has no registered clipboard-capable setting. Some
+/// denotes a handled attack; the boolean records whether its write succeeded.
+pub(crate) fn paste(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    face: u8,
+    copied: &Compound,
+) -> Option<bool> {
+    let provider = provider(state)?;
+    let Some((row, value)) = copied_setting(copied, provider.key) else {
+        return Some(false);
+    };
+    let Some(snapshot) = world.entity_snapshot(pos).filter(|s| s.state == state) else {
+        return Some(false);
+    };
+    // Attack-start supplies a face, not a fractional hit. COPY is explicitly
+    // independent of the editor's value-box hit and uses the live preimage.
+    let ctx = context(world, pos, face, [0.5; 3], api::COPY, &snapshot);
+    let Some(expected) = reading(provider, &ctx) else {
+        return Some(false);
+    };
+    // SAFETY: ctx and expected are borrowed for this synchronous callback.
+    // The copied raw value is intentionally not quantized by the editor.
+    Some(unsafe { (provider.write)(&ctx, &expected, row, value) })
+}
+
 const PREFIX: &str = "create:value_settings/";
 const PAGE: i32 = 16;
 static NONCE: AtomicU64 = AtomicU64::new(1);
@@ -483,7 +520,10 @@ unsafe extern "C" fn motor_write(
         else {
             return false;
         };
-        if !(0..=1).contains(&row) || !selection_valid(*expected, value) {
+        if !(0..=1).contains(&row)
+            || !matches!(ctx.purpose, api::EDIT | api::COPY)
+            || (ctx.purpose == api::EDIT && !selection_valid(*expected, value))
+        {
             return false;
         }
         // SAFETY: the world is borrowed only for this synchronous callback.
@@ -526,6 +566,22 @@ unsafe extern "C" fn motor_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clipboard_keeps_raw_signed_row_and_unquantized_value() {
+        let mut copied = HashMap::from([(
+            "Stress Multiplier".into(),
+            fastnbt::nbt!({ "Row": 0i32, "Value": 56i32 }),
+        )]);
+        assert_eq!(copied_setting(&copied, "Stress Multiplier"), Some((0, 56)));
+        assert_eq!(copied_setting(&copied, "Speed"), None);
+        copied.insert("Speed".into(), fastnbt::nbt!({ "Row": 0i32 }));
+        assert_eq!(copied_setting(&copied, "Speed"), None);
+        copied.insert(
+            "Speed".into(),
+            fastnbt::nbt!({ "Row": 1i32, "Value": -27i32 }),
+        );
+        assert_eq!(copied_setting(&copied, "Speed"), Some((1, -27)));
+    }
     #[test]
     fn value_grid_keeps_partial_last_step_and_negative_ranges() {
         let r = api::Reading {
