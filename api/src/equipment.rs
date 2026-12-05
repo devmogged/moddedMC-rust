@@ -534,6 +534,45 @@ impl Equipment {
             })
     }
 
+    pub fn require_spawn_drop_rules(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.spawn_drop_rules",
+                version: 1,
+            })
+    }
+
+    /// Install a pure equipment drop decision for one of this mod's registered items.
+    pub fn on_death_drop(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_death_drop))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the table is size checked and registration borrows the item identifier.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_death_drop).read())(reg.reg, s(item), equipment_drop)
+        })
+    }
+
+    pub fn regional_difficulty(self, mob: Entity<'_>) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))?;
+        // SAFETY: the table is size checked and the mob handle is borrowed for this call.
+        let difficulty = unsafe { ((&raw const (*api).regional_difficulty).read())(mob.raw()) };
+        (difficulty >= 0.0).then_some(difficulty)
+    }
+
     /// Observe fresh publication of one vanilla mob type, after its equipment and goals.
     pub fn on_vanilla_spawn(
         self,
@@ -612,7 +651,7 @@ pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
 
 /// Draw values from the spawning mob's native RNG, only during its callback.
-pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);
+pub struct SpawnRandom<'a>(pub(crate) &'a mut abi::SpawnRandom);
 
 impl SpawnRandom<'_> {
     pub fn next_u64(&mut self) -> u64 {
@@ -620,9 +659,57 @@ impl SpawnRandom<'_> {
         unsafe { (self.0.next_u64)(self.0.ctx) }
     }
 
+    /// Draw a uniform integer in 0..bound. A zero bound returns None without drawing.
+    pub fn below(&mut self, bound: u32) -> Option<u32> {
+        let bound = u64::from(bound);
+        if bound == 0 {
+            return None;
+        }
+        let threshold = bound.wrapping_neg() % bound;
+        loop {
+            let value = self.next_u64();
+            if value >= threshold {
+                return Some((value % bound) as u32);
+            }
+        }
+    }
+
     pub fn next_f32(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 * (1.0 / 16_777_216.0)
     }
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy)]
+pub enum DropDecision {
+    Vanilla = -1,
+    Suppress = 0,
+    DropIntact = 1,
+}
+
+pub type EquipmentDropHandler = fn(&[u8], Slot, bool, u32, SpawnRandom<'_>) -> DropDecision;
+static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop(
+    stack: abi::Str,
+    slot: i32,
+    caused_by_player: bool,
+    looting: u32,
+    mut random: abi::SpawnRandom,
+) -> i32 {
+    guard("equipment drop", DropDecision::Suppress as i32, || {
+        let (Some(handler), Some(slot)) = (EQUIPMENT_DROP.get(), Slot::from_index(slot)) else {
+            return DropDecision::Vanilla as i32;
+        };
+        // SAFETY: the saved stack bytes are borrowed for this synchronous call.
+        handler(
+            unsafe { stack.bytes() },
+            slot,
+            caused_by_player,
+            looting,
+            SpawnRandom(&mut random),
+        ) as i32
+    })
 }
 
 pub type VanillaSpawnHandler = fn(World<'_>, Entity<'_>, u32, SpawnRandom<'_>);
@@ -863,6 +950,43 @@ mod tests {
             size: size_of::<abi::EquipmentV1>(),
         });
         assert!(current.require_player_attack_strength().is_ok());
+    }
+
+    #[test]
+    fn spawn_drop_rules_require_the_full_suffix() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, on_death_drop),
+            std::mem::offset_of!(abi::EquipmentV1, regional_difficulty),
+            size_of::<abi::EquipmentV1>(),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                equipment.require_spawn_drop_rules().is_ok(),
+                size == size_of::<abi::EquipmentV1>()
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_draw_rejects_values_that_would_bias_the_result() {
+        unsafe extern "C" fn next(ctx: *mut std::ffi::c_void) -> u64 {
+            // SAFETY: the test lends its iterator for the duration of the draw.
+            unsafe { &mut *ctx.cast::<std::array::IntoIter<u64, 2>>() }
+                .next()
+                .unwrap()
+        }
+        let mut draws = [5u64, 18].into_iter();
+        let mut raw = abi::SpawnRandom {
+            ctx: std::ptr::from_mut(&mut draws).cast(),
+            next_u64: next,
+        };
+        let mut random = SpawnRandom(&mut raw);
+        assert_eq!(random.below(0), None);
+        assert_eq!(random.below(10), Some(8));
+        assert_eq!(draws.len(), 0);
     }
 
     #[test]
