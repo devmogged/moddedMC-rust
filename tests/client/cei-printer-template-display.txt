@@ -1,0 +1,66 @@
+# Released centered ghost filter: actual click, non-consuming replacement,
+# restart, facing change, clear and retirement.
+seed 20261126
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-19}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:enchanted_book","count":0}
+cmd gamemode creative TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate.id
+expect minecraft:enchanted_book
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:enchanted_book","count":1,"min_sky_light":14}
+client screenshot {"name":"cei-printer-template-book","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:custom_name='"Printed Name"']
+client-step 8 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate.id
+expect minecraft:name_tag
+cmd clear TestClient minecraft:name_tag 0
+expect Found 1 matching item
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:enchanted_book","count":0}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:name_tag","count":1,"min_sky_light":14}
+client screenshot {"name":"cei-printer-template-name","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-19}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:name_tag","count":1}
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=east]
+cmd data merge block 0 151 0 {PrintingTemplate:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":2,"minecraft:mending":1}}}}
+client camera {"pos":[3.5,149,0.5],"yaw":90,"pitch":-19}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,-1],"model":"minecraft:name_tag","count":0}
+client assert_item_displays {"pos":[1,151,0],"model":"minecraft:enchanted_book","count":1,"min_sky_light":14}
+client screenshot {"name":"cei-printer-template-east","hide_hud":true}
+cmd data remove block 0 151 0 PrintingTemplate
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[1,151,0],"model":"minecraft:enchanted_book","count":0}
+cmd data merge block 0 151 0 {PrintingTemplate:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":2}}}}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[1,151,0],"model":"minecraft:enchanted_book","count":1}
+cmd setblock 0 151 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[1,151,0],"model":"minecraft:enchanted_book","count":0}
+client assert_no_render_errors
+stop

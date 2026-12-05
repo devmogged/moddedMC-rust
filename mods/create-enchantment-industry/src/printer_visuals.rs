@@ -3,7 +3,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{self, ContentEvent, World},
-    stacks::{self, Displays, ItemDisplay},
+    stacks::{self, Displays, ItemDisplay, ItemStacks},
 };
 use std::{
     collections::HashMap,
@@ -11,6 +11,7 @@ use std::{
 };
 
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 const PARTS: [&str; 3] = ["nozzle_top", "nozzle_bottom", "piston"];
 type Tag = HashMap<String, Value>;
 type WorldVisuals = HashMap<Pos, Visual>;
@@ -18,6 +19,7 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mut
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = DISPLAYS.set(stacks::require_displays()?);
+    let _ = STACKS.set(stacks::require()?);
     Ok(())
 }
 
@@ -33,10 +35,49 @@ fn offsets(ticks: i32) -> [f64; 3] {
     [3. * progress / 32., 6. * progress / 32., -progress / 2.]
 }
 
+fn normal(facing: usize) -> [f32; 3] {
+    [[0., 0., -1.], [1., 0., 0.], [0., 0., 1.], [-1., 0., 0.]][facing]
+}
+
+fn template_center(facing: usize) -> [f32; 3] {
+    normal(facing).map(|v| 0.5 + v * 7.5 / 16.)
+}
+
+pub(super) fn template_hit(facing: usize, hit: [f32; 3]) -> bool {
+    hit.into_iter()
+        .zip(template_center(facing))
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f32>()
+        < 0.25_f32.powi(2)
+}
+
+fn template_pose(pos: Pos, facing: usize, block_item: bool) -> ItemDisplay {
+    // CenteredSideValueBoxTransform at (8,8,15.5)/16 on the selected face.
+    // ValueBoxRenderer uses the released 0.5 value-box scale, with its
+    // flat-item size and outward offset; compensate stock display's Y half-turn.
+    let scale = 0.5 * (if block_item { 1. } else { 0.5 } + 1. / 64.);
+    let center = template_center(facing);
+    let normal = normal(facing);
+    let yaw = [180_f32, 90., 0., -90.][facing];
+    let (sy, cy) = (yaw.to_radians() * 0.5).sin_cos();
+    let offset = if block_item { 0. } else { 0.15 * scale };
+    let block = [pos.x, pos.y, pos.z];
+    ItemDisplay {
+        position: std::array::from_fn(|i| {
+            f64::from(block[i]) + f64::from(center[i] + normal[i] * offset)
+        }),
+        rotation: [0., sy, 0., cy],
+        scale,
+        context: 8,
+        interpolation: 0,
+    }
+}
+
 #[derive(Default)]
 struct Visual {
     parts: [Option<i32>; 3],
     tank: crate::printer_tank_visual::TankVisual,
+    template: Option<(i32, usize, Value)>,
 }
 
 impl Visual {
@@ -45,6 +86,9 @@ impl Visual {
             displays.remove(world, id);
         }
         self.tank.clear(world, displays);
+        if let Some((id, _, _)) = self.template.take() {
+            displays.remove(world, id);
+        }
     }
 
     fn show(&mut self, world: World<'_>, displays: Displays, pos: Pos, ticks: i32) {
@@ -77,6 +121,45 @@ impl Visual {
                 continue;
             };
             *slot = displays.spawn_item(world, &stack, &pose);
+        }
+    }
+
+    fn show_template(
+        &mut self,
+        world: World<'_>,
+        displays: Displays,
+        pos: Pos,
+        facing: usize,
+        sample: Option<&Value>,
+    ) {
+        let sample = sample.filter(|value| {
+            matches!(value, Value::Compound(stack) if matches!(stack.get("id"), Some(Value::String(id)) if id != "minecraft:air") && matches!(stack.get("count"), Some(Value::Int(n)) if *n > 0))
+        });
+        if let Some(sample) = sample {
+            if self
+                .template
+                .as_ref()
+                .is_some_and(|(_, face, old)| *face == facing && old == sample)
+            {
+                return;
+            }
+            if let Some((id, _, _)) = self.template.take() {
+                displays.remove(world, id);
+            }
+            let Ok(bytes) = fastnbt::to_bytes(sample) else {
+                return;
+            };
+            // Use the same block-item classification as Create's factory value box.
+            let block_item = STACKS
+                .get()
+                .and_then(|stacks| stacks.info(&bytes))
+                .is_some_and(|info| info.block);
+            let pose = template_pose(pos, facing, block_item);
+            if let Some(id) = displays.spawn_item(world, &bytes, &pose) {
+                self.template = Some((id, facing, sample.clone()));
+            }
+        } else if let Some((id, _, _)) = self.template.take() {
+            displays.remove(world, id);
         }
     }
 }
@@ -118,6 +201,15 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             .unwrap_or(-1);
         visual.show(world, displays, pos, ticks);
         visual.tank.tick(world, displays, pos, data.as_ref());
+        if let Some(facing) = crate::printer::kind(snapshot.state) {
+            visual.show_template(
+                world,
+                displays,
+                pos,
+                facing,
+                data.as_ref().and_then(|data| data.get("PrintingTemplate")),
+            );
+        }
         true
     });
 }
@@ -141,5 +233,22 @@ mod tests {
         assert_eq!(offsets(1), offsets(49));
         assert_eq!(offsets(4), offsets(46));
         assert!(offsets(49)[2] > offsets(46)[2]);
+    }
+
+    #[test]
+    fn released_template_hit_is_spherical_and_face_relative() {
+        for facing in 0..4 {
+            let mut center = template_center(facing);
+            let normal = normal(facing);
+            for i in 0..3 {
+                center[i] += normal[i] / 32.;
+            }
+            assert!(template_hit(facing, center));
+            center[1] += 0.24;
+            assert!(template_hit(facing, center));
+            center[1] += 0.01;
+            assert!(!template_hit(facing, center));
+        }
+        assert!(!template_hit(0, [0.74, 0.74, 0.]));
     }
 }

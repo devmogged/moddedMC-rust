@@ -72,7 +72,7 @@ fn state(face: usize) -> Option<u32> {
     CONTENT.get()?.state(&selector(face))
 }
 
-fn kind(id: u32) -> Option<usize> {
+pub(super) fn kind(id: u32) -> Option<usize> {
     STATES
         .get_or_init(|| std::array::from_fn(state))
         .iter()
@@ -881,9 +881,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return BlockUseResult::Pass;
     }
-    let [x, y, z] = ctx.hit;
-    let horizontal = if matches!(ctx.face, 2 | 3) { x } else { z };
-    if (horizontal - 0.5).abs() > 0.25 || (y - 0.5).abs() > 0.25 {
+    if !crate::printer_visuals::template_hit(facing, ctx.hit) {
         return BlockUseResult::Pass;
     }
     let Some(old) = ctx.world.entity_snapshot(ctx.position) else {
