@@ -43,6 +43,9 @@ expect Stegonaut will stay small forever
 cmd data get entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..3,limit=1] data."saintsdragons:growth".stunted
 wait 0.5
 expect has the following entity data: 1b
+cmd data get entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..3,limit=1] data."saintsdragons:growth".remaining
+wait 0.5
+expect has the following entity data: 24000$
 cmd data merge entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..3,limit=1] {data:{"saintsdragons:hunger":{HungerDecayTicks:4790}}}
 wait 2
 cmd data get entity @e[type=minecraft:ravager,x=1025,y=100,z=1025,distance=..3,limit=1] data."saintsdragons:hunger".Hunger

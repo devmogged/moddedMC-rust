@@ -520,6 +520,14 @@ fn hatch(
         }]) == 1
     {
         sound(world, pos, "minecraft:entity.turtle.egg_hatch");
+        for id in spawned {
+            entities.with_entity(world, id, |mob| {
+                if taming::owner(mob).is_some() {
+                    crate::codex::remember(world, mob, None);
+                }
+                world.emit_game_event("minecraft:entity_place", center(pos, 0.5), Some(id));
+            });
+        }
         let advancement = format!("hatch_{}", species.name);
         award_hatch(world, pos, egg, &advancement, "hatch_dragon");
         return true;
@@ -583,7 +591,6 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
     Appearance::set_female(female, mob);
     if let Some(uuid) = owner_uuid(egg) {
         taming::inherit_owner(mob, uuid);
-        crate::codex::remember(world, mob, None);
     }
     true
 }
@@ -905,13 +912,37 @@ enum HatchCause {
     Timed,
 }
 
-fn hatch_cause(next_progress: f64, nearby_lightning: bool) -> Option<HatchCause> {
+#[derive(Debug, PartialEq, Eq)]
+enum HatchStep {
+    Wait,
+    Crack(usize),
+    Hatch(HatchCause),
+}
+
+fn hatch_stage(progress: f64) -> usize {
+    ((progress * 3.0) as usize).min(2)
+}
+
+// Both AbstractTimedDragonEggBlock and RaevyxEggBlock increment the actual
+// block stage once when incubation crosses a threshold, before testing completion.
+fn hatch_step(
+    previous_progress: f64,
+    next_progress: f64,
+    block_stage: usize,
+    nearby_lightning: bool,
+) -> HatchStep {
     if nearby_lightning {
-        Some(HatchCause::Lightning)
+        HatchStep::Hatch(HatchCause::Lightning)
+    } else if hatch_stage(previous_progress) != hatch_stage(next_progress) {
+        if block_stage < 2 {
+            HatchStep::Crack(block_stage + 1)
+        } else {
+            HatchStep::Hatch(HatchCause::Timed)
+        }
     } else if next_progress >= 1.0 {
-        Some(HatchCause::Timed)
+        HatchStep::Hatch(HatchCause::Timed)
     } else {
-        None
+        HatchStep::Wait
     }
 }
 
@@ -998,7 +1029,12 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         }),
     );
     let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
-    let cause = hatch_cause(next_progress, lightning);
+    let current_stage = stages
+        .iter()
+        .position(|&state| state == states[0])
+        .unwrap_or_default()
+        % 3;
+    let step = hatch_step(egg.hatch_progress, next_progress, current_stage, lightning);
     // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
     if !lightning {
         if egg.hatch_progress <= 0.0 {
@@ -1006,7 +1042,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         }
         egg.hatch_progress = next_progress;
     }
-    if let Some(cause) = cause {
+    if let HatchStep::Hatch(cause) = step {
         let hatched = hatch(
             world,
             pos,
@@ -1024,17 +1060,24 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
                 "raevyx_lightning_hatch",
             );
         }
+        if !hatched && !lightning {
+            save(world, pos, &egg);
+        }
         return !hatched;
     }
-    let stage = ((egg.hatch_progress * 3.0) as usize).min(2) + group * 3;
-    if stages[stage] != states[0]
-        && world.write(&[BlockUpdate {
+    if let HatchStep::Crack(stage) = step {
+        if world.write(&[BlockUpdate {
             position: pos,
-            state: stages[stage],
+            state: stages[stage + group * 3],
             flags: UPDATE_ALL,
         }]) == 1
-    {
-        sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        {
+            sound(world, pos, "minecraft:entity.turtle.egg_crack");
+        } else {
+            // Keep the previous progress so a failed state write can retry
+            // the same threshold on the next loaded tick.
+            return true;
+        }
     }
     save(world, pos, &egg);
     true
@@ -1261,10 +1304,35 @@ mod tests {
 
     #[test]
     fn lightning_takes_priority_over_completed_incubation() {
-        assert_eq!(hatch_cause(1.0, true), Some(HatchCause::Lightning));
-        assert_eq!(hatch_cause(0.0, true), Some(HatchCause::Lightning));
-        assert_eq!(hatch_cause(1.0, false), Some(HatchCause::Timed));
-        assert_eq!(hatch_cause(0.99, false), None);
+        assert_eq!(
+            hatch_step(0.0, 1.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.0, 0.0, 0, true),
+            HatchStep::Hatch(HatchCause::Lightning)
+        );
+        assert_eq!(
+            hatch_step(0.99, 1.0, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        assert_eq!(hatch_step(0.98, 0.99, 2, false), HatchStep::Wait);
+    }
+
+    #[test]
+    fn incubation_crosses_one_crack_stage_before_hatching() {
+        assert_eq!(hatch_step(0.33, 0.34, 0, false), HatchStep::Crack(1));
+        assert_eq!(hatch_step(0.66, 0.67, 1, false), HatchStep::Crack(2));
+        assert_eq!(hatch_step(0.0, 1.0, 0, false), HatchStep::Crack(1));
+        assert_eq!(
+            hatch_step(1.0, 1.0, 1, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
+        // A state already at maximum hatches on the next progress threshold.
+        assert_eq!(
+            hatch_step(0.66, 0.67, 2, false),
+            HatchStep::Hatch(HatchCause::Timed)
+        );
     }
 
     #[test]

@@ -172,6 +172,7 @@ impl Mod for SaintsDragons {
         let _ = CONTENT.set(content);
         combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;
+        effects.require_game_events()?;
         effects.require_effect_veto()?;
         effects.require_encounter_display()?;
         effects.require_block_animation()?;

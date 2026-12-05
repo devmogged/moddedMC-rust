@@ -317,6 +317,13 @@ and summoned lightning. All seven egg blocks report the hatch stage (0 to 2)
 to comparators. The Volitans scenario covers adjacent comparators and comparators
 reading through a solid block. Trampling and hatch advancements are implemented in [eggs.rs](../mods/saints-dragons/src/eggs.rs).
 
+Incubation advances one actual block crack stage on a progress threshold, then
+checks for completion, including shortened hatch durations. Each successfully
+hatched dragon emits the released native `entity_place` game event; owner
+Codex records are written only after the egg is successfully replaced.
+The threshold regression and consistent stage/progress scenario fixtures cover
+the implementation; the scenarios have not yet been rerun.
+
 The Arrow of Venom uses the released recipe and item model. Bows and crossbows
 launch it at 1.35 times normal speed with no water drag. A damaging hit clears
 the target's hurt cooldown and applies Poison II for 30 seconds and Blindness
