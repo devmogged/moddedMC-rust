@@ -29,7 +29,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-111 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -88,6 +88,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
+| `moddedmc:journaled_projectile_launch` | v1 | `compare_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |

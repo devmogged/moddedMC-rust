@@ -5279,6 +5279,33 @@ pub struct BlockFireV1 {
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
 }
 
+pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ControlledProjectileSpawn {
+    pub uuid: [u8; 16],
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
+
+#[repr(C)]
+pub struct JournaledProjectileLaunchV1 {
+    pub size: usize,
+    /// Settle the exact staged item-use hand and queue one batch of native
+    /// controlled projectiles owned by the player. False means no decision.
+    pub compare_hand: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        shots: *const ControlledProjectileSpawn,
+        count: usize,
+    ) -> bool,
+}
+
 pub const BLOCK_PLACEMENT: &str = "moddedmc:block_placement";
 
 /// Player placement context. The hit coordinates are local to the original clicked block.
