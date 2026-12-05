@@ -591,6 +591,45 @@ impl Transfers {
     }
 }
 
+/// Opt-in crash-durable native slot transfers.
+#[derive(Clone, Copy)]
+pub struct JournaledTransfers(&'static abi::ContainerTransferV2);
+
+pub fn require_journaled_transfers() -> Result<JournaledTransfers, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v2 table.
+    unsafe { crate::require_interface(abi::CONTAINER_TRANSFER, 2) }.map(JournaledTransfers)
+}
+
+impl JournaledTransfers {
+    /// Move exactly amount between loaded native inventories. Empty destination
+    /// bytes mean an empty slot. False means neither owner was changed.
+    pub fn transfer(
+        self,
+        world: World<'_>,
+        source: (Pos, u8, u32),
+        expected: &[u8],
+        destination: (Pos, u8, u32),
+        destination_expected: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: the world and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.transfer)(
+                world.raw(),
+                source.0,
+                source.1,
+                source.2,
+                abi::Str::new(expected),
+                destination.0,
+                destination.1,
+                destination.2,
+                abi::Str::new(destination_expected),
+                amount,
+            )
+        }
+    }
+}
+
 /// Opt-in durable insertion from a registered saved-data owner.
 #[derive(Clone, Copy)]
 pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);

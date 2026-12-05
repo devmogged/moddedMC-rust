@@ -804,6 +804,25 @@ mod layout {
             offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
             size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
         );
+        assert_eq!(offset_of!(JournaledGroundTakeV1ItemCustody, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1ItemCustody, compare_guarded_item),
+            size_of::<JournaledGroundTakeV1Custody>()
+        );
+        assert_eq!(offset_of!(JournaledGroundTakeV1Placed, base), 0);
+        assert_eq!(offset_of!(MultiEntityCasV1Archive, base), 0);
+        assert_eq!(
+            offset_of!(MultiEntityCasV1Archive, compare_archive),
+            size_of::<MultiEntityCasV1>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
+            size_of::<JournaledGroundTakeV1ItemCustody>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_experience),
+            size_of::<JournaledGroundTakeV1ItemCustody>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3554,6 +3573,48 @@ pub struct JournaledGroundTakeV1Custody {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct JournaledGroundTakeV1ItemCustody {
+    pub base: JournaledGroundTakeV1Custody,
+    /// Debit an exact ground stack while the captured player custody remains current.
+    pub compare_guarded_item: unsafe extern "C" fn(
+        EntityRef,
+        EntityRef,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+        *const [u8; 16],
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Placed {
+    pub base: JournaledGroundTakeV1ItemCustody,
+    /// Exact ground debit, archive credit and loaded placed-storage cell compare.
+    pub compare_placed_item: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+    ) -> bool,
+    pub compare_placed_experience: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        ExperienceOrbSnapshot,
+        u64,
+        Str,
+        Str,
+    ) -> bool,
+}
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
 
@@ -4127,6 +4188,25 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+/// Crash-durable transfer of an exact positive count between two native slots.
+/// Both complete stack preimages must match; no partial transfer is allowed.
+#[repr(C)]
+pub struct ContainerTransferV2 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        destination_expected: Str,
+        amount: u32,
+    ) -> bool,
+}
+
 pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
 
 /// Durable insertion of an entire offered stack from a registered archive.
@@ -4417,6 +4497,18 @@ fn player_item_transaction_layout() {
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_archive), 24);
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_item_use), 32);
     assert_eq!(size_of::<PlayerItemTransactionV1>(), 40);
+}
+
+#[repr(C)]
+pub struct MultiEntityCasV1Archive {
+    pub base: MultiEntityCasV1,
+    /// Compare the cells and one registered archive in the same durable decision.
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 #[repr(C)]

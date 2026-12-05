@@ -77,7 +77,7 @@ use uuid::Uuid;
 
 use crate::{
     MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
-    load_mods, lock, native, saved_data,
+    load_mods, lock, native,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
@@ -6986,7 +6986,7 @@ unsafe extern "C" fn compare_content_entity(
         (Some(world), Some(state), Some(expected), Some(replacement))
             if !world.level.cancel_token.is_cancelled() =>
         {
-            if let Some((checkpoint, committed)) = saved_data::external_checkpoint() {
+            if let Some((checkpoint, committed)) = crate::saved_data::external_checkpoint() {
                 return !committed
                     && crate::player_transactions::compare_managed_block(
                         world,
