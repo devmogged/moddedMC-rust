@@ -61,7 +61,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Construction and service jobs persist elapsed work ticks and emit the
   released 30-tick wood sounds and 10-tick crit particles at the yard.
   Paid hull and sail repairs and individual upgrade installs/removals now
-  persist a timed block job and ship reservation using the live actor/block
+  persist a timed block job and ship reservation using the guarded actor/block
   transaction. Combined repairs share the 160-tick base time, add the
   released damage-scaled hull time and 80 ticks for damaged canvas, and
   debit both materials in one job. Hull repair costs cap missing health
@@ -70,8 +70,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   together without reusing materials across overlapping tags. Finished removal refunds now use the
   host's journaled block-output transaction to replace the yard record and
   publish each legal stack together; a rejected output remains pending.
-  Payment, reservation and actor completion still use the live transaction
-  and require durable coordination. Crash/restart testing remains pending.
+  Payment, reservation and actor completion use the existing v2
+  actor/player/block transaction, whose host implementation checkpoints the
+  participants and commits one durable decision before live publication.
+  Exact dockyard crash/restart testing remains pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. Arbitrary text entry
@@ -80,8 +82,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
   retain their exact item components in the saved refund. Legacy shield lists
-  migrate to consecutive anchors. Sail banner rendering, arbitrary text input,
-  multi-action batching and cross-mod shield registration remain unavailable.
+  migrate to consecutive anchors. A stock-menu modification batch now combines
+  distinct upgrades, cannon slots, shield anchors, banners and dye into one
+  timed job, with aggregated debit and separately journaled exact refunds.
+  Repairs remain separate. Fittings still use the currently selected inventory
+  slot, so selecting different component-bearing item types in one batch
+  requires further menu support. Sail banner rendering, arbitrary text input
+  and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
@@ -231,7 +238,7 @@ sounds and animations remain.
 The release mounts cannons through dockyard work; the initial field installation
 shortcut has been removed. Sail dyeing now uses the held-stack
 actor interaction; field shields and staff banners now have separate parity slices.
-Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
+Hull damage, cannon mast damage, sinking and wreck drops are implemented. Native ordinary multipart damage now routes a struck mast to remaining canvas when sail damage is enabled, otherwise to the hull; own crew is rejected. Region-aware ABI and engine dependency are implemented; compilation, focused test execution, and live verification of this new path are pending. Sinking pose animations remain pending.
 
 ## December 1 static verification slice
 
@@ -1169,3 +1176,21 @@ attachment. The existing save and attachment rollback path is retained.
 Regression coverage checks the pending, vacant, connected and malformed
 states; CI and live verification remain pending. Fence mooring and exact
 holder loss detection still require host support.
+
+### Dockyard modification batches
+
+`DockyardBlockEntity.java:390-611,807-966` and `DockyardMenu.java` describe
+distinct modification rows, aggregate costs and duration, and persisted work.
+The stock menu binds its selection to the yard incarnation, dimension and ship
+UUID; it rechecks current rows and validates the complete plan before debiting
+any materials. Repairs are not mixed with modifications. The first saved step
+retains the legacy JSON keys and additional steps are saved alongside it.
+Completion applies the steps to one payload and at most one replacement for
+each named actor datum, clears the claim and retains refund intent in the yard
+in one guarded transaction. Each returned stack is then published using the
+existing journaled block-output operation; a rejected publication leaves the
+intent intact. Tests cover conflicting row selections, repeated cost
+aggregation, legacy save decoding and the persisted multi-step refund queue.
+The selected-slot fitting UI is narrower than the upstream per-row inventory
+selection, and exact three-participant crash recovery and live menu behavior
+remain unverified.

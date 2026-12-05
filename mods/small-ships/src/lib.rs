@@ -188,7 +188,7 @@ impl Mod for SmallShips {
             mobs.require_extension(extension)?;
         }
         let actors = native_entity::require()?;
-        actors.require_damage_details()?;
+        actors.require_damage_region()?;
         let effects = effects::require()?;
         effects.require_game_events()?;
         effects.require_mob_explosion()?;
@@ -1208,7 +1208,12 @@ fn auto_board(
                 return;
             };
             if rider_view.kind & ENTITY_LIVING == 0
-                || !admit_mob(kind, body.max[0] - body.min[0], f64::from(pr.width), &config)
+                || !admit_mob(
+                    kind,
+                    body.max[0] - body.min[0],
+                    f64::from(pr.width),
+                    &config,
+                )
                 || !placement::intersects_boarding(
                     &boxes,
                     moddedmc_api::abi::CollisionBox {
@@ -1305,9 +1310,7 @@ fn current_seats(
 }
 
 fn admit_mob(kind: &str, width: f64, hull_width: f64, config: &config::Config) -> bool {
-    width < hull_width
-        && config.may_board(kind)
-        && !water_mobs::water_animal(kind)
+    width < hull_width && config.may_board(kind) && !water_mobs::water_animal(kind)
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.

@@ -349,6 +349,7 @@ static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new()
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
 static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
@@ -373,6 +374,8 @@ pub struct DamageEvent<'a> {
     /// Available when the source-aware extension was required at startup.
     pub registry_key: Option<&'a str>,
     pub actor_tick: Option<i32>,
+    /// Exact index of the published multipart region, if the engine selected one.
+    pub region: Option<usize>,
 }
 
 pub type OnDamage = fn(DamageEvent<'_>) -> bool;
@@ -729,6 +732,15 @@ impl Actors {
         Ok(())
     }
 
+    /// Require source details and the exact struck multipart region.
+    pub fn require_damage_region(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the extension preserves the existing native entity table prefix.
+        let table: &'static abi::NativeEntitiesV1DamageRegion =
+            unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = DAMAGE_REGION.set(table);
+        self.require_damage_details()
+    }
+
     /// Register after registering the actor kind. Return true when damage was
     /// applied. The mod owns health, immunity and permanent destruction.
     pub fn on_damage(
@@ -741,6 +753,11 @@ impl Actors {
             .set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and callback are valid for this mod.
+        if let Some(region) = DAMAGE_REGION.get() {
+            return RegistrationError::from_code(unsafe {
+                (region.on_damage_region)(registry.reg, dispatch_damage_region)
+            });
+        }
         if let Some(details) = DAMAGE_DETAILS.get() {
             return RegistrationError::from_code(unsafe {
                 (details.on_damage_details)(registry.reg, dispatch_damage_details)
@@ -853,7 +870,7 @@ unsafe extern "C" fn dispatch_damage(context: *const abi::NativeEntityDamage) ->
         let Some(context) = (unsafe { context.as_ref() }) else {
             return false;
         };
-        dispatch_damage_event(context, None, None)
+        dispatch_damage_event(context, None, None, None)
     })
 }
 
@@ -871,7 +888,28 @@ unsafe extern "C" fn dispatch_damage_details(
         if key.is_empty() {
             return false;
         }
-        dispatch_damage_event(&context.base, Some(key), Some(context.actor_tick))
+        dispatch_damage_event(&context.base, Some(key), Some(context.actor_tick), None)
+    })
+}
+
+unsafe extern "C" fn dispatch_damage_region(context: *const abi::NativeEntityDamageRegion) -> bool {
+    guard("native entity damage region", false, || {
+        // SAFETY: the complete extended context and registry key are borrowed for the call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let Ok(key) = std::str::from_utf8(unsafe { context.base.registry_key.bytes() }) else {
+            return false;
+        };
+        if key.is_empty() {
+            return false;
+        }
+        dispatch_damage_event(
+            &context.base.base,
+            Some(key),
+            Some(context.base.actor_tick),
+            usize::try_from(context.region).ok(),
+        )
     })
 }
 
@@ -879,6 +917,7 @@ fn dispatch_damage_event(
     context: &abi::NativeEntityDamage,
     registry_key: Option<&str>,
     actor_tick: Option<i32>,
+    region: Option<usize>,
 ) -> bool {
     let Some(callback) = DAMAGE.get() else {
         return false;
@@ -904,5 +943,6 @@ fn dispatch_damage_event(
         message_id,
         registry_key,
         actor_tick,
+        region,
     })
 }

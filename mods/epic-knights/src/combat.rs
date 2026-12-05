@@ -172,7 +172,7 @@ fn blocking_duration(item: &str) -> Option<std::num::NonZeroU32> {
     } else {
         let (weapon, _) = weapon_profile(item)?;
         if weapon.block_limit <= 0.0 {
-             return None;
+            return None;
         }
         500.0 / weapon.weight
     };

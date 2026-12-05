@@ -6102,6 +6102,40 @@ pub struct NativeEntitiesV1Riding {
     pub seat_policies: unsafe extern "C" fn(EntityRef, *const SeatPolicy, usize) -> bool,
 }
 
+/// Native damage with the exact published multipart region, or -1 when absent.
+#[repr(C)]
+pub struct NativeEntityDamageRegion {
+    pub base: NativeEntityDamageDetails,
+    pub region: i32,
+}
+
+pub type NativeEntityDamageRegionFn = unsafe extern "C" fn(*const NativeEntityDamageRegion) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1DamageRegion {
+    pub base: NativeEntitiesV1Riding,
+    pub on_damage_region: unsafe extern "C" fn(Reg, NativeEntityDamageRegionFn) -> i32,
+}
+
+#[test]
+fn native_entity_damage_region_layout() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(offset_of!(NativeEntityDamageRegion, base), 0);
+    assert_eq!(
+        offset_of!(NativeEntityDamageRegion, region),
+        size_of::<NativeEntityDamageDetails>()
+    );
+    assert_eq!(offset_of!(NativeEntitiesV1DamageRegion, base), 0);
+    assert_eq!(
+        offset_of!(NativeEntitiesV1DamageRegion, on_damage_region),
+        size_of::<NativeEntitiesV1Riding>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1DamageRegion>(),
+        size_of::<NativeEntitiesV1Riding>() + size_of::<usize>()
+    );
+}
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(

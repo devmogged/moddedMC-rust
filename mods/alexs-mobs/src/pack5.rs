@@ -1887,7 +1887,9 @@ pub(super) fn lifecycle_travel(
         super::bunfungus::KIND => super::bunfungus::travel(mob),
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::warped_mosco::KIND => super::warped_mosco::travel(mob),
-        super::alligator_snapping_turtle::KIND => super::alligator_snapping_turtle::travel_input(mob),
+        super::alligator_snapping_turtle::KIND => {
+            super::alligator_snapping_turtle::travel_input(mob)
+        }
         super::laviathan::KIND => super::laviathan::travel(world, mob),
         super::gelada_monkey::KIND => super::gelada_monkey::travel(mob),
         super::caiman::KIND => super::caiman::travel(mob),
