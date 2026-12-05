@@ -1092,6 +1092,7 @@ struct Host {
     ground: moddedmc_api::stacks::GroundEntities,
     ground_archive: moddedmc_api::stacks::JournaledGroundArchive,
     ground_experience: moddedmc_api::stacks::JournaledGroundExperience,
+    ground_custody: moddedmc_api::stacks::JournaledGroundCustody,
     magnet_transfers: player_transactions::MagnetTransfers,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
@@ -1738,8 +1739,8 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
-        // shortcut: needs host smithing ingredient predicates for each input role.
-        return ctx.parent.is_none() && slot < 3 && processing::safe_stack(stack);
+        // The live recipe predicate is checked during the managed change.
+        return slot < 3 && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
         return slot == 0 && processing::safe_stack(stack);
@@ -1954,16 +1955,18 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::smith_index(ctx.page) {
-        if ctx.parent.is_some() {
-            return;
-        }
         let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
         let Some(mut state) = processing::Smithing::decode(raw) else {
             return;
         };
-        if !state.replace_inputs(&before, &slots) {
+        let Ok(craft) = crafting::require() else {
+            return;
+        };
+        if !state.replace_inputs(&before, &slots, |role, raw| {
+            craft.smithing_ingredient(world, role, raw)
+        }) {
             return;
         }
         let Some(replacement) = state.encode(raw) else {
@@ -2313,7 +2316,8 @@ fn open(
             }
             if context.parent.is_some()
                 && (processing::craft_index(context.page).is_some()
-                    || processing::stone_index(context.page).is_some())
+                    || processing::stone_index(context.page).is_some()
+                    || processing::smith_index(context.page).is_some())
                 && (carries_id(entity, context.bag)
                     || !no_foreign_carrier(world, Some(entity.id()), context.bag)
                     || host.transfers.snapshot(entity).is_none_or(|snapshot| {
@@ -2551,7 +2555,6 @@ fn open(
                 }
                 Destination::SmithTake => {
                     let index = processing::smith_index(context.page)
-                        .filter(|_| context.parent.is_none())
                         .ok_or("Smithing menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2577,7 +2580,7 @@ fn open(
                         context.bag,
                         context.carrier_tier(),
                         context.page,
-                        None,
+                        context.parent,
                         true,
                     ))
                 }
@@ -2856,7 +2859,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if (anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some() {
+    if anvil_slot.is_some() && parent.is_some() {
         return false;
     }
     if smelting_page && (parent.is_some() || processing::Smelting::on_page(bag, page).is_none()) {
@@ -3415,11 +3418,10 @@ fn open(
                         processing::STONE_OPEN + slot as u64,
                         "minecraft:stonecutter",
                     );
-                } else if parent.is_none()
-                    && raw
-                        .as_deref()
-                        .and_then(processing::Smithing::decode)
-                        .is_some()
+                } else if raw
+                    .as_deref()
+                    .and_then(processing::Smithing::decode)
+                    .is_some()
                 {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -5032,6 +5034,59 @@ fn exclusive_linked_cooking_view(
     }) && matching.next().is_none()
 }
 
+fn cooking_projection_page(page: u8) -> bool {
+    page <= UPGRADES || page == processing::PAGE || processing::cooking_page_kind(page).is_some()
+}
+
+fn cooking_projection_slots(bag: &Bag, ctx: Context) -> Option<Vec<Stack>> {
+    if processing::cooking_page_kind(ctx.page).is_some() {
+        return Some(
+            processing::Smelting::on_page(bag, ctx.page)?
+                .1
+                .slots
+                .to_vec(),
+        );
+    }
+    Some(bag.page(ctx.page)?.to_vec())
+}
+
+// The live view can show a child while processing is driven by its root.
+// Reject stale preimages before publishing any of the participating bags.
+fn cooking_view_projection(
+    before: &Bag,
+    after: &Bag,
+    ctx: Context,
+    projection: &[Stack],
+) -> Option<Option<Vec<Stack>>> {
+    if !cooking_projection_page(ctx.page) {
+        return Some(None);
+    }
+    let old = cooking_projection_slots(before, ctx)?;
+    let new = cooking_projection_slots(after, ctx)?;
+    if old.len() != ctx.slots || new.len() != ctx.slots || projection.len() != SLOTS {
+        return None;
+    }
+    if !old.iter().zip(projection).all(|(a, b)| same_stack(a, b)) {
+        return None;
+    }
+    if old.iter().zip(&new).all(|(a, b)| same_stack(a, b)) {
+        return Some(None);
+    }
+    let mut replacement = projection.to_vec();
+    replacement[..ctx.slots].clone_from_slice(&new);
+    Some(Some(replacement))
+}
+
+fn cooking_member_views_clear(
+    root: u64,
+    members: &[u64],
+    contexts: impl IntoIterator<Item = Context>,
+) -> bool {
+    contexts.into_iter().all(|ctx| {
+        ctx.root().0 == root || (!members.contains(&ctx.root().0) && !members.contains(&ctx.bag))
+    })
+}
+
 fn tick_cooking(
     world: World<'_>,
     host: &Host,
@@ -5039,6 +5094,7 @@ fn tick_cooking(
     id: u64,
     tier: u8,
     placed: Option<Context>,
+    carried: Option<&moddedmc_api::player_transactions::InventorySnapshot>,
 ) -> u32 {
     let Some(&key) = KEY.get() else { return 0 };
     let Some(lock) = STORE_LOCK.lock().ok() else {
@@ -5060,87 +5116,101 @@ fn tick_cooking(
         {
             return 0;
         }
-    } else if store.root_lockout(id, tier).is_some() {
+    } else if store.root_lockout(id, tier).is_some()
+        || !carried.is_some_and(|snapshot| {
+            unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+                && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+        })
+    {
         return 0;
     }
     let linked = store.group_view(id, tier);
-    if let Some(link) = linked {
+    let (context, before_projection, contexts) = {
         let Ok(views) = ACTIVE.lock() else { return 0 };
+        let Some(view) = views.get(&id) else { return 0 };
+        let ctx = view.context;
+        if ctx.owner != owner
+            || ctx.root().0 != id
+            || !store.live_context(world, ctx)
+            || placed.is_some_and(|placed| placed != ctx)
+        {
+            return 0;
+        }
         // Closed linked archives are already processed by tick_closed_containers.
         // An open cooking tab or sole native storage view must update its
         // projection; never tick through competing linked endpoints.
-        if !exclusive_linked_cooking_view(
-            &store,
-            id,
-            owner,
-            link,
-            views.values().map(|view| view.context),
-        ) {
+        if linked.is_some_and(|link| {
+            !exclusive_linked_cooking_view(
+                &store,
+                id,
+                owner,
+                link,
+                views.values().map(|view| view.context),
+            )
+        }) {
             return 0;
         }
-    }
+        (
+            ctx,
+            view.projection.clone(),
+            views.values().map(|view| view.context).collect::<Vec<_>>(),
+        )
+    };
     let canonical = store.canonical(id);
-    let Some(bag) = store.bags.get_mut(&canonical) else {
+    let displayed = store.canonical(context.bag);
+    let Some(before_view) = store.bags.get(&displayed).cloned() else {
         return 0;
     };
-    if bag.infinity() != 0 {
+    let members = if linked.is_none() && cooking_projection_page(context.page) {
+        let mut members = carried.map_or_else(
+            || inception::members(&store, id),
+            |snapshot| inception::held_members(&store, id, snapshot),
+        );
+        members.retain(|&member| {
+            member == id
+                || (no_foreign_carrier(world, None, member)
+                    && cooking_member_views_clear(id, &[member], contexts.iter().copied()))
+        });
+        members
+    } else {
+        vec![canonical]
+    };
+    if cooking_projection_page(context.page) && !members.contains(&displayed) {
         return 0;
     }
-    let voided = processing::filtered_void(bag);
-    let (changed, xp) = if placed.is_none() {
-        processing::cooking_tick(world, bag, 20)
-    } else {
-        (false, 0)
-    };
-    let smelted = processing::smelting_tick(world, bag, 20);
-    let compacted = placed.is_some() && processing::automatic_compaction(world, bag);
-    let changed = changed | voided | smelted | compacted;
+    let mut changed = false;
+    let mut xp = 0u32;
+    for member in inception::upgrade_bags(&members) {
+        let Some(bag) = store.bags.get_mut(&member) else {
+            return 0;
+        };
+        if bag.infinity() != 0 {
+            continue;
+        }
+        changed |= processing::filtered_void(bag);
+        if placed.is_none() {
+            let (cooked, earned) = processing::cooking_tick(world, bag, 20);
+            changed |= cooked;
+            xp = xp.saturating_add(earned);
+        }
+        changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
+        if placed.is_some()
+            && let Some(bag) = store.bags.get_mut(&member)
+        {
+            changed |= processing::automatic_compaction(world, bag);
+        }
+    }
     if !changed {
         return 0;
     }
-    let native_view = processing::native_cooking_view(bag);
-    let snapshot = bag.clone();
-    let (context, projection) = {
-        let Ok(mut views) = ACTIVE.lock() else {
-            return 0;
-        };
-        if views
-            .get(&id)
-            .is_some_and(|view| view.context.owner != owner)
-        {
-            views.remove(&id);
-        }
-        let context = views.get(&id).map(|view| view.context);
-        let projection = views.get(&id).and_then(|view| {
-            let ctx = view.context;
-            if ctx.bag != id
-                || (ctx.page > UPGRADES
-                    && ctx.page != processing::PAGE
-                    && processing::cooking_page_kind(ctx.page).is_none())
-            {
-                return None;
-            }
-            let smelting = processing::Smelting::on_page(bag, ctx.page);
-            let page = if processing::cooking_page_kind(ctx.page).is_some() {
-                smelting.as_ref()?.1.slots.as_slice()
-            } else {
-                bag.page(ctx.page)?
-            };
-            if page.len() != ctx.slots || view.projection.len() != SLOTS {
-                return None;
-            }
-            if page
-                .iter()
-                .zip(&view.projection)
-                .all(|(a, b)| same_stack(a, b))
-            {
-                return None;
-            }
-            let mut projection = view.projection.clone();
-            projection[..ctx.slots].clone_from_slice(page);
-            Some(projection)
-        });
-        (context, projection)
+    let Some(snapshot) = store.bags.get(&displayed).cloned() else {
+        return 0;
+    };
+    let native_view = processing::native_cooking_view(&before_view);
+    let Some(projection) =
+        cooking_view_projection(&before_view, &snapshot, context, &before_projection)
+    else {
+        return 0;
     };
     drop(lock);
     // The native managed view lock precedes STORE_LOCK, as it does for click
@@ -5152,7 +5222,15 @@ fn tick_cooking(
         let Ok(mut views) = ACTIVE.lock() else {
             return false;
         };
-        if views.get(&id).map(|view| view.context) != context
+        if !views.get(&id).is_some_and(|view| {
+            view.context == context
+                && view.projection.len() == before_projection.len()
+                && view
+                    .projection
+                    .iter()
+                    .zip(&before_projection)
+                    .all(|(a, b)| same_stack(a, b))
+        }) || !cooking_member_views_clear(id, &members, views.values().map(|view| view.context))
             || linked.is_some_and(|link| {
                 !exclusive_linked_cooking_view(
                     &store,
@@ -5162,7 +5240,7 @@ fn tick_cooking(
                     views.values().map(|view| view.context),
                 )
             })
-            || placed.is_some_and(|ctx| !store.live_context(world, ctx))
+            || !store.live_context(world, context)
             || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
             || !write(world, &store)
         {
@@ -5179,12 +5257,11 @@ fn tick_cooking(
         }
         true
     };
-    let native_projection = context.is_some_and(|ctx| {
-        processing::cooking_page_kind(ctx.page).is_some() || (native_view && ctx.page != UPGRADES)
-    });
-    let committed = if native_projection
-        && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get())
-    {
+    let native_projection = processing::cooking_page_kind(context.page).is_some()
+        || (native_view && context.page != UPGRADES);
+    let committed = if native_projection && let Some(projection) = &projection {
+        let Some(&kind) = KIND.get() else { return 0 };
+        let ctx = context;
         let mut access = vec![
             Access {
                 take: false,
@@ -5204,11 +5281,7 @@ fn tick_cooking(
     } else {
         persist()
     };
-    if committed
-        && !native_projection
-        && projection.is_some()
-        && let Some(context) = context
-    {
+    if committed && !native_projection && projection.is_some() {
         queue(
             world,
             owner,
@@ -5271,7 +5344,9 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
                 tick_closed_containers(world, host, entity, id, tier, now);
             }
             let xp = if cooking && closed == Some(false) {
-                tick_cooking(world, host, owner, id, tier, None)
+                host.transfers.snapshot(entity).map_or(0, |snapshot| {
+                    tick_cooking(world, host, owner, id, tier, None, Some(&snapshot))
+                })
             } else {
                 0
             };
@@ -5328,7 +5403,10 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
                     | tank::process_bag_except(bag, now, page.and_then(tank::index));
                 if member != id || active_page.is_none() {
                     changed |= processing::automatic_compaction(world, bag);
-                    if now.is_multiple_of(20) && bag.infinity() == 0 {
+                    if now.is_multiple_of(20)
+                        && bag.infinity() == 0
+                        && !active_page.is_some_and(cooking_projection_page)
+                    {
                         changed |= processing::filtered_void(bag);
                         cook = true;
                     }
@@ -5347,7 +5425,7 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
     // Live menus must publish cooking slot changes through the native menu
     // transaction, never by independently rewriting the backing archive.
     for ctx in open_cooking {
-        tick_cooking(world, host, ctx.owner, ctx.bag, ctx.tier, Some(ctx));
+        tick_cooking(world, host, ctx.owner, ctx.bag, ctx.tier, Some(ctx), None);
     }
 }
 
@@ -5898,6 +5976,7 @@ impl Mod for Backpacks {
             ground: moddedmc_api::stacks::require_ground_entities()?,
             ground_archive: moddedmc_api::stacks::require_journaled_ground_archive()?,
             ground_experience: moddedmc_api::stacks::require_journaled_ground_experience()?,
+            ground_custody: moddedmc_api::stacks::require_journaled_ground_custody()?,
             magnet_transfers: player_transactions::require_magnet_transfers()?,
             tags,
             saved: saved_data::require()?,
@@ -7346,6 +7425,104 @@ mod tests {
         assert!(!store.valid_change(ctx, &[marker(INCEPTION), marker(INCEPTION)]));
         assert!(store.valid_change(ctx, &[marker(INCEPTION), None]));
     }
+    #[test]
+    fn nested_smithing_page_binds_changes_to_current_child() {
+        let mut store = Store::default();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = marker(INCEPTION);
+        parent.items[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
+        store.bags.insert(1, parent);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker("sophisticatedbackpacks:smithing_upgrade");
+        store.bags.insert(2, child);
+        let ctx = Context {
+            bag: 2,
+            owner: owner(7),
+            tier: 0,
+            page: processing::SMITH_FIRST_PAGE,
+            menu: 9,
+            slots: 3,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: Some(Parent {
+                bag: 1,
+                tier: 2,
+                slot: 0,
+            }),
+            link: None,
+            placed: None,
+        };
+        assert!(store.valid_context(ctx));
+        let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();
+        assert!(accepts_item(ctx, 0, &template));
+        assert!(!accepts_item(ctx, 3, &template));
+        let raw = store.recipe_upgrade_mut(ctx, 0).unwrap();
+        let mut state = processing::Smithing::decode(raw).unwrap();
+        assert!(state.replace_inputs(
+            &[None, None, None],
+            &[Some(template), None, None],
+            |_, _| true,
+        ));
+        *raw = state.encode(raw).unwrap();
+        assert!(store.bags[&1].has_inception());
+        let raw = store.bags[&2].upgrades[0].as_deref().unwrap();
+        assert_eq!(processing::Smithing::decode(raw).unwrap(), state);
+        store.bags.get_mut(&1).unwrap().items.swap(0, 1);
+        assert!(store.recipe_upgrade_mut(ctx, 0).is_none());
+        store.bags.get_mut(&1).unwrap().items.swap(0, 1);
+        store.bags.get_mut(&1).unwrap().items[1] =
+            Some(identified("sophisticatedbackpacks:backpack", 2));
+        assert!(store.recipe_upgrade_mut(ctx, 0).is_none());
+    }
+
+    #[test]
+    fn nested_cooking_view_updates_child_slots_and_rejects_stale_projection() {
+        let mut before = Bag::new(0);
+        before.items[0] = marker("minecraft:raw_iron");
+        let mut after = before.clone();
+        after.items[0] = marker("minecraft:iron_ingot");
+        let ctx = Context {
+            bag: 2,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 9,
+            slots: before.count(0),
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: Some(Parent {
+                bag: 1,
+                tier: 2,
+                slot: 0,
+            }),
+            link: None,
+            placed: None,
+        };
+        let mut projection = vec![None; SLOTS];
+        projection[..ctx.slots].clone_from_slice(before.page(0).unwrap());
+        projection[45] = marker("minecraft:arrow");
+        let replacement = cooking_view_projection(&before, &after, ctx, &projection)
+            .unwrap()
+            .unwrap();
+        assert!(same_stack(&replacement[0], &after.items[0]));
+        assert!(same_stack(&replacement[45], &projection[45]));
+        assert_eq!(
+            cooking_view_projection(&before, &before, ctx, &projection),
+            Some(None)
+        );
+        assert!(cooking_view_projection(&before, &after, ctx, &replacement).is_none());
+        assert!(cooking_member_views_clear(1, &[1, 2], [ctx]));
+        let foreign = Context {
+            parent: None,
+            owner: owner(8),
+            ..ctx
+        };
+        assert!(!cooking_member_views_clear(1, &[1, 2], [ctx, foreign]));
+        assert!(cooking_member_views_clear(1, &[1, 3], [ctx, foreign]));
+    }
+
     #[test]
     fn selector_lockouts_preserve_storage_and_bind_displayed_child_to_owner() {
         let mut store = Store::default();

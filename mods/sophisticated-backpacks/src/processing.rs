@@ -752,7 +752,12 @@ impl Smithing {
         )
     }
 
-    pub fn replace_inputs(&mut self, before: &[Stack], slots: &[Stack]) -> bool {
+    pub fn replace_inputs(
+        &mut self,
+        before: &[Stack],
+        slots: &[Stack],
+        accepts: impl Fn(crafting::SmithingRole, &[u8]) -> bool,
+    ) -> bool {
         if before.len() != 3
             || slots.len() != 3
             || before
@@ -765,6 +770,22 @@ impl Smithing {
                 .any(|raw| !safe_stack(raw) || amount(raw).is_none())
         {
             return false;
+        }
+        use crafting::SmithingRole::{Addition, Base, Template};
+        for ((old, new), role) in before.iter().zip(slots).zip([Template, Base, Addition]) {
+            let Some(raw) = new.as_deref() else {
+                continue;
+            };
+            // Permit removal of inputs saved before role validation or a recipe reload.
+            if old
+                .as_deref()
+                .is_some_and(|old| same_item(old, raw) && amount(raw) <= amount(old))
+            {
+                continue;
+            }
+            if !accepts(role, raw) {
+                return false;
+            }
         }
         self.slots.clone_from_slice(slots);
         true
@@ -1593,7 +1614,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
         return false;
     }
     let mut inventories = [(0, bag.clone())];
-    if !smelting_tick_inventory(world, &mut inventories, 0, ticks) {
+    if !smelting_tick_inventory(world, &mut inventories, 0, ticks, true, true) {
         return false;
     }
     let [(_, trial)] = inventories;
@@ -1601,8 +1622,8 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
     true
 }
 
-/// A closed parent can publish all of its validated processing inventories in
-/// the same archive write. A child-installed upgrade still uses its own bag.
+/// The caller publishes the validated inventories and cooking state together.
+/// A child-installed upgrade still uses its own bag.
 pub(super) fn smelting_tick_ordered(
     world: World<'_>,
     store: &mut Store,
@@ -1618,7 +1639,9 @@ pub(super) fn smelting_tick_ordered(
     }) {
         return false;
     }
-    let order = inception::ordered(store, owner, allowed, inception::inventories_enabled());
+    let use_items = inception::inventories_enabled();
+    let use_tanks = inception::upgrades_enabled();
+    let order = inception::ordered(store, owner, allowed, use_items || use_tanks);
     if order.as_slice() == [owner] {
         return store
             .bags
@@ -1632,7 +1655,7 @@ pub(super) fn smelting_tick_ordered(
     else {
         return false;
     };
-    if !smelting_tick_inventory(world, &mut inventories, owner, ticks) {
+    if !smelting_tick_inventory(world, &mut inventories, owner, ticks, use_items, use_tanks) {
         return false;
     }
     for (id, bag) in inventories {
@@ -1641,11 +1664,37 @@ pub(super) fn smelting_tick_ordered(
     true
 }
 
+// Fluid handlers follow the contained-upgrade switch, independently of the
+// item inventory switch. Retain fractional XP and every unaccepted millibucket.
+fn push_cooking_xp(
+    inventories: &mut [(u64, Bag)],
+    owner: u64,
+    use_tanks: bool,
+    experience: &mut f32,
+) {
+    let offered = (*experience * 20.0) as u32;
+    let mut remaining = offered;
+    for (id, bag) in inventories {
+        if remaining == 0 {
+            break;
+        }
+        if *id != owner && !use_tanks {
+            continue;
+        }
+        if let Some(accepted) = tank::transfer_bag(bag, xp::FLUID, remaining, true) {
+            remaining -= accepted;
+        }
+    }
+    *experience = (*experience - (offered - remaining) as f32 / 20.0).max(0.0);
+}
+
 fn smelting_tick_inventory(
     world: World<'_>,
     inventories: &mut [(u64, Bag)],
     owner: u64,
     ticks: u32,
+    use_items: bool,
+    use_tanks: bool,
 ) -> bool {
     let Some(owner_index) = inventories.iter().position(|(id, _)| *id == owner) else {
         return false;
@@ -1675,7 +1724,11 @@ fn smelting_tick_inventory(
             return false;
         }
         let (pushed, changed) = state.advance_auto(
-            inventories,
+            if use_items {
+                &mut *inventories
+            } else {
+                &mut inventories[owner_index..=owner_index]
+            },
             owner,
             ticks,
             kind,
@@ -1687,23 +1740,7 @@ fn smelting_tick_inventory(
         );
         moved = changed;
         if pushed {
-            let trial = &mut inventories[owner_index].1;
-            let capacity = tank::capacity(trial, &trial.upgrades);
-            for upgrade in &mut trial.upgrades {
-                let Some(raw) = upgrade.as_deref() else {
-                    continue;
-                };
-                let Some(mut tank) = tank::Tank::decode(raw) else {
-                    continue;
-                };
-                let moved = tank.insert(xp::FLUID, (state.experience * 20.0) as u32, capacity);
-                if moved > 0
-                    && let Some(encoded) = tank.encode(raw)
-                {
-                    *upgrade = Some(encoded);
-                    state.experience = (state.experience - moved as f32 / 20.0).max(0.0);
-                }
-            }
+            push_cooking_xp(inventories, owner, use_tanks, &mut state.experience);
         }
     } else {
         state.advance_kind(
@@ -3328,8 +3365,8 @@ mod tests {
                 .preview_with(|_, _, _| panic!("empty input"))
                 .is_none()
         );
-        assert!(smith.replace_inputs(&[None, None, None], &inputs));
-        assert!(!smith.replace_inputs(&[None, None, None], &inputs));
+        assert!(smith.replace_inputs(&[None, None, None], &inputs, |_, _| true));
+        assert!(!smith.replace_inputs(&[None, None, None], &inputs, |_, _| true));
         let saved = smith.encode(&raw).unwrap();
         assert_eq!(Smithing::decode(&saved), Some(smith.clone()));
         assert!(Smithing::decode(&stack("sophisticatedbackpacks:crafting_upgrade", 1)).is_none());
@@ -3366,6 +3403,39 @@ mod tests {
         );
         assert!(next.take(&preview, &[None], |_| Some(1), 64).is_none());
         assert_eq!(Smithing::decode(&next.encode(&raw).unwrap()), Some(next));
+    }
+
+    #[test]
+    fn smithing_admission_checks_roles_and_allows_legacy_extraction() {
+        use crafting::SmithingRole::{Addition, Base, Template};
+        let mut state = Smithing::default();
+        let inputs = [
+            Some(stack("minecraft:netherite_upgrade_smithing_template", 2)),
+            Some(stack("minecraft:diamond_sword", 1)),
+            Some(stack("minecraft:netherite_ingot", 3)),
+        ];
+        let accepts = |role, raw: &[u8]| {
+            item_id(raw).as_deref()
+                == Some(match role {
+                    Template => "minecraft:netherite_upgrade_smithing_template",
+                    Base => "minecraft:diamond_sword",
+                    Addition => "minecraft:netherite_ingot",
+                })
+        };
+        let mut swapped = inputs.clone();
+        swapped.swap(0, 2);
+        assert!(!state.replace_inputs(&[None, None, None], &swapped, accepts));
+        assert_eq!(state.slots, [None, None, None]);
+        assert!(state.replace_inputs(&[None, None, None], &inputs, accepts));
+        let mut increased = inputs.clone();
+        increased[0] = Some(stack("minecraft:netherite_upgrade_smithing_template", 3));
+        assert!(!state.replace_inputs(&inputs, &increased, |_, _| false));
+        assert_eq!(state.slots, inputs);
+        let mut reduced = inputs.clone();
+        reduced[0] = Some(stack("minecraft:netherite_upgrade_smithing_template", 1));
+        reduced[1] = None;
+        assert!(state.replace_inputs(&inputs, &reduced, |_, _| false));
+        assert_eq!(state.slots, reduced);
     }
 
     #[test]
@@ -4011,6 +4081,40 @@ mod tests {
             let saved = state.encode(&upgrade).unwrap();
             assert_eq!(self::Smelting::decode(&saved), Some(state));
         }
+    }
+
+    #[test]
+    fn automatic_cooking_xp_routes_tanks_independently_of_item_storage() {
+        let mut child = Bag::new(0);
+        let mut root = Bag::new(2);
+        let mut incompatible = tank::Tank::default();
+        incompatible.insert("minecraft:water", 1, 1000);
+        let raw = marker(tank::ID).unwrap();
+        root.upgrades[0] = Some(raw.clone());
+        child.upgrades[0] = incompatible.encode(&raw);
+        let mut next = Bag::new(0);
+        let capacity = tank::capacity(&next, &next.upgrades);
+        let mut almost_full = tank::Tank::default();
+        almost_full.insert(xp::FLUID, capacity - 2, capacity);
+        next.upgrades[0] = almost_full.encode(&raw);
+        let mut inventories = [(2, child), (3, next), (1, root)];
+        let balance = |bag: &Bag| {
+            tank::Tank::decode(bag.upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        let mut experience = 0.375;
+        push_cooking_xp(&mut inventories, 1, true, &mut experience);
+        assert_eq!(balance(&inventories[0].1), 1);
+        assert_eq!(balance(&inventories[1].1), capacity);
+        assert_eq!(balance(&inventories[2].1), 5);
+        assert!((experience - 0.025).abs() < 0.00001);
+        inventories[1].1.upgrades[0] = Some(raw);
+        experience = 1.0;
+        push_cooking_xp(&mut inventories, 1, false, &mut experience);
+        assert_eq!(balance(&inventories[1].1), 0);
+        assert_eq!(balance(&inventories[2].1), 25);
+        assert_eq!(experience, 0.0);
     }
 
     #[test]

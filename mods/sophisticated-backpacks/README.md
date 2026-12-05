@@ -98,6 +98,11 @@ are unaffected. Manual jukebox controls remain available; with the option
 enabled, only equipment slots (including the selected main hand and offhand)
 refresh carried playback. A temporary move into ordinary inventory can
 resume playback before the keep-alive timeout.
+Carried magnet XP collection requires the guarded ground custody extension
+from host PR #2024 (a7e894e6d). The orb debit, tank archive credit and exact
+player checkpoint are journaled together; a changed inventory, cursor,
+selection or live menu invalidates the captured token. Placed magnets
+continue to use the existing ground experience journal.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.
@@ -134,14 +139,14 @@ release's dedicated tool menus. Cooking requires native typed recipe,
 time and XP queries.
 
 The smithing upgrade opens its own managed page from the upgrade slot or
-processing control. The first three slots hold the template, base and
+processing control, including the upgrade slot of a nested backpack. The first three slots hold the template, base and
 addition on the upgrade item itself; the fifth slot previews the native
 smithing result. Click the result to consume one of each input and deposit
 the output into backpack storage. If the output does not fit, the inputs
-are unchanged. The host does not yet expose per-role ingredient predicates,
-shift-click on result controls or transactional result pickup into the
-cursor/player inventory. Input slots accept safe stacks and only valid
-complete recipes produce a result.
+are unchanged. Input changes are checked against the live recipe manager's
+template, base and addition predicates. Existing inputs can be removed even
+after recipes change. Result controls do not yet support shift-click or
+transactional result pickup into the cursor/player inventory.
 
 The anvil upgrade has a separate managed page, also accessible from its
 upgrade slot. Put the base item and optional addition in the first two slots;
