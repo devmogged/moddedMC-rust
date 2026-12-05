@@ -798,10 +798,9 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
     if pending.finished {
         // The host durably replaces the exact yard record and queues the
         // matching item together. Rejection leaves the refund for a later tick.
-        let bytes = take_refund(&mut pending, |stack| {
+        let (replacement, bytes) = plan_refund(fields, pending, |stack| {
             api.stacks.info(stack).map(|info| info.max_count)
         })?;
-        let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
         return api
             .block_outputs
             .item(
@@ -951,6 +950,21 @@ fn has_refund(job: &ServiceJob) -> bool {
 
 fn step_has_refund(step: &ServiceStep) -> bool {
     step.refund_stack.is_some() || step.refund.as_ref().is_some_and(|(_, amount)| *amount > 0)
+}
+
+// Plan a single publication from the persisted image. The caller commits
+// this replacement and item together through the host's block-output journal.
+fn plan_refund(
+    fields: Compound,
+    mut pending: ServiceJob,
+    max_count: impl FnOnce(&[u8]) -> Option<u32>,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    if !pending.finished {
+        return None;
+    }
+    let bytes = take_refund(&mut pending, max_count)?;
+    let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
+    Some((replacement, bytes))
 }
 
 fn take_refund(
@@ -2667,6 +2681,80 @@ mod tests {
         assert_eq!(ship.health, max);
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn refund_publication_replans_from_preimage_and_retires_only_committed_items() {
+        let stack = |name: &str, marker| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), fastnbt::Value::String(name.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+                (
+                    "components".into(),
+                    fastnbt::Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        fastnbt::Value::Int(marker),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let shield = stack("minecraft:shield", 1);
+        let banner = stack("minecraft:blue_banner", 2);
+        let mut pending = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 0,
+            elapsed: 260,
+            step: ServiceStep {
+                operation: Service::Shield {
+                    slot: 0,
+                    install: false,
+                },
+                refund: None,
+                refund_stack: Some(shield.clone()),
+                fitted: None,
+            },
+            additional: vec![ServiceStep {
+                operation: Service::Banner {
+                    sail: true,
+                    install: false,
+                },
+                refund: None,
+                refund_stack: Some(banner.clone()),
+                fitted: None,
+            }],
+            finished: false,
+        };
+        let unfinished = service_image(Compound::new(), Some(&pending)).unwrap();
+        let fields: Compound = fastnbt::from_bytes(&unfinished).unwrap();
+        let restored = service_job(&fields).unwrap();
+        assert!(plan_refund(fields, restored, |_| Some(64)).is_none());
+        pending.finished = true;
+        let original = service_image(
+            Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]),
+            Some(&pending),
+        )
+        .unwrap();
+        let plan = |image: &[u8]| {
+            let fields: Compound = fastnbt::from_bytes(image).unwrap();
+            let pending = service_job(&fields)?;
+            plan_refund(fields, pending, |_| Some(64))
+        };
+        // Before the host commits, retrying the exact persisted preimage
+        // proposes the same first output; it cannot consume the second one.
+        let (next, output) = plan(&original).unwrap();
+        let (_, retried) = plan(&original).unwrap();
+        assert_eq!(output, shield);
+        assert_eq!(retried, shield);
+        // After the committed replacement is recovered, the shield is gone
+        // from intent, regardless of whether the ship is loaded.
+        let (empty, output) = plan(&next).unwrap();
+        assert_eq!(output, banner);
+        assert!(plan(&empty).is_none());
+        assert!(plan(&empty).is_none());
+        let fields: Compound = fastnbt::from_bytes(&empty).unwrap();
+        assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
     }
 
     #[test]
