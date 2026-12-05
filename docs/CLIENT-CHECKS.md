@@ -394,6 +394,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts
   leave inventory and adjacent blocks unchanged. Fresh/restart bot checks pass.
+  The [actual-client cost fixture](../tests/client/create-logistics-chain-cost.txt)
+  passes 91/91: both main slots consumed, two marked offhand chains remain,
+  duplicate and shortage attempts conserve stock, and the original span and
+  exact remaining components survive restart. Both captures inspected: the
+  connection and insufficient-chain action bars are visible.
   Sneak-wrench the middle conveyor of two spans (eight and six blocks); the
   five chains and one conveyor return directly, both peers disconnect, and
   creative pickup adds nothing. Fresh/restart bot checks pass.

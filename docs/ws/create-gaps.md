@@ -520,6 +520,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   insertion while the vanilla pick hit a block behind the chain. The passing
   fixture removes that background hit and explicitly asserts a miss before
   using the chain. Block-targeted strand input remains to investigate.
+  The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
+  91/91 on the same archive, DLL and server. One main-inventory chain, one
+  selected chain and one of three component-marked offhand chains buy the
+  eight-block span. Duplicate and unaffordable attempts retain both remaining
+  stacks, the rejected third endpoint stays unconnected, and the exact marker
+  and reciprocal original link survive restart. Both screenshots inspected:
+  the connection and insufficient-chain action bars and held counts are visible.
+  Report: `run/70-chain-cost-client-v1.json`.
   Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
   pending. Direct package removal now uses the clipped native use ray (#622)

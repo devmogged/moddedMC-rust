@@ -1,0 +1,99 @@
+# Real survival clicks debit the release's main inventory/selected/offhand
+# order, preserve components, and reject duplicate or unaffordable spans.
+seed 1795489417605656088
+area -5 145 -5 13 155 13
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 13 149 13 minecraft:smooth_stone
+cmd fill -5 150 -5 13 155 13 minecraft:air
+cmd setblock 0 150 0 create:chain_conveyor
+cmd setblock 8 150 0 create:chain_conveyor
+cmd setblock 8 150 8 create:chain_conveyor
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 1
+cmd item replace entity TestClient inventory.0 with minecraft:iron_chain 1
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_chain[minecraft:custom_data={Marker:17}] 3
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[8.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[8.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 150 0 Connections
+expect block data:.*8, 0, 0
+cmd data get block 8 150 0 Connections
+expect block data:.*-8, 0, 0
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:9b}]
+expect Found no elements matching
+cmd data get entity TestClient equipment.offhand.count
+expect following entity data: 2$
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data".Marker
+expect following entity data: 17$
+client screenshot {"name":"chain-cost-offhand"}
+# A duplicate attempt must leave both remaining stacks unchanged.
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain
+client-step 10 wait_ticks {"ticks":10}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[0.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+cmd data get entity TestClient equipment.offhand.count
+expect following entity data: 2$
+# An eight-block link costs three; two chains cannot create another link.
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_chain[minecraft:custom_data={Marker:17}] 1
+client camera {"pos":[8.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[8.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[8.5,150,10.5],"yaw":180,"pitch":30}
+client look_at {"pos":[8.5,150.375,8.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,8]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 8 150 8 Connections
+expect block data: \[\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+cmd data get entity TestClient equipment.offhand.count
+expect following entity data: 1$
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data".Marker
+expect following entity data: 17$
+client screenshot {"name":"chain-cost-shortage"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 150 0 Connections
+expect block data:.*8, 0, 0
+cmd data get block 8 150 0 Connections
+expect block data:.*-8, 0, 0
+cmd data get block 8 150 8 Connections
+expect block data: \[\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+cmd data get entity TestClient equipment.offhand.count
+expect following entity data: 1$
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data".Marker
+expect following entity data: 17$
+client assert_no_render_errors
+stop
