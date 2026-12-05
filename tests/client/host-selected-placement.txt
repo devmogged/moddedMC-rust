@@ -1,4 +1,4 @@
-# The fixture's command exercises the SDK against the two built-in recipes.
+# The fixture's commands exercise the SDK against vanilla and built-in mod recipes.
 seed 12345
 area -2 145 -2 2 155 2
 start
@@ -11,6 +11,7 @@ cmd item replace entity TestClient hotbar.1 with minecraft:milk_bucket 1
 cmd item replace entity TestClient hotbar.2 with minecraft:paper[minecraft:custom_name="Named candidate"] 2
 cmd item replace entity TestClient hotbar.3 with minecraft:stick 4
 cmd item replace entity TestClient hotbar.4 with minecraft:paper 1
+cmd item replace entity TestClient hotbar.5 with minecraft:oak_planks 3
 client-step 20 wait_ticks {"ticks":20}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/placement_probe"}
@@ -32,6 +33,8 @@ client assert_result {"pointer":"/slots/39/item","equals":"minecraft:stick"}
 client assert_result {"pointer":"/slots/39/count","equals":4}
 client assert_result {"pointer":"/slots/40/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/41/count","equals":3}
 client screenshot {"name":"selected-placement-inventory","hide_hud":false}
 client close_screen
 stop

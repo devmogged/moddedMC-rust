@@ -13,6 +13,7 @@ cmd item replace entity tester hotbar.1 with minecraft:milk_bucket 1
 cmd item replace entity tester hotbar.2 with minecraft:paper[minecraft:custom_name="Named candidate"] 2
 cmd item replace entity tester hotbar.3 with minecraft:stick 4
 cmd item replace entity tester hotbar.4 with minecraft:paper 1
+cmd item replace entity tester hotbar.5 with minecraft:oak_planks 3
 wait 1
 bot cmd placement_probe
 await selected placement tag=0 passed=true

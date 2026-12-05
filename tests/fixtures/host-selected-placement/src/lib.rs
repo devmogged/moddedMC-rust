@@ -15,7 +15,9 @@ impl Mod for Fixture {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
-        crafting::require()?.require_selected_placement()
+        let crafting = crafting::require()?;
+        crafting.require_selected_placement()?;
+        crafting.require_discover_recipe()
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -48,7 +50,7 @@ impl Mod for Fixture {
 fn discovery(tag: u64, world: World<'_>, entity: Entity<'_>) -> Option<bool> {
     let crafting = crafting::require().ok()?;
     crafting.require_discover_recipe().ok()?;
-    let inputs = (0..5)
+    let inputs = (0..6)
         .map(|i| entity.player_inventory_stack(i))
         .collect::<Option<Vec<_>>>()?;
     let query = |output, inputs: &[Vec<u8>], filter, suffix| {
@@ -59,6 +61,8 @@ fn discovery(tag: u64, world: World<'_>, entity: Entity<'_>) -> Option<bool> {
     }
     let shaped = query("minecraft:amethyst_shard", &inputs[2..4], "", "")?;
     let shapeless = query("minecraft:gold_ingot", &inputs[..2], "", "")?;
+    // Vanilla sticks use the planks tag and repeat the same representative.
+    let vanilla = query("minecraft:stick", &inputs[5..6], "", "")?;
     let output: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(&shaped.recipe.result).ok()?;
     let count = matches!(
@@ -74,6 +78,10 @@ fn discovery(tag: u64, world: World<'_>, entity: Entity<'_>) -> Option<bool> {
             && shapeless.recipe.id.as_deref() == Some("placement_test:01_first")
             && (shapeless.width, shapeless.height, shapeless.shaped) == (2, 1, false)
             && shapeless.cells == inputs[..2]
+            && vanilla.recipe.serializer == "minecraft:crafting_shaped"
+            && (vanilla.width, vanilla.height, vanilla.shaped) == (1, 2, true)
+            && vanilla.cells == [inputs[5].clone(), inputs[5].clone()]
+            && query("minecraft:stick", &inputs[5..6], "", "stick").is_none()
             && query("minecraft:amethyst_shard", &inputs[2..4], "", "_discovery").is_none()
             && query("minecraft:amethyst_shard", &inputs[2..5], "", "").is_none()
             && query(
