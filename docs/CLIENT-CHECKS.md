@@ -421,7 +421,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   passes punctuation, stale and oversized submission rejection, exact filter
   preservation, restart and return. The dedicated
   [client category name fixture](../tests/client/create-logistics-category-name.txt)
-  was blocked before execution by an occupied graphical slot.
+  passed 56/56 on archive `85861BC98906EB6FAC83CC4322385CF0792B5D575ED09A69D37B522C7972ED8A`.
+  The client typed all 28 characters and the exact filter persisted after restart;
+  all three screenshots were inspected. The list/detail still use the fallback
+  dialog, rather than the released Create GUI.
 - **[review]** Connect two stock sources at the same coordinates in separate loaded dimensions.
   Disable the remote link and verify a strict shortage leaves both inventories
   unchanged; enable it and request 25 diamonds (12 local, 13 remote). Both

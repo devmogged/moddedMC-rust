@@ -483,8 +483,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   units and punctuation. The fresh/restart category-name scenario passed on
   archive SHA-256 `85861BC98906EB6FAC83CC4322385CF0792B5D575ED09A69D37B522C7972ED8A`:
   exact filter data, stale and oversized submission rejection, persisted name,
-  and one returned filter. The real-client fixture exists but was blocked by the
-  occupied graphical slot; the released client GUI remains outstanding.
+  and one returned filter (corrected wire replay in run/70-category-name-v4).
+  Actual client fixture passed 56/56 on the same archive and integrated server
+  `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  All 28 characters were accepted and the exact renamed filter persisted after
+  reconnect/restart. Three inspected screenshots show the category list, detail
+  and readable input panel. The original Create category GUI remains outstanding.
   Loaded-dimension stock sources share the same network, with dimension-qualified
   identities, priorities, order fragments and exact debit/rollback. A strict order
   of 25 fails with the Nether link disabled; enabling it produces 12 Overworld
