@@ -4514,6 +4514,28 @@ pub struct MultiEntityCasV1Archive {
     ) -> bool,
 }
 
+/// The v1 prefix plus a direct player participant outside managed menus.
+#[repr(C)]
+pub struct MultiEntityCasV2 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, usize) -> bool,
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
@@ -4575,6 +4597,21 @@ pub struct ArchiveDropsV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2 {
+    pub base: ArchiveDropsV1,
+    /// Planner emits archive replacement at key zero and exact stacks at keys 1..N.
+    pub discard: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -4583,6 +4620,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<OutputCellGuard>(), 40);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
+    assert_eq!(size_of::<ArchiveDropsV2>(), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
@@ -4703,6 +4742,34 @@ pub struct ActorTransactionV2 {
         data_count: usize,
         block: *const ContentEntityEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV3 {
+    pub base: ActorTransactionV2,
+    /// Replace an actor payload and archive and queue a batch of native actors.
+    pub compare_publish: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+        *const NativeEntitySpawn,
+        usize,
+    ) -> bool,
+}
+
+#[test]
+fn actor_transaction_v3_layout() {
+    assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3, compare_publish),
+        size_of::<ActorTransactionV2>()
+    );
+    assert_eq!(
+        size_of::<ActorTransactionV3>(),
+        size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
 }
 
 #[repr(C)]

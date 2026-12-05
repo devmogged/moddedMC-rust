@@ -20,6 +20,14 @@ pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
     spawn,
 };
 
+pub static TABLE_V2: abi::ArchiveDropsV2 = abi::ArchiveDropsV2 {
+    base: abi::ArchiveDropsV1 {
+        size: size_of::<abi::ArchiveDropsV2>(),
+        spawn,
+    },
+    discard: crate::entities::discard_archive_drops,
+};
+
 pub fn transfer(archive: Edit, plans: &[DropPlan]) -> Option<Transfer> {
     if !matches!(archive.target, Target::Archive(_)) || plans.len() > abi::MAX_BLOCK_BREAK_DROPS {
         return None;

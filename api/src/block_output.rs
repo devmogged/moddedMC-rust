@@ -48,6 +48,75 @@ pub fn require_archive_drops() -> Result<ArchiveDrops, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 1) }.map(ArchiveDrops)
 }
 
+#[derive(Clone, Copy)]
+pub struct ArchiveDiscard(&'static abi::ArchiveDropsV2);
+
+pub fn require_archive_discard() -> Result<ArchiveDiscard, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:archive_drops v2.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ArchiveDiscard)
+}
+
+impl ArchiveDiscard {
+    /// Remove one root entity, replace its claim archive and queue exact drops
+    /// from a single durable decision. The planner must not perform side effects.
+    pub fn discard<F>(
+        self,
+        world: World<'_>,
+        entity: crate::entities::Entity<'_>,
+        key: Key,
+        expected: Option<&[u8]>,
+        plan: F,
+    ) -> bool
+    where
+        F: FnOnce(&[u8]) -> Option<(Vec<u8>, Vec<Vec<u8>>)>,
+    {
+        unsafe extern "C" fn visit<F>(
+            ctx: *mut std::ffi::c_void,
+            record: abi::Str,
+            sink: abi::Sink,
+        ) -> bool
+        where
+            F: FnOnce(&[u8]) -> Option<(Vec<u8>, Vec<Vec<u8>>)>,
+        {
+            // SAFETY: the host calls synchronously with the borrowed record.
+            let slot = unsafe { &mut *ctx.cast::<Option<F>>() };
+            crate::guard("archive discard plan", false, || {
+                let Some(plan) = slot.take() else {
+                    return false;
+                };
+                // SAFETY: the checkpointed bytes are valid until this call returns.
+                let Some((archive, stacks)) = plan(unsafe { record.bytes() }) else {
+                    return false;
+                };
+                if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+                    return false;
+                }
+                // SAFETY: each byte slice is borrowed for the synchronous sink.
+                unsafe {
+                    (sink.put)(sink.ctx, 0, abi::Str::new(&archive));
+                    for (index, stack) in stacks.iter().enumerate() {
+                        (sink.put)(sink.ctx, index as u64 + 1, abi::Str::new(stack));
+                    }
+                }
+                true
+            })
+        }
+        let mut plan = Some(plan);
+        // SAFETY: handles, expected bytes and planner context live for the call.
+        unsafe {
+            (self.0.discard)(
+                world.raw(),
+                entity.raw(),
+                key.0,
+                expected.is_some(),
+                abi::Str::new(expected.unwrap_or_default()),
+                (&raw mut plan).cast(),
+                visit::<F>,
+            )
+        }
+    }
+}
+
 impl ArchiveDrops {
     /// Compare a claim archive and queue every output from the same decision.
     /// An optional source snapshot guards an unchanged loaded content entity.

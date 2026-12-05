@@ -127,8 +127,8 @@ Calls are the functions in the newest version's table.
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
-| `moddedmc:actor_transaction` | v1, v2 | `compare` |
-| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1 | `spawn` |
+| `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
@@ -192,7 +192,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit` |
-| `moddedmc:multi_entity_cas` | v1 | `compare` |
+| `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -513,6 +513,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `compare_content_entity_archive(world, cell, archive)` | Byte 504. Durable exact compare of a loaded custom block entity (state, incarnation, complete saved NBT) and a registered saved-data archive with a persisted preimage. Both replacement images must change; the block state and identity remain unchanged. Rejects stale, malformed or unavailable participants, contention and nested external checkpoints before committing. A pending committed decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveTransaction` and use `World::compare_entity_archive`; legacy entity-only CAS remains live. |
 | `moddedmc:multi_entity_cas` v1 | `compare(world, entities, count)` | Durable exact compare of 1–8 distinct loaded registered content block entities in the same world. Each participant supplies position, state, incarnation and complete saved NBT from `World::entity_snapshot`, plus complete replacement NBT with the same entity ID and coordinates. State and incarnation stay unchanged. All preimages must match, including unchanged guards; false means no decision committed. A committed decision interrupted during publication requires restart recovery. The caller owns resource accounting in the opaque NBT. Require `multi_entity_cas::require()` and use `MultiEntityCas::compare`. Physical inventory slots are not supported by this interface. |
 | `moddedmc:multi_entity_cas` v1 appended | `compare_archive(world, entities, count, archive)` | Same cell comparison, plus one registered saved-data archive's exact persisted preimage (including absence) and changed replacement in the same journal decision. Unchanged cells are guards. The caller must not separately write the committed archive or cell replacements. Use `multi_entity_cas::require_archive()` and `MultiEntityArchiveCas::compare_archive`. |
+| `moddedmc:multi_entity_cas` v2 | `compare_player(world, player, slots, slot_count, entities, count, archive)` | Preserves the v1 table prefix and adds direct settlement outside a managed menu: 1–41 distinct physical player slots (including equipment), 1–8 distinct loaded registered content cells, and an optional exact persisted archive. The cursor and selected slot are unchanged. The player must be live in the same world; stale images, duplicate slots/cells, contention or an active external checkpoint reject before committing. Use `multi_entity_cas::require_player()` and `MultiEntityPlayerCas::compare_player`. The caller accounts for all item components and quantities in opaque cell/archive data. A committed but incomplete decision is recovered before admission. |
 | | `compare_replace_content_entity_archive(world, cell, archive)` | Byte 512. Durable no-drop replacement/removal of a loaded custom block entity and its block state together with a registered saved-data archive. Requires an exact state, incarnation, complete saved NBT and persisted archive preimage; both images must change. The destination must differ from the source and support either complete custom entity NBT at the same coordinates or no entity with empty replacement NBT. Rejects stale or unavailable participants and nested external checkpoints. A committed pending decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityReplacementArchiveTransaction`; use `World::compare_replace_entity_archive`. |
 | | `write_entity_archive(world, pos, nbt, archive)` | Byte 520. Durably replace raw custom block entity NBT (64 KiB limit, keeping its registered id and position) and a registered saved-data archive in one journal decision. Requires a loaded live custom entity and a durable archive preimage; both images must change. Use during a serial world tick, since the raw write does not compare an earlier cell read. False means no decision committed; a committed failure requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveWrite`; SDK `World::set_entity_archive`. Legacy `write_entity` stays live-only. |
 | | `has_named_structure_piece_at(world, pos, structure)` | Byte 528. Query actual generated piece bounds for a single registered vanilla or datapack structure ID. Returns 1 inside, 0 outside, -1 for unknown structure, invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::NamedStructurePieces`; SDK returns `Option<bool>`. |
@@ -2196,6 +2197,15 @@ requires startup recovery. Callers account for the exact item IDs,
 components and counts in the opaque claim and must not independently
 write the replacement or spawn any of the outputs.
 
+Version 2 preserves the v1 prefix and adds `discard` at byte 16 (24-byte
+table; SDK `block_output::require_archive_discard()`). Its synchronous
+planner receives the exact saved root entity NBT and returns a replacement
+archive plus up to 64 exact stacks, emitted at sink keys 0 and 1..N.
+The serial world tick must own a live, uniquely indexed root without
+passengers. The host journals the archive change, root removal and deferred
+drop records together; outputs cannot publish before source retirement.
+The planner must be pure, and the caller must account for every output.
+
 Native deferred container conversion on the engine revision supporting
 single-slot sources additionally admits unopened decorated pots and untouched
 suspicious sand/gravel with a nonempty loot table, empty item slot and no
@@ -2266,6 +2276,18 @@ identities, unloaded block entities, external plugin block data and
 contended checkpoints reject the operation. A committed incomplete
 decision stops the host for startup recovery. Spawn-once and unloaded-actor
 ownership are not provided by this interface.
+
+Version 3 appends `compare_publish` to the v2 table (offset 16, size 24 on
+64-bit hosts). Require it with `native_entity::require_actor_publication()`.
+Compare a native interaction actor's exact UUID and opaque payload and one
+registered archive preimage, then replace both and queue 1–64 native actor
+outputs in the same durable journal decision. All outputs have fresh distinct
+UUIDs, nonempty payloads, registered kinds and loaded positions in the same
+world. Source admission retains the root-entity restrictions above (no
+vehicle or serialized passengers). This covers custom projectile actors and
+their machine index, not arbitrary vanilla projectile types. Output records
+are deferred until retirement and published exactly once by UUID; callers
+must not separately spawn outputs or write either source.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.
