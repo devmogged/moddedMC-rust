@@ -13,7 +13,13 @@ cmd fill -8 148 -6 8 148 6 minecraft:smooth_stone
 cmd setblock -3 149 0 create_new_age:basic_motor[facing=north]
 cmd setblock 0 149 0 create_new_age:advanced_motor_extension[facing=north]
 cmd setblock 3 149 0 create_new_age:street_light[light_level=0,mode=inert]
+cmd setblock -6 149 0 create_new_age:advanced_motor[facing=north]
+cmd setblock 6 149 0 create_new_age:reinforced_motor[facing=north]
+cmd setblock -3 149 -3 create_new_age:basic_motor_extension[facing=north]
 cmd fill -3 149 1 0 150 2 minecraft:smooth_stone
+cmd fill -6 149 1 -6 150 2 minecraft:smooth_stone
+cmd fill 6 149 1 6 150 2 minecraft:smooth_stone
+cmd fill -3 149 -2 -3 150 -1 minecraft:smooth_stone
 client join
 client wait_resource_pack
 client wait_chunks
@@ -41,8 +47,10 @@ client read_screen
 client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Rotation speed (RPM)"}
 client screenshot {"name":"new-age-motor-wrench-policy"}
-client close_screen
+client screen_move {"dx":180,"dy":-6}
 client-step 8 use {"phase":"release"}
+cmd data get block -3 149 0 ScrollValue
+expect block data: -128$
 client-step 10 wait_ticks {"ticks":10}
 # Extension: open with an empty hand and choose a quantized value.
 cmd tp TestClient 0.5 151 1.5
@@ -57,11 +65,13 @@ client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeB
 client assert_result {"pointer":"/title","equals":"Stress multiplier (%)"}
 client screenshot {"name":"new-age-extension-empty-hand-policy"}
 client screen_move {"dx":-180,"dy":0}
+client scroll {"amount":1,"screen_offset":[-180,0]}
+client scroll {"amount":1,"screen_offset":[-180,0]}
 client-step 8 use {"phase":"release"}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
 cmd data get block 0 149 0 ScrollValue
-expect block data: 8$
+expect block data: 16$
 # Street light: empty hand must not change the level or open a dialog.
 cmd tp TestClient 3.5 149 4.5
 client camera {"pos":[3.5,149,4.5],"yaw":180,"pitch":15.9}
@@ -80,19 +90,69 @@ client read_screen
 client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Light level"}
 client screenshot {"name":"new-age-light-wrench-policy"}
-client close_screen
+client screen_move {"dx":180,"dy":0}
 client-step 8 use {"phase":"release"}
+cmd data get block 3 149 0 ScrollValue
+expect block data: 15$
 client-step 10 wait_ticks {"ticks":10}
+# The other two motor tiers share the released signed editor.
+cmd tp TestClient -5.5 151 1.5
+client camera {"pos":[-5.5,151,1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-5.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,149,0]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":180,"dy":-6}
+client screenshot {"name":"new-age-advanced-motor-reverse"}
+client-step 8 use {"phase":"release"}
+cmd data get block -6 149 0 ScrollValue
+expect block data: -256$
+cmd tp TestClient 6.5 151 1.5
+client camera {"pos":[6.5,151,1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[6.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":180,"dy":5}
+client screenshot {"name":"new-age-reinforced-motor-forward"}
+client-step 8 use {"phase":"release"}
+cmd data get block 6 149 0 ScrollValue
+expect block data: 256$
+# The basic extension has a distinct maximum and a one-percent step.
+cmd tp TestClient -2.5 151 -1.5
+client camera {"pos":[-2.5,151,-1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-2.5,149.84375,-2.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,-3]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":180,"dy":0}
+client screenshot {"name":"new-age-basic-extension-max"}
+client-step 8 use {"phase":"release"}
+cmd data get block -3 149 -3 ScrollValue
+expect block data: 200$
 client assert_no_render_errors
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 cmd data get block 0 149 0 ScrollValue
-expect block data: 8$
-cmd data get block -3 149 0 ScrollValue
 expect block data: 16$
+cmd data get block -3 149 0 ScrollValue
+expect block data: -128$
 cmd data get block 3 149 0 ScrollValue
-expect block data: 7$
+expect block data: 15$
+cmd data get block -6 149 0 ScrollValue
+expect block data: -256$
+cmd data get block 6 149 0 ScrollValue
+expect block data: 256$
+cmd data get block -3 149 -3 ScrollValue
+expect block data: 200$
 client disconnect
 stop

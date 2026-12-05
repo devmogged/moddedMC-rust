@@ -106,6 +106,35 @@ fn number(tag: &Tag, key: &str, default: i32) -> i32 {
     }
 }
 
+fn extension_reading(max: i32, step: i32, value: i32, purpose: u32) -> api::Reading {
+    // MotorExtensionScrollValueBehaviour.createBoard divides both the value
+    // and the configured maximum by the step using integer division. A
+    // partial final interval is not an additional selectable board position.
+    let board_max = max / step * step;
+    let copy = purpose == api::COPY;
+    let max = if copy { max } else { board_max };
+    let min = i32::from(copy);
+    api::Reading {
+        row: 0,
+        value: value.clamp(min, max),
+        min,
+        max,
+        step: if copy { 1 } else { step },
+        rows: 1,
+    }
+}
+
+fn extension_selection(max: i32, step: i32, value: i32, purpose: u32) -> i32 {
+    let index = if purpose == api::COPY {
+        value
+    } else {
+        value / step
+    };
+    // The release clamps the selected index to one before multiplying, then
+    // ScrollValueBehaviour.setValue clamps against the configured raw maximum.
+    index.max(1).saturating_mul(step).clamp(1, max)
+}
+
 fn reading(tier: usize, tag: &Tag, purpose: u32) -> api::Reading {
     let cfg = crate::config::get();
     match tier {
@@ -124,22 +153,14 @@ fn reading(tier: usize, tag: &Tag, purpose: u32) -> api::Reading {
         3..=4 => {
             let i = tier - 3;
             let max = (cfg.extension_multiplier[i] * 100.) as i32;
-            let step = cfg.extension_step[i].min(max).max(1);
+            let step = cfg.extension_step[i];
             let old = match tag.get("stressMultiplier") {
                 Some(Value::Float(n)) if n.is_finite() => (n * 100.).round() as i32,
                 _ => 100,
             };
-            let value = number(tag, "ScrollValue", old).clamp(1, max);
             // Clipboard stores the raw percentage. The editor exposes the
             // released quantized selection as percent labels (step-sized values).
-            api::Reading {
-                row: 0,
-                value,
-                min: if purpose == api::COPY { 1 } else { 0 },
-                max,
-                step: if purpose == api::COPY { 1 } else { step },
-                rows: 1,
-            }
+            extension_reading(max, step, number(tag, "ScrollValue", old), purpose)
         }
         _ => api::Reading {
             row: 0,
@@ -214,13 +235,14 @@ fn write_live(
     let next = match tier {
         0..=2 => value.clamp(1, expected.max) * if row == 0 { -1 } else { 1 },
         3..=4 => {
-            let step = crate::config::get().extension_step[tier - 3];
-            let percent = if ctx.purpose == api::COPY {
-                value.max(1).saturating_mul(step)
-            } else {
-                (value / step).max(1).saturating_mul(step)
-            };
-            let percent = percent.clamp(1, expected.max);
+            let cfg = crate::config::get();
+            let i = tier - 3;
+            let percent = extension_selection(
+                (cfg.extension_multiplier[i] * 100.) as i32,
+                cfg.extension_step[i],
+                value,
+                ctx.purpose,
+            );
             tag.insert(
                 "stressMultiplier".into(),
                 Value::Float(percent as f32 / 100.),
@@ -315,5 +337,28 @@ mod tests {
         assert_eq!(reading(4, &tag, api::COPY).value, 104);
         assert_eq!(reading(4, &tag, api::EDIT).step, 8);
         assert_eq!(reading(5, &Tag::new(), api::COPY).value, 15);
+    }
+
+    #[test]
+    fn extension_board_uses_integer_division_but_copy_retains_raw_range() {
+        let edit = extension_reading(805, 8, 805, api::EDIT);
+        assert_eq!(
+            (edit.min, edit.max, edit.value, edit.step),
+            (0, 800, 800, 8)
+        );
+        let copy = extension_reading(805, 8, 805, api::COPY);
+        assert_eq!(
+            (copy.min, copy.max, copy.value, copy.step),
+            (1, 805, 805, 1)
+        );
+        assert_eq!(extension_selection(805, 8, 800, api::EDIT), 800);
+        assert_eq!(extension_selection(805, 8, 0, api::EDIT), 8);
+        assert_eq!(extension_selection(805, 8, 101, api::COPY), 805);
+        let single = extension_reading(100, 200, 100, api::EDIT);
+        assert_eq!(
+            (single.min, single.max, single.value, single.step),
+            (0, 0, 0, 200)
+        );
+        assert_eq!(extension_selection(100, 200, 0, api::EDIT), 100);
     }
 }
