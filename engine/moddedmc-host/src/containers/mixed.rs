@@ -382,7 +382,7 @@ mod tests {
             &mut |current, trial| archive_insert::insert_delta(
                 &fuel,
                 1,
-                &ItemStack::EMPTY,
+                ItemStack::EMPTY,
                 &ItemStack::new(1, &Item::BUCKET),
                 current,
                 trial,
@@ -396,6 +396,24 @@ mod tests {
             },
         ));
         assert_eq!(furnace.get_stack(1).item, &Item::BUCKET);
+        let coal = ItemStack::new(1, &Item::COAL);
+        furnace.set_stack(1, coal.clone());
+        let mut attempted = false;
+        assert!(!furnace.try_inventory_checkpoint(
+            &mut |current, trial| archive_insert::extract_delta(
+                &from_below,
+                1,
+                &coal,
+                1,
+                current,
+                trial,
+            ),
+            &mut |_, _| {
+                attempted = true;
+                false
+            },
+        ));
+        assert!(!attempted);
         assert!(furnace.try_inventory_checkpoint(
             &mut |current, trial| archive_insert::extract_delta(
                 &from_the_top,
@@ -431,7 +449,7 @@ mod tests {
                     &mut |current, trial| archive_insert::insert_delta(
                         &handler,
                         0,
-                        &ItemStack::EMPTY,
+                        ItemStack::EMPTY,
                         &stack,
                         current,
                         trial,
