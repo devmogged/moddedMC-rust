@@ -9,7 +9,7 @@ use super::{
 };
 
 pub mod replacement;
-mod screen;
+pub(super) mod screen;
 use pumpkin_inventory::wide_stack::WideStack;
 use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
 

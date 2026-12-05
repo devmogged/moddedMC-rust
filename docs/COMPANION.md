@@ -109,6 +109,29 @@ Callers should refresh changed geometry or renew a lease before expiry rather
 than publish unchanged geometry every frame. See the generic
 [`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
 
+## Managed inventory presentation (version 1)
+
+The `moddedmc:native_screen` play channel begins with an unsigned version byte
+(1) and opcode. A companion advertises support with `[1,0]` on join. The
+server opens and synchronizes a native chest menu first. Opcode 1 attaches a
+JSON object with `menu` (native sync ID), `token` (unique view ID),
+`layout` and `state`. Opcode 3 replaces `state` on the same menu and token.
+The companion keeps the native menu, stack identities, cursor and revision.
+
+Layout contains pixel `width`, `height`, an `inventory` array of player X, Y
+and hotbar Y, and `slots` with numeric `index`, `role`, `x` and `y`.
+Roles 0 through 9 are storage, input, result, control, cursor control,
+head, chest, legs, feet and display. Omitted slots are hidden. State contains
+plain `text`, `progress` (-1 or a percentage), and a `disabled` bit mask of
+control slots. Server packets carry at most 8 KiB.
+
+The companion sends opcode 2 for a control click with a big-endian u64 token,
+u32 sequence starting at one, and u8 native slot. The host consumes increasing
+sequences only for the player's current valid view and enforces the declared
+control and cursor policies. Item moves use ordinary container packets.
+Clients without this channel receive the original native chest window and
+can invoke existing controls through ordinary clicks.
+
 ## Pack inventory screens (version 1)
 
 A mod opens an existing managed inventory menu with the title

@@ -1,0 +1,126 @@
+package dev.moddedmc.companion;
+
+import com.google.gson.Gson;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+final class NativeScreens {
+    private static final int VERSION = 1;
+    private static final int MAX = 8192;
+    private static final Gson GSON = new Gson();
+    static final int RESULT = 2, CONTROL = 3, CURSOR_CONTROL = 4, HEAD = 5, FEET = 8, DISPLAY = 9;
+
+    record Position(int index, int role, int x, int y) {}
+    record Layout(int width, int height, int[] inventory, Position[] slots) {
+        boolean valid(int count) {
+            if (width < 176 || width > 512 || height < 100 || height > 512
+                    || inventory == null || inventory.length != 3
+                    || !fits(inventory[0], inventory[1], 160, 52)
+                    || !fits(inventory[0], inventory[2], 160, 16)
+                    || slots == null || slots.length > count) return false;
+            long seen = 0;
+            for (var slot : slots) {
+                if (slot == null || slot.index < 0 || slot.index >= count
+                        || slot.role < 0 || slot.role > DISPLAY
+                        || !fits(slot.x, slot.y, 16, 16)
+                        || (seen & (1L << slot.index)) != 0) return false;
+                seen |= 1L << slot.index;
+            }
+            return true;
+        }
+
+        long controls() {
+            long controls = 0;
+            for (var slot : slots) {
+                if (slot.role == CONTROL || slot.role == CURSOR_CONTROL) controls |= 1L << slot.index;
+            }
+            return controls;
+        }
+
+        private boolean fits(int x, int y, int w, int h) {
+            return x >= 0 && x <= width - w && y >= 0 && y <= height - h;
+        }
+    }
+
+    record State(String text, int progress, long disabled) {
+        boolean valid(long controls) {
+            return text != null && text.length() <= 256 && progress >= -1 && progress <= 100
+                    && (disabled & ~controls) == 0;
+        }
+    }
+
+    record Message(int menu, long token, Layout layout, State state) {}
+
+    static Message decode(byte[] bytes) {
+        if (bytes.length < 3 || bytes.length > MAX || bytes[0] != VERSION
+                || (bytes[1] != 1 && bytes[1] != 3)) return null;
+        try {
+            var message = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8), Message.class);
+            return message == null || message.menu <= 0 || message.menu > 255 || message.token <= 0
+                    || message.state == null || ((bytes[1] == 1) != (message.layout != null))
+                    ? null : message;
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Packet.TYPE, Packet.CODEC);
+        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+            if (Companion.negotiated()) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 0})));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
+    }
+
+    private static void receive(Minecraft client, byte[] bytes) {
+        if (!Companion.negotiated() || client.player == null) return;
+        var message = decode(bytes);
+        if (message == null || message.menu != client.player.containerMenu.containerId) return;
+        if (message.layout == null) {
+            if (client.gui.screen() instanceof NativeInventoryScreen screen
+                    && screen.getMenu() == client.player.containerMenu) screen.update(message);
+            return;
+        }
+        if (client.gui.screen() instanceof ContainerScreen screen && screen.getMenu() == client.player.containerMenu
+                && message.layout.valid(screen.getMenu().getRowCount() * 9)
+                && message.state.valid(message.layout.controls())) {
+            // Keep the exact chest menu, including its cursor, revision and item synchronization.
+            client.gui.setScreen(new NativeInventoryScreen(screen.getMenu(), client.player.getInventory(), screen.getTitle(), message));
+        }
+    }
+
+    static void click(long token, int sequence, int slot) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] bytes = ByteBuffer.allocate(15).put((byte) VERSION).put((byte) 2)
+                .putLong(token).putInt(sequence).put((byte) slot).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
+    private record Packet(byte[] bytes) implements CustomPacketPayload {
+        private static final Type<Packet> TYPE = new Type<>(Identifier.fromNamespaceAndPath("moddedmc", "native_screen"));
+        private static final StreamCodec<FriendlyByteBuf, Packet> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeBytes(packet.bytes),
+                buf -> {
+                    if (buf.readableBytes() > MAX) {
+                        buf.skipBytes(buf.readableBytes());
+                        return new Packet(new byte[0]);
+                    }
+                    var bytes = new byte[buf.readableBytes()];
+                    buf.readBytes(bytes);
+                    return new Packet(bytes);
+                });
+        @Override public Type<Packet> type() { return TYPE; }
+    }
+}
