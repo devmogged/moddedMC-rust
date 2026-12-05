@@ -1145,17 +1145,35 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         Some(crate::orders::TargetOrder::Protect(target)) => target,
         _ => owner,
     };
-    if let Some((leader, epoch)) = state.army_leader
-        && (leader != follow_target
-            || crate::routes::companion_leader(world, owner, leader, epoch).is_none())
-    {
-        return false;
-    }
+    let companion = if let Some((leader, epoch)) = state.army_leader {
+        if leader != follow_target {
+            return false;
+        }
+        let Some(leader_state) = crate::routes::companion_leader(world, owner, leader, epoch)
+        else {
+            return false;
+        };
+        Some(leader_state)
+    } else {
+        None
+    };
     let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
         return false;
     };
-    if let Some(offset) = state.formation {
-        let mut target = moving_formation_slot(owner_pos, yaw, offset);
+    let patrol_slot = companion.as_ref().and_then(|leader| {
+        crate::routes::companion_patrol_slot(
+            world,
+            state,
+            MOBS.get()?.uuid(mob)?,
+            leader,
+            owner_pos,
+        )
+    });
+    if let Some(mut target) = patrol_slot.or_else(|| {
+        state
+            .formation
+            .map(|offset| moving_formation_slot(owner_pos, yaw, offset))
+    }) {
         let pos = Pos {
             x: target[0].floor() as i32,
             y: target[1].floor() as i32,
@@ -1195,7 +1213,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 if needs_move
                     && follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START)
                 {
-                    let _ = ai.walk_to(mob, target, 1.05);
+                    let _ = ai.walk_to(mob, target, if patrol_slot.is_some() { 0.7 } else { 1.05 });
                 }
                 false
             }

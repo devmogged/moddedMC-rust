@@ -409,6 +409,10 @@ Assign the leader and its squad to the same named or banner group, then use
 Unloaded members remain in the roster and are resolved when they return;
 new group members are not silently recruited. Use `army-show <recruit>` or
 `army-clear <recruit>` under the same command to inspect or clear the roster.
+Assigned companions protect their leader and rejoin after forced supply visits.
+During waypoint travel they use the source four-wide, 1.75-block line formation,
+with slots derived from the saved roster rather than the loaded subset. Clearing
+the roster releases them to hold position on their next guard update.
 Route assignments retain a stable route ID alongside their saved waypoint snapshot.
 Single and double chests, barrels, shulker boxes, droppers, dispensers, chest boats,
 container minecarts, and chested donkeys and mules are supported.

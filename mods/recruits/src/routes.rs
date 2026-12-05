@@ -250,6 +250,71 @@ pub(crate) fn companion_leader(
     })?
 }
 
+// AbstractLeaderEntity.moveToCurrentWaypoint / FormationUtils.lineFormation:
+// four recruits per row, 1.75 spacing, and row distance = spacing * 1.75.
+fn patrol_line_slot(
+    center: [f64; 3],
+    waypoint: [i32; 3],
+    index: usize,
+    count: usize,
+) -> Option<[f64; 3]> {
+    if index >= count {
+        return None;
+    }
+    let dx = f64::from(waypoint[0]) + 0.5 - center[0];
+    let dz = f64::from(waypoint[2]) + 0.5 - center[2];
+    let length = dx.hypot(dz);
+    if !length.is_finite() || length <= 5.0_f64.sqrt() {
+        return None;
+    }
+    let (fx, fz) = (dx / length, dz / length);
+    let row = index / 4;
+    let row_count = (count - row * 4).min(4);
+    let lateral = (index % 4) as f64 - (row_count - 1) as f64 / 2.0;
+    let back = row as f64 * 1.75 * 1.75;
+    Some([
+        center[0] - fx * back - fz * lateral * 1.75,
+        center[1],
+        center[2] - fz * back + fx * lateral * 1.75,
+    ])
+}
+
+pub(crate) fn companion_patrol_slot(
+    world: World<'_>,
+    member: &Recruit,
+    uuid: Id,
+    leader_state: &Recruit,
+    center: [f64; 3],
+) -> Option<[f64; 3]> {
+    let owner = member.owner?;
+    let (leader, epoch) = member.army_leader?;
+    let route = leader_state.route.as_ref()?;
+    if route.resupplying || route.remaining != 0 {
+        return None;
+    }
+    let routes = load(world)?;
+    let army = routes.army(owner, leader)?;
+    let selection = crate::groups::resolve_id(world, owner, army.group);
+    if army.leader_epoch != epoch
+        || !selection.matches(member, owner)
+        || !selection.matches(leader_state, owner)
+    {
+        return None;
+    }
+    // Index the saved roster, not the currently loaded entities. An unloaded
+    // member leaves a gap rather than forcing its neighbors into new slots.
+    let index = army
+        .members
+        .iter()
+        .position(|entry| entry.id() == uuid && entry.epoch() == member.ownership_epoch)?;
+    patrol_line_slot(
+        center,
+        route.points.get(route.index)?.position,
+        index,
+        army.members.len(),
+    )
+}
+
 fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_state: &Recruit) {
     let newly_assigned = member.army_leader != Some((leader, epoch));
     member.army_leader = Some((leader, epoch));
@@ -1283,6 +1348,34 @@ mod tests {
         assert!(member.army_leader.is_none());
         assert!(member.target_order.is_none());
         assert_eq!(Recruit::decode(&member.encode()), Some(member));
+    }
+
+    #[test]
+    fn patrol_line_uses_saved_roster_indices_and_centers_partial_rows() {
+        let center = [0.5, 64., 0.5];
+        let waypoint = [20, 64, 0];
+        assert_eq!(
+            patrol_line_slot(center, waypoint, 0, 6),
+            Some([0.5, 64., -2.125])
+        );
+        assert_eq!(
+            patrol_line_slot(center, waypoint, 3, 6),
+            Some([0.5, 64., 3.125])
+        );
+        assert_eq!(
+            patrol_line_slot(center, waypoint, 4, 6),
+            Some([-2.5625, 64., -0.375])
+        );
+        assert_eq!(
+            patrol_line_slot(center, waypoint, 5, 6),
+            Some([-2.5625, 64., 1.375])
+        );
+        assert_eq!(
+            patrol_line_slot(center, [0, 64, 20], 4, 6),
+            Some([1.375, 64., -2.5625])
+        );
+        assert_eq!(patrol_line_slot(center, waypoint, 6, 6), None);
+        assert_eq!(patrol_line_slot(center, [0, 64, 0], 0, 6), None);
     }
 
     #[test]
