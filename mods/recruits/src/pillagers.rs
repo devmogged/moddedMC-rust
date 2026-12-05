@@ -257,10 +257,11 @@ fn loadout(pillager: bool, roll: u64) -> (&'static str, bool) {
 fn spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
     let r = crate::config::pillagers();
     let pillager = mob.type_id().trim_start_matches("minecraft:") == "pillager";
-    if pillager && r.range {
-        if let Ok(control) = mob_ai::require_goal_control() {
-            let _ = control.add(mob, native_goal_kind::RANGED_CROSSBOW_ATTACK, 2, 24.0, "");
-        }
+    if pillager
+        && r.range
+        && let Ok(control) = mob_ai::require_goal_control()
+    {
+        let _ = control.add(mob, native_goal_kind::RANGED_CROSSBOW_ATTACK, 2, 24.0, "");
     }
     if !(if pillager {
         r.pillager_items

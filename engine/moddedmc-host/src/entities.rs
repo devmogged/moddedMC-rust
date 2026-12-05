@@ -1099,12 +1099,13 @@ pub unsafe extern "C" fn clean_grounded_arrows(raw: WorldRef, threshold: u32) ->
     let mut removed = 0;
     for entity in entities.iter() {
         let any = entity.cast_any();
-        let state = if let Some(arrow) = any.downcast_ref::<ArrowEntity>() {
-            Some((arrow.pickup.load(), &arrow.flight))
-        } else {
-            any.downcast_ref::<TridentEntity>()
-                .map(|trident| (trident.pickup.load(), &trident.flight))
-        };
+        let state = any.downcast_ref::<ArrowEntity>().map_or_else(
+            || {
+                any.downcast_ref::<TridentEntity>()
+                    .map(|trident| (trident.pickup.load(), &trident.flight))
+            },
+            |arrow| Some((arrow.pickup.load(), &arrow.flight)),
+        );
         if state.is_some_and(|(pickup, flight)| {
             pickup == ArrowPickup::Disallowed
                 && flight.is_in_ground()
