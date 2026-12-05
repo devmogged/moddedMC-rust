@@ -45,6 +45,10 @@ use pumpkin_core::{
     },
     item::items::bucket::{CustomFishBuckets, install_custom_fish_buckets},
     item::items::spawn_egg::{CustomEggTarget, CustomSpawnEggs, install_custom_spawn_eggs},
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler,
+        server::{server_tick_end::ServerTickEndEvent, server_tick_start::ServerTickStartEvent},
+    },
     server::Server,
     world::{World, container_conversion, install_entity_added_hook, loot::LootContextParameters},
 };
@@ -110,6 +114,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
     on_clone_item,
+    on_active_entity_tick_end,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1817,6 +1822,7 @@ pub struct Registration {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
+    active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
@@ -1885,6 +1891,7 @@ struct RuntimeBlock {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
+    active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
@@ -1907,6 +1914,7 @@ struct NativePlacement {
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
@@ -2387,6 +2395,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         native_placement: None,
         random_tick: None,
+        active_entity_tick_end: None,
         comparator_output: None,
         tooltip: None,
         item_input: None,
@@ -2603,6 +2612,29 @@ unsafe extern "C" fn register_copper_family(reg: Reg, ids: *const [Str; 8]) -> i
         staged[staged_index].copper_stage = Some(stage);
     }
     staged[indices[0]].copper_ids = Some(names.map(str::to_owned));
+    code::OK
+}
+
+unsafe extern "C" fn on_active_entity_tick_end(
+    reg: Reg,
+    id: Str,
+    callback: abi::ContentActiveEntityTickEnd,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the staging handle and block ID are borrowed during registration.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.entity.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.active_entity_tick_end.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.active_entity_tick_end = Some(callback);
     code::OK
 }
 
@@ -5125,6 +5157,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         protected_breaks,
         overlays: HashMap::new(),
@@ -5168,6 +5201,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     .insert(state.id.as_u32(), callback);
             }
         }
+        if block.active_entity_tick_end.is_some() {
+            runtime
+                .active_entity_tick_types
+                .insert(block.entity.clone());
+        }
         runtime.blocks.insert(
             entry.id.as_u16(),
             RuntimeBlock {
@@ -5184,6 +5222,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 placement: block.placement,
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
+                active_entity_tick_end: block.active_entity_tick_end,
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
                 item_input: block.item_input,
@@ -6486,6 +6525,150 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
+    }
+}
+
+pub fn attach_active_entity_tick_end(server: &Arc<Server>) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    if runtime.active_entity_tick_types.is_empty() {
+        return;
+    }
+    let clock = Arc::new(ActiveEntityTickClock::default());
+    server
+        .plugin_manager
+        .register_blocking::<ServerTickStartEvent, _>(clock.clone(), EventPriority::Lowest, None);
+    server
+        .plugin_manager
+        .register_blocking::<ServerTickEndEvent, _>(clock, EventPriority::Normal, None);
+}
+
+#[derive(Default)]
+struct ActiveEntityTickClock(Mutex<Option<i64>>);
+
+impl ActiveEntityTickClock {
+    fn finish(&self, game_time: i64) -> Option<i64> {
+        lock(&self.0).take().filter(|&start| game_time > start)?;
+        Some(game_time)
+    }
+}
+
+impl EventRwHandler<ServerTickStartEvent> for ActiveEntityTickClock {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        _event: &'a mut ServerTickStartEvent,
+    ) -> BoxFuture<'a, ()> {
+        *lock(&self.0) = Some(
+            server
+                .get_world_from_dimension(&Dimension::OVERWORLD)
+                .get_world_age(),
+        );
+        Box::pin(async {})
+    }
+}
+
+impl EventRwHandler<ServerTickEndEvent> for ActiveEntityTickClock {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        _event: &'a mut ServerTickEndEvent,
+    ) -> BoxFuture<'a, ()> {
+        let game_time = server
+            .get_world_from_dimension(&Dimension::OVERWORLD)
+            .get_world_age();
+        if let Some(game_time) = self.finish(game_time)
+            && let Some(runtime) = RUNTIME.get()
+        {
+            for world in server.worlds.load().iter() {
+                dispatch_active_entity_tick_end(world, game_time, runtime);
+            }
+        }
+        Box::pin(async {})
+    }
+}
+
+fn active_content_entities(
+    world: &World,
+    types: &HashSet<String>,
+) -> Vec<(BlockPos, Arc<dyn BlockEntity>)> {
+    let active = crate::read(&world.active_chunks).clone();
+    let mut candidates = Vec::new();
+    // Use the same chunk buckets as native block entity ticking.
+    if world.block_entities.len() < active.len() {
+        for chunk in &world.block_entities {
+            if active.contains(chunk.key()) {
+                collect_active_content_entities(&mut candidates, types, chunk.iter());
+            }
+        }
+    } else {
+        for pos in active.iter() {
+            if let Some(chunk) = world.block_entities.get(pos) {
+                collect_active_content_entities(&mut candidates, types, chunk.iter());
+            }
+        }
+    }
+    candidates
+}
+
+fn collect_active_content_entities<'a>(
+    candidates: &mut Vec<(BlockPos, Arc<dyn BlockEntity>)>,
+    types: &HashSet<String>,
+    entities: impl Iterator<Item = (&'a BlockPos, &'a Arc<dyn BlockEntity>)>,
+) {
+    candidates.extend(
+        entities
+            .filter(|(_, entity)| {
+                entity.as_any().is::<ContentBlockEntity>()
+                    && types.contains(entity.resource_location())
+            })
+            .map(|(&pos, entity)| (pos, entity.clone())),
+    );
+}
+
+fn live_active_content_state(
+    world: &World,
+    pos: BlockPos,
+    expected: &Arc<dyn BlockEntity>,
+) -> Option<(BlockStateId, u64)> {
+    let entity = expected.as_any().downcast_ref::<ContentBlockEntity>()?;
+    let (chunk_pos, relative) = pos.chunk_and_chunk_relative_position();
+    if !crate::read(&world.active_chunks).contains(&chunk_pos) {
+        return None;
+    }
+    world.level.read_chunk_sync(&chunk_pos, |chunk| {
+        let entities = world.block_entities.get(&chunk_pos)?;
+        if !Arc::ptr_eq(entities.get(&pos)?, expected) {
+            return None;
+        }
+        let state = chunk.section.get_block_absolute_y(
+            relative.x as usize,
+            relative.y,
+            relative.z as usize,
+        )?;
+        (content::state(state.as_u32()).and_then(|entry| entry.entity)
+            == Some(entity.resource_location()))
+        .then_some((state, entity.incarnation()))
+    })?
+}
+
+fn dispatch_active_entity_tick_end(world: &World, game_time: i64, runtime: &Runtime) {
+    for (pos, expected) in active_content_entities(world, &runtime.active_entity_tick_types) {
+        let Some((state, incarnation)) = live_active_content_state(world, pos, &expected) else {
+            continue;
+        };
+        let Some(block) = runtime.blocks.get(&state.to_block().id.as_u16()) else {
+            continue;
+        };
+        let Some(callback) = block.active_entity_tick_end else {
+            continue;
+        };
+        let raw = ptr::from_ref(world).cast();
+        let previous_world = TICK_WORLD.with(|current| current.replace(raw));
+        let previous_owner = TICK_OWNER.with(|current| current.replace(Some(block.owner)));
+        // SAFETY: the world is borrowed synchronously, with all engine guards released.
+        unsafe { callback(raw, game_time, abi_pos(pos), state.as_u32(), incarnation) };
+        TICK_OWNER.with(|current| current.set(previous_owner));
+        TICK_WORLD.with(|current| current.set(previous_world));
     }
 }
 
@@ -8919,6 +9102,151 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    fn active_entity_tick_end_requires_a_completed_simulation_tick() {
+        let clock = super::ActiveEntityTickClock::default();
+        assert_eq!(clock.finish(19), None);
+        *crate::lock(&clock.0) = Some(19);
+        assert_eq!(clock.finish(19), None);
+        *crate::lock(&clock.0) = Some(19);
+        assert_eq!(clock.finish(20), Some(20));
+        assert_eq!(clock.finish(20), None);
+        *crate::lock(&clock.0) = Some(20);
+        assert_eq!(clock.finish(21), Some(21));
+    }
+
+    #[test]
+    fn active_entity_tick_end_rechecks_loaded_incarnation() -> std::io::Result<()> {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "content::tests::active_entity_tick_end_rechecks_loaded_incarnation_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for active entity tick-end regression"]
+    async fn active_entity_tick_end_rechecks_loaded_incarnation_child()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{
+            BlockEntity, ContentBlockEntity, active_content_entities, live_active_content_state,
+        };
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+        use pumpkin_data::{
+            content::{BlockDefinition, Registry, StateDefinition, StatePredicates},
+            item::Item,
+        };
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::chunk::ChunkData;
+        use std::sync::Arc;
+
+        const ID: &str = "test:active_entity";
+        let root = std::env::temp_dir().join(format!("mmc-active-entity-{}", uuid::Uuid::new_v4()));
+        let definition = BlockDefinition {
+            name: ID.into(),
+            display_name: "Active entity".into(),
+            entity: Some(ID.into()),
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            item_alias: None,
+            states: vec![StateDefinition {
+                properties: super::BTreeMap::new(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                predicates: StatePredicates::default(),
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+                connections: None,
+            }],
+        };
+        let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
+        let state = registry
+            .block(ID)
+            .ok_or("missing test block")?
+            .default_state
+            .id;
+        registry.install()?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server
+            .worlds
+            .load()
+            .first()
+            .cloned()
+            .ok_or("missing world")?;
+        let pos = BlockPos::new(8, 65, 8);
+        let chunk_pos = pos.chunk_position();
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 65, 8, state);
+        world.level.loaded_chunks.insert(chunk_pos, chunk.clone());
+        let entity = Arc::new(ContentBlockEntity::new(ID, pos));
+        world
+            .block_entities
+            .entry(chunk_pos)
+            .or_default()
+            .insert(pos, entity.clone());
+        let types = [ID.to_owned()].into_iter().collect();
+        assert!(active_content_entities(&world, &types).is_empty());
+
+        *crate::write(&world.active_chunks) = Arc::new([chunk_pos].into_iter().collect());
+        assert!(active_content_entities(&world, &super::HashSet::new()).is_empty());
+        let candidates = active_content_entities(&world, &types);
+        let [(position, candidate)] = candidates.as_slice() else {
+            return Err("expected exactly one active content entity".into());
+        };
+        assert_eq!(*position, pos);
+        assert_eq!(
+            live_active_content_state(&world, pos, candidate),
+            Some((state, entity.incarnation()))
+        );
+        let replacement = Arc::new(ContentBlockEntity::new(ID, pos));
+        world
+            .block_entities
+            .entry(chunk_pos)
+            .or_default()
+            .insert(pos, replacement.clone());
+        assert_eq!(live_active_content_state(&world, pos, candidate), None);
+        let replacement: Arc<dyn BlockEntity> = replacement;
+        chunk.set_block_absolute_y(8, 65, 8, Block::STONE.default_state.id);
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+        chunk.set_block_absolute_y(8, 65, 8, state);
+        *crate::write(&world.active_chunks) = Arc::default();
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+        *crate::write(&world.active_chunks) = Arc::new([chunk_pos].into_iter().collect());
+        world.level.loaded_chunks.remove(&chunk_pos);
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn comparator_output_reads_live_world() -> std::io::Result<()> {
         let result = std::process::Command::new(std::env::current_exe()?)
             .args([
@@ -10218,6 +10546,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            active_entity_tick_end: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
@@ -10573,6 +10902,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            active_entity_tick_end: None,
             comparator_output: None,
             tooltip: None,
             physics: None,

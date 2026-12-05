@@ -152,7 +152,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for` |
-| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item` |
+| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `on_active_entity_tick_end` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe` |
 | `moddedmc:dimension_travel` | v1 | `teleport` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
@@ -486,6 +486,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `state(selector)` | Resolve a block name or exact `namespace:path[key=value,...]` after registration. Missing definitions return `UNLOADED_STATE`. |
 | | `on_tick(reg, callback)` | Call the mod once per loaded dimension in the server tick with queued state, neighbor and chunk lifecycle changes. The callback and its world handle are synchronous. |
 | | `on_tick_with_external_nbt(reg, callback)` | Alternative tick registration, appended at offset 160. Require with `Content::require_external_nbt_events()`. Receives the normal events plus `EXTERNAL_NBT_CHANGED` (5) for this mod's owned content block entities after changed NBT is loaded by native commands such as `/data`, `/clone` or NBT-bearing block placement. Both state fields identify the current state; refresh the live entity snapshot, including its new incarnation. Superseded edits are discarded before dispatch. No-op loads preserve the content incarnation; normal SDK writes and chunk restoration do not produce this event. Existing `on_tick` consumers receive no new reason. Register only one tick callback. |
+| | `on_active_entity_tick_end(reg, block, callback)` | Appended at offset 176 (64-bit size 184). Registers a callback for an owned, staged block with a content block entity. Require with `Content::require_active_entity_tick_end()`. See [Active content entity ticks](#active-content-entity-ticks). |
 | | `on_replaced(reg, callback)` | Report replacement of an owned block by another block type after the state write and before the old block entity is removed. The callback can copy the old entity NBT and must defer world writes to the mod tick. Moved replacements have their own event reason. Appended. |
 | | `on_native_block_loot(reg, callback)` | Transform each fully rolled native block loot stack before it spawns. Appended at byte 80 on 64-bit hosts; require with `Content::require_native_block_loot()`. |
 | | `on_neighbor_shape(reg, callback)` | Register one synchronous shape callback per mod, called for its content blocks when the engine evaluates a neighbor shape update. The borrowed query supplies the world, current position/state, neighbor position/state and direction (down, up, north, south, west, east). Return the current state to keep it, a valid runtime state to replace it, or air to break it through normal loot and replacement handling. Return `UNLOADED_STATE` (Rust `None`) to defer to the existing host shape behavior; invalid IDs also defer. Do not write the world inside this callback. Appended at offset 88 on 64-bit hosts; require `Content::require_neighbor_shape()`. |
@@ -3065,6 +3066,24 @@ interface; a provider must publish the query/transfer callbacks.
 The appended orb snapshot and debit fields expose a guarded XP debit independent of player pickup grace. `experience_orb_snapshot` returns the live orb's value per unit, count and total remaining XP; `debit_experience_orb` compares the complete snapshot and consumes exactly the requested positive amount, up to that total. Full debit discards the entity; partial debit retains the exact remaining XP, including the value of untouched stacked units. If a partial stacked debit leaves both whole units and a fractional unit, the original orb retains the whole units and a second orb at the same position retains the fractional remainder. The older value/absorb pair continues to operate on the whole entity's total XP (returns zero when the total cannot fit in its u32 return type). A stale snapshot, invalid amount or removed entity returns false without consuming XP. Credit mod storage only after success; this is not a crash-durable transaction with mod storage.
 
 `moddedmc:effects` v1 appends `custom_explosion_with_fire(source, position, power, destroy, fire, immune_states, immune_count, protected, protected_count)` at byte 328 (table size 336) on 64-bit hosts. It has the same resistance, source and damage exclusions as `custom_explosion`, and independently enables native explosion fire after block interaction. Require `Effects::require_custom_explosion_fire()`; the SDK returns None when the field is absent. The old operation retains its original fire-disabled behavior.
+
+### Active content entity ticks
+
+The `moddedmc:content` v1 tick-end callback runs serially after native world
+simulation. It receives the borrowed world, completed overworld game time,
+position, exact state ID and process-local entity incarnation. The time is
+the same value as `World::game_time()` in every dimension. Single steps and
+sprints dispatch once per eligible entity for each completed simulation
+tick. Eligibility uses the engine's active chunk set and requires loaded
+terrain and a matching live content entity at dispatch. Frozen waits and
+inactive intervals produce no callbacks. Order between entities is unspecified.
+
+Callbacks may make synchronous world calls. Match any fresh entity snapshot
+against the supplied state and incarnation before applying a compare-and-set
+edit. The host releases its world locks before the call. The world borrow
+ends when the callback returns. Register in the SDK with
+`Content::on_active_entity_tick_end(reg, blocks, callback)`. This registration
+is independent of the start-of-tick and external NBT callbacks.
 
 ### Native block loot transforms
 

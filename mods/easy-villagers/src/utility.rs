@@ -17,7 +17,7 @@ use std::{
 use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
+    content::{self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, State, World},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
     item_input::{Offer, Take},
@@ -147,9 +147,10 @@ pub enum Kind {
     InventoryViewer,
 }
 
+pub const BREEDER: &str = "easy_villagers:breeder";
 pub const BLOCKS: [&str; 7] = [
     "easy_villagers:trader",
-    "easy_villagers:breeder",
+    BREEDER,
     "easy_villagers:incubator",
     "easy_villagers:converter",
     "easy_villagers:farmer",
@@ -1709,7 +1710,10 @@ impl Machine {
         {
             return false;
         }
-        let elapsed = if self.last_tick > 0 && self.last_tick <= now {
+        let elapsed = if self.kind == Kind::Breeder {
+            // A newly admitted juvenile earns only the current simulation tick.
+            i64::from(self.last_tick != now)
+        } else if self.last_tick > 0 && self.last_tick <= now {
             (now - self.last_tick).clamp(0, INTERVAL as i64)
         } else {
             INTERVAL as i64
@@ -2157,8 +2161,6 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         return;
     };
     let now = world.game_time().unwrap_or(-1);
-    let regular_tick = breeding_boundary(now, INTERVAL as i64);
-    let breeding_tick = breeding_boundary(now, crate::config::get().breeding_time);
     let sites = {
         let Ok(mut guard) = queue().lock() else {
             return;
@@ -2167,18 +2169,19 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         for event in events {
             if event.reason == content::UNLOADED || event.reason == content::MOVED_STATE_CHANGED {
                 sites.remove(&event.position);
-            } else if let Some(kind) = from_state(event.state) {
+            } else if let Some(kind) = from_state(event.state)
+                && kind != Kind::Breeder
+            {
                 sites.insert(event.position, kind);
             } else {
                 sites.remove(&event.position);
             }
         }
-        if !regular_tick && !breeding_tick {
+        if !breeding_boundary(now, INTERVAL as i64) {
             return;
         }
         sites
             .iter()
-            .filter(|(_, kind)| regular_tick || **kind == Kind::Breeder)
             .map(|(pos, kind)| (*pos, *kind))
             .collect::<Vec<_>>()
     };
@@ -2199,9 +2202,8 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         };
         let previous_progress = machine.progress;
         let previous_crop = machine.crop_age;
-        let previous_output = machine.output.iter().flatten().count();
         let occupied = machine.villagers.iter().any(Option::is_some);
-        if occupied && regular_tick {
+        if occupied {
             let ambient = if kind == Kind::Converter {
                 crate::sound::converter_phase(
                     previous_progress,
@@ -2215,20 +2217,6 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
             }
         }
-        let biome = if kind == Kind::Breeder && breeding_tick {
-            let quart = Pos {
-                x: pos.x.div_euclid(4),
-                y: pos.y.div_euclid(4),
-                z: pos.z.div_euclid(4),
-            };
-            RUNTIME
-                .get()
-                .and_then(|runtime| runtime.worldgen)
-                .and_then(|lookup| lookup.noise_biomes(world, &[quart]))
-                .and_then(|biomes| biomes.into_iter().next())
-        } else {
-            None
-        };
         let Some(runtime) = RUNTIME.get() else {
             continue;
         };
@@ -2237,7 +2225,7 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
             && machine.villagers[0]
                 .as_mut()
                 .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
-        if (machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
+        if (machine.tick(pos, now, None, &harvest, |owner| {
             RUNTIME.get().is_some_and(|runtime| {
                 runtime
                     .entities
@@ -2252,14 +2240,6 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 crate::publish_station(world, pos, snapshot.state);
             }
             match kind {
-                Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
-                    crate::sound::play(world, pos, crate::sound::CELEBRATE);
-                    for at in breeder_hearts(pos, now) {
-                        runtime
-                            .effects
-                            .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
-                    }
-                }
                 Kind::Farmer if previous_crop > machine.crop_age => {
                     crate::sound::play(world, pos, crate::sound::FARMER);
                 }
@@ -2290,6 +2270,45 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+pub fn tick_breeder(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
+    let Some(mut machine) = Machine::read(Kind::Breeder, &snapshot.nbt) else {
+        return;
+    };
+    if breeding_boundary(now, INTERVAL as i64) && machine.villagers.iter().any(Option::is_some) {
+        crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
+    }
+    let biome = if breeding_boundary(now, crate::config::get().breeding_time) {
+        let quart = Pos {
+            x: pos.x.div_euclid(4),
+            y: pos.y.div_euclid(4),
+            z: pos.z.div_euclid(4),
+        };
+        runtime
+            .worldgen
+            .and_then(|lookup| lookup.noise_biomes(world, &[quart]))
+            .and_then(|biomes| biomes.into_iter().next())
+    } else {
+        None
+    };
+    let previous_output = machine.output.iter().flatten().count();
+    let harvest = WorldHarvest { world, runtime };
+    if machine.tick(pos, now, biome.as_deref(), &harvest, |_| false)
+        && let Some(saved) = machine.write(pos)
+        && world.compare_entity(pos, snapshot, &saved)
+        && machine.output.iter().flatten().count() > previous_output
+    {
+        crate::sound::play(world, pos, crate::sound::CELEBRATE);
+        for at in breeder_hearts(pos, now) {
+            runtime
+                .effects
+                .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
         }
     }
 }
@@ -3280,6 +3299,29 @@ mod tests {
         assert!(!breeding_boundary(40, 37));
         assert!(breeding_boundary(74, 37));
         assert!(!breeding_boundary(75, 37));
+    }
+
+    #[test]
+    fn breeder_advances_a_new_juvenile_by_one_tick_at_a_breeding_boundary() {
+        let mut machine = saved(Kind::Breeder);
+        let mut adult = capsule::tests::sample();
+        assert!(set_age(&mut adult, 0));
+        let mut juvenile: Compound = fastnbt::from_bytes(&adult).unwrap();
+        juvenile.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![7, 8, 9, 10])),
+        );
+        juvenile.insert("Age".into(), Value::Int(-2));
+        machine.villagers = [Some(adult), Some(fastnbt::to_bytes(&juvenile).unwrap())];
+        machine.last_tick = 1180;
+        machine.input[0] = make_stack("minecraft:bread", 6);
+        let food = machine.input.clone();
+
+        assert!(machine.tick(POS, 1200, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[1].as_deref().unwrap()), Some(-1));
+        assert_eq!(machine.input, food);
+        assert!(machine.output.iter().all(Option::is_none));
+        assert!(!machine.tick(POS, 1200, None, &TestHarvest, |_| false));
     }
 
     #[test]

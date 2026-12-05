@@ -2,15 +2,12 @@
 //! use the host's incarnation + NBT compare operation to serialize concurrent
 //! player, hopper and tick mutations against the same 4+4 inventory.
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock},
-};
+use std::collections::HashMap;
 
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
+    content::{self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, State, World},
     interaction::{BlockUseResult, UseBlock},
     item_input::{Offer, Take},
 };
@@ -259,16 +256,18 @@ impl Station {
             return false;
         }
         let settings = crate::config::get();
-        let mut changed =
-            crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
-        if let Some(world) = world {
-            changed |= crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
-        }
-        // TraderTileentityBase.java:152 requires the deadline to have passed.
-        if self.can_restock() && now > self.next_restock {
-            let _ = self.machine.restock();
-            self.next_restock = next_restock(now, pos);
-            changed = true;
+        let mut changed = crate::utility::advance_age(&mut self.machine.villager, 1);
+        if (now as u64).is_multiple_of(settings.auto_step()) {
+            if let Some(world) = world {
+                changed |=
+                    crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
+            }
+            // TraderTileentityBase.java:152 requires the deadline to have passed.
+            if self.can_restock() && now > self.next_restock {
+                let _ = self.machine.restock();
+                self.next_restock = next_restock(now, pos);
+                changed = true;
+            }
         }
         // The source attempts a trade only at an exact game-time boundary.
         // A restart can replay that boundary; record even a blocked attempt
@@ -539,89 +538,34 @@ fn stack_id(stack: &[u8]) -> Option<String> {
     Some(id.clone())
 }
 
-type Sites = HashMap<String, HashSet<Pos>>;
-static LOADED: OnceLock<Mutex<Sites>> = OnceLock::new();
-
-fn queue() -> &'static Mutex<Sites> {
-    LOADED.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
+pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let Some(dimension) = world.dimension_id() else {
+    let Some(mut station) = Station::read(&snapshot.nbt) else {
         return;
     };
-    let Some(id) = runtime.content.state(BLOCK) else {
-        return;
-    };
-    let now = world.game_time().unwrap_or(-1);
-    let sites = {
-        let Ok(mut guard) = queue().lock() else {
-            return;
-        };
-        let sites = guard.entry(dimension.into()).or_default();
-        for event in events {
-            if event.reason == content::UNLOADED
-                || event.reason == content::MOVED_STATE_CHANGED
-                || event.state != id
-            {
-                sites.remove(&event.position);
-            } else {
-                sites.insert(event.position);
-            }
-        }
-        if now < 0 || !(now as u64).is_multiple_of(crate::config::get().auto_step()) {
-            return;
-        }
-        sites.iter().copied().collect::<Vec<_>>()
-    };
-    for pos in sites {
-        let Some(snapshot) = world.entity_snapshot(pos) else {
-            continue;
-        };
-        if snapshot.state != id {
-            if let Ok(mut guard) = queue().lock()
-                && let Some(sites) = guard.get_mut(dimension)
-            {
-                sites.remove(&pos);
-            }
-            continue;
-        }
-        let Some(mut station) = Station::read(&snapshot.nbt) else {
-            continue;
-        };
-        if !station.machine.villager.is_empty() {
-            crate::sound::ambient(
-                world,
-                pos,
-                now,
-                crate::config::get().auto_step(),
-                crate::sound::AMBIENT,
-            );
-        }
-        let previous_restock = station.next_restock;
-        if !station.tick(
-            now,
-            pos,
-            |saved| {
-                runtime
-                    .stacks
-                    .and_then(|stacks| stacks.info(saved))
-                    .map(|info| info.max_count)
-            },
-            Some(world),
-        ) {
-            continue;
-        }
-        if let Some(bytes) = station.write(pos)
-            && world.compare_entity(pos, &snapshot, &bytes)
-            && station.next_restock != previous_restock
-            && let Some(workstation) = station.workstation.as_deref()
-        {
-            crate::sound::work(world, pos, workstation);
-        }
+    let step = crate::config::get().auto_step();
+    if !station.machine.villager.is_empty() && (now as u64).is_multiple_of(step) {
+        crate::sound::ambient(world, pos, now, step, crate::sound::AMBIENT);
+    }
+    let previous_restock = station.next_restock;
+    if station.tick(
+        now,
+        pos,
+        |saved| {
+            runtime
+                .stacks
+                .and_then(|stacks| stacks.info(saved))
+                .map(|info| info.max_count)
+        },
+        Some(world),
+    ) && let Some(bytes) = station.write(pos)
+        && world.compare_entity(pos, snapshot, &bytes)
+        && station.next_restock != previous_restock
+        && let Some(workstation) = station.workstation.as_deref()
+    {
+        crate::sound::work(world, pos, workstation);
     }
 }
 
