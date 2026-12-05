@@ -118,7 +118,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   the file is missing or invalid. Item and tag ingredients are resolved
   against the live inventory, including cross-mod item IDs. Overlapping tag
   rows cannot double-charge the same stack. A paid job retains its original
-  timer across recipe reloads. Add-on hull types still require registration
+  timer across recipe reloads. Construction quotes and build buttons now
+  sort by the live recipe's wood and iron value, including item tag membership.
+  Add-on hull types still require registration
   and geometry support; dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed

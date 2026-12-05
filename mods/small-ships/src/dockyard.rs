@@ -1703,7 +1703,7 @@ fn construction_preview(
     } else {
         0
     };
-    let Some(body) = construction::quote(wood, creative, &stock) else {
+    let Some((body, kinds)) = construction::quote(wood, creative, &stock) else {
         return;
     };
     let mut buttons = vec![MenuButton {
@@ -1721,7 +1721,8 @@ fn construction_preview(
         }
     }
     let config = crate::config::get();
-    for (kind, name) in TYPES.iter().enumerate() {
+    for kind in kinds {
+        let name = TYPES[kind];
         if !config.buildable(kind) {
             continue;
         }
