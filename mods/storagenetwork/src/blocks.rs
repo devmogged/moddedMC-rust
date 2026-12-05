@@ -1,5 +1,5 @@
 //! Content ids follow the 1.13.2 Java registry, including the historical German `kabel` ids.
-//! The stock-client carriers are vanilla block entities; no copyrighted textures are bundled.
+//! Vanilla block entities carry the original MIT-licensed presentation assets.
 
 use crate::topology::{Node, Role};
 use moddedmc_api::{
@@ -21,7 +21,7 @@ pub const BLOCKS: &[Definition] = &[
         id: "storagenetwork:master",
         label: "Storage Network Root",
         role: Role::Root,
-        model: "minecraft:block/diamond_block",
+        model: "storagenetwork:block/master",
     },
     Definition {
         id: "storagenetwork:kabel",
@@ -69,49 +69,49 @@ pub const BLOCKS: &[Definition] = &[
         id: "storagenetwork:request",
         label: "Storage Request Table",
         role: Role::Request,
-        model: "minecraft:block/crafting_table",
+        model: "storagenetwork:block/request",
     },
     Definition {
         id: "storagenetwork:request_expanded",
         label: "Expanded Request Table",
         role: Role::Request,
-        model: "minecraft:block/crafting_table",
+        model: "storagenetwork:block/request_expanded",
     },
     Definition {
         id: "storagenetwork:inventory",
         label: "Storage Inventory",
         role: Role::Request,
-        model: "minecraft:block/dropper",
+        model: "storagenetwork:block/inventory",
     },
     Definition {
         id: "storagenetwork:collector",
         label: "Network Collection Interface",
         role: Role::Collector,
-        model: "minecraft:block/observer",
+        model: "storagenetwork:block/collector",
     },
     Definition {
         id: "storagenetwork:drawer",
         label: "Network Drawer",
         role: Role::Cable,
-        model: "minecraft:block/barrel",
+        model: "storagenetwork:block/drawer",
     },
     Definition {
         id: "storagenetwork:exchange",
         label: "Network Exchange Interface",
         role: Role::Cable,
-        model: "minecraft:block/dropper",
+        model: "storagenetwork:block/exchange",
     },
     Definition {
         id: "storagenetwork:cradle",
         label: "Network Storage Cradle",
         role: Role::Cable,
-        model: "minecraft:block/barrel",
+        model: "storagenetwork:block/cradle",
     },
     Definition {
         id: "storagenetwork:receiver",
         label: "Network Receiver",
         role: Role::Cable,
-        model: "minecraft:block/observer",
+        model: "storagenetwork:block/receiver",
     },
 ];
 
@@ -180,13 +180,17 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             })
             .collect();
         // `State` borrows its strings. Keep the strings owning these borrows alive for add_block.
+        let item_model = format!(
+            "storagenetwork:item/{}",
+            block.id.strip_prefix("storagenetwork:").unwrap()
+        );
         content.add_block(
             registry,
             &Block {
                 id: block.id,
                 display_name: block.label,
                 entity: block.id,
-                item_model: "minecraft:block/barrel",
+                item_model: &item_model,
                 states: &states,
             },
             Some(placed),

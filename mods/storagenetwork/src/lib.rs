@@ -250,15 +250,15 @@ impl Mod for StorageNetwork {
                 "minecraft:repeater",
             ),
         ] {
+            let model = format!(
+                "storagenetwork:item/{}",
+                id.strip_prefix("storagenetwork:").unwrap()
+            );
             let item = Item {
                 id,
                 display_name: label,
                 carrier,
-                model: if is_remote_item(id) {
-                    "minecraft:item/compass"
-                } else {
-                    "minecraft:item/repeater"
-                },
+                model: &model,
             };
             if is_remote_item(id) {
                 early
