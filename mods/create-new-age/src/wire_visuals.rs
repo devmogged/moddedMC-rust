@@ -98,6 +98,13 @@ fn sample_curve(
         .collect()
 }
 
+/// Local light-sample position shared by both crossed quads of a released
+/// section. Wire.render advances along the direction before computing the
+/// new catenary offset; its sample therefore retains the preceding sag.
+fn section_light_sample(dir: Point, up: Point, offset: f64, preceding_sag: f64) -> Point {
+    std::array::from_fn(|axis| dir[axis] * offset + up[axis] * preceding_sag)
+}
+
 /// Released Wire.render crossed strips, using the default 10 sections/metre
 /// and 0.03 block thickness. At most five private leases (128 quads each)
 /// cover the complete default twice-length preview range.
@@ -155,12 +162,15 @@ pub(crate) fn preview_mesh(
     let mut quads = Vec::with_capacity(sections * 2);
     for section in 1..=sections {
         let offset = if section % 2 == 0 { 0.5 } else { 0. };
+        let preceding_sag = sag(section - 1);
+        let sample = section_light_sample(dir, up, section as f64 * step, preceding_sag);
+        let first: Point = std::array::from_fn(|axis| sample[axis] - dir[axis] * step);
+        let last: Point =
+            std::array::from_fn(|axis| sample[axis] + up[axis] * (sag(section) - preceding_sag));
         for sign in [-1., 1.] {
-            let vertex = |s: usize, side: f64, u: f32, v: f32| {
+            let vertex = |center: Point, side: f64, u: f32, v: f32| {
                 let local: Point = std::array::from_fn(|axis| {
-                    dir[axis] * s as f64 * step
-                        + up[axis] * (sag(s) + side * sign * 0.015)
-                        + right[axis] * side * 0.015
+                    center[axis] + up[axis] * side * sign * 0.015 + right[axis] * side * 0.015
                 });
                 [
                     local[0] as f32,
@@ -172,10 +182,10 @@ pub(crate) fn preview_mesh(
             };
             quads.push(Quad {
                 vertices: [
-                    vertex(section - 1, 1., 0., 0.5),
-                    vertex(section - 1, -1., 0., 0.),
-                    vertex(section, -1., 1., 0.),
-                    vertex(section, 1., 1., 0.5),
+                    vertex(first, 1., 0., 0.5),
+                    vertex(first, -1., 0., 0.),
+                    vertex(last, -1., 1., 0.),
+                    vertex(last, 1., 1., 0.5),
                 ],
             });
         }
@@ -380,6 +390,29 @@ mod tests {
         );
         assert!(preview_mesh(start, [32.01, 0.0, 0.0], 16, WireType::Iron).is_none());
         assert!(preview_mesh(start, [f64::NAN, 0.0, 0.0], 16, WireType::Iron).is_none());
+    }
+
+    #[test]
+    fn section_light_sample_retains_preceding_sag_at_block_boundary() {
+        let origin = [0.5, 100.1, 0.5];
+        let dir = [1., 0., 0.];
+        let up = [0., 1., 0.];
+        let sag = |section: usize| {
+            let t = section as f64 / 40.;
+            ((2. * t - 1.).cosh() - 1.0_f64.cosh()) * 4. / 16. * f64::from(0.9_f32)
+        };
+        let (_, quads) = preview_mesh(origin, [4.5, 100.1, 0.5], 16, WireType::Copper).unwrap();
+        let section = (1..=40)
+            .find(|&s| origin[1] + sag(s - 1) >= 100. && origin[1] + sag(s) < 100.)
+            .expect("released catenary crosses the integer Y boundary");
+        let sample = section_light_sample(dir, up, section as f64 * 0.1, sag(section - 1));
+        assert_eq!((origin[1] + sample[1]).floor(), 100.);
+        for quad in &quads[(section - 1) * 2..section * 2] {
+            let end_y = (f64::from(quad.vertices[2][1]) + f64::from(quad.vertices[3][1])) / 2.;
+            assert_eq!((origin[1] + end_y).floor(), 99.);
+            let start_y = (f64::from(quad.vertices[0][1]) + f64::from(quad.vertices[1][1])) / 2.;
+            assert!((start_y - sample[1]).abs() < 1e-6);
+        }
     }
 
     #[test]
