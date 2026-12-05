@@ -519,6 +519,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ai.look_at(mob, eyes);
                 if distance_squared(view.position, position) < 6.25 {
                     ai.stop(mob);
+                    if mobs.kind(mob) == Some("alexsmobs:capuchin_monkey") {
+                        super::pack3_capuchin::tempted(world, mob);
+                    }
                 } else {
                     ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
                 }

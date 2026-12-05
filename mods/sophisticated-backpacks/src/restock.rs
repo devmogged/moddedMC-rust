@@ -349,6 +349,7 @@ fn deposit_slot(
     // shortcut: needs host exact container-slot plus archive compare-and-commit
     // for crash atomicity. Debit the saved bag before inserting into the world.
     let original = store.bags.insert(storage_id, debit)?;
+    let debited = store.encode()?;
     if transfers::commit(
         world,
         entity,
@@ -376,24 +377,18 @@ fn deposit_slot(
         // counts), even if the backpack's input filter would reject it.
         let restored = transfers::deposit_debit(&original, slot, moved)?;
         store.bags.insert(storage_id, restored);
-        let restored = host
-            .transfers
-            .read(world, key)
-            .flatten()
-            .is_some_and(|debited| {
-                transfers::commit(
-                    world,
-                    entity,
-                    host,
-                    key,
-                    Some(&debited),
-                    &store,
-                    &snapshot,
-                    &snapshot.slots,
-                    None,
-                    None,
-                ) == Some(true)
-            });
+        let restored = transfers::commit(
+            world,
+            entity,
+            host,
+            key,
+            Some(&debited),
+            &store,
+            &snapshot,
+            &snapshot.slots,
+            None,
+            None,
+        ) == Some(true);
         if !restored {
             if !interaction::require().is_ok_and(|api| api.give(entity, &remainder)) {
                 moddedmc_api::error("Deposit upgrade could not return rejected items");

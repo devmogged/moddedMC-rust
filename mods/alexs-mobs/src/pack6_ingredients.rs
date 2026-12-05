@@ -33,6 +33,7 @@ fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
     interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
+    interaction::require_consumable_finish()?;
     mob_ai::require()?.require_extension(MobAiExtension::VanillaTempt)?;
     container_loot::require()?.require_tables()
 }
@@ -139,11 +140,10 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
     let Some(view) = target.view() else {
         return UseResult::Pass;
     };
-    let Some(item) = click
-        .stack
-        .read()
-        .and_then(|raw| super::pack2_items::item(&raw))
-    else {
+    let Some(raw) = click.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Some(item) = super::pack2_items::item(&raw) else {
         return UseResult::Pass;
     };
     let Some(cure) = chorus_cure(
@@ -174,8 +174,15 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
     );
     if cure {
         let _ = target.remove_effect(ENDER_FLU);
-        // Native chorus fruit finish-use on a non-player (including its safe
-        // teleport and event lifecycle) is not exposed by the host.
+        if let Ok(finish) = interaction::require_consumable_finish()
+            && let Ok(mut consumed) =
+                fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(&raw)
+        {
+            consumed.insert("count".into(), fastnbt::Value::Int(1));
+            if let Ok(bytes) = fastnbt::to_bytes(&consumed) {
+                let _ = finish.finish(target, &bytes);
+            }
+        }
     }
     UseResult::Success
 }

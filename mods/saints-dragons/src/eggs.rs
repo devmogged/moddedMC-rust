@@ -401,6 +401,32 @@ fn juvenile_scale(hitbox_scale: f64) -> f64 {
     0.5 * hitbox_scale
 }
 
+// DragonEntity.applyConfiguredFlyingHealthAndArmor: only Nulljaw retains its
+// configured flying speed as a baby. The other flyers restore it at age zero.
+fn flight_speed(species: &str, juvenile: bool) -> Option<f64> {
+    let fallback = match species {
+        "cindervane" => 0.60,
+        "raevyx" => 0.50,
+        "ignivorus" => 0.35,
+        "volitans" => 0.38,
+        "nulljaw" => 0.42,
+        _ => return None,
+    };
+    Some(if juvenile && species != "nulljaw" {
+        0.0
+    } else {
+        crate::dragon_config::attribute(species, "minecraft:flying_speed", fallback)
+    })
+}
+
+fn flight_attribute(mob: Entity<'_>, species: &str, juvenile: bool) -> bool {
+    flight_speed(species, juvenile).is_none_or(|speed| {
+        MOB_HEALTH
+            .get()
+            .is_some_and(|health| health.set_attribute(mob, "minecraft:flying_speed", speed))
+    })
+}
+
 fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
     let (max, armor, scale) = if juvenile {
         (
@@ -416,6 +442,7 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
         )
     };
     growth_attributes(mob, max, armor, scale)
+        && flight_attribute(mob, species.name, juvenile)
         && species.attack.is_none_or(|attack| {
             MOB_HEALTH.get().is_some_and(|health| {
                 health.set_attribute(
@@ -455,6 +482,7 @@ pub fn birth_nulljaw(
     };
     entities.with_entity(world, id, |mob| {
         if !growth_attributes(mob, 70.0, 4.0, juvenile_scale(0.55))
+            || !flight_attribute(mob, "nulljaw", true)
             || !health.set(mob, 70.0)
             || !save_growth(
                 mob,
@@ -832,7 +860,7 @@ fn mature(world: World<'_>, mob: Entity<'_>, name: &str, growth: &Growth) -> boo
             crate::dragon_config::attribute(name, "minecraft:max_health", 70.0),
             crate::dragon_config::attribute(name, "minecraft:armor", 4.0),
             1.0,
-        )
+        ) && flight_attribute(mob, name, false)
     } else {
         SPECIES
             .iter()
@@ -875,6 +903,14 @@ pub fn grow(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         && let Some(health) = MOB_HEALTH.get()
     {
         health.set_attribute(mob, "minecraft:scale", juvenile_scale(old_scale));
+    }
+    // Old saves kept the adult flying-speed base on juvenile flyers.
+    if matches!(name, "cindervane" | "raevyx" | "ignivorus" | "volitans")
+        && mob
+            .attribute_value("minecraft:flying_speed")
+            .is_some_and(|speed| speed != 0.0)
+    {
+        flight_attribute(mob, name, true);
     }
     if growth.stunted {
         return true;
@@ -1403,6 +1439,19 @@ mod tests {
         assert_eq!(juvenile_scale(0.55), 0.275);
         assert_eq!(juvenile_scale(0.4), 0.2);
         assert_eq!(juvenile_scale(0.30), 0.15);
+    }
+
+    #[test]
+    fn juvenile_flight_speed_follows_released_species_policy() {
+        for name in ["cindervane", "raevyx", "ignivorus", "volitans"] {
+            assert_eq!(flight_speed(name, true), Some(0.0));
+            assert!(flight_speed(name, false).unwrap() > 0.0);
+        }
+        assert_eq!(
+            flight_speed("nulljaw", true),
+            flight_speed("nulljaw", false)
+        );
+        assert_eq!(flight_speed("stegonaut", true), None);
     }
 
     #[test]

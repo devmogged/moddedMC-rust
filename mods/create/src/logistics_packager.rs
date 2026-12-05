@@ -17,6 +17,8 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod visual;
+
 use crate::{
     CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
     belt_inventory::{count, with_count},
@@ -1379,7 +1381,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let positions = worlds.entry(world.id()).or_default();
         for event in events {
             if event.reason == content::UNLOADED || state(event.state).is_none() {
-                positions.remove(&event.position);
+                if positions.remove(&event.position) {
+                    visual::remove(world, event.position);
+                }
             } else {
                 positions.insert(event.position);
             }
@@ -1388,9 +1392,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     };
     for pos in positions {
         let Some(mut state) = state(read(world, pos)) else {
+            visual::remove(world, pos);
             continue;
         };
         let Some(mut data) = load(world, pos) else {
+            visual::remove(world, pos);
             continue;
         };
         let mut previous_signal = signal(&data);
@@ -1412,6 +1418,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 }]);
             }
         }
+        let animation_before = (data.animation_ticks, data.animation_inward);
         if data.animation_ticks > 0 {
             data.animation_ticks -= 1;
             if data.animation_ticks == 0 {
@@ -1463,9 +1470,20 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 changed = true;
             }
         }
-        if changed && save(world, pos, &data) && previous_signal != signal(&data) {
-            let _ = world.update_comparator_output(pos);
+        if changed {
+            if save(world, pos, &data) {
+                if previous_signal != signal(&data) {
+                    let _ = world.update_comparator_output(pos);
+                }
+                visual::sound(world, pos, animation_before.0, animation_before.1);
+            } else if let Some(committed) = load(world, pos) {
+                data = committed;
+            } else {
+                visual::remove(world, pos);
+                continue;
+            }
         }
+        visual::update(world, pos, state, &data, time);
     }
 }
 

@@ -9,7 +9,7 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{
         EntityBase,
-        living::LivingEntity,
+        living::{ItemBlockingHit, LivingEntity, install_item_blocking_hook},
         mob::equipment::install_spawn_equipment_hook,
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
@@ -53,7 +53,9 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_spawn_equipment,
     roll_spawn_equipment,
     on_vanilla_spawn,
-    player_attack_strength,
+    living_use_details,
+    on_blocking_hit,
+    attack_strength,
     damage_after_absorb,
     on_blocking_hurt,
     on_causing_weapon_hurt,
@@ -132,20 +134,19 @@ unsafe extern "C" fn damage_after_absorb(
     remaining
 }
 
-unsafe extern "C" fn player_attack_strength(raw: abi::EntityRef) -> f64 {
-    // SAFETY: the entity handle is borrowed for the synchronous callback.
+unsafe extern "C" fn attack_strength(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity handle is live for the current call.
     let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
     else {
-        return f64::NAN;
+        return -1.0;
     };
-    // SAFETY: the same handle and static attribute name are valid for this query.
-    let speed =
-        unsafe { crate::entities::attribute_value(raw, Str::new(b"minecraft:attack_speed")) };
-    if !speed.is_finite() || speed <= 0.0 {
-        return 0.0;
-    }
-    // Vanilla attack strength is measured in simulation ticks, not wall time.
-    player.get_attack_cooldown_progress(20.0, 0.0, speed)
+    let Some(server) = player.world().server.upgrade() else {
+        return -1.0;
+    };
+    let speed = player
+        .living_entity
+        .get_attribute_value(&pumpkin_data::attributes::Attributes::ATTACK_SPEED);
+    player.get_attack_cooldown_progress(f64::from(server.basic_config.tps), 0.0, speed)
 }
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -174,6 +175,8 @@ pub enum Hook {
     BlockingDuration(i32),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
+    BlockingItem(abi::BlockingHitFn),
+    BlockingMob(abi::BlockingHitFn),
 }
 
 #[derive(Default)]
@@ -185,6 +188,8 @@ struct Hooks {
     causing_weapon: HashMap<String, abi::WeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
+    blocking_item: HashMap<String, abi::BlockingHitFn>,
+    blocking_mob: HashMap<String, abi::BlockingHitFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -206,6 +211,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::Blocking(_), Hook::Blocking(_))
                     | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
                     | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
+                    | (Hook::BlockingItem(_), Hook::BlockingItem(_))
             )
     });
     if duplicate {
@@ -254,6 +260,34 @@ unsafe extern "C" fn on_successful_weapon_hit(
 ) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
+}
+
+unsafe extern "C" fn on_blocking_hit(
+    reg: Reg,
+    id: Str,
+    defending_mob: bool,
+    callback: abi::BlockingHitFn,
+) -> i32 {
+    if !defending_mob {
+        // SAFETY: this registration and its item ID are borrowed for this call.
+        return unsafe { stage(reg, id, Hook::BlockingItem(callback)) };
+    }
+    // SAFETY: this registration and its mob ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !crate::mobs::staged_mob(&staging.mobs, id) {
+        return code::INVALID_DEFINITION;
+    }
+    if staging
+        .equipment
+        .iter()
+        .any(|(key, hook)| key == id && matches!(hook, Hook::BlockingMob(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((id.to_owned(), Hook::BlockingMob(callback)));
+    code::OK
 }
 
 unsafe extern "C" fn on_spawn_equipment(
@@ -441,7 +475,20 @@ pub fn register(staged: Vec<(String, Hook)>) {
     let mut hooks = lock(&HOOKS);
     let hooks = hooks.get_or_insert_default();
     for (item, hook) in staged {
+        if matches!(hook, Hook::BlockingItem(_) | Hook::BlockingMob(_))
+            && hooks.blocking_item.is_empty()
+            && hooks.blocking_mob.is_empty()
+            && !install_item_blocking_hook(blocking_hit)
+        {
+            tracing::error!("moddedmc: item blocking hook already installed");
+        }
         match hook {
+            Hook::BlockingItem(callback) => {
+                hooks.blocking_item.insert(item, callback);
+            }
+            Hook::BlockingMob(callback) => {
+                hooks.blocking_mob.insert(item, callback);
+            }
             Hook::Worn(callback) => {
                 hooks.worn.insert(item, callback);
             }
@@ -477,6 +524,54 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
         }
     }
+}
+
+fn blocking_hit(hit: &ItemBlockingHit<'_>) -> (f32, i32) {
+    let kind = crate::mobs::registered_kind(hit.defender);
+    let callback = lock(&HOOKS).as_ref().and_then(|hooks| {
+        kind.and_then(|kind| hooks.blocking_mob.get(kind))
+            .or_else(|| hooks.blocking_item.get(hit.item.registry_key))
+            .copied()
+    });
+    let Some(callback) = callback else {
+        return (hit.blocked, hit.wear);
+    };
+    let id = hit
+        .defender
+        .get_entity()
+        .world
+        .load()
+        .server
+        .upgrade()
+        .map_or_else(
+            || pumpkin_data::data_component_impl::IDSetContent::to_string(hit.damage_type),
+            |server| crate::mob_ai::damage_type_name(&server, hit.damage_type),
+        );
+    let native = abi::BlockingHit {
+        defender: ptr::from_ref(&hit.defender).cast(),
+        attacker: hit
+            .attacker
+            .as_ref()
+            .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+        direct: hit
+            .direct
+            .as_ref()
+            .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+        item: Str::from(hit.item.registry_key),
+        damage_type: Str::from(id.as_str()),
+        incoming: hit.incoming,
+        blocked: hit.blocked,
+        wear: hit.wear,
+        disable_ticks: hit.disable_ticks,
+        main_hand: hit.hand == Hand::Right,
+    };
+    let mut resolution = abi::BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    // SAFETY: native context strings, handles and output are borrowed until the callback returns.
+    unsafe { callback(&raw const native, &raw mut resolution) };
+    (resolution.blocked, resolution.wear)
 }
 
 /// The damage `attacker` deals with a content weapon that registered a hit hook.
@@ -759,6 +854,10 @@ unsafe extern "C" fn living_use_state(raw: abi::EntityRef) -> i32 {
     else {
         return -1;
     };
+    use_state(living)
+}
+
+fn use_state(living: &LivingEntity) -> i32 {
     active_hand(living).map_or(0, |hand| {
         (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
     })
@@ -912,6 +1011,45 @@ impl EventRwHandler<EntityDamageEvent> for BlockingHurtHandler {
             }
         })
     }
+}
+
+unsafe extern "C" fn living_use_details(
+    raw: abi::EntityRef,
+    out: *mut abi::LivingUseDetails,
+) -> bool {
+    // SAFETY: the entity and writable output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { (crate::content::entity(raw), out.as_mut()) }) else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let left_dominant = base.get_player().map_or_else(
+        || {
+            base.get_mob()
+                .is_some_and(|mob| mob.get_mob_entity().is_left_handed())
+        },
+        |player| player.config.load().main_hand == Hand::Left,
+    );
+    let state = use_state(living);
+    let (elapsed, remaining) = if state == 0 {
+        (0, 0)
+    } else {
+        let remaining = living
+            .item_use_time
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let duration = living
+            .item_use_duration
+            .load(std::sync::atomic::Ordering::Relaxed);
+        (duration.saturating_sub(remaining).max(0), remaining.max(0))
+    };
+    *out = abi::LivingUseDetails {
+        state,
+        elapsed,
+        remaining,
+        left_dominant,
+    };
+    true
 }
 
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.

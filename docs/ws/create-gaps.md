@@ -220,6 +220,57 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   redstone packaging into a hopper, animation-gated Re-Packager extraction
   through a chute and exact destination contents after restart. Direct funnel
   extraction shares the chute implementation; real-client animation is pending.
+  Released hatch, sliding tray (distinct regular/defrag models), half-cycle
+  package projection and two timed sounds are implemented, without adding
+  registered block states or persistent display entities. Three new unit
+  tests cover curve symmetry, package visibility and all six translation
+  directions; strict Create Clippy and 413 tests passed. New headless
+  `create-logistics-packager-visuals.txt` passed fresh/restart, checking one
+  hatch/tray/held package per machine, preserved payloads and display removal
+  on extraction/break, on archive SHA-256
+  `050477DFCAAC0642101B8D2F53998B619EC03C60A0608F73326016101B65FBD6`,
+  cached server `357c113fa37b`. Current-base archive
+  `33FC3BA43FDECCBDD046AEC9EFADBF2B5899B059A9A54F1C90BC18E00F2C5875`
+  and server `991939AF4E0727446D65581B5B51B46ABBB4AC5FCF26B9DB3A8536BAEE2D7ADA`
+  (engine `a7689bc090d8`) passed 93/93 outward and 68/68 inward actual-client
+  steps. Both sounds, exact inventory conservation, restart and display
+  cleanup passed. Reports are under `cache/70-packager-animation-a768-client-v6`
+  and `cache/70-packager-inward-a768-client-v3`. Inspected moving, active and
+  restart captures show near-black machine bodies over a lit floor;
+  #1978 and candidate #2014 remain relevant. Candidate server
+  `4E583B371CC407793F04931958FAB54E386BB37476D9E3B36240BE1034BC0CF0`
+  inward run was blocked before execution by the occupied graphical slot.
+  The strict three-model light fixture exposes a distinct transient part issue:
+  with that candidate and the old archive, the body passes but the hatch samples
+  zero skylight. The mod now tags exterior hatch, tray and package geometry for
+  actual neighboring world light. Scoped fmt, strict Clippy and 418 tests passed
+  at `fb5a10440` (archive SHA-256
+  `9807B8EEF3143E64BD2635C3E9D5D15A7C67BB0EAFADD6540A25B44E2E1F84E4`).
+  The old candidate refuses the new archive because it lacks recipe discovery.
+  Newer server snapshot `4FBA2053C7D7B48E41E124110F4ECC912F4A4EA54609C68750EE5E67381E1945`
+  loads it but lacks the exterior marker on the host Packager body. Both
+  mod-part markers and extracted skylight 15 pass. The isolated part diagnostic
+  passes 48/48 with 15 daylight, 0 enclosed, 15 reopened/restarted; inspected
+  captures show normally lit hatch/tray but black body. Reports are under
+  `cache/70-packager-strict-light-fixed-v3` and `cache/70-packager-part-lighting-v1`.
+  Full `tests/client/create-logistics-packager-lighting.txt` now passes 55/55
+  twice on the integrated server (SHA-256
+  `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`,
+  documented build 70ffa9b5b on 086bab977), including the rebuilt archive
+  `91EA7CF37E8C87B04957C05DF98925C8A0A1187BC7ABA10912F60BB792850233`.
+  Current-base fmt, strict Clippy, 419/419 tests and fresh/restart headless
+  lifecycle all pass. The extracted body, hatch and tray skylight is 15
+  in daylight, zero enclosed and 15 reopened/restarted. Both frames show
+  textured geometry. Report: `cache/70-packager-rebased-light-v1/01a5aef708d35546f4c271629db5ecf5/run-000001a244cd026c-ef30ff6d51a44adc9ce5da22d7457c2c/report.json`.
+  Headless log: `run/70-packager-rebased-headless-v1.log`. The same rebuilt
+  archive and integrated server pass outward 93/93 and inward 68/68.
+  Outward report: `cache/70-packager-rebased-outward-v3/ba0f84f2c344c4f46a0c6ee08e7fb2d0/run-000001a244d1dbcf-f9114a53739f43f99fc3a698a947cafc/report.json`.
+  Inward report: `cache/70-packager-rebased-inward-v2/cfab3480aca78b0aa0e90f6161286dca/run-000001a244d780e4-ccb81fc27be0469994ce24800a87e08e/report.json`.
+  Ten animation screenshots inspected: the bodies are textured, the inward
+  box and open hatch are visible, and cleanup is verified; the outward
+  camera is partially occluded by the chests. Exact audiovisual comparison
+  against the release remains separate. No Create, API, companion or host
+  production paths changed between 629708595 and rebase a3562851b.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
@@ -543,8 +594,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-factory-confirmation.txt` passed on SHA-256
   `A90CDA1D6972C6E3BF36657B6711A184A3724D1627E1838833E75C485FE4375B`;
   the baseline failed all four sound assertions while its storage assertions
-  passed. No replay during stable satisfaction or restart; actual audio
-  perception remains a client check.
+  passed. No replay during stable satisfaction or restart. The real-client
+  fixture passed 64/64 on archive SHA-256
+  `9807B8EEF3143E64BD2635C3E9D5D15A7C67BB0EAFADD6540A25B44E2E1F84E4`
+  (including the Packager lighting candidate) and server SHA-256
+  `4FBA2053C7D7B48E41E124110F4ECC912F4A4EA54609C68750EE5E67381E1945`.
+  It observed one of each released sound event across restart, then a second
+  of each after replenishment. Report:
+  `cache/70-factory-confirmation-current-v2/1637e724582aef57469140570290f082/run-000001a24464f02c-66fe06845173459e8f4bd1b9683d148e/report.json`.
+  Subjective pitch/volume comparison and the visibly dark machine bodies
+  remain outside this sound-event acceptance.
   The editor now exposes the released promise expiration range (never, 30 seconds,
   1–30 minutes) and force-clearing of exact-filter network and local promises.
   Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256

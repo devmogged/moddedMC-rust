@@ -2,11 +2,11 @@
 use std::{panic::catch_unwind, sync::OnceLock};
 
 use crate::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World, require_interface,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
 };
 
 #[derive(Clone, Copy)]
-pub struct Conversion(&'static abi::ContainerConversionV1);
+pub struct Conversion(InterfacePrefix<abi::ContainerConversionV1>);
 
 pub struct Candidate<'a> {
     pub world: World<'a>,
@@ -27,10 +27,34 @@ static PROPOSE: OnceLock<Propose> = OnceLock::new();
 
 pub fn require() -> Result<Conversion, InterfaceUnavailable> {
     // SAFETY: this is the published table for container_conversion v1.
-    unsafe { require_interface(abi::CONTAINER_CONVERSION, 1) }.map(Conversion)
+    unsafe {
+        InterfacePrefix::require(
+            abi::CONTAINER_CONVERSION,
+            1,
+            std::mem::offset_of!(abi::ContainerConversionV1, extended_families),
+        )
+    }
+    .map(Conversion)
 }
 
 impl Conversion {
+    /// Requires the extended native conversion family fence.
+    pub fn require_extended(self) -> Result<Self, InterfaceUnavailable> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::ContainerConversionV1,
+            extended_families
+        ));
+        // SAFETY: a present field belongs to the checked table.
+        if api.is_some_and(|api| unsafe { ((&raw const (*api).extended_families).read())() }) {
+            Ok(self)
+        } else {
+            Err(InterfaceUnavailable {
+                name: "moddedmc:container_conversion.extended_families",
+                version: 1,
+            })
+        }
+    }
+
     pub fn register(
         self,
         registry: &mut Registry<'_>,
@@ -40,7 +64,9 @@ impl Conversion {
             .set(propose)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the registration handle is borrowed for this call.
-        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, proposal) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).register).read())(registry.reg, proposal)
+        })
     }
 }
 

@@ -19,6 +19,13 @@ equipment slot accepts backpacks. Stock inventory screens expose 45
 storage slots per page, with previous/next arrows and a smithing table
 button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
 storage slots and 1/1/2/3/5/7 upgrade slots respectively.
+At startup, `config/sophisticated-backpacks/tiers.json` may override
+each tier independently, for example
+`{"leatherBackpack":{"inventorySlotCount":36,"upgradeSlotCount":2},"netheriteBackpack":{"inventorySlotCount":144,"upgradeSlotCount":10}}`.
+The supported ranges are 1–144 inventory slots and 0–10 upgrade slots.
+Saved slot profiles survive restart; existing backpacks expand on open
+or placement and retain their saved capacity if the configured counts
+decrease, including on a tier transition.
 
 Inventory edits commit through the managed menu transaction. Contents
 are stored by backpack identity in world saved data.
@@ -71,10 +78,31 @@ the reason above the hotbar, no editable menu, and unchanged carrier and saved
 contents. A valid higher-tier carrier must still open and grow its storage.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
-Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
-upgrades and enforce the release's default stack, cooking and jukebox group limits
-and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
-stored shulker boxes and excess upgrades can be removed without being trapped.
+Storage allows vanilla shulker boxes by default, matching the current release.
+Startup `config/sophisticated-backpacks/storage.json` accepts
+`{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["stack_upgrades|3","furnace_upgrades|1","jukebox_upgrades|1","magnet_upgrade|2"]}`.
+The container restriction recognizes vanilla shulker boxes; a generic native
+container-fit predicate is not yet available. Explicit item IDs also apply to
+automatic insertion and storage-bound processing results, without preventing
+legacy items from being extracted by deposit, refill or block pick.
+Upgrade slots enforce the configured item/group counts
+and fixed upgrade-family conflicts. Previously stored items and excess upgrades
+can be removed without being trapped.
+Startup `nerfs.json` in the same directory supports
+`{"tooManyBackpacksSlowness":true,"maxNumberOfBackpacks":3,"slownessLevelsPerAdditionalBackpack":1.0,"nerfEffect":"minecraft:slowness","onlyWornBackpackTriggersUpgrades":true}`.
+The optional encumbrance effect refreshes every 40 ticks for 80 ticks,
+rounds up additional-backpack levels, and caps at level ten. Worn-only
+admission applies to carried automatic upgrade ticks, pickup/magnets,
+refill, and tank/battery processing; manual actions and placed backpacks
+are unaffected. Manual jukebox controls remain available; with the option
+enabled, only equipment slots (including the selected main hand and offhand)
+refresh carried playback. A temporary move into ordinary inventory can
+resume playback before the keep-alive timeout.
+Carried magnet XP collection requires the guarded ground custody extension
+from host PR #2024 (a7e894e6d). The orb debit, tank archive credit and exact
+player checkpoint are journaled together; a changed inventory, cursor,
+selection or live menu invalidates the captured token. Placed magnets
+continue to use the existing ground experience journal.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.
@@ -111,14 +139,14 @@ release's dedicated tool menus. Cooking requires native typed recipe,
 time and XP queries.
 
 The smithing upgrade opens its own managed page from the upgrade slot or
-processing control. The first three slots hold the template, base and
+processing control, including the upgrade slot of a nested backpack. The first three slots hold the template, base and
 addition on the upgrade item itself; the fifth slot previews the native
 smithing result. Click the result to consume one of each input and deposit
 the output into backpack storage. If the output does not fit, the inputs
-are unchanged. The host does not yet expose per-role ingredient predicates,
-shift-click on result controls or transactional result pickup into the
-cursor/player inventory. Input slots accept safe stacks and only valid
-complete recipes produce a result.
+are unchanged. Input changes are checked against the live recipe manager's
+template, base and addition predicates. Existing inputs can be removed even
+after recipes change. Result controls do not yet support shift-click or
+transactional result pickup into the cursor/player inventory.
 
 The anvil upgrade has a separate managed page, also accessible from its
 upgrade slot. Put the base item and optional addition in the first two slots;
@@ -155,7 +183,8 @@ unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades use exact logical storage counts on the wide-menu host extension;
 native player/cursor counts remain unchanged. Default stack multipliers,
 cross-page downgrade guards and all ten right-click tier conversions are
-implemented, pending coordinator runtime validation. Dyeing is missing. Settings, full linked storage,
+implemented, pending coordinator runtime validation. Dye crafting preserves carrier identity
+and independent body/trim colors; native model tinting remains. Settings, full linked storage,
 deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
@@ -209,7 +238,8 @@ Release parity checklist (unit-checked; live scenarios remain pending):
   between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
 - [ ] Runtime verification of the new key-initialization and nested-view scenarios.
 - [x] Non-dye recipes and component-preserving upgrade transitions.
-- [ ] Dye recipe and independent body/trim model colors.
+- [x] Native dye crafting and independent saved body/trim colors.
+- [ ] Independent body/trim model colors on the client.
 - [ ] Conversion application and stack limit changes; see the upgrade contract.
 - [ ] Runtime verification of upgrade crafting and netherite fire resistance.
 

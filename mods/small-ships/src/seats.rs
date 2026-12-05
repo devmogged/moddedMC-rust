@@ -1,11 +1,14 @@
-use moddedmc_api::{
-    abi::{EntityChange, SET_HEAD_YAW, SET_YAW},
-    content::World,
-    native_entity::Actor,
-};
+use moddedmc_api::native_entity::{SeatPolicy, seat_rider};
 use serde::{Deserialize, Serialize};
 
-use crate::{Interfaces, block_pos, water};
+pub(crate) const fn policy(seat: usize) -> SeatPolicy {
+    SeatPolicy {
+        allowed: seat_rider::PLAYER | seat_rider::LIVING,
+        rotate: seat_rider::LIVING | if seat == 0 { seat_rider::PLAYER } else { 0 },
+        floor_search: true,
+        yaw_limit: 105.,
+    }
+}
 
 // ShipSeat.java:78-94; use yaw-zero XYZ (x = -h, z = v).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,126 +275,18 @@ pub(crate) fn by_id(kind: usize, id: usize) -> Option<Seat> {
     layout(kind).iter().find(|seat| seat.id == id).copied()
 }
 
-fn floor_height(shapes: &[moddedmc_api::abi::CollisionBox], x: f64, z: f64) -> Option<f64> {
-    shapes
-        .iter()
-        .filter(|shape| {
-            x >= shape.min[0] && x <= shape.max[0] && z >= shape.min[2] && z <= shape.max[2]
-        })
-        .map(|shape| shape.max[1])
-        .filter(|height| height.is_finite() && *height > 0.)
-        .max_by(f64::total_cmp)
-}
-
-// Ship.java:1354-1460. Update the exact offset for each occupied seat; the
-// host still checks the standing collision box when the rider dismounts.
-pub(crate) fn update_riders(
-    api: &Interfaces,
-    world: World<'_>,
-    actor: Actor<'_>,
-    kind: usize,
-    driver: Option<i32>,
-    old_yaw: f32,
-) {
-    let Some(view) = actor.entity.view() else {
-        return;
-    };
-    let Some(body) = actor.entity.body() else {
-        return;
-    };
-    let passengers = api.mobs.passengers(actor.entity);
-    if passengers.is_empty() {
-        return;
-    }
-    let mut offsets = vec![[0.; 3]; layout(kind).len()];
-    for seat in layout(kind) {
-        offsets[seat.id] = seat.dismount();
-    }
-    let delta = (view.yaw - old_yaw + 180.).rem_euclid(360.) - 180.;
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    for id in passengers {
-        let Some(index) = actor.passenger_seat(id) else {
-            continue;
-        };
-        let Some(offset) = offsets.get_mut(index) else {
-            continue;
-        };
-        api.entities.with_entity(world, id, |rider| {
-            if rider.vehicle() != Some(actor.entity.id()) {
-                return;
-            }
-            if delta != 0.
-                && (driver == Some(id) || rider.as_player().is_none())
-                && let Some(rider_view) = rider.view()
-            {
-                rider.change(&EntityChange {
-                    mask: SET_YAW | SET_HEAD_YAW,
-                    yaw: rider_view.yaw + delta,
-                    head_yaw: rider_view.head_yaw + delta,
-                    ..Default::default()
-                });
-            }
-            let Some(rider_body) = rider.body() else {
-                return;
-            };
-            let [x, _, z] = *offset;
-            let x = view.position[0] + x * cos - z * sin;
-            let z = view.position[2] + offset[0] * sin + z * cos;
-            let y = body.max[1].floor();
-            if water(world, [x, y - 1., z]) {
-                return;
-            }
-            for y in [y, y - 1.] {
-                let Some(shapes) = world.collision_shape(block_pos([x, y, z])) else {
-                    return;
-                };
-                let Some(height) = floor_height(&shapes, x - x.floor(), z - z.floor()) else {
-                    continue;
-                };
-                let floor = y + height;
-                let half_x = (rider_body.max[0] - rider_body.min[0]) * 0.5;
-                let half_z = (rider_body.max[2] - rider_body.min[2]) * 0.5;
-                let height = rider_body.max[1] - rider_body.min[1];
-                if api
-                    .volumes
-                    .inspect(
-                        world,
-                        [x - half_x, floor + 1e-5, z - half_z],
-                        [x + half_x, floor + height, z + half_z],
-                        0.,
-                        &[],
-                    )
-                    .is_some_and(|volume| !volume.blocked)
-                {
-                    offset[1] = floor - view.position[1];
-                    break;
-                }
-            }
-        });
-    }
-    actor.set_seat_dismounts(&offsets);
-}
-
 #[cfg(test)]
 mod layout_tests {
     use super::*;
 
     #[test]
-    fn dismount_floor_uses_the_shape_under_the_seat() {
-        use moddedmc_api::abi::CollisionBox;
-        let shapes = [
-            CollisionBox {
-                min: [0., 0., 0.],
-                max: [1., 0.5, 1.],
-            },
-            CollisionBox {
-                min: [0.5, 0.5, 0.],
-                max: [1., 1., 1.],
-            },
-        ];
-        assert_eq!(floor_height(&shapes, 0.25, 0.25), Some(0.5));
-        assert_eq!(floor_height(&shapes, 0.75, 0.25), Some(1.));
-        assert_eq!(floor_height(&shapes, 1.1, 0.25), None);
+    fn native_dismount_policy_preserves_seat_floor_search_and_helm_rotation() {
+        let helm = policy(0);
+        let passenger = policy(1);
+        assert!(helm.floor_search && passenger.floor_search);
+        assert_eq!(helm.rotate, seat_rider::PLAYER | seat_rider::LIVING);
+        assert_eq!(passenger.rotate, seat_rider::LIVING);
+        assert_eq!(helm.yaw_limit, 105.);
     }
 
     #[test]

@@ -64,8 +64,9 @@ providers 0 in Fabric service order). Datapacks can remove a candidate
 from its default provider or select another supported chest provider.
 The selected state preserves facing and the same-family flag; an unsupported
 destination or cross-family mapping is declined without touching the source.
-The engine transaction currently covers single ordinary chests; other variants need
-the corresponding host-side eligible-container support and live verification.
+The engine transaction now covers single ordinary, trapped and copper
+chests, barrels and shulker boxes under the same inventory-access fence.
+Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
@@ -638,15 +639,19 @@ The port registers all 16 criterion IDs from the Fabric release and ships its
 time as the actual inventory owner fires the corresponding criterion after a
 successful claim and menu open. Sneak-use does not reset actual opener
 membership; refreshing a container does. The direct criteria use the host's
-generic custom criterion interface. The mod also persists a per-player
-looted count in separate sharded saved data and fires the exact score
+generic custom criterion interface. The mod registers the release's native
+`lootr:looted_stat` per-player counter, imports any previous sharded score
+on the first new award, and fires the exact score
 criterion after each new successful private claim. The released 10, 25,
 50 and 100-container milestones can therefore work across normal restarts.
 Existing claims do not contribute retroactively. The count is saved
 independently of inventory and advancement progress, so an interrupted
-first open can miss an increment. Native custom statistics, advancement
-completion events, and the triggers for unsupported container types are
-not yet wired. Original background artwork is not included.
+first open can miss an increment. The counter is stored by resource ID in
+native player data; the unextended Java statistics screen cannot display it.
+Native advancement completion events fire the released `lootr:advancement`
+criterion with the completed resource ID, including chained milestones.
+Triggers for unsupported container types are not yet wired. Original
+background artwork is not included.
 
 ### Centennial Trophy
 
@@ -656,9 +661,10 @@ sound, non-occluding geometry and light emission 15. The collision boxes
 round the source's half-sixteenth bounds outward to the SDK's whole-unit
 shape representation. A newly authored gold model uses vanilla textures;
 the original art is not shipped. Both block-drop and reward loot tables
-are included. The host currently reads advancement experience/recipe
-rewards only, so the automatic trophy award on the 100th claim is blocked
-on advancement loot-reward support.
+are included. Native advancement completion resolves the reward loot table
+and inserts its stacks into the player's inventory (dropping overflow).
+The released 100th-claim advancement therefore grants the trophy through
+its own data definition. Runtime verification remains pending.
 
 ### Administrative opener and owner views
 
@@ -700,20 +706,22 @@ and relative command-source position are not supported by the command ABI.
 
 ### Remaining host boundaries (release 1.25.42.124)
 
-- Native deferred conversion is restricted to untouched single vanilla
-  chests. The engine's container conversion candidate provider and
-  replacement fence do not accept barrel, trapped/copper chest, shulker,
-  decorated pot or brushable sources. The public conversion interface
+- Native deferred conversion accepts untouched single ordinary, trapped
+  and copper chests, barrels and supported shulker states under the same
+  saved-record/inventory-access fence. Unopened decorated pots now convert
+  with their loot table, seed and decorations preserved. The engine can also
+  propose untouched brushable sources, but Lootr does not yet register those
+  destinations. The public conversion interface
   registers a proposal callback; it cannot schedule forced chunk, radius
   or global conversion. Custom-area conversion additionally requires a
   guarded snapshot and replacement of populated native inventories.
-- Decorated pots use a private single-slot claim, player-attributed
-  attack/use/projectile triggers, loot and decoration drops, and
-  viewer-dependent collision and break effects. The current ground archive
-  spawn interface publishes one stack per archive transaction; the
-  multi-drop block-output transaction does not accept an archive edit.
-  Native projectile-hit and viewer-dependent collision/rendering hooks are
-  also missing. No shared vanilla pot fallback is registered.
+- Decorated pots now register a private single-slot claim on player attack
+  and use, with one guarded archive decision for the loot and four
+  decoration drops (including an empty loot roll). Repeat opens do not
+  publish again; pot claims cannot refresh or decay. The static stock-client
+  model does not reproduce decoration patterns, per-viewer collision,
+  wobble or break effects. Projectile-hit attribution is not yet supported.
+  The new path has unit coverage; server and client verification is pending.
 - Suspicious sand and gravel require private brush progress and loot,
   support/falling behavior and per-viewer dust/brush effects. The native
   brush path downcasts the block entity to its own brushable type, and
@@ -728,10 +736,9 @@ and relative command-source position are not supported by the command ABI.
   client-local settings/visual markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
-- The host has generic criterion registration/firing, but not native
-  custom statistic registration, advancement-completion callbacks, or
-  advancement loot rewards. The private looted count covers score
-  milestones; it does not automatically grant the trophy.
+- The host provides native named statistics, advancement-completion
+  callbacks and advancement loot rewards. Custom statistic client
+  presentation remains unsupported.
 
 These limitations are intentionally not emulated by exposing shared vanilla
 loot or performing independent archive writes and item spawns. The new
