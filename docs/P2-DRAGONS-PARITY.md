@@ -1,5 +1,12 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
+speed, including legacy saved juveniles; maturity restores the configured
+adult base. Nulljaw keeps its configured flying speed even as a baby, as
+specified by DragonEntity.applyConfiguredFlyingHealthAndArmor and
+Nulljaw.applyConfiguredAttributes. Focused regression coverage; live
+attribute and growth verification pending.
+
 Interrupted sleep releases the saved owner command when the temporary stay
 order is still present, preserving an explicit replacement order. Owner follow
 goals also yield throughout sleep. Ignivorus and Volitans expire lost movement

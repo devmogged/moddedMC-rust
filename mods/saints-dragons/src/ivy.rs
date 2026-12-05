@@ -1628,14 +1628,14 @@ fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
 
 /// IvyTheDragonMerchant.tickPassiveUse: 20 ticks, consume on tick 14, 100 tick cooldown.
 fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
-    if !taming::is_tamed(ivy) {
+    if !taming::is_tamed(ivy) || ivy.flags() & ENTITY_ALIVE == 0 {
         return;
     }
     let now = moddedmc_api::tick_count();
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(ivy)) else {
         return;
     };
-    let (start, ready, kind) = {
+    let (start, ready, kind, clutch_until) = {
         let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(state) = states.get(&ivy.id()) else {
             return;
@@ -1644,8 +1644,14 @@ fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
             state.recovery_start,
             state.recovery_ready,
             state.recovery_kind,
+            state.clutch_clip_until,
         )
     };
+    // Java's water clutch occupies the passive-use controller and returns
+    // before recovery food or milk is considered.
+    if now < clutch_until {
+        return;
+    }
     if start.is_none() && (blocked || now < ready) {
         return;
     }
@@ -2635,6 +2641,9 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
     if now < ready
         || view.on_ground
         || view.motion[1] > -0.55
+        || ivy
+            .water_contact()
+            .is_some_and(|(water, eyes, lava)| water || eyes || lava)
         || ivy.flags() & ENTITY_ALIVE == 0
         || !taming::is_tamed(ivy)
         || !EFFECTS
@@ -2650,7 +2659,7 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
         feet[1] = body.min[1];
     }
     let feet = flight::cell(feet);
-    if world.fluid_id(feet).as_deref() != Some("minecraft:empty") {
+    if ivy.water_contact().is_none() && world.fluid_id(feet).as_deref() != Some("minecraft:empty") {
         return;
     }
     let (Some(pos), Some(water)) = (
