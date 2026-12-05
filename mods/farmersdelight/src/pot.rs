@@ -1167,7 +1167,7 @@ fn pot_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
 }
 
 fn placed_item(context: &mut BlockItemPlaced<'_>) {
-    if crate::skillet::placed(context).is_some() {
+    if crate::skillet::placed(context).is_some() || crate::wild::placed(context).is_some() {
         return;
     }
     let load = || {

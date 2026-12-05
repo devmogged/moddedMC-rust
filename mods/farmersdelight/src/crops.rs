@@ -226,7 +226,7 @@ pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
         .then_some(out[0])
 }
 
-fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
+pub(super) fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
     Pos {
         x: pos.x + x,
         y: pos.y + y,
@@ -482,6 +482,7 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
     }
     let accepted = at(args.world, args.position).is_some_and(|state| {
         crate::soil::bonemeal(args.world, args.position, state)
+            .or_else(|| crate::wild::bonemeal(args.world, args.position, state))
             .unwrap_or_else(|| boost(args.world, args.position, state))
     });
     if !accepted {
@@ -563,6 +564,7 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 
 fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     crate::soil::tick(world, events);
+    crate::wild::tick(world, events);
     crate::board::tick(world, events);
     crate::pot::tick(world, events);
     crate::skillet::tick(world, events);
