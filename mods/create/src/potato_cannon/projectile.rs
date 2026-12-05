@@ -135,7 +135,7 @@ impl Flight {
 }
 
 pub(super) fn other_projectile(candidate: Entity<'_>) -> Option<Flight> {
-    if candidate.type_id() != "minecraft:interaction" {
+    if candidate.type_id() != "interaction" {
         return None;
     }
     let (actors, _) = crate::logistics_package_entity::actor_binding()?;

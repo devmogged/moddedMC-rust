@@ -201,7 +201,7 @@ fn chorus_teleport(event: &Event<'_>, mobs: Mobs, target: Entity<'_>, diameter: 
             ..EntityChange::default()
         });
         if let Some(effects) = EFFECTS.get() {
-            let sound = if target.type_id() == "minecraft:fox" {
+            let sound = if target.type_id() == "fox" {
                 "minecraft:entity.fox.teleport"
             } else {
                 "minecraft:item.chorus_fruit.teleport"
@@ -333,7 +333,7 @@ pub(super) fn entity_contact(
                 return true;
             }
             pop(event, &shot.item, hit);
-            if target.type_id() == "minecraft:wither"
+            if target.type_id() == "wither"
                 && mobs
                     .health(target)
                     .is_some_and(|(health, max)| health <= max * 0.5)
@@ -361,7 +361,7 @@ pub(super) fn entity_contact(
             if !accepted {
                 return false;
             }
-            if target.type_id() == "minecraft:enderman" {
+            if target.type_id() == "enderman" {
                 return true;
             }
             if target.as_player().is_some() {
