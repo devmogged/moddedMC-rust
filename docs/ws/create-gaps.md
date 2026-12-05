@@ -529,10 +529,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   package carries the sparse recipe context. The changed-crate gate passed
   415 tests; server artifact SHA-256
   `34C9DDA98D3D60F1370AB0584C4877ABAD9B42FA1DCD6233E54A16516908F09C`,
-  Create archive `7D33B7F7ED67636A31E1AE65BA2506ED6211C466554BC5B242A10CF039D71BB7`.
-  The real-client fixture is present but its first attempt was blocked by the
-  occupied graphical slot. The current editor uses a textual grid; the exact
-  released item-grid screen remains open.
+  rebased Create archive `736C2CF53B5BF705F4759FE2E418B2C31EAD9C34C0296C4511656C4AE8BC64EA`.
+  The rebased server scenario passed all 23 checks; the real-client fixture
+  passed 66/66 steps with four inspected captures showing the activation button,
+  centered two-plank layout and output four, persistence on restart, and
+  deactivation. Report:
+  `cache/70-factory-crafting-client-v4/ff65e19aa450d2d12cbd91ef907076c1/run-000001a2442a9a29-b85485b0c4c140d08f5c7fef2862be8a/report.json`.
+  The editor uses a textual grid; the exact released item-grid screen and dark
+  world models visible behind the dialog remain open.
   Factory Gauge satisfaction now plays both released confirmation sounds at
   their configured volume and pitch, only on a positive-demand false-to-true
   storage transition after the state commit. Fresh/restart

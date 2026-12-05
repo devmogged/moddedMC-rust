@@ -412,8 +412,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   verifies exact quantities, sparse 3x3 placement, stale ingredient rejection,
   package order context and restart. The
   [client scenario](../tests/client/create-logistics-factory-crafting.txt)
-  is pending graphical execution; the first attempt was slot-blocked. Compare
-  the released grid and controls separately from the interim text dialog.
+  passed 66/66 on the rebased Create archive. All four captures inspected:
+  activation, active two-plank text grid/output four, same layout after restart,
+  and deactivation retaining the quantities. The actual released item-grid
+  controls and dark world models behind the dialog remain open.
   Reset a configured panel and disconnect all support links; the bot scenario
   verifies loaded reciprocal cleanup, retained network/other slots and restart.
   Check actual client feedback and panel redraw.
