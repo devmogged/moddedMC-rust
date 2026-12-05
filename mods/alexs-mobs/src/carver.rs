@@ -39,7 +39,7 @@ struct Hold {
 }
 
 struct ExitLease {
-    chunk: (String, i32, i32),
+    exit: CarverExit,
     ticket: ChunkTicket,
 }
 
@@ -290,21 +290,26 @@ pub(super) fn use_control(
         player.player_item_ready(ctx.item, 40);
         return ItemUseControl::Stop;
     }
-    if elapsed >= CHARGE
-        && let Some(exit) = destination(ctx.world, player, view, hold.shattered)
-    {
-        let chunk = destination_chunk(&exit.dimension, exit.position);
-        if hold.lease.as_ref().is_none_or(|lease| lease.chunk != chunk) {
-            hold.lease = lease(&chunk).map(|ticket| ExitLease { chunk, ticket });
+    if elapsed >= CHARGE {
+        // Freeze the destination at charge completion. Looking around while
+        // the chunk loads must not start new remote generation requests.
+        let Some(exit_lease) = hold.lease.take().or_else(|| {
+            let exit = destination(ctx.world, player, view, hold.shattered)?;
+            let ticket = lease(&destination_chunk(&exit.dimension, exit.position))?;
+            Some(ExitLease { exit, ticket })
+        }) else {
+            return ItemUseControl::Stop;
+        };
+        if exit_loaded(&exit_lease.exit) {
+            return finish(
+                ctx,
+                player,
+                hold.entrance,
+                &exit_lease.exit,
+                exit_lease.ticket,
+            );
         }
-        let loaded = loaded_worlds::require().is_ok_and(|worlds| {
-            worlds.with_world(&exit.dimension, |world| {
-                world.block_solid(block(exit.position)).is_some()
-            }) == Some(true)
-        });
-        if loaded && let Some(lease) = hold.lease.take() {
-            return finish(ctx, player, hold.entrance, &exit, lease.ticket);
-        }
+        hold.lease = Some(exit_lease);
     }
     if elapsed.is_multiple_of(5)
         && let Ok(fx) = effects::require()
@@ -322,6 +327,14 @@ pub(super) fn use_control(
         .unwrap_or_else(PoisonError::into_inner)
         .insert(id, hold);
     ItemUseControl::Handled
+}
+
+fn exit_loaded(exit: &CarverExit) -> bool {
+    loaded_worlds::require().is_ok_and(|worlds| {
+        worlds.with_world(&exit.dimension, |world| {
+            world.block_solid(block(exit.position)).is_some()
+        }) == Some(true)
+    })
 }
 
 fn finish(
