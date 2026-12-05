@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 pub const DEFAULT_MAIN: u32 = 0xffcc613a;
 pub const DEFAULT_ACCENT: u32 = 0xff622e1a;
-const MAIN: &str = "sophisticatedbackpacks:main_color";
-const ACCENT: &str = "sophisticatedbackpacks:accent_color";
+pub(super) const MAIN: &str = "sophisticatedbackpacks:main_color";
+pub(super) const ACCENT: &str = "sophisticatedbackpacks:accent_color";
 pub(super) const RECIPE_PREFIX: &str = "sophisticated-backpacks:dye_";
 
 /// Native crafting supplies the full 2x2 or 3x3 grid and consumes the inputs.

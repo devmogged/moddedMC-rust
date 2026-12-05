@@ -386,9 +386,11 @@ Do not report any tests run until their actual output is inspected.
   composition. Spawn checks avoid nearby loaded villagers as a proxy for
   village POIs and restrict spawning to the vanilla overworld. Native mobs
   are persistent and receive an initial navigation request and leader name;
-  vanilla patrol metadata, repeated pathing and equipment/target goal
-  modifications are not exposed by the host. The raid horn and player
+  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
   notification use the existing effects and message interfaces.
+  Scripted patrol members now run native spawn initialization with the patrol
+  reason. The scoped illager equipment hook runs on that route, and the
+  type-wide targeting goals apply after reload.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,

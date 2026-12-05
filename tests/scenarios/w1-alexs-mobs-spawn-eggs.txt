@@ -73,6 +73,14 @@ bot use 1027 105 1024 up
 await-cmd 10 following entity data: "alexsmobs:roadrunner" && data get entity @e[type=minecraft:chicken,x=1027.5,y=105,z=1024.5,distance=..0.5,limit=1] data.moddedmc.mob
 await-cmd 5 ^Test passed && execute unless entity @e[x=1027.5,y=106,z=1024.5,distance=..0.5,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}]
 await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+# A native egg used on the same logical species yields a gazelle baby.
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_gazelle
+wait 0.5
+bot use-entity sheep 1024.5 105 1024.5 main
+await-cmd 10 following entity data: -24000$ && data get entity @e[type=minecraft:sheep,nbt={Age:-24000,data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] Age
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+
 # A roadrunner produces feathers, never the chicken carrier's eggs.
 cmd tag @e[type=minecraft:chicken,x=1027.5,y=105,z=1024.5,distance=..0.5,limit=1] add roadrunner_egg_probe
 cmd data merge entity @e[tag=roadrunner_egg_probe,limit=1] {Age:0,EggLayTime:1}
