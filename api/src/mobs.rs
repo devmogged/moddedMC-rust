@@ -681,6 +681,28 @@ pub enum MobsExtension {
     VillagerWork,
     CriterionTriggers,
     DeathSource,
+    CustomStatistics,
+    AdvancementCompletion,
+}
+
+pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
+static ADVANCEMENT_COMPLETED: OnceLock<AdvancementCompletedHandler> = OnceLock::new();
+
+unsafe extern "C" fn advancement_completed(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    id: abi::Str,
+) {
+    guard("advancement completed", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            ADVANCEMENT_COMPLETED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: the host borrows the identifier for the callback.
+            callback(world, player, unsafe { id.str() });
+        }
+    });
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -1332,6 +1354,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, death_source),
                 "moddedmc:mobs.death_source",
             ),
+            MobsExtension::CustomStatistics => (
+                std::mem::offset_of!(abi::MobsV1, increment_custom_stat),
+                "moddedmc:mobs.custom_statistics",
+            ),
+            MobsExtension::AdvancementCompletion => (
+                std::mem::offset_of!(abi::MobsV1, on_advancement_completed),
+                "moddedmc:mobs.advancement_completion",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1539,6 +1569,46 @@ impl Mobs {
         unsafe {
             ((&raw const (*api).fire_criterion_trigger).read())(player.raw(), s(id), s(payload))
         }
+    }
+
+    /// Register a namespaced statistic stored with the player's native data.
+    pub fn register_custom_stat(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, register_custom_stat))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the table field is present and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_custom_stat).read())(reg.reg, s(id))
+        })
+    }
+
+    /// Read a registered custom statistic for a live player.
+    pub fn custom_stat(self, player: Entity<'_>, id: &str) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe { ((&raw const (*api).custom_stat).read())(player.raw(), s(id)) };
+        (value >= 0).then_some(value)
+    }
+
+    /// Increment a registered custom statistic and return the new value.
+    pub fn increment_custom_stat(self, player: Entity<'_>, id: &str, amount: i32) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, increment_custom_stat))?;
+        // SAFETY: the table field is present and the arguments are borrowed.
+        let value = unsafe {
+            ((&raw const (*api).increment_custom_stat).read())(player.raw(), s(id), amount)
+        };
+        (value >= 0).then_some(value)
     }
 
     /// Inspect the lethal hit within the mob's registered death callback.
@@ -1998,6 +2068,25 @@ impl Mobs {
         // SAFETY: registration is active and the field is present.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_villager_work).read())(reg.reg, villager_work)
+        })
+    }
+
+    /// Observe native advancement completion after the progress lock is released.
+    pub fn on_advancement_completed(
+        self,
+        reg: &mut Registry<'_>,
+        handler: AdvancementCompletedHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_advancement_completed))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ADVANCEMENT_COMPLETED
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is active and the field is present.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_advancement_completed).read())(reg.reg, advancement_completed)
         })
     }
 

@@ -5092,6 +5092,14 @@ pub struct MobsV1 {
     /// Read the lethal source during this mob's death callback. IDs of absent
     /// entities are -1; the damage type is written into the sink.
     pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
+    /// Register a namespaced custom statistic during mod registration.
+    pub register_custom_stat: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Read a registered player statistic; -1 for unavailable.
+    pub custom_stat: unsafe extern "C" fn(EntityRef, Str) -> i32,
+    /// Increment a registered player statistic and return its new value, or -1.
+    pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
+    /// Observe a completed advancement before its native rewards are granted.
+    pub on_advancement_completed: unsafe extern "C" fn(Reg, AdvancementCompletedFn) -> i32,
 }
 
 #[repr(C)]
@@ -5118,6 +5126,7 @@ pub struct MultipartRegion {
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
 pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
 pub type VillagerWorkFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
+pub type AdvancementCompletedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -5561,8 +5570,24 @@ mod mobs_layout {
             offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, register_custom_stat),
             offset_of!(MobsV1, death_source) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, custom_stat),
+            offset_of!(MobsV1, register_custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, increment_custom_stat),
+            offset_of!(MobsV1, custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, on_advancement_completed),
+            offset_of!(MobsV1, increment_custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_advancement_completed) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -6753,6 +6778,9 @@ pub type ContainerConversionFn = unsafe extern "C" fn(*const ConversionCandidate
 pub struct ContainerConversionV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, ContainerConversionFn) -> i32,
+    /// Whether untouched single trapped/copper chests, barrels and shulkers
+    /// are eligible for the same guarded conversion.
+    pub extended_families: unsafe extern "C" fn() -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -6762,8 +6790,9 @@ mod container_conversion_layout {
 
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(size_of::<ContainerConversionV1>(), 16);
+        assert_eq!(size_of::<ContainerConversionV1>(), 24);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
+        assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(offset_of!(ConversionCandidate, world), 0);
         assert_eq!(offset_of!(ConversionCandidate, position), 8);
         assert_eq!(offset_of!(ConversionCandidate, state), 20);
