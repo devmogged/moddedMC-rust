@@ -10,7 +10,7 @@ use pumpkin_data::damage::DamageType;
 use crate::{lock, mob_ai::damage_type_name, native};
 
 #[derive(Clone, Copy)]
-pub(crate) enum Veto {
+pub enum Veto {
     Legacy(abi::PlayerPreDamageFn),
     WithSource(abi::PlayerPreDamageWithSourceFn),
 }
@@ -43,7 +43,7 @@ unsafe extern "C" fn on_pre_damage_with_source(
     )
 }
 
-fn stage(slot: &mut Option<Veto>, callback: Veto) -> i32 {
+const fn stage(slot: &mut Option<Veto>, callback: Veto) -> i32 {
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
