@@ -604,6 +604,10 @@ fn build_pack(
     pack.glass_render_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
+    pack.json(
+        "assets/moddedmc/moddedmc/block_sound_profiles.json",
+        &block_sound_profiles(blocks, &display_models)?,
+    )?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -613,6 +617,67 @@ fn build_pack(
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
     Ok((pack, display_models))
+}
+
+/// A wire state alone identifies a profile only when every logical state using
+/// that reserved carrier agrees. Shared carriers use the exact overlay model.
+fn block_sound_profiles(
+    blocks: &[BlockAssets],
+    overlays: &HashMap<u32, OverlayModel>,
+) -> io::Result<Value> {
+    let mut groups = BTreeMap::<u16, Vec<_>>::new();
+    for block in blocks {
+        if let Some(registered) = Block::from_name(&block.id) {
+            for state in registered.states {
+                let profile = state.custom_sound_profile().map(|sound| {
+                    json!({
+                        "volume": sound.volume, "pitch": sound.pitch,
+                        "break": sound.break_sound.to_name(),
+                        "step": sound.step_sound.to_name(),
+                        "place": sound.place_sound.to_name(),
+                        "hit": sound.hit_sound.to_name(),
+                        "fall": sound.fall_sound.to_name(),
+                    })
+                });
+                groups
+                    .entry(state.id.vanilla_view().as_u16())
+                    .or_default()
+                    .push((state.id, profile));
+            }
+        }
+    }
+    let mut direct = BTreeMap::new();
+    let mut displays = BTreeMap::new();
+    for (carrier, group) in groups {
+        let Some((id, Some(first))) = group.iter().find(|(_, profile)| profile.is_some()) else {
+            continue;
+        };
+        let wire = id.vanilla_view();
+        if wire.vanilla_view() != wire
+            && group
+                .iter()
+                .all(|(_, profile)| profile.as_ref() == Some(first))
+        {
+            direct.insert(carrier.to_string(), first.clone());
+            continue;
+        }
+        let mut models = BTreeMap::new();
+        for (id, profile) in group {
+            let Some(profile) = profile else { continue };
+            let model = overlays.get(&id.as_u32()).ok_or_else(|| {
+                io::Error::other("ambiguous native block sound profile without an overlay")
+            })?;
+            if let Some(previous) = models.insert(model.id.clone(), profile.clone())
+                && previous != profile
+            {
+                return Err(io::Error::other(
+                    "conflicting native block sound profiles for an overlay",
+                ));
+            }
+        }
+        displays.insert(carrier.to_string(), models);
+    }
+    Ok(json!({"states": direct, "displays": displays}))
 }
 
 fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {

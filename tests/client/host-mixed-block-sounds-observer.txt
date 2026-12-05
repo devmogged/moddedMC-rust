@@ -1,0 +1,20 @@
+# #2029 remote observer diagnostic
+seed 12345
+area -4 145 -6 16 160 6
+properties gamemode=creative
+start
+cmd fill -3 149 -5 15 149 5 minecraft:stone
+cmd fill 2 150 1 2 152 1 minecraft:stone
+cmd setblock 2 151 0 quark:iron_ladder[facing=north,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[2,151,0],"expected":"quark:block/iron_ladder"}
+cmd setblock 2 151 0 minecraft:air destroy
+client-step 20 wait_ticks {"ticks":20}
+client assert_sound {"id":"minecraft:block.metal.break","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client disconnect
+stop

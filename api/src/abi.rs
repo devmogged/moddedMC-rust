@@ -708,7 +708,8 @@ mod layout {
         );
         assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 40);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 48);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -4762,6 +4763,8 @@ pub struct BlockPhysicsV1 {
     pub set_state_predicates: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
     /// Exact-state pane and wall overrides; select/value masks in north, south, west, east order.
     pub set_connection_overrides: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
+    /// Override the five vanilla sound event IDs, volume and pitch of a staged block.
+    pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
