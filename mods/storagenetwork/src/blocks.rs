@@ -186,7 +186,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 id: block.id,
                 display_name: block.label,
                 entity: block.id,
-                item_model: "minecraft:item/barrel",
+                item_model: "minecraft:block/barrel",
                 states: &states,
             },
             Some(placed),

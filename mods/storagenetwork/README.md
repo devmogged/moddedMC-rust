@@ -181,8 +181,14 @@ passed every assertion in `storagenetwork-base-cable.txt`, including survival wa
 restart, against engine binary SHA-256
 `1AA2C883537E3697FBCDAA49F0E190923630D173743424C90ED8B1EDA15291DC`.
 Logs: `run/w7-ssn-base-a15e/scenario.log` (before), `run/w7-ssn-base-dispatch/scenario.log` (after).
-The graphical run was blocked by the occupied machine-wide client slot; current-engine and
-real-client acceptance remain outstanding. The legacy world-drop withdrawal fixtures also need replacement with
+After the client slot became available, a graphical run exposed an invalid vanilla barrel item
+model reference. Changing it to `minecraft:block/barrel` resolved the missing-model warning;
+the repeated base-cable run passed 49/49 steps, including targeting, arm updates, restart and
+render errors. Report: `cache/w7-ssn-base-client-fixed.json`; screenshots inspected in
+`cache/client-runs/b0eebaccec318de72364c20c3d23d5e2/run-000001a24522b343-5a2f8d879bf74373ade32065e102891d/client/screenshots`.
+Package SHA-256 `B6A0774E90173AACA13A65373C673567F86942B93272C1770F3412249E041B72`;
+the engine is still the older diagnostic binary above. Current-engine acceptance and the
+remaining graphical functionality are outstanding. The legacy world-drop withdrawal fixtures also need replacement with
 cursor/inventory delivery checks when #2043 lands. To reproduce the unit and runtime checks:
 
 ```powershell
