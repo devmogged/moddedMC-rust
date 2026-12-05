@@ -727,7 +727,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         reg,
         &Spawn {
             kind: KIND,
-            biomes: "minecraft:nether_wastes|biomesoplenty:crystalline_chasm",
+            biomes: "minecraft:nether_wastes&!#forge:no_default_monsters|biomesoplenty:crystalline_chasm",
             category: SpawnCategory::Monster,
             weight: 19,
             min_count: 1,
