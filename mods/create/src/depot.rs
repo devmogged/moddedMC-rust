@@ -807,7 +807,10 @@ impl DepotBehaviour {
                 self.dirty = true;
             }
             ProcessingResult::Convert {
-                consumed, outputs, ..
+                consumed,
+                outputs,
+                completion,
+                ..
             } => {
                 item.locked = true;
                 let rest = count(&item.item) - consumed;
@@ -831,6 +834,9 @@ impl DepotBehaviour {
                     }
                 }
                 self.dirty = true;
+                if let Some(notice) = completion {
+                    notice.complete();
+                }
             }
         }
     }

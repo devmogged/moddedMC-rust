@@ -245,6 +245,7 @@ pub fn process_item(
                     outputs,
                     lock_belt_outputs: true,
                     hold_remainder: false,
+                    completion: None,
                 }
             });
     }

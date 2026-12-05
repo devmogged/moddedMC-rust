@@ -1,0 +1,92 @@
+# Release 2.5.4 printer: actual survival placement, ghost interaction,
+# starvation, exact paid result and the saved placer's advancement.
+seed 69
+properties save-player-data=true
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:depot
+cmd setblock 0 151 1 minecraft:stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd give TestClient create:experience_nugget
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:printer
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-14}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 0 create_enchantment_industry:printer[facing=north]
+expect Test passed
+cmd execute if data block 0 151 0 Owner
+expect Test passed
+cmd setblock 0 151 1 minecraft:air
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 10 use {"ticks":1}
+cmd data get block 0 151 0 PrintingTemplate.id
+expect minecraft:enchanted_book
+cmd clear TestClient minecraft:enchanted_book 0
+expect Found 1 matching item
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:124}}}]}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Client Book"}},PickupDelay:32767s}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:book"
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 124$
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:copiable_mystery"}
+client assert_result {"pointer":"/advancement_tab","equals":"create_enchantment_industry:root"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client screenshot {"name":"cei-printer-criterion-starved"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if data block 0 151 0 Owner
+expect Test passed
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 124$
+cmd data merge block 0 151 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect minecraft:enchanted_book
+cmd data get block 0 149 0 HeldItem.Item.components
+expect minecraft:efficiency: 2
+cmd data get block 0 149 0 HeldItem.Item.components
+expect minecraft:mending: 1
+cmd data get block 0 149 0 HeldItem.Item.components
+expect Client Book
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:copiable_mystery"}
+client assert_result {"pointer":"/advancement_tab","equals":"create_enchantment_industry:root"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client read_screen {"advancement":"create_enchantment_industry:brand_registry"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client read_screen {"advancement":"create_enchantment_industry:copiable_masterpiece"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client screenshot {"name":"cei-printer-criterion-paid"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client open_screen {"screen":"advancements","tab":"create_enchantment_industry:root"}
+client read_screen {"advancement":"create_enchantment_industry:copiable_mystery"}
+client assert_result {"pointer":"/advancement_tab","equals":"create_enchantment_industry:root"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"cei-printer-criterion-restarted"}
+client close_screen
+client assert_no_render_errors
+stop

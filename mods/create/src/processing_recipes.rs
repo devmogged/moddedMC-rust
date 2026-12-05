@@ -52,6 +52,7 @@ pub enum ProcessingResult {
         outputs: Vec<Value>,
         lock_belt_outputs: bool,
         hold_remainder: bool,
+        completion: Option<crate::addon_transport::ConversionNotice>,
     },
 }
 

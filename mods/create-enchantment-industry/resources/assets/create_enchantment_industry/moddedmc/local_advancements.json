@@ -1,8 +1,12 @@
 [
+  "assembly_aesthetics",
   "blaze_enchantery",
   "blazing_enchantment",
   "blazing_fusion",
   "born_talent_of_fire",
+  "brand_registry",
+  "copiable_masterpiece",
+  "copiable_mystery",
   "experienced_engineer",
   "gone_with_the_foil",
   "grind_to_polish",
@@ -17,5 +21,6 @@
   "sigil_forging",
   "spiritual_return",
   "spirit_taking",
+  "supply_chain_refactor",
   "transcendent_overclock"
 ]

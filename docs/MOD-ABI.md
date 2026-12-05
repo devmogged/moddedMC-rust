@@ -3208,3 +3208,22 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+## Create transport processing completion (`create:transport_processing` v3)
+
+V3 preserves V1 and V2. Register an exact processor state through
+`services::create_transport::require_v3()`, providing the V2 proposal
+callback and a conversion completion callback. The proposal remains pure;
+V2's isolated smithing query and locked conversion semantics are unchanged.
+
+Create notifies the registered completion once after validating the result,
+successfully comparing and replacing the machine's saved preimage, and
+applying the input consumption and output insertion to the belt or depot.
+Rejected proposals, holds, failed preimage comparisons and replacements
+do not notify. The notification borrows the pre-conversion machine NBT and
+includes the world ID, machine position, state, incarnation and consumed
+count. It describes the live conversion, not a separate durable save.
+
+The callback runs under the transport lock. It must only copy the necessary
+event data for later handling in the add-on's own world tick; it must not
+reenter Create or invoke world operations, retain borrowed pointers, or
+unwind across the ABI. The SDK catches panics in the callback.

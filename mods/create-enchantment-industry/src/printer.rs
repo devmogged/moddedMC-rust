@@ -1,13 +1,18 @@
 //! Fabric CEI 2.5.4 printer, with default release fluid ingredients.
 //! Transport owns the input and applies the machine preimage before converting.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State},
+    content::{Block, Content, Placement, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock},
-    services::create_transport::{self, Offer, Proposal, Transport},
+    services::create_transport::{
+        self, CommittedConversion, Offer, OfferV2, Proposal, ProposalV2, TransportV3,
+    },
 };
 
 use crate::printer_config::{self, Settings, capacity};
@@ -44,13 +49,13 @@ const ACTIVE: &str = "ActivePrinting";
 const TICKS: &str = "ProcessingTicks";
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
-static TRANSPORT: OnceLock<Transport> = OnceLock::new();
+static TRANSPORT: OnceLock<TransportV3> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 static TAGS: OnceLock<moddedmc_api::tags::Tags> = OnceLock::new();
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
-    let _ = TRANSPORT.set(create_transport::require()?);
+    let _ = TRANSPORT.set(create_transport::require_v3()?);
     if let Ok(tags) = moddedmc_api::tags::require() {
         let _ = TAGS.set(tags);
     }
@@ -121,7 +126,7 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     for face in 0..4 {
-        if !transport.declare_state(&selector(face), process) {
+        if !transport.declare_state(&selector(face), process_v3, committed) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -666,6 +671,68 @@ fn hold(data: &Tag) -> Proposal {
     }
 }
 
+fn process_v3(offer: OfferV2<'_>) -> ProposalV2 {
+    ProposalV2::Standard(process(offer.base))
+}
+
+fn printing_criterion(active: &Tag) -> Option<&'static str> {
+    use crate::advancements::*;
+    let template = compound(active.get("Template"))?;
+    let result = compound(active.get("Result"))?;
+    // Released awardPrintingAdvancements orders the behavior checks before
+    // and after the result item checks exactly like this.
+    if template_name(template).is_some() {
+        Some(BRAND)
+    } else if item_is(result, "minecraft:written_book") {
+        Some(MASTERPIECE)
+    } else if item_is(result, "minecraft:enchanted_book") {
+        Some(MYSTERY)
+    } else if package(template) {
+        Some(if package_address(template).is_empty() {
+            AESTHETICS
+        } else {
+            SUPPLY_CHAIN
+        })
+    } else {
+        None
+    }
+}
+
+type PendingCriteria = HashMap<usize, Vec<([u8; 16], &'static str)>>;
+static PENDING_CRITERIA: LazyLock<Mutex<PendingCriteria>> = LazyLock::new(Mutex::default);
+
+fn committed(event: CommittedConversion<'_>) {
+    if event.consumed != 1 {
+        return;
+    }
+    let Ok(data) = fastnbt::from_bytes::<Tag>(event.before) else {
+        return;
+    };
+    let (Some(owner), Some(criterion)) = (
+        crate::advancements::owner(&data),
+        compound(data.get(ACTIVE)).and_then(printing_criterion),
+    ) else {
+        return;
+    };
+    // Create still owns its transport lock: only copy the committed event.
+    PENDING_CRITERIA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(event.world_id)
+        .or_default()
+        .push((owner, criterion));
+}
+
+pub(super) fn flush_criteria(world: World<'_>) {
+    let pending = PENDING_CRITERIA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    for (owner, criterion) in pending.into_iter().flatten() {
+        crate::advancements::fire_uuid(world, &owner, criterion);
+    }
+}
+
 fn process(offer: Offer<'_>) -> Proposal {
     let (Ok(mut data), Ok(input)) = (
         fastnbt::from_bytes::<Tag>(offer.entity),
@@ -801,6 +868,89 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn committed_conversion_awards_only_released_modes_to_saved_owner() {
+        use crate::advancements::*;
+        let cases = [
+            (
+                stack(
+                    "minecraft:name_tag",
+                    tag(fastnbt::nbt!({"minecraft:custom_name": "Brand"})),
+                ),
+                "minecraft:written_book",
+                Some(BRAND),
+            ),
+            (
+                stack("minecraft:written_book", Tag::new()),
+                "minecraft:written_book",
+                Some(MASTERPIECE),
+            ),
+            (
+                stack("minecraft:enchanted_book", Tag::new()),
+                "minecraft:enchanted_book",
+                Some(MYSTERY),
+            ),
+            (
+                stack("create:rare_vector_package", Tag::new()),
+                "create:rare_vector_package",
+                Some(AESTHETICS),
+            ),
+            (
+                stack(
+                    "create:cardboard_package_10x8",
+                    tag(
+                        fastnbt::nbt!({"minecraft:custom_data": {"create:package": {"package_address": "Depot"}}}),
+                    ),
+                ),
+                "create:rare_vector_package",
+                Some(SUPPLY_CHAIN),
+            ),
+            (
+                stack("create:schematic", Tag::new()),
+                "create:schematic",
+                None,
+            ),
+        ];
+        let world_id = usize::MAX;
+        let mut expected = Vec::new();
+        for (template, result, criterion) in cases {
+            let active = Tag::from([
+                ("Template".into(), Value::Compound(template)),
+                ("Result".into(), Value::Compound(stack(result, Tag::new()))),
+            ]);
+            assert_eq!(printing_criterion(&active), criterion);
+            let owner = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+            let data = Tag::from([
+                (
+                    "Owner".into(),
+                    Value::IntArray(fastnbt::IntArray::new(vec![
+                        0x00010203, 0x04050607, 0x08090a0b, 0x0c0d0e0f,
+                    ])),
+                ),
+                (ACTIVE.into(), Value::Compound(active)),
+            ]);
+            let before = fastnbt::to_bytes(&data).unwrap();
+            for consumed in [0, 2, 1] {
+                committed(CommittedConversion {
+                    world_id,
+                    position: moddedmc_api::Pos { x: 0, y: 0, z: 0 },
+                    state: 1,
+                    incarnation: 1,
+                    consumed,
+                    before: &before,
+                });
+            }
+            if let Some(criterion) = criterion {
+                expected.push((owner, criterion));
+            }
+        }
+        assert_eq!(
+            PENDING_CRITERIA.lock().unwrap().remove(&world_id).unwrap(),
+            expected
+        );
+    }
+
     #[test]
     fn name_proposal_preserves_components_and_exact_cost() {
         let mut data:Tag = fastnbt::from_bytes(&fastnbt::to_bytes(&fastnbt::nbt!({

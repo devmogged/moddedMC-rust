@@ -19,6 +19,11 @@ pub const OSHA: &str = "create_enchantment_industry:osha_violation";
 pub const PROBABILITY: &str = "create_enchantment_industry:probability_spike";
 pub const TRANSCENDENT: &str = "create_enchantment_industry:transcendent_overclock";
 pub const PARADOX: &str = "create_enchantment_industry:paradox_fusion";
+pub const BRAND: &str = "create_enchantment_industry:brand_registry";
+pub const MASTERPIECE: &str = "create_enchantment_industry:copiable_masterpiece";
+pub const MYSTERY: &str = "create_enchantment_industry:copiable_mystery";
+pub const AESTHETICS: &str = "create_enchantment_industry:assembly_aesthetics";
+pub const SUPPLY_CHAIN: &str = "create_enchantment_industry:supply_chain_refactor";
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -44,6 +49,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         PROBABILITY,
         TRANSCENDENT,
         PARADOX,
+        BRAND,
+        MASTERPIECE,
+        MYSTERY,
+        AESTHETICS,
+        SUPPLY_CHAIN,
     ] {
         mobs.register_criterion_trigger(reg, criterion)?;
     }
@@ -69,7 +79,7 @@ fn encode_owner(uuid: [u8; 16]) -> Value {
     ))
 }
 
-fn owner(data: &Tag) -> Option<[u8; 16]> {
+pub(super) fn owner(data: &Tag) -> Option<[u8; 16]> {
     let Value::IntArray(words) = data.get("Owner")? else {
         return None;
     };
@@ -82,7 +92,8 @@ fn owner(data: &Tag) -> Option<[u8; 16]> {
 
 pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     if (crate::grindstone_machine::drain_kind(state).is_none()
-        && !crate::blaze_fuel::is_state(state))
+        && !crate::blaze_fuel::is_state(state)
+        && !crate::printer::is_state(state))
         || player.as_player().is_none()
     {
         return;
@@ -107,11 +118,16 @@ pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 
 /// The release does not queue criteria for offline owners.
 pub fn fire_owner(world: World<'_>, data: &Tag, criterion: &str) {
-    let (Some(uuid), Some(mobs), Ok(entities)) = (owner(data), MOBS.get(), entities::require())
-    else {
+    if let Some(uuid) = owner(data) {
+        fire_uuid(world, &uuid, criterion);
+    }
+}
+
+pub(super) fn fire_uuid(world: World<'_>, uuid: &[u8; 16], criterion: &str) {
+    let (Some(mobs), Ok(entities)) = (MOBS.get(), entities::require()) else {
         return;
     };
-    if let Some(id) = mobs.by_uuid(world, &uuid) {
+    if let Some(id) = mobs.by_uuid(world, uuid) {
         entities.with_entity(world, id, |player| fire(player, criterion));
     }
 }
