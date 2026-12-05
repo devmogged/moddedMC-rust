@@ -72,7 +72,7 @@ wait 0.5
 expect No items were found
 cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 160
-wait 10
+await 90 commands\.tick\.sprint\.report
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1027 302 1025 farmersdelight:tomatoes_on_rope[age=3]
 wait 0.5

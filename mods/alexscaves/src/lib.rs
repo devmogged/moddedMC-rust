@@ -4,12 +4,16 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
+    block_light::{self, BlockLight},
     block_physics::{self, BlockPhysics},
     content::{self, Content},
+    items::{self, Items},
 };
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+static LIGHT: OnceLock<BlockLight> = OnceLock::new();
+static ITEMS: OnceLock<Items> = OnceLock::new();
 
 struct AlexsCaves;
 
@@ -20,13 +24,18 @@ impl Mod for AlexsCaves {
         content.require_neighbor_shape()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(block_physics::require()?);
+        let _ = LIGHT.set(block_light::require()?);
+        let _ = ITEMS.set(items::require()?);
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let physics = *PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        galena::register(content, physics, registry)
+        let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        galena::register(content, physics, registry)?;
+        galena::register_strata(content, physics, light, items, registry)
     }
 }
 

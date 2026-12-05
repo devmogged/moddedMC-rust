@@ -301,14 +301,14 @@ impl Server {
         if let Some(mods) = subject_mods {
             oracle::stage_subject_mods(mods, &dir)?;
         }
-        for file in &scenario.world_files {
-            let target = dir.join("world").join(&file.dest);
+        for file in &scenario.server_fixtures {
+            let target = dir.join(file.root).join(&file.dest);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
             }
             fs::copy(&file.source, &target).map_err(|e| {
                 format!(
-                    "staging world-file {} at {}: {e}",
+                    "staging server fixture {} at {}: {e}",
                     file.source.display(),
                     target.display()
                 )
@@ -360,6 +360,10 @@ impl Server {
         if matches!(program, ServerProgram::Pumpkin(_)) {
             // Console freeze can arrive after the ticker has already admitted a game tick.
             command.env("MODDEDMC_HARNESS_START_FROZEN", "1");
+            if !isolated_client && std::env::var_os("MODDEDMC_PACK_BIND").is_none() {
+                // The OS only assigns the game port. Its neighbor may already be in use.
+                command.env("MODDEDMC_PACK_BIND", "127.0.0.1:0");
+            }
         }
         if isolated_client {
             command

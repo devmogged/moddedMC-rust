@@ -1,0 +1,25 @@
+# Brew an Awkward Potion using the real stand inventory and vanilla ingredients.
+seed 12345
+area 0 150 0 6 155 6
+start
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:brewing_stand
+bot join survivor
+cmd tp survivor 2.5 151 1.5 0 0
+bot survivor await-teleport
+cmd item replace entity survivor hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity survivor hotbar.1 with minecraft:nether_wart
+cmd item replace entity survivor hotbar.2 with minecraft:blaze_powder
+bot survivor use 2 151 3 north
+bot survivor expect slot 32 minecraft:potion 1
+bot survivor inventory-click 32 shift-left
+bot survivor inventory-click 33 shift-left
+bot survivor inventory-click 34 shift-left
+tick 410
+probe data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+expect block data: "minecraft:awkward"$
+bot survivor expect slot 0 minecraft:potion 1
+bot survivor inventory-click 0 shift-left
+bot survivor expect slot 0 minecraft:air 0
+bot survivor inventory-close
+stop
