@@ -560,6 +560,25 @@ impl Mod for Create {
         glue::register(registry)?;
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
+        // The SDK has one dynamic comparator callback per module. Register
+        // every affected block together, after their content exists.
+        let comparator_blocks: Vec<_> = [
+            backtank::COPPER,
+            backtank::NETHERITE,
+            logistics_stock::REQUESTER,
+            logistics_packager::PACKAGER,
+            logistics_packager::REPACKAGER,
+        ]
+        .into_iter()
+        .chain(logistics_port::blocks())
+        .collect();
+        content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            if states().and_then(|ids| ids.kind(state)) == Some(Kind::Backtank) {
+                backtank::comparator_output(world, pos, state)
+            } else {
+                logistics_stock::logistics_comparator(world, pos, state)
+            }
+        })?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;

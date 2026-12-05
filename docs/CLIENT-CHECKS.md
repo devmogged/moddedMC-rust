@@ -334,6 +334,25 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   request multiple listed items; verify quantity edits, pagination and delivery
   address entry. Save a Redstone Requester cart, toggle partial requests, restart,
   and pulse it. The fallback dialog is functional but not the released stock GUI.
+  Connect a comparator and dust to the requester: expect strength zero on strict
+  shortage, 15 on success and after restart (including a newly placed comparator),
+  then zero when the requester's input power is removed. The extended
+  [stock scenario](../tests/scenarios/create-logistics-stock.txt) verifies these
+  outputs and exact package quantities. Dedicated real-client fixture
+  [requester comparator](../tests/client/create-logistics-requester-comparator.txt)
+  covers the same transitions; its first attempt was blocked before execution.
+- **[review]** Connect comparators to a Packager, Re-Packager, Frogport and dyed
+  Postbox. Expect strength 15 while the machines animate or hold a box, zero
+  when empty and idle. The 18-slot ports should give 0, 1, 8 and 15 for empty,
+  one, half and completely filled inventories respectively. Verify pickup,
+  inward animation, hopper/chute extraction and restart. Expanded bot fixtures
+  passed fresh and after restart on cached server `357c113fa37b`. The initial
+  [real-client lamp scenario](../tests/client/create-logistics-comparators.txt)
+  passed 59/59, with all four screenshots inspected: both lamps off, on,
+  still on after restart, and off after extraction. The screenshots also
+  show missing Packager moving parts and inconsistent Frogport lighting;
+  these are not accepted as release visual parity. Extended model-presence
+  checks and a deterministic restart lighting setup await a free client slot.
 - **[review]** Verify a populated adjacent Blaze Burner opens the ticker cart, while an
   empty cage does not count as a keeper. Click the populated burner holding a
   shopping list; verify exact payment and stock dispatch. Clicking the burner

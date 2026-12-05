@@ -18,6 +18,9 @@ cmd setblock 3125 100 3120 minecraft:chest
 cmd setblock 3125 100 3121 create:packager[facing=south,powered=false]
 cmd setblock 3125 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
 cmd setblock 3123 100 3127 create:redstone_requester[axis=z,powered=false]
+cmd setblock 3122 100 3127 minecraft:comparator[facing=east]
+cmd setblock 3121 100 3127 minecraft:redstone_wire
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=0]
 cmd item replace block 3120 100 3120 container.0 with minecraft:diamond 12
 cmd item replace block 3125 100 3120 container.0 with minecraft:diamond 18
 wait 1
@@ -33,6 +36,7 @@ cmd data get block 3120 100 3120 Items
 cmd data get block 3125 100 3120 Items
 wait 0.5
 expect-all 3123, 100, 3127 has the following block data: 0b && 3120, 100, 3120 has the following block data:.*count: 12 && 3125, 100, 3120 has the following block data:.*count: 18
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=0]
 cmd setblock 3124 100 3127 minecraft:air
 cmd setblock 3125 102 3121 minecraft:air
 wait 1
@@ -45,6 +49,7 @@ cmd data get block 3120 100 3121 HeldBox
 cmd data get block 3125 100 3121 HeldBox
 wait 0.5
 expect-all 3123, 100, 3127 has the following block data: 1b && 3120, 100, 3120 has the following block data: \[\] && 3125, 100, 3120 has the following block data:.*count: 5 && 3120, 100, 3121 has the following block data:.*Depot && 3125, 100, 3121 has the following block data:.*Depot
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=15]
 cmd data get block 3120 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
 cmd data get block 3125 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
 wait 0.5
@@ -63,4 +68,18 @@ cmd data get block 3120 100 3121 HeldBox
 cmd data get block 3125 100 3121 HeldBox
 wait 0.5
 expect-all 3123, 100, 3127 has the following block data: 1b && 3125, 100, 3120 has the following block data:.*count: 5 && 3120, 100, 3121 has the following block data:.*Depot && 3125, 100, 3121 has the following block data:.*Depot
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=15]
+cmd setblock 3122 100 3127 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=0]
+cmd tp tester 3123.5 100 3128.5 90 45
+cmd item replace entity tester hotbar.0 with minecraft:comparator
+bot hotbar 0
+wait 0.5
+bot place 3122 99 3127 up
+await-cmd 8 ^Test passed$ && execute if block 3122 100 3127 minecraft:comparator[facing=east]
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=15]
+cmd setblock 3124 100 3127 minecraft:air
+await-cmd 8 following block data: 0b$ && data get block 3123 100 3127 Success
+await-cmd 8 ^Test passed$ && execute if block 3121 100 3127 minecraft:redstone_wire[power=0]
+reject (?i)panicked|trapped|\[bot\] error
 stop
