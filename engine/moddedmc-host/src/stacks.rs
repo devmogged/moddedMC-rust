@@ -542,6 +542,48 @@ pub fn ground_take_transfer(
     ))
 }
 
+pub(crate) fn ground_archive_transfer(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    count: u32,
+    archive: (&[u8], &[u8]),
+) -> Option<(Transfer, ItemStack)> {
+    let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    let count = u8::try_from(count).ok()?;
+    if count == 0 || count > before.item_count || stack_image(&before)?.as_slice() != expected {
+        return None;
+    }
+    let mut remaining = before.clone();
+    remaining.decrement(count);
+    let after_record =
+        crate::player_transactions::debit_record(record, id, &before, &remaining, true).ok()?;
+    let entity_after = match after_record.as_ref() {
+        Some(record) => Some(records::encode(dimension, id, record)?),
+        None => None,
+    };
+    Some((
+        Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: Target::Entity(id),
+                    before: Some(records::encode(dimension, id, record)?),
+                    after: entity_after,
+                },
+                Edit {
+                    target: Target::Archive(owner),
+                    before: Some(archive.0.to_vec()),
+                    after: Some(archive.1.to_vec()),
+                },
+            ],
+        },
+        remaining,
+    ))
+}
+
 pub fn commit_ground_take(
     path: &std::path::Path,
     transfer: &Transfer,
@@ -550,7 +592,12 @@ pub fn commit_ground_take(
     saved_data::commit_persisted_archive_transfer(path, transfer, storage)
 }
 
-fn journal_take(raw: EntityRef, key: u64, expected: &[u8], destination: &[u8]) -> Option<()> {
+fn journal_take(
+    raw: EntityRef,
+    key: u64,
+    expected: &[u8],
+    plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
+) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
     let item = item_entity(raw)?;
     let base = item.get_entity();
@@ -587,8 +634,7 @@ fn journal_take(raw: EntityRef, key: u64, expected: &[u8], destination: &[u8]) -
     wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let dimension = menu_checkpoint::dimension_key(&world)?;
-    let (transfer, remaining) =
-        ground_take_transfer(&dimension, id, &record, owner, expected, destination)?;
+    let (transfer, remaining) = plan(&dimension, id, &record, owner)?;
     let mut live = item.get_item_stack().try_lock().ok()?;
     if stack_image(&live)?.as_slice() != expected {
         return None;
@@ -647,12 +693,56 @@ unsafe extern "C" fn take_one_journaled(
         // SAFETY: nonempty input was checked for a null pointer above.
         unsafe { destination.bytes() }
     };
-    journal_take(raw, key, expected, destination).is_some()
+    journal_take(raw, key, expected, |dimension, id, record, owner| {
+        ground_take_transfer(dimension, id, record, owner, expected, destination)
+    })
+    .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1 = abi::JournaledGroundTakeV1 {
-    size: size_of::<abi::JournaledGroundTakeV1>(),
-    take_one: take_one_journaled,
+unsafe extern "C" fn compare_ground_archive(
+    raw: EntityRef,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if count == 0
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+        || expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || replacement.len == 0
+        || replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || replacement.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: nonempty bounded inputs were checked for null and are borrowed for this call.
+    let (stack, expected, replacement) =
+        unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
+    journal_take(raw, key, stack, |dimension, id, record, owner| {
+        ground_archive_transfer(
+            dimension,
+            id,
+            record,
+            owner,
+            stack,
+            count,
+            (expected, replacement),
+        )
+    })
+    .is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Archive = abi::JournaledGroundTakeV1Archive {
+    base: abi::JournaledGroundTakeV1 {
+        size: size_of::<abi::JournaledGroundTakeV1Archive>(),
+        take_one: take_one_journaled,
+    },
+    compare_archive: compare_ground_archive,
 };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {

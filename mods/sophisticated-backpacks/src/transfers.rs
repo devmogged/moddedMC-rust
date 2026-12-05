@@ -634,6 +634,14 @@ fn remote_allowed(entity: Entity<'_>) -> bool {
             .is_none()
 }
 
+fn machine_remote_allowed(entity: Entity<'_>) -> bool {
+    remote_allowed(entity)
+        || entity.has_scoreboard_tag("AllowMachineRemoteMovement")
+        || entity
+            .data("sophisticatedcore:allow_machine_remote_movement")
+            .is_some()
+}
+
 fn pickup_inner(
     world: World<'_>,
     player: Entity<'_>,
@@ -1193,6 +1201,113 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
             }
             Some(())
         });
+    }
+    tick_placed_magnets(world, host);
+}
+
+fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<Vec<u64>> {
+    let placement = store.placed.get(&root)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    if world.dimension_id() != Some(placement.dimension.as_str())
+        || store.group_view(root, tier).is_some()
+        || !pump::live_placement(world, store, root, placement)
+    {
+        return None;
+    }
+    let mut members = inception::members(store, root);
+    let views = ACTIVE.lock().ok()?;
+    if members.iter().any(|id| views.contains_key(id)) {
+        return None;
+    }
+    drop(views);
+    members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
+    Some(members)
+}
+
+fn placed_magnet_take(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    root: u64,
+    target: (u64, usize),
+) -> Option<bool> {
+    let (id, slot) = target;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let members = placed_magnet_members(world, &store, root)?;
+    if !inception::upgrade_bags(&members).any(|member| member == id)
+        || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
+        || !machine_remote_allowed(entity)
+    {
+        return Some(false);
+    }
+    let bag = store.bags.get(&id)?;
+    let range = magnet_range(bag, slot)?;
+    let (min, max) = magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range);
+    let body = entity.body()?;
+    if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
+        return Some(false);
+    }
+    let raw = host.stacks.entity_stack(entity)?;
+    if !ordinary(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
+        return Some(false);
+    }
+    let count = amount(&raw)?;
+    let limit = host.stacks.info(&raw)?.max_count;
+    let mut remaining = count;
+    for target in inception::ordered(&store, id, &members, inception::inventories_enabled()) {
+        let bag = store.bags.get_mut(&target)?;
+        if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
+            continue;
+        }
+        let previous = remaining;
+        let before_items = bag.items.clone();
+        remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
+        if remaining < previous {
+            processing::schedule_insert_compaction(bag, &before_items);
+            processing::automatic_compaction(world, bag);
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    if count == remaining {
+        return Some(false);
+    }
+    let after = store.encode()?;
+    Some(
+        host.ground_archive
+            .compare(entity, key, &raw, count - remaining, &before, &after),
+    )
+}
+
+fn tick_placed_magnets(world: World<'_>, host: &Host) {
+    let Some(store) = read(world) else { return };
+    for (&root, placement) in &store.placed {
+        if world.dimension_id() != Some(placement.dimension.as_str())
+            || !pump::loaded_placement(world, placement)
+        {
+            continue;
+        }
+        let members = inception::members(&store, root);
+        for id in inception::upgrade_bags(&members) {
+            let Some(bag) = store.bags.get(&id) else {
+                continue;
+            };
+            for slot in 0..bag.upgrades.len() {
+                let Some(range) = magnet_range(bag, slot) else {
+                    continue;
+                };
+                let (min, max) = magnet_bounds(placement.position.map(f64::from), range);
+                for entity in host.ground.query(world, min, max, false) {
+                    host.entities.with_entity(world, entity, |entity| {
+                        placed_magnet_take(world, host, entity, root, (id, slot));
+                    });
+                }
+            }
+        }
     }
 }
 

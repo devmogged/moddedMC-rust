@@ -735,6 +735,15 @@ mod layout {
             4 * size_of::<usize>()
         );
         assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
+        assert_eq!(offset_of!(JournaledGroundTakeV1Archive, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Archive, compare_archive),
+            size_of::<JournaledGroundTakeV1>()
+        );
+        assert_eq!(
+            size_of::<JournaledGroundTakeV1Archive>(),
+            size_of::<JournaledGroundTakeV1>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3350,6 +3359,15 @@ pub struct JournaledGroundTakeV1 {
     /// Debit one item from the exact entity stack and credit a registered
     /// saved-data key whose current stack equals the destination preimage.
     pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Archive {
+    pub base: JournaledGroundTakeV1,
+    /// Debit an exact count from a saved item stack and journal the opaque
+    /// archive preimage and replacement alongside the entity. The mod accounts
+    /// for the credited items inside its archive.
+    pub compare_archive: unsafe extern "C" fn(EntityRef, u64, Str, u32, Str, Str) -> bool,
 }
 
 /// Longest saved stack the host accepts.

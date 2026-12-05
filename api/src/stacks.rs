@@ -107,6 +107,39 @@ impl GroundEntities {
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundArchive(&'static abi::JournaledGroundTakeV1Archive);
+
+pub fn require_journaled_ground_archive() -> Result<JournaledGroundArchive, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundArchive)
+}
+
+impl JournaledGroundArchive {
+    /// Commit the exact entity debit and opaque archive credit in one journal.
+    pub fn compare(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all bytes are borrowed during the call.
+        unsafe {
+            (self.0.compare_archive)(
+                entity.raw(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
 pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)
