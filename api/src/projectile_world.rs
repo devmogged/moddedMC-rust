@@ -12,6 +12,75 @@ pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
 #[derive(Clone, Copy)]
 pub struct ProjectileContext(&'static abi::ProjectileWorldV2);
 
+#[derive(Clone, Copy)]
+pub struct NamedProjectiles(&'static abi::NamedProjectilesV1);
+
+/// Produce a mod-owned payload for the named type's fresh ownerless spawn.
+pub trait ProjectileFactory {
+    fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>>;
+}
+
+pub fn require_named() -> Result<NamedProjectiles, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published named-projectile table.
+    unsafe { require_interface(abi::NAMED_PROJECTILES, 1) }.map(NamedProjectiles)
+}
+
+impl NamedProjectiles {
+    /// Register a namespaced projectile backed by this mod's native actor callback.
+    pub fn register<F: ProjectileFactory>(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        width: f32,
+        height: f32,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn default_payload<F: ProjectileFactory>(
+            kind: abi::Str,
+            position: abi::Vec3,
+            sink: abi::Sink,
+        ) -> bool {
+            crate::guard("projectile factory", false, || {
+                // SAFETY: the host borrows the ID and sink for the call.
+                let Some(data) = F::default_payload(unsafe { kind.str() }, position.0) else {
+                    return false;
+                };
+                if data.is_empty() || data.len() > abi::MAX_ENTITY_DATA_BYTES {
+                    return false;
+                }
+                // SAFETY: the sink copies the payload synchronously.
+                unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&data)) };
+                true
+            })
+        }
+        // SAFETY: registry and kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, s(kind), width, height, default_payload::<F>)
+        })
+    }
+
+    /// Spawn a registered projectile in a loaded chunk. Pass an empty payload for
+    /// the ownerless factory default, or the complete mod payload for a launch.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        kind: &str,
+        uuid: [u8; 16],
+        position: [f64; 3],
+        data: &[u8],
+    ) -> bool {
+        let spawn = abi::NamedProjectileSpawn {
+            world: world.raw(),
+            kind: s(kind),
+            uuid,
+            position: abi::Vec3(position),
+            data: abi::Str::new(data),
+        };
+        // SAFETY: all settings and borrowed bytes live through the call.
+        unsafe { (self.0.spawn)(&raw const spawn) }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArrowStacks {
     pub ammunition: Vec<u8>,

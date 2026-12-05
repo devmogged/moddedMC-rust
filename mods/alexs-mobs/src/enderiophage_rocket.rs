@@ -13,7 +13,11 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const ITEM: &str = "alexsmobs:enderiophage_rocket";
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Rocket::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Rocket {
     rocket_lifetime: u8,
     age: u8,
@@ -57,9 +61,9 @@ fn spawn(world: World<'_>, at: [f64; 3], attached: Option<Entity<'_>>) -> bool {
         motion: [gaussian() * 0.001, 0.05, gaussian() * 0.001],
         attached: attached_uuid,
     };
-    if !serde_json::to_vec(&rocket)
-        .is_ok_and(|data| super::gust::spawn_actor(world, at, 0.5, &data))
-    {
+    if !serde_json::to_vec(&rocket).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:enderiophage_rocket", at, &data)
+    }) {
         return false;
     }
     if let Some(player) = attached {

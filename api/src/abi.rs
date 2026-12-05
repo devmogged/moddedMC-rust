@@ -4811,6 +4811,27 @@ pub struct BlockLightV1 {
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
+
+/// Default payload for a fresh, ownerless projectile of the registered type.
+pub type ProjectileFactoryFn = unsafe extern "C" fn(Str, Vec3, Sink) -> bool;
+
+#[repr(C)]
+pub struct NamedProjectileSpawn {
+    pub world: WorldRef,
+    pub kind: Str,
+    pub uuid: [u8; 16],
+    pub position: Vec3,
+    /// Empty selects the registered default factory.
+    pub data: Str,
+}
+
+#[repr(C)]
+pub struct NamedProjectilesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
+    pub spawn: unsafe extern "C" fn(*const NamedProjectileSpawn) -> bool,
+}
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
