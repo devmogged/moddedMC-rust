@@ -78,8 +78,8 @@ Java release.
 Trade costs without component requirements accept matching items with extra
 components (such as renamed emeralds), following
 `AutoTraderTileentity.java:93-108`. Output stacking still requires identical
-components. Component-constrained costs currently require exact saved component
-matches rather than the full Java predicate.
+components. Component-constrained costs compare only the required effective
+native components, preserving any extra components on unconsumed payment.
 
 The Converter selects the last matching golden-apple and weakness resources
 in input slot order and consumes one of each atomically

@@ -34,6 +34,11 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   pricing rules; the Rust action bar shares that calculation with its
   transaction, including native stack limits. A focused regression covers a
   two-ingredient trade and the exhausted offer without changing the menu.
+- Component-constrained payments follow the source ItemCost predicate
+  (`AutoTraderTileentity.java:93–108`): unrelated components do not disqualify
+  payment. Native effective-component lookup includes registry defaults;
+  the regression rejects a wrong required value without spending it, then
+  accepts matching payment with additional data and preserves the remainder.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.

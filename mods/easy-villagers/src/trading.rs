@@ -77,12 +77,41 @@ impl Stack {
     // AutoTraderTileentity.java:93-108 tests the ItemCost predicate, not
     // stack identity. An unconstrained cost accepts any stack of its item.
     fn matches_cost(&self, cost: &Stack) -> bool {
-        self.id == cost.id
-            && match cost.fields.get("components") {
-                None => true,
-                Some(Value::Compound(required)) if required.is_empty() => true,
-                _ => self.identical(cost),
+        if self.id != cost.id {
+            return false;
+        }
+        let Some(Value::Compound(required)) = cost.fields.get("components") else {
+            return true;
+        };
+        if required.is_empty() {
+            return true;
+        }
+        // ItemCost predicates constrain only the listed components. Resolve
+        // effective native values, including item defaults, through the host.
+        if let Some(stacks) = crate::RUNTIME.get().and_then(|runtime| runtime.stacks) {
+            let (Some(actual), Some(expected)) = (write_stack(self), write_stack(cost)) else {
+                return false;
+            };
+            return required.keys().all(|id| {
+                if id.starts_with('!') {
+                    return self.identical(cost);
+                }
+                stacks
+                    .component(&expected, id)
+                    .is_some_and(|value| stacks.component(&actual, id).as_ref() == Some(&value))
+            });
+        }
+        // Standalone tests have no item registry: compare explicit values.
+        let Some(Value::Compound(actual)) = self.fields.get("components") else {
+            return false;
+        };
+        required.iter().all(|(id, value)| {
+            if id.starts_with('!') {
+                self.identical(cost)
+            } else {
+                actual.get(id) == Some(value)
             }
+        })
     }
 
     fn stack_limit(&self) -> i32 {
@@ -1047,6 +1076,70 @@ mod tests {
                 .count,
             3
         );
+    }
+
+    #[test]
+    fn constrained_trade_requires_matching_components_but_preserves_extra_data() {
+        let mut machine = machine(2);
+        let mut villager: Compound = fastnbt::from_bytes(&machine.villager).unwrap();
+        let Some(Value::Compound(offers)) = villager.get_mut("Offers") else {
+            panic!("missing offers");
+        };
+        let Some(Value::List(recipes)) = offers.get_mut("Recipes") else {
+            panic!("missing recipes");
+        };
+        let Value::Compound(offer) = &mut recipes[0] else {
+            panic!("missing offer");
+        };
+        let Some(Value::Compound(buy)) = offer.get_mut("buy") else {
+            panic!("missing payment");
+        };
+        buy.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".into(),
+                Value::String("Payment".into()),
+            )])),
+        );
+        machine.villager = fastnbt::to_bytes(&villager).unwrap();
+        let mut wrong = read_stack(&stack("minecraft:emerald", 4)).unwrap();
+        wrong.fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".into(),
+                Value::String("Other".into()),
+            )])),
+        );
+        let wrong_bytes = write_stack(&wrong).unwrap();
+        machine.input[0] = Some(wrong_bytes.clone());
+        let saved = machine.villager.clone();
+        assert!(machine.trade_once().is_err());
+        assert_eq!(machine.villager, saved);
+        assert_eq!(machine.input[0], Some(wrong_bytes.clone()));
+        assert!(machine.output.iter().all(Option::is_none));
+
+        let mut payment = read_stack(&stack("minecraft:emerald", 5)).unwrap();
+        let components = Value::Compound(Compound::from([
+            (
+                "minecraft:custom_name".into(),
+                Value::String("Payment".into()),
+            ),
+            (
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("marker".into(), Value::Int(42))])),
+            ),
+        ]));
+        payment
+            .fields
+            .insert("components".into(), components.clone());
+        machine.input[1] = Some(write_stack(&payment).unwrap());
+        assert_eq!(machine.trade_once().unwrap().uses, 1);
+        assert_eq!(machine.input[0], Some(wrong_bytes));
+        let remainder = read_stack(machine.input[1].as_ref().unwrap()).unwrap();
+        assert_eq!(remainder.count, 1);
+        assert_eq!(remainder.fields.get("components"), Some(&components));
+        let result = read_stack(machine.output[0].as_ref().unwrap()).unwrap();
+        assert_eq!((result.id.as_str(), result.count), ("minecraft:bread", 3));
     }
 
     #[test]
