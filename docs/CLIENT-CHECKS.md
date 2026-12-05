@@ -1149,6 +1149,8 @@ sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
 **[passed]** Electrical machine goggles: [client scenario](../tests/client/createaddition-power-goggles.txt) passed 69/69 steps, including signed motor settings, redstone inhibition, signed alternator speed, pump minimum and zero consumption, unpowered/powered servo and signed servo settings, restart and unequipped absence. Five screenshots confirm the live HUD; the motor and alternator body rendering remains open (#1992), and exact outlines remain #1370. Configured non-default rates and moving-contraption readouts remain unchecked.
 
+**[passed]** Tesla recipe goggles: [client scenario](../tests/client/createaddition-tesla-goggles.txt) passed 52/52 steps: actual survival book insertion, absent idle tooltip, stalled infinity, active 2m estimate, exhausted infinity, 36,000 FE debit, reset transient progress on restart and unequipped absence. Three inspected frames show the textured coil and expected HUD, including powered spark geometry. Exact selection shape and full animation parity remain open.
+
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
 20-block small and 40-block large wire pairs, check the powered light, and

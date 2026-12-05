@@ -33,6 +33,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     ] {
         tooltips.register(registry, id, power_machine)?;
     }
+    tooltips.register(registry, crate::tesla::ID, tesla)?;
     tooltips.register(registry, crate::liquid_burner::ID, burner)
 }
 
@@ -191,6 +192,31 @@ fn time_text(ticks: i32) -> String {
         format!("{}s", ticks / 20)
     } else {
         format!("{ticks}t")
+    }
+}
+
+fn tesla_rows(remaining: i32) -> Value {
+    let time = if remaining == -1 {
+        "∞".to_owned()
+    } else {
+        time_text(remaining)
+    };
+    json!({"lines": [
+        label("createaddition.tooltip.charging.info", "Tesla Coil Info:", WHITE),
+        row(vec![
+            translated("createaddition.tooltip.charging.time_remaining", "Charge Time Remaining:", GRAY),
+            text(" ", GRAY),
+            text(&time, AQUA),
+        ]),
+    ]})
+}
+
+unsafe extern "C" fn tesla(context: *const Context, sink: abi::Sink) -> bool {
+    // SAFETY: forwarding the live synchronous provider context and sink.
+    unsafe {
+        read_rows(context, sink, |world, pos| {
+            crate::tesla::display_remaining(world, pos).map(tesla_rows)
+        })
     }
 }
 
