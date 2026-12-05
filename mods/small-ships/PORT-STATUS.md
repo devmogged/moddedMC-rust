@@ -59,6 +59,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   publishes the finished actor through the host's journaled block-to-actor
   spawn. The host's bounded vessel query still cannot certify all occupancy.
   Runtime and forced-crash scenarios for this path remain unverified.
+  Construction and service jobs persist elapsed work ticks and emit the
+  released 30-tick wood sounds and 10-tick crit particles at the yard.
   Paid hull and sail repairs and individual upgrade installs/removals now
   persist a timed block job and ship reservation using the live actor/block
   transaction. Combined repairs share the 160-tick base time, add the

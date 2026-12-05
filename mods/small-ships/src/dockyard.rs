@@ -46,6 +46,8 @@ struct BuildJob {
     wood: usize,
     site: [i32; 3],
     remaining: u32,
+    #[serde(default)]
+    elapsed: u32,
     uuid: [u8; 16],
 }
 
@@ -104,6 +106,8 @@ struct ServiceJob {
     target: [u8; 16],
     claim: [i32; 4],
     remaining: u32,
+    #[serde(default)]
+    elapsed: u32,
     operation: Service,
     refund: Option<(String, u32)>,
     #[serde(default)]
@@ -438,6 +442,7 @@ fn start_service(
             target,
             claim: claim.job,
             remaining: if creative { 0 } else { ticks },
+            elapsed: 0,
             operation,
             refund,
             refund_stack,
@@ -527,6 +532,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
+        pending.elapsed = pending.elapsed.wrapping_add(1);
         let mut data = vec![DataEdit {
             key: CLAIM_KEY,
             expected: Some(&previous),
@@ -643,6 +649,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         ) {
             return None;
         }
+        work_ambience(world, yard, pending.elapsed);
         if finishing {
             if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
                 live.health = ship.health.max(0.);
@@ -730,6 +737,7 @@ fn start_build(
         kind,
         site: [site.x, site.y, site.z],
         remaining: if creative { 0 } else { ticks },
+        elapsed: 0,
         uuid: rand::random::<u128>().to_be_bytes(),
     };
     let replacement = job_image(fields, Some(&pending))?;
@@ -763,7 +771,32 @@ fn start_build(
     }
 }
 
-fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
+fn work_ambience(world: World<'_>, yard: Pos, elapsed: u32) {
+    let Some(api) = API.get() else { return };
+    if elapsed.is_multiple_of(30) {
+        api.effects.play_sound(
+            world,
+            center(yard),
+            "minecraft:block.wood.place",
+            crate::SOUND_BLOCKS,
+            1.,
+            rand::random_range(0.8..1.2),
+        );
+    }
+    if elapsed.is_multiple_of(10) {
+        let [x, y, z] = center(yard);
+        api.effects.particles(
+            world,
+            "minecraft:crit",
+            [x, y + 0.6, z],
+            [0.3, 0.2, 0.3],
+            0.01,
+            3,
+        );
+    }
+}
+
+fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     let api = API.get()?;
     let snapshot = world.entity_snapshot(yard)?;
     if !is_yard(snapshot.state) {
@@ -771,18 +804,12 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
     }
     let (fields, pending) = job(&snapshot)?;
     let mut build = pending?;
+    build.elapsed = build.elapsed.wrapping_add(1);
     if build.remaining > 1 {
         build.remaining -= 1;
         let replacement = job_image(fields, Some(&build))?;
-        if world.compare_entity(yard, &snapshot, &replacement) && time.is_multiple_of(30) {
-            api.effects.play_sound(
-                world,
-                center(yard),
-                "minecraft:block.wood.place",
-                crate::SOUND_BLOCKS,
-                1.,
-                1.,
-            );
+        if world.compare_entity(yard, &snapshot, &replacement) {
+            work_ambience(world, yard, build.elapsed);
         }
         return Some(());
     }
@@ -795,7 +822,9 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
         // Keep the paid job; retry when the harbour is clear again.
         build.remaining = 100;
         let replacement = job_image(fields, Some(&build))?;
-        world.compare_entity(yard, &snapshot, &replacement);
+        if world.compare_entity(yard, &snapshot, &replacement) {
+            work_ambience(world, yard, build.elapsed);
+        }
         return Some(());
     };
     let yaw = (-f64::from(site.x - yard.x))
@@ -829,6 +858,7 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
             replacement: &replacement,
         }),
     ) {
+        work_ambience(world, yard, build.elapsed);
         api.effects.play_sound(
             world,
             position,
@@ -841,7 +871,7 @@ fn tick_build(world: World<'_>, yard: Pos, time: u64) -> Option<()> {
     Some(())
 }
 
-pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -858,7 +888,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         sites.iter().copied().collect::<Vec<_>>()
     };
     for yard in yards {
-        tick_build(world, yard, time);
+        tick_build(world, yard);
         tick_service(world, yard);
     }
 }
@@ -1833,6 +1863,7 @@ mod tests {
             wood: 4,
             site: [2, 64, -3],
             remaining: 123,
+            elapsed: 37,
             uuid: [7; 16],
         };
         let mut snapshot = EntitySnapshot {
@@ -1844,6 +1875,7 @@ mod tests {
         let restored = restored.unwrap();
         assert_eq!(restored.site, build.site);
         assert_eq!(restored.remaining, build.remaining);
+        assert_eq!(restored.elapsed, build.elapsed);
         assert_eq!(restored.uuid, build.uuid);
         assert_eq!(restored.kind, build.kind);
         snapshot.nbt = job_image(fields, None).unwrap();
@@ -1991,6 +2023,7 @@ mod tests {
             target: [7; 16],
             claim: [1, 2, 3, 4],
             remaining: 168,
+            elapsed: 42,
             operation: Service::Hull,
             refund: None,
             refund_stack: None,
@@ -2001,6 +2034,7 @@ mod tests {
         let fields: Compound = fastnbt::from_bytes(&image).unwrap();
         let restored = service_job(&fields).unwrap();
         assert_eq!(restored.remaining, pending.remaining);
+        assert_eq!(restored.elapsed, pending.elapsed);
         apply_service(&mut ship, restored.operation).unwrap();
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), 15.);
@@ -2040,6 +2074,7 @@ mod tests {
             target: [7; 16],
             claim: [1, 2, 3, 4],
             remaining: 0,
+            elapsed: 200,
             operation: Service::Upgrade {
                 index: 0,
                 install: false,
