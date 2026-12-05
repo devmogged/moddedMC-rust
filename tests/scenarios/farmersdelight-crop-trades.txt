@@ -3,7 +3,7 @@ mods target\mods\farmersdelight.mmc
 datapack tests\fixtures\farmersdelight-trades deterministic-crop-trades
 start
 cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 1024 1024
+cmd forceload add 1023 1024 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
@@ -35,7 +35,7 @@ bot quit
 stop
 
 start
-cmd forceload add 1024 1024
+cmd forceload add 1023 1024 1024 1024
 await-cmd 15 has the following entity data: 26$ && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}].buy.count
 await-cmd 5 has the following entity data: 20$ && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:rice"}}].buy.count
 await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:onion"}}].maxUses
