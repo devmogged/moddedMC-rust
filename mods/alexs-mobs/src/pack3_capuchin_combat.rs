@@ -224,7 +224,7 @@ fn spread(velocity: [f64; 3], speed: f64) -> [f64; 3] {
     })
 }
 
-fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
+fn fire(world: World<'_>, mob: Entity<'_>, target: i32, uuid: [u8; 16], dart: bool) {
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
     else {
         return;
@@ -236,6 +236,9 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
     from[1] += mob.eye_height().unwrap_or(0.6) - 0.1;
     let Some(delta) = entities
         .with_entity(world, target, |enemy| {
+            if mobs.uuid(enemy) != Some(uuid) || !allowed(world, mob, enemy) {
+                return None;
+            }
             let view2 = enemy.view()?;
             let mut d = std::array::from_fn(|i| view2.position[i] - view.position[i]);
             d[0] += view2.motion[0];
@@ -301,7 +304,7 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
     };
     if let (Some(id), Some(owner)) = (target, owner) {
         es.with_entity(world, owner, |shooter| {
-            if m.kind(shooter) == Some(KIND) {
+            if m.kind(shooter) == Some(KIND) && m.uuid(shooter) == Some(shot.tossed_item_owner) {
                 es.with_entity(world, id, |target| {
                     if allowed(world, shooter, target) {
                         m.hurt_from(
@@ -444,7 +447,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             attack.spent = true;
             if attack.save(mob) {
                 if attack.ranged {
-                    fire(world, mob, target, dart);
+                    fire(world, mob, target, attack.target, dart);
                 } else {
                     // EntityCapuchinMonkey.tick strikes its retained living target
                     // at frame ten without another range or sight check.
@@ -453,8 +456,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         motion: super::pack3::capuchin_lunge(view.motion, view.yaw),
                         ..Default::default()
                     });
+                    let damage = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|lifecycle| {
+                            lifecycle.attribute_base(mob, "minecraft:attack_damage")
+                        })
+                        .unwrap_or(2.) as f32;
                     entities.with_entity(world, target, |enemy| {
-                        if mobs.uuid(enemy) != Some(uuid) {
+                        if mobs.uuid(enemy) != Some(uuid) || !allowed(world, mob, enemy) {
                             return;
                         }
                         if let Some(v) = enemy.view() {
@@ -472,14 +481,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                                 ..Default::default()
                             });
                         }
+                        mobs.hurt_from(enemy, mob, mob, "minecraft:mob_attack", damage);
                     });
-                    let damage = mobs::require_lifecycle()
-                        .ok()
-                        .and_then(|lifecycle| {
-                            lifecycle.attribute_base(mob, "minecraft:attack_damage")
-                        })
-                        .unwrap_or(2.) as f32;
-                    ai.attack(world, mob, target, damage);
                 }
                 set_ranged_decision(
                     mob,
