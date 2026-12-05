@@ -28,7 +28,7 @@ client assert_model {"pos":[1,151,0],"expected":"create_enchantment_industry:mod
 client assert_model {"pos":[3,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/64"}
 client assert_model {"pos":[5,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/80"}
 client screenshot {"name":"six-facings-front","hide_hud":true}
-client camera {"pos":[8.5,152,8.5],"yaw":135,"pitch":14}
+client camera {"pos":[8.5,150,8.5],"yaw":135,"pitch":0}
 client wait_chunks
 client screenshot {"name":"six-facings-oblique","hide_hud":true}
 client assert_no_render_errors
