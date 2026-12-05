@@ -35,7 +35,9 @@ await 30 ^\[bot\] joined as Gunner
 bot expect block 8 149 4 minecraft:smooth_stone
 cmd tick step 2
 wait 0.2
-await-cmd 15 ^Test passed && execute positioned 8 151 15 if entity @e[type=minecraft:interaction,distance=..8]
+# Only the one saved projectile can have this carrier in the isolated firing lane.
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1,y=147,z=1,dx=14,dy=10,dz=29]
+await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
 cmd tick step 8
 await-cmd 5 data: 5(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
 await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
