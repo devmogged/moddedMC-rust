@@ -372,7 +372,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return Some(UseResult::Success);
     }
     // `applyBabyGrowth`.
-    let growth = eggs::feed_growth(mob, if hearty { GROWTH.1 } else { GROWTH.0 });
+    let growth = eggs::feed_growth(
+        click.world,
+        mob,
+        species,
+        if hearty { GROWTH.1 } else { GROWTH.0 },
+    );
     let message = match growth {
         None => format!("{name} is not growing anymore"),
         Some(true) if species == "nulljaw" => format!("{name} has grown into an adult!"),

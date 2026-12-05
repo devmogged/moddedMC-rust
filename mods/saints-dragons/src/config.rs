@@ -77,6 +77,7 @@ pub fn reload() -> bool {
         return false;
     };
     *settings.write().unwrap_or_else(PoisonError::into_inner) = next;
+    crate::dragon_config::invalidate();
     true
 }
 

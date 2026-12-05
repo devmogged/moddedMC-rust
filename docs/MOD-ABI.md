@@ -199,7 +199,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
-| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `disable_pack_item` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
@@ -601,9 +601,10 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `item_stack_particles(world, stack, position, spread, speed, count, viewer)` | Appended at offset 384; table size 392 on 64-bit hosts. Emit `minecraft:item` from canonical named-root saved stack NBT (same format as `moddedmc:item_stacks`, bounded by `MAX_STACK_BYTES`). The host resolves the registered item and projects its complete stack into the Java 26.3 template codec, including native model identity and components. Empty, malformed or unknown stacks, non-finite inputs and invalid viewers return false. Viewer -1 broadcasts in the world; otherwise only the specified live player receives the packet. Ordinary client particle distance limits and count-zero directional semantics apply. SDK: `Effects::require_item_stack_particles()`, `Effects::item_stack_particles()`. Existing particle options are unchanged. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
-| | `disable_pack_item(reg, id)` | Appended at byte 40, size 48. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
+| | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
 | | `generation()` | 0 before datapacks first load, then a new value after each load, `/reload` included. Calls read the disk, so cache parsed data and reparse when it changes. |
+| | `read_stack(id, generation, out)` | Appended at byte 40, table size 48 on 64-bit. Every contributing file in the existing directory-pack resource view, lowest priority first. Sink keys `2*i` and `2*i+1` are the pack's loader ID (UTF-8, e.g. `file/override`, or `vanilla` for compiled recipes) and exact file bytes respectively. No JSON merge is performed. Limits: 256 entries, 1024 bytes per pack ID, 4 MiB per file and 16 MiB total including pack IDs. Missing/invalid IDs, pre-load/stale generations, I/O errors or exceeded limits return false without emitting a partial stack. The SDK provides `Resources::require_resource_stack()` and `Resources::read_stack(id, generation)`. Read the generation before collecting files, and recheck it before publishing a parsed multi-file cache. As with `read`, files are read from disk; edit then reload to invalidate caches. |
 | `moddedmc:crafting` v1 | `match_recipe(world, width, height, grid, out)` | Match a row-major grid of saved stacks against the same recipes as the crafting table, including loaded datapacks. Empty slices are empty slots. Each side is 1 to 9. The sink receives the product as saved NBT at key 0, the recipe id when known at key 1, and the matching engine serializer id at key 2. The query leaves the grid untouched. Dynamic `minecraft:crafting_dye` retains its source ID and serializer, blends one or more dye-bearing slots with one target, and preserves the target component patch. Java recipe-book displays show a minimum two-slot example. |
 | | `remainder(stack, out)` | The ingredient's default crafting remainder as saved NBT, such as the bucket from a milk bucket. Returns false when absent. |
 | | `match_placement(world, width, height, grid, out)` | Appended positioned match against the same live recipe and result as `match_recipe`. Keys 0–2 have the same meaning, including synthetic identities for generated vanilla definitions. For each original row-major occupied slot `i`, key `3 + 2*i` repeats once per registered ingredient alternative in definition/tag order, and key `4 + 2*i` carries the effective saved stack remainder if present, including mod item remainders and recipe finishers. Shaped placement preserves offsets and the orientation accepted by the engine; shapeless placement follows the engine's ingredient assignment. Recipes without placement information use the exact occupied item. Empty cells emit neither key. False means invalid input or no match. This read-only query does not consume items. Use `Crafting::require_match_placement()` and `Crafting::match_placement()`; older hosts omit the field. |
@@ -2720,7 +2721,7 @@ ID, its released clipboard key (`Settings`, or `Speed` for signed RPM), a menu
 label, and synchronous read/write callbacks. `Context` supplies the borrowed
 world, position, exact state and live incarnation, hit face and coordinates,
 and purpose (`EDIT` or `COPY`). `EDIT` is the provider's sided value-box hit
-test; `COPY` reads the current setting for clipboard capture without that hit
+test; `COPY` reads the current setting for clipboard capture or paste without that hit
 restriction. The reading contains the released row/value and integer range,
 step and row count (one ordinary row or two signed motor rows).
 
@@ -2732,7 +2733,14 @@ released clamping, callbacks and state changes with the appropriate guarded
 world operation. Callback pointers, contexts and output storage are borrowed
 only for the synchronous call. Owners must not retain pointers or unwind.
 Clipboard right-click capture writes the released `Row`/`Value` compound under
-the registered key; left-click paste depends on the cancellable attack hook.
+the registered key. Left-click paste uses the cancellable attack hook, reads
+the target's live `COPY` preimage and dispatches the raw copied row/value to
+the owning provider's write callback. Its `COPY` hit is the block center
+(attack-start supplies a face only). The provider owns release clamping and
+conversion; the editor's selection grid is not applied to copied values.
+An attack on a registered setting with copied data is handled even if the key
+is absent or the provider declines the write; unrelated or sneaking attacks
+pass through. The clipboard stack is not consumed.
 
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
 

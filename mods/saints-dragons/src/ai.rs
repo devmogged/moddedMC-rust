@@ -198,7 +198,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::cindervane_wild::clear_ineligible_link(mob);
                 crate::hunger::tick(world, mob, "cindervane");
                 crate::taming::regrow(mob);
-                if crate::eggs::grow(mob, "cindervane") {
+                if crate::eggs::grow(world, mob, "cindervane") {
                     let dancing = crate::dance::tick(world, mob, "cindervane");
                     if let Some(view) = mob.view() {
                         let moving = view.motion[0].hypot(view.motion[2]) > 0.035;

@@ -370,7 +370,8 @@ impl CannonData {
         })
     }
 
-    pub fn install(&mut self, capacity: u8) -> bool {
+    #[cfg(test)]
+    fn install(&mut self, capacity: u8) -> bool {
         if !self.normalize(capacity) {
             return false;
         }
@@ -382,7 +383,7 @@ impl CannonData {
         self.install_at(capacity, slot)
     }
 
-    /// The dockyard will select a specific carriage, rather than a count.
+    /// The dockyard selects a specific carriage, rather than a count.
     /// Only changes local state; caller must arrange the item debit separately.
     pub(crate) fn install_at(&mut self, capacity: u8, slot: u8) -> bool {
         if slot >= capacity

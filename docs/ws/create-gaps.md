@@ -233,8 +233,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   addresses and ignores blank addresses. The fresh/restart scenario
   `create-logistics-port-clipboard.txt` passed on SHA-256
   `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
-  The standalone text protocol rejects wildcard input,
-  and the managed inventory protocol lacks integrated text fields. Target
+  The guarded standalone address editor now accepts wildcard punctuation and
+  slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
+  entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,
+  and reopened the editor with the restored address (37/37 steps).
+  The managed inventory protocol still lacks integrated text fields. Target
   connections, adjacent outbound pulling and animations were initially pending.
   Loaded train mail now supports a stock-client two-click station selection,
   five-block range, persisted relative station target and addressed exchange
@@ -515,8 +518,25 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
+  cleanup, exact graphical crafting UI, exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  The Factory Gauge editor consumes the merged #1017 live crafting discovery
+  interface. It applies the released centered 3x3 arrangement including empty
+  slots, exact ingredient quantities and recipe output count. The guarded
+  activation/deactivation and stale source-filter rejection are covered by
+  `create-logistics-factory-crafting.txt`: two oak planks are ordered for
+  four sticks, positions 1 and 4 persist across restart, and the addressed
+  package carries the sparse recipe context. The changed-crate gate passed
+  415 tests; server artifact SHA-256
+  `34C9DDA98D3D60F1370AB0584C4877ABAD9B42FA1DCD6233E54A16516908F09C`,
+  rebased Create archive `736C2CF53B5BF705F4759FE2E418B2C31EAD9C34C0296C4511656C4AE8BC64EA`.
+  The rebased server scenario passed all 23 checks; the real-client fixture
+  passed 66/66 steps with four inspected captures showing the activation button,
+  centered two-plank layout and output four, persistence on restart, and
+  deactivation. Report:
+  `cache/70-factory-crafting-client-v4/ff65e19aa450d2d12cbd91ef907076c1/run-000001a2442a9a29-b85485b0c4c140d08f5c7fef2862be8a/report.json`.
+  The editor uses a textual grid; the exact released item-grid screen and dark
+  world models visible behind the dialog remain open.
   Factory Gauge satisfaction now plays both released confirmation sounds at
   their configured volume and pitch, only on a positive-demand false-to-true
   storage transition after the state commit. Fresh/restart

@@ -1097,10 +1097,7 @@ fn change_count(order: &mut Order, item: &Value, delta: i32, limit: i32) {
     }
 }
 fn address_valid(address: &str) -> bool {
-    address.len() <= 25
-        && address
-            .bytes()
-            .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b'/')
+    crate::logistics_config::address_valid(address)
 }
 fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1224,10 +1221,12 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
             tooltip: serde_json::json!({
                 "id":"create:logistics_config",
                 "state":{"title":title,"current":format!("Address: {}",session.address),
-                    "rows":[{"label":"Save typed address","action":clear,"typed":set,"close":true},
+                    "keyboard_rows":true,
+                    "rows":[{"label":"Save typed address","action":clear,"typed":set,"free_text":true,"close":true},
                             {"label":"Clear address","action":clear,"close":true},
                             {"label":"Back","action":back,"close":true}]},
-                "actions":{(set):true,(clear):false,(back):false}
+                "actions":{(set.clone()):true,(clear):false,(back):false},
+                "free_text_actions":[set]
             })
             .to_string(),
         });
@@ -1976,7 +1975,7 @@ mod tests {
         assert_eq!(cart.ordered_stacks.entries.len(), 1);
         assert_eq!(request_count(&cart, &b), 2);
         assert!(address_valid("Depot 1"));
-        assert!(!address_valid("a/b"));
+        assert!(address_valid("a/b*"));
         assert!(!address_valid(&"a".repeat(26)));
     }
 }

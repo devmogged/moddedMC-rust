@@ -1,0 +1,2 @@
+# The probe embeds the exact file bytes; keep them identical across checkouts.
+*.json text eol=lf
