@@ -80,20 +80,12 @@ inconsistent status/history, and coordinates outside the host's supported
 tracker bounds are rejected. An invalid terminal worldgen result is
 converted to a failed search, not a false success.
 
-Both upstream compass needle implementations fall back to the respawn
-position when not found. The shared host now implements the stock 26.3
-component-presence condition in source, choosing the spawn needle when
-the lodestone component is absent and the lodestone needle otherwise.
-Clearing a target removes the component atomically with the saved data.
-The coordinated host build and strict component-presence wire checks
-passed (negative, same-item, extended interrupted, extended dimension).
-Actual graphical needle verification remains pending.
-The client wire serializer overwrites the item-model component with the
-registered custom item ID, because the reverse serializer uses that ID to
-restore the mod item. A per-stack model override cannot implement the
-fallback without breaking that identity contract. The native port therefore
-does not write a synthetic spawn target or pretend a cleared tracker is
-a found location.
+Both compass models use the vanilla spawn needle while idle and switch to
+the lodestone needle when the exact saved tracker is present. Clearing a
+target removes the component with the saved search data. The stack keeps
+its registered item-model ID so the host can still resolve it during
+inventory actions. The tracking client scenario checks both search menus,
+the found tracker across a restart, and the wear bars when durability is enabled.
 
 Dialogs use short-lived, single-use page tokens independently of the
 durable stack nonce used for inventory compare-and-replace. Navigation
