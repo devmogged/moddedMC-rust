@@ -209,26 +209,35 @@ impl Remote {
     /// The host validates a managed menu synchronously before the detached
     /// item-use stack is written back to the live player slot. Authorize only
     /// that one opening validation; actions always compare the live slot.
-    pub fn opening<T>(self, call: impl FnOnce() -> T) -> T {
+    pub fn opening<T>(self, active: bool, call: impl FnOnce() -> T) -> T {
         OPENING.with(|current| {
-            struct Restore<'a>(&'a Cell<Option<Remote>>, Option<Remote>);
+            struct Restore<'a>(&'a Cell<Option<(Remote, bool)>>, Option<(Remote, bool)>);
             impl Drop for Restore<'_> {
                 fn drop(&mut self) {
                     self.0.set(self.1);
                 }
             }
-            let _restore = Restore(current, current.replace(Some(self)));
+            let _restore = Restore(current, current.replace(Some((self, active))));
             call()
         })
     }
 
     pub fn is_opening(self) -> bool {
-        OPENING.with(|current| current.get() == Some(self))
+        self.opening_active().is_some()
+    }
+
+    pub fn opening_active(self) -> Option<bool> {
+        OPENING.with(|current| {
+            current
+                .get()
+                .filter(|(remote, _)| *remote == self)
+                .map(|(_, active)| active)
+        })
     }
 }
 
 thread_local! {
-    static OPENING: Cell<Option<Remote>> = const { Cell::new(None) };
+    static OPENING: Cell<Option<(Remote, bool)>> = const { Cell::new(None) };
 }
 
 #[derive(Clone, Copy)]
@@ -279,7 +288,10 @@ pub fn begin(raw: &[u8], id: &str, remote: Remote, required: bool) -> Option<Vec
         root
     } else {
         let (mut root, stored, _) = decode(raw, config())?;
-        if root.get("id") != Some(&Value::String(id.into())) || (required && stored == 0) {
+        // The release's Monitor opens even when discharged, displaying an inactive view.
+        if root.get("id") != Some(&Value::String(id.into()))
+            || (required && stored == 0 && id != MONITOR)
+        {
             return None;
         }
         let cost = config().costs[if id == GRID { 0 } else { 2 }];
@@ -289,6 +301,10 @@ pub fn begin(raw: &[u8], id: &str, remote: Remote, required: bool) -> Option<Vec
     custom_mut(&mut root)?.insert(SESSION_KEY.into(), Value::Long(remote.nonce));
     let bytes = fastnbt::to_bytes(&root).ok()?;
     (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
+}
+
+pub fn active(raw: &[u8], id: &str, required: bool) -> bool {
+    !required || creative(id) || decode(raw, config()).is_some_and(|(_, stored, _)| stored > 0)
 }
 
 /// Validate the original physical slot, binding, per-open identity and charge.
@@ -520,6 +536,63 @@ mod tests {
         assert_eq!(decode(&exhausted, DEFAULT).unwrap().1, 0);
         assert!(begin(&exhausted, GRID, Remote::new(40), true).is_none());
         assert!(begin(&exhausted, GRID, Remote::new(40), false).is_some());
+    }
+
+    #[test]
+    fn discharged_monitor_opens_without_authorizing_actions() {
+        let site = Pos { x: 3, y: 64, z: -8 };
+        let dimension = "minecraft:overworld";
+        let binding = crate::wireless::bind(dimension, site).unwrap();
+        let mut root = Compound::from([
+            ("id".into(), Value::String(MONITOR.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        set_stored(&mut root, 0).unwrap();
+        let initial = rebind(&fastnbt::to_bytes(&root).unwrap(), &binding).unwrap();
+        let remote = Remote::new(0);
+        let opened = begin(&initial, MONITOR, remote, true).unwrap();
+        assert!(!active(&opened, MONITOR, true));
+        assert!(
+            charge_bytes(
+                opened.clone(),
+                remote,
+                MONITOR,
+                dimension,
+                site,
+                false,
+                None
+            )
+            .is_some()
+        );
+        assert!(
+            charge_bytes(
+                opened.clone(),
+                remote,
+                MONITOR,
+                dimension,
+                site,
+                true,
+                Some(Cost::CancelAll)
+            )
+            .is_none()
+        );
+        assert!(
+            charge_bytes(
+                opened,
+                Remote::new(0),
+                MONITOR,
+                dimension,
+                site,
+                false,
+                None
+            )
+            .is_none()
+        );
+        assert_eq!(
+            remote.opening(false, || remote.opening_active()),
+            Some(false)
+        );
+        assert_eq!(remote.opening_active(), None);
     }
 
     #[test]

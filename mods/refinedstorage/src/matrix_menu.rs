@@ -122,9 +122,12 @@ pub fn valid(validity: Validity<'_>) -> bool {
                         .opened
                         .remote()
                         .is_some_and(|(remote, _)| remote.is_opening())
-                        || session
-                            .opened
-                            .valid(&validity.player, &session.dimension, session.site))
+                        || session.opened.valid_with_energy(
+                            &validity.player,
+                            &session.dimension,
+                            session.site,
+                            !session.opened.monitor() && crate::energy::required(),
+                        ))
             })
         } else {
             within_reach(&validity.player, &session.dimension, session.site)
