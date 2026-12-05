@@ -126,8 +126,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   excluding crew and respecting team and player damage rules. Non-player
   helm policy accepts an externally mounted, configured NPC in the actual
   helm seat and reads its host-submitted control frame. Disallowed riders are
-  removed, and other passenger seats never acquire control. Native pre-mount
-  policy, aquatic classification and automatic boarding remain incomplete.
+  removed, including the release's known vanilla WaterAnimal types, and other
+  passenger seats never acquire control. The policy uses registered mob IDs
+  where available. Native pre-mount policy, modded aquatic classification
+  and automatic boarding remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked

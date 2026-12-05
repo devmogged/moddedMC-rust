@@ -850,9 +850,11 @@ fn actor_event(event: Event<'_>) -> bool {
                     if rider.vehicle() != Some(id) {
                         return;
                     }
-                    if !config.may_board(rider.type_id())
+                    let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
+                    if !config.may_board(kind)
+                        || water_mobs::water_animal(kind)
                         || (actor.passenger_seat(passenger) == Some(0)
-                            && !config.can_drive(rider.as_player().is_some(), rider.type_id()))
+                            && !config.can_drive(rider.as_player().is_some(), kind))
                     {
                         rider.stop_riding();
                     }
@@ -1136,13 +1138,15 @@ fn current_seats(
         let occupant = api.entities.with_entity(world, id, |rider| {
             let uuid = api.mobs.uuid(rider)?;
             let player = rider.as_player().is_some();
+            let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
             Some((
                 uuid,
                 player,
                 rider.vehicle() == Some(entity.id())
                     && api.actors.passenger_seat(entity, id) == Some(0)
-                    && config.may_board(rider.type_id())
-                    && config.can_drive(player, rider.type_id()),
+                    && config.may_board(kind)
+                    && !water_mobs::water_animal(kind)
+                    && config.can_drive(player, kind),
             ))
         })??;
         let (uuid, player, eligible) = occupant;
