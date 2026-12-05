@@ -1064,6 +1064,12 @@ pub struct ItemDefaultsV1Block {
     /// Named-root one-count paper stack NBT, with explicit overrides only.
     pub set_block: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
+#[repr(C)]
+pub struct ItemDefaultsV1Removals {
+    pub base: ItemDefaultsV1Block,
+    /// Like add_item, but explicit component removals are also supported.
+    pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
+}
 
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
@@ -1843,6 +1849,10 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Java-compatible world gameplay RNG; invalid bound or world returns -1.
+    pub random_int: unsafe extern "C" fn(WorldRef, i32) -> i32,
+    /// World gameplay RNG in [0, 1); NaN for an invalid world.
+    pub random_double: unsafe extern "C" fn(WorldRef) -> f64,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1980,7 +1990,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
+            offset_of!(BlockWorldV1, random_double) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -7267,6 +7277,19 @@ pub type SuccessfulWeaponHitFn = unsafe extern "C" fn(
     damage_dealt: f32,
 );
 
+/// A living entity is blocking with the registered item when damage arrives.
+/// Attacker is nullable; direct reports whether cause and direct source coincide.
+/// Return additional durability damage for the active item, before native blocking.
+pub type BlockingHurtFn = unsafe extern "C" fn(
+    world: WorldRef,
+    item: Str,
+    blocker: EntityRef,
+    attacker: EntityRef,
+    direct: bool,
+    damage_type: Str,
+    amount: f32,
+) -> i32;
+
 #[repr(C)]
 pub struct EquipmentV1 {
     pub size: usize,
@@ -7320,6 +7343,18 @@ pub struct EquipmentV1 {
     pub on_blocking_hit: unsafe extern "C" fn(Reg, Str, bool, BlockingHitFn) -> i32,
     /// Native zero-partial-tick attack strength, or -1 for an invalid player.
     pub attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Apply native armor and magic mitigation without armor wear or health loss,
+    /// consuming absorption. Return NaN for an invalid request; otherwise write
+    /// the remaining absorption to `absorption_after` and return remaining damage.
+    pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
+    pub on_blocking_hurt: unsafe extern "C" fn(Reg, Str, BlockingHurtFn) -> i32,
+    /// Incoming damage caused by a living entity holding the registered main-hand item.
+    pub on_causing_weapon_hurt: unsafe extern "C" fn(Reg, Str, WeaponHitFn) -> i32,
+    pub blocking_use_duration: unsafe extern "C" fn(Reg, Str, i32) -> i32,
+    /// Attack the first living target under the player view, before a block.
+    pub player_attack_aimed: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Query a stack's cooldown with -1; otherwise replace its cooldown in ticks.
+    pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
@@ -7416,7 +7451,13 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
         assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
-        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(offset_of!(EquipmentV1, damage_after_absorb), 168);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hurt), 176);
+        assert_eq!(offset_of!(EquipmentV1, on_causing_weapon_hurt), 184);
+        assert_eq!(offset_of!(EquipmentV1, blocking_use_duration), 192);
+        assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
+        assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
+        assert_eq!(size_of::<EquipmentV1>(), 216);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);

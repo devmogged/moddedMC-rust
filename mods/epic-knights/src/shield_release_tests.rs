@@ -77,6 +77,7 @@ fn all_release_shields_have_native_blocking_and_material_properties() {
                 "{id}"
             );
             assert_eq!(profile.weight(tier), weight + bonus, "{id}");
+            assert_eq!(profile.max_block_damage(tier), limit + bonus, "{id}");
             assert_eq!(heavy_shield(&id), weight + bonus >= 10.0, "{id}");
             assert_eq!(
                 components["minecraft:blocks_attacks"],
@@ -87,8 +88,8 @@ fn all_release_shields_have_native_blocking_and_material_properties() {
                         "damage_reductions",
                         Value::List(vec![map([
                             ("horizontal_blocking_angle", Value::Float(90.0)),
-                            ("base", Value::Float(limit + bonus)),
-                            ("factor", Value::Float(0.0)),
+                            ("base", Value::Float(0.0)),
+                            ("factor", Value::Float(1.0)),
                         ])])
                     ),
                     (
