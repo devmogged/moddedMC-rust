@@ -396,13 +396,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `57D309CF73374C62DE3E1A2FD4E1B1696AAD3C0D21C65CD63DBD1EAB2044A358`:
   obstruction rejection, looping and travelling package retrieval, exact
   contents, replay rejection, occupied hand and full inventory overflow,
-  including ground-item recovery after restart. Real-client pickup fixture
-  placed and rendered the suspended box and rigging, but its empty-hand
-  retrieval assertion failed at line 30. The generated harness config disables
-  player data saving, a prerequisite for durable player/block transfers (#1517).
-  The failure needs to be retested with persistence enabled before assigning
-  the cause. Report: `cache/70-chain-pickup-client-v1/be258a139adffe72ef05028608a68cfa/run-000001a23fc25b86-65abdf3457ce44f39629156ff2745822/report.json`.
-  Graphical acceptance remains pending.
+  including ground-item recovery after restart. The updated server scenario
+  and real-client pickup fixture passed on engine `a7689bc090d8`, archive
+  SHA-256 `8869A8E7E9C0D896B4724F5B1CF84322E18AA3D680B5A94943FCEB6F925495D2`.
+  The 60/60 client run enabled player persistence, verified exact payload,
+  item tooltip and restart, and showed the textured suspended package and
+  its removal in four inspected screenshots. Report:
+  `cache/70-chain-pickup-a768-client/be258a139adffe72ef05028608a68cfa/run-000001a243dc452f-ebf5aa3566bf4f1cba688c3f8ff19b69/report.json`.
   General custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
