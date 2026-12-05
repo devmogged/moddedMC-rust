@@ -410,6 +410,8 @@ pub struct Recruit {
     pub(crate) route: Option<crate::routes::ActiveRoute>,
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
+    /// Remembered index shared by the upstream non-V formation layouts.
+    pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
     pub(crate) had_horse: bool,
     pub(crate) force_shield: bool,
@@ -501,6 +503,7 @@ impl Recruit {
             noble: None,
             route: None,
             formation: None,
+            formation_index: None,
             target_order: None,
             had_horse: false,
             force_shield: false,
@@ -1214,14 +1217,33 @@ impl Recruit {
             bytes.extend_from_slice(&epoch.to_le_bytes());
             bytes[2] = 23;
         }
+        if let Some(index) = self.formation_index {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&index.to_le_bytes());
+            bytes[2] = 24;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=23) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=24) {
             return None;
         }
-        let (raw, version, army_leader) = if raw[2] == 23 {
+        let (raw, version, formation_index) = if raw[2] == 24 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(3)?);
+            let version = trailer[0];
+            if base.len() < 85 || !matches!(version, 2..=23) {
+                return None;
+            }
+            (
+                base,
+                version,
+                Some(u16::from_le_bytes(trailer[1..].try_into().ok()?)),
+            )
+        } else {
+            (raw, raw[2], None)
+        };
+        let (raw, version, army_leader) = if version == 23 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(25)?);
             let version = trailer[0];
             if base.len() < 85 || !matches!(version, 2..=22) {
@@ -1231,7 +1253,7 @@ impl Recruit {
             let epoch = u64::from_le_bytes(trailer[17..25].try_into().ok()?);
             (base, version, Some((leader, epoch)))
         } else {
-            (raw, raw[2], None)
+            (raw, version, None)
         };
         let (raw, version, ownership_epoch) = if version == 22 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(9)?);
@@ -1634,6 +1656,7 @@ impl Recruit {
             noble,
             route,
             formation,
+            formation_index,
             target_order,
             had_horse,
             force_shield,
@@ -1750,6 +1773,7 @@ mod tests {
         assert!(recruit.hire([1; 16], [0.; 3]));
         recruit.order = Order::Follow;
         recruit.formation = Some([2.5, -3.]);
+        recruit.formation_index = Some(7);
         let mut restored = Recruit::decode(&recruit.encode()).unwrap();
         assert!(
             restored
@@ -1758,7 +1782,10 @@ mod tests {
         );
         restored.move_to([1, 2, 3]);
         assert!(restored.formation.is_none());
-        assert!(Recruit::decode(&restored.encode()).is_some());
+        assert_eq!(
+            Recruit::decode(&restored.encode()).unwrap().formation_index,
+            Some(7)
+        );
     }
 
     #[test]

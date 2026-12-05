@@ -117,9 +117,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
   player's look vector, using the unit's current position and world surface
-  height when the destination is obstructed. Unavailable or obstructed
-  fallback cells leave the unit unchanged. Collision-free cells approximate
-  the source's air check; mounted captain/siege distances and formation
+  height when any of the three destination blocks is not air. The lookup
+  truncates coordinates toward zero, preserving fractional horizontal posts.
+  Unavailable or obstructed fallback cells leave the unit unchanged.
+  Successful orders cancel forced upkeep and reset its cooldown.
+  Mounted captain/siege distances and formation
   rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
   `FormationUtils.java:681–694`).
   Native retaliation-memory clearing is not implemented by these commands.
@@ -130,8 +132,13 @@ cost is 64 and its initial equipment follows the shieldman table.
   Line, square and column use the source's integer block coordinates;
   the other layouts retain fractional horizontal offsets. The V layout
   retains the source's overlapping apex slots; hollow square has no slots
-  below four members. UUID ordering substitutes for remembered slot indices;
-  blocked columns use the existing collision-free surface fallback.
+  below four members. Non-V layouts reuse each recruit's remembered slot
+  index (state v24), falling back to the first free slot in stable UUID order
+  when a slot is occupied or out of range. The V layout uses list order and
+  leaves remembered indices untouched. Selection uses the owner's bounding
+  box inflated by 100 blocks and excludes dead recruits; ownership, group
+  and live entity identity are rechecked before applying each slot.
+  Blocked columns use the existing collision-free surface fallback.
   The parallel `formation-tight <layout>` command (including group selection)
   halves the layout's spacing before block alignment and surface resolution
   (CommandEvents.java:207–234; FormationUtils.java:41–55,129–132,204–209,
@@ -140,7 +147,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   resolve them against the owner's live position and yaw, using loaded
   collision-free columns and the existing follow navigation goal
   (MessageFormationFollowMovement, MessageSaveFormationFollowMovement).
-  Membership is selected at command time; ordinary movement releases the slot.
+  Membership is selected at command time; ordinary movement releases the
+  active offset while retaining the remembered index for later formations.
   Saved stationary formation centers, mounted spacing and integration with
   other movement/facing orders remain gaps.
   `protect-entity <target>` selects a living entity by server-side UUID,

@@ -260,11 +260,21 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return Some((class, changed));
                         }
                         if let Some(distance) = advance {
+                            let content = moddedmc_api::content::require().ok()?;
+                            let air_states = [
+                                content.state("minecraft:air")?,
+                                content.state("minecraft:cave_air")?,
+                                content.state("minecraft:void_air")?,
+                            ];
                             let Some(anchor) = advance_post(
                                 mob.view()?.position,
                                 owner_view.yaw,
                                 owner_view.pitch,
                                 distance,
+                                |pos| {
+                                    let mut state = [0];
+                                    world.read(&[pos], &mut state) && air_states.contains(&state[0])
+                                },
                                 |pos| {
                                     world
                                         .collision_shape(pos)
@@ -280,20 +290,13 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             ) else {
                                 return Some((class, false));
                             };
-                            recruit.order = Order::Hold;
-                            recruit.route = None;
-                            recruit.formation = None;
-                            recruit.target_order = None;
-                            recruit.anchor = anchor;
+                            set_hold_post(&mut recruit, anchor);
                         }
                         if let Some(order) = order {
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
                         let clear_target =
                             aggression.is_some_and(|aggression| recruit.set_aggression(aggression));
-                        if advance.is_some() {
-                            recruit.move_target = None;
-                        }
                         if let Some(target) = move_target {
                             recruit.move_to(target);
                         }
@@ -1490,6 +1493,7 @@ fn advance_post(
     yaw: f32,
     pitch: f32,
     distance: f64,
+    mut air: impl FnMut(Pos) -> bool,
     mut clear: impl FnMut(Pos) -> bool,
     surface: impl FnOnce(i32, i32) -> Option<i32>,
 ) -> Option<[f64; 3]> {
@@ -1506,9 +1510,9 @@ fn advance_post(
         return None;
     }
     let pos = Pos {
-        x: x.floor() as i32,
-        y: y.floor() as i32,
-        z: z.floor() as i32,
+        x: x as i32,
+        y: y as i32,
+        z: z as i32,
     };
     let clear_column = |clear: &mut dyn FnMut(Pos) -> bool, feet: Pos| {
         (0..3).all(|dy| {
@@ -1518,7 +1522,7 @@ fn advance_post(
             })
         })
     };
-    let height = if clear_column(&mut clear, pos) {
+    let height = if clear_column(&mut air, pos) {
         pos.y
     } else {
         let y = surface(pos.x, pos.z)?;
@@ -2163,6 +2167,28 @@ fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
     states.iter().all(|state| air_states.contains(state))
 }
 
+// FormationUtils.java:89-105: prefer a remembered free index, otherwise
+// assign the first free slot. V formation uses list order and does not
+// change the remembered index (539-553).
+fn take_formation_slot(remembered: Option<u16>, free: &mut [bool]) -> Option<usize> {
+    let index = remembered
+        .map(usize::from)
+        .filter(|&index| free.get(index) == Some(&true))
+        .or_else(|| free.iter().position(|&available| available))?;
+    free[index] = false;
+    Some(index)
+}
+
+fn formation_member(
+    state: &Recruit,
+    owner: [u8; 16],
+    group: Option<&crate::groups::Selection>,
+) -> bool {
+    matches_army_selection(state, owner, group)
+        && !crate::special::delivering(state)
+        && state.army_leader.is_none()
+}
+
 pub fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
@@ -2190,6 +2216,10 @@ pub fn formation_command(
             };
             let view = owner_entity.view()?;
             let center = view.position;
+            let (body_min, body_max) = owner_entity
+                .body()
+                .map_or((center, center), |body| (body.min, body.max));
+            let (min, max) = army_command_bounds(body_min, body_max);
             let content = moddedmc_api::content::require().ok()?;
             let air_states = [
                 content.state("minecraft:air")?,
@@ -2197,42 +2227,41 @@ pub fn formation_command(
                 content.state("minecraft:void_air")?,
             ];
             let mut members = Vec::new();
-            for id in entities.entities_matching(
-                world,
-                center.map(|v| v - 96.0),
-                center.map(|v| v + 96.0),
-                -1,
-                0,
-            ) {
-                if let Some(uuid) = entities
+            for id in entities.entities_matching(world, min, max, -1, 0) {
+                if let Some((uuid, remembered)) = entities
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
-                        if state.owner != Some(owner)
-                            || crate::special::delivering(&state)
-                            || state.army_leader.is_some()
-                            || group
-                                .as_ref()
-                                .is_some_and(|selection| !selection.matches(&state, owner))
+                        if mob.flags() & ENTITY_ALIVE == 0
+                            || !formation_member(&state, owner, group.as_ref())
                         {
                             return None;
                         }
-                        mobs.uuid(mob)
+                        Some((mobs.uuid(mob)?, state.formation_index))
                     })
                     .flatten()
                 {
-                    members.push((uuid, id));
+                    members.push((uuid, id, remembered));
                 }
             }
-            // Stable UUID ordering assigns one persisted slot per selected recruit.
+            // Use deterministic UUID order for the source's greedy free-slot
+            // assignment; the remembered index survives changes to the roster.
             members.sort_unstable();
             let count = members.len();
             let mut updated = 0;
-            for ((_, id), slot) in members.into_iter().zip(formation.slots(
+            let slots = formation.slots(
                 if follow { [0.; 3] } else { center },
                 if follow { 0. } else { view.yaw },
                 count,
                 tight,
-            )) {
+            );
+            let remembers = !matches!(formation, Formation::V);
+            let mut free = vec![true; slots.len()];
+            for (uuid, id, remembered) in members {
+                let Some(index) = take_formation_slot(remembered.filter(|_| remembers), &mut free)
+                else {
+                    break;
+                };
+                let slot = slots[index];
                 if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
                     continue;
                 }
@@ -2242,7 +2271,10 @@ pub fn formation_command(
                             let Some(mut state) = read_state(mob) else {
                                 return false;
                             };
-                            if state.owner != Some(owner) || crate::special::delivering(&state) {
+                            if mob.flags() & ENTITY_ALIVE == 0
+                                || mobs.uuid(mob) != Some(uuid)
+                                || !formation_member(&state, owner, group.as_ref())
+                            {
                                 return false;
                             }
                             state.route = None;
@@ -2250,6 +2282,9 @@ pub fn formation_command(
                             state.order = Order::Follow;
                             state.formation = Some([slot[0], slot[2]]);
                             state.target_order = None;
+                            if remembers {
+                                state.formation_index = u16::try_from(index).ok();
+                            }
                             if !write_state(mob, &state) {
                                 return false;
                             }
@@ -2318,16 +2353,16 @@ pub fn formation_command(
                         let Some(mut state) = read_state(mob) else {
                             return false;
                         };
-                        if state.owner != Some(owner)
-                            || crate::special::delivering(&state)
-                            || state.army_leader.is_some()
-                            || group
-                                .as_ref()
-                                .is_some_and(|selection| !selection.matches(&state, owner))
+                        if mob.flags() & ENTITY_ALIVE == 0
+                            || mobs.uuid(mob) != Some(uuid)
+                            || !formation_member(&state, owner, group.as_ref())
                         {
                             return false;
                         }
                         set_hold_post(&mut state, anchor);
+                        if remembers {
+                            state.formation_index = u16::try_from(index).ok();
+                        }
                         if !write_state(mob, &state) {
                             return false;
                         }
@@ -2370,6 +2405,19 @@ mod tests {
         for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
             assert!(!formation_column_is_air(column, air));
         }
+    }
+
+    #[test]
+    fn formation_assignment_reuses_free_indices_and_repairs_collisions() {
+        let mut free = [true; 4];
+        assert_eq!(take_formation_slot(Some(2), &mut free), Some(2));
+        assert_eq!(take_formation_slot(Some(2), &mut free), Some(0));
+        assert_eq!(take_formation_slot(Some(9), &mut free), Some(1));
+        assert_eq!(take_formation_slot(None, &mut free), Some(3));
+        assert_eq!(take_formation_slot(None, &mut free), None);
+        let mut smaller = [true; 2];
+        assert_eq!(take_formation_slot(Some(1), &mut smaller), Some(1));
+        assert_eq!(take_formation_slot(Some(3), &mut smaller), Some(0));
     }
 
     #[test]
@@ -2621,12 +2669,22 @@ mod tests {
         let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
         recruit.move_to([20, 64, 30]);
         assert!(recruit.move_target.is_some());
+        recruit.upkeep = Some(crate::upkeep::Upkeep {
+            position: Pos { x: 1, y: 64, z: 1 },
+            dimension: "minecraft:overworld".to_owned(),
+            cooldown: 0,
+            forced: true,
+            entity: None,
+        });
 
         let post = [4.5, 64.0, 8.5];
         set_hold_post(&mut recruit, post);
 
         assert_eq!(recruit.order, Order::Hold);
         assert!(recruit.move_target.is_none());
+        let upkeep = recruit.upkeep.as_ref().unwrap();
+        assert!(!upkeep.forced);
+        assert!(upkeep.cooldown > 0);
         for (actual, expected) in recruit.anchor.iter().zip(post) {
             assert!((actual - expected).abs() < 1e-9);
         }
@@ -2636,17 +2694,30 @@ mod tests {
     fn army_advance_uses_individual_posts_and_falls_back_to_surface() {
         // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
         let unit = [4.5, 64.0, 8.5];
-        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_, _| None);
+        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_| true, |_, _| None);
         assert_eq!(forward, Some([4.5, 64.0, 18.5]));
-        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_, _| None);
+        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_| true, |_, _| None);
         assert_eq!(backward, Some([4.5, 64.0, -1.5]));
-        let raised =
-            advance_post(unit, 90.0, 0.0, 10.0, |pos| pos.y >= 70, |_, _| Some(70)).unwrap();
+        let raised = advance_post(
+            unit,
+            90.0,
+            0.0,
+            10.0,
+            |_| false,
+            |pos| pos.y >= 70,
+            |x, z| {
+                assert_eq!((x, z), (-5, 8));
+                Some(70)
+            },
+        )
+        .unwrap();
         assert!((raised[0] + 5.5).abs() < 1e-9);
         assert_eq!(raised[1], 70.0);
         assert!((raised[2] - 8.5).abs() < 1e-9);
-        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| None).is_none());
-        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| Some(70)).is_none());
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_| true, |_, _| None).is_none());
+        assert!(
+            advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_| false, |_, _| Some(70)).is_none()
+        );
     }
 
     #[test]
